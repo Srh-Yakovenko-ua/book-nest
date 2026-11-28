@@ -219,12 +219,18 @@ const LABELS = {
       copy.personList.pair.replace("{first}", CIRI.name).replace("{second}", YENNEFER.name),
     )
     .replace("{label}", copy.tree.lineageKinds.adoptive),
-  openGeraltCiri: copy.personList.open
+  openGeraltCiri: copy.personList.openDirected
     .replace(
       "{names}",
       copy.personList.pair.replace("{first}", GERALT.name).replace("{second}", CIRI.name),
     )
-    .replace("{label}", messages.relationships.types.guardian_of),
+    .replace("{label}", messages.relationships.types.guardian_of)
+    .replace(
+      "{direction}",
+      copy.panel.person.direction.directed
+        .replace("{source}", GERALT.name)
+        .replace("{target}", CIRI.name),
+    ),
   pickGeralt: copy.guided.pick.replace("{name}", GERALT.name),
   resetYennefer: translate("network.notices.resetBlocked", { name: YENNEFER.name }),
   socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
