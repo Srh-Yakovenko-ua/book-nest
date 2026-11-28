@@ -127,6 +127,11 @@ export function GraphWorkspaceCanvasControls({
     if (networkScene !== null && !store.getState().nodesInitialized) return;
     fittedScene.current = sceneKey;
     if (cameraStateRef !== null) cameraStateRef.current = { mode: "manual", target: null };
+    const carried = personScene === null ? null : personScene.camera.readCarried();
+    if (carried !== null && rootId !== null) {
+      camera.resume({ cover: personCover, rootId, viewport: carried });
+      return;
+    }
     if (viewport !== null) {
       void flow.setViewport(viewport);
       return;
@@ -166,6 +171,7 @@ export function GraphWorkspaceCanvasControls({
     initialized,
     networkScene,
     personCover,
+    personScene,
     rootId,
     sceneKey,
     store,
@@ -245,11 +251,7 @@ export function GraphWorkspaceCanvasControls({
       <PersonControl label={t("zoomOut")} onClick={() => zoomBy("out")} side={tooltipSide}>
         <ZoomOut aria-hidden />
       </PersonControl>
-      <PersonControl
-        label={t(treeScene === null ? "fitAll" : "fitTree")}
-        onClick={fitAll}
-        side={tooltipSide}
-      >
+      <PersonControl label={t("fit")} onClick={fitAll} side={tooltipSide}>
         <Scan aria-hidden />
       </PersonControl>
       {isCompact ? null : (

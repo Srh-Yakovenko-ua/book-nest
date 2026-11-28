@@ -8,8 +8,8 @@ import type {
 } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 
+import { UiIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,12 +20,6 @@ import { getBookCharactersListPath } from "../../model/workspace/graph-workspace
 import { GraphWorkspaceMessage } from "./graph-workspace-message";
 
 const GUIDED_START = {
-  illustration: {
-    height: 1086,
-    sizes: "(min-width: 768px) 360px, 70vw",
-    src: "/illustrations/character-relationships/person-guided-start.png",
-    width: 1448,
-  },
   skeletonCount: 6,
   topLimit: 6,
 } as const;
@@ -33,10 +27,11 @@ const GUIDED_START = {
 type GraphGuidedStartProps = {
   book: BookView;
   onChoose: (characterId: string) => void;
+  onOpenPicker: () => void;
   view: "person" | "tree";
 };
 
-export function GraphGuidedStart({ book, onChoose, view }: GraphGuidedStartProps) {
+export function GraphGuidedStart({ book, onChoose, onOpenPicker, view }: GraphGuidedStartProps) {
   const t = useTranslations("relationships.workspace.guided");
   const summary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
 
@@ -61,74 +56,80 @@ export function GraphGuidedStart({ book, onChoose, view }: GraphGuidedStartProps
   }
 
   return (
-    <PersonGuidedStart book={book} onChoose={onChoose} summary={summary.data ?? null} view={view} />
+    <PersonGuidedStart
+      book={book}
+      onChoose={onChoose}
+      onOpenPicker={onOpenPicker}
+      summary={summary.data ?? null}
+      view={view}
+    />
   );
 }
 
 function PersonGuidedStart({
   book,
   onChoose,
+  onOpenPicker,
   summary,
   view,
 }: {
   book: BookView;
   onChoose: (characterId: string) => void;
+  onOpenPicker: () => void;
   summary: Nullable<BookCharacterSummaryView>;
   view: "person" | "tree";
 }) {
   const t = useTranslations("relationships.workspace.guided");
+  const hasQuickPicks = summary === null || summary.top.length > 0;
 
   return (
     <section
       aria-labelledby="graph-guided-title"
-      className="grid items-center gap-6 rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-8 @3xl/workspace:grid-cols-2 @3xl/workspace:gap-10"
+      className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-6"
     >
-      <div className="relative mx-auto w-full max-w-xs @3xl/workspace:max-w-sm">
-        <span
-          aria-hidden
-          className="absolute inset-8 rounded-full bg-accent/45 blur-3xl dark:bg-accent"
-        />
-        <Image
-          alt=""
-          aria-hidden
-          className="pointer-events-none relative h-auto max-h-64 w-full object-contain select-none"
-          height={GUIDED_START.illustration.height}
-          sizes={GUIDED_START.illustration.sizes}
-          src={GUIDED_START.illustration.src}
-          width={GUIDED_START.illustration.width}
-        />
-      </div>
-      <div className="flex min-w-0 flex-col gap-4 text-center @3xl/workspace:text-left">
-        <div className="flex flex-col gap-2">
-          <h2 className="font-heading text-2xl font-semibold text-ink" id="graph-guided-title">
+      <div className="flex flex-col gap-4 @xl/workspace:flex-row @xl/workspace:items-center @xl/workspace:justify-between">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h2 className="font-heading text-xl font-semibold text-ink" id="graph-guided-title">
             {t(view === "tree" ? "treeTitle" : "personTitle")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {t(view === "tree" ? "treeHint" : "hint")}
+            {t(toGuidedHintKey({ hasQuickPicks, view }))}
           </p>
         </div>
-        <h3 className="text-sm font-semibold text-muted-foreground">
-          {summary === null
-            ? t("charactersTitle")
-            : t("charactersCount", { count: summary.totalVisibleCharacters })}
-        </h3>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {summary === null
-            ? Array.from({ length: GUIDED_START.skeletonCount }, (_, index) => (
-                <li key={index}>
-                  <Skeleton className="h-32 w-full rounded-2xl" />
-                </li>
-              ))
-            : summary.top.slice(0, GUIDED_START.topLimit).map((character) => (
-                <li className="min-w-0" key={character.characterId}>
-                  <PersonSuggestion character={character} onChoose={onChoose} />
-                </li>
-              ))}
-        </ul>
-        <Button asChild className="self-center @3xl/workspace:self-start" variant="link">
-          <Link href={getBookCharactersListPath(book.id)}>{t("toCharacters")}</Link>
+        <Button
+          className="h-11 w-full shrink-0 sm:h-10 @xl/workspace:w-auto"
+          onClick={onOpenPicker}
+          type="button"
+        >
+          <UiIcon name="search" />
+          {t("choose")}
         </Button>
       </div>
+      {hasQuickPicks ? (
+        <div className="flex flex-col gap-3">
+          <h3 className="text-sm font-semibold text-muted-foreground">
+            {summary === null
+              ? t("charactersTitle")
+              : t("charactersCount", { count: summary.totalVisibleCharacters })}
+          </h3>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 @3xl/workspace:grid-cols-6">
+            {summary === null
+              ? Array.from({ length: GUIDED_START.skeletonCount }, (_, index) => (
+                  <li key={index}>
+                    <Skeleton className="h-32 w-full rounded-2xl" />
+                  </li>
+                ))
+              : summary.top.slice(0, GUIDED_START.topLimit).map((character) => (
+                  <li className="min-w-0" key={character.characterId}>
+                    <PersonSuggestion character={character} onChoose={onChoose} />
+                  </li>
+                ))}
+          </ul>
+        </div>
+      ) : null}
+      <Button asChild className="self-start" variant="link">
+        <Link href={getBookCharactersListPath(book.id)}>{t("toCharacters")}</Link>
+      </Button>
     </section>
   );
 }
@@ -166,4 +167,15 @@ function PersonSuggestion({
       <span className="text-xs text-muted-foreground">{tImportance(character.importance)}</span>
     </button>
   );
+}
+
+function toGuidedHintKey({
+  hasQuickPicks,
+  view,
+}: {
+  hasQuickPicks: boolean;
+  view: "person" | "tree";
+}): "hint" | "hintSearchOnly" | "treeHint" {
+  if (view === "tree") return "treeHint";
+  return hasQuickPicks ? "hint" : "hintSearchOnly";
 }

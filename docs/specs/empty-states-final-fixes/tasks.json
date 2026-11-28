@@ -1,0 +1,628 @@
+{
+  "spec": "docs/specs/empty-states-final-fixes/spec.md",
+  "generatedAt": "2026-11-28T14:24:56Z",
+  "branch": "fix/web-ui-fixes (head 239088f9, rework landed in e5e5838a)",
+  "scope": {
+    "included": [
+      "1. Delivery first action (Книги в дорозі, Статистика доставок)",
+      "2. Empty goals archive",
+      "3. Copy and button labels (statistics Progress, genres, order history, my library, en counterparts)",
+      "Цільовий QA (as the qa list)"
+    ],
+    "excluded": [
+      "Commit, push, deploy: spec line 44 forbids them",
+      "Backend changes: none needed, the orderable rule and the goal list are already served (see A2, A9)"
+    ]
+  },
+  "orderabilityRule": {
+    "fe": "apps/web/src/features/delivery/components/create-order-book-picker-view.tsx:12-16 ORDER_PICKER_OWNERSHIP_STATUSES = none, want_to_buy, in_transit; :43 baseParams { hasActiveOrder: \"false\", owner: [...] } passed to BookMultiSelectPicker",
+    "fePipe": "apps/web/src/features/books/components/book-multi-select-picker.tsx:54 useLibraryBooks(libraryParams(baseParams, search)); :148-157 spreads baseParams and adds q only when search is non-empty; server-filtered, paged (PAGE_SIZE)",
+    "apiQuery": "GET /api/books?owner=none&owner=want_to_buy&owner=in_transit&hasActiveOrder=false (packages/shared/src/books.ts:927 hasActiveOrder, :934 owner)",
+    "beFilter": "apps/api/src/modules/books/domain/library-book-filter.ts:26 hasActiveOrder, :34 ownershipStatuses = query.owner",
+    "beWhere": "apps/api/src/modules/books/infrastructure/book-where.ts:55-57 ownershipStatus in; :104-109 orderItems none { cancelledAt: null, receivedAt: null }",
+    "beCount": "apps/api/src/modules/books/infrastructure/book-library-read.repository.ts:187-188 countForLibrary = prisma.book.count({ where: buildLibraryWhere(filter) }); service apps/api/src/modules/books/application/book-library-read.service.ts:60-74 returns totalCount",
+    "beWriteGuard": "apps/api/src/modules/delivery/domain/order-item-transition.ts:13 ORDERABLE_OWNERSHIP_STATUSES = in_transit, none, want_to_buy; :94-110 evaluateBookOrderEntry rejects active order item then non-orderable ownership; applied at apps/api/src/modules/delivery/application/book-order.service.ts:182-193",
+    "presenceProbe": "No count-only endpoint. GET /api/books with the same owner + hasActiveOrder params and pageSize=1 returns one row plus totalCount from countForLibrary. Precedent: apps/web/src/features/books/api/use-loan-candidates-presence.ts:11-24 (pageSize 1, total = pages[0].totalCount). /api/books/quick-counts cannot answer it: LibraryQuickCountsQuerySchema omits owner (packages/shared/src/books.ts:1396-1404) and has no none-ownership bucket (:1414-1425).",
+    "backendChange": "none"
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "One FE source for the orderable-books filter",
+      "specRef": "1, bullet 1 (same rules as the picker)",
+      "layer": "domain",
+      "files": [
+        "apps/web/src/features/delivery/model/orderable-books.ts",
+        "apps/web/src/features/delivery/components/create-order-book-picker-view.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "rule lives only inline in create-order-book-picker-view.tsx:12-16 and :43",
+      "doneWhen": [
+        "features/delivery/model/orderable-books.ts exports one object holding owner = [none, want_to_buy, in_transit] and hasActiveOrder = \"false\" (typed with satisfies Partial<LibraryListParams> or OwnershipStatus[])",
+        "create-order-book-picker-view.tsx passes that object as baseParams; ORDER_PICKER_OWNERSHIP_STATUSES and the inline literal are gone",
+        "no other file in apps/web/src re-lists none/want_to_buy/in_transit for ordering"
+      ],
+      "tests": [],
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "useOrderableBooksPresence probe",
+      "specRef": "1, bullet 1 (independent of search, filters and page; loading and error keep their state)",
+      "layer": "api",
+      "files": ["apps/web/src/features/delivery/api/use-orderable-books-presence.ts"],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "delivery-in-transit.tsx:80 uses useLibraryPresence (all books, any ownership), apps/web/src/features/books/api/use-library-presence.ts:9-12",
+      "doneWhen": [
+        "hook calls useLibraryBooks(libraryListParams({ ...T1 object, pageSize: 1 })) with no q, no page state and no in-transit URL params",
+        "returns CollectionPresence via toCollectionPresence with total = pages[0]?.totalCount ?? 0 (apps/web/src/lib/collection-presence.ts:11-22)",
+        "query key comes from bookKeys.list, so useCreateBookOrder -> useDeliverySync -> bookChangeEffects.booksChanged statusChanged ('books' group, apps/web/src/features/books/api/book-change-effects.ts:137-138) refreshes it after an order is created"
+      ],
+      "tests": [],
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Copy for the no-orderable-books state (uk + en)",
+      "specRef": "1, bullet 2; 3, bullet 5",
+      "layer": "contract",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "delivery.states has empty / firstBook / filteredEmpty only; no wishlist-add CTA key",
+      "doneWhen": [
+        "delivery.states.noOrderable.title uk \"Поки немає книг для замовлення\", en \"No books to order yet\"",
+        "delivery.states.noOrderable.description uk \"Замовити можна книгу, якої в тебе ще немає і на яку немає активного замовлення. Додай її до списку бажань, і тут можна буде оформити замовлення.\", en \"You can order a book you do not own yet that has no active order. Add it to your wishlist and you can place the order here.\"",
+        "delivery.actions.addToWishlist uk \"Додати книгу до списку бажань\" (verbatim from spec), en \"Add a book to your wishlist\"",
+        "same keys exist in both files; delivery.states.firstBook removed if T4 leaves it unused"
+      ],
+      "tests": [],
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Книги в дорозі: gate the empty body and the header action on orderable presence",
+      "specRef": "1, bullets 1-3",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/delivery/components/delivery-in-transit.tsx",
+        "apps/web/src/features/delivery/components/delivery-in-transit-view.tsx"
+      ],
+      "dependsOn": ["T2", "T3"],
+      "mandatory": true,
+      "verdict": "PARTIAL",
+      "evidence": "delivery-in-transit.tsx:183 emptyContent(libraryPresence) -> :471-482 first-book only when library total 0; :185 hasNoLibraryBooks; :316-323 header shows Додати замовлення whenever the library has any book, so one owned book opens an empty picker (the QA defect); :320,:325,:431 BOOK_CREATE_PATH without ownership; view :194-201 first-book state",
+      "doneWhen": [
+        "useLibraryPresence is no longer used in delivery-in-transit.tsx; the orderable presence from T2 drives the empty body and the header",
+        "no orders and no active search/filter: presence pending -> { kind: loading }; error -> library-error state with retry; total 0 -> new no-orderable state (T3 title, description, primary addToWishlist); total > 0 -> existing { kind: empty }",
+        "no-orderable primary calls router.push(bookCreateHref({ ownershipStatus: \"want_to_buy\" })) (apps/web/src/features/books/model/book-create-href.ts:15-21), giving /books/new?ownershipStatus=want_to_buy",
+        "the same state is reached for an account with zero books and for an account whose books are all owned / borrowed / lent or have an active order",
+        "header action: total 0 -> addToWishlist button to the same href (hidden while the body already shows the no-orderable state, as first-book does today at :317); pending -> Додати замовлення rendered with loading and disabled; error -> Додати замовлення opens the form (A4); total > 0 -> Додати замовлення opens CreateBookOrderDialog in one click",
+        "the first-book content kind is removed from DeliveryContent or renamed no-orderable; assertNever switch still exhaustive"
+      ],
+      "tests": [
+        "apps/web/src/features/delivery/components/delivery-in-transit.test.tsx (exists): zero books, only owned books, one want_to_buy book; pending; error; header action per state; href asserted as /books/new?ownershipStatus=want_to_buy; request asserted to carry owner x3 + hasActiveOrder=false + pageSize=1"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "URL opener for the order form on /delivery/in-transit",
+      "specRef": "1, bullet 3 (open from statistics via the existing way, one click)",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/delivery/components/delivery-in-transit.tsx",
+        "apps/web/src/features/delivery/model/in-transit-params.ts"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "verdict": "FALSE (spec assumes an existing opener)",
+      "evidence": "CreateBookOrderDialog is mounted only at delivery-in-transit.tsx:430-434 behind local useState createOrderOpen (:95); in-transit-params.ts URL keys are filters only (ageBucket..structure, no open flag); the previous audit recorded the same gap: docs/specs/empty-states-refactor/tasks-stage3.json:538-540",
+      "doneWhen": [
+        "one cohesive constant names the param (for example DELIVERY_CREATE_ORDER = { urlKey: \"createOrder\", value: \"1\" }) and a helper builds /delivery/in-transit?createOrder=1",
+        "on /delivery/in-transit with the param and orderable total > 0 the dialog is open on first render after presence resolves, with no extra click",
+        "closing the dialog (cancel, success, Escape) removes the param from the URL with history replace, so Back and reload do not reopen it",
+        "orderable total 0 -> param removed, no-orderable state shown; pending -> nothing opens until resolved; error -> param removed, page keeps its error/normal state",
+        "the param is not part of listParams and does not count as an active filter (hasActiveFilters unchanged)"
+      ],
+      "tests": [
+        "apps/web/src/features/delivery/components/delivery-in-transit.test.tsx: arrival with createOrder=1 and an orderable book shows the dialog; with zero orderable books shows no-orderable state and no dialog; close removes the param (NuqsTestingAdapter hasMemory)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Статистика доставок: first-order empty state gated on orderable presence",
+      "specRef": "1, bullets 1-3",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/delivery/components/statistics/statistics-states.tsx",
+        "apps/web/src/features/delivery/components/delivery-statistics.tsx"
+      ],
+      "dependsOn": ["T2", "T3", "T5"],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "statistics-states.tsx:88-100 StatisticsNoOrdersEmpty always pushes plain /delivery/in-transit, which then showed the intermediate first-book state (QA defect); rendered at delivery-statistics.tsx:264-270",
+      "doneWhen": [
+        "StatisticsNoOrdersEmpty (or its caller) reads useOrderableBooksPresence",
+        "pending -> the existing no_orders skeleton (as delivery-statistics.tsx:273-279); error -> an error EmptyState with retry calling presence.retry",
+        "total 0 -> T3 title/description with primary addToWishlist -> bookCreateHref({ ownershipStatus: \"want_to_buy\" })",
+        "total > 0 -> allTimeEmpty copy unchanged, primary Додати перше замовлення -> router.push of the T5 href, landing in the open form in one click",
+        "budgetCard still renders next to every one of these branches"
+      ],
+      "tests": [
+        "apps/web/src/features/delivery/components/delivery-statistics.test.tsx (exists): no orders + zero orderable -> wishlist CTA href; no orders + orderable -> push to /delivery/in-transit?createOrder=1; pending; error; budget section present in each"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Keep the picker empty state as fallback",
+      "specRef": "1, bullet 4 (first sentence)",
+      "layer": "application",
+      "files": ["apps/web/src/features/delivery/components/create-order-book-picker-view.tsx"],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "verdict": "ALREADY DONE",
+      "evidence": "create-order-book-picker-view.tsx:56-69 renderEmpty: searched -> t(empty), else noBooks title/hint/cta; dialog wires onCreateBook with discard guard at create-book-order-dialog.tsx:178-189, :206-222",
+      "doneWhen": [
+        "renderEmpty branch and delivery.createOrder.bookPicker.noBooks keys still present after T1",
+        "regression only: no change required"
+      ],
+      "tests": [
+        "apps/web/src/features/delivery/components/create-book-order-dialog.test.tsx (exists) still covers the empty picker"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T7b",
+      "title": "Picker fallback CTA sends to the wishlist preset",
+      "specRef": "assumption A6 (not a spec requirement)",
+      "layer": "application",
+      "files": ["apps/web/src/features/delivery/components/delivery-in-transit.tsx"],
+      "dependsOn": ["T4"],
+      "mandatory": false,
+      "verdict": "MISSING",
+      "evidence": "delivery-in-transit.tsx:431 onCreateBook={() => router.push(BOOK_CREATE_PATH)} opens the form with default ownership none (apps/web/src/features/books/model/create-book-form.ts:86)",
+      "doneWhen": [
+        "CreateBookOrderDialog onCreateBook pushes bookCreateHref({ ownershipStatus: \"want_to_buy\" })"
+      ],
+      "tests": [],
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Budget reachable before the first order",
+      "specRef": "1, bullet 4 (second sentence)",
+      "layer": "application",
+      "files": ["apps/web/src/features/delivery/components/delivery-statistics.tsx"],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "verdict": "ALREADY DONE",
+      "evidence": "delivery-statistics.tsx:264-270 no_orders renders budgetCard; :243-245 initial error and :251 skeleton also carry it; statistics-budget.tsx:59-61 edit button always rendered, :98-103 unconfigured state with emptyCta opens the dialog",
+      "doneWhen": [
+        "after T6 every no_orders branch still renders budgetCard (regression check on the diff)"
+      ],
+      "tests": ["apps/web/src/features/delivery/components/delivery-statistics.test.tsx"],
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Add-book form opens with want_to_buy preselected",
+      "specRef": "1, bullet 2 (existing form with status already chosen)",
+      "layer": "application",
+      "files": ["apps/web/src/features/books/model/book-create-href.ts"],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "ALREADY DONE",
+      "evidence": "book-create-href.ts:4-9 schema includes want_to_buy, :15-21 bookCreateHref; app/[locale]/(app)/books/new/page.tsx:38 parses ownershipStatus, :53-58 passes it; create-book-form.tsx:17-40 forwards initialOwnershipStatus; book-form.tsx:167-170, :198 seeds the field; covered by book-form-initial-ownership.test.tsx; used already at books-to-buy-view.tsx:83",
+      "doneWhen": [
+        "T4 and T6 call bookCreateHref({ ownershipStatus: \"want_to_buy\" }); no new route or param"
+      ],
+      "tests": [],
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "useGoalsPresence: any goal in the account, before the status filter",
+      "specRef": "2, bullet 1",
+      "layer": "api",
+      "files": ["apps/web/src/features/reading-goals/api/use-goals-presence.ts"],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "goals-catalog.tsx:31-45 only the status-filtered catalog; goals-catalog-content.ts:36-37 status !== null -> filtered-empty regardless of account; overview cannot answer (packages/shared/src/reading-goals.ts:323-343 has active/completed totals, no expired or archived); unfiltered list includes archived (apps/api/src/modules/reading-goals/application/reading-goal-catalog.service.ts:72 filters only when status is set)",
+      "doneWhen": [
+        "hook calls useGoalsCatalog({ limit: 1, sort: GOALS_QUERY.sortDefault }) with no status (key goalKeys.catalog, so goal mutations invalidating goalKeys.root refresh it)",
+        "returns CollectionPresence via toCollectionPresence with total = pages[0]?.items.length ?? 0"
+      ],
+      "tests": [],
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Goals content kind for a status filter on an account with no goals",
+      "specRef": "2, bullets 1-2 and 4",
+      "layer": "domain",
+      "files": [
+        "apps/web/src/features/reading-goals/model/goals-catalog-content.ts",
+        "apps/web/src/features/reading-goals/components/goals-catalog.tsx"
+      ],
+      "dependsOn": ["T10"],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "goals-catalog-content.ts:9-14 kinds goals/empty/error/filtered-empty/loading; :36-37",
+      "doneWhen": [
+        "resolveGoalsCatalogContent takes the T10 presence; status !== null and no items: presence ready total 0 -> { kind: \"no-goals-filtered\", status }; total > 0 -> filtered-empty (unchanged); pending -> loading; error -> filtered-empty (A9)",
+        "status === null keeps the existing empty / goals branches untouched",
+        "goals-catalog.tsx passes the presence into the resolver"
+      ],
+      "tests": [
+        "model test next to goals-catalog-content.ts if one exists, otherwise apps/web/src/features/reading-goals/components/goals-catalog.test.tsx"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Goals view: bare archive-empty state when the account has no goals",
+      "specRef": "2, bullet 2",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/reading-goals/components/goals-catalog-view.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": ["T11"],
+      "mandatory": true,
+      "verdict": "MISSING",
+      "evidence": "goals-catalog-view.tsx:86-90 header create button shown for every kind except empty; :93 overview hidden only for empty; :95 toolbar (status chips, sort, view Segmented: goals-toolbar.tsx:51-105) hidden only for empty/error; :169-178 filtered-empty",
+      "doneWhen": [
+        "no-goals-filtered renders EmptyState with title t(FILTERED_EMPTY_TITLE_KEY[status]) (archived -> \"Архів порожній\"), primary \"Показати всі цілі\" (goals.catalog.filteredEmpty.showAll) calling onClearStatus",
+        "its description is a new key goals.catalog.noGoalsFiltered.description: uk \"У тебе ще немає цілей читання. Покажи всі цілі, щоб поставити першу.\", en \"You have no reading goals yet. Show all goals to set your first one.\" (the existing description points at the hidden status switch)",
+        "for no-goals-filtered the GoalsOverview, the whole GoalsToolbar and the header Нова ціль button are not rendered",
+        "filtered-empty (account has goals) keeps toolbar with status chips and the reset action; goals kind keeps the list and footer"
+      ],
+      "tests": [
+        "apps/web/src/features/reading-goals/components/goals-catalog.test.tsx (exists): ?status=archived with zero goals -> Архів порожній + Показати всі цілі, no Нова ціль, no sort, no view toggle, no summary cards; with one active goal -> toolbar and reset present; click reset -> status removed from URL and first-step state shown"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Reset clears the URL and shows the first-step state",
+      "specRef": "2, bullet 3",
+      "layer": "application",
+      "files": ["apps/web/src/features/reading-goals/components/goals-catalog.tsx"],
+      "dependsOn": ["T12"],
+      "mandatory": true,
+      "verdict": "ALREADY DONE",
+      "evidence": "goals-catalog.tsx:77 onClearStatus -> goalsQuery.setStatus(null); use-goals-query.ts:36 setState({ status }) with nuqs (null drops the key); status null + empty -> GoalsFirstStepState goals-first-step-state.tsx:46-105 (add-first-book -> BOOK_CREATE_PATH, fill-list -> /lists, create-goal -> onCreate) via goals-first-step.ts:13-24",
+      "doneWhen": ["the no-goals-filtered primary reuses onClearStatus; no second reset path"],
+      "tests": ["apps/web/src/features/reading-goals/components/goals-catalog.test.tsx"],
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Statistics Progress tab: rename the goals link",
+      "specRef": "3, bullet 1; 3, bullet 5",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/statistics/components/progress/reading-goal-dashboard.tsx",
+        "apps/web/src/features/statistics/components/progress/reading-goal-card.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "CONFIRMED (defect present)",
+      "evidence": "Progress tab renders variant full (statistics-progress-tab.tsx:38) -> reading-goal-dashboard.tsx:38-45 Link /goals with plus icon and t(\"create\"); statistics.goal.create = \"Створити ціль\" (uk.json:10199) / \"Create a goal\"; the Overview tab compact card reading-goal-card.tsx:69-75 uses the same key and also links /goals",
+      "doneWhen": [
+        "statistics.goal.create replaced by statistics.goal.openGoals: uk \"Перейти до цілей читання\" (verbatim), en \"Go to reading goals\"; old key removed from both files",
+        "reading-goal-dashboard.tsx:42 and reading-goal-card.tsx:73 use openGoals; icon plus -> arrow-right on both (A10)",
+        "goals.sidebar.create and goals.form.*.submit (\"Створити ціль\", they create) untouched"
+      ],
+      "tests": [
+        "tests under apps/web/src/features/statistics/components/** asserting \"Створити ціль\" / \"Create a goal\" must be updated (not opened this run)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Genres: one empty message",
+      "specRef": "3, bullet 2",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/genres/components/genres.tsx",
+        "apps/web/src/features/genres/components/genres-content.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "PARTIAL (likely source found, not seen in a browser)",
+      "evidence": "visible EmptyState title t(\"title\") at genres-content.tsx:225 and :233 (EmptyState renders it once, apps/web/src/components/empty-state.tsx:58-59); the same string is also rendered in the role=status sr-only paragraph genres.tsx:122-124 via listAnnouncement :157-159 (states.empty.title for reason library), which page-text QA reads as a second copy",
+      "doneWhen": [
+        "for the library-empty state \"У тебе ще немає жанрів\" occurs once in the DOM",
+        "listAnnouncement returns \"\" for state.kind empty with reason library; search and filter announcements unchanged",
+        "if browser QA shows a second visible copy elsewhere, that one is removed instead and this criterion is rewritten with its file:line"
+      ],
+      "tests": [
+        "apps/web/src/features/genres/components/genres.test.tsx (exists): getAllByText(\"У тебе ще немає жанрів\") has length 1 on zero-books and on books-without-genres accounts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Order history empty heading covers received and cancelled",
+      "specRef": "3, bullet 3; 3, bullet 5",
+      "layer": "application",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "CONFIRMED (defect present)",
+      "evidence": "default history tab is received (apps/web/src/features/delivery/model/history-params.ts:34-37, :83); its empty state delivery-history-view.tsx:179-185 uses delivery.history.states.empty.received.title = \"У тебе ще немає отриманих замовлень\" / \"You have no received orders yet\" while the description already covers received and cancelled; the cancelled tab has its own title at :170-176",
+      "doneWhen": [
+        "delivery.history.states.empty.received.title is uk \"У тебе ще немає завершених замовлень\" (verbatim), en \"You have no completed orders yet\"",
+        "delivery.history.states.empty.cancelled.* and filteredEmpty.* unchanged",
+        "no component change needed unless the key is renamed; if renamed, delivery-history-view.tsx:183 follows it"
+      ],
+      "tests": [
+        "apps/web/src/features/delivery/components/delivery-history.test.tsx (exists): assertions on \"У тебе ще немає отриманих замовлень\" / \"You have no received orders yet\" updated to the new title"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T17",
+      "title": "Моя бібліотека: first owned book when empty, owned-hint only with books",
+      "specRef": "3, bullet 4; 3, bullet 5",
+      "layer": "application",
+      "files": [
+        "apps/web/src/features/books/components/books-library.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "verdict": "PARTIAL",
+      "evidence": "books-library.tsx:62 offersNotOwnedBooks = my scope && presence ready && total > 0 already gates the secondary button (:188) and its handler (:256); but the description t(\"empty.my.description\") (:181) always says \"або познач наявні як власні\" / \"or mark existing books as owned\", and the primary label is empty.my.cta \"Додати книгу\" (:183-186) on an account with zero books; primary target is already bookCreateHref({ ownershipStatus: \"owned\" }) (:37, :61)",
+      "doneWhen": [
+        "my scope, presence ready total 0: description is a new key books.library.empty.my.noBooksDescription, uk \"Додай першу книгу, яку вже маєш, і вона зʼявиться тут.\", en \"Add the first book you own and it will appear here.\"; primary label is a new key books.library.empty.my.firstCta, uk \"Додати першу власну книгу\", en \"Add your first owned book\"; no secondary",
+        "my scope, presence ready total > 0: current description, Додати книгу primary and Позначити наявні книги як власні secondary unchanged",
+        "primary still routes to /books/new?ownershipStatus=owned in both cases",
+        "pending and error keep the existing emptyStatePrecondition handling (books-library.tsx:67, :231)",
+        "all scope copy untouched"
+      ],
+      "tests": [
+        "apps/web/src/features/books/components/books-library.test.tsx (exists): zero-books my scope shows firstCta and no mark-as-owned text anywhere; books-exist my scope shows the hint and the secondary"
+      ],
+      "status": "todo"
+    }
+  ],
+  "verifiedAssertions": [
+    {
+      "claim": "Order form picker excludes owned books and books with an active order",
+      "specRef": "1, bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "create-order-book-picker-view.tsx:12-16, :43; book-where.ts:55-57, :104-109"
+    },
+    {
+      "claim": "Header Додати замовлення opens the form with an empty picker on a one-owned-book account",
+      "specRef": "1, QA paragraph",
+      "verdict": "CONFIRMED",
+      "evidence": "delivery-in-transit.tsx:185 gates on any library book, :316-323"
+    },
+    {
+      "claim": "Statistics Додати перше замовлення leads to the intermediate in-transit page",
+      "specRef": "1, QA paragraph",
+      "verdict": "CONFIRMED",
+      "evidence": "statistics-states.tsx:99; delivery-in-transit.tsx:478 first-book state"
+    },
+    {
+      "claim": "An existing way opens the order form on the deliveries page from another page",
+      "specRef": "1, bullet 3",
+      "verdict": "FALSE",
+      "evidence": "only opener delivery-in-transit.tsx:95, :321, :430-434; in-transit-params.ts has no open flag; prior audit tasks-stage3.json:538-540"
+    },
+    {
+      "claim": "Add-book form can open with want_to_buy preselected",
+      "specRef": "1, bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "book-create-href.ts:15-21; books/new/page.tsx:38"
+    },
+    {
+      "claim": "Picker has its own empty state",
+      "specRef": "1, bullet 4",
+      "verdict": "ALREADY DONE",
+      "evidence": "create-order-book-picker-view.tsx:56-69"
+    },
+    {
+      "claim": "Budget available before the first order",
+      "specRef": "1, bullet 4",
+      "verdict": "ALREADY DONE",
+      "evidence": "delivery-statistics.tsx:264-270; statistics-budget.tsx:59-61, :98-103"
+    },
+    {
+      "claim": "Archived filter on an account without goals shows Архів порожній with totals, sort, view toggle, Нова ціль",
+      "specRef": "2, repro",
+      "verdict": "CONFIRMED",
+      "evidence": "goals-catalog-content.ts:36-37; goals-catalog-view.tsx:86-95"
+    },
+    {
+      "claim": "Reset removes the filter from the URL",
+      "specRef": "2, bullet 3",
+      "verdict": "ALREADY DONE",
+      "evidence": "goals-catalog.tsx:77; use-goals-query.ts:36"
+    },
+    {
+      "claim": "Normal page action matches preconditions (first book, lists, create goal)",
+      "specRef": "2, bullet 3",
+      "verdict": "ALREADY DONE",
+      "evidence": "goals-first-step.ts:13-24; goals-first-step-state.tsx:46-105"
+    },
+    {
+      "claim": "Goals exist, archive empty: status switch and reset kept",
+      "specRef": "2, bullet 4",
+      "verdict": "ALREADY DONE",
+      "evidence": "goals-catalog-view.tsx:95, :169-178"
+    },
+    {
+      "claim": "Archive with records keeps its list and actions",
+      "specRef": "2, bullet 4",
+      "verdict": "ALREADY DONE",
+      "evidence": "goals-catalog-view.tsx:180-198"
+    },
+    {
+      "claim": "Progress tab button reads Створити ціль and opens the goals page",
+      "specRef": "3, bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "reading-goal-dashboard.tsx:38-45; uk.json:10199"
+    },
+    {
+      "claim": "Genres empty block duplicates У тебе ще немає жанрів",
+      "specRef": "3, bullet 2",
+      "verdict": "PARTIAL",
+      "evidence": "genres.tsx:122-124, :157-159 sr-only status + genres-content.tsx:225/:233; no visible second copy found in code"
+    },
+    {
+      "claim": "Order history empty heading",
+      "specRef": "3, bullet 3",
+      "verdict": "CONFIRMED",
+      "evidence": "delivery-history-view.tsx:179-185; uk delivery.history.states.empty.received.title"
+    },
+    {
+      "claim": "My library: first owned book when empty, owned-hint only when books exist",
+      "specRef": "3, bullet 4",
+      "verdict": "PARTIAL",
+      "evidence": "secondary gated at books-library.tsx:62, :188; description :181 and cta :183-186 not gated"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A1",
+      "topic": "Where the orderable rule lives",
+      "recommendation": "FE constant in features/delivery/model (T1), reused by picker and probe; the BE copy at order-item-transition.ts:13 stays",
+      "reason": "moving it to packages/shared is a contract change with blast radius for one shared list; FE and BE already agree on the same three statuses"
+    },
+    {
+      "id": "A2",
+      "topic": "Presence endpoint",
+      "recommendation": "GET /api/books with the picker params and pageSize=1, read totalCount",
+      "reason": "no count-only endpoint exists; the precedent use-loan-candidates-presence.ts:11-24 does exactly this; quick-counts cannot express owner=none"
+    },
+    {
+      "id": "A3",
+      "topic": "Opening the form from statistics",
+      "recommendation": "nuqs param createOrder=1 on /delivery/in-transit, consumed and cleared by the page (T5)",
+      "reason": "spec wants a transition to the deliveries page; none exists (FALSE). Alternative: mount CreateBookOrderDialog on the statistics page, cheaper but the user stays on statistics after creating the order"
+    },
+    {
+      "id": "A4",
+      "topic": "Header action while presence is pending or failed",
+      "recommendation": "pending: Додати замовлення with loading, disabled; error: Додати замовлення stays usable",
+      "reason": "the header is a toolbar action; the body carries the error and retry when there are no orders, and the picker fallback covers a stale answer"
+    },
+    {
+      "id": "A5",
+      "topic": "In-transit empty state when an orderable book exists",
+      "recommendation": "keep delivery.states.empty copy and its Перейти до списку бажань CTA; the header Додати замовлення is the one-click entry",
+      "reason": "the spec does not name this CTA; changing it would be drift"
+    },
+    {
+      "id": "A6",
+      "topic": "Picker fallback target",
+      "recommendation": "optional T7b: point onCreateBook at the want_to_buy href",
+      "reason": "same destination for every no-orderable path; today it opens ownership none, which is orderable but not a wishlist book. Skip if the maintainer wants the fallback untouched"
+    },
+    {
+      "id": "A7",
+      "topic": "createOrder param when nothing is orderable",
+      "recommendation": "drop the param, show the no-orderable state",
+      "reason": "spec: with no orderable books show the explanation, never an empty picker"
+    },
+    {
+      "id": "A8",
+      "topic": "Status chips in the no-goals archive state",
+      "recommendation": "hide the whole GoalsToolbar, status chips included",
+      "reason": "spec bullet 2 keeps only Архів порожній and Показати всі цілі; every chip would lead to the same empty result; the existing empty kind already hides the full toolbar (goals-catalog-view.tsx:95). Alternative: render only the status chips"
+    },
+    {
+      "id": "A9",
+      "topic": "Goals presence probe and its failure",
+      "recommendation": "useGoalsCatalog({ limit: 1 }) without status; pending -> skeleton, error -> current filtered-empty",
+      "reason": "the unfiltered list includes archived goals (reading-goal-catalog.service.ts:72), the overview does not count expired or archived; falling back keeps the reset reachable"
+    },
+    {
+      "id": "A10",
+      "topic": "Scope of the Progress rename",
+      "recommendation": "rename the shared key, so the Overview compact card changes too, and swap plus for arrow-right",
+      "reason": "both buttons only navigate to /goals (spec: rename where the action opens the goals page); a plus icon promises creation"
+    },
+    {
+      "id": "A11",
+      "topic": "Genres duplicate source",
+      "recommendation": "silence the sr-only announcement for the library-empty state",
+      "reason": "the only second copy in code is genres.tsx:122-124; confirm in the browser before editing"
+    },
+    {
+      "id": "A12",
+      "topic": "Copy wording",
+      "recommendation": "uk strings quoted by the spec are verbatim; the other new strings in T3, T12, T14, T16 are proposals in the project voice (ти-form in uk)",
+      "reason": "spec gives only four verbatim strings"
+    }
+  ],
+  "qa": [
+    {
+      "id": "QA1",
+      "area": "delivery",
+      "check": "Account with zero books: /uk/delivery/in-transit and /uk/delivery/statistics both show the no-orderable explanation with Додати книгу до списку бажань; it opens /uk/books/new?ownershipStatus=want_to_buy with У списку бажань selected"
+    },
+    {
+      "id": "QA2",
+      "area": "delivery",
+      "check": "Account with only owned books: same as QA1 on both pages; header shows no Додати замовлення that leads to an empty picker"
+    },
+    {
+      "id": "QA3",
+      "area": "delivery",
+      "check": "Account with one want_to_buy book: in-transit header Додати замовлення opens the form in one click; statistics Додати перше замовлення lands on /uk/delivery/in-transit with the form open in one click; closing removes createOrder from the URL"
+    },
+    {
+      "id": "QA4",
+      "area": "delivery",
+      "check": "Budget card visible and editable on /uk/delivery/statistics with no orders in all three accounts"
+    },
+    {
+      "id": "QA5",
+      "area": "delivery",
+      "check": "Loading and error of the presence probe keep a skeleton / error state (simulate via fetch patch per memory note)"
+    },
+    {
+      "id": "QA6",
+      "area": "goals",
+      "check": "Direct /uk/goals?status=archived on an account without goals: Архів порожній + Показати всі цілі only; no summary cards, sort, view toggle, Нова ціль"
+    },
+    {
+      "id": "QA7",
+      "area": "goals",
+      "check": "Показати всі цілі removes status from the URL and shows the first-step state with the action that matches preconditions"
+    },
+    {
+      "id": "QA8",
+      "area": "goals",
+      "check": "Account with an active goal: /uk/goals?status=archived keeps status chips and reset; an archived test goal, if present, shows in the list"
+    },
+    {
+      "id": "QA9",
+      "area": "copy",
+      "check": "Statistics Прогрес tab shows Перейти до цілей читання and navigates to /uk/goals; genres empty block shows its title once; order history empty heading reads У тебе ще немає завершених замовлень; my library empty offers the first owned book and hides the owned-hint until books exist; en counterparts on /en"
+    },
+    {
+      "id": "QA10",
+      "area": "layout",
+      "check": "Every changed empty state at exactly 1366x768 and 390x844, zoom 100%: title, description and primary action visible together, no overlap, no horizontal scroll; report if the exact size is unavailable"
+    }
+  ]
+}

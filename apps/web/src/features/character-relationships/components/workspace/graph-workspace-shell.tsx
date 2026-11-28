@@ -23,6 +23,7 @@ import type {
   GraphNetworkPresentation,
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
+import type { GraphPathOrigin } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
 import type { GraphHiddenSelection } from "./graph-tree-status";
@@ -48,7 +49,11 @@ import {
 import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { PERSON_LAYOUT } from "../../model/workspace/graph-workspace-layout";
-import { GRAPH_WORKSPACE_VIEWS, toTreeOptions } from "../../model/workspace/graph-workspace-params";
+import {
+  GRAPH_PERSON_MODES,
+  GRAPH_WORKSPACE_VIEWS,
+  toTreeOptions,
+} from "../../model/workspace/graph-workspace-params";
 import { buildGraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import {
   type GraphWorkspaceSceneData,
@@ -73,6 +78,7 @@ import {
 import { GraphGuidedStart } from "./graph-guided-start";
 import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphPathExplorer } from "./graph-path-explorer";
+import { findGraphPathOrigin } from "./graph-path-origin";
 import { GraphSceneSection } from "./graph-scene-section";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
@@ -83,10 +89,12 @@ import {
   useGraphNetworkLocal,
   useGraphNetworkWorkspace,
 } from "./use-graph-network-workspace";
+import { useGraphPersonCameraCarry } from "./use-graph-person-camera-carry";
 import { useWorkspaceWidthClass } from "./use-workspace-width-class";
 
 type CreateLocalStateInput = {
   identityKey: string;
+  returning: Nullable<PersonPathReturn>;
   rootId: Nullable<string>;
   selection: GraphSceneSelection;
   view: GraphWorkspaceView;
@@ -103,9 +111,19 @@ type LayoutSnapshot = {
 
 type PanelIntent = "auto" | "closed" | "open";
 
+type PathReturnFocus = {
+  origin: Nullable<GraphPathOrigin>;
+};
+
 type PersonPanelIntent = {
   intent: PanelIntent;
   rootId: Nullable<string>;
+};
+
+type PersonPathReturn = PathReturnFocus & {
+  identityKey: string;
+  person: PersonExpansion;
+  selection: GraphSceneSelection;
 };
 
 type WorkspaceLocalState = {
@@ -118,6 +136,7 @@ type WorkspaceLocalState = {
   pendingOverwrite: Nullable<LayoutSnapshot>;
   person: PersonExpansion;
   relayout: number;
+  returnFocus: Nullable<PathReturnFocus>;
   rootId: Nullable<string>;
   selection: GraphSceneSelection;
   view: GraphWorkspaceView;
@@ -137,9 +156,12 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     widthClass,
   } = useWorkspaceWidthClass();
   const [immersive, setImmersive] = useState(false);
+  const [isRootPickerOpen, setIsRootPickerOpen] = useState(false);
   const lastTrigger = useRef<Nullable<HTMLElement>>(null);
   const focusNonce = useRef(0);
   const focusSceneStatus = useRef(false);
+  const handledReturnFocus = useRef<Nullable<PathReturnFocus>>(null);
+  const [pathReturn, setPathReturn] = useState<Nullable<PersonPathReturn>>(null);
   const statusId = useId();
   const filtersTriggerId = useId();
   const branchesTriggerId = useId();
@@ -158,9 +180,13 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const usesStatusFallback = isPanelScene || isNetworkScene;
   const hasActiveFilters = params.categories.length > 0 || params.types.length > 0;
   const treeOptions = isTreeScene ? toTreeOptions(params.treeLinks) : TREE_SCENE.defaultOptions;
+  const personCamera = useGraphPersonCameraCarry(
+    toGraphSceneKey([bookId, reader, params.characterId, params.categories, params.types]),
+  );
   const [local, setLocal] = useState<WorkspaceLocalState>(() =>
     createLocalState({
       identityKey,
+      returning: null,
       rootId: params.characterId,
       selection: null,
       view: params.view,
@@ -175,14 +201,17 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   });
   if (local.identityKey !== identityKey) {
     const keepsTreeSelection = isTreeScene && local.rootId === params.characterId;
+    const landsOnScene = !params.path;
     setLocal(
       createLocalState({
         identityKey,
+        returning: landsOnScene && pathReturn?.identityKey === identityKey ? pathReturn : null,
         rootId: params.characterId,
         selection: carriesNetwork || keepsTreeSelection ? local.selection : null,
         view: params.view,
       }),
     );
+    if (landsOnScene && pathReturn !== null) setPathReturn(null);
   }
   const actions = {
     ...urlActions,
@@ -201,6 +230,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     makeCenter: (characterId: string) => {
       focusSceneStatus.current = true;
       urlActions.makeCenter(characterId);
+    },
+    openPath: (request: Parameters<typeof urlActions.openPath>[0]) => {
+      setPathReturn(
+        isPersonScene
+          ? {
+              identityKey,
+              origin: request.origin ?? null,
+              person: local.person,
+              selection: local.selection,
+            }
+          : null,
+      );
+      urlActions.openPath(request);
     },
     setTreeScope: (scope: Parameters<typeof urlActions.setTreeScope>[0]) => {
       const selected = local.selection?.kind === "character" ? local.selection.id : null;
@@ -242,6 +284,8 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const isSceneError = (scene.isError && scene.data === undefined) || isUnavailable;
   const isStatusInline = isPanelScene && sceneRequest !== null;
   const counterText = useGraphCounterText(presentation);
+  const counters = presentation?.counters ?? null;
+  const neighborCount = counters?.kind === "person" ? counters.neighbors : null;
   const network = isNetworkScene ? (presentation?.network ?? null) : null;
   const networkFocusBucketId = toNetworkFocusBucketId(network);
 
@@ -277,11 +321,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     }));
   }
 
+  const returnFocus = local.returnFocus;
   useEffect(() => {
-    if (!isSceneReady || !focusSceneStatus.current) return;
+    if (!isSceneReady) return;
+    if (returnFocus !== null && handledReturnFocus.current !== returnFocus) {
+      handledReturnFocus.current = returnFocus;
+      focusSceneStatus.current = false;
+      focusPathReturn({ origin: returnFocus.origin, statusId });
+      return;
+    }
+    if (!focusSceneStatus.current) return;
     focusSceneStatus.current = false;
     document.getElementById(statusId)?.focus();
-  }, [isSceneReady, identityKey, statusId]);
+  }, [isSceneReady, identityKey, returnFocus, statusId]);
   const hasSelection = selection !== null;
   const hasPersonPanel = isPanelScene && isSceneReady && isPersonPanelOpen;
 
@@ -429,12 +481,14 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   }
 
   function resetLayout() {
-    const relayout = () =>
+    const relayout = () => {
+      personCamera.drop();
       setLocal((current) => ({
         ...current,
         pendingOverwrite: null,
         relayout: current.relayout + 1,
       }));
+    };
     if ((savedLayout.layout.data ?? null) === null) {
       relayout();
       return;
@@ -606,6 +660,35 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     ) : (
       viewSwitch
     );
+  const sceneSummary = isPersonScene ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {neighborCount === null ? (
+        <p aria-hidden className="text-sm text-muted-foreground">
+          {t("states.loading")}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {t("counters.neighbors", { count: neighborCount })}
+        </p>
+      )}
+      <Segmented
+        label={t("personMode.label")}
+        onValueChange={(next) => {
+          const personMode = GRAPH_PERSON_MODES.find((mode) => mode === next);
+          if (personMode !== undefined) actions.setPersonMode(personMode);
+        }}
+        options={GRAPH_PERSON_MODES.map((mode) => ({
+          label: t(`personMode.${mode}`),
+          value: mode,
+        }))}
+        value={params.personMode}
+      />
+    </div>
+  ) : (
+    <p aria-hidden className="text-sm text-muted-foreground">
+      {counterText ?? t("states.loading")}
+    </p>
+  );
 
   return (
     <div
@@ -633,11 +716,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
             {immersive && isTreeScene ? null : isStatusInline ? (
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 {modeSwitch}
-                {isSceneError ? null : (
-                  <p aria-hidden className="text-sm text-muted-foreground">
-                    {counterText ?? t("states.loading")}
-                  </p>
-                )}
+                {isSceneError ? null : sceneSummary}
               </div>
             ) : (
               modeSwitch
@@ -652,6 +731,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               onTreeOptionsReset={actions.resetTreeLinks}
               params={params}
               rootParticipant={toRootParticipant({ presentation, rootId: params.characterId })}
+              rootPicker={{ onOpenChange: setIsRootPickerOpen, open: isRootPickerOpen }}
               treeOptions={treeOptions}
               widthClass={sceneWidthClass}
             />
@@ -666,7 +746,12 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
             )}
           </div>
           {sceneRequest === null && params.view !== "network" ? (
-            <GraphGuidedStart book={book} onChoose={actions.chooseCharacter} view={params.view} />
+            <GraphGuidedStart
+              book={book}
+              onChoose={actions.chooseCharacter}
+              onOpenPicker={() => setIsRootPickerOpen(true)}
+              view={params.view}
+            />
           ) : (
             <GraphSceneSection
               actions={actions}
@@ -708,6 +793,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   person: withPersonMore({ expansion: current.person, hop }),
                 }))
               }
+              onResetFilters={() => {
+                actions.resetFilters();
+                requestAnimationFrame(() => document.getElementById(filtersTriggerId)?.focus());
+              }}
               onRestoreFocus={restoreFocus}
               onRetry={() => void scene.refetch()}
               onRevealCharacter={findCharacter}
@@ -715,6 +804,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               onToggleImmersive={() => setImmersive((current) => !current)}
               params={params}
               pendingOverwrite={local.pendingOverwrite !== null}
+              personCamera={personCamera.toCarry({ hasSavedViewport: restore !== null, sceneKey })}
               personPanel={
                 isPersonScene ? { isOpen: isPersonPanelOpen, onClose: closePersonPanel } : null
               }
@@ -744,6 +834,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
 
 function createLocalState({
   identityKey,
+  returning,
   rootId,
   selection,
   view,
@@ -756,12 +847,25 @@ function createLocalState({
     genealogy: EMPTY_GENEALOGY_EXPANSION,
     identityKey,
     pendingOverwrite: null,
-    person: EMPTY_PERSON_EXPANSION,
+    person: returning?.person ?? EMPTY_PERSON_EXPANSION,
     relayout: 0,
+    returnFocus: returning === null ? null : { origin: returning.origin },
     rootId,
-    selection,
+    selection: returning === null ? selection : returning.selection,
     view,
   };
+}
+
+function focusPathReturn({
+  origin,
+  statusId,
+}: {
+  origin: Nullable<GraphPathOrigin>;
+  statusId: string;
+}): void {
+  requestAnimationFrame(() => {
+    (findGraphPathOrigin(origin) ?? document.getElementById(statusId))?.focus();
+  });
 }
 
 function focusTrigger(trigger: Nullable<HTMLElement>): void {

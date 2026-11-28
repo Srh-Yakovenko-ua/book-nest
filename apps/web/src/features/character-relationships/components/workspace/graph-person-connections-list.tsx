@@ -56,6 +56,7 @@ export function GraphPersonConnectionsList({
   widthClass,
 }: GraphPersonConnectionsListProps) {
   const t = useTranslations("relationships.workspace.personList");
+  const tDirection = useTranslations("relationships.workspace.panel.person.direction");
   const toLabel = useGraphPairLabel();
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState<number>(PERSON_LIST.initial);
@@ -172,11 +173,23 @@ export function GraphPersonConnectionsList({
             const pair = semantics.get(entry.connection.id);
             if (first === undefined || second === undefined || pair === undefined) return null;
             const names = t("pair", { first: first.displayName, second: second.displayName });
+            const label = toLabel(pair);
+            const direction =
+              pair.tone !== "masked" && pair.direction.kind === "directed"
+                ? tDirection("directed", {
+                    source: nameOf(pair.direction.sourceId),
+                    target: nameOf(pair.direction.targetId),
+                  })
+                : null;
             return (
               <li className="min-w-0" key={entry.connection.id}>
                 <button
                   aria-current={selectedId === entry.connection.id ? "true" : undefined}
-                  aria-label={t("open", { label: toLabel(pair), names })}
+                  aria-label={
+                    direction === null
+                      ? t("open", { label, names })
+                      : t("openDirected", { direction, label, names })
+                  }
                   className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-background/60 px-3 py-2 text-left transition-colors outline-none hover:border-accent-border hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:border-primary aria-[current=true]:bg-accent/30 aria-[current=true]:ring-2 aria-[current=true]:ring-primary motion-reduce:transition-none"
                   onClick={() => onConnectionOpen(entry.connection.id)}
                   type="button"
@@ -187,6 +200,9 @@ export function GraphPersonConnectionsList({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <TruncatedText className="text-sm font-medium" lines={2} text={names} />
+                    {direction === null ? null : (
+                      <TruncatedText className="text-xs text-muted-foreground" text={direction} />
+                    )}
                     <GraphPersonRelationChip className="self-start" semantics={pair} />
                   </span>
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />

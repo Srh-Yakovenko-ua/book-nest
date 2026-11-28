@@ -278,12 +278,15 @@ describe("ReadingGoalCard", () => {
     ).toBeInTheDocument();
   });
 
-  it.each(VARIANTS)("offers to create a goal when there is none in the %s card", (variant) => {
+  it.each(VARIANTS)("leads to the reading goals when there is none in the %s card", (variant) => {
     renderWithProviders(
       <ReadingGoalCard goal={{ activeGoalsCount: 0, primaryGoal: null }} variant={variant} />,
     );
 
-    expect(screen.getByRole("link", { name: goalText.create })).toHaveAttribute("href", "/goals");
+    expect(screen.getByRole("link", { name: goalText.openGoals })).toHaveAttribute(
+      "href",
+      "/goals",
+    );
   });
 
   it.each(VARIANTS)("shows no zero progress for a missing goal in the %s card", (variant) => {

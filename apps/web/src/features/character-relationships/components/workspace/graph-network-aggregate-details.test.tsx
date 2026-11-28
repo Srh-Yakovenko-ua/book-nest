@@ -26,12 +26,18 @@ const SIDES = { source: "House Stark", target: "House Lannister" } as const;
 
 const LINK = { edgeCount: 14, pairCount: 7 } as const;
 
+const typeNames = messages.relationships.types;
+
 const SEMANTICS: GraphPairSemantics = {
-  direction: { kind: "mixed" },
+  direction: { kind: "symmetric" },
+  maskedCount: 0,
   relationshipCount: 2,
   singleEdge: null,
   tone: "mixed",
+  visibleTypes: ["enemy_of", "spouse_of"],
 };
+
+const PAIR_LABEL = `${typeNames.enemy_of} · ${typeNames.spouse_of}`;
 
 const PAIRS = Array.from({ length: LINK.pairCount }, (_, index): GraphNetworkAggregatePair => ({
   connectionId: `connection-${index + 1}`,
@@ -66,7 +72,7 @@ function exploreName(group: string): string {
 
 function pairName(number: number): string {
   return translate("networkPanel.aggregate.pairs.open", {
-    label: translate("pair.count", { count: SEMANTICS.relationshipCount }),
+    label: PAIR_LABEL,
     names: translate("networkPanel.aggregate.pairs.names", {
       first: `Stark ${number}`,
       second: `Lannister ${number}`,

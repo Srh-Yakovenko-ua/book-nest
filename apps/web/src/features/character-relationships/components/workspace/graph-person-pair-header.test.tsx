@@ -24,9 +24,11 @@ const SECOND = makeRelationshipGraphNode({ id: "second", name: "Ciri" });
 
 const DIRECTED: GraphPairSemantics = {
   direction: { kind: "directed", sourceId: SECOND.id, targetId: FIRST.id },
+  maskedCount: 0,
   relationshipCount: 1,
   singleEdge: makeRelationshipGraphEdge({ source: SECOND.id, target: FIRST.id }),
   tone: "family",
+  visibleTypes: ["guardian_of"],
 };
 
 function nameOf(id: string): string {

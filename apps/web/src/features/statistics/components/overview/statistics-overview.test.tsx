@@ -612,14 +612,14 @@ describe("StatisticsOverview compact overview", () => {
       expect(screen.queryByText(text.goal.pace)).toBeNull();
     });
 
-    it("offers to create a goal when the current period has none", async () => {
+    it("leads to the reading goals when the current period has none", async () => {
       const overview = overviewFixture();
       overviewResponse = () =>
         jsonResponse({ ...overview, goal: { activeGoalsCount: 0, primaryGoal: null } });
       renderStatistics();
 
       expect(await screen.findByText(text.goal.currentTitle)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: text.goal.create })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: text.goal.openGoals })).toHaveAttribute(
         "href",
         "/goals",
       );
@@ -637,7 +637,7 @@ describe("StatisticsOverview compact overview", () => {
 
       await screen.findByText(text.recentReads.title);
       expect(screen.queryByText(text.goal.currentTitle)).toBeNull();
-      expect(screen.queryByRole("link", { name: text.goal.create })).toBeNull();
+      expect(screen.queryByRole("link", { name: text.goal.openGoals })).toBeNull();
     });
   });
 });

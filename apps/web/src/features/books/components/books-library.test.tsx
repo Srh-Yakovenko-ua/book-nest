@@ -435,7 +435,7 @@ describe("BooksLibrary empty base", () => {
     renderLibrary("my");
     await screen.findByRole("heading", { name: library.empty.my.title });
 
-    await userEvent.click(screen.getByRole("button", { name: library.empty.my.cta }));
+    await userEvent.click(screen.getByRole("button", { name: library.empty.my.firstCta }));
 
     expect(routerPush).toHaveBeenCalledWith("/books/new?ownershipStatus=owned");
   });
@@ -445,7 +445,8 @@ describe("BooksLibrary empty base", () => {
     renderLibrary("my");
     await screen.findByRole("heading", { name: library.empty.my.title });
 
-    expect(screen.getAllByRole("button", { name: library.addBook })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: library.empty.my.firstCta })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: library.addBook })).not.toBeInTheDocument();
   });
 
   it("hides the summary cards on the empty my-library", async () => {
@@ -477,6 +478,31 @@ describe("BooksLibrary empty base", () => {
 
     expect(
       screen.queryByRole("button", { name: library.empty.my.secondary }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("invites the first owned book on an account without books", async () => {
+    mockLibraryTotals({ all: 0, my: 0 });
+    renderLibrary("my");
+    await screen.findByRole("heading", { name: library.empty.my.title });
+
+    expect(screen.getByText(library.empty.my.noBooksDescription)).toBeInTheDocument();
+    expect(screen.queryByText(library.empty.my.description)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: library.empty.my.secondary }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the add-or-mark copy when the library has books but none owned", async () => {
+    mockLibraryTotals({ all: 3, my: 0 });
+    renderLibrary("my");
+    await screen.findByRole("button", { name: library.empty.my.secondary });
+
+    expect(screen.getByText(library.empty.my.description)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: library.empty.my.cta })).toBeInTheDocument();
+    expect(screen.queryByText(library.empty.my.noBooksDescription)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: library.empty.my.firstCta }),
     ).not.toBeInTheDocument();
   });
 

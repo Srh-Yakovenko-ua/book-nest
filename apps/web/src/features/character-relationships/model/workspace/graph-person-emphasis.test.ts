@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { GraphConnection } from "./graph-connections";
+import type { GraphPersonEdgeIdleWeight } from "./graph-person-emphasis";
+
 import { makeRelationshipGraphEdge, RELATIONSHIP_FIXTURE } from "../relationships.fixtures";
 import { toGraphConnectionId, toGraphConnections } from "./graph-connections";
-import { toGraphPersonEmphasis } from "./graph-person-emphasis";
+import { toGraphPersonEdgeIdleWeight, toGraphPersonEmphasis } from "./graph-person-emphasis";
 
 const CHARACTER = {
   ciri: RELATIONSHIP_FIXTURE.ciri.id,
@@ -83,5 +86,31 @@ describe("toGraphPersonEmphasis", () => {
     });
 
     expect(emphasis).toBeNull();
+  });
+});
+
+describe("toGraphPersonEdgeIdleWeight", () => {
+  it.each<{
+    connection: Pick<GraphConnection, "sourceId" | "targetId">;
+    label: string;
+    weight: GraphPersonEdgeIdleWeight;
+  }>([
+    {
+      connection: { sourceId: CHARACTER.geralt, targetId: CHARACTER.ciri },
+      label: "starts at the root",
+      weight: "root",
+    },
+    {
+      connection: { sourceId: CHARACTER.ciri, targetId: CHARACTER.geralt },
+      label: "ends at the root",
+      weight: "root",
+    },
+    {
+      connection: { sourceId: CHARACTER.ciri, targetId: CHARACTER.yennefer },
+      label: "does not touch the root",
+      weight: "peripheral",
+    },
+  ])("weighs an edge that $label as $weight", ({ connection, weight }) => {
+    expect(toGraphPersonEdgeIdleWeight({ connection, rootId: CHARACTER.geralt })).toBe(weight);
   });
 });

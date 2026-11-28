@@ -40,6 +40,8 @@ const RELATIONSHIP = {
 const SEMANTICS = {
   adoptiveParent: { type: "adoptive_parent_of" },
   mentor: { category: "mentorship", type: "mentor_of" },
+  sibling: { directionality: "symmetric", type: "sibling_of" },
+  spouse: { directionality: "symmetric", type: "spouse_of" },
 } as const satisfies Record<string, Partial<CharacterGraphEdgeView>>;
 
 const MASKED_EDGE_CASES: { label: string; overrides: Partial<CharacterGraphEdgeView> }[] = [
@@ -160,6 +162,52 @@ describe("toGraphPairSemantics", () => {
 
     expect(semanticsOf(edges).map((semantics) => semantics.direction)).toEqual([
       { kind: "directed", sourceId: CHARACTER.ciri, targetId: CHARACTER.geralt },
+    ]);
+  });
+
+  it("lists the visible types of a pair in edge id order", () => {
+    const edges = [
+      relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.sibling),
+      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.spouse),
+    ];
+
+    expect(semanticsOf(edges)).toEqual([
+      expect.objectContaining({ maskedCount: 0, visibleTypes: ["spouse_of", "sibling_of"] }),
+    ]);
+  });
+
+  it.each(MASKED_EDGE_CASES)(
+    "lists only the visible type and counts the edge that $label",
+    ({ overrides }) => {
+      const edges = [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, overrides),
+        relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.sibling),
+      ];
+
+      expect(semanticsOf(edges)).toEqual([
+        expect.objectContaining({ maskedCount: 1, tone: "masked", visibleTypes: ["sibling_of"] }),
+      ]);
+    },
+  );
+
+  it("lists a type shared by several edges of a pair once", () => {
+    const edges = [
+      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.spouse),
+      relationship(RELATIONSHIP.second, CHARACTER.ciri, CHARACTER.geralt, SEMANTICS.spouse),
+    ];
+
+    expect(semanticsOf(edges).map((semantics) => semantics.visibleTypes)).toEqual([["spouse_of"]]);
+  });
+
+  it("lists no types and counts every edge of a pair whose edges are all masked", () => {
+    const edges = [
+      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, { typeHidden: true }),
+      relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, { category: null }),
+      relationship(RELATIONSHIP.third, CHARACTER.ciri, CHARACTER.geralt, { type: null }),
+    ];
+
+    expect(semanticsOf(edges)).toEqual([
+      expect.objectContaining({ maskedCount: 3, visibleTypes: [] }),
     ]);
   });
 });

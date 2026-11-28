@@ -1,6 +1,9 @@
 import type { Nullable, ReadingGoalListItem } from "@app/shared";
 
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { CollectionPresence } from "@/lib/collection-presence";
+
+import { assertNever } from "@/lib/assert-never";
 
 import type { GoalsStatus } from "./goals-query";
 
@@ -11,7 +14,8 @@ export type GoalsCatalogContent =
   | { kind: "empty" }
   | { kind: "error" }
   | { kind: "filtered-empty"; status: GoalsStatus }
-  | { kind: "loading" };
+  | { kind: "loading" }
+  | { kind: "no-goals-filtered"; status: GoalsStatus };
 
 type GoalsCatalogSnapshot = {
   goals: ReadingGoalListItem[];
@@ -20,11 +24,13 @@ type GoalsCatalogSnapshot = {
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
   isPending: boolean;
+  presence: CollectionPresence;
   status: Nullable<GoalsStatus>;
 };
 
 export function resolveGoalsCatalogContent({
   goals,
+  presence,
   status,
   ...cursor
 }: GoalsCatalogSnapshot): GoalsCatalogContent {
@@ -34,7 +40,28 @@ export function resolveGoalsCatalogContent({
     return { footer: content.footer, goals: content.items, kind: "goals" };
   }
   if (content.kind === "empty") {
-    return status === null ? { kind: "empty" } : { kind: "filtered-empty", status };
+    return status === null ? { kind: "empty" } : resolveFilteredEmpty({ presence, status });
   }
   return content;
+}
+
+function resolveFilteredEmpty({
+  presence,
+  status,
+}: {
+  presence: CollectionPresence;
+  status: GoalsStatus;
+}): GoalsCatalogContent {
+  switch (presence.kind) {
+    case "error":
+      return { kind: "filtered-empty", status };
+    case "pending":
+      return { kind: "loading" };
+    case "ready":
+      return presence.total === 0
+        ? { kind: "no-goals-filtered", status }
+        : { kind: "filtered-empty", status };
+    default:
+      return assertNever(presence);
+  }
 }

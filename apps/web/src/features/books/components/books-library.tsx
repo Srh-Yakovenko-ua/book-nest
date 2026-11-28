@@ -45,6 +45,15 @@ const BOOKS_LIBRARY_LINKS = {
   }),
 };
 
+const BOOKS_LIBRARY_EMPTY_COPY = {
+  all: { cta: "firstBook.cta", description: "library.empty.all.description" },
+  firstOwnedBook: {
+    cta: "library.empty.my.firstCta",
+    description: "library.empty.my.noBooksDescription",
+  },
+  my: { cta: "library.empty.my.cta", description: "library.empty.my.description" },
+} as const;
+
 export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
   const t = useTranslations("books.library");
   const tBooks = useTranslations("books");
@@ -60,6 +69,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
 
   const onAddBook = () => router.push(BOOKS_LIBRARY_LINKS.createBook[scope]);
   const offersNotOwnedBooks = scope === "my" && presence.kind === "ready" && presence.total > 0;
+  const isFirstOwnedBook = scope === "my" && presence.kind === "ready" && presence.total === 0;
   const libraryChrome = collectionChrome({
     baseTotal: overview.data?.summary.total,
     hasQuery: library.hasActiveSearch || library.hasActiveFilters,
@@ -177,14 +187,12 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
     },
   ];
 
+  const emptyCopy = BOOKS_LIBRARY_EMPTY_COPY[isFirstOwnedBook ? "firstOwnedBook" : scope];
   const emptyState: EmptyStateEntry = {
-    desc: t(`empty.${scope}.description`),
+    desc: tBooks(emptyCopy.description),
     illu: scope === "all" ? "empty-all-books" : "empty-library",
     illuSize: "lg",
-    primary: {
-      icon: "plus",
-      label: scope === "all" ? tBooks("firstBook.cta") : t("empty.my.cta"),
-    },
+    primary: { icon: "plus", label: tBooks(emptyCopy.cta) },
     secondary: offersNotOwnedBooks ? { icon: "book", label: t("empty.my.secondary") } : undefined,
     title: t(`empty.${scope}.title`),
   };

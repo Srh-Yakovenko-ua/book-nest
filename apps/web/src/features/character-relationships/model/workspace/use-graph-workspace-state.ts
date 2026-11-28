@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 
 import type { TreeOptions } from "./graph-tree-scene";
 import type {
+  GraphPersonMode,
   GraphTreeScope,
   GraphWorkspaceParams,
   GraphWorkspaceView,
@@ -30,6 +31,8 @@ const HISTORY = {
   replace: { history: "replace" },
 } as const;
 
+export type GraphPathOrigin = "details" | "toolbar";
+
 export type GraphWorkspaceState = {
   actions: GraphWorkspaceActions;
   params: GraphWorkspaceParams;
@@ -43,7 +46,11 @@ type GraphWorkspaceActions = {
   exploreFromPath: (characterId: string) => void;
   focusNetworkGroup: (key: Nullable<string>) => void;
   makeCenter: (characterId: string) => void;
-  openPath: (fromId: Nullable<string>) => void;
+  openPath: (request: {
+    from: Nullable<string>;
+    origin?: GraphPathOrigin;
+    to?: Nullable<string>;
+  }) => void;
   resetFilters: () => void;
   resetTreeLinks: () => void;
   setDepth: (depth: number) => void;
@@ -51,6 +58,7 @@ type GraphWorkspaceActions = {
   setGenerations: (generations: { treeDown: number; treeUp: number }) => void;
   setNetworkGroup: (grouping: NetworkGrouping) => void;
   setPathEndpoints: (endpoints: { from: Nullable<string>; to: Nullable<string> }) => void;
+  setPersonMode: (personMode: GraphPersonMode) => void;
   setTreeOptions: (options: TreeOptions) => void;
   setTreeScope: (scope: { characterId: Nullable<string>; treeScope: GraphTreeScope }) => void;
   setView: (view: GraphWorkspaceView) => void;
@@ -95,7 +103,7 @@ export function useGraphWorkspaceState(): GraphWorkspaceState {
         },
         HISTORY.push,
       ),
-    openPath: (fromId) => void setParams({ from: fromId, path: true, to: null }, HISTORY.push),
+    openPath: ({ from, to }) => void setParams({ from, path: true, to: to ?? null }, HISTORY.push),
     resetFilters: () => void setParams(GRAPH_WORKSPACE_FILTERS_RESET, HISTORY.replace),
     resetTreeLinks: () => void setParams({ treeLinks: TREE_LINKS_DEFAULT }, HISTORY.replace),
     setDepth: (depth) => void setParams({ depth }, HISTORY.replace),
@@ -105,6 +113,7 @@ export function useGraphWorkspaceState(): GraphWorkspaceState {
     setNetworkGroup: (networkGroup) =>
       void setParams({ networkFocus: null, networkGroup }, HISTORY.replace),
     setPathEndpoints: (endpoints) => void setParams(endpoints, HISTORY.replace),
+    setPersonMode: (personMode) => void setParams({ personMode }, HISTORY.replace),
     setTreeOptions: (options) =>
       void setParams({ treeLinks: toTreeLinks(options) }, HISTORY.replace),
     setTreeScope: (scope) => void setParams(scope, HISTORY.push),

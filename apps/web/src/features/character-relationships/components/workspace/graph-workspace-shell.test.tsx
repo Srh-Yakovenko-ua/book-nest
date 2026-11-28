@@ -23,11 +23,13 @@ import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-
 import type { GraphSceneValue } from "./graph-scene-context";
 
 import {
+  makeCharacterPage,
   makeRelationshipDetails,
   makeRelationshipEdge,
   makeRelationshipGraph,
   makeRelationshipGraphEdge,
   makeRelationshipGraphNode,
+  makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "../../model/relationships.fixtures";
 import { GraphWorkspaceShell } from "./graph-workspace-shell";
@@ -144,6 +146,7 @@ const API = {
   layout: "/api/character-graph-layouts",
   path: "/api/character-relationships/path",
   relationship: (relationshipId: string) => `/api/character-relationships/${relationshipId}`,
+  roster: `/api/books/${BOOK.id}/characters`,
   summary: `/api/books/${BOOK.id}/character-summary`,
 } as const;
 
@@ -153,6 +156,9 @@ const SEARCH = {
   networkFamily: "?view=network&categories=family",
   path: `?path=1&from=${GERALT.id}&to=${CIRI.id}`,
   person: `?characterId=${GERALT.id}`,
+  personFriends: `?characterId=${GERALT.id}&types=friend_of`,
+  personList: `?characterId=${GERALT.id}&personMode=list`,
+  personSocial: `?characterId=${GERALT.id}&categories=social`,
   tree: `?view=tree&characterId=${CIRI.id}&categories=social`,
   treeNoLinks: `?view=tree&characterId=${CIRI.id}&categories=social&treeLinks=none`,
 } as const;
@@ -213,12 +219,18 @@ const LABELS = {
       copy.personList.pair.replace("{first}", CIRI.name).replace("{second}", YENNEFER.name),
     )
     .replace("{label}", copy.tree.lineageKinds.adoptive),
-  openGeraltCiri: copy.personList.open
+  openGeraltCiri: copy.personList.openDirected
     .replace(
       "{names}",
       copy.personList.pair.replace("{first}", GERALT.name).replace("{second}", CIRI.name),
     )
-    .replace("{label}", messages.relationships.types.guardian_of),
+    .replace("{label}", messages.relationships.types.guardian_of)
+    .replace(
+      "{direction}",
+      copy.panel.person.direction.directed
+        .replace("{source}", GERALT.name)
+        .replace("{target}", CIRI.name),
+    ),
   pickGeralt: copy.guided.pick.replace("{name}", GERALT.name),
   resetYennefer: translate("network.notices.resetBlocked", { name: YENNEFER.name }),
   socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
@@ -311,6 +323,7 @@ const GRAPHS = {
       makeRelationshipGraphNode(character),
     ),
   }),
+  personAlone: makeRelationshipGraph({ edges: [], nodes: [makeRelationshipGraphNode(GERALT)] }),
 };
 
 const FAMILY_TREE: FamilyTreeGraphView = {
@@ -487,6 +500,8 @@ function respond({
       return json(
         makeRelationshipDetails({ relationship: makeRelationshipEdge({ id: IDS.geraltCiri }) }),
       );
+    case `GET ${API.roster}`:
+      return json(makeCharacterPage(CAST.map((member) => makeRosterCharacter(member))));
     case `GET ${API.summary}`:
       return json(
         makeBookCharacterSummary({
@@ -504,6 +519,13 @@ function respond({
     default:
       return Promise.reject(new Error(`unexpected fetch: ${route}`));
   }
+}
+
+async function roundTripPathFromDetails(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name }));
+  const details = await screen.findByRole("complementary", { name });
+  await userEvent.click(within(details).getByRole("button", { name: copy.panel.person.findPath }));
+  await userEvent.click(await screen.findByRole("button", { name: copy.path.back }));
 }
 
 function serve(overrides: Partial<GraphRoutes> = {}) {
@@ -593,7 +615,7 @@ describe("GraphWorkspaceShell person view", () => {
   });
 
   it("opens a pair from the connections list without moving the center", async () => {
-    renderWorkspace({ search: SEARCH.person });
+    renderWorkspace({ search: SEARCH.personList });
 
     await userEvent.click(await screen.findByRole("button", { name: LABELS.openGeraltCiri }));
 
@@ -603,6 +625,38 @@ describe("GraphWorkspaceShell person view", () => {
     expect(
       urlState.updates.filter((update) => update.searchParams.get("characterId") !== GERALT.id),
     ).toEqual([]);
+  });
+
+  it("switches between the map and the connections list keeping the center and depth", async () => {
+    renderWorkspace({ search: `${SEARCH.person}&depth=2` });
+
+    await userEvent.click(
+      within(await screen.findByRole("radiogroup", { name: copy.personMode.label })).getByRole(
+        "radio",
+        { name: copy.personMode.list },
+      ),
+    );
+
+    expect(await screen.findByRole("region", { name: copy.personList.title })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({
+        characterId: GERALT.id,
+        depth: "2",
+        personMode: "list",
+      }),
+    );
+
+    await userEvent.click(
+      within(screen.getByRole("radiogroup", { name: copy.personMode.label })).getByRole("radio", {
+        name: copy.personMode.map,
+      }),
+    );
+
+    expect(await screen.findByRole("button", { name: CIRI.name })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: copy.personList.title })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({ characterId: GERALT.id, depth: "2" }),
+    );
   });
 
   it("says the character is unavailable when the book has no such character", async () => {
@@ -634,6 +688,100 @@ describe("GraphWorkspaceShell person view", () => {
     nextGraph.release(GRAPHS.nextPage);
 
     expect(await screen.findByRole("button", { name: JASKIER.name })).toBeInTheDocument();
+  });
+
+  it("opens the center picker with its search focused from the guided start", async () => {
+    renderWorkspace();
+
+    await userEvent.click(await screen.findByRole("button", { name: copy.guided.choose }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: messages.relationships.editor.picker.search }),
+      ).toHaveFocus(),
+    );
+    expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("brings the guided start back once the center is cleared", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    expect(await screen.findByRole("button", { name: CIRI.name })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.guided.personTitle }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+
+    expect(
+      await screen.findByRole("heading", { name: copy.guided.personTitle }),
+    ).toBeInTheDocument();
+  });
+
+  it("moves the focus to the map status after a filter is dropped in the path form", async () => {
+    renderWorkspace({ search: SEARCH.personFriends });
+    await screen.findByRole("button", { name: CIRI.name });
+    await userEvent.click(screen.getByRole("button", { name: copy.pathEntry }));
+    await screen.findByRole("button", { name: copy.path.back });
+
+    await userEvent.click(
+      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
+        name: LABELS.friendChip,
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: copy.path.back }));
+
+    const status = await screen.findByText(EXPECTED_TEXT.peopleCounter, ANNOUNCED_ONLY);
+    await waitFor(() => expect(status).toHaveFocus());
+  });
+
+  it("returns the focus to the details path button once the path closes", async () => {
+    renderWorkspace({ search: SEARCH.person });
+
+    await roundTripPathFromDetails(CIRI.name);
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("complementary", { name: CIRI.name })).getByRole("button", {
+          name: copy.panel.person.findPath,
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("brings back the same character details and depth once the path closes", async () => {
+    renderWorkspace({ search: `${SEARCH.person}&depth=2` });
+
+    await roundTripPathFromDetails(CIRI.name);
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("radiogroup", { name: copy.depth.label })).getByRole("radio", {
+        name: translate("depth.short", { depth: 2 }),
+      }),
+    ).toBeChecked();
+  });
+
+  it("moves the focus to the filters button after a reset from the filtered empty notice", async () => {
+    serve({
+      graph: (url) => json(url.searchParams.has("categories") ? GRAPHS.personAlone : GRAPHS.person),
+    });
+    renderWorkspace({ search: SEARCH.personSocial });
+    await screen.findByText(copy.states.filteredEmpty.title);
+    const activeFilters = screen.getByRole("group", { name: copy.filters.active });
+    const rowReset = within(activeFilters).getByRole("button", { name: copy.filters.reset });
+    const [noticeReset] = screen
+      .getAllByRole("button", { name: copy.filters.reset })
+      .filter((button) => button !== rowReset);
+    if (noticeReset === undefined) throw new Error("no reset in the filtered empty notice");
+
+    await userEvent.click(noticeReset);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+    );
   });
 });
 

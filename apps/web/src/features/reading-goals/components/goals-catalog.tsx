@@ -11,6 +11,7 @@ import { useRouter } from "@/i18n/navigation";
 import type { GoalListChoice, GoalListTarget } from "../model/goal-list-choice";
 
 import { useGoalsCatalog } from "../api/use-goals-catalog";
+import { useGoalsPresence } from "../api/use-goals-presence";
 import { toGoalDetailHref } from "../model/goal-catalog-href";
 import { resolveGoalsCatalogContent } from "../model/goals-catalog-content";
 import { useGoalsQuery } from "../model/use-goals-query";
@@ -30,6 +31,7 @@ export function GoalsCatalog() {
   const router = useRouter();
   const goalsQuery = useGoalsQuery();
   const catalog = useGoalsCatalog(goalsQuery.listParams);
+  const goalsPresence = useGoalsPresence();
   const [flow, setFlow] = useState<GoalCreationFlow>({ kind: "closed" });
   const [pickerSearch, setPickerSearch] = useState("");
   const createButtonRef = useRef<HTMLButtonElement>(null);
@@ -41,6 +43,7 @@ export function GoalsCatalog() {
     isFetchingNextPage: catalog.isFetchingNextPage,
     isFetchNextPageError: catalog.isFetchNextPageError,
     isPending: catalog.isPending,
+    presence: goalsPresence,
     status: goalsQuery.state.status,
   });
 

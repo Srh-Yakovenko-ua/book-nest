@@ -2,6 +2,8 @@ import type { Nullable } from "@app/shared";
 
 import type { GraphConnection } from "./graph-connections";
 
+export type GraphPersonEdgeIdleWeight = "peripheral" | "root";
+
 export type GraphPersonEmphasis = {
   characterIds: ReadonlySet<string>;
   connectionIds: ReadonlySet<string>;
@@ -9,6 +11,16 @@ export type GraphPersonEmphasis = {
 
 export type GraphPersonFocus =
   null | { id: string; kind: "character" } | { id: string; kind: "connection" };
+
+export function toGraphPersonEdgeIdleWeight({
+  connection,
+  rootId,
+}: {
+  connection: Pick<GraphConnection, "sourceId" | "targetId">;
+  rootId: string;
+}): GraphPersonEdgeIdleWeight {
+  return connection.sourceId === rootId || connection.targetId === rootId ? "root" : "peripheral";
+}
 
 export function toGraphPersonEmphasis({
   connections,

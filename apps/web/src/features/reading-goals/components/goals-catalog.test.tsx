@@ -56,6 +56,7 @@ const FILLED_LIST = makeCustomListCard({ bookCount: 3, id: "list-1", name: "Ос
 
 let respondToCatalog: (url: URL) => Response;
 let respondToOverview: () => Response;
+let respondToPresence: (url: URL) => Response;
 let libraryTotal: number;
 let eligibleLists: CustomListCard[];
 
@@ -63,10 +64,18 @@ function catalogPage(items: ReadingGoalListItem[], nextCursor: Nullable<string> 
   return { items, nextCursor };
 }
 
+function catalogPageRequests(): URL[] {
+  return catalogRequests().filter((url) => !isPresenceRequest(url));
+}
+
 function catalogRequests(): URL[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
     .filter((url) => url.pathname === "/api/goals");
+}
+
+function isPresenceRequest(url: URL): boolean {
+  return url.searchParams.get("limit") === "1" && !url.searchParams.has("status");
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -121,6 +130,7 @@ function twoPageCatalog(url: URL): Response {
 beforeEach(() => {
   respondToOverview = () => jsonResponse(makeReadingGoalsOverview());
   respondToCatalog = () => jsonResponse(catalogPage([FIRST_GOAL]));
+  respondToPresence = (url) => respondToCatalog(url);
   libraryTotal = 3;
   eligibleLists = [FILLED_LIST];
 
@@ -128,7 +138,11 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
     if (url.pathname === "/api/goals/overview") return Promise.resolve(respondToOverview());
-    if (url.pathname === "/api/goals") return Promise.resolve(respondToCatalog(url));
+    if (url.pathname === "/api/goals") {
+      return Promise.resolve(
+        isPresenceRequest(url) ? respondToPresence(url) : respondToCatalog(url),
+      );
+    }
     if (url.pathname === "/api/books/overview") {
       return Promise.resolve(jsonResponse(libraryOverview(libraryTotal)));
     }
@@ -153,7 +167,7 @@ describe("GoalsCatalog pagination", () => {
       "href",
       "/goals/goal-1",
     );
-    const [firstRequest] = catalogRequests();
+    const [firstRequest] = catalogPageRequests();
     expect(firstRequest?.searchParams.get("limit")).toBe("20");
     expect(firstRequest?.searchParams.get("sort")).toBe("created_desc");
     expect(firstRequest?.searchParams.has("cursor")).toBe(false);
@@ -169,7 +183,7 @@ describe("GoalsCatalog pagination", () => {
 
     expect(await screen.findByRole("link", { name: "Зимові детективи" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Осінній марафон" })).toBeInTheDocument();
-    expect(catalogRequests().map((url) => url.searchParams.get("cursor"))).toEqual([
+    expect(catalogPageRequests().map((url) => url.searchParams.get("cursor"))).toEqual([
       null,
       "cursor-2",
     ]);
@@ -295,12 +309,16 @@ describe("GoalsCatalog states", () => {
     expect(await screen.findByText(catalogCopy.empty.title)).toBeInTheDocument();
     unmount();
 
+    respondToPresence = () => jsonResponse(catalogPage([FIRST_GOAL]));
     renderCatalog("status=archived");
     expect(await screen.findByText("Архів порожній")).toBeInTheDocument();
+    expect(screen.getByText(catalogCopy.filteredEmpty.description)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Показати всі цілі" }));
 
-    await waitFor(() => expect(catalogRequests().at(-1)?.searchParams.has("status")).toBe(false));
+    await waitFor(() =>
+      expect(catalogPageRequests().at(-1)?.searchParams.has("status")).toBe(false),
+    );
   });
 
   it.each([
@@ -309,6 +327,7 @@ describe("GoalsCatalog states", () => {
     { status: "active", title: "Немає цілей із цим статусом" },
   ])("titles an empty $status filter for what it filters", async ({ status, title }) => {
     respondToCatalog = () => jsonResponse(catalogPage([]));
+    respondToPresence = () => jsonResponse(catalogPage([FIRST_GOAL]));
 
     renderCatalog(`status=${status}`);
 
@@ -383,6 +402,7 @@ describe("GoalsCatalog illustrations", () => {
 
   it("keeps the search art for a status filter that matches nothing", async () => {
     respondToCatalog = () => jsonResponse(catalogPage([]));
+    respondToPresence = () => jsonResponse(catalogPage([FIRST_GOAL]));
 
     renderCatalog("status=archived");
 
@@ -544,5 +564,90 @@ describe("GoalsCatalog first step", () => {
     await userEvent.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.getByRole("button", { name: empty.create })).toHaveFocus());
+  });
+});
+
+describe("GoalsCatalog empty archive", () => {
+  const { empty, filteredEmpty, filters, kpi, noGoalsFiltered, sort } = catalogCopy;
+  const archivedTitle = filteredEmpty.titles.archived;
+  const archivedGoalName = "Літні класики";
+
+  beforeEach(() => {
+    respondToCatalog = () => jsonResponse(catalogPage([]));
+  });
+
+  it("tells a reader without goals the archive is empty and hides the toolbar", async () => {
+    renderCatalog("status=archived");
+
+    expect(await screen.findByRole("heading", { name: archivedTitle })).toBeInTheDocument();
+    expect(screen.getByText(noGoalsFiltered.description)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filteredEmpty.showAll })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: catalogCopy.create })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: filters.archived })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: sort.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: kpi.label })).not.toBeInTheDocument();
+  });
+
+  it("shows the first-goal art for an empty archive in an account without goals", async () => {
+    renderCatalog("status=archived");
+
+    await screen.findByText(noGoalsFiltered.description);
+    expect(screen.getByRole("presentation")).toHaveAttribute(
+      "src",
+      expect.stringContaining(EMPTY_ILLUSTRATION.firstGoal),
+    );
+  });
+
+  it("drops the status from the URL and leads to the first goal", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderCatalog("status=archived", events);
+    await screen.findByText(noGoalsFiltered.description);
+
+    await userEvent.click(screen.getByRole("button", { name: filteredEmpty.showAll }));
+
+    expect(await screen.findByRole("heading", { name: empty.title })).toBeInTheDocument();
+    await waitFor(() => expect(events.at(-1)?.searchParams.has("status")).toBe(false));
+  });
+
+  it("moves the focus to the goal list heading after showing all goals", async () => {
+    renderCatalog("status=archived");
+    await screen.findByText(noGoalsFiltered.description);
+
+    await userEvent.click(screen.getByRole("button", { name: filteredEmpty.showAll }));
+
+    expect(await screen.findByRole("heading", { name: empty.title })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: catalogCopy.listHeading })).toHaveFocus();
+  });
+
+  it("keeps the chips and the reset when goals exist outside the archive", async () => {
+    respondToPresence = () => jsonResponse(catalogPage([FIRST_GOAL]));
+
+    renderCatalog("status=archived");
+
+    expect(await screen.findByText(filteredEmpty.description)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: archivedTitle })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: filters.archived })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filteredEmpty.showAll })).toBeInTheDocument();
+  });
+
+  it("lists an archived goal under the archive filter", async () => {
+    respondToCatalog = () =>
+      jsonResponse(
+        catalogPage([
+          makeReadingGoalListItem({
+            archivedAt: "2026-10-01T09:00:00.000Z",
+            daysLeft: null,
+            id: "goal-3",
+            name: archivedGoalName,
+            pace: null,
+            result: null,
+            status: "archived",
+          }),
+        ]),
+      );
+
+    renderCatalog("status=archived");
+
+    expect(await screen.findByRole("link", { name: archivedGoalName })).toBeInTheDocument();
   });
 });

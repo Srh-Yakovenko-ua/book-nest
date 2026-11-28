@@ -37,9 +37,8 @@ import { GenresToolbar, GenresToolbarSkeleton } from "./genres-toolbar";
 
 const EMPTY_TITLE_KEYS = {
   filters: "emptyFilters",
-  library: "empty",
   search: "emptySearch",
-} as const satisfies Record<GenresEmptyReason, string>;
+} as const satisfies Record<Exclude<GenresEmptyReason, "library">, string>;
 
 const GENRES_PAGE = {
   addFirstBookPath: BOOK_CREATE_PATH,
@@ -156,6 +155,7 @@ export function Genres() {
   function listAnnouncement(state: GenresListState): string {
     switch (state.kind) {
       case "empty":
+        if (state.reason === "library") return "";
         return tGenres(`states.${EMPTY_TITLE_KEYS[state.reason]}.title`);
       case "error":
         return "";

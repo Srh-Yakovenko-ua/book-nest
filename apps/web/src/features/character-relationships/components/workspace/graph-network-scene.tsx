@@ -142,7 +142,7 @@ export function GraphNetworkScene({
       onClose={onClearSelection}
       onExplore={networkNav.onExplore}
       onExploreAround={actions.makeCenter}
-      onFindPath={actions.openPath}
+      onFindPath={(characterId) => actions.openPath({ from: characterId })}
       onFocusOnMap={(characterId) => networkNav.onRequestFocus([characterId])}
       onOpenConnection={sceneValue.onConnectionOpen}
       onPickCharacter={networkNav.onPickCharacter}

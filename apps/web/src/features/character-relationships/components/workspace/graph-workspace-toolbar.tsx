@@ -92,6 +92,7 @@ type GraphWorkspaceToolbarProps = {
   onTreeOptionsReset: () => void;
   params: GraphWorkspaceParams;
   rootParticipant: Nullable<RelationshipParticipant>;
+  rootPicker: { onOpenChange: (open: boolean) => void; open: boolean };
   treeOptions: TreeOptions;
   widthClass: WorkspaceWidthClass;
 };
@@ -130,6 +131,7 @@ export function GraphWorkspaceToolbar({
   onTreeOptionsReset,
   params,
   rootParticipant,
+  rootPicker,
   treeOptions,
   widthClass,
 }: GraphWorkspaceToolbarProps) {
@@ -139,7 +141,7 @@ export function GraphWorkspaceToolbar({
   const isGenealogy = isTree && params.treeScope === "full";
   const usesRoot = params.view !== "network" && !isGenealogy;
   const grouped = isTree && (isShort || widthClass === "compact");
-  const openPath = () => actions.openPath(params.view === "network" ? null : params.characterId);
+  const pathFrom = params.view === "network" ? null : params.characterId;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -159,13 +161,18 @@ export function GraphWorkspaceToolbar({
               invalid={false}
               onBlur={() => undefined}
               onChange={(participant) => actions.chooseCharacter(participant.id)}
+              onOpenChange={rootPicker.onOpenChange}
+              open={rootPicker.open}
               value={rootParticipant}
             />
           </div>
           {params.characterId === null ? null : (
             <Button
               aria-label={t("picker.clear")}
-              onClick={actions.clearCharacter}
+              onClick={() => {
+                actions.clearCharacter();
+                document.getElementById(TOOLBAR.pickerId)?.focus();
+              }}
               size="icon"
               type="button"
               variant="ghost"
@@ -238,13 +245,21 @@ export function GraphWorkspaceToolbar({
         />
       )}
       {grouped ? (
-        <MoreActions genealogy={genealogy} onOpenPath={openPath} />
+        <MoreActions
+          genealogy={genealogy}
+          onOpenPath={() => actions.openPath({ from: pathFrom })}
+        />
       ) : (
         <>
           {genealogy === null ? null : <ExpandAllButton genealogy={genealogy} />}
-          <Button onClick={openPath} type="button" variant="secondary">
+          <Button
+            data-graph-path-origin="toolbar"
+            onClick={() => actions.openPath({ from: pathFrom, origin: "toolbar" })}
+            type="button"
+            variant="secondary"
+          >
             <Route aria-hidden className="size-4" />
-            {t(params.view === "network" ? "pathEntry" : "pathEntryShort")}
+            {t("pathEntry")}
           </Button>
         </>
       )}

@@ -7,6 +7,7 @@ import type {
   InTransitQuickCounts,
   Nullable,
 } from "@app/shared";
+import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -67,7 +68,8 @@ const waitingParcel = makeDeliveryItemRowShipment({
 
 const fetchMock = vi.fn();
 
-let libraryTotal: number;
+let orderableTotal: number;
+let respondToBooks: (url: string) => Promise<Response>;
 let respondToList: (url: string) => Promise<Response> | Response;
 let respondToOrder: (url: string) => Promise<Response>;
 let respondToQuickCounts: (url: string) => Promise<Response>;
@@ -80,6 +82,17 @@ const QUICK_COUNTS: InTransitQuickCounts = {
   ordered: 1,
   ready_for_pickup: 1,
 };
+
+function asksForOrderableBooks(url: string): boolean {
+  const params = new URL(url, "http://localhost").searchParams;
+  const owners = params.getAll("owner");
+  return (
+    params.get("hasActiveOrder") === "false" &&
+    params.get("pageSize") === "1" &&
+    owners.length === 3 &&
+    ["none", "want_to_buy", "in_transit"].every((owner) => owners.includes(owner))
+  );
+}
 
 function bulkBar(): HTMLElement {
   return screen.getByRole("region", { name: "Масові дії" });
@@ -125,26 +138,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function libraryOverview(total: number) {
-  return {
-    recentlyAdded: [],
-    summary: {
-      borrowed: 0,
-      favorites: 0,
-      finished: 0,
-      inTransit: 0,
-      reading: 0,
-      series: 0,
-      solo: 0,
-      total,
-      wantToBuy: 0,
-      wantToRead: 0,
-    },
-    topGenres: [],
-    topTags: [],
-  };
-}
-
 function listRequests(): string[] {
   return fetchMock.mock.calls
     .map(([url]) => String(url))
@@ -158,6 +151,10 @@ async function openOrderEditor(): Promise<void> {
   await userEvent.click(
     await screen.findByRole("menuitem", { name: messages.delivery.card.editOrder }),
   );
+}
+
+function orderableBooksPage(total: number) {
+  return { items: [], page: 1, pagesCount: total, pageSize: 1, totalCount: total };
 }
 
 function orderDetail(storeName: string): BookOrderView {
@@ -197,9 +194,9 @@ function receiveCall(): undefined | unknown[] {
   );
 }
 
-function renderPage(searchParams = "") {
+function renderPage(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {
   return renderWithProviders(
-    <NuqsTestingAdapter hasMemory searchParams={searchParams}>
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
       <DeliveryInTransit />
     </NuqsTestingAdapter>,
   );
@@ -216,7 +213,8 @@ function statusChangeRequests(): string[] {
 beforeEach(() => {
   useDeliverySelectionStore.getState().exitSelection();
 
-  libraryTotal = 3;
+  orderableTotal = 3;
+  respondToBooks = () => Promise.resolve(jsonResponse(orderableBooksPage(orderableTotal)));
   respondToList = () =>
     jsonResponse(
       makeDeliveryInTransitPage([
@@ -244,9 +242,7 @@ beforeEach(() => {
     }
     if (url.includes("/api/delivery/orders/order-1")) return respondToOrder(url);
     if (url.includes("/purchase-stores")) return Promise.resolve(jsonResponse([]));
-    if (url.includes("/api/books/overview")) {
-      return Promise.resolve(jsonResponse(libraryOverview(libraryTotal)));
-    }
+    if (url.startsWith("/api/books?")) return respondToBooks(url);
     if (isStatusChange(url)) return respondToStatusChange(url);
     if (url.includes("/in-transit")) return Promise.resolve(respondToList(url));
     return Promise.reject(new Error(`unexpected ${url}`));
@@ -261,39 +257,157 @@ afterEach(() => {
 
 describe("DeliveryInTransit on a clean account", () => {
   beforeEach(() => {
-    libraryTotal = 0;
+    orderableTotal = 0;
     respondToList = () => jsonResponse(makeDeliveryInTransitPage([]));
   });
 
-  it("opens the plain create form before any order form", async () => {
+  it("opens the wishlist create form before any order form", async () => {
     renderPage();
 
     await userEvent.click(
-      await screen.findByRole("button", { name: messages.books.firstBook.cta }),
+      await screen.findByRole("button", { name: messages.delivery.actions.addToWishlist }),
     );
 
-    expect(routerPush).toHaveBeenCalledWith("/books/new");
+    expect(routerPush).toHaveBeenCalledWith("/books/new?ownershipStatus=want_to_buy");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("hides the summary cards and the attention and next shipment panels", async () => {
     renderPage();
 
-    await screen.findByRole("button", { name: messages.books.firstBook.cta });
+    await screen.findByRole("button", { name: messages.delivery.actions.addToWishlist });
 
     expect(screen.queryByText(messages.delivery.summary.activeOrders)).not.toBeInTheDocument();
     expect(screen.queryByText(messages.delivery.attention.title)).not.toBeInTheDocument();
     expect(screen.queryByText(messages.delivery.nextShipment.title)).not.toBeInTheDocument();
   });
 
-  it("drops the header add-order action while the account has no books", async () => {
+  it("drops the header add-order action while no book can be ordered", async () => {
     renderPage();
 
-    await screen.findByRole("button", { name: messages.books.firstBook.cta });
+    await screen.findByRole("button", { name: messages.delivery.actions.addToWishlist });
 
     expect(
       screen.queryByRole("button", { name: messages.delivery.actions.addOrder }),
     ).not.toBeInTheDocument();
+  });
+
+  it("drops a create-order link no book can satisfy and offers the wishlist instead", async () => {
+    const updates: URLSearchParams[] = [];
+    renderPage("?createOrder=1", (event) => {
+      updates.push(event.searchParams);
+    });
+
+    expect(await screen.findByText(messages.delivery.states.noOrderable.title)).toBeInTheDocument();
+    await waitFor(() => expect(updates.at(-1)?.get("createOrder")).toBeNull());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("DeliveryInTransit when every book in the library is already owned", () => {
+  it("offers the wishlist instead of the books-in-transit empty state", async () => {
+    respondToList = () => jsonResponse(makeDeliveryInTransitPage([]));
+    respondToBooks = (url) =>
+      Promise.resolve(jsonResponse(orderableBooksPage(asksForOrderableBooks(url) ? 0 : 4)));
+
+    renderPage();
+
+    expect(await screen.findByText(messages.delivery.states.noOrderable.title)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: messages.delivery.actions.addToWishlist }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("DeliveryInTransit header add-order action", () => {
+  it("stays busy and disabled while the orderable books are being counted", async () => {
+    respondToBooks = () => new Promise<Response>(() => undefined);
+
+    renderPage();
+
+    const addOrder = await screen.findByRole("button", {
+      name: messages.delivery.actions.addOrder,
+    });
+    expect(addOrder).toHaveAttribute("aria-busy", "true");
+    expect(addOrder).toBeDisabled();
+  });
+
+  it("opens the order form on the first click once a book can be ordered", async () => {
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { busy: false, name: messages.delivery.actions.addOrder }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: messages.delivery.createOrder.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("still opens the order form when the orderable books could not be counted", async () => {
+    respondToBooks = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { busy: false, name: messages.delivery.actions.addOrder }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: messages.delivery.createOrder.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the empty picker's add-book action to the wishlist create form", async () => {
+    renderPage();
+    await userEvent.click(
+      await screen.findByRole("button", { busy: false, name: messages.delivery.actions.addOrder }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.delivery.createOrder.books.add }),
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: messages.delivery.createOrder.bookPicker.noBooks.cta,
+      }),
+    );
+
+    expect(routerPush).toHaveBeenCalledWith("/books/new?ownershipStatus=want_to_buy");
+  });
+});
+
+describe("DeliveryInTransit create-order link", () => {
+  it("opens the order form without a click once a book can be ordered", async () => {
+    renderPage("?createOrder=1");
+
+    expect(
+      await screen.findByRole("dialog", { name: messages.delivery.createOrder.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("drops the request from the url when the opened order form closes on Escape", async () => {
+    const updates: URLSearchParams[] = [];
+    renderPage("?createOrder=1", (event) => {
+      updates.push(event.searchParams);
+    });
+    await screen.findByRole("dialog", { name: messages.delivery.createOrder.title });
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(updates.at(-1)?.get("createOrder")).toBeNull();
+  });
+
+  it("drops the request without a form when the orderable books could not be counted", async () => {
+    respondToBooks = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    const updates: URLSearchParams[] = [];
+    renderPage("?createOrder=1", (event) => {
+      updates.push(event.searchParams);
+    });
+
+    await waitFor(() => expect(updates.at(-1)?.get("createOrder")).toBeNull());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

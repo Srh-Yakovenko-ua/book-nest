@@ -18,7 +18,7 @@ import type {
   RelationshipParticipant,
 } from "../model/relationship-form-schema";
 
-import { RelationshipParticipantChip } from "./relationship-participant-chip";
+import { RelationshipFocusParticipant } from "./relationship-focus-participant";
 import { RelationshipParticipantPicker } from "./relationship-participant-picker";
 
 type ParticipantSlotName = "source" | "target";
@@ -133,7 +133,6 @@ function ParticipantCard({
   name: ParticipantSlotName;
   onParticipantChange: () => void;
 }) {
-  const t = useTranslations("relationships.editor.participants");
   const inputId = `relationship-participant-${name}`;
   const errorId = `${inputId}-error`;
   const describedBy = [
@@ -149,13 +148,7 @@ function ParticipantCard({
         name={name}
         render={({ field }) =>
           field.value !== null && field.value.id === focusId ? (
-            <div
-              className="flex h-11 min-w-0 items-center justify-between gap-2 rounded-lg bg-muted px-3 text-sm sm:h-10"
-              id={inputId}
-            >
-              <RelationshipParticipantChip participant={field.value} />
-              <span className="shrink-0 text-xs text-muted-foreground">{t("focus")}</span>
-            </div>
+            <RelationshipFocusParticipant id={inputId} participant={field.value} />
           ) : (
             <RelationshipParticipantPicker
               bookId={bookId}

@@ -28,6 +28,7 @@ type GraphDetailsPanelProps = {
   focusMemoryRef?: RefObject<Nullable<string>>;
   footer?: ReactNode;
   heading?: string;
+  mediumPlacement?: "column" | "overlay";
   onClose: () => void;
   onRestoreFocus: () => void;
   open: boolean;
@@ -45,9 +46,9 @@ const PANEL_STYLES = {
   },
   footer: "flex shrink-0 flex-col gap-2 border-t border-border bg-card p-3",
   person: {
-    medium:
+    column: "absolute inset-0 rounded-2xl border border-border bg-card shadow-card",
+    overlay:
       "absolute inset-y-2 right-2 z-10 w-full max-w-sm rounded-2xl border border-border bg-card shadow-pop",
-    wide: "absolute inset-0 rounded-2xl border border-border bg-card shadow-card",
   },
   personHeader:
     "flex shrink-0 items-center justify-between gap-2 border-b border-border py-1 pr-1.5 pl-4",
@@ -62,6 +63,7 @@ export function GraphDetailsPanel({
   focusMemoryRef,
   footer,
   heading,
+  mediumPlacement = "overlay",
   onClose,
   onRestoreFocus,
   open,
@@ -174,10 +176,15 @@ export function GraphDetailsPanel({
   if (!open) return null;
 
   if (appearance === "person") {
+    const personPlacement = widthClass === "wide" ? "column" : mediumPlacement;
+
     return (
       <aside
         aria-label={title}
-        className={cn("flex min-h-0 flex-col overflow-hidden", PANEL_STYLES.person[widthClass])}
+        className={cn(
+          "flex min-h-0 flex-col overflow-hidden",
+          PANEL_STYLES.person[personPlacement],
+        )}
       >
         <div className={PANEL_STYLES.personHeader}>
           <h2 className={PANEL_STYLES.personHeading}>{heading ?? title}</h2>

@@ -23,7 +23,7 @@ const summaryNode = (
 const meta = {
   args: {
     content: { kind: "loading" },
-    onAddFirstBook: () => {},
+    onAddToWishlist: () => {},
     onGoToBooksToBuy: () => {},
     onLoadMore: () => {},
     onResetFilters: () => {},

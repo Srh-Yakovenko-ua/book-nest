@@ -1,6 +1,6 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { CharacterGraphViewport, Nullable } from "@app/shared";
 
 import { createContext, use } from "react";
 
@@ -11,7 +11,13 @@ import type {
 import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
+export type GraphPersonCameraCarry = {
+  onChange: (viewport: CharacterGraphViewport) => void;
+  readCarried: () => Nullable<CharacterGraphViewport>;
+};
+
 export type GraphPersonCanvasScene = {
+  camera: GraphPersonCameraCarry;
   cover: GraphPersonCover;
   labelPairIds: ReadonlySet<string>;
   miniMap: Nullable<GraphPersonMiniMapState>;

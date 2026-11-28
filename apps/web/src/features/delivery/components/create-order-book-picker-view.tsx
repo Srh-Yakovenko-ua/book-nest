@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookView, OwnershipStatus } from "@app/shared";
+import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
@@ -9,11 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BookMultiSelectPicker } from "@/features/books/components/book-multi-select-picker";
 
-const ORDER_PICKER_OWNERSHIP_STATUSES = [
-  "none",
-  "want_to_buy",
-  "in_transit",
-] as const satisfies readonly OwnershipStatus[];
+import { ORDERABLE_BOOKS_FILTER } from "../model/orderable-books";
 
 export function CreateOrderBookPickerView({
   onBack,
@@ -40,7 +36,7 @@ export function CreateOrderBookPickerView({
         <DialogDescription>{t("description")}</DialogDescription>
       </DialogHeader>
       <BookMultiSelectPicker
-        baseParams={{ hasActiveOrder: "false", owner: [...ORDER_PICKER_OWNERSHIP_STATUSES] }}
+        baseParams={ORDERABLE_BOOKS_FILTER}
         labels={{
           clear: t("clear"),
           empty: t("empty"),

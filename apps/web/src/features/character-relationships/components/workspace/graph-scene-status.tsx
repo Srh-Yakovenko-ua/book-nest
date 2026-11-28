@@ -24,15 +24,19 @@ export function GraphSceneStatus({ empty, notices, onResetFilters }: GraphSceneS
     <div className="flex flex-col gap-2 text-sm">
       {empty === null ? null : (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-3 py-2">
-          <span>
-            <span className="font-medium">{t(`states.${empty}.title`)}</span>{" "}
-            <span className="text-muted-foreground">{t(`states.${empty}.description`)}</span>
-          </span>
           {empty === "filteredEmpty" ? (
-            <Button onClick={onResetFilters} size="sm" type="button" variant="outline">
-              {t("filters.reset")}
-            </Button>
-          ) : null}
+            <>
+              <span className="font-medium">{t("states.filteredEmpty.title")}</span>
+              <Button onClick={onResetFilters} size="sm" type="button" variant="outline">
+                {t("filters.reset")}
+              </Button>
+            </>
+          ) : (
+            <span>
+              <span className="font-medium">{t(`states.${empty}.title`)}</span>{" "}
+              <span className="text-muted-foreground">{t(`states.${empty}.description`)}</span>
+            </span>
+          )}
         </div>
       )}
       {notices.length === 0 ? null : (

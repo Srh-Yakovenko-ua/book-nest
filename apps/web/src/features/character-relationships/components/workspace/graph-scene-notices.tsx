@@ -39,7 +39,7 @@ export function GraphSceneNotices({
       />
       {moreHops.length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {moreHops.map((hop) => (
+          {moreHops.map(({ hidden, hop }) => (
             <Button
               key={hop}
               onClick={() => onMoreHop?.(hop)}
@@ -47,7 +47,9 @@ export function GraphSceneNotices({
               type="button"
               variant="outline"
             >
-              {t("more.ring", { hop })}
+              {hidden === null
+                ? t("more.ring", { hop })
+                : t("more.ringCount", { count: hidden, hop })}
             </Button>
           ))}
         </div>

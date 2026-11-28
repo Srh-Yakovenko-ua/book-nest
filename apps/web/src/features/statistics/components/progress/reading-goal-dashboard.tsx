@@ -38,8 +38,8 @@ export function ReadingGoalDashboard({ goal }: { goal: ReadingStatisticsGoalSect
           action={
             <Button asChild className="mt-1" size="lg" variant="secondary">
               <Link href="/goals">
-                <UiIcon aria-hidden name="plus" size={16} />
-                {t("create")}
+                {t("openGoals")}
+                <UiIcon aria-hidden name="arrow-right" size={16} />
               </Link>
             </Button>
           }

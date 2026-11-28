@@ -127,7 +127,7 @@ export function GraphPersonCharacterDetails({
         </div>
       </div>
       <section aria-label={tPerson("stats.label")} className="relative">
-        <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2">
+        <dl className="grid grid-cols-3 gap-y-1 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2">
           <StatTile
             count={reach.neighbors}
             icon={Users}
@@ -180,6 +180,7 @@ export function GraphPersonCharacterDetails({
         <div className="grid grid-cols-2 gap-2">
           <Button
             className="w-full"
+            data-graph-path-origin="details"
             onClick={onFindPath}
             type="button"
             variant={onMakeCenter === null ? "default" : "outline"}
@@ -267,11 +268,13 @@ function StatTile({
   label: string;
 }) {
   return (
-    <div className="flex flex-col-reverse items-center gap-0.5 px-1 text-center">
-      <dt className="text-xs leading-tight text-muted-foreground">{label}</dt>
-      <dd className="flex flex-col items-center gap-1 font-heading text-lg leading-none font-semibold text-ink tabular-nums">
+    <div className="row-span-3 grid grid-rows-subgrid justify-items-center px-1 text-center">
+      <dt className="row-start-3 self-start text-xs leading-tight text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="row-span-2 row-start-1 grid grid-rows-subgrid justify-items-center font-heading text-lg leading-none font-semibold text-ink tabular-nums">
         <Icon aria-hidden className="size-4 text-icon" />
-        {count}
+        <span>{count}</span>
       </dd>
     </div>
   );

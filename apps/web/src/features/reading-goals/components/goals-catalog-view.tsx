@@ -61,7 +61,7 @@ export function GoalsCatalogView({
   view,
 }: GoalsCatalogViewProps) {
   const t = useTranslations("goals.catalog");
-  const hasNoGoals = content.kind === "empty";
+  const hidesCatalogChrome = content.kind === "empty" || content.kind === "no-goals-filtered";
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(listHeadingRef);
   const createButton = (
@@ -70,6 +70,11 @@ export function GoalsCatalogView({
       {t("create")}
     </Button>
   );
+
+  function clearStatus() {
+    onClearStatus();
+    listHeadingRef.current?.focus();
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,16 +88,12 @@ export function GoalsCatalogView({
           </div>
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
-        {hasNoGoals ? (
-          <ShowUntilFirstStepResolved>{createButton}</ShowUntilFirstStepResolved>
-        ) : (
-          createButton
-        )}
+        <HeaderCreateAction content={content}>{createButton}</HeaderCreateAction>
       </header>
 
-      {hasNoGoals ? null : overview}
+      {hidesCatalogChrome ? null : overview}
 
-      {hasNoGoals || content.kind === "error" ? null : toolbar}
+      {hidesCatalogChrome || content.kind === "error" ? null : toolbar}
 
       <section className={cn("flex min-w-0 flex-col gap-6", RETRY_FOCUS_RING.aroundHiddenHeading)}>
         <h2 className="sr-only" ref={listHeadingRef} tabIndex={-1}>
@@ -101,7 +102,7 @@ export function GoalsCatalogView({
         <GoalsContent
           content={content}
           createButtonRef={createButtonRef}
-          onClearStatus={onClearStatus}
+          onClearStatus={clearStatus}
           onCreate={onCreate}
           onLoadMore={onLoadMore}
           onRetry={withRetryFocus(onRetry)}
@@ -198,6 +199,16 @@ function GoalsContent({
       );
     case "loading":
       return <GoalsSkeleton view={view} />;
+    case "no-goals-filtered": {
+      const noGoalsState: EmptyStateEntry = {
+        desc: t("noGoalsFiltered.description"),
+        illu: "reading-goals/goal-first-goal-empty-state",
+        illuSize: "lg",
+        primary: { icon: "arrow-right", label: t("filteredEmpty.showAll") },
+        title: t(FILTERED_EMPTY_TITLE_KEY[content.status]),
+      };
+      return <EmptyState onPrimary={onClearStatus} state={noGoalsState} />;
+    }
     default:
       return assertNever(content);
   }
@@ -211,4 +222,18 @@ function GoalsSkeleton({ view }: { view: GoalsViewMode }) {
       ))}
     </div>
   );
+}
+
+function HeaderCreateAction({
+  children,
+  content,
+}: {
+  children: ReactNode;
+  content: GoalsCatalogContent;
+}) {
+  if (content.kind === "no-goals-filtered") return null;
+  if (content.kind === "empty") {
+    return <ShowUntilFirstStepResolved>{children}</ShowUntilFirstStepResolved>;
+  }
+  return children;
 }

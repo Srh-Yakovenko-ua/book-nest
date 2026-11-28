@@ -12,8 +12,13 @@ import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { bookCreateHref } from "@/features/books/model/book-create-href";
 import { useRouter } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
+
+import { useOrderableBooksPresence } from "../../api/use-orderable-books-presence";
+import { deliveryCreateOrderHref } from "../../model/create-order-request";
 
 export type StatisticsDataQualityKind = "estimated" | "partial" | "truncated";
 
@@ -85,18 +90,57 @@ export function StatisticsError({
   );
 }
 
-export function StatisticsNoOrdersEmpty() {
+export function StatisticsNoOrdersEmpty({
+  retryButtonRef,
+  withRetryFocus,
+}: {
+  retryButtonRef: Ref<HTMLButtonElement>;
+  withRetryFocus: (onRetry: () => void) => () => void;
+}) {
   const t = useTranslations("delivery.statistics.states");
+  const tDelivery = useTranslations("delivery");
   const router = useRouter();
+  const orderablePresence = useOrderableBooksPresence();
 
-  const onboarding: EmptyStateEntry = {
-    desc: t("allTimeEmpty.description"),
-    illu: "empty-purchases",
-    primary: { icon: "plus", label: t("allTimeEmpty.action") },
-    title: t("allTimeEmpty.title"),
-  };
+  switch (orderablePresence.kind) {
+    case "error":
+      return (
+        <StatisticsError
+          onRetry={withRetryFocus(orderablePresence.retry)}
+          retryButtonRef={retryButtonRef}
+        />
+      );
+    case "pending":
+      return <Skeleton className="h-64 w-full rounded-xl" />;
+    case "ready": {
+      if (orderablePresence.total === 0) {
+        const noOrderable: EmptyStateEntry = {
+          desc: tDelivery("states.noOrderable.description"),
+          illu: "empty-purchases",
+          primary: { icon: "plus", label: tDelivery("actions.addToWishlist") },
+          title: tDelivery("states.noOrderable.title"),
+        };
+        return (
+          <EmptyState
+            onPrimary={() => router.push(bookCreateHref({ ownershipStatus: "want_to_buy" }))}
+            state={noOrderable}
+          />
+        );
+      }
 
-  return <EmptyState onPrimary={() => router.push("/delivery/in-transit")} state={onboarding} />;
+      const onboarding: EmptyStateEntry = {
+        desc: t("allTimeEmpty.description"),
+        illu: "empty-purchases",
+        primary: { icon: "plus", label: t("allTimeEmpty.action") },
+        title: t("allTimeEmpty.title"),
+      };
+      return (
+        <EmptyState onPrimary={() => router.push(deliveryCreateOrderHref())} state={onboarding} />
+      );
+    }
+    default:
+      return assertNever(orderablePresence);
+  }
 }
 
 export function StatisticsPeriodEmpty({

@@ -5,11 +5,12 @@ import type { Ref } from "react";
 
 import { ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { assertNever } from "@/lib/assert-never";
 
@@ -21,7 +22,10 @@ import type { RelationshipParticipant } from "../model/relationship-form-schema"
 import type { RelationshipPickerStatusMessage } from "./relationship-picker-status";
 
 import { useRelationshipRosterSearch } from "../api/use-relationship-roster-search";
-import { RelationshipParticipantChip } from "./relationship-participant-chip";
+import {
+  hasClampedParticipantName,
+  RelationshipParticipantChip,
+} from "./relationship-participant-chip";
 import {
   RelationshipPickerRetryItem,
   RelationshipPickerStatus,
@@ -41,6 +45,8 @@ type RelationshipParticipantPickerProps = {
   invalid: boolean;
   onBlur: () => void;
   onChange: ParticipantPick;
+  onOpenChange?: (open: boolean) => void;
+  open?: boolean;
   ref?: Ref<HTMLButtonElement>;
   value: Nullable<RelationshipParticipant>;
 };
@@ -53,15 +59,30 @@ export function RelationshipParticipantPicker({
   invalid,
   onBlur,
   onChange,
+  onOpenChange,
+  open: controlledOpen,
   ref,
   value,
 }: RelationshipParticipantPickerProps) {
   const t = useTranslations("relationships.editor.picker");
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const [isFullNameShown, setIsFullNameShown] = useState(false);
+  const nameRef = useRef<Nullable<HTMLSpanElement>>(null);
+  const fullNameId = useId();
+  const open = controlledOpen ?? uncontrolledOpen;
+  const isFullNameOpen = isFullNameShown && !open && value !== null;
+  const descriptionIds = [describedBy, isFullNameOpen ? fullNameId : undefined]
+    .filter((descriptionId) => descriptionId !== undefined)
+    .join(" ");
 
   function toggle(next: boolean) {
-    setOpen(next);
+    setUncontrolledOpen(next);
+    onOpenChange?.(next);
     if (!next) onBlur();
+  }
+
+  function showFullNameWhenClamped(next: boolean) {
+    setIsFullNameShown(next && hasClampedParticipantName(nameRef.current));
   }
 
   function pick(participant: RelationshipParticipant) {
@@ -71,28 +92,37 @@ export function RelationshipParticipantPicker({
 
   return (
     <Popover onOpenChange={toggle} open={open}>
-      <PopoverTrigger asChild>
-        <Button
-          aria-describedby={describedBy}
-          aria-expanded={open}
-          aria-invalid={invalid}
-          className="h-11 w-full justify-between gap-2 px-3 font-normal sm:h-10"
-          data-relationship-autofocus=""
-          disabled={bookId === null}
-          id={id}
-          ref={ref}
-          role="combobox"
-          type="button"
-          variant="outline"
-        >
-          {value === null ? (
-            <span className="truncate text-muted-foreground">{t("placeholder")}</span>
-          ) : (
-            <RelationshipParticipantChip participant={value} />
-          )}
-          <ChevronsUpDown aria-hidden className="text-muted-foreground" />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip onOpenChange={showFullNameWhenClamped} open={isFullNameOpen}>
+        <PopoverTrigger asChild>
+          <TooltipTrigger asChild>
+            <Button
+              aria-describedby={descriptionIds === "" ? undefined : descriptionIds}
+              aria-expanded={open}
+              aria-invalid={invalid}
+              className="h-11 w-full justify-between gap-2 px-3 font-normal sm:h-10"
+              data-relationship-autofocus=""
+              disabled={bookId === null}
+              id={id}
+              ref={ref}
+              role="combobox"
+              type="button"
+              variant="outline"
+            >
+              {value === null ? (
+                <span className="truncate text-muted-foreground">{t("placeholder")}</span>
+              ) : (
+                <RelationshipParticipantChip participant={value} textRef={nameRef} />
+              )}
+              <ChevronsUpDown aria-hidden className="text-muted-foreground" />
+            </Button>
+          </TooltipTrigger>
+        </PopoverTrigger>
+        {value === null ? null : (
+          <TooltipContent className="max-w-80 break-words" id={fullNameId}>
+            {value.name}
+          </TooltipContent>
+        )}
+      </Tooltip>
       <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
         <ParticipantSearchPanel
           bookId={bookId}
@@ -136,11 +166,11 @@ function ParticipantResults({
               className="min-h-11 cursor-pointer sm:min-h-0"
               data-checked={participant.id === selectedId}
               disabled={state.isStale}
-              key={participant.id}
+              key={`${participant.id}:${state.isStale ? "stale" : "fresh"}`}
               onSelect={() => onPick(participant)}
               value={participant.id}
             >
-              <RelationshipParticipantChip participant={participant} />
+              <RelationshipParticipantChip lineFit="wrap" participant={participant} />
             </CommandItem>
           ))
         : null}

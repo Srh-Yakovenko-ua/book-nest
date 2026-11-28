@@ -85,6 +85,7 @@ type StatisticsBodyProps = {
   displayCurrency: Nullable<Currency>;
   drilldown: StatisticsDrilldownContext;
   metric: DynamicsMetric;
+  noOrdersEmpty: ReactNode;
   onMetricChange: (metric: DynamicsMetric) => void;
   onRetry: () => void;
   params: UseStatisticsParamsResult;
@@ -205,6 +206,12 @@ export function DeliveryStatistics() {
           displayCurrency={displayCurrency}
           drilldown={drilldown}
           metric={metric}
+          noOrdersEmpty={
+            <StatisticsNoOrdersEmpty
+              retryButtonRef={retryButtonRef}
+              withRetryFocus={withRetryFocus}
+            />
+          }
           onMetricChange={setMetric}
           onRetry={withRetryFocus(period.retry)}
           params={params}
@@ -225,6 +232,7 @@ function StatisticsBody({
   displayCurrency,
   drilldown,
   metric,
+  noOrdersEmpty,
   onMetricChange: setMetric,
   onRetry,
   params,
@@ -264,7 +272,7 @@ function StatisticsBody({
     if (emptyKind === "no_orders") {
       return (
         <div className="flex flex-col gap-6">
-          <StatisticsNoOrdersEmpty />
+          {noOrdersEmpty}
           {budgetCard}
         </div>
       );
