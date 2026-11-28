@@ -1,5 +1,7 @@
 import type { Nullable } from "@app/shared";
 
+import { splitCharacterQualifier } from "../character-display-name";
+
 export const GENEALOGY_CAMERA = {
   firstKeyLabelStep: 5,
   focusZoom: 0.9,
@@ -38,11 +40,9 @@ export function toGenealogyShortName({
   displayName: string;
   houseName: Nullable<string>;
 }): GenealogyShortName {
-  const match = /^(.*?)\s*\(([^()]*)\)\s*$/u.exec(displayName);
-  const bare = (match?.[1] ?? displayName).trim();
+  const { name, qualifier } = splitCharacterQualifier(displayName);
+  const bare = name.trim();
   if (bare.length === 0) return { name: displayName, qualifier: null };
-  const inner = match?.[2]?.trim() ?? "";
-  const qualifier = inner.length === 0 ? null : inner;
   return { name: withoutHouseWord({ houseName, name: bare }), qualifier };
 }
 

@@ -17,6 +17,7 @@ import type { GraphWorkspaceState } from "../../model/workspace/use-graph-worksp
 import type { GraphGenealogyBranch } from "./graph-genealogy-branches";
 import type { GraphNetworkNavigation } from "./graph-network-scene";
 import type { GraphPersonPanelState } from "./graph-person-scene";
+import type { GraphPersonCameraCarry } from "./graph-person-scene-context";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphTreePanelState } from "./graph-tree-scene";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
@@ -55,6 +56,7 @@ type GraphSceneSectionProps = {
   onDismissHiddenSelection: () => void;
   onDismissOverwrite: () => void;
   onMoreHop: (hop: number) => void;
+  onResetFilters: () => void;
   onRestoreFocus: () => void;
   onRetry: () => void;
   onRevealCharacter: (characterId: string) => void;
@@ -62,6 +64,7 @@ type GraphSceneSectionProps = {
   onToggleImmersive: () => void;
   params: GraphWorkspaceParams;
   pendingOverwrite: boolean;
+  personCamera: GraphPersonCameraCarry;
   personPanel: Nullable<GraphPersonPanelState>;
   placementKey: string;
   presentation: Nullable<GraphWorkspacePresentation>;

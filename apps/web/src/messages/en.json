@@ -1087,7 +1087,9 @@
           "title": "You don’t own any books yet",
           "description": "Add the books you own or mark existing books as owned, and they'll appear here.",
           "cta": "Add book",
-          "secondary": "Mark existing books as owned"
+          "secondary": "Mark existing books as owned",
+          "noBooksDescription": "Add the first book you own and it will appear here.",
+          "firstCta": "Add your first owned book"
         }
       },
       "noSearchResults": {
@@ -2835,6 +2837,7 @@
     "loadMoreError": "Couldn't load more orders",
     "actions": {
       "addOrder": "Add order",
+      "addToWishlist": "Add a book to your wishlist",
       "select": "Select",
       "doneSelecting": "Done selecting"
     },
@@ -3415,9 +3418,9 @@
         "description": "Mark an ordered book as \"In transit\" and add the store and delivery details to follow its journey.",
         "cta": "View wishlist"
       },
-      "firstBook": {
-        "title": "You have no books yet",
-        "description": "Add your first book to the library, then place an order for it and follow the delivery here."
+      "noOrderable": {
+        "title": "No books to order yet",
+        "description": "You can order a book you do not own yet that has no active order. Add it to your wishlist and you can place the order here."
       },
       "filteredEmpty": {
         "title": "Nothing found",
@@ -3633,7 +3636,7 @@
         },
         "empty": {
           "received": {
-            "title": "You have no received orders yet",
+            "title": "You have no completed orders yet",
             "description": "Both received and cancelled orders appear here. Mark a book as received or cancel it in Books in transit, and it shows up here.",
             "cta": "Go to books in transit"
           },
@@ -9656,6 +9659,9 @@
         "description": "Pick another status or show all goals.",
         "showAll": "Show all goals"
       },
+      "noGoalsFiltered": {
+        "description": "You have no reading goals yet. Show all goals to set your first one."
+      },
       "error": {
         "title": "Couldn't load your goals",
         "description": "Check your connection and try again.",
@@ -10196,7 +10202,7 @@
       "description": "Your active goal with the nearest deadline. The period does not change it.",
       "empty": "No active goal",
       "emptyDescription": "A goal is built on a list of books: pick a list, how many to read and by when, and its progress will show up here.",
-      "create": "Create a goal",
+      "openGoals": "Go to reading goals",
       "deadline": "By {date}",
       "deadlineLabel": "Deadline",
       "listLabel": "List",
@@ -10941,7 +10947,7 @@
         },
         "tree": "Family tree"
       },
-      "pathEntry": "How are two characters connected?",
+      "pathEntry": "Find path",
       "picker": {
         "clear": "Clear character",
         "label": "Central character"
@@ -11009,9 +11015,11 @@
       "guided": {
         "charactersCount": "{count, plural, one {# character in the book} other {# characters in the book}}",
         "charactersTitle": "Book characters",
+        "choose": "Choose a character",
         "errorDescription": "Check your connection and try again.",
         "errorTitle": "Could not load the characters",
         "hint": "Use the character search above or pick someone below.",
+        "hintSearchOnly": "Use the character search above.",
         "noCharactersDescription": "Add characters to the book to build a relationship map.",
         "noCharactersTitle": "This book has no characters yet",
         "personTitle": "Pick a character to see their connections",
@@ -11032,8 +11040,7 @@
           "title": "Could not load the map"
         },
         "filteredEmpty": {
-          "description": "No connection matches the filters.",
-          "title": "Nothing found."
+          "title": "No connections match these filters"
         },
         "loading": "Loading the map…",
         "networkEmpty": {
@@ -11087,13 +11094,15 @@
       },
       "counters": {
         "person": "On the map: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# connection} other {# connections}}",
+        "neighbors": "{count, plural, one {# direct neighbor} other {# direct neighbors}}",
         "tree": "In the tree: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# relationship} other {# relationships}}",
         "genealogy": "Genealogy: {generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}}",
         "networkOverview": "Received: {characters, plural, one {# character} other {# characters}}, {pairs, plural, one {# unique pair} other {# unique pairs}}, {relations, plural, one {# relation record} other {# relation records}} · {shownGroups} of {groups, plural, one {# group} other {# groups}} on the map",
         "networkFocus": "“{group}” · Group members on the map: {shownMembers} of {members} · {pairs, plural, one {# unique pair} other {# unique pairs}} among them · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
       },
       "more": {
-        "ring": "Show more at step {hop}"
+        "ring": "Show more at step {hop}",
+        "ringCount": "Show more at step {hop} · {count, plural, one {# more character} other {# more characters}}"
       },
       "node": {
         "collapse": "Collapse the connections of {name}",
@@ -11131,14 +11140,13 @@
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
         "center": "Back to the central character",
-        "fitAll": "Show the whole network",
+        "fit": "Fit map",
         "miniMap": {
           "label": "Network mini map: visible area and central character",
           "toggle": "Mini map",
           "show": "Show the mini map",
           "hide": "Hide the mini map"
         },
-        "fitTree": "Show the whole tree",
         "focusSelected": "Focus the selected character",
         "more": "More canvas actions"
       },
@@ -11152,7 +11160,6 @@
           "expand": "Expand connections",
           "explore": "Explore around",
           "favorite": "In favorites",
-          "findPath": "Find a path from this character",
           "makeCenter": "Make center",
           "noConnections": "No connections of this character are shown on the map.",
           "profile": "Character profile",
@@ -11174,7 +11181,7 @@
             "symmetric": "Mutual connection",
             "unknown": "Direction not revealed"
           },
-          "findPath": "Find a path",
+          "findPath": "Find path",
           "nearest": "Closest connections",
           "nearestAll": "All ({count})",
           "openPair": "Open the connection with {name}: {label}",
@@ -11202,14 +11209,14 @@
       "path": {
         "back": "To the map",
         "clear": "Clear selection",
-        "context": "The path uses the connections available in the book’s reading context.",
+        "context": "The path only goes through connections available in your reading context for this book.",
         "direction": {
           "forward": "{source} → {target}",
           "symmetric": "Mutual",
           "unknown": "Direction not revealed"
         },
         "error": "Could not find a path.",
-        "filtered": "The search uses the active filters.",
+        "filtered": "The Categories and Types filters apply to every step: the path only goes through connections that match both. Connections with a hidden type are left out while filters are active.",
         "found": "Shortest chain found: {count, plural, one {# step} other {# steps}}.",
         "from": "Character A",
         "idle": "Pick two characters to see how they are connected.",
@@ -11223,7 +11230,7 @@
         "stepHint": "A step is one available connection between two characters. The connection’s own direction may differ from the path order.",
         "stepTitle": "Path step",
         "swap": "Swap the characters",
-        "title": "How are two characters connected?",
+        "title": "Find path",
         "to": "Character B",
         "unavailable": "The character is unavailable in this book.",
         "unknown": "Could not confirm that the search finished completely."
@@ -11245,6 +11252,7 @@
         "counts": "{pairs, plural, one {# character pair} other {# character pairs}} · {relationships, plural, one {# connection} other {# connections}}",
         "noMatches": "No shown connection matches.",
         "open": "Open the connection {names}: {label}",
+        "openDirected": "Open the connection {names}: {label}, {direction}",
         "pair": "{first} — {second}",
         "search": "Search shown connections",
         "showLess": "Show fewer",
@@ -11254,7 +11262,6 @@
       "rings": {
         "hop": "{hop, plural, one {# step} other {# steps}}"
       },
-      "pathEntryShort": "Find a link",
       "tree": {
         "conflictRole": "Conflicting record: {label}",
         "generation": {
@@ -11325,7 +11332,7 @@
         "panel": {
           "conflictHint": "This record forms a cycle of descent, so it is not used to place generations.",
           "favorite": "In favourites",
-          "findPath": "Find a link",
+          "findPath": "Find path",
           "generationUnconfirmed": "Generation not confirmed",
           "heading": {
             "character": "Character in the tree",
@@ -11395,7 +11402,7 @@
         "panel": {
           "collapse": "Collapse the descendants",
           "expand": "Show {count, plural, one {# hidden descendant} other {# hidden descendants}}",
-          "findPath": "Find a link",
+          "findPath": "Find path",
           "profile": "Profile",
           "showBranch": "Show this character’s branch"
         },
@@ -11425,6 +11432,11 @@
         "full": "Whole genealogy",
         "label": "Family tree scope"
       },
+      "personMode": {
+        "label": "Display",
+        "list": "List",
+        "map": "Map"
+      },
       "toolbar": {
         "more": "More actions"
       },
@@ -11450,7 +11462,7 @@
           "actions": {
             "focus": "Focus on the map",
             "around": "Around this character",
-            "path": "Path between characters",
+            "path": "Find path",
             "profile": "Profile"
           },
           "pairs": {

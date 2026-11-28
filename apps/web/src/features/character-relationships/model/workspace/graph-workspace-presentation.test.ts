@@ -48,6 +48,7 @@ const GROUP = {
 
 const RELATIONSHIP = {
   ciriToGeralt: "e2e2e2e2-0000-4000-8000-000000000002",
+  ciriToYennefer: "e5e5e5e5-0000-4000-8000-000000000005",
   geraltToCiri: "e1e1e1e1-0000-4000-8000-000000000001",
   geraltToYennefer: "e3e3e3e3-0000-4000-8000-000000000003",
   strangers: "e4e4e4e4-0000-4000-8000-000000000004",
@@ -61,6 +62,7 @@ const DEFAULT_PARAMS: GraphWorkspaceParams = {
   networkFocus: null,
   networkGroup: "group",
   path: false,
+  personMode: "map",
   to: null,
   treeDown: 2,
   treeLinks: ["marriages", "siblings", "guardians", "distant"],
@@ -252,7 +254,48 @@ describe("buildGraphWorkspacePresentation", () => {
   it("counts the characters, raw relationships and character pairs of the person view", () => {
     const presentation = presentationFor({ graph: PERSON_GRAPH, params: PERSON_PARAMS });
 
-    expect(presentation?.counters).toEqual({ edges: 3, kind: "person", nodes: 3, pairs: 2 });
+    expect(presentation?.counters).toEqual({
+      edges: 3,
+      kind: "person",
+      neighbors: 2,
+      nodes: 3,
+      pairs: 2,
+    });
+  });
+
+  it("counts a direct neighbour linked to the root twice once and skips the second hop", () => {
+    const graph = makeRelationshipGraph({
+      edges: [
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.geraltToCiri,
+          source: CHARACTER.geralt,
+          target: CHARACTER.ciri,
+        }),
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.ciriToGeralt,
+          source: CHARACTER.ciri,
+          target: CHARACTER.geralt,
+        }),
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.ciriToYennefer,
+          source: CHARACTER.ciri,
+          target: CHARACTER.yennefer,
+        }),
+      ],
+      nodes: [CHARACTER.geralt, CHARACTER.ciri, CHARACTER.yennefer].map((id) =>
+        makeRelationshipGraphNode({ id }),
+      ),
+    });
+
+    const presentation = presentationFor({ graph, params: { ...PERSON_PARAMS, depth: 2 } });
+
+    expect(presentation?.counters).toEqual({
+      edges: 3,
+      kind: "person",
+      neighbors: 1,
+      nodes: 3,
+      pairs: 2,
+    });
   });
 
   it("places the person root at hop 0 and its direct neighbours at hop 1", () => {
@@ -659,6 +702,52 @@ describe("buildGraphWorkspacePresentation for the whole genealogy", () => {
     },
   ])("shows the genealogy notices for $label", ({ expansion, genealogy, notices }) => {
     expect(genealogyPresentationFor(genealogy, expansion)?.notices).toEqual(notices);
+  });
+});
+
+describe("buildGraphWorkspacePresentation for the hidden person rings", () => {
+  const leafIds = numbered("leaf-", 1, 13);
+  const childIds = numbered("child-", 1, 11);
+  const crowdedGraph = makeRelationshipGraph({
+    edges: [
+      ...[CHARACTER.ciri, ...leafIds].map((id) => [CHARACTER.geralt, id] as const),
+      ...childIds.map((id) => [CHARACTER.ciri, id] as const),
+    ].map(([source, target]) =>
+      makeRelationshipGraphEdge({ id: `edge:${source}:${target}`, source, target }),
+    ),
+    nodes: [CHARACTER.geralt, CHARACTER.ciri, ...leafIds, ...childIds].map((id) =>
+      makeRelationshipGraphNode({ id }),
+    ),
+  });
+
+  it("offers more of each crowded ring with its exact hidden count, in hop order", () => {
+    const presentation = presentationFor({ graph: crowdedGraph, params: PERSON_PARAMS });
+
+    expect(presentation?.moreHops).toEqual([
+      { hidden: 2, hop: 1 },
+      { hidden: 3, hop: 2 },
+    ]);
+  });
+
+  it("offers more of each crowded ring without a count once the graph is truncated", () => {
+    const presentation = presentationFor({
+      graph: {
+        ...crowdedGraph,
+        hiddenContent: { hasHiddenEdges: false, hasLockedEdges: false, truncated: true },
+      },
+      params: PERSON_PARAMS,
+    });
+
+    expect(presentation?.moreHops).toEqual([
+      { hidden: null, hop: 1 },
+      { hidden: null, hop: 2 },
+    ]);
+  });
+
+  it("offers no more when every ring fits its budget", () => {
+    const presentation = presentationFor({ graph: PERSON_GRAPH, params: PERSON_PARAMS });
+
+    expect(presentation?.moreHops).toEqual([]);
   });
 });
 

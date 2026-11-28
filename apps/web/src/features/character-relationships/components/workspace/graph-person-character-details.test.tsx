@@ -36,6 +36,7 @@ const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => 
   other: makeRelationshipGraphNode({ id: `neighbor-${index}`, name: `Neighbor ${index + 1}` }),
   semantics: {
     direction: { kind: "symmetric" },
+    maskedCount: 0,
     relationshipCount: 1,
     singleEdge: makeRelationshipGraphEdge({
       id: `edge-${index}`,
@@ -43,6 +44,7 @@ const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => 
       target: `neighbor-${index}`,
     }),
     tone: "family",
+    visibleTypes: ["guardian_of"],
   },
 }));
 

@@ -7,17 +7,12 @@ import { useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
 
 import type { GraphPersonPaneSize } from "../../model/workspace/graph-person-camera";
-import type {
-  GraphSceneFlowEdge,
-  GraphSceneFlowNode,
-  GraphSceneSelection,
-  GraphSceneValue,
-} from "./graph-scene-context";
+import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
 import { anchorGraphPersonViewport } from "../../model/workspace/graph-person-camera";
 import { useGraphScene } from "./graph-scene-context";
-import { useGraphPersonCamera } from "./use-graph-person-camera";
+import { toGraphPersonSelectionIds, useGraphPersonCamera } from "./use-graph-person-camera";
 
 const CAMERA_FOLLOW = {
   revealMs: 300,
@@ -53,7 +48,7 @@ export function GraphPersonCameraFollow({ cover }: { cover: GraphPersonCover }) 
         ? null
         : camera.toReveal({
             cover,
-            ids: toSelectionIds({ connections, selection }),
+            ids: toGraphPersonSelectionIds({ connections, selection }),
             viewport: anchored,
           });
     if (revealed !== null) {
@@ -77,16 +72,4 @@ export function GraphPersonCameraFollow({ cover }: { cover: GraphPersonCover }) 
   ]);
 
   return null;
-}
-
-function toSelectionIds({
-  connections,
-  selection,
-}: {
-  connections: GraphSceneValue["connections"];
-  selection: NonNullable<GraphSceneSelection>;
-}): ReadonlySet<string> {
-  if (selection.kind === "character") return new Set([selection.id]);
-  const connection = connections.get(selection.id);
-  return new Set(connection === undefined ? [] : [connection.sourceId, connection.targetId]);
 }

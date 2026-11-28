@@ -8,14 +8,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import type { LibraryPresence } from "@/features/books/api/use-library-presence";
+import type { CollectionPresence } from "@/lib/collection-presence";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { CancelDeliveryDialog } from "@/features/books/components/cancel-delivery-dialog";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
-import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
+import { bookCreateHref } from "@/features/books/model/book-create-href";
 import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
@@ -35,6 +34,7 @@ import {
   usePendingShipmentStatusIds,
   useSetShipmentStatus,
 } from "../api/use-order-shipment-actions";
+import { useOrderableBooksPresence } from "../api/use-orderable-books-presence";
 import { useRevealDeliveryTarget } from "../hooks/use-reveal-delivery-target";
 import { useDeliverySelectionStore } from "../model/delivery-selection-store";
 import {
@@ -44,6 +44,7 @@ import {
 import { buildDeliverySummaryCards } from "../model/in-transit-summary-cards";
 import { buildDeliveryNextShipmentCard } from "../model/next-shipment-card";
 import { toDeliveryOrderCards, toSelectableShipments } from "../model/order-card-model";
+import { useCreateOrderRequest } from "../model/use-create-order-request";
 import { useInTransitParams } from "../model/use-in-transit-params";
 import { CreateBookOrderDialog } from "./create-book-order-dialog";
 import { DeliveryBulkBar } from "./delivery-bulk-bar";
@@ -77,7 +78,8 @@ export function DeliveryInTransit() {
   const quickCountsQuery = useInTransitQuickCounts(toInTransitQuickCountsParams(params.listParams));
   const summaryQuery = useInTransitSummary();
   const impactQuery = useInTransitImpact();
-  const libraryPresence = useLibraryPresence();
+  const orderablePresence = useOrderableBooksPresence();
+  const createOrderRequest = useCreateOrderRequest(orderablePresence);
   const setShipmentStatus = useSetShipmentStatus();
   const pendingShipmentIds = usePendingShipmentStatusIds();
 
@@ -96,6 +98,16 @@ export function DeliveryInTransit() {
   const [manageAction, setManageAction] = useState<Nullable<OrderShipmentAction>>(null);
   const [preparingOrderId, setPreparingOrderId] = useState<Nullable<string>>(null);
   const queryClient = useQueryClient();
+  const isCreateOrderOpen = createOrderOpen || createOrderRequest.isOpen;
+
+  function changeCreateOrderOpen(open: boolean) {
+    setCreateOrderOpen(open);
+    if (!open) createOrderRequest.dismiss();
+  }
+
+  function addBookToWishlist() {
+    router.push(bookCreateHref({ ownershipStatus: "want_to_buy" }));
+  }
 
   async function openManageAction(action: OrderShipmentAction) {
     if (action.kind !== "edit-order") {
@@ -180,9 +192,8 @@ export function DeliveryInTransit() {
       : orders.length === 0
         ? hasActiveQuery
           ? { isRefreshing: listQuery.isPlaceholderData, kind: "filtered-empty" }
-          : emptyContent(libraryPresence)
+          : emptyContent(orderablePresence)
         : { isRefreshing: listQuery.isPlaceholderData, items: orders, kind: "ready" };
-  const hasNoLibraryBooks = libraryPresence.kind === "ready" && libraryPresence.total === 0;
 
   const showToolbar =
     !listQuery.isLoadingError &&
@@ -314,15 +325,15 @@ export function DeliveryInTransit() {
         }
         content={content}
         headerActions={
-          content.kind === "first-book" ? null : (
+          content.kind === "no-orderable" ? null : (
             <InTransitHeaderAction
-              hasNoLibraryBooks={hasNoLibraryBooks}
-              onAddFirstBook={() => router.push(BOOK_CREATE_PATH)}
               onAddOrder={() => setCreateOrderOpen(true)}
+              onAddToWishlist={addBookToWishlist}
+              orderablePresence={orderablePresence}
             />
           )
         }
-        onAddFirstBook={() => router.push(BOOK_CREATE_PATH)}
+        onAddToWishlist={addBookToWishlist}
         onGoToBooksToBuy={() => router.push("/books-to-buy")}
         onLoadMore={() => void listQuery.fetchNextPage()}
         onResetFilters={params.clearAll}
@@ -428,9 +439,9 @@ export function DeliveryInTransit() {
       )}
 
       <CreateBookOrderDialog
-        onCreateBook={() => router.push(BOOK_CREATE_PATH)}
-        onOpenChange={setCreateOrderOpen}
-        open={createOrderOpen}
+        onCreateBook={addBookToWishlist}
+        onOpenChange={changeCreateOrderOpen}
+        open={isCreateOrderOpen}
       />
 
       {manageAction === null ? null : (
@@ -468,43 +479,44 @@ export function DeliveryInTransit() {
   );
 }
 
-function emptyContent(libraryPresence: LibraryPresence): DeliveryContent {
-  switch (libraryPresence.kind) {
+function emptyContent(orderablePresence: CollectionPresence): DeliveryContent {
+  switch (orderablePresence.kind) {
     case "error":
-      return { kind: "library-error", onRetry: libraryPresence.retry };
+      return { kind: "library-error", onRetry: orderablePresence.retry };
     case "pending":
       return { kind: "loading" };
     case "ready":
-      return libraryPresence.total === 0 ? { kind: "first-book" } : { kind: "empty" };
+      return orderablePresence.total === 0 ? { kind: "no-orderable" } : { kind: "empty" };
     default:
-      return assertNever(libraryPresence);
+      return assertNever(orderablePresence);
   }
 }
 
 function InTransitHeaderAction({
-  hasNoLibraryBooks,
-  onAddFirstBook,
   onAddOrder,
+  onAddToWishlist,
+  orderablePresence,
 }: {
-  hasNoLibraryBooks: boolean;
-  onAddFirstBook: () => void;
   onAddOrder: () => void;
+  onAddToWishlist: () => void;
+  orderablePresence: CollectionPresence;
 }) {
   const t = useTranslations("delivery.actions");
-  const tBooks = useTranslations("books.firstBook");
 
-  if (hasNoLibraryBooks) {
+  if (orderablePresence.kind === "ready" && orderablePresence.total === 0) {
     return (
-      <Button onClick={onAddFirstBook}>
+      <Button onClick={onAddToWishlist}>
         <UiIcon name="plus" size={16} />
-        {tBooks("cta")}
+        {t("addToWishlist")}
       </Button>
     );
   }
 
+  const isPending = orderablePresence.kind === "pending";
+
   return (
-    <Button onClick={onAddOrder}>
-      <UiIcon name="plus" size={16} />
+    <Button loading={isPending} onClick={onAddOrder}>
+      {isPending ? null : <UiIcon name="plus" size={16} />}
       {t("addOrder")}
     </Button>
   );

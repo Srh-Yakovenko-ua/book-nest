@@ -254,7 +254,10 @@ export function GraphWorkspaceCanvas({
                   if (network === null) return;
                   setZoomBand((current) => toNetworkZoomBand({ current, zoom: next.zoom }));
                 }}
-                onMoveEnd={(_event, next) => network?.onCameraChange(next)}
+                onMoveEnd={(_event, next) => {
+                  network?.onCameraChange(next);
+                  person?.camera.onChange(next);
+                }}
                 onMoveStart={(event) => {
                   if (event instanceof Event)
                     cameraStateRef.current = { mode: "manual", target: null };

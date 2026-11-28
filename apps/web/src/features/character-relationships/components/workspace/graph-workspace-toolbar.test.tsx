@@ -50,6 +50,7 @@ function makeActions(): GraphWorkspaceState["actions"] {
     setGenerations: vi.fn(),
     setNetworkGroup: vi.fn(),
     setPathEndpoints: vi.fn(),
+    setPersonMode: vi.fn(),
     setTreeOptions: vi.fn(),
     setTreeScope: vi.fn(),
     setView: vi.fn(),
@@ -103,6 +104,7 @@ function renderToolbar({
       onTreeOptionsReset={vi.fn()}
       params={loadGraphWorkspaceParams(new URLSearchParams(search))}
       rootParticipant={null}
+      rootPicker={{ onOpenChange: vi.fn(), open: false }}
       treeOptions={TREE_SCENE.defaultOptions}
       widthClass="wide"
       {...overrides}
@@ -213,7 +215,7 @@ describe("GraphWorkspaceToolbar", () => {
         name: translate("genealogy.bar.expandAllLabel", { branches: 1, hidden: 3 }),
       }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: copy.pathEntryShort })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.pathEntry })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
     const menu = await screen.findByRole("menu");
     const [expandAll] = within(menu).getAllByRole("menuitem");
@@ -221,7 +223,7 @@ describe("GraphWorkspaceToolbar", () => {
     expect(expandAll).toHaveTextContent(translate("genealogy.bar.hiddenCharacters", { count: 3 }));
     await userEvent.click(within(menu).getByRole("menuitem", { name: copy.pathEntry }));
 
-    expect(actions.openPath).toHaveBeenCalledExactlyOnceWith(null);
+    expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({ from: null });
   });
 
   it("marks the link filter changed from the defaults and warns about hidden characters", async () => {
@@ -305,5 +307,47 @@ describe("GraphWorkspaceToolbar", () => {
     expect(
       screen.queryByRole("button", { name: copy.networkSearch.trigger }),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the path from the toolbar starting at the central character", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({ actions, search: { characterId: CHARACTER_ID } });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.pathEntry }));
+
+    expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({
+      from: CHARACTER_ID,
+      origin: "toolbar",
+    });
+  });
+
+  it("opens the path from the toolbar with no start while there is no central character", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({ actions, search: {} });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.pathEntry }));
+
+    expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({ from: null, origin: "toolbar" });
+  });
+
+  it("clears the central character from its clear button", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({ actions, search: { characterId: CHARACTER_ID } });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+
+    expect(actions.clearCharacter).toHaveBeenCalledOnce();
+  });
+
+  it("returns the focus to the central character picker after clearing it", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+
+    expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus();
   });
 });

@@ -30,6 +30,7 @@ import {
 } from "../../api/use-graph-workspace-queries";
 import { toGraphWorkspacePathRequest } from "../../model/workspace/graph-workspace-request";
 import { RelationshipParticipantPicker } from "../relationship-participant-picker";
+import { GraphActiveFilters } from "./graph-active-filters";
 import { GraphCharacterDetails } from "./graph-character-details";
 import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphDetailsPanel } from "./graph-details-panel";
@@ -60,10 +61,13 @@ type PathStatus =
   | { kind: "unavailable" }
   | { kind: "unknown" };
 
-const ENDPOINT_FIELDS = [
-  { id: "graph-path-from", key: "from" },
-  { id: "graph-path-to", key: "to" },
-] as const;
+const PATH_EXPLORER = {
+  endpointFields: [
+    { id: "graph-path-from", key: "from" },
+    { id: "graph-path-to", key: "to" },
+  ],
+  titleId: "graph-path-title",
+} as const;
 
 export function GraphPathExplorer({
   actions,
@@ -80,9 +84,13 @@ export function GraphPathExplorer({
   const [selection, setSelection] = useState<PathSelection>(null);
   const lastTrigger = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const firstEmptyField = useRef(
+    PATH_EXPLORER.endpointFields.find((field) => params[field.key] === null),
+  );
 
   useEffect(() => {
-    heading.current?.focus();
+    const field = firstEmptyField.current;
+    (field === undefined ? heading.current : document.getElementById(field.id))?.focus();
   }, []);
   const hasSelection = selection !== null;
   const fromEndpoint = useGraphWorkspaceEndpoint({ bookId, characterId: params.from, reader });
@@ -135,11 +143,11 @@ export function GraphPathExplorer({
   );
 
   return (
-    <section aria-labelledby="graph-path-title" className="flex flex-col gap-5">
+    <section aria-labelledby={PATH_EXPLORER.titleId} className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2
           className="font-heading text-xl font-medium outline-none"
-          id="graph-path-title"
+          id={PATH_EXPLORER.titleId}
           ref={heading}
           tabIndex={-1}
         >
@@ -151,7 +159,7 @@ export function GraphPathExplorer({
         </Button>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        {ENDPOINT_FIELDS.map((field) => {
+        {PATH_EXPLORER.endpointFields.map((field) => {
           const endpoint = endpoints[field.key].data;
           const otherId = field.key === "from" ? params.to : params.from;
           return (
@@ -180,9 +188,20 @@ export function GraphPathExplorer({
           <UiIcon name="swap" size={16} />
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {t("context")} {hasFilters ? t("filtered") : null}
-      </p>
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-muted-foreground">
+          {t("context")} {hasFilters ? t("filtered") : null}
+        </p>
+        {hasFilters ? (
+          <GraphActiveFilters
+            categories={params.categories}
+            filtersTriggerId={PATH_EXPLORER.titleId}
+            onChange={actions.setFilters}
+            onReset={actions.resetFilters}
+            types={params.types}
+          />
+        ) : null}
+      </div>
       <div className="flex gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div aria-live="polite" className="flex flex-col gap-3">

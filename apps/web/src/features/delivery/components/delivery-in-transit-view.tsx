@@ -28,15 +28,15 @@ export type DeliveryContent =
   | { isRefreshing: boolean; kind: "filtered-empty" }
   | { kind: "empty" }
   | { kind: "error" }
-  | { kind: "first-book" }
   | { kind: "library-error"; onRetry: () => void }
-  | { kind: "loading" };
+  | { kind: "loading" }
+  | { kind: "no-orderable" };
 
 type DeliveryInTransitViewProps = {
   bulkBar?: ReactNode;
   content: DeliveryContent;
   headerActions?: ReactNode;
-  onAddFirstBook: () => void;
+  onAddToWishlist: () => void;
   onGoToBooksToBuy: () => void;
   onLoadMore: () => void;
   onResetFilters: () => void;
@@ -61,7 +61,7 @@ export function DeliveryInTransitView({
   bulkBar,
   content,
   headerActions,
-  onAddFirstBook,
+  onAddToWishlist,
   onGoToBooksToBuy,
   onLoadMore,
   onResetFilters,
@@ -114,7 +114,7 @@ export function DeliveryInTransitView({
                 ? { kind: "library-error", onRetry: withRetryFocus(content.onRetry) }
                 : content
             }
-            onAddFirstBook={onAddFirstBook}
+            onAddToWishlist={onAddToWishlist}
             onGoToBooksToBuy={onGoToBooksToBuy}
             onLoadMore={onLoadMore}
             onResetFilters={onResetFilters}
@@ -135,7 +135,7 @@ export function DeliveryInTransitView({
 
 function DeliveryContentArea({
   content,
-  onAddFirstBook,
+  onAddToWishlist,
   onGoToBooksToBuy,
   onLoadMore,
   onResetFilters,
@@ -147,7 +147,7 @@ function DeliveryContentArea({
 }: Pick<
   DeliveryInTransitViewProps,
   | "content"
-  | "onAddFirstBook"
+  | "onAddToWishlist"
   | "onGoToBooksToBuy"
   | "onLoadMore"
   | "onResetFilters"
@@ -157,7 +157,6 @@ function DeliveryContentArea({
   | "selectAll"
 > & { retryButtonRef: Ref<HTMLButtonElement> }) {
   const t = useTranslations("delivery");
-  const tBooks = useTranslations("books");
 
   if (content.kind === "error" || content.kind === "library-error") {
     const errorState: EmptyStateEntry = {
@@ -191,14 +190,14 @@ function DeliveryContentArea({
     return <EmptyState onPrimary={onGoToBooksToBuy} state={emptyState} />;
   }
 
-  if (content.kind === "first-book") {
-    const firstBookState: EmptyStateEntry = {
-      desc: t("states.firstBook.description"),
+  if (content.kind === "no-orderable") {
+    const noOrderableState: EmptyStateEntry = {
+      desc: t("states.noOrderable.description"),
       illu: "empty-delivery",
-      primary: { icon: "plus", label: tBooks("firstBook.cta") },
-      title: t("states.firstBook.title"),
+      primary: { icon: "plus", label: t("actions.addToWishlist") },
+      title: t("states.noOrderable.title"),
     };
-    return <EmptyState onPrimary={onAddFirstBook} state={firstBookState} />;
+    return <EmptyState onPrimary={onAddToWishlist} state={noOrderableState} />;
   }
 
   if (content.kind === "filtered-empty") {

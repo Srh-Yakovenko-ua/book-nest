@@ -1,0 +1,1041 @@
+{
+  "spec": "docs/specs/character-graph-around-person/spec.md",
+  "generatedAt": "2026-11-28T14:16:33Z",
+  "scope": {
+    "included": ["Section 1", "Section 2"],
+    "excluded": [
+      "Section 3 (browser QA run by the main loop, recorded under qa, not as implementation tasks)",
+      "Section 2 bullet 4 'several types per step': the path API returns exactly one edge per hop (apps/api/src/modules/characters/domain/character-relationship-path.ts:196 stores one predecessor edge per node, :112 maps trace.edges 1:1), so there is nothing to group; see assumption A12"
+    ]
+  },
+  "layerLegend": "FE layers extend the BE list: web-model (pure model/*), web-api (api/*), web-component (components/*), i18n (messages/*.json)",
+  "routeFilterScope": {
+    "answer": "Filters scope every hop of the route, at edge level. A step is usable only if the edge is readable in the reader context AND (no category filter OR its category is selected) AND (no type filter OR its type is selected). Categories and types combine with AND; the FE already narrows types to the selected categories. With any filter active, an edge whose type is hidden by spoiler rules never counts as a step (its masked category/type is null and fails the predicate). Endpoints are always allowed regardless of filters. The person graph uses the same predicate, so map, list and route agree.",
+    "fe": [
+      "apps/web/src/features/character-relationships/model/workspace/graph-workspace-request.ts:85-98 (toGraphWorkspacePathRequest copies params.categories and params.types)",
+      "apps/web/src/features/character-relationships/api/use-graph-workspace-queries.ts:96-104 (sends contextBookId, fromId, toId, mode all, categories, relationshipTypes)",
+      "apps/web/src/features/character-relationships/model/workspace/graph-workspace-params.ts:171-186 (types limited to the selected categories)"
+    ],
+    "be": [
+      "apps/api/src/modules/characters/api/character-relationships.controller.ts:194-200 (GET api/.../path, ZodQueryPipe CharacterRelationshipPathQuerySchema)",
+      "packages/shared/src/character-path.ts:14-23 (query schema: categories, relationshipTypes, revealEdgeIds, mode)",
+      "apps/api/src/modules/characters/application/character-relationship-path.service.ts:55-57 (endpoints always included as nodes), :65-77 (categoryFilter/typeFilter via toGraphFilterSet)",
+      "apps/api/src/modules/characters/domain/character-relationship-path.ts:55-63 (computeVisibleGraphEdges before search), :95 and :169-207 (BFS only over the filtered edges)",
+      "apps/api/src/modules/characters/domain/character-graph.ts:367-373 (reader projection drops unreadable edges), :383 (mask), :385-390 (filter), :831-855 (passesCategoryFilter / passesTypeFilter reject null)",
+      "apps/api/src/modules/characters/domain/relationship-reader-projection.ts:218-228 (typeHidden sets category and type to null)",
+      "apps/api/src/modules/characters/domain/character-graph.ts:181 (the person graph calls the same computeVisibleGraphEdges)"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Extract the parenthetical qualifier split into one model helper",
+      "specRef": "1, bullet 2 (selector: long name and qualifier on separate lines)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/character-display-name.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-genealogy-camera.ts"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/model/character-display-name.test.ts (new)",
+        "apps/web/src/features/character-relationships/model/workspace/graph-genealogy-camera.test.ts (existing, must stay green)"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "splitCharacterQualifier('Aegon I Targaryen (the Conqueror)') returns { name: 'Aegon I Targaryen', qualifier: 'the Conqueror' }",
+        "a name without a trailing (...) returns { name: input, qualifier: null }; '(x)' alone returns { name: '(x)', qualifier: null }; 'Name ()' returns qualifier null",
+        "toGenealogyShortName (graph-genealogy-camera.ts:34-47) delegates the regex to the helper; its house-word stripping and outputs are unchanged"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Participant chip and picker options render name and qualifier on two lines",
+      "specRef": "1, bullet 2",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-chip.tsx",
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-chip.test.tsx (new)"
+      ],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "doneWhen": [
+        "RelationshipParticipantChip renders the bare name on line 1 and the qualifier on line 2 (text-xs text-muted-foreground) when the qualifier is non-null, a single line otherwise",
+        "options inside the picker list (CommandItem, relationship-participant-picker.tsx:135-144) wrap instead of truncating, so 'Aegon I Targaryen / the Conqueror' and 'Aegon Targaryen / son of Rhaegar' are fully visible and distinguishable",
+        "the trigger keeps its fixed height (h-11 sm:h-10) and truncates each line",
+        "the relationship editor caller (relationship-participant-fields.tsx) needs no prop change"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Picker trigger shows the full name in a tooltip on hover and keyboard focus when clamped",
+      "specRef": "1, bullet 2 (shortened labels: full name on hover and keyboard focus)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.tsx",
+        "apps/web/src/features/character-relationships/components/relationship-participant-chip.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.test.tsx (new)"
+      ],
+      "dependsOn": ["T2"],
+      "mandatory": true,
+      "doneWhen": [
+        "when the trigger text is clamped (useIsTextClamped from hooks/use-is-text-clamped.ts), the trigger button itself is a TooltipTrigger, so focusing it with Tab opens a tooltip with the full 'Name (qualifier)'",
+        "no tooltip is rendered when the text fits",
+        "role=combobox, aria-expanded and the popover still work; TruncatedText's hover-only tooltip on a non-focusable span (components/truncated-text.tsx:39-55) is not the mechanism used here"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "RelationshipParticipantPicker accepts optional controlled open state",
+      "specRef": "1, bullet 1 (button opens the existing search)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.test.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "props open?: boolean and onOpenChange?: (open: boolean) => void; when omitted the picker keeps its internal useState (relationship-participant-picker.tsx:60) and behaves as today",
+        "when open becomes true the popover opens and the CommandInput receives focus (Radix default onOpenAutoFocus, popover.tsx has no override)",
+        "onBlur is still called on close in both modes"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Compact empty state with an 'Обрати персонажа' button that opens the root picker",
+      "specRef": "1, bullet 1",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-guided-start.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-guided-start.test.tsx (new)",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx (existing)"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "the no-center state is a compact card: no 1448x1086 illustration block (graph-guided-start.tsx:86-100) or a reduced one, title + hint + primary Button 'Обрати персонажа' / 'Choose a character' (new key relationships.workspace.guided.choose in both locales)",
+        "clicking the button sets the toolbar root picker (id graph-workspace-root-picker, graph-workspace-toolbar.tsx:74) open through the T4 props; focus lands in the picker search input",
+        "the hint 'Скористайтеся пошуком персонажа вгорі або оберіть когось нижче.' shows only when quick picks are rendered (summary.top non-empty); otherwise the new key guided.hintSearchOnly 'Скористайтеся пошуком персонажа вгорі.' / 'Use the character search above.' is shown",
+        "clearing the center (picker clear button, graph-workspace-toolbar.tsx:165-175) returns this state (already true via shell :668-669, must stay true)",
+        "the tree view (view=tree, branch scope) uses the same component and still renders its treeTitle/treeHint plus the new button"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Add the personMode (map | list) URL param and setPersonMode action",
+      "specRef": "1, bullet 3 (Карта / Список, switching keeps center, depth, filters); 2, bullet 6 (До карти restores the mode)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-params.ts",
+        "apps/web/src/features/character-relationships/model/workspace/use-graph-workspace-state.ts"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-params.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "graphWorkspaceParsers gains personMode: parseAsStringLiteral(['map','list']).withDefault('map')",
+        "canonicalizeGraphWorkspaceParams resets personMode to 'map' when view !== 'person' (so the canonical replace removes it from tree/network URLs)",
+        "setPersonMode uses history replace and touches no other key; openPath/closePath/exploreFromPath do not reset it",
+        "toGraphWorkspaceSceneRequest output is identical for map and list (personMode not in identityKey, shell :152)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Person counters carry the unique visible direct-neighbor count",
+      "specRef": "1, bullet 3 (count of unique visible direct neighbours)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.ts"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "counters for kind 'person' (graph-workspace-presentation.ts:79 type, :329-334 value) gain neighbors: number",
+        "neighbors = toGraphCharacterReach({ characterId: rootId, connections }).neighbors over the visible scene connections: a neighbor linked by two edges counts once, the root is never counted, characters hidden by the ring budget are not counted"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "First-screen row shows the neighbor count and a 'Карта / Список' switch",
+      "specRef": "1, bullet 3",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/use-graph-counter-text.ts",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": ["T6", "T7"],
+      "mandatory": true,
+      "doneWhen": [
+        "in the inline status row (shell :634-640) for view=person with a center and a ready presentation, a visible text shows the neighbor count via new key counters.neighbors: uk '{count, plural, one {# прямий сусід} few {# прямі сусіди} many {# прямих сусідів} other {# прямого сусіда}}', en '{count, plural, one {# direct neighbor} other {# direct neighbors}}'",
+        "a Segmented (components/ui/segmented.tsx) labelled by new key personMode.label (uk 'Спосіб показу', en 'Display') offers personMode.map 'Карта' / 'Map' and personMode.list 'Список' / 'List', bound to params.personMode and calling setPersonMode",
+        "the switch is not rendered for tree or network, nor without a center",
+        "at 390 px the row wraps without page horizontal scroll"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "List mode renders the existing connections list in place of the canvas",
+      "specRef": "1, bullet 3 (use the existing list, keep search and details)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-connections-list.test.tsx"
+      ],
+      "dependsOn": ["T6", "T8"],
+      "mandatory": true,
+      "doneWhen": [
+        "personMode 'list': GraphPersonConnectionsList takes the canvas slot and the canvas is not mounted; personMode 'map': the canvas without the list below it (today the list always renders, graph-person-scene.tsx:224-234)",
+        "list order stays root pairs first, then other visible pairs (graph-person-semantics.ts:91-97, unchanged)",
+        "list search and opening a pair still open the details panel (column on desktop per T14, Sheet on compact)",
+        "switching map -> list -> map keeps center, depth, filters (URL), ring expansions and the open selection (local state is not reset because identityKey is unchanged)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Pair semantics expose the visible relationship types",
+      "specRef": "1, bullet 4 (pair with several available types shows the types)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-semantics.ts"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-semantics.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "GraphPairSemantics (graph-person-semantics.ts:21-26) gains visibleTypes: RelationshipType[] (unique, in edge-id order, excluding edges where isMaskedGraphEdge is true) and maskedCount: number",
+        "a pair with sibling + spouse edges yields visibleTypes ['sibling','spouse'] (or the enum order of those two) and maskedCount 0",
+        "existing fields direction, relationshipCount, singleEdge, tone keep their current values"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Pair label lists the types instead of 'N зв’язки'",
+      "specRef": "1, bullet 4",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/use-graph-pair-label.ts",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-relation-chip.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-connections-list.test.tsx"
+      ],
+      "dependsOn": ["T10"],
+      "mandatory": true,
+      "doneWhen": [
+        "for relationshipCount > 1 with at least one visible type, the label is the visible type labels joined with ' · ' (useRelationshipLabels().type), plus the existing pair.masked label appended when maskedCount > 0",
+        "all-masked pairs still read 'Приховано'; single visible edge still uses toEdgeLabel",
+        "the count fallback t('count') at use-graph-pair-label.ts no longer appears for pairs with visible types",
+        "network callers of the label/chip (graph-network-aggregate-details.tsx, graph-network-character-details.tsx, graph-network-panel-content.tsx) render without layout breakage (QA in network view)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Connections list rows show the actual source -> target direction for directed pairs",
+      "specRef": "1, bullet 4 (role or actual direction from source to target)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-connections-list.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-connections-list.test.tsx"
+      ],
+      "dependsOn": ["T11"],
+      "mandatory": true,
+      "doneWhen": [
+        "for semantics.direction.kind 'directed' and tone not 'masked', the row shows panel.person.direction.directed '{source} → {target}' with the real direction.sourceId/targetId names, not the root-first firstId/secondId order (graph-person-semantics.ts:81-83)",
+        "for an edge Aerion -> Aegon with Aegon as center the row reads 'Ейріон → Ейґон' (uk) while the pair title can stay root-first",
+        "the row aria-label (personList.open) includes the direction text",
+        "symmetric and mixed pairs show no arrow text; masked pairs reveal nothing new"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Root-incident edges are visually stronger at rest; other edges stay interactive",
+      "specRef": "1, bullet 4 (canvas: direct links of the center more prominent)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-edge.tsx",
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-emphasis.ts"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-emphasis.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "a pure helper decides the idle weight: connections with sourceId or targetId === rootId (rootId from GraphPersonSceneContext) get a wider idle stroke than non-root edges (today PERSON_EDGE_STYLES.width.idle 2 for all, graph-person-edge.tsx:34, :68-70)",
+        "non-root edges keep their hit path (:97-101), hover emphasis and click to open details",
+        "selected and hover-emphasized widths still exceed both idle widths"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Details get their own column at medium width too; canvas tools never change side",
+      "specRef": "1, bullet 5",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-details-panel.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-details-panel.test.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "for widthClass 'medium' the panel renders as a sibling column next to the canvas card (as 'wide' does at graph-person-scene.tsx:220-222), not inside the canvas (:215); the overlay cover override (:174-176, PERSON_SCENE.overlayCover) is gone",
+        "toControlsPosition (:432-441) returns 'top-right' for every non-compact width, with or without an open panel",
+        "compact keeps the Sheet with SheetClose and focus restore (graph-details-panel.tsx:103-143)",
+        "at 1366x768 with the expanded app sidebar (16rem, components/ui/sidebar.tsx:25) the selected node or both pair ends stay visible after the panel opens (camera follow, graph-person-camera-follow.tsx:38-65)",
+        "tree scene layout is untouched (it has its own GraphTreeScene layout)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Rename the fit command to 'Вмістити карту' in all three views",
+      "specRef": "2, bullet 1 (rename, tooltip and accessible name)",
+      "layer": "i18n",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-canvas-controls.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "tests": [],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "the fit PersonControl (graph-workspace-canvas-controls.tsx:248-254) uses one key canvas.fit: uk 'Вмістити карту', en 'Fit map', for person, tree and network; the same label feeds aria-label and TooltipContent (PersonControl :371-386)",
+        "canvas.fitAll (uk:11134) and canvas.fitTree (uk:11141) are removed from both locales; their only caller is graph-workspace-canvas-controls.tsx:249 (verified by grep over features/)",
+        "behavior of fitAll() (:177-189) is unchanged"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Carry the person camera across canvas remounts (depth change, list -> map, path return) and keep the center in view",
+      "specRef": "2, bullet 1 (keep camera context on depth change, center stays in view); 2, bullet 6 (restore camera)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-canvas.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-canvas-controls.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "the person canvas reports its viewport on onMoveEnd (today only network does, graph-workspace-canvas.tsx:257) and the shell keeps the last one keyed by bookId + reader + rootId + filters (depth excluded)",
+        "after a depth change (identityKey includes depth, shell :152, so local state, sceneKey :565-567 and the canvas reset) the new canvas starts from the carried viewport instead of camera.initialize (canvas-controls.tsx:161); a saved layout for the new scene (restore.viewport) still wins",
+        "after the carried viewport is applied, if the root node box lies outside the visible area minus the cover, the camera pans with toReveal({ ids: {rootId} }) keeping the zoom",
+        "the carried viewport is dropped when the center or filters change, so a new center still gets camera.initialize",
+        "ring expansion keeps today's behavior (no camera reset: placementKey/sceneKey exclude local.person, shell :553-554 and :566-567; keepPlaced, graph-workspace-canvas.tsx:164-173)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T17",
+      "title": "The 'show more on step N' action shows how many characters are not shown yet",
+      "specRef": "2, bullet 1 (count of not yet displayed characters when the response gives an exact number; remove the action after the ring is exhausted)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-scene.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.ts",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-scene-notices.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-character-details.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-scene.test.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "buildPersonScene returns hiddenByHop: ReadonlyMap<number, number> = offered candidates at that hop that stayed hidden (the else branch at graph-person-scene.ts:82-84), replacing or alongside moreByHop",
+        "presentation.moreHops becomes readonly { hop: number; hidden: Nullable<number> }[]; hidden is null when data.graph.hiddenContent.truncated is true (inexact), the exact count otherwise",
+        "button label: hidden !== null uses new key more.ringCount, uk 'Показати ще на кроці {hop} · ще {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}', en 'Show more at step {hop} · {count, plural, one {# more character} other {# more characters}}'; hidden === null keeps more.ring",
+        "a hop with zero hidden candidates has no entry, so the action disappears after the ring is exhausted (already true via moreByHop, must stay true)",
+        "every consumer of moreHops compiles against the new shape: graph-person-scene.tsx:198-213, graph-scene-notices.tsx (moreHops map), graph-person-scene.tsx:282 isPartial"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T18",
+      "title": "Categories as one flat checkbox group in the Filters panel",
+      "specRef": "2, bullet 2",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-filters.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-filters.test.tsx (new)"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "the categories Multiselect (graph-workspace-filters.tsx:61-79, a popover inside the Filters popover) is replaced by eight Checkbox + label rows rendered directly in the panel, in RelationshipCategorySchema order, inside a role=group labelled by filters.categories",
+        "toggling a category calls onChange with categories in schema order and the current types; normalizeGraphWorkspaceFilters (graph-workspace-params.ts:171-186) still drops types outside the selected categories",
+        "the types Multiselect with search (:85-98), the reset button (:100-102) and GraphActiveFilters chips keep working",
+        "the network view (same component, toolbar :231-239) shows the same panel"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T19",
+      "title": "Filtered-empty copy reads 'За цими фільтрами зв’язків не знайдено'",
+      "specRef": "2, bullet 2 (after a successful load, distinguish filtered-empty with reset from no relations)",
+      "layer": "i18n",
+      "files": [
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json",
+        "apps/web/src/features/character-relationships/components/workspace/graph-scene-status.tsx"
+      ],
+      "tests": [],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "relationships.workspace.states.filteredEmpty.title is uk 'За цими фільтрами зв’язків не знайдено', en 'No connections match these filters' (today uk:11034-11037 'Нічого не знайдено.' + description)",
+        "the description is either removed with graph-scene-status.tsx rendering title only, or reworded so the sentence does not repeat the title",
+        "the reset button next to it (graph-scene-status.tsx, empty === 'filteredEmpty') stays; noRelations copy (uk:11043-11046) stays distinct",
+        "the selection between the two stays in the model (graph-workspace-presentation.ts:336, :411-414)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "title": "Unify every path action label to 'Знайти шлях'",
+      "specRef": "2, bullet 3 (unify the name)",
+      "layer": "i18n",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx: asserts copy.pathEntryShort at :216 and copy.pathEntry at :222, both must move to the unified key"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "toolbar button (:245-248) and MoreActions item (:439) both use pathEntry = uk 'Знайти шлях', en 'Find path'; pathEntryShort (uk:11257) is removed",
+        "tree.panel.findPath (uk:11328), genealogy.panel.findPath (uk:11398), networkPanel.character.actions.path (uk:11453) read 'Знайти шлях' / 'Find path'; panel.person.findPath (uk:11177) already does; panel.character.findPath (uk:11155) has no caller (GraphCharacterDetails renders only onExplore, graph-character-details.tsx:17-51) and is removed from both locales",
+        "path.title (uk:11226) becomes 'Знайти шлях' / 'Find path' (assumption A9)",
+        "no remaining 'Знайти зв’язок' or 'Як пов’язані два персонажі?' in the workspace namespace of either locale"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "title": "openPath takes both endpoints; the neighbor card prefills center and neighbor",
+      "specRef": "2, bullet 3 (from a neighbor card: center + selected, run the search)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/use-graph-workspace-state.ts",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-genealogy-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-network-scene.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "openPath signature becomes ({ from, to }: { from: Nullable<string>; to?: Nullable<string> }) and writes from, to ?? null, path true (today to is forced null, use-graph-workspace-state.ts:98)",
+        "person card (graph-person-scene.tsx:292): root card -> openPath({ from: rootId }); any other character -> openPath({ from: rootId, to: characterId }), so toGraphWorkspacePathRequest (graph-workspace-request.ts:85-98) is non-null and the path query starts at once",
+        "all other callers compile and keep today's behavior: toolbar :142, tree :260, genealogy :338, network graph-network-scene.tsx:145 (passes actions.openPath directly as onFindPath: (characterId) => void, so it needs a wrapper)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "title": "Path explorer focuses field B, field A or the heading depending on what is prefilled",
+      "specRef": "2, bullet 3 (center in A and focus B; no center: focus A)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-path-explorer.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-path-explorer.test.tsx (new; no test file exists today)"
+      ],
+      "dependsOn": ["T21"],
+      "mandatory": true,
+      "doneWhen": [
+        "the mount effect (graph-path-explorer.tsx:84-86, focuses the heading today) focuses #graph-path-to when from is set and to is null, #graph-path-from when from is null, the heading when both are set",
+        "the effect runs once per open, not on every endpoint change"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T23",
+      "title": "Path form explains the filter scope and shows the active filters",
+      "specRef": "2, bullet 5 (explain the route filter scope in the form)",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-path-explorer.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-path-explorer.test.tsx"
+      ],
+      "dependsOn": ["T22"],
+      "mandatory": true,
+      "doneWhen": [
+        "path.context becomes uk 'Маршрут проходить лише через зв’язки, доступні у вашому контексті читання цієї книги.', en 'The path only goes through connections available in your reading context for this book.'",
+        "path.filtered becomes uk 'Фільтри «Категорії» й «Типи» діють на кожен крок: маршрут проходить лише через зв’язки, що відповідають обом. Зв’язки з прихованим типом за активних фільтрів не враховуються.', en 'The Categories and Types filters apply to every step: the path only goes through connections that match both. Connections with a hidden type are left out while filters are active.'",
+        "when filters are active the form renders GraphActiveFilters (remove chip and reset re-run the search through the URL) with the path heading id as the focus fallback, since the Filters trigger is not mounted in path mode"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T24",
+      "title": "'До карти' restores rings, open details and camera, and returns focus to the opening action",
+      "specRef": "2, bullet 6",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-character-details.tsx"
+      ],
+      "tests": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": ["T6", "T16", "T21"],
+      "mandatory": true,
+      "doneWhen": [
+        "opening the path from the person scene stores a snapshot { identityKey, person expansion, selection, origin } where origin identifies the toolbar path button or the panel findPath button (stable id or data attribute)",
+        "on return, when the scene identityKey equals the snapshot's, the local-state reset branch (shell :176-186) seeds person and selection from the snapshot instead of EMPTY_PERSON_EXPANSION / null; the camera comes back through T16; personMode, center, depth and filters come from the URL",
+        "after the scene is ready, focus goes to the origin element when it is connected, else to the status (today closePath always focuses the status, shell :193-196, :280-284)",
+        "'Дослідити навколо' (exploreFromPath) to another center or a different identityKey discards the snapshot",
+        "browser Back from the path view restores the same way (openPath pushes history)"
+      ],
+      "status": "todo"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1.1a",
+      "text": "Compact empty state with 'Обрати персонажа'",
+      "verdict": "MISSING",
+      "evidence": "graph-guided-start.tsx:81-132 large card with illustration, no such button",
+      "tasks": ["T5"]
+    },
+    {
+      "id": "R1.1b",
+      "text": "Button opens the existing search and focuses the field",
+      "verdict": "MISSING",
+      "evidence": "relationship-participant-picker.tsx:60 open state is internal, no way to open it from outside",
+      "tasks": ["T4", "T5"]
+    },
+    {
+      "id": "R1.1c",
+      "text": "Clearing the center returns the empty state",
+      "verdict": "ALREADY DONE",
+      "evidence": "use-graph-workspace-state.ts:80; graph-workspace-request.ts:109-110; graph-workspace-shell.tsx:668-669",
+      "tasks": ["T5"]
+    },
+    {
+      "id": "R1.1d",
+      "text": "Drop 'оберіть когось нижче' when there is no quick pick",
+      "verdict": "PARTIAL",
+      "evidence": "graph-guided-start.tsx:106-108 hint always rendered while the quick-pick list (:115-127) can be empty; copy uk:11014",
+      "tasks": ["T5"]
+    },
+    {
+      "id": "R1.2a",
+      "text": "Selector shows name and qualifier on separate lines",
+      "verdict": "MISSING",
+      "evidence": "relationship-participant-chip.tsx renders one TruncatedText; splitter exists only for genealogy, graph-genealogy-camera.ts:34-47",
+      "tasks": ["T1", "T2"]
+    },
+    {
+      "id": "R1.2b",
+      "text": "Same-name Targaryens are distinguishable",
+      "verdict": "PARTIAL",
+      "evidence": "roster maps only displayName ?? name, use-relationship-roster-search.ts:131-135; distinguishable once the qualifier is visible (T2), not for truly identical names",
+      "tasks": ["T2"]
+    },
+    {
+      "id": "R1.2c",
+      "text": "Full name on hover and keyboard focus for shortened labels",
+      "verdict": "PARTIAL",
+      "evidence": "components/truncated-text.tsx:39-55 tooltip trigger is a non-focusable span, so hover only",
+      "tasks": ["T3"]
+    },
+    {
+      "id": "R1.3a",
+      "text": "First screen shows unique visible direct neighbors",
+      "verdict": "MISSING",
+      "evidence": "person counters are nodes/pairs/edges, graph-workspace-presentation.ts:79, :329-334; neighbors exist only in the panel, graph-person-character-details.tsx:129-139",
+      "tasks": ["T7", "T8"]
+    },
+    {
+      "id": "R1.3b",
+      "text": "'Карта / Список' switch",
+      "verdict": "MISSING",
+      "evidence": "no param in graph-workspace-params.ts:105-125; list always under the canvas, graph-person-scene.tsx:224-234",
+      "tasks": ["T6", "T8", "T9"]
+    },
+    {
+      "id": "R1.3c",
+      "text": "Root pairs first, then other visible pairs",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-person-semantics.ts:91-97",
+      "tasks": []
+    },
+    {
+      "id": "R1.3d",
+      "text": "Keep list search and details opening",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-person-connections-list.tsx:136-158 search, :181 open",
+      "tasks": ["T9"]
+    },
+    {
+      "id": "R1.3e",
+      "text": "Switching keeps center, depth and filters",
+      "verdict": "MISSING",
+      "evidence": "switch absent; center/depth/filters already live in the URL, graph-workspace-params.ts:106-124",
+      "tasks": ["T6", "T9"]
+    },
+    {
+      "id": "R1.4a",
+      "text": "Directed pair rows show role or actual direction",
+      "verdict": "MISSING",
+      "evidence": "row text is '{first} — {second}' with the root first, graph-person-connections-list.tsx:174, graph-person-semantics.ts:81-83",
+      "tasks": ["T12"]
+    },
+    {
+      "id": "R1.4b",
+      "text": "Pair with several available types shows the types",
+      "verdict": "MISSING",
+      "evidence": "use-graph-pair-label.ts falls back to t('count'), 'N зв’язки'",
+      "tasks": ["T10", "T11"]
+    },
+    {
+      "id": "R1.4c",
+      "text": "Root direct links more prominent on the canvas",
+      "verdict": "MISSING",
+      "evidence": "graph-person-edge.tsx:34 width.idle 2 for every edge, emphasis only on hover/selection :66-73",
+      "tasks": ["T13"]
+    },
+    {
+      "id": "R1.5a",
+      "text": "Details in their own column on desktop",
+      "verdict": "PARTIAL",
+      "evidence": "column only for wide, graph-person-scene.tsx:220-222; medium is an overlay inside the canvas :215; wide needs 1192 px inner width, use-workspace-width-class.ts:9, :17-18, so 1366 px with the 16rem sidebar lands in medium",
+      "tasks": ["T14"]
+    },
+    {
+      "id": "R1.5b",
+      "text": "Selected node or both pair ends stay visible",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-person-camera-follow.tsx:51-63, :82-92",
+      "tasks": ["T14"]
+    },
+    {
+      "id": "R1.5c",
+      "text": "Map tools stay on the same side",
+      "verdict": "PARTIAL",
+      "evidence": "toControlsPosition flips to top-left for medium with a panel, graph-person-scene.tsx:432-441",
+      "tasks": ["T14"]
+    },
+    {
+      "id": "R1.5d",
+      "text": "Narrow screen: adaptive panel with close and focus return",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-details-panel.tsx:103-143 Sheet, SheetClose with aria-label, onCloseAutoFocus -> onRestoreFocus",
+      "tasks": []
+    },
+    {
+      "id": "R2.1a",
+      "text": "Fit command renamed 'Вмістити карту' incl. tooltip and accessible name",
+      "verdict": "PARTIAL",
+      "evidence": "one label drives both, canvas-controls.tsx:248-254 and :371-386; copy is 'Показати всю мережу' / 'Показати все дерево', uk:11134, :11141",
+      "tasks": ["T15"]
+    },
+    {
+      "id": "R2.1b",
+      "text": "Fit puts visible nodes into the available area",
+      "verdict": "ALREADY DONE",
+      "evidence": "use-graph-person-camera.ts:99-111 with the cover-aware area :57-65",
+      "tasks": []
+    },
+    {
+      "id": "R2.1c",
+      "text": "Depth change keeps camera context, center in view",
+      "verdict": "MISSING",
+      "evidence": "identityKey includes the depth, shell :152 -> local reset :176-186 -> sceneKey :565-567 -> camera.initialize, canvas-controls.tsx:125-161; skeleton while refetching, graph-scene-section.tsx:124-129; no placeholderData, use-graph-workspace-queries.ts:124-154",
+      "tasks": ["T16"]
+    },
+    {
+      "id": "R2.1d",
+      "text": "Ring expansion keeps camera context",
+      "verdict": "ALREADY DONE",
+      "evidence": "placementKey/sceneKey exclude local.person, shell :553-554, :566-567; keepPlaced, graph-workspace-canvas.tsx:164-173",
+      "tasks": []
+    },
+    {
+      "id": "R2.1e",
+      "text": "Count of characters not yet shown, when exact",
+      "verdict": "MISSING",
+      "evidence": "moreByHop is a Set without counts, model graph-person-scene.ts:22, :82-84; label more.ring uk:11096",
+      "tasks": ["T17"]
+    },
+    {
+      "id": "R2.1f",
+      "text": "Expand action disappears once the ring is exhausted",
+      "verdict": "ALREADY DONE",
+      "evidence": "model graph-person-scene.ts:79-84 adds the hop only while candidates remain; presentation.ts:338",
+      "tasks": ["T17"]
+    },
+    {
+      "id": "R2.2a",
+      "text": "Categories one level in the Filters panel",
+      "verdict": "MISSING",
+      "evidence": "nested Multiselect popover, graph-workspace-filters.tsx:61-79",
+      "tasks": ["T18"]
+    },
+    {
+      "id": "R2.2b",
+      "text": "Keep type search, combining rules, chips and reset",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-workspace-filters.tsx:85-102; graph-workspace-params.ts:171-186; graph-active-filters.tsx",
+      "tasks": ["T18"]
+    },
+    {
+      "id": "R2.2c",
+      "text": "Filtered-empty with reset vs no relations after a successful load",
+      "verdict": "PARTIAL",
+      "evidence": "logic and reset exist, graph-workspace-presentation.ts:336, :411-414, graph-scene-status.tsx; copy differs from spec, uk:11034-11037",
+      "tasks": ["T19"]
+    },
+    {
+      "id": "R2.3a",
+      "text": "Unify the name 'Знайти шлях'",
+      "verdict": "PARTIAL",
+      "evidence": "uk:10944, :11155, :11226, :11257, :11328, :11398, :11453 differ; only :11177 matches",
+      "tasks": ["T20"]
+    },
+    {
+      "id": "R2.3b",
+      "text": "Toolbar or center card: center into A, focus B; no center: focus A",
+      "verdict": "PARTIAL",
+      "evidence": "A is prefilled, graph-workspace-toolbar.tsx:142 and graph-person-scene.tsx:292; the explorer focuses the heading, graph-path-explorer.tsx:84-86",
+      "tasks": ["T22"]
+    },
+    {
+      "id": "R2.3c",
+      "text": "Neighbor card: center + neighbor, search runs",
+      "verdict": "MISSING",
+      "evidence": "openPath forces to: null, use-graph-workspace-state.ts:98; the card passes the selected character as from, graph-person-scene.tsx:292",
+      "tasks": ["T21"]
+    },
+    {
+      "id": "R2.4a",
+      "text": "Route length, participants, step type",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-path-explorer.tsx:203, :211-218, :229",
+      "tasks": []
+    },
+    {
+      "id": "R2.4b",
+      "text": "Actual direction kept in reverse route order",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-path-explorer.tsx:359-371 uses edge.source/target",
+      "tasks": []
+    },
+    {
+      "id": "R2.4c",
+      "text": "Several types per step shown together",
+      "verdict": "ALREADY DONE",
+      "evidence": "vacuous: one edge per hop, apps/api/src/modules/characters/domain/character-relationship-path.ts:112, :196; FE maps edges[index], graph-path-explorer.tsx:212",
+      "tasks": []
+    },
+    {
+      "id": "R2.4d",
+      "text": "Same participants, loading, no path, error with retry",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-path-explorer.tsx:347, :351-353, :356, :306-313, :191-198",
+      "tasks": []
+    },
+    {
+      "id": "R2.4e",
+      "text": "Fast participant change shows the current pair",
+      "verdict": "ALREADY DONE",
+      "evidence": "query key holds fromId/toId and there is no placeholderData, use-graph-workspace-queries.ts:85-117; undefined data maps to loading, graph-path-explorer.tsx:353",
+      "tasks": []
+    },
+    {
+      "id": "R2.5a",
+      "text": "Explain the route filter scope in the form",
+      "verdict": "PARTIAL",
+      "evidence": "copy is vague, uk:11205, :11212, rendered at graph-path-explorer.tsx:183-185",
+      "tasks": ["T23"]
+    },
+    {
+      "id": "R2.5b",
+      "text": "Visibility and reader-context rules in every view",
+      "verdict": "CONFIRMED",
+      "evidence": "one predicate on the BE: character-graph.ts:181, character-relationship-path.ts:55-63, family-tree.ts:213; neither FE request sends revealEdgeIds, use-graph-workspace-queries.ts:96-104, graph-workspace-request.ts:52-75",
+      "tasks": []
+    },
+    {
+      "id": "R2.6a",
+      "text": "'До карти' restores center, depth, filters",
+      "verdict": "ALREADY DONE",
+      "evidence": "closePath clears only from/path/to, use-graph-workspace-state.ts:82",
+      "tasks": []
+    },
+    {
+      "id": "R2.6b",
+      "text": "'До карти' restores rings, camera and open details",
+      "verdict": "MISSING",
+      "evidence": "sceneRequest is null in path mode, graph-workspace-request.ts:103 -> identityKey changes -> local reset, shell :152, :176-186; the explorer replaces the scene, shell :621-630, so the canvas unmounts",
+      "tasks": ["T16", "T24"]
+    },
+    {
+      "id": "R2.6c",
+      "text": "'До карти' restores the Map/List mode",
+      "verdict": "MISSING",
+      "evidence": "mode does not exist yet",
+      "tasks": ["T6"]
+    },
+    {
+      "id": "R2.6d",
+      "text": "Focus returns to the action that opened the search",
+      "verdict": "MISSING",
+      "evidence": "closePath sets focusSceneStatus and the status gets focus, shell :193-196, :280-284",
+      "tasks": ["T24"]
+    }
+  ],
+  "verifiedAssertions": [
+    {
+      "claim": "UI strings live in uk.json/en.json under the graph workspace namespace around lines 10930-11530",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "apps/web/src/messages/uk.json:10924 'workspace' to :11422+; en.json uses the same line numbers (en.json:11202-11230 path block)"
+    },
+    {
+      "claim": "hint is 'Скористайтеся пошуком персонажа вгорі або оберіть когось нижче.'",
+      "specRef": "brief / 1 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "uk.json:11014"
+    },
+    {
+      "claim": "back is 'До карти'",
+      "specRef": "brief / 2 bullet 6",
+      "verdict": "CONFIRMED",
+      "evidence": "uk.json:11203"
+    },
+    {
+      "claim": "path search uses api/use-relationship-path.ts",
+      "specRef": "brief",
+      "verdict": "MOVED",
+      "evidence": "the workspace path query is useGraphWorkspacePath, api/use-graph-workspace-queries.ts:85-117; use-relationship-path.ts:15-36 is the older non-workspace hook and is not on this tab's path"
+    },
+    {
+      "claim": "path backend lives in apps/api/src/modules/",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "modules/characters/api/character-relationships.controller.ts:194-200 -> application/character-relationship-path.service.ts:37-78 -> domain/character-relationship-path.ts:30-115"
+    },
+    {
+      "claim": "'Знайти шлях' exists",
+      "specRef": "2 bullet 3",
+      "verdict": "CONFIRMED",
+      "evidence": "uk.json:11177 panel.person.findPath; other variants listed under R2.3a"
+    },
+    {
+      "claim": "a quick-pick list sits in the empty card",
+      "specRef": "1 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-guided-start.tsx:115-127 (top 6 from useBookCharacterSummary)"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A1",
+      "decision": "personMode lives in the URL (?personMode=list), canonicalized away outside view=person",
+      "reason": "path open/close resets all shell-local state through identityKey (shell :152, :176-186); a URL param survives it with zero extra code and works with Back",
+      "blocks": ["T6", "T9", "T24"]
+    },
+    {
+      "id": "A2",
+      "decision": "Map mode shows the canvas only; list mode shows the existing list in the canvas slot and unmounts the canvas",
+      "reason": "a toggle that leaves the list under the canvas switches nothing; the camera survives the remount via T16",
+      "blocks": ["T9"]
+    },
+    {
+      "id": "A3",
+      "decision": "Compact empty state keeps up to 6 quick picks when available; the hint drops 'оберіть когось нижче' only without them; the change also applies to view=tree (shared component)",
+      "reason": "spec removes the hint conditionally, so quick picks stay; GraphGuidedStart is shared with tree (shell :669)",
+      "blocks": ["T5"]
+    },
+    {
+      "id": "A4",
+      "decision": "Extract the qualifier regex from toGenealogyShortName into one helper instead of copying it",
+      "reason": "same rule for what a qualifier is (DRY the knowledge, CLAUDE.md §8.7); this is the second use",
+      "blocks": ["T1"]
+    },
+    {
+      "id": "A5",
+      "decision": "Picker options wrap to show the full text; only the fixed-height trigger truncates and gets a focusable tooltip",
+      "reason": "cmdk items move a virtual highlight rather than DOM focus, so a focus tooltip cannot work for options",
+      "blocks": ["T2", "T3"]
+    },
+    {
+      "id": "A6",
+      "decision": "Row direction uses the existing 'source → target' text, not the free-text sourceLabel/targetLabel role",
+      "reason": "the spec accepts either; direction exists on every unmasked directed pair, matches the pair panel (graph-person-pair-header.tsx) and the path step text",
+      "blocks": ["T12"]
+    },
+    {
+      "id": "A7",
+      "decision": "Mixed visible and masked edges: list the visible types and append 'Приховано'",
+      "reason": "today any masked edge turns the whole pair into 'Приховано' (graph-person-semantics.ts:111-118); the spec asks to show the available types; the masked edge's existence is already exposed by relationshipCount",
+      "blocks": ["T10", "T11"]
+    },
+    {
+      "id": "A8",
+      "decision": "Medium width also gets a side column; tools always top-right outside compact",
+      "reason": "1366 px with the expanded sidebar falls in medium (wide needs 1192 inner px), where today the panel overlays the canvas and the tools jump left; changing toPersonWidthClass instead would also move tree and network (sceneWidthClass, shell :214)",
+      "blocks": ["T14"]
+    },
+    {
+      "id": "A9",
+      "decision": "path.title also becomes 'Знайти шлях'",
+      "reason": "the screen carries the same name as the action that opens it; 'Як пов’язані два персонажі?' was the network entry label",
+      "blocks": ["T20"]
+    },
+    {
+      "id": "A10",
+      "decision": "Fit rename applies to person, tree and network through one key",
+      "reason": "the control is shared (graph-workspace-canvas-controls.tsx:248-254); one name for one command",
+      "blocks": ["T15"]
+    },
+    {
+      "id": "A11",
+      "decision": "Depth change: carry the viewport rather than keepPreviousData for the scene query",
+      "reason": "stale nodes from another depth would stay clickable during the refetch; carrying the viewport keeps the camera context the spec asks for",
+      "blocks": ["T16"]
+    },
+    {
+      "id": "A12",
+      "decision": "No code for 'several types per step'",
+      "reason": "the BFS keeps one predecessor edge per node, so the API never returns more than one type per hop; the spec forbids changing the algorithm ('Використай чинний API, алгоритм маршруту')",
+      "blocks": []
+    },
+    {
+      "id": "A13",
+      "decision": "Hidden count = candidates offered by visible parents at that hop that stayed hidden; shown only when graph.hiddenContent.truncated is false",
+      "reason": "that is what repeated 'show more' clicks can reveal; a truncated response makes any count inexact",
+      "blocks": ["T17"]
+    },
+    {
+      "id": "A14",
+      "decision": "Neighbor card path: from = center, to = neighbor; a root card or the toolbar gives from = center only; network and tree cards keep from = selected",
+      "reason": "spec wording for the person tab; tree/genealogy/network cards have no 'center + neighbor' meaning defined in the spec",
+      "blocks": ["T21"]
+    },
+    {
+      "id": "A15",
+      "decision": "The path form reuses GraphActiveFilters for active filters, with the path heading as focus fallback",
+      "reason": "QA 3 checks a type filter's effect on the route; removing it in place is the shortest way, and the Filters trigger is not mounted in path mode",
+      "blocks": ["T23"]
+    },
+    {
+      "id": "A16",
+      "decision": "filteredEmpty also appears when the character has no relations at all while a filter is active",
+      "reason": "telling them apart needs a second unfiltered request; the reset action leads to the noRelations state anyway",
+      "blocks": ["T19"]
+    }
+  ],
+  "openDecisions": [],
+  "qa": [
+    {
+      "id": "QA1",
+      "specRef": "3.1",
+      "viewports": ["1366x768", "390x844"],
+      "steps": "Open the tab without a center (compact empty state, 'Обрати персонажа' opens the picker with focus in search), pick Aegon I with the keyboard, switch Карта / Список, open details. Check long names and qualifiers, action visibility, no page horizontal scroll, focus return on close. In the list: direction Ейріон → Ейґон and both types of the Aegon-Visenya pair.",
+      "covers": ["T2", "T3", "T5", "T8", "T9", "T11", "T12", "T14"]
+    },
+    {
+      "id": "QA2",
+      "specRef": "3.2",
+      "viewports": ["1366x768", "390x844"],
+      "steps": "Depth 3, expand a ring (count shown, action gone when exhausted), 'Вмістити карту', select a distant node, 'Знайти шлях' from its card (A = center, B = node, search runs). 'До карти': center, depth, filters, rings, mode, camera, open details restored and focus on the card button. Also from the toolbar (A = center, focus in B), swap, a pair with no path.",
+      "covers": ["T15", "T16", "T17", "T21", "T22", "T24"]
+    },
+    {
+      "id": "QA3",
+      "specRef": "3.3",
+      "viewports": ["1366x768"],
+      "steps": "A category with no matches -> 'За цими фільтрами зв’язків не знайдено' + reset; flat category checkboxes; one specific type filter and its effect on the route (only matching steps, routeFilterScope); hidden and spoiler edges stay hidden in map, list, details and route on prepared data.",
+      "covers": ["T18", "T19", "T23"]
+    },
+    {
+      "id": "QA4",
+      "specRef": "3.4",
+      "viewports": ["1366x768"],
+      "steps": "Same account with book access: open a URL with characterId directly, reload, the right center is restored. On test data drag a node, save the layout, reopen the map, check 'Впорядкувати'. Record any account switch during reload separately from the characterId result.",
+      "covers": []
+    },
+    {
+      "id": "QA5",
+      "specRef": "3.5 and the closing line of section 2",
+      "viewports": ["1366x768", "390x844"],
+      "steps": "Short pass over 'Родинне дерево' and 'Уся мережа' after the shared changes: fit label, Filters panel (network), pair labels and chips (network), empty state with the new button (tree branch), 'Знайти шлях' labels and openPath callers (tree, genealogy, network). Fix reproduced bugs inside the tab and rerun only the affected scenarios; name the concrete blocker when access or data prevents a check.",
+      "covers": ["T5", "T11", "T15", "T18", "T20", "T21"]
+    }
+  ]
+}

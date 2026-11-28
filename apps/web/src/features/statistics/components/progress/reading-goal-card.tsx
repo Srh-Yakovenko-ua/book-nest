@@ -69,8 +69,8 @@ function CompactReadingGoal({ goal }: { goal: ReadingStatisticsGoalSection }) {
           <span className="text-sm text-muted-foreground">{t("empty")}</span>
           <Button asChild size="sm" variant="secondary">
             <Link href="/goals">
-              <UiIcon name="plus" size={16} />
-              {t("create")}
+              {t("openGoals")}
+              <UiIcon name="arrow-right" size={16} />
             </Link>
           </Button>
         </div>

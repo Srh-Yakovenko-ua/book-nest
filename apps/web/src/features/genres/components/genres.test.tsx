@@ -452,6 +452,38 @@ describe("Genres list states", () => {
     expect(routerPush).toHaveBeenCalledWith("/books");
   });
 
+  it("names the no-genres state once on an account without books", async () => {
+    mockGenresApi({
+      stats: () => json(page([])),
+      summary: () => json(emptyGenreSummary({ libraryBooksCount: 0 })),
+    });
+
+    renderGenres();
+
+    expect(await screen.findByText(statesCopy.empty.noBooksDescription)).toBeInTheDocument();
+    expect(screen.getAllByText(statesCopy.empty.title)).toHaveLength(1);
+  });
+
+  it("names the no-genres state once when the books carry no genre", async () => {
+    mockGenresApi({
+      stats: () => json(page([])),
+      summary: () => json(emptyGenreSummary({ libraryBooksCount: 5 })),
+    });
+
+    renderGenres();
+
+    expect(await screen.findByText(statesCopy.empty.description)).toBeInTheDocument();
+    expect(screen.getAllByText(statesCopy.empty.title)).toHaveLength(1);
+  });
+
+  it("still announces a search that finds nothing", async () => {
+    mockGenresApi({ stats: () => json(page([])) });
+
+    renderGenres("?q=zzz");
+
+    await waitFor(() => expect(listAnnouncement()).toHaveTextContent(statesCopy.emptySearch.title));
+  });
+
   it("shows a retry in place of the list when the first page fails, keeping the insights", async () => {
     mockGenresApi({ stats: failure(500) });
 

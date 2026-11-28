@@ -9,14 +9,17 @@ import {
   useInternalNode,
   useStore,
 } from "@xyflow/react";
+import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 
 import type { GraphPersonCircle } from "../../model/workspace/graph-person-edge-geometry";
+import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
 
 import { toGraphPersonDetailLevel } from "../../model/workspace/graph-person-camera";
 import { toGraphPersonEdgeGeometry } from "../../model/workspace/graph-person-edge-geometry";
+import { toGraphPersonEdgeIdleWeight } from "../../model/workspace/graph-person-emphasis";
 import { GraphPersonRelationChip } from "./graph-person-relation-chip";
 import { useGraphPersonScene } from "./graph-person-scene-context";
 import { GRAPH_PERSON_TONES } from "./graph-person-tones";
@@ -31,13 +34,13 @@ const PERSON_EDGE_STYLES = {
   labelCharWidth: 6.5,
   labelPadding: 40,
   opacity: { dimmed: 0.35, emphasized: 1, idle: 1 },
-  width: { emphasized: 3, idle: 2, selected: 3.5 },
+  width: { emphasized: 3, idle: { peripheral: 1.5, root: 2.5 }, selected: 3.5 },
 } as const;
 
 export function GraphPersonEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
   const { connections, selection } = useGraphScene();
-  const { emphasis, labelPairIds, onFocusChange, semantics } = useGraphPersonScene();
-  const toLabel = useGraphPairLabel();
+  const { emphasis, labelPairIds, onFocusChange, rootId, semantics } = useGraphPersonScene();
+  const toBadgeLabels = useBadgeLabels();
   const zoomAllowsLabel = useStore(
     (state) => toGraphPersonDetailLevel(state.transform[2]) === "detail",
   );
@@ -67,14 +70,19 @@ export function GraphPersonEdge({ id, source, target }: EdgeProps<GraphSceneFlow
   const isDimmed = emphasis !== null && !emphasis.connectionIds.has(id) && !isSelected;
   const strokeWidth = isSelected
     ? PERSON_EDGE_STYLES.width.selected
-    : PERSON_EDGE_STYLES.width[isEmphasized ? "emphasized" : "idle"];
+    : isEmphasized
+      ? PERSON_EDGE_STYLES.width.emphasized
+      : PERSON_EDGE_STYLES.width.idle[toGraphPersonEdgeIdleWeight({ connection, rootId })];
   const opacity = isDimmed
     ? PERSON_EDGE_STYLES.opacity.dimmed
     : PERSON_EDGE_STYLES.opacity[isEmphasized ? "emphasized" : "idle"];
-  const labelWidth =
-    toLabel(pair).length * PERSON_EDGE_STYLES.labelCharWidth + PERSON_EDGE_STYLES.labelPadding;
-  const showLabel =
-    zoomAllowsLabel && !isDimmed && labelPairIds.has(id) && geometry.freeLength >= labelWidth;
+  const fitsEdge = (text: string) =>
+    text.length * PERSON_EDGE_STYLES.labelCharWidth + PERSON_EDGE_STYLES.labelPadding <=
+    geometry.freeLength;
+  const label =
+    zoomAllowsLabel && !isDimmed && labelPairIds.has(id)
+      ? toBadgeLabels(pair).find(fitsEdge)
+      : undefined;
 
   return (
     <g
@@ -99,19 +107,19 @@ export function GraphPersonEdge({ id, source, target }: EdgeProps<GraphSceneFlow
         d={geometry.path}
         strokeWidth={PERSON_EDGE_STYLES.hitWidth}
       />
-      {showLabel ? (
+      {label === undefined ? null : (
         <EdgeLabelRenderer>
           <div
             aria-hidden
-            className="pointer-events-none absolute max-w-40"
+            className="pointer-events-none absolute w-max"
             style={{
               transform: `translate(-50%, -50%) translate(${geometry.label.x}px, ${geometry.label.y}px)`,
             }}
           >
-            <GraphPersonRelationChip semantics={pair} size="canvas" />
+            <GraphPersonRelationChip label={label} semantics={pair} size="canvas" />
           </div>
         </EdgeLabelRenderer>
-      ) : null}
+      )}
     </g>
   );
 }
@@ -122,4 +130,15 @@ function toCircle(node: InternalNode<GraphSceneFlowNode> | undefined): Nullable<
   if (height === undefined || width === undefined) return null;
   const { x, y } = node.internals.positionAbsolute;
   return { center: { x: x + width / 2, y: y + height / 2 }, radius: Math.min(width, height) / 2 };
+}
+
+function useBadgeLabels(): (pair: GraphPairSemantics) => string[] {
+  const t = useTranslations("relationships.workspace.pair");
+  const toLabel = useGraphPairLabel();
+
+  return (pair) => {
+    if (pair.tone === "masked") return [t("masked")];
+    if (pair.relationshipCount === 1) return [toLabel(pair)];
+    return [toLabel(pair), t("count", { count: pair.relationshipCount })];
+  };
 }

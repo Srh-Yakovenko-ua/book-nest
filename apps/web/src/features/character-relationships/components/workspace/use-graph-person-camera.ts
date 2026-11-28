@@ -10,7 +10,12 @@ import type {
   GraphPersonOuterRing,
   GraphPersonViewport,
 } from "../../model/workspace/graph-person-camera";
-import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
+import type {
+  GraphSceneFlowEdge,
+  GraphSceneFlowNode,
+  GraphSceneSelection,
+  GraphSceneValue,
+} from "./graph-scene-context";
 
 import {
   fitGraphPersonBounds,
@@ -39,10 +44,22 @@ export const GRAPH_PERSON_CONTROLS_COVER: Record<GraphPersonControlsPosition, Gr
   "top-right": { ...GRAPH_PERSON_NO_COVER, right: 64 },
 };
 
+export function toGraphPersonSelectionIds({
+  connections,
+  selection,
+}: {
+  connections: GraphSceneValue["connections"];
+  selection: NonNullable<GraphSceneSelection>;
+}): ReadonlySet<string> {
+  if (selection.kind === "character") return new Set([selection.id]);
+  const connection = connections.get(selection.id);
+  return new Set(connection === undefined ? [] : [connection.sourceId, connection.targetId]);
+}
+
 export function useGraphPersonCamera() {
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
-  const { characters } = useGraphScene();
+  const { characters, connections, selection } = useGraphScene();
 
   function toBoxes(ids: Nullable<ReadonlySet<string>>): GraphPersonBox[] {
     return [...store.getState().nodeLookup.values()].flatMap((node) => {
@@ -132,6 +149,21 @@ export function useGraphPersonCamera() {
     });
   }
 
+  function resume({
+    cover,
+    rootId,
+    viewport,
+  }: {
+    cover: GraphPersonCover;
+    rootId: string;
+    viewport: GraphPersonViewport;
+  }) {
+    const selected =
+      selection === null ? null : toGraphPersonSelectionIds({ connections, selection });
+    const ids = selected === null || selected.size === 0 ? new Set([rootId]) : selected;
+    void flow.setViewport(toReveal({ cover, ids, viewport }) ?? viewport);
+  }
+
   function center({
     cover,
     duration,
@@ -156,5 +188,5 @@ export function useGraphPersonCamera() {
     );
   }
 
-  return { center, fitAll, initialize, toReveal };
+  return { center, fitAll, initialize, resume, toReveal };
 }

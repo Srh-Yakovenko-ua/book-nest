@@ -19,6 +19,7 @@ import type { GraphWorkspacePresentation } from "../../model/workspace/graph-wor
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceLayoutRestore } from "../../model/workspace/graph-workspace-signature";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
+import type { GraphPersonCameraCarry } from "./graph-person-scene-context";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
@@ -40,6 +41,7 @@ import { GraphPersonLegend } from "./graph-person-legend";
 import { GraphPersonPairHeader } from "./graph-person-pair-header";
 import { GraphSceneNotices } from "./graph-scene-notices";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
+import { useCanvasFitHeight } from "./use-canvas-fit-height";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 
 const PERSON_SCENE = {
@@ -53,7 +55,6 @@ const PERSON_SCENE = {
     compact: "top-3 left-3",
     regular: "bottom-3 left-3",
   },
-  overlayCover: 392,
   partialNotices: ["overBudget", "truncated"],
 } as const;
 
@@ -72,10 +73,12 @@ type GraphPersonSceneProps = {
   onConfirmOverwrite: () => void;
   onDismissOverwrite: () => void;
   onMoreHop: (hop: number) => void;
+  onResetFilters: () => void;
   onRestoreFocus: () => void;
   onToggleImmersive: () => void;
   params: GraphWorkspaceParams;
   pendingOverwrite: boolean;
+  personCamera: GraphPersonCameraCarry;
   personPanel: GraphPersonPanelState;
   placementKey: string;
   presentation: GraphWorkspacePresentation;
@@ -94,13 +97,13 @@ type PersonPanelTarget =
 
 export function GraphPersonScene(props: GraphPersonSceneProps) {
   const {
-    actions,
     immersive,
     layout,
     layoutKey,
     onClearSelection,
     onToggleImmersive,
     params,
+    personCamera,
     personPanel,
     placementKey,
     presentation,
@@ -122,11 +125,11 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   const entries = toGraphPairEntries({ connections: presentation.connections, nameOf, rootId });
   const target = toPanelTarget({ isOpen: personPanel.isOpen, rootId, selection });
   const isCompact = widthClass === "compact";
-  const controlsPosition = toControlsPosition({ hasPanel: target !== null, widthClass });
-  const isOverlayOpen = widthClass === "medium" && target !== null;
+  const controlsPosition = toControlsPosition(widthClass);
+  const isMediumPanelOpen = widthClass === "medium" && target !== null;
   const morePlacement = PERSON_SCENE.more[isCompact ? "compact" : "regular"];
   const hasMiniMap =
-    !isCompact && !isOverlayOpen && presentation.characters.size >= PERSON_SCENE.miniMapFrom;
+    !isCompact && !isMediumPanelOpen && presentation.characters.size >= PERSON_SCENE.miniMapFrom;
 
   const panel = (
     <PersonPanel
@@ -137,101 +140,112 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
       target={target}
     />
   );
+  const isListMode = params.personMode === "list";
+  const fitRef = useCanvasFitHeight(!isListMode && (immersive || !isCompact));
+  const canvasSize = PERSON_SCENE.canvas[toCanvasSize({ immersive, isCompact })];
+  const listNeedsFrame = entries.length > 0 || (target !== null && !isCompact);
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <GraphSceneNotices
         onConfirmOverwrite={props.onConfirmOverwrite}
         onDismissOverwrite={props.onDismissOverwrite}
-        onMoreHop={null}
-        onResetFilters={actions.resetFilters}
+        onMoreHop={isListMode ? props.onMoreHop : null}
+        onResetFilters={props.onResetFilters}
         pendingOverwrite={props.pendingOverwrite}
         presentation={presentation}
       />
       <div className="flex gap-3">
-        <div
-          className={cn(
-            "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-soft",
-            PERSON_SCENE.canvas[toCanvasSize({ immersive, isCompact })],
-          )}
-        >
-          <div className="relative min-h-0 flex-1 bg-radial from-card from-35% to-secondary/70">
-            <GraphWorkspaceCanvasLazy
-              aggregates={presentation.aggregates}
-              connections={presentation.connections}
-              controls={{
-                immersive,
-                layout,
-                onToggleImmersive,
-                position: controlsPosition,
-                rootId,
-              }}
-              layoutKey={layoutKey}
-              onPaneClick={onClearSelection}
-              person={{
-                cover: {
-                  ...GRAPH_PERSON_CONTROLS_COVER[controlsPosition],
-                  right: isOverlayOpen
-                    ? PERSON_SCENE.overlayCover
-                    : GRAPH_PERSON_CONTROLS_COVER[controlsPosition].right,
-                },
-                labelPairIds: toGraphPersonLabelPairIds({
-                  connections: presentation.connections,
+        {isListMode ? (
+          <div
+            className={cn("relative flex min-w-0 flex-1 flex-col", listNeedsFrame && canvasSize)}
+          >
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl">
+              <GraphPersonConnectionsList
+                characters={presentation.characters}
+                entries={entries}
+                id={listId}
+                key={rootId}
+                onConnectionOpen={sceneValue.onConnectionOpen}
+                relationships={presentation.edges.length}
+                selectedId={selection?.kind === "connection" ? selection.id : null}
+                semantics={semantics}
+                widthClass={widthClass}
+              />
+            </div>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-soft",
+              canvasSize,
+            )}
+            ref={fitRef}
+          >
+            <div className="relative min-h-0 flex-1 bg-radial from-card from-35% to-secondary/70">
+              <GraphWorkspaceCanvasLazy
+                aggregates={presentation.aggregates}
+                connections={presentation.connections}
+                controls={{
+                  immersive,
+                  layout,
+                  onToggleImmersive,
+                  position: controlsPosition,
+                  rootId,
+                }}
+                layoutKey={layoutKey}
+                onPaneClick={onClearSelection}
+                person={{
+                  camera: personCamera,
+                  cover: GRAPH_PERSON_CONTROLS_COVER[controlsPosition],
+                  labelPairIds: toGraphPersonLabelPairIds({
+                    connections: presentation.connections,
+                    rootId,
+                    semantics,
+                  }),
+                  miniMap: hasMiniMap
+                    ? {
+                        isOpen: isMiniMapOpen,
+                        onToggle: () => setMiniMapOpen((current) => !current),
+                      }
+                    : null,
                   rootId,
                   semantics,
-                }),
-                miniMap: hasMiniMap
-                  ? {
-                      isOpen: isMiniMapOpen,
-                      onToggle: () => setMiniMapOpen((current) => !current),
-                    }
-                  : null,
-                rootId,
-                semantics,
-              }}
-              placementKey={placementKey}
-              positions={withRestoredPositions({ positions: presentation.positions, restore })}
-              sceneKey={sceneKey}
-              value={sceneValue}
-              viewport={restore?.viewport ?? null}
-            />
-            {presentation.moreHops.length > 0 ? (
-              <div className={cn("absolute z-10 flex flex-wrap gap-2", morePlacement)}>
-                {presentation.moreHops.map((hop) => (
-                  <Button
-                    className="bg-card/95 shadow-soft backdrop-blur-sm"
-                    key={hop}
-                    onClick={() => props.onMoreHop(hop)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    <UiIcon name="plus" size={14} />
-                    {t("more.ring", { hop })}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            {widthClass === "medium" ? panel : null}
+                }}
+                placementKey={placementKey}
+                positions={withRestoredPositions({ positions: presentation.positions, restore })}
+                sceneKey={sceneKey}
+                value={sceneValue}
+                viewport={restore?.viewport ?? null}
+              />
+              {presentation.moreHops.length > 0 ? (
+                <div className={cn("absolute z-10 flex flex-wrap gap-2", morePlacement)}>
+                  {presentation.moreHops.map(({ hidden, hop }) => (
+                    <Button
+                      className="bg-card/95 shadow-soft backdrop-blur-sm"
+                      key={hop}
+                      onClick={() => props.onMoreHop(hop)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      <UiIcon name="plus" size={14} />
+                      {hidden === null
+                        ? t("more.ring", { hop })
+                        : t("more.ringCount", { count: hidden, hop })}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <GraphPersonLegend activeCategories={params.categories} />
           </div>
-          <GraphPersonLegend activeCategories={params.categories} />
-        </div>
-        {widthClass === "compact" ? panel : null}
-        {widthClass === "wide" && target !== null ? (
+        )}
+        {isCompact ? panel : null}
+        {!isCompact && target !== null ? (
           <div className="relative w-90 shrink-0">{panel}</div>
         ) : null}
       </div>
-      <GraphPersonConnectionsList
-        characters={presentation.characters}
-        entries={entries}
-        id={listId}
-        key={rootId}
-        onConnectionOpen={sceneValue.onConnectionOpen}
-        relationships={presentation.edges.length}
-        selectedId={selection?.kind === "connection" ? selection.id : null}
-        semantics={semantics}
-        widthClass={widthClass}
-      />
     </section>
   );
 }
@@ -242,6 +256,7 @@ function CharacterPanelContent({
   characterId,
   entries,
   presentation,
+  rootId,
   sceneValue,
   semantics,
 }: {
@@ -250,6 +265,7 @@ function CharacterPanelContent({
   characterId: string;
   entries: readonly GraphPairEntry[];
   presentation: GraphWorkspacePresentation;
+  rootId: string;
   sceneValue: GraphSceneValue;
   semantics: ReadonlyMap<string, GraphPairSemantics>;
 }) {
@@ -289,7 +305,13 @@ function CharacterPanelContent({
       mapCharacters={presentation.characters.size}
       nearest={nearest}
       node={character.node}
-      onFindPath={() => actions.openPath(characterId)}
+      onFindPath={() =>
+        actions.openPath({
+          from: rootId,
+          origin: "details",
+          to: character.isRoot ? null : characterId,
+        })
+      }
       onMakeCenter={character.isRoot ? null : () => actions.makeCenter(characterId)}
       onOpenConnection={sceneValue.onConnectionOpen}
       reach={toGraphCharacterReach({ characterId, connections: presentation.connections })}
@@ -355,6 +377,7 @@ function PersonPanel({
   presentation,
   reader,
   relationshipActions,
+  rootId,
   sceneValue,
   selection,
   semantics,
@@ -386,6 +409,7 @@ function PersonPanel({
       appearance="person"
       autoFocus={selection !== null}
       heading={t(`panel.person.heading.${pairEntry === undefined ? "character" : "connection"}`)}
+      mediumPlacement="column"
       onClose={personPanel.onClose}
       onRestoreFocus={onRestoreFocus}
       open={character !== undefined || pairEntry !== undefined}
@@ -399,6 +423,7 @@ function PersonPanel({
           characterId={character.node.id}
           entries={entries}
           presentation={presentation}
+          rootId={rootId}
           sceneValue={sceneValue}
           semantics={semantics}
         />
@@ -429,15 +454,8 @@ function toCanvasSize({
   return immersive ? "immersive" : "regular";
 }
 
-function toControlsPosition({
-  hasPanel,
-  widthClass,
-}: {
-  hasPanel: boolean;
-  widthClass: WorkspaceWidthClass;
-}): GraphPersonControlsPosition {
-  if (widthClass === "compact") return "bottom-center";
-  return widthClass === "medium" && hasPanel ? "top-left" : "top-right";
+function toControlsPosition(widthClass: WorkspaceWidthClass): GraphPersonControlsPosition {
+  return widthClass === "compact" ? "bottom-center" : "top-right";
 }
 
 function toPanelTarget({

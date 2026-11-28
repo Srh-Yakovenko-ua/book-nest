@@ -11,6 +11,8 @@ import { useId } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Multiselect } from "@/components/ui/multiselect";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -58,25 +60,35 @@ export function GraphWorkspaceFilters({
           <span className="text-sm font-medium" id={ids.categories}>
             {t("categories")}
           </span>
-          <Multiselect
+          <div
             aria-labelledby={ids.categories}
-            emptyText={tControls("categories.empty")}
-            onValueChange={(next) =>
-              onChange({
-                categories: RelationshipCategorySchema.options.filter((category) =>
-                  next.includes(category),
-                ),
-                types,
-              })
-            }
-            options={RelationshipCategorySchema.options.map((category) => ({
-              label: labels.category(category),
-              value: category,
-            }))}
-            placeholder={tControls("categories.placeholder")}
-            searchPlaceholder={tControls("categories.search")}
-            value={categories}
-          />
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+            role="group"
+          >
+            {RelationshipCategorySchema.options.map((category) => {
+              const checkboxId = `${ids.categories}-${category}`;
+              return (
+                <div className="flex min-w-0 items-center gap-2" key={category}>
+                  <Checkbox
+                    checked={categories.includes(category)}
+                    className="cursor-pointer"
+                    id={checkboxId}
+                    onCheckedChange={(checked) =>
+                      onChange({
+                        categories: RelationshipCategorySchema.options.filter((option) =>
+                          option === category ? checked === true : categories.includes(option),
+                        ),
+                        types,
+                      })
+                    }
+                  />
+                  <Label className="min-w-0 cursor-pointer font-normal" htmlFor={checkboxId}>
+                    {labels.category(category)}
+                  </Label>
+                </div>
+              );
+            })}
+          </div>
         </div>
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium" id={ids.types}>

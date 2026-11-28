@@ -26,9 +26,13 @@ import { TREE_OPTION_KEYS, TREE_SCENE } from "./graph-tree-scene";
 
 export const GRAPH_WORKSPACE_VIEWS = ["person", "tree", "network"] as const;
 
+export const GRAPH_PERSON_MODES = ["map", "list"] as const;
+
 export const GRAPH_TREE_SCOPES = ["branch", "full"] as const;
 
 export const NETWORK_GROUPINGS = ["group", "components", "importance"] as const;
+
+export type GraphPersonMode = (typeof GRAPH_PERSON_MODES)[number];
 
 export type GraphTreeScope = (typeof GRAPH_TREE_SCOPES)[number];
 
@@ -115,6 +119,7 @@ export const graphWorkspaceParsers = {
   networkFocus: parseAsNetworkFocus,
   networkGroup: parseAsStringLiteral(NETWORK_GROUPINGS).withDefault("group"),
   path: parseAsPathFlag.withDefault(false),
+  personMode: parseAsStringLiteral(GRAPH_PERSON_MODES).withDefault("map"),
   to: parseAsUuid,
   treeDown: generationsParser,
   treeLinks: parseAsTreeLinks.withDefault(TREE_LINKS_DEFAULT),
@@ -145,6 +150,7 @@ export function canonicalizeGraphWorkspaceParams(
     ...filters,
     from: params.path ? params.from : null,
     networkFocus: params.view === "network" && !params.path ? params.networkFocus : null,
+    personMode: params.view === "person" ? params.personMode : "map",
     to: params.path ? params.to : null,
   };
 }

@@ -30,6 +30,7 @@ import { buildNetworkIndex, toNetworkBucketId } from "./graph-network-index";
 import { layoutNetworkScene } from "./graph-network-layout";
 import { buildNetworkScene } from "./graph-network-scene";
 import { buildPersonScene } from "./graph-person-scene";
+import { toGraphCharacterReach } from "./graph-person-semantics";
 import { layoutTreeScene } from "./graph-tree-layout";
 import { toTreePairSemanticsById } from "./graph-tree-pairs";
 import { buildTreeScene } from "./graph-tree-scene";
@@ -76,7 +77,7 @@ export type GraphPresentationCounters =
       shownGroups: number;
     }
   | { edges: number; generations: number; kind: "genealogy"; nodes: number; pairs: number }
-  | { edges: number; kind: "person"; nodes: number; pairs: number }
+  | { edges: number; kind: "person"; neighbors: number; nodes: number; pairs: number }
   | { edges: number; kind: "tree"; nodes: number; pairs: number }
   | {
       kind: "networkFocus";
@@ -94,6 +95,8 @@ export type GraphPresentationEmpty =
   | "noRelations"
   | "treeFiltered"
   | "treeRootOnly";
+
+export type GraphPresentationMoreHop = { hidden: Nullable<number>; hop: number };
 
 export type GraphPresentationNotice =
   | "fallbackComponents"
@@ -130,7 +133,7 @@ export type GraphWorkspacePresentation = {
   edges: readonly CharacterGraphEdgeView[];
   empty: Nullable<GraphPresentationEmpty>;
   genealogy: Nullable<GraphGenealogyPresentation>;
-  moreHops: readonly number[];
+  moreHops: readonly GraphPresentationMoreHop[];
   network: Nullable<GraphNetworkPresentation>;
   notices: readonly GraphPresentationNotice[];
   positions: GraphWorkspacePositions;
@@ -329,13 +332,19 @@ function buildPersonPresentation({
     counters: {
       edges: scene.edges.length,
       kind: "person",
+      neighbors: toGraphCharacterReach({ characterId: rootId, connections }).neighbors,
       nodes: scene.nodes.length,
       pairs: connections.length,
     },
     edges: scene.edges,
     empty: data.graph.edges.length === 0 ? toEmptyReason({ empty: "noRelations", params }) : null,
     genealogy: null,
-    moreHops: [...scene.moreByHop].sort((left, right) => left - right),
+    moreHops: [...scene.hiddenByHop]
+      .sort(([left], [right]) => left - right)
+      .map(([hop, hidden]) => ({
+        hidden: data.graph.hiddenContent.truncated ? null : hidden,
+        hop,
+      })),
     network: null,
     notices: [
       ...baseNotices(data.graph.hiddenContent),

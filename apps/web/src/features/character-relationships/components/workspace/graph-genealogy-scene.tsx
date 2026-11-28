@@ -335,7 +335,7 @@ function CharacterActions({
       <div className="grid grid-cols-2 gap-2">
         <Button
           className="w-full"
-          onClick={() => actions.openPath(characterId)}
+          onClick={() => actions.openPath({ from: characterId })}
           type="button"
           variant="outline"
         >

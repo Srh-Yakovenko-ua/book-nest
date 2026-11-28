@@ -18,8 +18,8 @@ export type PersonExpansion = {
 export type PersonScene = {
   edges: CharacterGraphEdgeView[];
   expandableIds: ReadonlySet<string>;
+  hiddenByHop: ReadonlyMap<number, number>;
   hopById: ReadonlyMap<string, number>;
-  moreByHop: ReadonlySet<number>;
   nodes: CharacterGraphNodeView[];
   overSoftLimit: boolean;
   rootId: string;
@@ -50,7 +50,7 @@ export function buildPersonScene({
     comparePersonPriority({ degreeById, left, nodeById, right });
 
   const visible = new Set<string>([rootId]);
-  const moreByHop = new Set<number>();
+  const hiddenByHop = new Map<number, number>();
   const maxHop = Math.max(0, ...hopById.values());
 
   for (let hop = 1; hop <= maxHop; hop += 1) {
@@ -80,7 +80,7 @@ export function buildPersonScene({
         visible.add(id);
         sampled += 1;
       } else {
-        moreByHop.add(hop);
+        hiddenByHop.set(hop, (hiddenByHop.get(hop) ?? 0) + 1);
       }
     }
   }
@@ -97,8 +97,8 @@ export function buildPersonScene({
   return {
     edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
     expandableIds,
+    hiddenByHop,
     hopById,
-    moreByHop,
     nodes: [...visible]
       .map((id) => nodeById.get(id))
       .filter((node): node is CharacterGraphNodeView => node !== undefined),

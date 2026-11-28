@@ -35,28 +35,46 @@ describe("buildPersonScene", () => {
     const scene = starScene(13, EMPTY_PERSON_EXPANSION);
 
     expect(scene?.nodes).toHaveLength(13);
-    expect(scene?.moreByHop).toEqual(new Set([1]));
+    expect(scene?.hiddenByHop).toEqual(new Map([[1, 1]]));
   });
 
   it("reports nothing more when all twelve neighbours fit the first ring", () => {
     const scene = starScene(12, EMPTY_PERSON_EXPANSION);
 
     expect(scene?.nodes).toHaveLength(13);
-    expect(scene?.moreByHop).toEqual(new Set());
+    expect(scene?.hiddenByHop).toEqual(new Map());
   });
 
   it("shows eight characters on the second ring by default and reports more", () => {
     const scene = hubScene(9, EMPTY_PERSON_EXPANSION);
 
     expect(scene?.nodes).toHaveLength(10);
-    expect(scene?.moreByHop).toEqual(new Set([2]));
+    expect(scene?.hiddenByHop).toEqual(new Map([[2, 1]]));
   });
 
   it("widens a ring once the reader asks for more of it", () => {
     const scene = starScene(13, withPersonMore({ expansion: EMPTY_PERSON_EXPANSION, hop: 1 }));
 
     expect(scene?.nodes).toHaveLength(14);
-    expect(scene?.moreByHop).toEqual(new Set());
+    expect(scene?.hiddenByHop).toEqual(new Map());
+  });
+
+  it("counts every second-ring character hidden over the budget of eight", () => {
+    expect(hubScene(20, EMPTY_PERSON_EXPANSION)?.hiddenByHop).toEqual(new Map([[2, 12]]));
+  });
+
+  it("counts the second-ring characters still hidden after the reader asks for more once", () => {
+    const expansion = withPersonMore({ expansion: EMPTY_PERSON_EXPANSION, hop: 2 });
+
+    expect(hubScene(20, expansion)?.hiddenByHop).toEqual(new Map([[2, 4]]));
+  });
+
+  it("drops the hidden count of a ring once the reader has asked for more until it fits", () => {
+    const once = withPersonMore({ expansion: EMPTY_PERSON_EXPANSION, hop: 2 });
+    const scene = hubScene(20, withPersonMore({ expansion: once, hop: 2 }));
+
+    expect(scene?.nodes).toHaveLength(22);
+    expect(scene?.hiddenByHop).toEqual(new Map());
   });
 
   it("shows every next-ring neighbour of an expanded character", () => {

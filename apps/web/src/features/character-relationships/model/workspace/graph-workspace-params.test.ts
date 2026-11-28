@@ -3,6 +3,8 @@ import type { RelationshipType } from "@app/shared";
 import { createLoader } from "nuqs/server";
 import { describe, expect, it } from "vitest";
 
+import type { GraphWorkspaceParams } from "./graph-workspace-params";
+
 import {
   canonicalizeGraphWorkspaceParams,
   graphWorkspaceParsers,
@@ -126,6 +128,63 @@ describe("canonicalizeGraphWorkspaceParams", () => {
 
     expect(canonical.networkFocus).toBeNull();
   });
+
+  it("keeps the person list mode in the person view", () => {
+    const canonical = canonicalizeGraphWorkspaceParams({
+      ...DEFAULT_PARAMS,
+      personMode: "list",
+      view: "person",
+    });
+
+    expect(canonical.personMode).toBe("list");
+  });
+
+  it.each(["tree", "network"] as const)(
+    "resets the person list mode to the map in the %s view",
+    (view) => {
+      const canonical = canonicalizeGraphWorkspaceParams({
+        ...DEFAULT_PARAMS,
+        personMode: "list",
+        view,
+      });
+
+      expect(canonical.personMode).toBe("map");
+    },
+  );
+
+  it("leaves the other params alone while it resets the person mode", () => {
+    const params: GraphWorkspaceParams = {
+      ...DEFAULT_PARAMS,
+      characterId: CHARACTER.geralt,
+      depth: 3,
+      networkGroup: "importance",
+      personMode: "list",
+      treeDown: 1,
+      treeScope: "full",
+      treeUp: 3,
+      view: "tree",
+    };
+
+    expect(canonicalizeGraphWorkspaceParams(params)).toEqual({ ...params, personMode: "map" });
+  });
+});
+
+describe("personMode", () => {
+  it("shows the person map when the URL names no mode", () => {
+    expect(loadGraphWorkspaceParams(new URLSearchParams()).personMode).toBe("map");
+  });
+
+  it("shows the person list for personMode=list", () => {
+    const params = loadGraphWorkspaceParams(new URLSearchParams("personMode=list"));
+
+    expect(params.personMode).toBe("list");
+  });
+
+  it("falls back to the person map for an unknown mode", () => {
+    const params = loadGraphWorkspaceParams(new URLSearchParams("personMode=grid"));
+
+    expect(params.personMode).toBe("map");
+  });
 });
 
 describe("networkFocus", () => {
@@ -176,6 +235,9 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "networkFocus=North&view=network",
     "networkFocus=a.b&view=network",
     "networkFocus=north&path=1&view=network",
+    "personMode=map",
+    "personMode=list&view=tree",
+    "personMode=list&view=network",
   ])("asks for a replace when the URL reads '%s'", (query) => {
     expect(needsReplaceFor(query)).toBe(true);
   });
@@ -189,6 +251,7 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "treeLinks=none&view=tree",
     "treeScope=full&view=tree",
     "networkFocus=north&view=network",
+    "personMode=list",
   ])("leaves the canonical URL '%s' alone", (query) => {
     expect(needsReplaceFor(query)).toBe(false);
   });

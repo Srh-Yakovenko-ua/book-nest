@@ -1,4 +1,9 @@
-import type { CharacterGraphEdgeView, Nullable, RelationshipCategory } from "@app/shared";
+import type {
+  CharacterGraphEdgeView,
+  Nullable,
+  RelationshipCategory,
+  RelationshipType,
+} from "@app/shared";
 
 import type { GraphConnection, GraphConnectionDirection } from "./graph-connections";
 
@@ -20,9 +25,11 @@ export type GraphPairEntry = {
 
 export type GraphPairSemantics = {
   direction: GraphConnectionDirection;
+  maskedCount: number;
   relationshipCount: number;
   singleEdge: Nullable<CharacterGraphEdgeView>;
   tone: GraphPairTone;
+  visibleTypes: RelationshipType[];
 };
 
 export type GraphPairTone = "masked" | "mixed" | RelationshipCategory;
@@ -113,9 +120,11 @@ export function toGraphPairSemantics({
   const [first] = edges;
   return {
     direction: connection.direction,
+    maskedCount: edges.filter(isMaskedGraphEdge).length,
     relationshipCount: edges.length,
     singleEdge: !isMasked && edges.length === 1 && first !== undefined ? first : null,
     tone: isMasked ? "masked" : toVisibleTone({ direction: connection.direction, edges }),
+    visibleTypes: [...new Set(edges.flatMap(toVisibleTypes))],
   };
 }
 
@@ -181,4 +190,9 @@ function toVisibleTone({
   const [category] = categories;
   if (categories.size !== 1 || category === undefined || category === null) return "mixed";
   return edges.length > 1 && direction.kind === "mixed" ? "mixed" : category;
+}
+
+function toVisibleTypes(edge: CharacterGraphEdgeView): RelationshipType[] {
+  if (isMaskedGraphEdge(edge) || edge.type === null) return [];
+  return [edge.type];
 }

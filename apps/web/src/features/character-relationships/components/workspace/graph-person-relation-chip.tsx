@@ -17,12 +17,14 @@ const RELATION_CHIP_STYLES = {
 
 type GraphPersonRelationChipProps = {
   className?: string;
+  label?: string;
   semantics: GraphPairSemantics;
   size?: keyof typeof RELATION_CHIP_STYLES.size;
 };
 
 export function GraphPersonRelationChip({
   className,
+  label,
   semantics,
   size = "default",
 }: GraphPersonRelationChipProps) {
@@ -34,7 +36,7 @@ export function GraphPersonRelationChip({
     <span className={cn(RELATION_CHIP_STYLES.base, RELATION_CHIP_STYLES.size[size], className)}>
       <span aria-hidden className={cn("absolute inset-0 -z-10 rounded-full border", tone.chip)} />
       <Icon aria-hidden className={cn("size-3.5 shrink-0", tone.iconColor)} />
-      <span className="min-w-0 truncate">{toLabel(semantics)}</span>
+      <span className="min-w-0 truncate">{label ?? toLabel(semantics)}</span>
     </span>
   );
 }

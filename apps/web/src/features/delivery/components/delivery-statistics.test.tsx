@@ -31,6 +31,7 @@ type StatisticsHandlers = {
   activeAge: () => Promise<Response>;
   budgets: () => Promise<Response>;
   historySummary: () => Promise<Response>;
+  orderableBooks: () => Promise<Response>;
   statistics: () => Promise<Response>;
 };
 
@@ -74,6 +75,7 @@ const handlers: StatisticsHandlers = {
   activeAge: () => Promise.resolve(jsonResponse(makeActiveMoneyAge())),
   budgets: () => Promise.resolve(jsonResponse(makeBookBudgetOverview())),
   historySummary: () => Promise.resolve(jsonResponse(makeHistorySummary(4))),
+  orderableBooks: () => Promise.resolve(jsonResponse(orderableBooksPage(1))),
   statistics: () => Promise.resolve(jsonResponse(makeStatisticsView())),
 };
 
@@ -127,6 +129,10 @@ function makeHistorySummary(completedOrdersCount: number): BookOrderHistorySumma
   };
 }
 
+function orderableBooksPage(total: number) {
+  return { items: [], page: 1, pagesCount: total, pageSize: 1, totalCount: total };
+}
+
 function renderStatistics(searchParams = "") {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory searchParams={searchParams}>
@@ -151,6 +157,7 @@ beforeEach(() => {
   handlers.activeAge = () => Promise.resolve(jsonResponse(makeActiveMoneyAge()));
   handlers.budgets = () => Promise.resolve(jsonResponse(makeBookBudgetOverview()));
   handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(4)));
+  handlers.orderableBooks = () => Promise.resolve(jsonResponse(orderableBooksPage(1)));
   handlers.statistics = () => Promise.resolve(jsonResponse(makeStatisticsView()));
 
   fetchMock.mockReset();
@@ -160,6 +167,7 @@ beforeEach(() => {
     if (url.includes("/api/delivery/orders/statistics")) return handlers.statistics();
     if (url.includes("/api/delivery/budgets")) return handlers.budgets();
     if (url.includes("/api/delivery/books/history/summary")) return handlers.historySummary();
+    if (url.startsWith("/api/books?")) return handlers.orderableBooks();
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -386,7 +394,65 @@ describe("DeliveryStatistics empty states", () => {
       await screen.findByRole("button", { name: copy.states.allTimeEmpty.action }),
     );
 
-    expect(router.push).toHaveBeenCalledWith("/delivery/in-transit");
+    expect(router.push).toHaveBeenCalledWith("/delivery/in-transit?createOrder=1");
+  });
+
+  it("offers the wishlist instead of a first order while no book can be ordered", async () => {
+    handlers.statistics = () => Promise.resolve(jsonResponse(inactiveView(EMPTY_VIEW)));
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(0)));
+    handlers.orderableBooks = () => Promise.resolve(jsonResponse(orderableBooksPage(0)));
+
+    renderStatistics("?period=all_time");
+
+    expect(await screen.findByText(messages.delivery.states.noOrderable.title)).toBeInTheDocument();
+    expect(screen.getByText(messages.delivery.states.noOrderable.description)).toBeInTheDocument();
+    expect(screen.getByText(copy.budget.title)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.states.allTimeEmpty.action }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sends the wishlist action of an account without orderable books to the create form", async () => {
+    handlers.statistics = () => Promise.resolve(jsonResponse(inactiveView(EMPTY_VIEW)));
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(0)));
+    handlers.orderableBooks = () => Promise.resolve(jsonResponse(orderableBooksPage(0)));
+
+    renderStatistics("?period=all_time");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.delivery.actions.addToWishlist }),
+    );
+
+    expect(router.push).toHaveBeenCalledWith("/books/new?ownershipStatus=want_to_buy");
+  });
+
+  it("reports a failed orderable-books check beside the budget card", async () => {
+    handlers.statistics = () => Promise.resolve(jsonResponse(inactiveView(EMPTY_VIEW)));
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(0)));
+    handlers.orderableBooks = () => Promise.resolve(failingResponse());
+
+    renderStatistics("?period=all_time");
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("button", { name: copy.states.error.retry }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.budget.title)).toBeInTheDocument();
+    expect(screen.queryByText(copy.states.allTimeEmpty.title)).not.toBeInTheDocument();
+  });
+
+  it("asks for the orderable books again from the error state", async () => {
+    handlers.statistics = () => Promise.resolve(jsonResponse(inactiveView(EMPTY_VIEW)));
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(0)));
+    handlers.orderableBooks = () => Promise.resolve(failingResponse());
+
+    renderStatistics("?period=all_time");
+    const alert = await screen.findByRole("alert");
+    handlers.orderableBooks = () => Promise.resolve(jsonResponse(orderableBooksPage(1)));
+
+    await userEvent.click(within(alert).getByRole("button", { name: copy.states.error.retry }));
+
+    expect(await screen.findByText(copy.states.allTimeEmpty.title)).toBeInTheDocument();
   });
 
   it("offers the first order instead of a wider period when no order exists at all", async () => {

@@ -8,6 +8,7 @@ import {
   toGraphWorkspacePathRequest,
   toGraphWorkspaceSceneRequest,
 } from "./graph-workspace-request";
+import { toGraphSceneKey } from "./graph-workspace-signature";
 
 const CHARACTER = {
   ciri: "c1c1c1c1-0000-4000-8000-000000000001",
@@ -22,6 +23,7 @@ const DEFAULT_PARAMS: GraphWorkspaceParams = {
   networkFocus: null,
   networkGroup: "group",
   path: false,
+  personMode: "map",
   to: null,
   treeDown: 2,
   treeLinks: ["marriages", "siblings", "guardians", "distant"],
@@ -84,6 +86,30 @@ describe("toGraphWorkspaceSceneRequest", () => {
       descendants: 1,
       focusCharacterId: CHARACTER.geralt,
       kind: "tree",
+    });
+  });
+
+  it("asks the same person graph under the same identity key for the map and the list", () => {
+    const mapParams: GraphWorkspaceParams = {
+      ...FILTERED_PARAMS,
+      characterId: CHARACTER.geralt,
+      depth: 3,
+      personMode: "map",
+    };
+    const mapRequest = toGraphWorkspaceSceneRequest(mapParams);
+    const listRequest = toGraphWorkspaceSceneRequest({ ...mapParams, personMode: "list" });
+
+    expect({
+      identityKey: toGraphSceneKey(["book", listRequest, "group"]),
+      request: listRequest,
+    }).toEqual({
+      identityKey: toGraphSceneKey(["book", mapRequest, "group"]),
+      request: {
+        depth: 3,
+        filters: { categories: ["family", "social"], types: ["spouse_of", "friend_of"] },
+        focusCharacterId: CHARACTER.geralt,
+        kind: "person",
+      },
     });
   });
 });

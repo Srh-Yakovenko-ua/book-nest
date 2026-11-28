@@ -36,14 +36,18 @@ const NODE = makeRelationshipGraphNode({
 
 const GROUPS = { home: "House Stark", outside: "Brotherhood" } as const;
 
+const typeNames = messages.relationships.types;
+
 const SEMANTICS: GraphPairSemantics = {
-  direction: { kind: "mixed" },
+  direction: { kind: "symmetric" },
+  maskedCount: 0,
   relationshipCount: 2,
   singleEdge: null,
   tone: "mixed",
+  visibleTypes: ["sibling_of", "ally_of"],
 };
 
-const PAIR_LABEL = translate("pair.count", { count: SEMANTICS.relationshipCount });
+const PAIR_LABEL = `${typeNames.sibling_of} · ${typeNames.ally_of}`;
 
 const CONNECTIONS = Array.from({ length: 6 }, (_, index): GraphNetworkCharacterConnection => ({
   connectionId: `connection-${index + 1}`,

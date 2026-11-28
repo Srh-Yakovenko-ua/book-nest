@@ -1,0 +1,332 @@
+import type { ComponentProps } from "react";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+
+import type { RelationshipParticipant } from "../model/relationship-form-schema";
+
+import {
+  makeCharacterPage,
+  makeRosterCharacter,
+  RELATIONSHIP_FIXTURE,
+} from "../model/relationships.fixtures";
+import { RelationshipParticipantPicker } from "./relationship-participant-picker";
+
+type BoxMetrics = Record<(typeof BOX_METRICS)[number], number>;
+
+type PickerProps = ComponentProps<typeof RelationshipParticipantPicker>;
+
+type RosterMatches = ReadonlyMap<string, readonly RosterPerson[]>;
+
+type RosterPerson = Pick<RelationshipParticipant, "id" | "name">;
+
+const picker = messages.relationships.editor.picker;
+
+const PICKER = {
+  hintId: "relationship-participant-hint",
+  id: "relationship-participant",
+  label: messages.relationships.editor.participants.source,
+  qualifierSlot: "relationship-participant-qualifier",
+  rosterPath: `/api/books/${RELATIONSHIP_FIXTURE.book.id}/characters`,
+} as const;
+
+const AEGON = {
+  conqueror: {
+    id: "a0a0a0a0-0000-4000-8000-000000000001",
+    line: "Aegon I Targaryen",
+    name: "Aegon I Targaryen (the Conqueror)",
+    qualifier: "the Conqueror",
+  },
+  sonOfRhaegar: {
+    id: "a0a0a0a0-0000-4000-8000-000000000002",
+    line: "Aegon Targaryen",
+    name: "Aegon Targaryen (son of Rhaegar)",
+    qualifier: "son of Rhaegar",
+  },
+  uncrowned: {
+    id: "a0a0a0a0-0000-4000-8000-000000000003",
+    line: "Aegon Targaryen",
+    name: "Aegon Targaryen (the Uncrowned)",
+    qualifier: "the Uncrowned",
+  },
+} as const;
+
+const BOX_METRICS = ["clientHeight", "clientWidth", "scrollHeight", "scrollWidth"] as const;
+
+const LINE_BOX = {
+  clamped: { clientHeight: 20, clientWidth: 120, scrollHeight: 20, scrollWidth: 400 },
+  fitting: { clientHeight: 20, clientWidth: 200, scrollHeight: 20, scrollWidth: 200 },
+} as const satisfies Record<string, BoxMetrics>;
+
+const NARROWER_SEARCH = {
+  browse: [AEGON.conqueror, AEGON.sonOfRhaegar, AEGON.uncrowned],
+  results: [AEGON.sonOfRhaegar, AEGON.uncrowned],
+  term: "Aegon Targaryen",
+} as const;
+
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+
+let restoreMetrics: () => void = () => undefined;
+
+function endingWith(fullName: string): (accessibleName: string) => boolean {
+  return (accessibleName) => accessibleName.endsWith(fullName);
+}
+
+async function narrowTheOpenSearch() {
+  serveRoster(NARROWER_SEARCH.browse, new Map([[NARROWER_SEARCH.term, NARROWER_SEARCH.results]]));
+  await userEvent.click(trigger());
+  await screen.findByRole("option", { name: endingWith(AEGON.conqueror.name) });
+  await userEvent.type(searchInput(), NARROWER_SEARCH.term);
+  await waitFor(() =>
+    expect(screen.getAllByRole("option")).toHaveLength(NARROWER_SEARCH.results.length),
+  );
+}
+
+function participantOf({ id, name }: RosterPerson): RelationshipParticipant {
+  return { avatarUrl: null, id, name };
+}
+
+function renderPicker(props: Partial<PickerProps> = {}) {
+  renderWithProviders(
+    <>
+      <label htmlFor={PICKER.id}>{PICKER.label}</label>
+      <RelationshipParticipantPicker
+        bookId={RELATIONSHIP_FIXTURE.book.id}
+        excludedIds={[]}
+        id={PICKER.id}
+        invalid={false}
+        onBlur={vi.fn()}
+        onChange={vi.fn()}
+        value={null}
+        {...props}
+      />
+    </>,
+  );
+}
+
+function searchInput(): HTMLElement {
+  return screen.getByRole("combobox", { name: picker.search });
+}
+
+function serveRoster(people: readonly RosterPerson[], matches: RosterMatches = new Map()) {
+  fetchMock.mockImplementation((input) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== PICKER.rosterPath) {
+      return Promise.reject(new Error(`unexpected fetch: ${url.pathname}`));
+    }
+    const term = url.searchParams.get("search");
+    const found = term === null ? people : (matches.get(term) ?? []);
+    return Promise.resolve(
+      new Response(
+        JSON.stringify(makeCharacterPage(found.map((person) => makeRosterCharacter(person)))),
+        { headers: { "Content-Type": "application/json" }, status: 200 },
+      ),
+    );
+  });
+}
+
+function stubLineBox(metrics: BoxMetrics) {
+  const originals = BOX_METRICS.map(
+    (name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
+  );
+
+  for (const name of BOX_METRICS) {
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get: () => metrics[name],
+    });
+  }
+
+  restoreMetrics = () => {
+    for (const [name, descriptor] of originals) {
+      if (descriptor === undefined) {
+        Reflect.deleteProperty(HTMLElement.prototype, name);
+        continue;
+      }
+      Object.defineProperty(HTMLElement.prototype, name, descriptor);
+    }
+  };
+}
+
+function trigger(): HTMLElement {
+  return screen.getByRole("combobox", { name: PICKER.label });
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  serveRoster([AEGON.sonOfRhaegar, AEGON.uncrowned]);
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  restoreMetrics();
+  restoreMetrics = () => undefined;
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("RelationshipParticipantPicker opening", () => {
+  it("opens with the search focused while the owner holds it open", async () => {
+    renderPicker({ onOpenChange: vi.fn(), open: true });
+
+    await waitFor(() => expect(searchInput()).toHaveFocus());
+    expect(trigger()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("leaves opening to the owner while the owner holds it closed", async () => {
+    const onOpenChange = vi.fn();
+    renderPicker({ onOpenChange, open: false });
+
+    await userEvent.click(trigger());
+
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens on a trigger click when nobody controls it", async () => {
+    renderPicker();
+    expect(screen.queryByRole("combobox", { name: picker.search })).not.toBeInTheDocument();
+
+    await userEvent.click(trigger());
+
+    expect(await screen.findByRole("combobox", { name: picker.search })).toBeInTheDocument();
+    expect(trigger()).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+describe("RelationshipParticipantPicker closing", () => {
+  it("reports a blur when Escape closes a picker it opened itself", async () => {
+    const onBlur = vi.fn();
+    renderPicker({ onBlur });
+    await userEvent.click(trigger());
+    await waitFor(() => expect(searchInput()).toHaveFocus());
+    expect(onBlur).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onBlur).toHaveBeenCalledOnce();
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("asks the owner to close and reports a blur when Escape is pressed", async () => {
+    const onBlur = vi.fn();
+    const onOpenChange = vi.fn();
+    renderPicker({ onBlur, onOpenChange, open: true });
+    await waitFor(() => expect(searchInput()).toHaveFocus());
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    expect(onBlur).toHaveBeenCalledOnce();
+  });
+});
+
+describe("RelationshipParticipantPicker qualified names", () => {
+  it("shows the chosen name and its qualifier as separate lines", () => {
+    renderPicker({ value: participantOf(AEGON.conqueror) });
+
+    expect(within(trigger()).getByText(AEGON.conqueror.line)).not.toHaveAttribute(
+      "data-slot",
+      PICKER.qualifierSlot,
+    );
+    expect(within(trigger()).getByText(AEGON.conqueror.qualifier)).toHaveAttribute(
+      "data-slot",
+      PICKER.qualifierSlot,
+    );
+  });
+
+  it("keeps the whole chosen name as screen reader text", () => {
+    renderPicker({ value: participantOf(AEGON.conqueror) });
+
+    expect(within(trigger()).getByText(AEGON.conqueror.name)).toBeInTheDocument();
+  });
+
+  it("tells namesakes in the list apart by their qualifiers", async () => {
+    renderPicker();
+
+    await userEvent.click(trigger());
+    const sonOfRhaegar = await screen.findByRole("option", {
+      name: endingWith(AEGON.sonOfRhaegar.name),
+    });
+    const uncrowned = screen.getByRole("option", { name: endingWith(AEGON.uncrowned.name) });
+
+    expect(within(sonOfRhaegar).getByText(AEGON.sonOfRhaegar.qualifier)).toHaveAttribute(
+      "data-slot",
+      PICKER.qualifierSlot,
+    );
+    expect(within(uncrowned).getByText(AEGON.uncrowned.qualifier)).toHaveAttribute(
+      "data-slot",
+      PICKER.qualifierSlot,
+    );
+  });
+});
+
+describe("RelationshipParticipantPicker narrower search", () => {
+  it("highlights the first result once the narrower results arrive", async () => {
+    renderPicker();
+
+    await narrowTheOpenSearch();
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("option").at(0)).toHaveAttribute("aria-selected", "true"),
+    );
+  });
+
+  it("picks the first result on Enter once the narrower results arrive", async () => {
+    const onChange = vi.fn();
+    renderPicker({ onChange });
+    await narrowTheOpenSearch();
+
+    await userEvent.keyboard("{Enter}");
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(participantOf(AEGON.sonOfRhaegar));
+  });
+});
+
+describe("RelationshipParticipantPicker full name tooltip", () => {
+  it("shows the full name on focus once a line of it is cut short", async () => {
+    stubLineBox(LINE_BOX.clamped);
+    renderPicker({ value: participantOf(AEGON.conqueror) });
+
+    await userEvent.tab();
+
+    expect(trigger()).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(AEGON.conqueror.name);
+  });
+
+  it("offers no tooltip on focus while the whole name fits", async () => {
+    stubLineBox(LINE_BOX.fitting);
+    renderPicker({ value: participantOf(AEGON.conqueror) });
+
+    await userEvent.tab();
+
+    expect(trigger()).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("describes the chosen name by the field hint and the open full name tooltip", async () => {
+    stubLineBox(LINE_BOX.clamped);
+    renderPicker({ describedBy: PICKER.hintId, value: participantOf(AEGON.conqueror) });
+
+    await userEvent.tab();
+    const tooltip = await screen.findByRole("tooltip");
+
+    expect(new Set(trigger().getAttribute("aria-describedby")?.split(" "))).toEqual(
+      new Set([PICKER.hintId, tooltip.id]),
+    );
+  });
+
+  it("describes the chosen name by the field hint alone once the tooltip closes", async () => {
+    stubLineBox(LINE_BOX.clamped);
+    renderPicker({ describedBy: PICKER.hintId, value: participantOf(AEGON.conqueror) });
+    await userEvent.tab();
+    await screen.findByRole("tooltip");
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    expect(trigger()).toHaveAttribute("aria-describedby", PICKER.hintId);
+  });
+});

@@ -26,6 +26,16 @@ const translateList = createTranslator({
   namespace: "relationships.workspace.personList",
 });
 
+const translateDirection = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.workspace.panel.person.direction",
+});
+
+const pairCopy = messages.relationships.workspace.pair;
+
+const typeNames = messages.relationships.types;
+
 const ROOT = makeRelationshipGraphNode();
 
 const OTHERS = [
@@ -59,6 +69,7 @@ const SEMANTICS = new Map(
     entry.connection.id,
     {
       direction: entry.connection.direction,
+      maskedCount: 0,
       relationshipCount: 1,
       singleEdge: makeRelationshipGraphEdge({
         id: `edge-${index}`,
@@ -66,12 +77,74 @@ const SEMANTICS = new Map(
         target: entry.secondId,
       }),
       tone: "family",
+      visibleTypes: ["guardian_of"],
     },
   ]),
 );
 
+const AEGON = makeRelationshipGraphNode({ id: "aegon", name: "Aegon" });
+
+const AERION = makeRelationshipGraphNode({ id: "aerion", name: "Aerion" });
+
+const AERION_TO_AEGON: GraphPairSemantics["direction"] = {
+  kind: "directed",
+  sourceId: AERION.id,
+  targetId: AEGON.id,
+};
+
+const AEGON_PAIR: GraphPairEntry = {
+  connection: {
+    direction: AERION_TO_AEGON,
+    edgeIds: ["edge-aerion-aegon"],
+    hasMaskedSemantics: false,
+    id: "connection-aegon-aerion",
+    sourceId: AERION.id,
+    targetId: AEGON.id,
+  },
+  firstId: AEGON.id,
+  involvesRoot: true,
+  secondId: AERION.id,
+};
+
+const AEGON_CHARACTERS = new Map(
+  [AEGON, AERION].map((node): [string, GraphPresentationCharacter] => [
+    node.id,
+    { canCollapse: false, canExpand: false, hop: null, isRoot: node.id === AEGON.id, node },
+  ]),
+);
+
+const AERION_PARENT_OF_AEGON: GraphPairSemantics = {
+  direction: AERION_TO_AEGON,
+  maskedCount: 0,
+  relationshipCount: 1,
+  singleEdge: makeRelationshipGraphEdge({
+    id: "edge-aerion-aegon",
+    source: AERION.id,
+    target: AEGON.id,
+    type: "biological_parent_of",
+  }),
+  tone: "family",
+  visibleTypes: ["biological_parent_of"],
+};
+
+const AEGON_PAIR_NAMES = translateList("pair", { first: AEGON.name, second: AERION.name });
+
+const AERION_TO_AEGON_TEXT = translateDirection("directed", {
+  source: AERION.name,
+  target: AEGON.name,
+});
+
 function cardOf(name: string) {
   return screen.getByRole("button", { name: new RegExp(name) });
+}
+
+function renderAegonPair(pair: Partial<GraphPairSemantics> = {}) {
+  renderList({
+    characters: AEGON_CHARACTERS,
+    entries: [AEGON_PAIR],
+    relationships: pair.relationshipCount ?? 1,
+    semantics: new Map([[AEGON_PAIR.connection.id, { ...AERION_PARENT_OF_AEGON, ...pair }]]),
+  });
 }
 
 function renderList(overrides: Partial<ComponentProps<typeof GraphPersonConnectionsList>> = {}) {
@@ -214,5 +287,89 @@ describe("GraphPersonConnectionsList", () => {
 
     expect(cardOf("Witcher 05")).toHaveAttribute("aria-current", "true");
     expect(cardOf("Witcher 04")).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("GraphPersonConnectionsList pair rows", () => {
+  it("reads a directed pair from its real source under the root-first pair title", () => {
+    renderAegonPair();
+
+    const row = cardOf(AEGON.name);
+    expect(within(row).getByText(AEGON_PAIR_NAMES)).toBeInTheDocument();
+    expect(within(row).getByText(AERION_TO_AEGON_TEXT)).toBeInTheDocument();
+  });
+
+  it("names a directed pair with its type and its direction", () => {
+    renderAegonPair();
+
+    expect(
+      screen.getByRole("button", {
+        name: translateList("openDirected", {
+          direction: AERION_TO_AEGON_TEXT,
+          label: typeNames.biological_parent_of,
+          names: AEGON_PAIR_NAMES,
+        }),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no direction on a symmetric pair and names it without one", () => {
+    renderAegonPair({
+      direction: { kind: "symmetric" },
+      singleEdge: makeRelationshipGraphEdge({
+        directionality: "symmetric",
+        id: "edge-aerion-aegon",
+        source: AERION.id,
+        target: AEGON.id,
+        type: "sibling_of",
+      }),
+      visibleTypes: ["sibling_of"],
+    });
+
+    expect(
+      screen.getByRole("button", {
+        name: translateList("open", { label: typeNames.sibling_of, names: AEGON_PAIR_NAMES }),
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+  });
+
+  it("hides the direction of a masked pair and names it as hidden", () => {
+    renderAegonPair({ maskedCount: 1, singleEdge: null, tone: "masked", visibleTypes: [] });
+
+    expect(
+      screen.getByRole("button", {
+        name: translateList("open", { label: pairCopy.masked, names: AEGON_PAIR_NAMES }),
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+  });
+
+  it("joins the types of a pair with two relationships", () => {
+    renderAegonPair({
+      direction: { kind: "symmetric" },
+      relationshipCount: 2,
+      singleEdge: null,
+      visibleTypes: ["sibling_of", "spouse_of"],
+    });
+
+    expect(
+      within(cardOf(AEGON.name)).getByText(`${typeNames.sibling_of} · ${typeNames.spouse_of}`),
+    ).toBeInTheDocument();
+  });
+
+  it("joins the visible type with the hidden mark when one of two relationships is masked", () => {
+    renderAegonPair({
+      direction: { kind: "symmetric" },
+      maskedCount: 1,
+      relationshipCount: 2,
+      singleEdge: null,
+      tone: "mixed",
+      visibleTypes: ["sibling_of"],
+    });
+
+    expect(
+      within(cardOf(AEGON.name)).getByText(`${typeNames.sibling_of} · ${pairCopy.masked}`),
+    ).toBeInTheDocument();
   });
 });
