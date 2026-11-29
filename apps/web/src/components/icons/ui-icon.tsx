@@ -131,11 +131,10 @@ export type UiIconName =
 type UiIconProps = Omit<SVGProps<SVGSVGElement>, "name"> & {
   name: UiIconName;
   size?: number;
-  title?: string;
 };
 
-export function UiIcon({ className, name, size = 20, title, ...props }: UiIconProps) {
-  const labelled = title !== undefined || props["aria-label"] !== undefined;
+export function UiIcon({ className, name, size = 20, ...props }: UiIconProps) {
+  const labelled = props["aria-label"] !== undefined;
 
   return (
     <svg
@@ -147,7 +146,6 @@ export function UiIcon({ className, name, size = 20, title, ...props }: UiIconPr
       width={size}
       {...props}
     >
-      {title === undefined ? null : <title>{title}</title>}
       <use href={`/icons/ui-icons.svg#i-${name}`} />
     </svg>
   );

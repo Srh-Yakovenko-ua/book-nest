@@ -106,6 +106,7 @@ function makeActions(): GraphWorkspaceState["actions"] {
     makeCenter: vi.fn(),
     openPath: vi.fn(),
     resetFilters: vi.fn(),
+    resetMap: vi.fn(),
     resetTreeLinks: vi.fn(),
     setDepth: vi.fn(),
     setFilters: vi.fn(),

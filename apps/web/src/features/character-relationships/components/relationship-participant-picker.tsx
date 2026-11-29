@@ -7,12 +7,14 @@ import { ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 
+import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { assertNever } from "@/lib/assert-never";
+import { cn } from "@/lib/utils";
 
 import type {
   RelationshipRosterSearch,
@@ -35,10 +37,16 @@ const PARTICIPANT_PICKER = {
   searchMaxLength: 100,
 } as const;
 
+type ParticipantClear = {
+  label: string;
+  onClear: () => void;
+};
+
 type ParticipantPick = (participant: RelationshipParticipant) => void;
 
 type RelationshipParticipantPickerProps = {
   bookId: Nullable<string>;
+  clear?: ParticipantClear;
   describedBy?: string;
   excludedIds: readonly string[];
   id: string;
@@ -53,6 +61,7 @@ type RelationshipParticipantPickerProps = {
 
 export function RelationshipParticipantPicker({
   bookId,
+  clear,
   describedBy,
   excludedIds,
   id,
@@ -71,6 +80,7 @@ export function RelationshipParticipantPicker({
   const fullNameId = useId();
   const open = controlledOpen ?? uncontrolledOpen;
   const isFullNameOpen = isFullNameShown && !open && value !== null;
+  const visibleClear = value === null ? undefined : clear;
   const descriptionIds = [describedBy, isFullNameOpen ? fullNameId : undefined]
     .filter((descriptionId) => descriptionId !== undefined)
     .join(" ");
@@ -92,37 +102,58 @@ export function RelationshipParticipantPicker({
 
   return (
     <Popover onOpenChange={toggle} open={open}>
-      <Tooltip onOpenChange={showFullNameWhenClamped} open={isFullNameOpen}>
-        <PopoverTrigger asChild>
-          <TooltipTrigger asChild>
-            <Button
-              aria-describedby={descriptionIds === "" ? undefined : descriptionIds}
-              aria-expanded={open}
-              aria-invalid={invalid}
-              className="h-11 w-full justify-between gap-2 px-3 font-normal sm:h-10"
-              data-relationship-autofocus=""
-              disabled={bookId === null}
-              id={id}
-              ref={ref}
-              role="combobox"
-              type="button"
-              variant="outline"
-            >
-              {value === null ? (
-                <span className="truncate text-muted-foreground">{t("placeholder")}</span>
-              ) : (
-                <RelationshipParticipantChip participant={value} textRef={nameRef} />
-              )}
-              <ChevronsUpDown aria-hidden className="text-muted-foreground" />
-            </Button>
-          </TooltipTrigger>
-        </PopoverTrigger>
-        {value === null ? null : (
-          <TooltipContent className="max-w-80 break-words" id={fullNameId}>
-            {value.name}
-          </TooltipContent>
+      <div className="relative w-full">
+        <Tooltip onOpenChange={showFullNameWhenClamped} open={isFullNameOpen}>
+          <PopoverTrigger asChild>
+            <TooltipTrigger asChild>
+              <Button
+                aria-describedby={descriptionIds === "" ? undefined : descriptionIds}
+                aria-expanded={open}
+                aria-invalid={invalid}
+                className={cn(
+                  "h-11 w-full justify-between gap-2 px-3 font-normal sm:h-10",
+                  visibleClear !== undefined && "pr-12 sm:pr-10",
+                )}
+                data-relationship-autofocus=""
+                disabled={bookId === null}
+                id={id}
+                ref={ref}
+                role="combobox"
+                type="button"
+                variant="outline"
+              >
+                {value === null ? (
+                  <span className="truncate text-muted-foreground">{t("placeholder")}</span>
+                ) : (
+                  <RelationshipParticipantChip participant={value} textRef={nameRef} />
+                )}
+                <ChevronsUpDown aria-hidden className="text-muted-foreground" />
+              </Button>
+            </TooltipTrigger>
+          </PopoverTrigger>
+          {value === null ? null : (
+            <TooltipContent className="max-w-80 break-words" id={fullNameId}>
+              {value.name}
+            </TooltipContent>
+          )}
+        </Tooltip>
+        {visibleClear === undefined ? null : (
+          <Button
+            aria-label={visibleClear.label}
+            className="absolute inset-y-0 right-0.5 my-auto size-11 text-muted-foreground sm:right-1.5 sm:size-7"
+            disabled={bookId === null}
+            onClick={(event) => {
+              event.stopPropagation();
+              visibleClear.onClear();
+            }}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <UiIcon name="x" size={16} />
+          </Button>
         )}
-      </Tooltip>
+      </div>
       <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
         <ParticipantSearchPanel
           bookId={bookId}

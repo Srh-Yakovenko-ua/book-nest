@@ -28,6 +28,9 @@ type GraphDetailsPanelProps = {
   focusMemoryRef?: RefObject<Nullable<string>>;
   footer?: ReactNode;
   heading?: string;
+  headingVariant?: "display" | "label";
+  id?: string;
+  labels?: { close: string; description: string };
   mediumPlacement?: "column" | "overlay";
   onClose: () => void;
   onRestoreFocus: () => void;
@@ -52,7 +55,10 @@ const PANEL_STYLES = {
   },
   personHeader:
     "flex shrink-0 items-center justify-between gap-2 border-b border-border py-1 pr-1.5 pl-4",
-  personHeading: "text-sm font-medium text-muted-foreground",
+  personHeading: {
+    display: "font-heading text-xl font-semibold text-ink",
+    label: "text-sm font-medium text-muted-foreground",
+  },
 } as const;
 
 export function GraphDetailsPanel({
@@ -63,6 +69,9 @@ export function GraphDetailsPanel({
   focusMemoryRef,
   footer,
   heading,
+  headingVariant = "label",
+  id,
+  labels,
   mediumPlacement = "overlay",
   onClose,
   onRestoreFocus,
@@ -71,6 +80,7 @@ export function GraphDetailsPanel({
   widthClass,
 }: GraphDetailsPanelProps) {
   const t = useTranslations("relationships.workspace.panel");
+  const copy = labels ?? { close: t("close"), description: t("description") };
   const closeButton = useRef<HTMLButtonElement>(null);
   const isInline = open && widthClass !== "compact";
   const shouldFocus = isInline && autoFocus;
@@ -112,6 +122,7 @@ export function GraphDetailsPanel({
       >
         <SheetContent
           className="max-h-4/5 gap-0 safe-bottom"
+          id={id}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             onRestoreFocus();
@@ -121,14 +132,14 @@ export function GraphDetailsPanel({
           side="bottom"
         >
           <div className={PANEL_STYLES.personHeader}>
-            <p aria-hidden className={PANEL_STYLES.personHeading}>
+            <p aria-hidden className={PANEL_STYLES.personHeading[headingVariant]}>
               {heading ?? title}
             </p>
             <SheetTitle className="sr-only">{title}</SheetTitle>
-            <SheetDescription className="sr-only">{t("description")}</SheetDescription>
+            <SheetDescription className="sr-only">{copy.description}</SheetDescription>
             <SheetClose asChild>
               <Button
-                aria-label={t("close")}
+                aria-label={copy.close}
                 className={PANEL_STYLES.close}
                 ref={closeButton}
                 size="icon"
@@ -156,6 +167,7 @@ export function GraphDetailsPanel({
       >
         <SheetContent
           className="max-h-4/5 overflow-y-auto safe-bottom"
+          id={id}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             onRestoreFocus();
@@ -165,7 +177,7 @@ export function GraphDetailsPanel({
         >
           <SheetHeader className="text-left">
             <SheetTitle>{title}</SheetTitle>
-            <SheetDescription className="sr-only">{t("description")}</SheetDescription>
+            <SheetDescription className="sr-only">{copy.description}</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-4 px-4 pb-4">{children}</div>
         </SheetContent>
@@ -185,11 +197,12 @@ export function GraphDetailsPanel({
           "flex min-h-0 flex-col overflow-hidden",
           PANEL_STYLES.person[personPlacement],
         )}
+        id={id}
       >
         <div className={PANEL_STYLES.personHeader}>
-          <h2 className={PANEL_STYLES.personHeading}>{heading ?? title}</h2>
+          <h2 className={PANEL_STYLES.personHeading[headingVariant]}>{heading ?? title}</h2>
           <Button
-            aria-label={t("close")}
+            aria-label={copy.close}
             className={PANEL_STYLES.close}
             onClick={() => {
               onClose();
@@ -213,11 +226,12 @@ export function GraphDetailsPanel({
     <aside
       aria-label={title}
       className={cn("flex flex-col overflow-hidden", PANEL_STYLES.default[widthClass])}
+      id={id}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="min-w-0 truncate font-heading text-base font-medium">{title}</h2>
         <Button
-          aria-label={t("close")}
+          aria-label={copy.close}
           onClick={() => {
             onClose();
             onRestoreFocus();

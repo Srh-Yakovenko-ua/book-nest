@@ -25,6 +25,7 @@ type RosterPerson = Pick<RelationshipParticipant, "id" | "name">;
 const picker = messages.relationships.editor.picker;
 
 const PICKER = {
+  clearLabel: "Clear the chosen character",
   hintId: "relationship-participant-hint",
   id: "relationship-participant",
   label: messages.relationships.editor.participants.source,
@@ -328,5 +329,70 @@ describe("RelationshipParticipantPicker full name tooltip", () => {
 
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
     expect(trigger()).toHaveAttribute("aria-describedby", PICKER.hintId);
+  });
+});
+
+describe("RelationshipParticipantPicker clear button", () => {
+  it("offers no clear button while nobody is chosen", () => {
+    renderPicker({ clear: { label: PICKER.clearLabel, onClear: vi.fn() }, value: null });
+
+    expect(screen.queryByRole("button", { name: PICKER.clearLabel })).not.toBeInTheDocument();
+  });
+
+  it("offers no button at all when the owner gives no clear action", () => {
+    renderPicker({ value: participantOf(AEGON.conqueror) });
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("names the clear button by the owner's label once someone is chosen", () => {
+    renderPicker({
+      clear: { label: PICKER.clearLabel, onClear: vi.fn() },
+      value: participantOf(AEGON.conqueror),
+    });
+
+    expect(screen.getByRole("button", { name: PICKER.clearLabel })).toBeInTheDocument();
+  });
+
+  it("clears once on a click without opening the character list", async () => {
+    const onClear = vi.fn();
+    renderPicker({
+      clear: { label: PICKER.clearLabel, onClear },
+      value: participantOf(AEGON.conqueror),
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: PICKER.clearLabel }));
+
+    expect(onClear).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("moves focus from the trigger to the clear button on Tab", async () => {
+    renderPicker({
+      clear: { label: PICKER.clearLabel, onClear: vi.fn() },
+      value: participantOf(AEGON.conqueror),
+    });
+    await userEvent.tab();
+    expect(trigger()).toHaveFocus();
+
+    await userEvent.tab();
+
+    expect(screen.getByRole("button", { name: PICKER.clearLabel })).toHaveFocus();
+  });
+
+  it("clears once on Enter from the focused clear button", async () => {
+    const onClear = vi.fn();
+    renderPicker({
+      clear: { label: PICKER.clearLabel, onClear },
+      value: participantOf(AEGON.conqueror),
+    });
+    await userEvent.tab();
+    await userEvent.tab();
+
+    await userEvent.keyboard("{Enter}");
+
+    expect(onClear).toHaveBeenCalledOnce();
   });
 });

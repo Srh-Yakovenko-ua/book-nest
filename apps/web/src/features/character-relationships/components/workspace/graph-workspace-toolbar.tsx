@@ -55,10 +55,15 @@ import {
   TREE_OPTION_KEYS,
   TREE_SCENE,
 } from "../../model/workspace/graph-tree-scene";
-import { GRAPH_TREE_SCOPES, NETWORK_GROUPINGS } from "../../model/workspace/graph-workspace-params";
+import {
+  GRAPH_TREE_SCOPES,
+  isGraphWorkspaceMapChanged,
+  NETWORK_GROUPINGS,
+} from "../../model/workspace/graph-workspace-params";
 import { RelationshipParticipantPicker } from "../relationship-participant-picker";
 import { GraphGenealogyBar } from "./graph-genealogy-bar";
 import { GraphNetworkSearch } from "./graph-network-search";
+import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
 import { GraphWorkspaceFilters } from "./graph-workspace-filters";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
@@ -142,6 +147,7 @@ export function GraphWorkspaceToolbar({
   const usesRoot = params.view !== "network" && !isGenealogy;
   const grouped = isTree && (isShort || widthClass === "compact");
   const pathFrom = params.view === "network" ? null : params.characterId;
+  const focusRootPicker = () => document.getElementById(TOOLBAR.pickerId)?.focus();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -149,37 +155,28 @@ export function GraphWorkspaceToolbar({
         <GraphGenealogyBar {...genealogy} compact={grouped && widthClass === "compact"} />
       )}
       {usesRoot ? (
-        <div className="flex w-full min-w-0 items-center gap-1 sm:w-72">
+        <div className="w-full min-w-0 sm:w-72">
           <label className="sr-only" htmlFor={TOOLBAR.pickerId}>
             {t("picker.label")}
           </label>
-          <div className="min-w-0 flex-1">
-            <RelationshipParticipantPicker
-              bookId={bookId}
-              excludedIds={[]}
-              id={TOOLBAR.pickerId}
-              invalid={false}
-              onBlur={() => undefined}
-              onChange={(participant) => actions.chooseCharacter(participant.id)}
-              onOpenChange={rootPicker.onOpenChange}
-              open={rootPicker.open}
-              value={rootParticipant}
-            />
-          </div>
-          {params.characterId === null ? null : (
-            <Button
-              aria-label={t("picker.clear")}
-              onClick={() => {
+          <RelationshipParticipantPicker
+            bookId={bookId}
+            clear={{
+              label: t("picker.clear"),
+              onClear: () => {
                 actions.clearCharacter();
-                document.getElementById(TOOLBAR.pickerId)?.focus();
-              }}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <UiIcon name="x" size={16} />
-            </Button>
-          )}
+                focusRootPicker();
+              },
+            }}
+            excludedIds={[]}
+            id={TOOLBAR.pickerId}
+            invalid={false}
+            onBlur={() => undefined}
+            onChange={(participant) => actions.chooseCharacter(participant.id)}
+            onOpenChange={rootPicker.onOpenChange}
+            open={rootPicker.open}
+            value={rootParticipant}
+          />
         </div>
       ) : null}
       {params.view === "person" ? (
@@ -235,7 +232,16 @@ export function GraphWorkspaceToolbar({
           </Select>
         </>
       ) : null}
-      {params.view === "tree" ? null : (
+      {params.view === "person" ? (
+        <GraphPersonFiltersPanel
+          categories={params.categories}
+          onChange={actions.setFilters}
+          onReset={actions.resetFilters}
+          triggerId={filtersTriggerId}
+          types={params.types}
+        />
+      ) : null}
+      {params.view === "network" ? (
         <GraphWorkspaceFilters
           categories={params.categories}
           onChange={actions.setFilters}
@@ -243,7 +249,7 @@ export function GraphWorkspaceToolbar({
           triggerId={filtersTriggerId}
           types={params.types}
         />
-      )}
+      ) : null}
       {grouped ? (
         <MoreActions
           genealogy={genealogy}
@@ -263,7 +269,23 @@ export function GraphWorkspaceToolbar({
           </Button>
         </>
       )}
-      <HelpControl isGenealogy={isGenealogy} view={params.view} />
+      {params.view === "person" ? null : (
+        <HelpControl isGenealogy={isGenealogy} view={params.view} />
+      )}
+      {params.view === "person" && isGraphWorkspaceMapChanged(params) ? (
+        <Button
+          className="ml-auto"
+          onClick={() => {
+            actions.resetMap();
+            focusRootPicker();
+          }}
+          type="button"
+          variant="ghost"
+        >
+          <RotateCcw aria-hidden className="size-4" />
+          {t("toolbar.resetMap")}
+        </Button>
+      ) : null}
     </div>
   );
 }

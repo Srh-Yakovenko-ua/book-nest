@@ -75,7 +75,6 @@ export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEd
 
   return (
     <g>
-      <title>{labels.pair(pair)}</title>
       {isSelected ? (
         <path className={TREE_EDGE_STYLES.halo} d={geometry.path} strokeWidth={10} />
       ) : null}

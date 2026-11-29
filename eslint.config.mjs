@@ -81,6 +81,21 @@ export default tseslint.config(
         "error",
         { allowExpressionValues: true, roles: ["tabpanel", "region"], tags: [] },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          message:
+            "An SVG title element renders a native browser tooltip. Name the svg with aria-label, and use TooltipHint for a visible hint.",
+          selector:
+            "JSXElement[openingElement.name.name=/^(svg|g)$/] JSXOpeningElement[name.name='title']",
+        },
+        {
+          message:
+            'A MiniMap with a non-empty ariaLabel renders an SVG title, which shows a native browser tooltip. Pass ariaLabel="" and hide the minimap from assistive tech.',
+          selector:
+            "JSXOpeningElement[name.name='MiniMap']:not(:has(JSXAttribute[name.name='ariaLabel'][value.value='']))",
+        },
+      ],
       "react-hooks/set-state-in-effect": "warn",
       "react/forbid-component-props": [
         "error",

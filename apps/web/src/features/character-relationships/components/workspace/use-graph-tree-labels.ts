@@ -1,20 +1,17 @@
 "use client";
 
-import type { FamilyTreeLineageKind, RelationshipType } from "@app/shared";
-
+import {
+  type FamilyTreeLineageKind,
+  getInverseRelationshipType,
+  isCatalogRelationshipType,
+  type RelationshipType,
+} from "@app/shared";
 import { useTranslations } from "next-intl";
 
-import type { TreePairSemantics, TreePairStyle } from "../../model/workspace/graph-tree-pairs";
+import type { TreePairStyle } from "../../model/workspace/graph-tree-pairs";
 import type { TreeEdgeEntry } from "../../model/workspace/graph-tree-scene";
 
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
-
-const INVERSE_TYPES: Partial<Record<RelationshipType, RelationshipType>> = {
-  ancestor_of: "descendant_of",
-  descendant_of: "ancestor_of",
-  guardian_of: "ward_of",
-  ward_of: "guardian_of",
-};
 
 const LINEAGE_ROLE_TYPES = {
   adoptive: { child: "adoptive_child_of", parent: "adoptive_parent_of" },
@@ -63,23 +60,15 @@ export function useGraphTreeLabels() {
       const otherIsParent = value.childId === perspectiveId;
       return typeLabel(LINEAGE_ROLE_TYPES[value.lineageKind][otherIsParent ? "parent" : "child"]);
     }
-    const { type } = value.edge;
+    const { source, type } = value.edge;
     if (type === null) return t("styles.distant");
-    const inverse = INVERSE_TYPES[type];
-    const label = typeLabel(
-      value.edge.source === perspectiveId && inverse !== undefined ? inverse : type,
-    );
-    return value.kind === "conflict" ? t("conflictRole", { label }) : label;
+    if (value.kind === "conflict") return t("conflictRole", { label: typeLabel(type) });
+    if (source !== perspectiveId || !isCatalogRelationshipType(type)) return typeLabel(type);
+    return typeLabel(getInverseRelationshipType(type) ?? type);
   }
 
   function lineageShort(kind: FamilyTreeLineageKind): string {
     return t(`lineageShort.${kind}`);
-  }
-
-  function pair(semantics: TreePairSemantics): string {
-    const [single] = semantics.entries;
-    if (semantics.relationshipCount === 1 && single !== undefined) return entry(single);
-    return t("pairCount", { count: semantics.relationshipCount });
   }
 
   function style(value: TreePairStyle): string {
@@ -105,7 +94,6 @@ export function useGraphTreeLabels() {
     generationCaption,
     lineageShort,
     ordinalGeneration,
-    pair,
     role,
     style,
   };

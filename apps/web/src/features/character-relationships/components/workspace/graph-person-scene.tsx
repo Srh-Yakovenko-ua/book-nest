@@ -59,6 +59,7 @@ const PERSON_SCENE = {
 } as const;
 
 export type GraphPersonPanelState = {
+  content: "details" | "help";
   isOpen: boolean;
   onClose: () => void;
 };
@@ -123,10 +124,13 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   });
   const nameOf = (id: string) => presentation.characters.get(id)?.node.displayName ?? "";
   const entries = toGraphPairEntries({ connections: presentation.connections, nameOf, rootId });
-  const target = toPanelTarget({ isOpen: personPanel.isOpen, rootId, selection });
+  const holdsHelp = personPanel.content === "help";
+  const target = holdsHelp
+    ? null
+    : toPanelTarget({ isOpen: personPanel.isOpen, rootId, selection });
   const isCompact = widthClass === "compact";
   const controlsPosition = toControlsPosition(widthClass);
-  const isMediumPanelOpen = widthClass === "medium" && target !== null;
+  const isMediumPanelOpen = widthClass === "medium" && (target !== null || holdsHelp);
   const morePlacement = PERSON_SCENE.more[isCompact ? "compact" : "regular"];
   const hasMiniMap =
     !isCompact && !isMediumPanelOpen && presentation.characters.size >= PERSON_SCENE.miniMapFrom;

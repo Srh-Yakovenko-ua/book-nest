@@ -133,10 +133,18 @@ const serializeGraphWorkspaceParams = createSerializer(graphWorkspaceParsers);
 
 export const loadGraphWorkspaceParams = createLoader(graphWorkspaceParsers);
 
-export const GRAPH_WORKSPACE_FILTERS_RESET = {
+const FILTERS_RESET = {
   categories: [],
   types: [],
 } satisfies Pick<GraphWorkspaceParams, "categories" | "types">;
+
+export const GRAPH_WORKSPACE_RESET = {
+  filters: FILTERS_RESET,
+  map: { ...FILTERS_RESET, characterId: null, depth: CHARACTER_GRAPH_DEPTH_DEFAULT },
+} satisfies {
+  filters: Pick<GraphWorkspaceParams, "categories" | "types">;
+  map: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "types">;
+};
 
 export function canonicalizeGraphWorkspaceParams(
   params: GraphWorkspaceParams,
@@ -159,6 +167,16 @@ export function countGraphWorkspaceFilters(
   params: Pick<GraphWorkspaceParams, "categories" | "types">,
 ): number {
   return params.categories.length + params.types.length;
+}
+
+export function isGraphWorkspaceMapChanged(
+  params: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "types">,
+): boolean {
+  return (
+    params.characterId !== null ||
+    countGraphWorkspaceFilters(params) > 0 ||
+    params.depth !== CHARACTER_GRAPH_DEPTH_DEFAULT
+  );
 }
 
 export function needsGraphWorkspaceCanonicalReplace({

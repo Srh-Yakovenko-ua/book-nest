@@ -1,7 +1,6 @@
 "use client";
 
 import { MiniMap } from "@xyflow/react";
-import { useTranslations } from "next-intl";
 
 import type { GraphSceneFlowNode } from "./graph-scene-context";
 import type { GraphPersonCover } from "./use-graph-person-camera";
@@ -24,7 +23,6 @@ const PERSON_MINI_MAP = {
 } as const;
 
 export function GraphPersonMiniMap() {
-  const t = useTranslations("relationships.workspace.canvas");
   const { emphasis, rootId } = useGraphPersonScene();
   const { colors } = PERSON_MINI_MAP;
 
@@ -34,19 +32,21 @@ export function GraphPersonMiniMap() {
   }
 
   return (
-    <MiniMap<GraphSceneFlowNode>
-      ariaLabel={t("miniMap.label")}
-      bgColor={colors.background}
-      className={PERSON_MINI_MAP.className}
-      maskColor={colors.mask}
-      maskStrokeColor={colors.maskStroke}
-      maskStrokeWidth={1.5}
-      nodeBorderRadius={PERSON_MINI_MAP.nodeRadius}
-      nodeColor={toNodeColor}
-      pannable
-      position="bottom-right"
-      style={PERSON_MINI_MAP.size}
-    />
+    <div aria-hidden>
+      <MiniMap<GraphSceneFlowNode>
+        ariaLabel=""
+        bgColor={colors.background}
+        className={PERSON_MINI_MAP.className}
+        maskColor={colors.mask}
+        maskStrokeColor={colors.maskStroke}
+        maskStrokeWidth={1.5}
+        nodeBorderRadius={PERSON_MINI_MAP.nodeRadius}
+        nodeColor={toNodeColor}
+        pannable
+        position="bottom-right"
+        style={PERSON_MINI_MAP.size}
+      />
+    </div>
   );
 }
 

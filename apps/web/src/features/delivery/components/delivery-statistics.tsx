@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 import type { StatisticsDrilldownContext } from "../model/statistics-drilldown";
 import type { DynamicsMetric } from "../model/statistics-dynamics";
-import type { StatisticsCompletedOrders } from "../model/statistics-empty";
+import type { StatisticsCompletedOrders, StatisticsUndatedOrders } from "../model/statistics-empty";
 import type { DeliveryStatisticsQueryState } from "../model/statistics-params";
 import type { StatisticsScopeState } from "../model/statistics-scope-state";
 import type { StoreMetric } from "../model/statistics-stores";
@@ -28,6 +28,7 @@ import { useActiveMoneyAge } from "../api/use-active-money-age";
 import { useBookBudgets } from "../api/use-book-budgets";
 import { useHistorySummary } from "../api/use-history-summary";
 import { useStatistics } from "../api/use-statistics";
+import { useStatisticsUndatedOrders } from "../api/use-statistics-undated-orders";
 import { useStoreHighlight } from "../hooks/use-store-highlight";
 import { statisticsCurrencies } from "../model/statistics-currency";
 import { statisticsEmptyKind, toStatisticsCompletedOrders } from "../model/statistics-empty";
@@ -88,9 +89,11 @@ type StatisticsBodyProps = {
   noOrdersEmpty: ReactNode;
   onMetricChange: (metric: DynamicsMetric) => void;
   onRetry: () => void;
+  onShowAllTime: () => void;
   params: UseStatisticsParamsResult;
   period: StatisticsScopeState<BookOrderStatisticsView>;
   retryButtonRef: Ref<HTMLButtonElement>;
+  undatedOrders: StatisticsUndatedOrders;
 };
 
 export function DeliveryStatistics() {
@@ -104,6 +107,11 @@ export function DeliveryStatistics() {
   const statistics = useStatistics(params.queryParams);
   const view = statistics.data;
   const comparisonPeriod = view?.meta.comparisonPeriod ?? null;
+  const undatedOrders = useStatisticsUndatedOrders({
+    enabled: view !== undefined && !hasAnyOrders(view) && !params.hasActiveFilters,
+    state: params.state,
+    today: params.today,
+  });
 
   const activeAgeQuery = useActiveMoneyAge({
     ...(params.state.currency === null ? {} : { currency: params.state.currency }),
@@ -148,6 +156,11 @@ export function DeliveryStatistics() {
       ? null
       : formatPeriodRange({ from: comparisonPeriod.from, locale, to: comparisonPeriod.to });
   const currentSource = view?.meta.currentSource ?? null;
+
+  const showAllTime = () => {
+    statisticsBodyRef.current?.focus();
+    params.setPeriod("all_time");
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -214,9 +227,11 @@ export function DeliveryStatistics() {
           }
           onMetricChange={setMetric}
           onRetry={withRetryFocus(period.retry)}
+          onShowAllTime={showAllTime}
           params={params}
           period={period}
           retryButtonRef={retryButtonRef}
+          undatedOrders={undatedOrders}
         />
       </section>
     </div>
@@ -235,9 +250,11 @@ function StatisticsBody({
   noOrdersEmpty,
   onMetricChange: setMetric,
   onRetry,
+  onShowAllTime,
   params,
   period,
   retryButtonRef,
+  undatedOrders,
 }: StatisticsBodyProps) {
   const t = useTranslations("delivery.statistics");
   const [highlightedBucketKey, setHighlightedBucketKey] = useState<Nullable<string>>(null);
@@ -267,6 +284,7 @@ function StatisticsBody({
       activeOrdersCount: view.snapshot.activeOrdersCount,
       completedOrders,
       hasActiveFilters: params.hasActiveFilters,
+      undatedOrders,
     });
 
     if (emptyKind === "no_orders") {
@@ -299,6 +317,7 @@ function StatisticsBody({
             params.state.period === "all_time" ? undefined : () => params.setPeriod("all_time")
           }
           onResetFilters={params.clearFilters}
+          onShowAllTime={onShowAllTime}
         />
         {activeAge}
       </div>

@@ -189,8 +189,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Single: Story = {};
 
-export const Titled: Story = {
-  args: { name: "heart", title: "Favorites" },
+export const Labelled: Story = {
+  args: { "aria-label": "Favorites", name: "heart" },
   play: async ({ canvas }) => {
     const icon = canvas.getByRole("img", { name: "Favorites" });
     const use = icon.querySelector("use");

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { assertNever } from "@/lib/assert-never";
+import { cn } from "@/lib/utils";
 
 import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphSceneSelectionKind } from "./graph-scene-context";
@@ -54,9 +55,15 @@ export function GraphNetworkNotices({
     (notice) => !NETWORK_NOTICES.actionable.some((actionable) => actionable === notice),
   );
   const isImportanceUnknown = presentation.notices.includes("importanceUnknown");
+  const hasVisibleNotice =
+    presentation.empty !== null ||
+    plainNotices.length > 0 ||
+    isImportanceUnknown ||
+    notices.length > 0 ||
+    pendingOverwrite;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cn("flex flex-col gap-2", !hasVisibleNotice && "sr-only")}>
       <GraphSceneStatus
         empty={presentation.empty}
         notices={plainNotices}
@@ -72,7 +79,10 @@ export function GraphNetworkNotices({
           ) : null}
         </div>
       ) : null}
-      <div aria-live="polite" className="flex flex-col gap-2">
+      <div
+        aria-live="polite"
+        className={cn("flex flex-col gap-2", notices.length === 0 && "sr-only")}
+      >
         {notices.map((notice) => (
           <div className={NETWORK_NOTICES.row} key={notice.kind}>
             <span className="min-w-0 flex-1">

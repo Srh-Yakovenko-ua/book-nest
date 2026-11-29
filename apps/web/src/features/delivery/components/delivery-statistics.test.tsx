@@ -32,7 +32,7 @@ type StatisticsHandlers = {
   budgets: () => Promise<Response>;
   historySummary: () => Promise<Response>;
   orderableBooks: () => Promise<Response>;
-  statistics: () => Promise<Response>;
+  statistics: (url: string) => Promise<Response>;
 };
 
 const SECTION_ORDER = [
@@ -60,7 +60,14 @@ const STRETCHED_CARDS = [
 ];
 
 const EMPTY_VIEW = makeStatisticsView({
+  calendarCoverage: { ordersInScope: 0, ordersWithOrderDate: 0, ordersWithoutOrderDate: 0 },
   summary: { ...makeStatisticsView().summary, ordersCount: 0 },
+});
+
+const UNDATED_ALL_TIME_VIEW = makeStatisticsView();
+
+const DATED_ALL_TIME_VIEW = makeStatisticsView({
+  calendarCoverage: { ordersInScope: 6, ordersWithOrderDate: 6, ordersWithoutOrderDate: 0 },
 });
 
 const copy = messages.delivery.statistics;
@@ -71,6 +78,8 @@ const OVERVIEW_QUERY_PREFIX = deliveryKeys.statistics.overview({}).slice(0, 2);
 
 const fetchMock = vi.fn();
 
+const UNDATED_COPY = copy.states.undatedEmpty;
+
 const handlers: StatisticsHandlers = {
   activeAge: () => Promise.resolve(jsonResponse(makeActiveMoneyAge())),
   budgets: () => Promise.resolve(jsonResponse(makeBookBudgetOverview())),
@@ -78,6 +87,13 @@ const handlers: StatisticsHandlers = {
   orderableBooks: () => Promise.resolve(jsonResponse(orderableBooksPage(1))),
   statistics: () => Promise.resolve(jsonResponse(makeStatisticsView())),
 };
+
+function answerByPeriod(
+  bounded: () => Response,
+  allTime: () => Response,
+): (url: string) => Promise<Response> {
+  return (url) => Promise.resolve(url.includes("from=") ? bounded() : allTime());
+}
 
 function cardOf(title: string): HTMLElement {
   const card = screen.getByText(title).closest('[data-slot="card"]');
@@ -164,7 +180,7 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes("/api/delivery/orders/statistics/active-age")) return handlers.activeAge();
-    if (url.includes("/api/delivery/orders/statistics")) return handlers.statistics();
+    if (url.includes("/api/delivery/orders/statistics")) return handlers.statistics(url);
     if (url.includes("/api/delivery/budgets")) return handlers.budgets();
     if (url.includes("/api/delivery/books/history/summary")) return handlers.historySummary();
     if (url.startsWith("/api/books?")) return handlers.orderableBooks();
@@ -511,6 +527,100 @@ describe("DeliveryStatistics empty states", () => {
 
     expect(await screen.findByText(copy.states.periodEmpty.title)).toBeInTheDocument();
     expect(screen.queryByText(copy.states.allTimeEmpty.title)).not.toBeInTheDocument();
+  });
+
+  it("points to the undated orders when the period is empty but all time is not", async () => {
+    handlers.statistics = answerByPeriod(
+      () => jsonResponse(inactiveView(EMPTY_VIEW)),
+      () => jsonResponse(UNDATED_ALL_TIME_VIEW),
+    );
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(5)));
+
+    renderStatistics();
+
+    expect(await screen.findByText(UNDATED_COPY.title)).toBeInTheDocument();
+    expect(screen.getByText(UNDATED_COPY.description)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: UNDATED_COPY.action })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.states.periodEmpty.action }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the all-time dashboard from the undated-orders state", async () => {
+    handlers.statistics = answerByPeriod(
+      () => jsonResponse(inactiveView(EMPTY_VIEW)),
+      () => jsonResponse(UNDATED_ALL_TIME_VIEW),
+    );
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(5)));
+
+    renderStatistics();
+    const showAllTime = await screen.findByRole("button", { name: UNDATED_COPY.action });
+    const callsBeforeSwitch = fetchMock.mock.calls.length;
+
+    await userEvent.click(showAllTime);
+    await settle();
+
+    const statisticsUrlsAfterSwitch = fetchMock.mock.calls
+      .slice(callsBeforeSwitch)
+      .map(([input]) => String(input))
+      .filter((url) => url.includes("/api/delivery/orders/statistics"));
+    expect(statisticsUrlsAfterSwitch).not.toContainEqual(expect.stringContaining("from="));
+    expect(screen.queryByText(UNDATED_COPY.title)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: copy.resultsLabel })).toHaveFocus();
+  });
+
+  it("keeps the filters empty state when a filter hides the period's orders", async () => {
+    handlers.statistics = answerByPeriod(
+      () => jsonResponse(EMPTY_VIEW),
+      () => jsonResponse(UNDATED_ALL_TIME_VIEW),
+    );
+
+    renderStatistics("?currency=EUR");
+
+    expect(await screen.findByText("За цими фільтрами нічого не знайдено")).toBeInTheDocument();
+    expect(screen.queryByText(UNDATED_COPY.title)).not.toBeInTheDocument();
+
+    const allTimeProbeUrls = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter(
+        (url) =>
+          url.includes("/api/delivery/orders/statistics") &&
+          !url.includes("/active-age") &&
+          !url.includes("from="),
+      );
+    expect(allTimeProbeUrls).toEqual([]);
+  });
+
+  it("falls back to the plain empty period when the all-time check fails", async () => {
+    handlers.statistics = answerByPeriod(
+      () => jsonResponse(inactiveView(EMPTY_VIEW)),
+      () => failingResponse(),
+    );
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(5)));
+
+    renderStatistics();
+
+    expect(await screen.findByText(copy.states.periodEmpty.title)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: copy.states.periodEmpty.action }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(UNDATED_COPY.title)).not.toBeInTheDocument();
+  });
+
+  it("keeps the plain empty period when every order in all time has a date", async () => {
+    handlers.statistics = answerByPeriod(
+      () => jsonResponse(inactiveView(EMPTY_VIEW)),
+      () => jsonResponse(DATED_ALL_TIME_VIEW),
+    );
+    handlers.historySummary = () => Promise.resolve(jsonResponse(makeHistorySummary(5)));
+
+    renderStatistics();
+
+    expect(await screen.findByText(copy.states.periodEmpty.title)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: copy.states.periodEmpty.action }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(UNDATED_COPY.title)).not.toBeInTheDocument();
   });
 });
 

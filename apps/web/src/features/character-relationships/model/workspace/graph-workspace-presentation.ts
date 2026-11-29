@@ -29,6 +29,7 @@ import { buildGenealogyScene } from "./graph-genealogy-scene";
 import { buildNetworkIndex, toNetworkBucketId } from "./graph-network-index";
 import { layoutNetworkScene } from "./graph-network-layout";
 import { buildNetworkScene } from "./graph-network-scene";
+import { filterPersonGraphByRole } from "./graph-person-role-filter";
 import { buildPersonScene } from "./graph-person-scene";
 import { toGraphCharacterReach } from "./graph-person-semantics";
 import { layoutTreeScene } from "./graph-tree-layout";
@@ -293,10 +294,17 @@ function buildPersonPresentation({
   rootId,
 }: BuildPresentationInput & { rootId: string }): Nullable<GraphWorkspacePresentation> {
   if (data.kind !== "graph") return null;
-  const scene = buildPersonScene({
+  const graph = filterPersonGraphByRole({
+    depth: params.depth,
     edges: data.graph.edges,
-    expansion: person,
     nodes: data.graph.nodes,
+    rootId,
+    types: params.types,
+  });
+  const scene = buildPersonScene({
+    edges: graph.edges,
+    expansion: person,
+    nodes: graph.nodes,
     rootId,
   });
   if (scene === null) return null;
@@ -337,7 +345,7 @@ function buildPersonPresentation({
       pairs: connections.length,
     },
     edges: scene.edges,
-    empty: data.graph.edges.length === 0 ? toEmptyReason({ empty: "noRelations", params }) : null,
+    empty: graph.edges.length === 0 ? toEmptyReason({ empty: "noRelations", params }) : null,
     genealogy: null,
     moreHops: [...scene.hiddenByHop]
       .sort(([left], [right]) => left - right)
