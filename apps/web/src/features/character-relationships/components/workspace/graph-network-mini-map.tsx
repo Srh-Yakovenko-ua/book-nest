@@ -1,7 +1,6 @@
 "use client";
 
 import { MiniMap } from "@xyflow/react";
-import { useTranslations } from "next-intl";
 
 import type { GraphSceneFlowNode } from "./graph-scene-context";
 
@@ -25,7 +24,6 @@ const NETWORK_MINI_MAP = {
 } as const;
 
 export function GraphNetworkMiniMap() {
-  const t = useTranslations("relationships.workspace.network");
   const { selection } = useGraphScene();
   const { emphasis } = useGraphNetworkScene();
   const { colors } = NETWORK_MINI_MAP;
@@ -37,18 +35,20 @@ export function GraphNetworkMiniMap() {
   }
 
   return (
-    <MiniMap<GraphSceneFlowNode>
-      ariaLabel={t("miniMap")}
-      bgColor={colors.background}
-      className={NETWORK_MINI_MAP.className}
-      maskColor={colors.mask}
-      maskStrokeColor={colors.maskStroke}
-      maskStrokeWidth={1.5}
-      nodeBorderRadius={NETWORK_MINI_MAP.nodeRadius}
-      nodeColor={toNodeColor}
-      pannable
-      position="bottom-right"
-      style={NETWORK_MINI_MAP.size}
-    />
+    <div aria-hidden>
+      <MiniMap<GraphSceneFlowNode>
+        ariaLabel=""
+        bgColor={colors.background}
+        className={NETWORK_MINI_MAP.className}
+        maskColor={colors.mask}
+        maskStrokeColor={colors.maskStroke}
+        maskStrokeWidth={1.5}
+        nodeBorderRadius={NETWORK_MINI_MAP.nodeRadius}
+        nodeColor={toNodeColor}
+        pannable
+        position="bottom-right"
+        style={NETWORK_MINI_MAP.size}
+      />
+    </div>
   );
 }

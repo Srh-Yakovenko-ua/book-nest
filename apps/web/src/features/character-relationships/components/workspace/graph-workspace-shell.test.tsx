@@ -156,8 +156,11 @@ const SEARCH = {
   networkFamily: "?view=network&categories=family",
   path: `?path=1&from=${GERALT.id}&to=${CIRI.id}`,
   person: `?characterId=${GERALT.id}`,
+  personDeep: `?characterId=${GERALT.id}&depth=3&types=partner_of`,
+  personFiltered: `?characterId=${GERALT.id}&depth=2&categories=romantic&types=partner_of`,
   personFriends: `?characterId=${GERALT.id}&types=friend_of`,
   personList: `?characterId=${GERALT.id}&personMode=list`,
+  personPartners: `?characterId=${GERALT.id}&types=partner_of`,
   personSocial: `?characterId=${GERALT.id}&categories=social`,
   tree: `?view=tree&characterId=${CIRI.id}&categories=social`,
   treeNoLinks: `?view=tree&characterId=${CIRI.id}&categories=social&treeLinks=none`,
@@ -235,6 +238,14 @@ const LABELS = {
   resetYennefer: translate("network.notices.resetBlocked", { name: YENNEFER.name }),
   socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
   yenneferFilteredOut: translate("network.notices.blocked", { name: YENNEFER.name }),
+} as const;
+
+const FILTER_OPTIONS = {
+  partners: { group: copy.filters.panel.types, option: messages.relationships.types.partner_of },
+  romantic: {
+    group: copy.filters.panel.categories,
+    option: messages.relationships.categories.romantic,
+  },
 } as const;
 
 const CONTAINER_WIDTH = { phone: 375, wide: 1280 } as const;
@@ -324,6 +335,10 @@ const GRAPHS = {
     ),
   }),
   personAlone: makeRelationshipGraph({ edges: [], nodes: [makeRelationshipGraphNode(GERALT)] }),
+  personRomantic: makeRelationshipGraph({
+    edges: [EDGES.geraltYennefer],
+    nodes: [GERALT, YENNEFER].map((character) => makeRelationshipGraphNode(character)),
+  }),
 };
 
 const FAMILY_TREE: FamilyTreeGraphView = {
@@ -382,6 +397,14 @@ class WideWidthResizeObserver extends FixedWidthResizeObserver {
   protected readonly width = CONTAINER_WIDTH.wide;
 }
 
+async function checkFilter(
+  panel: HTMLElement,
+  { group, option }: { group: string; option: string },
+) {
+  const options = within(panel).getByRole("group", { name: group });
+  await userEvent.click(within(options).getByRole("checkbox", { name: option }));
+}
+
 function getRequests(pathname: string): URL[] {
   return fetchMock.mock.calls
     .filter(([, init]) => (init?.method ?? "GET") === "GET")
@@ -405,6 +428,11 @@ function networkByFilters(url: URL): Promise<Response> {
   return json(url.searchParams.has("categories") ? GRAPHS.networkFamily : GRAPHS.network);
 }
 
+async function openFiltersPanel(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: LABELS.filtersTrigger }));
+  return screen.findByRole("dialog", { name: copy.filters.panel.title });
+}
+
 async function openGroup(name: string): Promise<HTMLElement> {
   await userEvent.click(await screen.findByRole("button", { name }));
   return screen.findByRole("navigation", { name: copy.network.focus.breadcrumb });
@@ -414,6 +442,11 @@ async function openGroupLink(): Promise<HTMLElement> {
   await userEvent.click(await screen.findByRole("button", { name: LABELS.networkLinks }));
   await userEvent.click(await screen.findByRole("button", { name: LABELS.lodgeWitchersLink }));
   return screen.findByRole("complementary", { name: LABELS.lodgeWitchersPanel });
+}
+
+async function openHelpPanel(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: copy.help.trigger }));
+  return screen.findByRole("complementary", { name: copy.help.title });
 }
 
 async function openTreeOptions(enabled: number): Promise<HTMLElement> {
@@ -722,7 +755,7 @@ describe("GraphWorkspaceShell person view", () => {
 
   it("moves the focus to the map status after a filter is dropped in the path form", async () => {
     renderWorkspace({ search: SEARCH.personFriends });
-    await screen.findByRole("button", { name: CIRI.name });
+    await screen.findByText(copy.states.filteredEmpty.title);
     await userEvent.click(screen.getByRole("button", { name: copy.pathEntry }));
     await screen.findByRole("button", { name: copy.path.back });
 
@@ -782,6 +815,118 @@ describe("GraphWorkspaceShell person view", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
     );
+  });
+
+  it("asks for the person graph without the chosen relationship types", async () => {
+    renderWorkspace({ search: SEARCH.personPartners });
+
+    expect(await screen.findByRole("button", { name: YENNEFER.name })).toBeInTheDocument();
+    expect(requestParams(API.graph)).toEqual([
+      { depth: "1", focusCharacterId: GERALT.id, mode: "all" },
+    ]);
+  });
+
+  it("clears only the center from the picker field and keeps the filters and depth", async () => {
+    renderWorkspace({ search: SEARCH.personFiltered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+
+    expect(
+      await screen.findByRole("heading", { name: copy.guided.personTitle }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({
+        categories: "romantic",
+        depth: "2",
+        types: "partner_of",
+      }),
+    );
+  });
+
+  it("moves the focus to the center picker once the center is cleared", async () => {
+    renderWorkspace({ search: SEARCH.personPartners });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus(),
+    );
+  });
+
+  it("resets the filters from the active filters row and keeps the center and depth", async () => {
+    renderWorkspace({ search: SEARCH.personFiltered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(
+      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
+        name: copy.filters.reset,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({ characterId: GERALT.id, depth: "2" }),
+    );
+  });
+
+  it("resets the filters from the filters panel and keeps the center and depth", async () => {
+    renderWorkspace({ search: SEARCH.personFiltered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+    const panel = await openFiltersPanel();
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.reset }));
+
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({ characterId: GERALT.id, depth: "2" }),
+    );
+  });
+
+  it("keeps the filters dialog open after a reset from it", async () => {
+    renderWorkspace({ search: SEARCH.personFiltered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+    const panel = await openFiltersPanel();
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.reset }));
+
+    await waitFor(() => expect(urlState.search.get("types")).toBeNull());
+    expect(screen.getByRole("dialog", { name: copy.filters.panel.title })).toBeInTheDocument();
+  });
+
+  it("drops the center, filters and depth on a map reset and brings the guided start back", async () => {
+    renderWorkspace({ search: SEARCH.personDeep });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+
+    expect(
+      await screen.findByRole("heading", { name: copy.guided.personTitle }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(Object.fromEntries(urlState.search)).toEqual({}));
+  });
+
+  it("moves the focus to the center picker after a map reset", async () => {
+    renderWorkspace({ search: SEARCH.personDeep });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus(),
+    );
+  });
+
+  it("empties the URL on a map reset after filters were applied from the filters dialog", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("button", { name: YENNEFER.name });
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.romantic);
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await waitFor(() => expect(urlState.search.get("categories")).toBe("romantic"));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy.toolbar.resetMap }));
+
+    await waitFor(() => expect(Object.fromEntries(urlState.search)).toEqual({}));
   });
 });
 
@@ -999,6 +1144,17 @@ describe("GraphWorkspaceShell family tree view", () => {
     expect(within(pair).getByText(LABELS.ciriYenneferPair)).toBeInTheDocument();
     expect(within(pair).getByText(copy.tree.lineageKinds.adoptive)).toBeInTheDocument();
   });
+
+  it("offers the map help only as the toolbar popover, with no header button", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.tree });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    const [toolbarHelp, ...otherHelp] = screen.getAllByRole("button", { name: copy.help.trigger });
+
+    expect(otherHelp).toEqual([]);
+    expect(toolbarHelp).toHaveAttribute("aria-haspopup", "dialog");
+  });
 });
 
 describe("GraphWorkspaceShell network view", () => {
@@ -1159,6 +1315,17 @@ describe("GraphWorkspaceShell network view", () => {
     await userEvent.click(await screen.findByRole("button", { name: LABELS.resetYennefer }));
 
     await waitFor(() => expect(urlState.search.get("categories")).toBeNull());
+  });
+
+  it("offers the map help only as the toolbar popover, with no header button", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await screen.findByText(EXPECTED_TEXT.groupsCounter);
+
+    const [toolbarHelp, ...otherHelp] = screen.getAllByRole("button", { name: copy.help.trigger });
+
+    expect(otherHelp).toEqual([]);
+    expect(toolbarHelp).toHaveAttribute("aria-haspopup", "dialog");
   });
 });
 
@@ -1351,6 +1518,297 @@ describe("GraphWorkspaceShell details panel at wide width", () => {
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     const status = screen.getByText(EXPECTED_TEXT.peopleCounter, ANNOUNCED_ONLY);
     await waitFor(() => expect(status).toHaveFocus());
+  });
+});
+
+describe("GraphWorkspaceShell person filters panel at wide width", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+  });
+
+  it("opens the filters as a described dialog and marks the filters button expanded", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+
+    const panel = await openFiltersPanel();
+
+    expect(panel).toHaveAccessibleDescription(copy.help.filters);
+    expect(
+      screen.getByRole("button", { hidden: true, name: LABELS.filtersTrigger }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the chosen character's details mounted behind the filters dialog", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+
+    await openFiltersPanel();
+
+    expect(
+      screen.getByRole("complementary", { hidden: true, name: CIRI.name }),
+    ).toBeInTheDocument();
+  });
+
+  it("closes the filters dialog from its close button and returns the focus to the filters button", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    const panel = await openFiltersPanel();
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.close }));
+
+    expect(
+      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
+    ).not.toBeInTheDocument();
+    const trigger = await screen.findByRole("button", { name: LABELS.filtersTrigger });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("closes only the filters dialog on Escape and keeps the chosen character", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    await openFiltersPanel();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("returns the focus to the filters button when Escape closes the filters dialog", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    await openFiltersPanel();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: LABELS.filtersTrigger })).toHaveFocus(),
+    );
+  });
+
+  it("commits the checked category to the URL once the filters are applied", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.romantic);
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({
+        categories: "romantic",
+        characterId: GERALT.id,
+      }),
+    );
+  });
+
+  it("closes the filters dialog on apply and returns the focus to the filters button", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.romantic);
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(
+      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
+    ).not.toBeInTheDocument();
+    const trigger = await screen.findByRole("button", { name: LABELS.filtersTrigger });
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("keeps the details of a character the applied category still shows", async () => {
+    serve({
+      graph: (url) =>
+        json(url.searchParams.has("categories") ? GRAPHS.personRomantic : GRAPHS.person),
+    });
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: YENNEFER.name }));
+    await screen.findByRole("complementary", { name: YENNEFER.name });
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.romantic);
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+
+    await waitFor(() => expect(getRequests(API.graph)).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: CIRI.name })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole("complementary", { name: YENNEFER.name })).toBeInTheDocument();
+  });
+
+  it("drops the details of a character the applied type hides and shows the center overview instead", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.partners);
+
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(await screen.findByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: CIRI.name })).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphWorkspaceShell person help panel at wide width", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+  });
+
+  it("replaces the chosen character's details with the help panel and marks its button expanded", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+
+    const help = await openHelpPanel();
+
+    expect(screen.getAllByRole("complementary")).toEqual([help]);
+    const trigger = screen.getByRole("button", { name: copy.help.trigger });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAttribute("aria-controls", help.id);
+  });
+
+  it("brings the same character's details back and focuses the help button once the help closes", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    const help = await openHelpPanel();
+
+    await userEvent.click(within(help).getByRole("button", { name: copy.help.panel.close }));
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.help.trigger })).toHaveFocus(),
+    );
+  });
+
+  it("brings the same character's details back and focuses the help button once Escape closes the help", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    await openHelpPanel();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.help.trigger })).toHaveFocus(),
+    );
+  });
+
+  it("brings the same character's details back once the header button closes the help", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    await openHelpPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.help.trigger }));
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.help.trigger })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("closes the help and opens the details of a character clicked on the map", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+    await openHelpPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: YENNEFER.name }));
+
+    expect(await screen.findByRole("complementary", { name: YENNEFER.name })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();
+  });
+
+  it("closes the help on a map reset", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await openHelpPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+
+    await screen.findByRole("heading", { name: copy.guided.personTitle });
+    expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();
+  });
+
+  it("keeps the help closed after the map leaves the full screen it entered with the help open", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await openHelpPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.canvas.enterFullscreen }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.canvas.exitFullscreen }));
+
+    expect(await screen.findByRole("button", { name: copy.help.trigger })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();
+  });
+
+  it("keeps the help closed after the path opened from the toolbar with the help open closes", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await openHelpPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.pathEntry }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.path.back }));
+
+    expect(await screen.findByRole("button", { name: copy.help.trigger })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();
+  });
+
+  it("keeps the help open when Escape closes the filters dialog over it", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await openHelpPanel();
+    await openFiltersPanel();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(await screen.findByRole("complementary", { name: copy.help.title })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("returns the focus to the filters button when Escape closes the filters dialog over the help", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await openHelpPanel();
+    await openFiltersPanel();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: LABELS.filtersTrigger })).toHaveFocus(),
+    );
+  });
+
+  it("offers the map help only from the header button in the person view", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+
+    const [headerHelp, ...otherHelp] = screen.getAllByRole("button", { name: copy.help.trigger });
+
+    expect(otherHelp).toEqual([]);
+    expect(headerHelp).not.toHaveAttribute("aria-haspopup");
   });
 });
 

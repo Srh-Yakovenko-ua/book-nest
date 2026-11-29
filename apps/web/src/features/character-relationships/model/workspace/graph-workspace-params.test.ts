@@ -7,7 +7,9 @@ import type { GraphWorkspaceParams } from "./graph-workspace-params";
 
 import {
   canonicalizeGraphWorkspaceParams,
+  GRAPH_WORKSPACE_RESET,
   graphWorkspaceParsers,
+  isGraphWorkspaceMapChanged,
   needsGraphWorkspaceCanonicalReplace,
   normalizeGraphWorkspaceFilters,
   toAllowedGraphWorkspaceTypes,
@@ -340,6 +342,46 @@ describe("toTreeLinks", () => {
         siblings: true,
       }),
     ).toEqual(["marriages", "siblings", "distant"]);
+  });
+});
+
+describe("isGraphWorkspaceMapChanged", () => {
+  it("resets the map to no centre, no filters and one step", () => {
+    expect(GRAPH_WORKSPACE_RESET.map).toEqual({
+      categories: [],
+      characterId: null,
+      depth: 1,
+      types: [],
+    });
+  });
+
+  it("resets the filters to no categories and no types", () => {
+    expect(GRAPH_WORKSPACE_RESET.filters).toEqual({ categories: [], types: [] });
+  });
+
+  it("sees no change on the default map", () => {
+    expect(isGraphWorkspaceMapChanged(DEFAULT_PARAMS)).toBe(false);
+  });
+
+  it.each<{ change: Partial<GraphWorkspaceParams>; label: string }>([
+    { change: { characterId: CHARACTER.geralt }, label: "a centre character" },
+    { change: { categories: ["family"] }, label: "a selected category" },
+    { change: { types: ["biological_child_of"] }, label: "a selected type" },
+    { change: { depth: 2 }, label: "two steps" },
+  ])("sees a change with $label", ({ change }) => {
+    expect(isGraphWorkspaceMapChanged({ ...DEFAULT_PARAMS, ...change })).toBe(true);
+  });
+
+  it("sees no change once the reset is applied to a changed map", () => {
+    const changed: GraphWorkspaceParams = {
+      ...DEFAULT_PARAMS,
+      categories: ["family"],
+      characterId: CHARACTER.geralt,
+      depth: 3,
+      types: ["spouse_of"],
+    };
+
+    expect(isGraphWorkspaceMapChanged({ ...changed, ...GRAPH_WORKSPACE_RESET.map })).toBe(false);
   });
 });
 

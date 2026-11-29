@@ -184,3 +184,45 @@ describe("GraphDetailsPanel at compact width", () => {
     expect(field).toHaveFocus();
   });
 });
+
+describe("GraphDetailsPanel person heading beside the map", () => {
+  it.each<{
+    headingVariant?: "display" | "label";
+    look: string;
+    otherLook: string;
+    variant: string;
+  }>([
+    {
+      headingVariant: "display",
+      look: "font-heading",
+      otherLook: "text-muted-foreground",
+      variant: "display",
+    },
+    {
+      headingVariant: "label",
+      look: "text-muted-foreground",
+      otherLook: "font-heading",
+      variant: "label",
+    },
+    { look: "text-muted-foreground", otherLook: "font-heading", variant: "default" },
+  ])("sets the level 2 title in the $variant look", ({ headingVariant, look, otherLook }) => {
+    renderWithProviders(
+      <GraphDetailsPanel
+        appearance="person"
+        autoFocus={false}
+        headingVariant={headingVariant}
+        onClose={vi.fn()}
+        onRestoreFocus={vi.fn()}
+        open
+        title={TITLES.first}
+        widthClass="wide"
+      >
+        <p>details</p>
+      </GraphDetailsPanel>,
+    );
+
+    const heading = screen.getByRole("heading", { level: 2, name: TITLES.first });
+    expect(heading).toHaveClass(look);
+    expect(heading).not.toHaveClass(otherLook);
+  });
+});

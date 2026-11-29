@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
+import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphToolbarGenealogy, GraphToolbarNetworkSearch } from "./graph-workspace-toolbar";
 
@@ -27,6 +28,14 @@ const BOOK_ID = "b0b0b0b0-0000-4000-8000-000000000000";
 
 const CHARACTER_ID = "f0f0f0f0-0000-4000-8000-000000000000";
 
+const FILTERS_TRIGGER_ID = "graph-workspace-filters";
+
+const ROOT_PARTICIPANT: RelationshipParticipant = {
+  avatarUrl: null,
+  id: CHARACTER_ID,
+  name: "Geralt",
+};
+
 const GENEALOGY_SEARCH = { treeScope: "full", view: "tree" };
 
 const NETWORK_SEARCH = { view: "network" };
@@ -44,6 +53,7 @@ function makeActions(): GraphWorkspaceState["actions"] {
     makeCenter: vi.fn(),
     openPath: vi.fn(),
     resetFilters: vi.fn(),
+    resetMap: vi.fn(),
     resetTreeLinks: vi.fn(),
     setDepth: vi.fn(),
     setFilters: vi.fn(),
@@ -97,7 +107,7 @@ function renderToolbar({
     <GraphWorkspaceToolbar
       actions={actions}
       bookId={BOOK_ID}
-      filtersTriggerId="graph-workspace-filters"
+      filtersTriggerId={FILTERS_TRIGGER_ID}
       genealogy={null}
       networkSearch={null}
       onTreeOptionsChange={vi.fn()}
@@ -335,7 +345,11 @@ describe("GraphWorkspaceToolbar", () => {
   it("clears the central character from its clear button", async () => {
     stubScreenHeight(false);
     const actions = makeActions();
-    renderToolbar({ actions, search: { characterId: CHARACTER_ID } });
+    renderToolbar({
+      actions,
+      rootParticipant: ROOT_PARTICIPANT,
+      search: { characterId: CHARACTER_ID },
+    });
 
     await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
 
@@ -344,10 +358,148 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("returns the focus to the central character picker after clearing it", async () => {
     stubScreenHeight(false);
-    renderToolbar({ search: { characterId: CHARACTER_ID } });
+    renderToolbar({ rootParticipant: ROOT_PARTICIPANT, search: { characterId: CHARACTER_ID } });
 
     await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
 
     expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus();
+  });
+
+  it("leaves the clear button out while the central character is not resolved yet", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
+
+    expect(screen.queryByRole("button", { name: copy.picker.clear })).not.toBeInTheDocument();
+  });
+
+  it("marks the person filters trigger as opening a dialog", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+
+    expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveAttribute(
+      "aria-haspopup",
+      "dialog",
+    );
+  });
+
+  it("opens the link filters sheet from the person filters trigger", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.filters.trigger }));
+
+    expect(
+      await screen.findByRole("dialog", { name: copy.filters.panel.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks the person filters trigger expanded once its sheet opens", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+    const trigger = screen.getByRole("button", { name: copy.filters.trigger });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("points the person filters trigger at the sheet it opens", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+    const trigger = screen.getByRole("button", { name: copy.filters.trigger });
+
+    await userEvent.click(trigger);
+
+    const sheet = await screen.findByRole("dialog", { name: copy.filters.panel.title });
+    expect(trigger).toHaveAttribute("aria-controls", sheet.id);
+  });
+
+  it("puts the filters trigger id on the person filters trigger so the focus can return there", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+
+    expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveAttribute(
+      "id",
+      FILTERS_TRIGGER_ID,
+    );
+  });
+
+  it("keeps the filters popover instead of the sheet in the network view", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: NETWORK_SEARCH });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.filters.trigger }));
+
+    expect(await screen.findByRole("group", { name: copy.filters.categories })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the help popover out of the person view", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+
+    expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
+  });
+
+  it.each<{ search: Record<string, string>; view: string }>([
+    { search: { view: "tree" }, view: "tree" },
+    { search: GENEALOGY_SEARCH, view: "genealogy" },
+    { search: NETWORK_SEARCH, view: "network" },
+  ])("keeps the help popover in the $view view", ({ search }) => {
+    stubScreenHeight(false);
+    renderToolbar({ search });
+
+    expect(screen.getByRole("button", { name: copy.help.trigger })).toBeInTheDocument();
+  });
+
+  it("hides the map reset while the map keeps its defaults", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+
+    expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
+  });
+
+  it.each<{ search: Record<string, string>; trigger: string }>([
+    { search: { characterId: CHARACTER_ID }, trigger: "a central character" },
+    { search: { categories: "family" }, trigger: "a category" },
+    { search: { types: "friend_of" }, trigger: "a type" },
+    { search: { depth: "3" }, trigger: "depth 3" },
+  ])("offers the map reset once the map has $trigger", ({ search }) => {
+    stubScreenHeight(false);
+    renderToolbar({ search });
+
+    expect(screen.getByRole("button", { name: copy.toolbar.resetMap })).toBeInTheDocument();
+  });
+
+  it("resets the map from its button", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({ actions, search: { depth: "3" } });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+
+    expect(actions.resetMap).toHaveBeenCalledOnce();
+  });
+
+  it("moves the focus to the central character picker after resetting the map", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { depth: "3" } });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+
+    expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus();
+  });
+
+  it.each<{ search: Record<string, string>; view: string }>([
+    { search: { ...NETWORK_SEARCH, types: "friend_of" }, view: "network" },
+    { search: { characterId: CHARACTER_ID, depth: "3", view: "tree" }, view: "tree" },
+  ])("leaves the map reset out of the $view view", ({ search }) => {
+    stubScreenHeight(false);
+    renderToolbar({ search });
+
+    expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
   });
 });

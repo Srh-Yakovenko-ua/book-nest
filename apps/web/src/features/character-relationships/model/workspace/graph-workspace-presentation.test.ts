@@ -751,6 +751,71 @@ describe("buildGraphWorkspacePresentation for the hidden person rings", () => {
   });
 });
 
+describe("buildGraphWorkspacePresentation for the person view filtered by role", () => {
+  const familyGraph = makeRelationshipGraph({
+    edges: [
+      makeRelationshipGraphEdge({
+        id: "edge-parent",
+        source: CHARACTER.strangerFirst,
+        target: CHARACTER.geralt,
+        type: "biological_parent_of",
+      }),
+      makeRelationshipGraphEdge({
+        id: "edge-first-child",
+        source: CHARACTER.geralt,
+        target: CHARACTER.ciri,
+        type: "biological_parent_of",
+      }),
+      makeRelationshipGraphEdge({
+        directionality: "symmetric",
+        id: "edge-spouse",
+        source: CHARACTER.geralt,
+        target: CHARACTER.strangerSecond,
+        type: "spouse_of",
+      }),
+      makeRelationshipGraphEdge({
+        id: "edge-second-child",
+        source: CHARACTER.yennefer,
+        target: CHARACTER.geralt,
+        type: "biological_child_of",
+      }),
+    ],
+    nodes: Object.values(CHARACTER).map((id) => makeRelationshipGraphNode({ id })),
+  });
+
+  const childrenParams: GraphWorkspaceParams = { ...PERSON_PARAMS, types: ["biological_child_of"] };
+
+  it("counts only the children of the root", () => {
+    const presentation = presentationFor({ graph: familyGraph, params: childrenParams });
+
+    expect(presentation?.counters).toEqual({
+      edges: 2,
+      kind: "person",
+      neighbors: 2,
+      nodes: 3,
+      pairs: 2,
+    });
+  });
+
+  it("draws and lists only the relationships to the children of the root", () => {
+    const presentation = presentationFor({ graph: familyGraph, params: childrenParams });
+
+    expect({
+      connections: presentation?.connections.map((connection) => connection.edgeIds),
+      edges: new Set(presentation?.edges.map((edge) => edge.id)),
+    }).toEqual({
+      connections: [["edge-first-child"], ["edge-second-child"]],
+      edges: new Set(["edge-first-child", "edge-second-child"]),
+    });
+  });
+
+  it("explains a root left alone by the type as filtered, not as without relations", () => {
+    const params: GraphWorkspaceParams = { ...PERSON_PARAMS, types: ["enemy_of"] };
+
+    expect(presentationFor({ graph: familyGraph, params })?.empty).toBe("filteredEmpty");
+  });
+});
+
 function genealogyPresentationFor(
   genealogy: BookFamilyTreeView,
   expansion: GenealogyExpansion = EMPTY_GENEALOGY_EXPANSION,

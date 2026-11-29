@@ -101,11 +101,10 @@ const genreIconNameSet: ReadonlySet<string> = new Set(genreIconNames);
 type GenreIconProps = Omit<SVGProps<SVGSVGElement>, "name"> & {
   name: GenreIconName;
   size?: number;
-  title?: string;
 };
 
-export function GenreIcon({ className, name, size = 20, title, ...props }: GenreIconProps) {
-  const labelled = title !== undefined || props["aria-label"] !== undefined;
+export function GenreIcon({ className, name, size = 20, ...props }: GenreIconProps) {
+  const labelled = props["aria-label"] !== undefined;
 
   return (
     <svg
@@ -117,7 +116,6 @@ export function GenreIcon({ className, name, size = 20, title, ...props }: Genre
       width={size}
       {...props}
     >
-      {title === undefined ? null : <title>{title}</title>}
       <use href={`/icons/genre-icons.svg#genre-${name}`} />
     </svg>
   );

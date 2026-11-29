@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CHARACTER_INT4_MAX } from "./characters.js";
-import { readingPositionQueryFields } from "./common.js";
+import { type Nullable, readingPositionQueryFields } from "./common.js";
 import { MediaViewSchema } from "./media.js";
 
 export const RELATIONSHIP_LABEL_MAX = 120;
@@ -203,12 +203,77 @@ const CATALOG_TYPE_META = {
   ward_of: { category: "family", directionality: "directed", familyRole: "descendant" },
 } as const satisfies Record<CatalogRelationshipType, RelationshipTypeMeta>;
 
+type CatalogTypeMeta = typeof CATALOG_TYPE_META;
+
+type DirectedCatalogRelationshipType = {
+  [Type in CatalogRelationshipType]: CatalogTypeMeta[Type]["directionality"] extends "directed"
+    ? Type
+    : never;
+}[CatalogRelationshipType];
+
+const DIRECTED_TYPE_INVERSES = {
+  adoptive_child_of: "adoptive_parent_of",
+  adoptive_parent_of: "adoptive_child_of",
+  ancestor_of: "descendant_of",
+  betrayed: "betrayed_by",
+  betrayed_by: "betrayed",
+  biological_child_of: "biological_parent_of",
+  biological_parent_of: "biological_child_of",
+  clone_of: null,
+  commander_of: "serves_under",
+  creation_of: "creator_of",
+  creator_of: "creation_of",
+  descendant_of: "ancestor_of",
+  distrusts: null,
+  employee_of: "employer_of",
+  employer_of: "employee_of",
+  guardian_of: "ward_of",
+  healer_of: "patient_of",
+  hunted_by: "hunts",
+  hunts: "hunted_by",
+  leader_of: "subordinate_of",
+  master_of: "servant_of",
+  mentor_of: "pupil_of",
+  opposes: null,
+  patient_of: "healer_of",
+  possessed_by: "possesses",
+  possesses: "possessed_by",
+  protected_by: "protector_of",
+  protector_of: "protected_by",
+  pupil_of: "mentor_of",
+  reincarnation_of: null,
+  romantic_interest_of: null,
+  rules_over: "subject_of",
+  servant_of: "master_of",
+  serves_under: "commander_of",
+  step_child_of: "step_parent_of",
+  step_parent_of: "step_child_of",
+  student_of: "teacher_of",
+  subject_of: "rules_over",
+  subordinate_of: "leader_of",
+  summoned_by: "summoner_of",
+  summoner_of: "summoned_by",
+  teacher_of: "student_of",
+  trusted_by: null,
+  unrequited_love_for: null,
+  ward_of: "guardian_of",
+} as const satisfies Record<
+  DirectedCatalogRelationshipType,
+  Nullable<DirectedCatalogRelationshipType>
+>;
+
 export function getFamilyAncestryRole(type: RelationshipType): FamilyAncestryRole | undefined {
   if (type === "custom") {
     return undefined;
   }
   const meta: RelationshipTypeMeta = CATALOG_TYPE_META[type];
   return meta.familyRole;
+}
+
+export function getInverseRelationshipType(
+  type: CatalogRelationshipType,
+): Nullable<CatalogRelationshipType> {
+  return isDirectedCatalogRelationshipType(type) ? DIRECTED_TYPE_INVERSES[type] : type;
 }
 
 export function getRelationshipTypeCategory(type: CatalogRelationshipType): RelationshipCategory {
@@ -223,6 +288,12 @@ export function getRelationshipTypeDirectionality(
 
 export function isCatalogRelationshipType(type: RelationshipType): type is CatalogRelationshipType {
   return type !== "custom";
+}
+
+function isDirectedCatalogRelationshipType(
+  type: CatalogRelationshipType,
+): type is DirectedCatalogRelationshipType {
+  return CATALOG_TYPE_META[type].directionality === "directed";
 }
 
 export const RELATIONSHIP_CATEGORY_TYPES: Record<RelationshipCategory, RelationshipType[]> =

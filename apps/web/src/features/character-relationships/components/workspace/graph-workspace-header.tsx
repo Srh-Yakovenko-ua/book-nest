@@ -1,7 +1,8 @@
 "use client";
 
-import type { BookDetailsView } from "@app/shared";
+import type { BookDetailsView, Nullable } from "@app/shared";
 
+import { CircleHelp } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
@@ -11,14 +12,24 @@ import { Link } from "@/i18n/navigation";
 
 import { getBookCharactersListPath } from "../../model/workspace/graph-workspace-routes";
 
+type GraphWorkspaceHeaderHelp = {
+  isOpen: boolean;
+  onToggle: () => void;
+  panelId: string;
+  triggerId: string;
+};
+
 export function GraphWorkspaceHeader({
   book,
   decorated,
+  help,
 }: {
   book: BookDetailsView;
   decorated: boolean;
+  help: Nullable<GraphWorkspaceHeaderHelp>;
 }) {
   const t = useTranslations("relationships.workspace.header");
+  const tHelp = useTranslations("relationships.workspace.help");
   const charactersPath = getBookCharactersListPath(book.id);
 
   return (
@@ -43,11 +54,27 @@ export function GraphWorkspaceHeader({
         </nav>
         {decorated ? (
           <>
-            <div className="flex items-center gap-3">
-              <h1 className="font-heading text-2xl font-semibold text-ink sm:text-3xl">
-                {t("title")}
-              </h1>
-              <TitleLeaf />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="flex items-center gap-3">
+                <h1 className="font-heading text-2xl font-semibold text-ink sm:text-3xl">
+                  {t("title")}
+                </h1>
+                <TitleLeaf />
+              </div>
+              {help === null ? null : (
+                <Button
+                  aria-controls={help.panelId}
+                  aria-expanded={help.isOpen}
+                  id={help.triggerId}
+                  onClick={help.onToggle}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  <CircleHelp aria-hidden />
+                  {tHelp("trigger")}
+                </Button>
+              )}
             </div>
             <p className="max-w-3xl text-sm text-muted-foreground">{t("personLead")}</p>
           </>

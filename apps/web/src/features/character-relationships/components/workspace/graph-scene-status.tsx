@@ -20,6 +20,8 @@ type GraphSceneStatusProps = {
 export function GraphSceneStatus({ empty, notices, onResetFilters }: GraphSceneStatusProps) {
   const t = useTranslations("relationships.workspace");
 
+  if (empty === null && notices.length === 0) return null;
+
   return (
     <div className="flex flex-col gap-2 text-sm">
       {empty === null ? null : (

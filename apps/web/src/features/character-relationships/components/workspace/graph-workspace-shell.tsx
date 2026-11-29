@@ -79,6 +79,7 @@ import { GraphGuidedStart } from "./graph-guided-start";
 import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphPathExplorer } from "./graph-path-explorer";
 import { findGraphPathOrigin } from "./graph-path-origin";
+import { GraphPersonHelpPanel } from "./graph-person-help-panel";
 import { GraphSceneSection } from "./graph-scene-section";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
@@ -93,6 +94,7 @@ import { useGraphPersonCameraCarry } from "./use-graph-person-camera-carry";
 import { useWorkspaceWidthClass } from "./use-workspace-width-class";
 
 type CreateLocalStateInput = {
+  filterScopeKey: string;
   identityKey: string;
   returning: Nullable<PersonPathReturn>;
   rootId: Nullable<string>;
@@ -130,6 +132,7 @@ type WorkspaceLocalState = {
   branchId: Nullable<string>;
   cameraRestored: boolean;
   cameraSettled: boolean;
+  filterScopeKey: string;
   focusRequest: Nullable<GraphGenealogyFocusRequest>;
   genealogy: GenealogyExpansion;
   identityKey: string;
@@ -164,6 +167,8 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const [pathReturn, setPathReturn] = useState<Nullable<PersonPathReturn>>(null);
   const statusId = useId();
   const filtersTriggerId = useId();
+  const helpPanelId = useId();
+  const helpTriggerId = useId();
   const branchesTriggerId = useId();
   const scope: RelationshipScope = { bookId, kind: "book" };
   const authoring = useRelationshipAuthoring({
@@ -171,7 +176,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     scope,
   });
 
-  const identityKey = toGraphSceneKey([bookId, reader, sceneRequest, params.networkGroup]);
+  const identityRequest =
+    sceneRequest?.kind === "person"
+      ? { ...sceneRequest, filters: { categories: params.categories, types: params.types } }
+      : sceneRequest;
+  const identityKey = toGraphSceneKey([bookId, reader, identityRequest, params.networkGroup]);
+  const filterScopeKey = toGraphSceneKey([
+    bookId,
+    reader,
+    params.view,
+    params.path,
+    params.characterId,
+    params.depth,
+  ]);
   const isPersonScene = params.view === "person" && !params.path;
   const isTreeScene = params.view === "tree" && !params.path;
   const isGenealogyScene = isTreeScene && params.treeScope === "full";
@@ -185,6 +202,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   );
   const [local, setLocal] = useState<WorkspaceLocalState>(() =>
     createLocalState({
+      filterScopeKey,
       identityKey,
       returning: null,
       rootId: params.characterId,
@@ -201,18 +219,24 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   });
   if (local.identityKey !== identityKey) {
     const keepsTreeSelection = isTreeScene && local.rootId === params.characterId;
+    const keepsPersonSelection = isPersonScene && local.filterScopeKey === filterScopeKey;
     const landsOnScene = !params.path;
     setLocal(
       createLocalState({
+        filterScopeKey,
         identityKey,
         returning: landsOnScene && pathReturn?.identityKey === identityKey ? pathReturn : null,
         rootId: params.characterId,
-        selection: carriesNetwork || keepsTreeSelection ? local.selection : null,
+        selection:
+          carriesNetwork || keepsTreeSelection || keepsPersonSelection ? local.selection : null,
         view: params.view,
       }),
     );
     if (landsOnScene && pathReturn !== null) setPathReturn(null);
   }
+  const [isHelpPanelOpen, setIsHelpPanelOpen] = useState(false);
+  if (isHelpPanelOpen && (!isPersonScene || immersive)) setIsHelpPanelOpen(false);
+  const isHelpOpen = isPersonScene && isHelpPanelOpen;
   const actions = {
     ...urlActions,
     chooseCharacter: (characterId: string) => {
@@ -243,6 +267,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
           : null,
       );
       urlActions.openPath(request);
+    },
+    resetMap: () => {
+      setIsHelpPanelOpen(false);
+      urlActions.resetMap();
     },
     setTreeScope: (scope: Parameters<typeof urlActions.setTreeScope>[0]) => {
       const selected = local.selection?.kind === "character" ? local.selection.id : null;
@@ -318,6 +346,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       ...current,
       cameraRestored: restore !== null,
       cameraSettled: true,
+      selection: reconcileSelection({ network, presentation, selection: current.selection }),
     }));
   }
 
@@ -338,10 +367,15 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const hasPersonPanel = isPanelScene && isSceneReady && isPersonPanelOpen;
 
   useEffect(() => {
-    if (!hasSelection && !hasPersonPanel && !immersive) return;
+    if (!hasSelection && !hasPersonPanel && !immersive && !isHelpOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][data-state="open"]') !== null) return;
+      if (isHelpOpen) {
+        setIsHelpPanelOpen(false);
+        focusTrigger(document.getElementById(helpTriggerId));
+        return;
+      }
       if (hasSelection || hasPersonPanel) {
         setLocal((current) => ({ ...current, selection: null }));
         if (isPanelScene) setPersonPanel((current) => ({ ...current, intent: "closed" }));
@@ -358,7 +392,16 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [hasPersonPanel, hasSelection, immersive, isPanelScene, statusId, usesStatusFallback]);
+  }, [
+    hasPersonPanel,
+    hasSelection,
+    helpTriggerId,
+    immersive,
+    isHelpOpen,
+    isPanelScene,
+    statusId,
+    usesStatusFallback,
+  ]);
 
   useEffect(() => {
     if (!immersive || container === null) return;
@@ -385,6 +428,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   }) {
     if (trigger instanceof HTMLElement) lastTrigger.current = trigger;
     changeSelection(() => next);
+    setIsHelpPanelOpen(false);
     if (isPanelScene) setPersonPanel((current) => ({ ...current, intent: "open" }));
   }
 
@@ -448,6 +492,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   function closePersonPanel() {
     setLocal((current) => ({ ...current, selection: null }));
     setPersonPanel((current) => ({ ...current, intent: "closed" }));
+  }
+
+  function restoreFiltersFocus() {
+    focusTrigger(document.getElementById(filtersTriggerId));
+  }
+
+  function restoreHelpFocus() {
+    focusTrigger(document.getElementById(helpTriggerId));
+  }
+
+  function toggleHelp() {
+    setIsHelpPanelOpen(!isHelpOpen);
+    if (isHelpOpen) restoreHelpFocus();
   }
 
   function restoreFocus() {
@@ -700,7 +757,22 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       )}
       ref={containerRef}
     >
-      {immersive ? null : <GraphWorkspaceHeader book={book} decorated={isPersonScene} />}
+      {immersive ? null : (
+        <GraphWorkspaceHeader
+          book={book}
+          decorated={isPersonScene}
+          help={
+            isPersonScene
+              ? {
+                  isOpen: isHelpOpen,
+                  onToggle: toggleHelp,
+                  panelId: helpPanelId,
+                  triggerId: helpTriggerId,
+                }
+              : null
+          }
+        />
+      )}
       {params.path ? (
         <GraphPathExplorer
           actions={actions}
@@ -745,86 +817,109 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               />
             )}
           </div>
-          {sceneRequest === null && params.view !== "network" ? (
-            <GraphGuidedStart
-              book={book}
-              onChoose={actions.chooseCharacter}
-              onOpenPicker={() => setIsRootPickerOpen(true)}
-              view={params.view}
-            />
-          ) : (
-            <GraphSceneSection
-              actions={actions}
-              bookId={bookId}
-              genealogyNav={{
-                activeBranchId,
-                branches: genealogyBranches,
-                focusRequest: local.focusRequest,
-                onBranch: chooseBranch,
-                onClearBranch: clearBranch,
-              }}
-              hiddenSelection={hiddenSelection}
-              immersive={immersive}
-              isError={isSceneError}
-              isNotFound={isUnavailable}
-              layout={{
-                canSave: presentation !== null && !scene.isFetching,
-                hasSaved: (savedLayout.layout.data ?? null) !== null,
-                isBusy: savedLayout.save.isPending || savedLayout.remove.isPending,
-                onReset: resetLayout,
-                onSave: (snapshot) => saveLayout(snapshot, false),
-              }}
-              layoutKey={layoutKey}
-              networkNav={networkWorkspace.nav}
-              onClearSelection={() => select(null)}
-              onConfirmOverwrite={() => {
-                if (local.pendingOverwrite !== null) saveLayout(local.pendingOverwrite, true);
-              }}
-              onDismissHiddenSelection={() => {
-                select(null);
-                focusTrigger(document.getElementById(statusId));
-              }}
-              onDismissOverwrite={() =>
-                setLocal((current) => ({ ...current, pendingOverwrite: null }))
-              }
-              onMoreHop={(hop) =>
-                setLocal((current) => ({
-                  ...current,
-                  person: withPersonMore({ expansion: current.person, hop }),
-                }))
-              }
-              onResetFilters={() => {
-                actions.resetFilters();
-                requestAnimationFrame(() => document.getElementById(filtersTriggerId)?.focus());
-              }}
-              onRestoreFocus={restoreFocus}
-              onRetry={() => void scene.refetch()}
-              onRevealCharacter={findCharacter}
-              onToggleBranch={toggleBranch}
-              onToggleImmersive={() => setImmersive((current) => !current)}
-              params={params}
-              pendingOverwrite={local.pendingOverwrite !== null}
-              personCamera={personCamera.toCarry({ hasSavedViewport: restore !== null, sceneKey })}
-              personPanel={
-                isPersonScene ? { isOpen: isPersonPanelOpen, onClose: closePersonPanel } : null
-              }
-              placementKey={placementKey}
-              presentation={presentation}
-              reader={reader}
-              relationshipActions={authoring.actions}
-              restore={restore}
-              sceneKey={sceneKey}
-              sceneValue={sceneValue}
-              selection={selection}
-              statusId={statusId}
-              statusInline={isStatusInline}
-              treeOptions={treeOptions}
-              treePanel={
-                isTreeScene ? { isOpen: isPersonPanelOpen, onClose: closePersonPanel } : null
-              }
-              widthClass={sceneWidthClass}
-            />
-          )}
+          <div className="flex min-h-0 flex-1 gap-3">
+            <div className="flex min-w-0 flex-1 flex-col">
+              {sceneRequest === null && params.view !== "network" ? (
+                <GraphGuidedStart
+                  book={book}
+                  onChoose={actions.chooseCharacter}
+                  onOpenPicker={() => setIsRootPickerOpen(true)}
+                  view={params.view}
+                />
+              ) : (
+                <GraphSceneSection
+                  actions={actions}
+                  bookId={bookId}
+                  genealogyNav={{
+                    activeBranchId,
+                    branches: genealogyBranches,
+                    focusRequest: local.focusRequest,
+                    onBranch: chooseBranch,
+                    onClearBranch: clearBranch,
+                  }}
+                  hiddenSelection={hiddenSelection}
+                  immersive={immersive}
+                  isError={isSceneError}
+                  isNotFound={isUnavailable}
+                  layout={{
+                    canSave: presentation !== null && !scene.isFetching,
+                    hasSaved: (savedLayout.layout.data ?? null) !== null,
+                    isBusy: savedLayout.save.isPending || savedLayout.remove.isPending,
+                    onReset: resetLayout,
+                    onSave: (snapshot) => saveLayout(snapshot, false),
+                  }}
+                  layoutKey={layoutKey}
+                  networkNav={networkWorkspace.nav}
+                  onClearSelection={() => select(null)}
+                  onConfirmOverwrite={() => {
+                    if (local.pendingOverwrite !== null) saveLayout(local.pendingOverwrite, true);
+                  }}
+                  onDismissHiddenSelection={() => {
+                    select(null);
+                    focusTrigger(document.getElementById(statusId));
+                  }}
+                  onDismissOverwrite={() =>
+                    setLocal((current) => ({ ...current, pendingOverwrite: null }))
+                  }
+                  onMoreHop={(hop) =>
+                    setLocal((current) => ({
+                      ...current,
+                      person: withPersonMore({ expansion: current.person, hop }),
+                    }))
+                  }
+                  onResetFilters={() => {
+                    actions.resetFilters();
+                    restoreFiltersFocus();
+                  }}
+                  onRestoreFocus={restoreFocus}
+                  onRetry={() => void scene.refetch()}
+                  onRevealCharacter={findCharacter}
+                  onToggleBranch={toggleBranch}
+                  onToggleImmersive={() => setImmersive((current) => !current)}
+                  params={params}
+                  pendingOverwrite={local.pendingOverwrite !== null}
+                  personCamera={personCamera.toCarry({
+                    hasSavedViewport: restore !== null,
+                    sceneKey,
+                  })}
+                  personPanel={
+                    isPersonScene
+                      ? {
+                          content: isHelpOpen ? "help" : "details",
+                          isOpen: isPersonPanelOpen,
+                          onClose: closePersonPanel,
+                        }
+                      : null
+                  }
+                  placementKey={placementKey}
+                  presentation={presentation}
+                  reader={reader}
+                  relationshipActions={authoring.actions}
+                  restore={restore}
+                  sceneKey={sceneKey}
+                  sceneValue={sceneValue}
+                  selection={selection}
+                  statusId={statusId}
+                  statusInline={isStatusInline}
+                  treeOptions={treeOptions}
+                  treePanel={
+                    isTreeScene ? { isOpen: isPersonPanelOpen, onClose: closePersonPanel } : null
+                  }
+                  widthClass={sceneWidthClass}
+                />
+              )}
+            </div>
+            {isPersonScene ? (
+              <GraphPersonHelpPanel
+                id={helpPanelId}
+                onClose={() => setIsHelpPanelOpen(false)}
+                onRestoreFocus={restoreHelpFocus}
+                open={isHelpOpen}
+                personMode={params.personMode}
+                widthClass={sceneWidthClass}
+              />
+            ) : null}
+          </div>
         </>
       )}
       {authoring.dialogs}
@@ -833,6 +928,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
 }
 
 function createLocalState({
+  filterScopeKey,
   identityKey,
   returning,
   rootId,
@@ -843,6 +939,7 @@ function createLocalState({
     branchId: null,
     cameraRestored: false,
     cameraSettled: false,
+    filterScopeKey,
     focusRequest: null,
     genealogy: EMPTY_GENEALOGY_EXPANSION,
     identityKey,

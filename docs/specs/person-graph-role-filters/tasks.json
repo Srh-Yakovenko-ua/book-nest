@@ -1,0 +1,1122 @@
+{
+  "spec": "docs/person-graph-role-filters-spec.md",
+  "extraSpecs": ["docs/person-graph-clear-actions-spec.md", "docs/person-graph-help-panel-spec.md"],
+  "generatedAt": "2026-11-29T16:15:45Z",
+  "planAssumes": "Tasks T1-T7 are written for the recommended D1 = (b) frontend placement. If D1 = (a), T3/T4 are replaced by T3a/T4a listed under openDecisions.D1.ifChosen.",
+  "scope": {
+    "included": [
+      "Part 1: role filter semantics, spec 1 §1 and AC1, AC2",
+      "Part 2: filters in the right side panel, spec 1 §2 and AC3",
+      "Part 3: clear actions split, spec 2 items 1 to 3, URL sync, focus return, its target check",
+      "Spec 3 (help panel): §1 header button and removal of the person «?», §2 help in the details slot, §3 copy and icons, filters example, Цільовий QA"
+    ],
+    "excluded": [
+      "Network view filter UI (popover + Multiselect) stays as is unless D6 says otherwise: spec 1 fences changes to the «Навколо персонажа» tab",
+      "Path explorer keeps edge-type semantics for relationshipTypes (use-graph-workspace-queries.ts:102-103): spec 1 does not mention the path",
+      "Series characters tab RelationshipGraph keeps edge-type semantics (relationship-graph-criteria.ts:81-98): outside the tab",
+      "Final lint/typecheck: run once by the main loop at the end (spec 1 line 29), not a task",
+      "Spec 3: tree, genealogy and network keep the toolbar «?» popover and its copy (D15), the spec fences changes to the «Навколо персонажа» tab",
+      "Spec 3: counters ⓘ copy unchanged, it already explains the metrics (relationships.workspace.panel.person.caption, partial, about, aboutPartial; uk.json:11209)",
+      "Spec 3: no relabel of «Біологічна дитина» (D3 stands), the example quotes the catalog label",
+      "Spec 1 §2 bullet 4 (filters open in the details area, details restored after close) is overridden by the maintainer on 2026-11-29 (D7 answer): filters are a modal right Sheet, the details slot hosts only the help panel"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Direct/inverse relationship type map and role helper",
+      "specRef": "spec 1 §1 bullet 2 (використай наявне зіставлення прямих і зворотних ролей, якщо воно є)",
+      "layer": "shared",
+      "files": ["packages/shared/src/character-relationships.ts"],
+      "dependsOn": [],
+      "mandatory": true,
+      "blockedBy": ["D2"],
+      "doneWhen": [
+        "one exported map/function (name per D2, e.g. getInverseRelationshipType) is the single source for inverses; placed per D2 (recommended next to CATALOG_TYPE_META, packages/shared/src/character-relationships.ts:132-204)",
+        "it covers the 15 uncontested pairs in both directions: biological_parent_of/biological_child_of, adoptive_parent_of/adoptive_child_of, step_parent_of/step_child_of, guardian_of/ward_of, ancestor_of/descendant_of, betrayed/betrayed_by, hunts/hunted_by, protector_of/protected_by, healer_of/patient_of, employer_of/employee_of, master_of/servant_of, rules_over/subject_of, creator_of/creation_of, summoner_of/summoned_by, possesses/possessed_by",
+        "the 4 contested pairs (commander_of, serves_under, leader_of, subordinate_of, mentor_of, pupil_of, teacher_of, student_of) follow the D2 answer",
+        "clone_of, distrusts, opposes, reincarnation_of, romantic_interest_of, trusted_by, unrequited_love_for return no inverse",
+        "a symmetric type is its own role in both directions (CATALOG_TYPE_META directionality), no entry needed in the map",
+        "every pair shares one category in CATALOG_TYPE_META, so the category AND type combine rule is direction independent",
+        "the map is typed against CatalogRelationshipType so a new catalog type forces a compile-time decision (satisfies Record or exhaustive Partial plus a test)",
+        "use-graph-tree-labels.ts:12-17 INVERSE_TYPES is replaced by the shared map (one source of truth, CLAUDE.md §8.7), tree labels unchanged for ancestor/descendant and guardian/ward",
+        "test: CI apps/web/src/features/character-relationships/model/workspace/graph-person-role-filter.test.ts covers the map (packages/shared has no test runner: no *.test.ts under packages/shared)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Pure role filter over the returned person graph",
+      "specRef": "spec 1 §1 bullets 1-3, AC1, AC2",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-role-filter.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-person-role-filter.test.ts"
+      ],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "blockedBy": ["D4", "D9"],
+      "doneWhen": [
+        "signature takes { edges, nodes, rootId, depth, types } and returns { edges, nodes }; with types empty it returns its input unchanged",
+        "a step from U to V over stored edge `source <type> target` passes when V = source and U = target and type is selected, or V = target and U = source and inverse(type) is selected; a symmetric selected type passes both ways",
+        "masked edges (typeHidden true or type null) never pass, same as the server rule character-graph.ts:844-855",
+        "traversal is a BFS from rootId bounded by depth (1 to 3) applying the role test on every hop, so depth 2 «Біологічна дитина» from a parent reaches children and grandchildren and never parents or siblings",
+        "kept edges follow D4 (recommended: an edge is kept when both endpoints are kept and it passes the role test in at least one direction, mirroring applyFocus character-graph.ts:584-586)",
+        "rootId is always kept, also when no step passes, so the scene still has its centre",
+        "test fixture A: parent stored as `P biological_parent_of C`; from P with biological_child_of shows C; from P with biological_parent_of shows nothing; from C with biological_parent_of shows P",
+        "test fixture B: the same pair stored as `C biological_child_of P` gives identical node and edge sets for the three cases above",
+        "test fixture C: both records present for one pair (`P biological_parent_of C` and `C biological_child_of P`): node set has C once, toGraphConnections over the result yields one connection with edgeIds.length 2, the same counts the unfiltered graph gives for that pair",
+        "test: a symmetric type (spouse_of or sibling_of) matches from either end",
+        "test: a directed type without inverse (e.g. distrusts) matches only on the target to source step",
+        "test: depth 2 children-of-children fixture, and a fixture where a non-matching edge would shortcut the BFS",
+        "custom type handled per D9 with a test",
+        "CI: apps/web/src/features/character-relationships/model/workspace/graph-person-role-filter.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Person request stops sending relationshipTypes",
+      "specRef": "spec 1 §1, placement (b)",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-request.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-request.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "blockedBy": ["D1", "D5"],
+      "doneWhen": [
+        "toBookGraphRequestParams case person (graph-workspace-request.ts:58-64) sends depth, focusCharacterId, mode and categories, never relationshipTypes",
+        "network case keeps sending relationshipTypes (graph-workspace-request.ts:56-57) and path request keeps sending it (use-graph-workspace-queries.ts:102-103)",
+        "per D5: the person scene request (and so the query key relationshipKeys.workspace, relationship-keys.ts:110-118, and identityKey, graph-workspace-shell.tsx:174) no longer changes when only types change; if so, toLayoutSceneParts person branch (graph-workspace-shell.tsx:948-950) adds params.types so saved layout versions of a type-filtered person scene keep their key",
+        "graph-workspace-request.test.ts:140-155 updated: person params no longer contain relationshipTypes; network case at :118-131 still does",
+        "CI: apps/web/src/features/character-relationships/model/workspace/graph-workspace-request.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Map, list and counters read one role-filtered result",
+      "specRef": "spec 1 §1 bullet 4, AC2",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.test.ts"
+      ],
+      "dependsOn": ["T2", "T3"],
+      "mandatory": true,
+      "doneWhen": [
+        "buildPersonPresentation (graph-workspace-presentation.ts:289-357) runs the T2 filter with params.types and params.depth before buildPersonScene, so scene.edges, connections, counters (nodes, edges, pairs, neighbors), positions and moreHops all derive from the filtered edges",
+        "`empty` (graph-workspace-presentation.ts:340) is computed from the filtered edges, so a role filter that leaves only the centre yields filteredEmpty (toEmptyReason :416-424) and the existing «За цими фільтрами зв’язків не знайдено» state with its reset (relationships.workspace.states.filteredEmpty.title, uk.json:11048)",
+        "an unfiltered graph with no edges still yields noRelations",
+        "category + type combine rule unchanged: categories still filtered server-side, types restricted to selected categories by normalizeGraphWorkspaceFilters (graph-workspace-params.ts:177-192)",
+        "hiddenContent.truncated notice still comes from the server payload (baseNotices)",
+        "test: presentation for a fixture with P as root and types [biological_child_of] has counters.neighbors equal to the number of P's children and the list connections equal the scene connections",
+        "CI: apps/web/src/features/character-relationships/model/workspace/graph-workspace-presentation.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Chrome pass for the role filter on dev Targaryen data",
+      "specRef": "spec 1 AC1, AC2, final note (чому сценарій повертав порожній результат)",
+      "layer": "test",
+      "files": [],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "EXTERNAL Chrome 1366x768: Rhaenyra centre, depth 1, «Біологічна дитина» shows her available children and «Біологічний батько чи мати» her parents; counters and list match the map",
+        "EXTERNAL Chrome: one symmetric type (spouse_of) from Rhaenyra shows her spouses",
+        "EXTERNAL Chrome: depth 2 «Біологічна дитина» shows only branches through children; reset restores all links for the same centre",
+        "both storage forms verified by T2 fixtures A and B, since the dev book holds no *_child_of records (fixture scripts/dev-fixtures/family-tree/asoiaf-targaryen-genealogy.json: 264 biological_parent_of, 0 biological_child_of)",
+        "final report states the cause: the server type filter tests the stored type only (character-graph.ts:385-390) before an undirected BFS (character-graph.ts:667-694), and the data stores only biological_parent_of"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Filters panel body: categories checkboxes, inline type search and checkbox list, explanation",
+      "specRef": "spec 1 §2 bullets 2-3",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-filters-panel.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-filters-panel.test.tsx"
+      ],
+      "dependsOn": ["T7"],
+      "mandatory": true,
+      "blockedBy": ["D6", "D13"],
+      "doneWhen": [
+        "section «Категорії зв’язків» with one checkbox per RelationshipCategorySchema option, same toggle logic as graph-workspace-filters.tsx:68-90",
+        "section «Типи зв’язків» with a search field and a checkbox list rendered in the panel flow: no Popover and no Multiselect (multiselect.tsx:97 is a Radix Popover, the nested menu the spec removes)",
+        "type options restricted by toAllowedGraphWorkspaceTypes(categories) as today (graph-workspace-filters.tsx:45-48); search narrows by localized label; an empty search result shows the existing empty text",
+        "the explanation «Тип показує, ким наступний персонаж доводиться попередньому. Перший крок починається від центру карти.» renders next to the types and is linked to the list via aria-describedby",
+        "a long type list scrolls inside the panel body, the page itself does not scroll horizontally",
+        "«Скинути фільтри» in the panel calls the same actions.resetFilters as the chips (see T14), disabled when countGraphWorkspaceFilters is 0",
+        "CI: apps/web/src/features/character-relationships/components/workspace/graph-person-filters-panel.test.tsx (toggle category, search and check a type, explanation present, reset callback)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Copy for the filters panel in uk and en",
+      "specRef": "spec 1 §2 bullets 1-3",
+      "layer": "web-i18n",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "new keys under relationships.workspace.filters (uk.json:11003-11011): panel title «Фільтри зв’язків», «Категорії зв’язків», «Типи зв’язків», type search placeholder, the explanation verbatim, panel close label",
+        "en.json carries the same keys; explanation in English: \"The type shows who the next character is to the previous one. The first step starts from the centre of the map.\"",
+        "edited after the other agent working on apps/web/src/messages/*.json has finished, or merged by hand without reformatting the file (it is being edited concurrently)",
+        "Chrome pass shows no raw key in either locale"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "«Фільтри» opens one panel in the details area of the person view",
+      "specRef": "spec 1 §2 bullets 1 and 4, AC3",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "blockedBy": ["D6", "D7"],
+      "doneWhen": [
+        "SUPERSEDED by the D7 override: «Фільтри» is the SheetTrigger of a right Sheet over the page; Radix gives Escape and focus return to the trigger; details stay mounted behind the overlay; the filter-change selection carry still holds",
+        "in view=person the «Фільтри» button (id filtersTriggerId, graph-workspace-shell.tsx:166) is a toggle with aria-expanded and aria-controls, no Popover; network keeps or changes per D6",
+        "the panel renders through the side panel pattern chosen in D7 (recommended GraphDetailsPanel appearance=person: column w-90 at graph-person-scene.tsx:244-247 on wide and medium, bottom Sheet on compact, graph-details-panel.tsx:105-147)",
+        "while the filters panel is open it replaces the details content in that slot; details and filters never show at once",
+        "local.selection is not cleared by a filter change for the same root (today the identityKey reset at graph-workspace-shell.tsx:202-213 drops it; add a carry rule like keepsTreeSelection at :203)",
+        "closing the panel shows the previous details again when reconcileSelection (graph-workspace-shell.tsx:899-916) still finds the node or pair in the filtered presentation, and shows no stale details otherwise",
+        "Escape closes only the filters panel (not the selection: the document handler at graph-workspace-shell.tsx:340-360 must not also fire) and focus returns to «Фільтри»; on compact the Sheet's onCloseAutoFocus returns focus to «Фільтри»",
+        "the close button returns focus to «Фільтри»",
+        "CI: graph-workspace-toolbar.test.tsx (toggle state), graph-workspace-shell.test.tsx (open panel with a selected node, change a filter that keeps it, close, details are back; change a filter that removes it, close, details gone; Escape focus)"
+      ],
+      "status": "superseded"
+    },
+    {
+      "id": "T9",
+      "title": "Chrome pass for the filters panel",
+      "specRef": "spec 1 AC3",
+      "layer": "test",
+      "files": [],
+      "dependsOn": ["T8"],
+      "mandatory": true,
+      "doneWhen": [
+        "EXTERNAL Chrome 1366x768 and 390x844: open the panel, search a type, check it, reset; types are reachable inside the panel without a nested menu",
+        "EXTERNAL Chrome both widths: with a node selected, open and close filters; details return when the node survives the filter, focus lands on «Фільтри»; Escape does the same",
+        "EXTERNAL Chrome: no horizontal page scroll at 390"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Opt-in clear button inside the character picker field",
+      "specRef": "spec 2 item 1",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.tsx",
+        "apps/web/src/features/character-relationships/components/relationship-participant-picker.test.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "RelationshipParticipantPicker gets an optional clear prop (label + handler); the two other callers (relationship-participant-fields.tsx:153, graph-path-explorer.tsx:168) render unchanged",
+        "the clear control is a sibling button positioned over the right edge of the field inside a relative wrapper, not a child of the role=combobox Button (relationship-participant-picker.tsx:98-117), because a button inside a button is invalid markup",
+        "the trigger reserves right padding so a long name never runs under the clear button; the chevron stays visible",
+        "rendered only when value is not null; accessible name from the prop",
+        "pressing it (pointer or Enter/Space) calls the handler and does not open the popover; Tab order: trigger then clear button",
+        "CI: apps/web/src/features/character-relationships/components/relationship-participant-picker.test.tsx (hidden without value, visible with value, click does not open the listbox, keyboard activation)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Toolbar uses the in-field clear and drops the standalone ×",
+      "specRef": "spec 2 item 1, URL sync and focus paragraph",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": ["T10"],
+      "mandatory": true,
+      "blockedBy": ["D8"],
+      "doneWhen": [
+        "the standalone × at graph-workspace-toolbar.tsx:169-182 is gone in the views D8 covers",
+        "the picker's clear calls actions.clearCharacter (use-graph-workspace-state.ts:88, sets only characterId=null with history push) and focuses the picker trigger #graph-workspace-root-picker",
+        "categories, types and depth stay in the URL after clearing; details close (selection reset by the identityKey change, graph-workspace-shell.tsx:202-213) and GraphGuidedStart shows (graph-workspace-shell.tsx:748-754, personTitle uk.json:11030)",
+        "relationships.workspace.picker.clear becomes «Очистити вибір персонажа» (uk.json:10957, now «Очистити персонажа») and en \"Clear character selection\" (en.json:10957, now \"Clear character\")",
+        "existing tests that click copy.picker.clear (graph-workspace-toolbar.test.tsx:340,349; graph-workspace-shell.test.tsx:716) still pass against the new placement or are updated",
+        "CI: graph-workspace-toolbar.test.tsx, graph-workspace-shell.test.tsx (clear keeps ?types and ?depth, focus on picker)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "«Скинути фільтри» next to chips and in the panel is one action",
+      "specRef": "spec 2 item 2",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-active-filters.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-filters-panel.tsx"
+      ],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "ALREADY DONE today: chips reset wired to actions.resetFilters (graph-workspace-shell.tsx:743) and popover reset to the same action (graph-workspace-toolbar.tsx:242); resetFilters sets only categories and types (use-graph-workspace-state.ts:107, graph-workspace-params.ts:136-139)",
+        "remaining: the new panel's reset (T6) receives the same actions.resetFilters, not a second implementation",
+        "centre and depth survive both resets",
+        "CI: graph-workspace-shell.test.tsx (reset from chips and from panel leaves characterId and depth in the URL)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Map reset helper and action",
+      "specRef": "spec 2 item 3, URL sync paragraph",
+      "layer": "web-model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-params.ts",
+        "apps/web/src/features/character-relationships/model/workspace/use-graph-workspace-state.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-params.test.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "blockedBy": ["D10"],
+      "doneWhen": [
+        "graph-workspace-params.ts exports one reset object next to GRAPH_WORKSPACE_FILTERS_RESET (:136-139): { characterId: null, categories: [], types: [], depth: CHARACTER_GRAPH_DEPTH_DEFAULT } (packages/shared/src/character-graph.ts:19, value 1)",
+        "a predicate says whether the map differs from that state: characterId set, or countGraphWorkspaceFilters > 0, or depth !== CHARACTER_GRAPH_DEPTH_DEFAULT",
+        "use-graph-workspace-state.ts actions gain resetMap that applies the object in one setParams call (history mode per D10)",
+        "CI: apps/web/src/features/character-relationships/model/workspace/graph-workspace-params.test.ts (predicate false for defaults, true for each of the three triggers)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "«Скинути карту» text action at the end of the toolbar",
+      "specRef": "spec 2 item 3, focus paragraph",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": ["T13"],
+      "mandatory": true,
+      "blockedBy": ["D8", "D10"],
+      "doneWhen": [
+        "a text Button (variant ghost or link) rendered as the last element of the toolbar row (today the row ends with HelpControl, graph-workspace-toolbar.tsx:266), only in the views D8 covers",
+        "visible only when the T13 predicate is true",
+        "clicking clears centre and filters, sets depth 1, closes details and any open filters panel, and focuses #graph-workspace-root-picker",
+        "copy «Скинути карту» and the en string from D8 in both locales",
+        "CI: graph-workspace-toolbar.test.tsx (hidden on defaults, shown for each trigger), graph-workspace-shell.test.tsx (from centre + depth 3 + a type: URL has no characterId, categories, types, depth; guided start shows; focus on picker)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Chrome pass for the clear actions",
+      "specRef": "spec 2 Цільова перевірка",
+      "layer": "test",
+      "files": [],
+      "dependsOn": ["T11", "T12", "T14"],
+      "mandatory": true,
+      "doneWhen": [
+        "EXTERNAL Chrome 1366x768 and 390x844: pick a character, set «3 кроки», apply a filter; from that state each action separately: × clears only the centre, «Скинути фільтри» clears only categories and types, «Скинути карту» returns the initial state",
+        "EXTERNAL Chrome: button placement at both widths, × inside the field next to the name, «Скинути карту» last in the toolbar",
+        "EXTERNAL Chrome keyboard: Tab reaches the × after the picker trigger, Enter clears without opening the list, focus lands on the picker"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "layer": "web-model",
+      "mandatory": true,
+      "dependsOn": ["T1"],
+      "title": "Path request sends selected types plus their inverses (D11)",
+      "files": [
+        "apps/web/src/features/character-relationships/api/use-graph-workspace-queries.ts",
+        "apps/web/src/features/character-relationships/model/workspace/graph-workspace-request.ts"
+      ],
+      "doneWhen": [
+        "the path request relationshipTypes is the selected types plus the inverse of each (shared map from T1), deduplicated; empty selection sends no relationshipTypes",
+        "CI: the test file that covers the path request params"
+      ]
+    },
+    {
+      "id": "T17",
+      "layer": "web-i18n",
+      "mandatory": true,
+      "dependsOn": [],
+      "title": "help.depth copy reflects direction when a type is selected (D12)",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "doneWhen": [
+        "relationships.workspace help.depth in uk and en says that with a selected type each step follows the role of the next character relative to the previous one"
+      ],
+      "status": "superseded",
+      "supersededBy": "D15/T22: help.depth now renders only in the network popover, where the server filter ignores direction, so the HEAD wording stays (review finding)"
+    },
+    {
+      "id": "T18",
+      "title": "Help panel copy in uk and en",
+      "specRef": "spec 3 §2 bullet 2, §3 table and paragraph",
+      "layer": "web-i18n",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "new keys under relationships.workspace.help.panel in both locales: close, description, steps.{character,depth,details,path}.{title,text}, note; the same key set in uk and en",
+        "uk values byte-equal to the spec table (docs/person-graph-help-panel-spec.md:23-27), typographic ’ (U+2019) kept: «Вибери персонажа» / «Він стане центром карти.»; «Обери коло зв’язків» / «1 крок показує прямі зв’язки. 2 і 3 кроки додають персонажів, до яких можна дійти через інших.»; «Відкрий деталі» / «Натисни на персонажа або лінію зв’язку. Щоб змінити центр карти, натисни «Зробити центральним» у деталях персонажа.»; «Знайди шлях» / «Вибери двох персонажів, щоб побачити найкоротший доступний ланцюжок зв’язків між ними.»; note «Карта показує зв’язки, доступні у твоєму читацькому контексті.»; close «Закрити довідку»",
+        "en values: close \"Close help\"; \"Choose a character\" / \"They become the center of the map.\"; \"Choose the circle of connections\" / \"1 step shows direct connections. 2 and 3 steps add characters you can reach through others.\"; \"Open details\" / \"Click a character or a connection line. To change the center of the map, click “Make central” in the character details.\"; \"Find a path\" / \"Pick two characters to see the shortest available chain of connections between them.\"; note \"The map shows connections available in your reading context.\"",
+        "the quoted action equals relationships.workspace.panel.person.makeCenter in each locale (uk «Зробити центральним» uk.json:11217, en \"Make central\" en.json:11217)",
+        "description in both locales per D16 (sr-only SheetDescription and aside description)",
+        "button text and panel title reuse help.trigger and help.title (uk.json:11025-11026); no duplicate «Як працює карта» key is added",
+        "help.click, help.depth, help.filters, help.spoilers are not removed or edited (still rendered in network, tree, genealogy and the filters panel, see verifiedAssertions)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T26",
+      "title": "Relationship filters become a full-height right Sheet with a draft (D7 override)",
+      "specRef": "D7 maintainer override 2026-11-29; spec 1 §2 bullets 1 to 3; spec 2 item 2",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-filters-panel.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-filters-panel.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "the filters render as Sheet plus SheetContent side=\"right\" with className \"gap-0 data-[side=right]:w-full sm:max-w-md\", SheetHeader with SheetTitle filters.panel.title and a visible SheetDescription help.filters, a scrolling body (flex-1, overflow-y-auto) holding GraphPersonFiltersBody unchanged, and a SheetFooter with reset and apply, as library-advanced-filters.tsx:165-200 and :505-530",
+        "close button: showCloseButton false plus a SheetClose icon button named filters.panel.close («Закрити фільтри», uk.json:11008), because the built-in close is the hardcoded English \"Close\" (components/ui/sheet.tsx:47)",
+        "the SheetTrigger is the «Фільтри» button (outline, filter icon, count copy as graph-workspace-toolbar.tsx:253-256), rendered by the toolbar in place of :244-258 only in view=person; it keeps id = filtersTriggerId, which GraphActiveFilters (graph-workspace-shell.tsx:796) and restoreFiltersFocus (:499-501, used at :853-856) still focus",
+        "aria-haspopup, aria-expanded and aria-controls on the trigger come from Radix DialogTrigger (react-dialog dist/index.mjs:68-70), not from hand-set props; the toolbar prop filtersPanel (graph-workspace-toolbar.tsx:99, :139) and its type are removed",
+        "draft: seeded from params.categories and params.types each time the Sheet opens; the body edits only the draft and the URL does not change while editing; «Застосувати фільтри» calls actions.setFilters with the draft once and closes; X, Escape and overlay click close without applying",
+        "reset per D21",
+        "Escape typed in the search field while it has text clears the text and keeps the Sheet open (onEscapeKeyDown guard equivalent to graph-details-panel.tsx:247-253; the field's own preventDefault at graph-person-filters-panel.tsx:110-114 runs after Radix's capture listener)",
+        "shell no longer owns filters UI state: filtersPanelId (graph-workspace-shell.tsx:170), the filters Escape branch (:376-379), the toolbar filtersPanel prop (:777-781) and the filters mount in the row (:895-907) are gone; isFiltersPanelOpen (:239-241) and its writes (:274, :433) are repurposed for help in T19, not left dead",
+        "GraphPersonPanelState.content (graph-person-scene.tsx:62) no longer has \"filters\"",
+        "details stay mounted behind the overlay; an apply that keeps the selected node keeps its details (carry rule graph-workspace-shell.tsx:224), one that removes it drops them (reconcileSelection :982-999)",
+        "network keeps GraphWorkspaceFilters popover (graph-workspace-toolbar.tsx:259-267, D6)",
+        "new key relationships.workspace.filters.panel.apply in both locales: uk «Застосувати фільтри», en \"Apply filters\" (wording of books.library.filters.apply, uk.json:1143, en.json:1143)",
+        "CI: graph-person-filters-panel.test.tsx: clicking «Фільтри» opens a dialog named «Фільтри зв’язків» with the help.filters description; checking a category or a type does not call onChange; apply calls it once with the draft and closes; closing without apply calls nothing and the next open shows the URL state again; reset per D21; Escape in a filled search keeps the dialog open",
+        "CI: graph-workspace-toolbar.test.tsx: the three filtersPanel cases (:110, :376-412) are rewritten for the Sheet trigger (aria-haspopup dialog, opens the dialog); network still renders the popover trigger"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T19",
+      "title": "Details slot state generalised from filters to help",
+      "specRef": "spec 3 §2 bullets 1 and 2; D7 override",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-scene.tsx"
+      ],
+      "dependsOn": ["T26"],
+      "mandatory": true,
+      "doneWhen": [
+        "the slot state slice B added for filters (graph-workspace-shell.tsx:239-241) now holds the help panel only, named for help (for example isHelpOpen), still reset when the view leaves person (:240) and only effective in isPersonScene",
+        "GraphPersonPanelState.content (graph-person-scene.tsx:62) is \"details\" | \"help\"; with \"help\" the scene sets target null (:127-130) and applies the medium minimap rule (:133); personPanel.content (shell.tsx:871) passes \"help\" while help is open",
+        "no exclusivity rule against filters: «Фільтри» opens its modal Sheet over the open help; closing the Sheet returns focus to «Фільтри» and help is still open in the slot",
+        "opening or closing help never writes local.selection or personPanel.intent, so the details shown before come back on close; a selection whose node or edge left the graph is dropped by the existing reconcileSelection (shell.tsx:982-999)",
+        "Escape effect (shell.tsx:371-406): the early return (:372) passes when help is open; with help open one Escape closes only help and focuses the header help trigger by id; selection and details stay; the next Escape closes details as today; the open-dialog guard (:375) stays, so an Escape inside the filters Sheet or the compact help Sheet never also closes help through this handler",
+        "openSelection (shell.tsx:433) and resetMap (:273-276) close help where they used to close filters (D18)",
+        "entering immersive closes help (D19)",
+        "restoreFiltersFocus (shell.tsx:499-501) stays for the chips and empty-state reset; a sibling restoreHelpFocus targets the header help trigger id",
+        "CI: covered by T24 (graph-workspace-shell.test.tsx)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "title": "GraphPersonHelpPanel in the details slot, mounted where the filters panel was",
+      "specRef": "spec 3 §2 bullets 1 to 3, §3",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-help-panel.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-help-panel.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx"
+      ],
+      "dependsOn": ["T18", "T19"],
+      "mandatory": true,
+      "doneWhen": [
+        "renders GraphDetailsPanel appearance=\"person\", autoFocus, mediumPlacement=\"column\", id = help panel id, title = help.title, labels = { close: help.panel.close, description: help.panel.description }, onClose, onRestoreFocus; the wrapper rule moves over from the old filters panel (graph-person-filters-panel.tsx:92-93): compact returns the Sheet, otherwise a relative w-90 shrink-0 wrapper only while open",
+        "mounted in the shell row at the place of the old filters mount (graph-workspace-shell.tsx:895-907), only when isPersonScene, open = help state, onRestoreFocus = restoreHelpFocus",
+        "body: the four steps as a list (ul or ol), each item an icon tile on the left (bg-accent with text-primary or text-icon, rounded, fixed size from the spacing scale, as components/ui/action-row.tsx:131) and on the right an h3 title plus a text-sm text-muted-foreground paragraph; a thin border-border separator between items, none after the last",
+        "icons from lucide-react in table order: UserRound, Target, FileText (D14), Route; every icon aria-hidden; the note block uses Info aria-hidden",
+        "note is a separate muted block below the list (bg-muted, rounded, text-sm text-muted-foreground), not a list item",
+        "panel heading per D20",
+        "the steps are one cohesive const (key and icon per step) iterated once, not four hand-written blocks",
+        "semantic tokens only: no raw colors, no arbitrary Tailwind values, no hardcoded Cyrillic, no comments",
+        "CI: graph-person-help-panel.test.tsx (new) asserts from messages/uk.json: the four titles and texts and the note, every svg in the body aria-hidden, the close button named «Закрити довідку» calls onClose and onRestoreFocus, compact renders a dialog named «Як працює карта», wide renders a complementary region named «Як працює карта»"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "title": "Header button «Як працює карта» next to the title, person view only",
+      "specRef": "spec 3 §1 bullets 2 and 3",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-header.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-header.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx"
+      ],
+      "dependsOn": ["T18", "T19"],
+      "mandatory": true,
+      "doneWhen": [
+        "GraphWorkspaceHeader takes a nullable help prop (trigger id, panel id, isOpen, onToggle); the shell (call site shell.tsx:753) passes it only when isPersonScene, so tree, network and path views render no button",
+        "Button variant=\"secondary\" size=\"sm\", CircleHelp from lucide-react aria-hidden, visible text help.trigger; the text label stays at every width, no icon-only collapse",
+        "aria-expanded={isOpen} and aria-controls={panel id} (D17); the active look is the secondary variant aria-expanded:bg-secondary (button.tsx:17), plus aria-expanded:border-accent-border if the Chrome pass shows the sketch border is missing; no raw colors",
+        "placed in the title row after h1 and TitleLeaf (header.tsx:46-51); that row is flex-wrap with a row gap so at 390 px the button drops to the next line",
+        "CI: graph-workspace-header.test.tsx (new): help null renders no «Як працює карта» button; help set renders it with aria-expanded false, then true when isOpen, aria-controls equals the panel id, click calls onToggle once"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "title": "Toolbar «?» popover removed in the person view only",
+      "specRef": "spec 3 §1 bullet 1",
+      "layer": "web-component",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx"
+      ],
+      "dependsOn": ["T21"],
+      "mandatory": true,
+      "doneWhen": [
+        "HelpControl (rendered at toolbar.tsx:287) is not rendered when params.view === \"person\"; tree, genealogy and network still render it (D15)",
+        "HelpControl itself keeps its tree, genealogy and non-tree branches (toolbar.tsx:420-444); the non-tree branch now serves network only",
+        "CI: graph-workspace-toolbar.test.tsx: person view has no button named copy.help.trigger; tree and network views still have it"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T23",
+      "title": "Direction example next to the type choice in the filters panel",
+      "specRef": "spec 3 §3 paragraph (Пояснення напрямку й приклад «Біологічні діти»)",
+      "layer": "web-i18n",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": ["T2"],
+      "mandatory": true,
+      "doneWhen": [
+        "relationships.workspace.filters.panel.explanation (uk.json:11009, en.json:11009) keeps both direction sentences and adds the D16 example in each locale",
+        "the example quotes the type exactly as the list shows it: relationships.types.biological_child_of (uk «Біологічна дитина» uk.json:10870, en \"Biological child of\" en.json:10870)",
+        "the example states the role semantics of T2: the type selects the centre’s children, not its parents",
+        "it stays the accessible description of the types list: graph-person-filters-panel.test.tsx:86 reads the key from uk.json, so it keeps passing without an edit; CI: graph-person-filters-panel.test.tsx"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T24",
+      "title": "Shell tests for the help panel behaviour",
+      "specRef": "spec 3 §2 bullet 2",
+      "layer": "test",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": ["T19", "T20", "T21", "T26"],
+      "mandatory": true,
+      "doneWhen": [
+        "starts only after the other agent editing graph-workspace-shell.test.tsx has finished",
+        "the slice B shell cases that open filters in the details slot are rewritten for the Sheet (details stay rendered behind the dialog, Escape in the Sheet does not close details, focus back on «Фільтри»), not deleted",
+        "person view with a character selected and its details open: clicking «Як працює карта» shows the help region, hides the details, sets aria-expanded true",
+        "Escape with help open closes only help; the details of the same character are back; focus is on the header button (not on the details close button)",
+        "the help close button closes help with the same result",
+        "with help open, «Фільтри» opens the dialog; Escape closes only the dialog; help is still open and focus is on «Фільтри»",
+        "selecting a character on the map while help is open closes help and shows that character’s details (D18)",
+        "tree and network views render no header help button",
+        "CI: graph-workspace-shell.test.tsx"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T25",
+      "title": "Chrome pass for the help panel and the filters Sheet",
+      "specRef": "spec 3 Цільовий QA; spec 1 §3 item 3 under the D7 override",
+      "layer": "test",
+      "files": [],
+      "dependsOn": ["T19", "T20", "T21", "T22", "T23", "T26"],
+      "mandatory": true,
+      "doneWhen": [
+        "EXTERNAL Chrome 1366x768, person view on the dev Targaryen book: open a character’s details, then «Як працює карта»: the panel sits in the right column next to the canvas, the canvas stays visible and pannable, the button shows its active state",
+        "EXTERNAL same state: close with X and again with Escape: the previous details are back, focus is on «Як працює карта», depth, centre, filters and camera unchanged",
+        "EXTERNAL 1366x768: the toolbar has no «?» in person; tree and network still have it",
+        "EXTERNAL 390x844: the button is visible with its text label (wrapped under the title if needed), the help sheet scrolls to the note, the close button is reachable and returns focus to the button",
+        "EXTERNAL both widths: compare with docs/specs/person-graph-role-filters/BookNest character map with help sidebar.png (tile, separators, note block)",
+        "EXTERNAL filters Sheet at 1366x768 and 390x844: full height on the right, full width at 390, the type list scrolls inside, the explanation with the T23 example sits above the list; edit without apply then close leaves the map unchanged; apply changes it; reset per D21; Escape and X return focus to «Фільтри»; with help open behind, help is still there after the Sheet closes",
+        "EXTERNAL filters Sheet opens and is operable in immersive mode (surroundings are inert there, graph-workspace-shell.tsx:960-980)",
+        "MAIN: bash .claude/scripts/gates.sh"
+      ],
+      "status": "todo"
+    }
+  ],
+  "openDecisions": [
+    {
+      "id": "D1",
+      "question": "Placement of the role filter",
+      "options": [
+        "(a) backend: role-aware BFS inside applyFocus/collectReachableIds (character-graph.ts:566-588, 667-694) when focusCharacterId and a type filter are set; the type filter in computeVisibleGraphEdges (:385-390) must widen to selected plus inverses for focus mode",
+        "(b) frontend: person request drops relationshipTypes (T3), a pure function filters the returned graph by role inside buildPersonPresentation (T2, T4)"
+      ],
+      "evidence": [
+        "(a) reaches beyond the tab: buildCharacterGraph also serves GET series graph (service getForSeries :131-147, capPolicy legacy) used by the series characters tab RelationshipGraph with focusCharacterId + relationshipTypes (relationship-graph-criteria.ts:81-98, series-characters-tab.tsx:100); it needs a gate or changes that tab too",
+        "(a) cannot be browser-checked on the Targaryen data: pnpm dev:web:dev proxies to the deployed dev API; it needs a local API on a scratch DB copy",
+        "(a) is exact under payload truncation; (b) filters after the 300/600 cap (packages/shared/src/character-graph.ts:20-21)",
+        "(b) truncation risk on the reference data is nil: Rhaenyra depth 3 unfiltered returns 72 nodes / 133 edges with truncated=false (browser, coordinator); the connected cap keeps BFS-nearest nodes first (character-graph.ts:516-563); the truncated notice stays visible",
+        "(b) one choke point: buildPersonPresentation (graph-workspace-presentation.ts:289-357) feeds map, list, counters and empty; categories stay server-side, and every inverse pair shares a category, so the server category filter never removes a role step"
+      ],
+      "recommendation": "(b). Smaller blast radius (web only, no API, no series tab), verifiable in Chrome on the dev Targaryen book directly, and exact on the reference data. Revisit (a) only when a book truncates at depth 3.",
+      "ifChosen": {
+        "a": [
+          "T3a: computeVisibleGraphEdges gets the type set widened with inverses when focus is set; T4a: collectReachableIds applies the role test per hop; gate both on capPolicy connected so the series graph keeps edge semantics; CI: apps/api/src/modules/characters/domain/character-graph.test.ts and api/character-graph.controller.test.ts; FE T3/T4 drop out, T1 still needed (API imports the shared map)"
+        ]
+      },
+      "specRef": "spec 1 §1",
+      "blocks": ["T2", "T3", "T4"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D2",
+      "question": "Where the inverse map lives and how the contested pairs resolve",
+      "options": [
+        "location: packages/shared/src/character-relationships.ts next to CATALOG_TYPE_META (single source, usable by the API if D1 ever moves to (a), replaces use-graph-tree-labels.ts:12-17) vs local to apps/web model",
+        "pairing by meaning of the uk labels: teacher_of «Учитель» / student_of «Учень», mentor_of «Наставник» / pupil_of «Вихованець», commander_of «Командир» / serves_under «Служить під началом», leader_of «Лідер» / subordinate_of «Підлеглий»",
+        "pairing by enum adjacency (character-relationships.ts:86-97): mentor_of/student_of, teacher_of/pupil_of, leader_of/subordinate_of, commander_of/serves_under",
+        "many-to-many: the inverse of student_of is {mentor_of, teacher_of}, of serves_under is {commander_of, leader_of}, and so on"
+      ],
+      "recommendation": "packages/shared, one-to-one by meaning of the labels (first pairing). Adjacency agrees for hierarchy and disagrees for mentorship; the labels are what the reader sees. Many-to-many adds a set type for a rare case.",
+      "specRef": "spec 1 §1 bullet 2",
+      "blocks": ["T1"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D3",
+      "question": "«Біологічні діти» / «Біологічні батьки» in the spec vs labels «Біологічна дитина» / «Біологічний батько чи мати» (uk.json:10870-10871): relabel or wording only",
+      "options": [
+        "wording only, labels unchanged",
+        "relabel in the filter list only",
+        "relabel everywhere"
+      ],
+      "recommendation": "wording only. The labels are shared by the editor, chips, legend, list and tree; they are already role nouns (V is «Біологічна дитина» of U). The en labels \"Biological child of\" / \"Biological parent of\" read as edge phrasing, still understandable.",
+      "specRef": "spec 1 §1 bullet 1, AC1",
+      "blocks": [],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D4",
+      "question": "Which edges the role filter keeps between kept nodes",
+      "options": [
+        "(i) only the edges used as role steps from hop h to hop h+1",
+        "(ii) every edge between two kept nodes that passes the role test in at least one direction (same shape as applyFocus keeping cross-links, character-graph.ts:584-586)"
+      ],
+      "recommendation": "(ii). Matches the current map, which shows cross-links among reachable nodes; buildPersonScene recomputes hops undirected (graph-person-scene.ts:46-47), and for parent/child types a kept cross-link cannot shorten a hop without an ancestry cycle.",
+      "specRef": "spec 1 §1 bullet 3",
+      "blocks": ["T2"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D5",
+      "question": "Does the person scene request (query key, identityKey) still carry types once the server ignores them",
+      "options": [
+        "keep types in the request: an identical refetch on every type toggle, identityKey changes, selection reset unless T8 adds a carry rule",
+        "drop types from the person request: no refetch, identityKey stable across type toggles; add params.types to toLayoutSceneParts person branch so saved layouts keep their keys"
+      ],
+      "recommendation": "drop types from the request plus the layout key fix. T8 still needs the carry rule for category toggles, which stay server-side.",
+      "specRef": "spec 1 §1, §2 bullet 4",
+      "blocks": ["T3"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29",
+      "amended": "2026-11-29: after review, identityKey carries categories and types again in the HEAD shape so saved person layouts keep restoring; the scene query key still omits types (no refetch) and the filter-change carry rule keeps the selection, so the intent of D5 holds"
+    },
+    {
+      "id": "D6",
+      "question": "The filter UI being replaced (graph-workspace-filters.tsx) also serves the network view (graph-workspace-toolbar.tsx:238 renders it for view !== tree)",
+      "options": [
+        "person view gets the new panel, network keeps the popover with the nested Multiselect",
+        "both views get the inline list; network would need its own details-area panel (graph-network-panel.tsx) and changes outside the tab"
+      ],
+      "recommendation": "person only, per the spec's scope fence. The nested popover stays in network until a spec asks; note it as a known inconsistency.",
+      "specRef": "spec 1 line 29 (Обмеж зміни вкладкою «Навколо персонажа»)",
+      "blocks": ["T6", "T8"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D7",
+      "question": "Which existing side panel pattern hosts «Фільтри зв’язків»",
+      "options": [
+        "GraphDetailsPanel appearance=person: inline column on wide/medium, bottom Sheet on compact (graph-details-panel.tsx:105-210, slot graph-person-scene.tsx:244-247)",
+        "the app's filter Sheet side=right, full width on mobile (relationship-filters.tsx:84, characters-catalog-filters.tsx:103, library-advanced-filters.tsx and others)"
+      ],
+      "recommendation": "GraphDetailsPanel. The spec says to open filters in the area of the right details panel and restore the previous details after close, which only makes sense when filters take over that slot; the right Sheet is modal and covers the map, so filter results cannot be watched while editing. ui/filter-panel.tsx is not a candidate: no callers outside stories, no mobile variant, hardcoded Cyrillic.",
+      "specRef": "spec 1 §2 bullets 1 and 4",
+      "blocks": ["T8"],
+      "answer": "user override 2026-11-29: the filters open like the Моя бібліотека filters, a full-height Sheet side=right over everything (library-advanced-filters.tsx:165-200 pattern: data-[side=right]:w-full sm:max-w-md, header with title and description, scrolling body, footer with reset and apply on a draft). The details-slot panel mechanism stays for the help panel.",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D8",
+      "question": "Scope of the in-field clear and «Скинути карту», and the en copy",
+      "options": [
+        "person view only: tree keeps its standalone × (the same toolbar picker renders in tree, usesRoot graph-workspace-toolbar.tsx:142,151-184)",
+        "in-field clear in person and tree (one control, one pattern), «Скинути карту» in person only",
+        "both in all views"
+      ],
+      "recommendation": "in-field clear in person and tree, «Скинути карту» in person only (its triggers, depth and the categories/types filters, exist only there). en: \"Reset map\" and \"Clear character selection\".",
+      "specRef": "spec 2 items 1 and 3",
+      "blocks": ["T11", "T14"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D9",
+      "question": "Role test for the custom type, which has no catalog inverse and a per-edge directionality",
+      "options": [
+        "symmetric custom edges both ways, directed custom edges only target to source (the general rule)",
+        "every custom edge passes in both directions"
+      ],
+      "recommendation": "every custom edge both ways. «Власний тип» is a bucket rather than a role, and the general rule would hide half of the user's directed custom links from either end.",
+      "specRef": "spec 1 §1 (not covered)",
+      "blocks": ["T2"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D10",
+      "question": "«Скинути карту» details the spec leaves open: history mode, personMode (map/list), path params",
+      "options": [
+        "history push (like clearCharacter, use-graph-workspace-state.ts:88) vs replace (like resetFilters, :107)",
+        "keep personMode vs reset to map"
+      ],
+      "recommendation": "push, and keep personMode: the spec lists centre, filters, depth and details only.",
+      "specRef": "spec 2 item 3",
+      "blocks": ["T13", "T14"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D13",
+      "question": "«Список типів відкривається в потоці панелі»: always shown, or a disclosure that expands in place",
+      "options": [
+        "always visible with its search",
+        "Collapsible section (components/ui/collapsible) expanding inline"
+      ],
+      "recommendation": "always visible. Fewer clicks for the main task of the panel, and it already scrolls within the panel.",
+      "specRef": "spec 1 §2 bullet 2",
+      "blocks": ["T6"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D11",
+      "title": "Path finder reads the same types param as an edge-type filter",
+      "options": [
+        "leave path unchanged",
+        "path request sends the selected types plus their inverses"
+      ],
+      "recommendation": "send selected types plus inverses, so a role chip never empties the route",
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D12",
+      "title": "help.depth says a step ignores direction, which stops being true with a type selected",
+      "options": ["leave", "update the copy in uk and en"],
+      "recommendation": "update the copy",
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D14",
+      "question": "Icon for «Відкрий деталі»: the spec names ListDetails, which lucide-react does not have",
+      "options": ["FileText (document with lines)", "List", "MousePointerClick", "PanelRight"],
+      "evidence": [
+        "lucide-react 1.28.0 has no ListDetails; that name is a Tabler icon (apps/web/node_modules/lucide-react/dist/lucide-react.d.ts, checked by the main loop)",
+        "the sketch draws a document with text lines for this step",
+        "FileText is already used in the app (features/books/components/book-details-key-facts.tsx:6)"
+      ],
+      "recommendation": "FileText: it is the glyph the sketch shows and already in use, so no new icon enters the bundle",
+      "specRef": "spec 3 §3 table row 3",
+      "blocks": ["T20"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D15",
+      "question": "Scope of removing the toolbar «?» popover",
+      "options": [
+        "(a) person view only; tree, genealogy and network keep HelpControl",
+        "(b) every view, with the header button and panel added to tree, genealogy and network too"
+      ],
+      "evidence": [
+        "HelpControl renders in all three views (toolbar.tsx:287, no view guard); its tree and genealogy copy is tree.help.* (:420-436), its non-tree branch serves person and network (:437-444)",
+        "the help panel copy covers the person map only (centre, depth, details, path); tree and network have no copy for it",
+        "the spec ends with «Обмеж зміни цією вкладкою»"
+      ],
+      "recommendation": "(a). (b) needs new copy for three views the spec does not cover and breaks its scope fence",
+      "specRef": "spec 3 §1 bullet 1, final line",
+      "blocks": ["T22"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D16",
+      "question": "Copy the spec does not give: the filters panel example (uk, en) and the help panel description",
+      "options": [
+        "uk explanation: «Тип показує, ким наступний персонаж доводиться попередньому. Перший крок починається від центру карти. Наприклад, «Біологічна дитина» покаже дітей центрального персонажа, а не його батьків.»",
+        "en explanation: \"The type shows who the next character is to the previous one. The first step starts from the center of the map. For example, “Biological child of” shows the center’s children, not their parents.\"",
+        "help.panel.description uk: «Як вибрати центр, коло зв’язків, деталі та шлях на карті.»; en: \"How to choose the center, the circle of connections, details and a path on the map.\""
+      ],
+      "evidence": [
+        "the spec writes «Біологічні діти»; no type has that label, the list shows «Біологічна дитина» (relationships.types.biological_child_of, uk.json:10870) and D3 keeps labels unchanged, so the example must quote the list label to be findable",
+        "GraphDetailsPanel needs labels.description (graph-details-panel.tsx:32, :78, rendered in SheetDescription :134); without it the fallback is the generic details copy",
+        "the example is true only with the role semantics of T2 (selected type = role of the next character)"
+      ],
+      "recommendation": "the three strings above",
+      "specRef": "spec 3 §3 paragraph",
+      "blocks": ["T18", "T23"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D17",
+      "question": "ARIA for the active state of «Як працює карта»",
+      "options": ["aria-expanded plus aria-controls (disclosure)", "aria-pressed (toggle button)"],
+      "evidence": [
+        "the button reveals a non-modal region, which is the disclosure pattern; aria-pressed announces an on/off mode instead",
+        "the «Фільтри» trigger also carries aria-expanded and aria-controls, set by Radix DialogTrigger after T26 (react-dialog dist/index.mjs:68-70), so the two header-area triggers read alike",
+        "Button variant secondary already styles aria-expanded (button.tsx:17); aria-pressed needs new classes",
+        "aria-controls points at an id that exists only while open, as Radix does for the Sheet"
+      ],
+      "recommendation": "aria-expanded plus aria-controls",
+      "specRef": "spec 3 §1 bullet 2",
+      "blocks": ["T21"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D18",
+      "question": "Click on a character or line while help is open",
+      "options": [
+        "(a) close help and show the new details",
+        "(b) keep help open and change the selection underneath"
+      ],
+      "evidence": [
+        "openSelection already closes the slot occupant (graph-workspace-shell.tsx:433, today filters)",
+        "the spec requires the canvas to stay interactive but does not say what a click does to the help"
+      ],
+      "recommendation": "(a). The click asks for details, and the slot shows one thing at a time",
+      "specRef": "spec 3 §2 bullet 1",
+      "blocks": ["T19", "T24"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D19",
+      "question": "Immersive mode hides the header, so the new button is gone there",
+      "options": [
+        "(a) no help entry in immersive; entering immersive closes help",
+        "(b) render the same trigger in the toolbar while immersive",
+        "(c) keep the old «?» popover in person while immersive only"
+      ],
+      "evidence": [
+        "the header is not rendered while immersive (shell.tsx:753); the toolbar is (:774)",
+        "today the person «?» is reachable in immersive through the toolbar (toolbar.tsx:287); after T22 it is not",
+        "if help stays open into immersive, its close returns focus to a trigger that is not in the DOM, and focusTrigger silently does nothing (shell.tsx:954-958)"
+      ],
+      "recommendation": "(a). The spec places the entry next to the title, which immersive hides; immersive is a canvas-focus mode. This loses help inside immersive, said here so it is a choice and not an accident",
+      "specRef": "spec 3 §1 (not covered)",
+      "blocks": ["T19"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D20",
+      "question": "Help panel heading typography",
+      "options": [
+        "(a) keep the shared person panel header (text-sm font-medium text-muted-foreground), as the details panel in the same slot",
+        "(b) an optional heading variant on GraphDetailsPanel used by help only: font-heading, larger, text-foreground, as the sketch",
+        "(c) switch the shared header to the sketch style for details and help"
+      ],
+      "evidence": [
+        "shared header style: graph-details-panel.tsx:55-57, rendered at :129-133 (Sheet) and :197-198 (aside)",
+        "the sketch shows a large serif «Як працює карта»; the spec asks for its structure and for existing typography tokens",
+        "after T26 the filters use SheetTitle, so only details and help share the slot header"
+      ],
+      "recommendation": "(a), with the step titles in font-heading to carry the sketch look; help replaces details in place and a heading that changes size reads as a layout jump. (b) is one prop if the maintainer wants the sketch title",
+      "specRef": "spec 3 §2 bullets 2 and 3",
+      "blocks": ["T20"],
+      "answer": "large heading-font panel title as in the sketch (one new GraphDetailsPanel prop), section titles in font-heading",
+      "answeredAt": "2026-11-29"
+    },
+    {
+      "id": "D21",
+      "question": "What «Скинути фільтри» in the filters Sheet footer does, now that the Sheet edits a draft",
+      "options": [
+        "(a) call actions.resetFilters at once, the same action as the chips, and empty the draft; the Sheet stays open",
+        "(b) library pattern: empty the draft only, the URL changes on «Застосувати фільтри» (library-advanced-filters.tsx:514)"
+      ],
+      "evidence": [
+        "spec 2 item 2: the reset next to the chips and the one in the panel «викликають ту саму дію» and clear categories and types keeping centre and depth (docs/person-graph-clear-actions-spec.md:8); T12 records it",
+        "the maintainer override names the library footer «reset plus apply on a draft», where reset clears the draft only",
+        "the two cannot both hold: under (b) the panel reset is a different action from the chips"
+      ],
+      "recommendation": "(a). It keeps spec 2 item 2 and T12 true, and the apply button still governs every other edit. Enabled when the URL or the draft has a filter",
+      "specRef": "spec 2 item 2; D7 override",
+      "blocks": ["T26", "T12"],
+      "answer": "recommended",
+      "answeredAt": "2026-11-29"
+    }
+  ],
+  "verifiedAssertions": [
+    {
+      "claim": "view=person sends relationshipTypes and categories through toBookGraphRequestParams and useGraphWorkspaceScene",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "apps/web/src/features/character-relationships/model/workspace/graph-workspace-request.ts:58-64,127-131; api/use-graph-workspace-queries.ts:137-141"
+    },
+    {
+      "claim": "server applies the type filter per stored edge without direction, before an undirected focus BFS",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "apps/api/src/modules/characters/domain/character-graph.ts:181-196 (order), :385-390 and :844-855 (type only), :667-694 with :678-679 (both directions)"
+    },
+    {
+      "claim": "dev Targaryen data stores parenthood as biological_parent_of, source = parent",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/dev-fixtures/family-tree/asoiaf-targaryen-genealogy.json type counts: 264 biological_parent_of, 55 spouse_of, 12 sibling_of, 4 half_sibling_of, 0 *_child_of; direction Rhaenyra -> Jacaerys observed in the browser by the coordinator"
+    },
+    {
+      "claim": "«Біологічна дитина» leaves only the centre; «Біологічний батько чи мати» matches parents and children alike",
+      "specRef": "spec 1 §1",
+      "verdict": "CONFIRMED",
+      "evidence": "server returns 1 node / 0 edges for ?types=biological_child_of (browser, coordinator); code path above"
+    },
+    {
+      "claim": "no full direct/inverse map exists",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "packages/shared/src/character-relationships.ts:126-204 meta holds category, directionality, familyRole only; grep inverse|reciprocal|counterpart over shared, api characters, web character-relationships hits only use-graph-tree-labels.ts:12"
+    },
+    {
+      "claim": "family-tree.ts:40-45 holds parent/child pairs",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "apps/api/src/modules/characters/domain/family-tree.ts:36-46 LINEAGE_RULES, parentSide per type, not an inverse map"
+    },
+    {
+      "claim": "use-graph-tree-labels.ts:20-22 holds parent/child pairs",
+      "specRef": "brief",
+      "verdict": "MOVED",
+      "evidence": "use-graph-tree-labels.ts:12-17 INVERSE_TYPES (ancestor/descendant, guardian/ward); :19-26 LINEAGE_ROLE_TYPES (biological/adoptive/step child and parent)"
+    },
+    {
+      "claim": "catalog has 45 directed and 26 symmetric types out of 71 non-custom",
+      "specRef": "brief (list every directed type)",
+      "verdict": "CONFIRMED",
+      "evidence": "character-relationships.ts:45-118 enum, :132-204 meta; 15 uncontested inverse pairs, 8 contested types, 7 without inverse (see T1, D2)"
+    },
+    {
+      "claim": "series graph uses the same domain function",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "api/series-character-graph.controller.ts:70 -> application/character-graph.service.ts:131-147 -> assembleGraph :180-225 -> buildCharacterGraph; web consumer series-characters-tab.tsx:100 RelationshipGraph"
+    },
+    {
+      "claim": "focus graph consumers",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "book person view (graph-workspace-request.ts:58-64), series/book legacy RelationshipGraph (relationship-graph-criteria.ts:96-98, use-relationship-graph.ts:51-62); computeVisibleGraphEdges also feeds the path (domain/character-relationship-path.ts:55) and family tree (domain/family-tree.ts:213), which use no focus BFS"
+    },
+    {
+      "claim": "payload caps and connected cap policy",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "packages/shared/src/character-graph.ts:20-21 (300/600); service :128 connected for book, :146 legacy for series; connected cap BFS from focus character-graph.ts:516-563"
+    },
+    {
+      "claim": "dedup of compatible records lives in graph-connections.ts and graph-person-semantics.ts",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-connections.ts:19-49 groups edges by unordered pair; graph-person-semantics.ts:57-73 neighbours unique, relationships = edgeIds count; server allows both forms of a pair (duplicate check exact on source,target,type: infrastructure/character-relationships.repository.ts:150-163)"
+    },
+    {
+      "claim": "relationship-filters.tsx and relationship-type-search-picker.tsx are part of the current graph filter UI",
+      "specRef": "brief §4",
+      "verdict": "FALSE",
+      "evidence": "relationship-filters.tsx is the relationship list Sheet (relationship-list-toolbar.tsx:21,56); relationship-type-search-picker.tsx is the editor single select (relationship-create-type-fields.tsx:20,67). The workspace filter UI is graph-workspace-filters.tsx:51-116, Popover + Multiselect (multiselect.tsx:97 Popover) = the nested menu"
+    },
+    {
+      "claim": "map, list and counters read from one source",
+      "specRef": "spec 1 §1 bullet 4",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-workspace-presentation.ts:289-357 builds scene, connections, counters, positions; list reads presentation.connections/edges (graph-person-scene.tsx:118-125,164-173); counters use-graph-counter-text.ts:18-55"
+    },
+    {
+      "claim": "«За цими фільтрами зв’язків не знайдено» state and reset exist",
+      "specRef": "spec 1 §1 bullet 4",
+      "verdict": "CONFIRMED",
+      "evidence": "relationships.workspace.states.filteredEmpty.title uk.json:11048; reason graph-workspace-presentation.ts:340,416-424; reset handler graph-workspace-shell.tsx:796-798"
+    },
+    {
+      "claim": "side panel pattern with a mobile variant exists",
+      "specRef": "spec 1 §2 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "two: GraphDetailsPanel graph-details-panel.tsx:105-235; Sheet side=right relationship-filters.tsx:84, characters-catalog-filters.tsx:103 (see D7)"
+    },
+    {
+      "claim": "selection state for details",
+      "specRef": "spec 1 §2 bullet 4",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-workspace-shell.tsx:185-193 local.selection, reset on identityKey change :202-213, reconcileSelection :899-916, personPanel intent :257-265, Escape handler :340-360"
+    },
+    {
+      "claim": "the × next to «Коло зв’язків» clears the character",
+      "specRef": "spec 2 intro",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-workspace-toolbar.tsx:169-182 (actions.clearCharacter + focus picker); «Коло зв’язків» = workspace.depth.label uk.json:10961, rendered :185-201; picker.clear «Очистити персонажа» uk.json:10957, en \"Clear character\" en.json:10957"
+    },
+    {
+      "claim": "clearing keeps filters and depth, closes details, returns «Оберіть персонажа»",
+      "specRef": "spec 2 item 1",
+      "verdict": "ALREADY DONE",
+      "evidence": "clearCharacter sets only characterId (use-graph-workspace-state.ts:88); identityKey change drops selection (graph-workspace-shell.tsx:202-213); GraphGuidedStart :748-754, personTitle uk.json:11030. Only placement and name change"
+    },
+    {
+      "claim": "picker trigger can host a nested clear button",
+      "specRef": "spec 2 item 1",
+      "verdict": "FALSE",
+      "evidence": "trigger is a Button role=combobox inside PopoverTrigger + TooltipTrigger (relationship-participant-picker.tsx:94-119); a button inside a button is invalid, so the clear must be a sibling laid over the field"
+    },
+    {
+      "claim": "«Скинути фільтри» next to chips and in the panel call one action",
+      "specRef": "spec 2 item 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-workspace-shell.tsx:743 and graph-workspace-toolbar.tsx:242 both pass actions.resetFilters; use-graph-workspace-state.ts:107; GRAPH_WORKSPACE_FILTERS_RESET graph-workspace-params.ts:136-139"
+    },
+    {
+      "claim": "default depth and URL parsers",
+      "specRef": "spec 2 item 3",
+      "verdict": "CONFIRMED",
+      "evidence": "CHARACTER_GRAPH_DEPTH_DEFAULT = 1 packages/shared/src/character-graph.ts:19; parsers graph-workspace-params.ts:109-130 (depth :114-117); no map reset helper exists"
+    },
+    {
+      "claim": "Spec 3: a «?» icon next to «Знайти шлях» with a popover",
+      "specRef": "spec 3 §1 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-workspace-toolbar.tsx:276-284 path button, :287 HelpControl, :401-448 popover; rendered in person, tree, genealogy and network"
+    },
+    {
+      "claim": "Spec 3: icon ListDetails from lucide-react",
+      "specRef": "spec 3 §3 table row 3",
+      "verdict": "FALSE",
+      "evidence": "lucide-react 1.28.0 has no ListDetails (apps/web/node_modules/lucide-react/dist/lucide-react.d.ts, main loop); CircleHelp, UserRound, Target, Route, Info, FileText exist"
+    },
+    {
+      "claim": "Spec 3: «Зробити центральним» is the actual action label",
+      "specRef": "spec 3 §3 paragraph",
+      "verdict": "CONFIRMED",
+      "evidence": "relationships.workspace.panel.person.makeCenter uk.json:11217 «Зробити центральним», en.json:11217 \"Make central\"; rendered graph-person-character-details.tsx:177"
+    },
+    {
+      "claim": "Spec 3: the right column where character or connection details show can host the help",
+      "specRef": "spec 3 §2 bullet 1",
+      "verdict": "ALREADY DONE",
+      "evidence": "slot takeover exists for filters: GraphPersonPanelState.content graph-person-scene.tsx:61-65, target null :127-130, shell row :803 and :895-907, content :871"
+    },
+    {
+      "claim": "Spec 3: on mobile use the existing adaptive side panel component",
+      "specRef": "spec 3 §2 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "GraphDetailsPanel compact person branch is a bottom Sheet, max-h-4/5, scrolling body, header with close (graph-details-panel.tsx:42, :110-152); it is bottom, not side"
+    },
+    {
+      "claim": "Spec 3: restore previous details on close if their object is still there",
+      "specRef": "spec 3 §2 bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "the overlay never touches local.selection; reconcileSelection drops a selection whose node or edge is gone (graph-workspace-shell.tsx:982-999)"
+    },
+    {
+      "claim": "Spec 3: canvas stays visible and interactive next to the panel on desktop",
+      "specRef": "spec 3 §2 bullet 1",
+      "verdict": "ALREADY DONE",
+      "evidence": "person aside is non-modal (graph-details-panel.tsx:185-217); filters wrapper relative w-90 shrink-0 next to the canvas (graph-person-filters-panel.tsx:92-93)"
+    },
+    {
+      "claim": "Spec 3: direction explanation next to the type choice in the filters panel",
+      "specRef": "spec 3 §3 paragraph",
+      "verdict": "ALREADY DONE",
+      "evidence": "explanation paragraph under the types heading, aria-describedby of the list (graph-person-filters-panel.tsx:152-160, :180; uk.json:11009); only the example is missing"
+    },
+    {
+      "claim": "Spec 3: an example named «Біологічні діти»",
+      "specRef": "spec 3 §3 paragraph",
+      "verdict": "FALSE",
+      "evidence": "no type has that label; relationships.types.biological_child_of = «Біологічна дитина» (uk.json:10870), labels unchanged per D3"
+    },
+    {
+      "claim": "Spec 3: the counters ⓘ explains the metrics",
+      "specRef": "spec 3 §3 paragraph",
+      "verdict": "ALREADY DONE",
+      "evidence": "relationships.workspace.panel.person.caption, partial, about, aboutPartial (aboutPartial uk.json:11209), main loop"
+    },
+    {
+      "claim": "Spec 3: the title «Карта зв’язків» to put the button next to",
+      "specRef": "spec 3 §1 bullet 2",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-workspace-header.tsx:46-51 (h1 + TitleLeaf, decorated branch); decorated = isPersonScene and the header is skipped while immersive (graph-workspace-shell.tsx:753)"
+    },
+    {
+      "claim": "Spec 3: an active state for the button",
+      "specRef": "spec 3 §1 bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "Button variant secondary has aria-expanded:bg-secondary aria-expanded:text-secondary-foreground (components/ui/button.tsx:17)"
+    },
+    {
+      "claim": "Brief: HelpControl is shared by person, tree and genealogy; person-only help.* keys become unused",
+      "specRef": "spec 3 §1 bullet 1",
+      "verdict": "FALSE",
+      "evidence": "HelpControl also renders in network (toolbar.tsx:287 no guard, non-tree branch :437-444 renders help.depth, filters, click, spoilers); help.spoilers also in tree and genealogy (:425, :434); help.filters is the filters panel description (graph-person-filters-panel.tsx:80); help.title and help.trigger are reused by T20 and T21. No key becomes unused"
+    },
+    {
+      "claim": "Coordinator: the Моя бібліотека filters are a right Sheet with header, scrolling body, footer with reset and apply on a draft",
+      "specRef": "D7 override",
+      "verdict": "CONFIRMED",
+      "evidence": "library-advanced-filters.tsx:165-171 (draft seeded on open), :187 (side=right, data-[side=right]:w-full sm:max-w-md), :188-191 header, :193 scrolling body, :505-529 footer: reset empties the draft (:514), apply commits and closes (:521-524)"
+    },
+    {
+      "claim": "Radix Dialog trigger sets the disclosure ARIA itself",
+      "specRef": "D7 override, D17",
+      "verdict": "CONFIRMED",
+      "evidence": "node_modules/.pnpm/@radix-ui+react-dialog@1.1.*/node_modules/@radix-ui/react-dialog/dist/index.mjs:68-70 aria-haspopup dialog, aria-expanded, aria-controls"
+    }
+  ],
+  "helpPanelGeneratedAt": "2026-11-29T18:04:25Z"
+}

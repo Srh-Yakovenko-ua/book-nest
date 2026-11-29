@@ -101,15 +101,32 @@ describe("toGraphWorkspaceSceneRequest", () => {
 
     expect({
       identityKey: toGraphSceneKey(["book", listRequest, "group"]),
+      kind: listRequest?.kind,
       request: listRequest,
     }).toEqual({
       identityKey: toGraphSceneKey(["book", mapRequest, "group"]),
-      request: {
-        depth: 3,
-        filters: { categories: ["family", "social"], types: ["spouse_of", "friend_of"] },
-        focusCharacterId: CHARACTER.geralt,
-        kind: "person",
-      },
+      kind: "person",
+      request: mapRequest,
+    });
+  });
+
+  it("asks the same person graph whatever relationship types are selected", () => {
+    const params: GraphWorkspaceParams = {
+      ...FILTERED_PARAMS,
+      characterId: CHARACTER.geralt,
+      depth: 2,
+    };
+    const withTypesRequest = toGraphWorkspaceSceneRequest(params);
+    const withoutTypesRequest = toGraphWorkspaceSceneRequest({ ...params, types: [] });
+
+    expect({
+      identityKey: toGraphSceneKey(["book", withTypesRequest, "group"]),
+      kind: withTypesRequest?.kind,
+      request: withTypesRequest,
+    }).toEqual({
+      identityKey: toGraphSceneKey(["book", withoutTypesRequest, "group"]),
+      kind: "person",
+      request: withoutTypesRequest,
     });
   });
 });
@@ -137,7 +154,7 @@ describe("graph API params of the scene request", () => {
     });
   });
 
-  it("asks the person view for the focus character, its depth and the filters", () => {
+  it("asks the person view for the focus, depth and categories without the types", () => {
     const params = toApiParams({
       ...FILTERED_PARAMS,
       characterId: CHARACTER.geralt,
@@ -150,7 +167,6 @@ describe("graph API params of the scene request", () => {
       depth: 3,
       focusCharacterId: CHARACTER.geralt,
       mode: "all",
-      relationshipTypes: ["spouse_of", "friend_of"],
     });
   });
 
@@ -195,6 +211,35 @@ describe("toGraphWorkspacePathRequest", () => {
       toId: CHARACTER.ciri,
       types: ["spouse_of", "friend_of"],
     });
+  });
+
+  it("asks the path for each selected type and its inverse once, in the catalog order", () => {
+    const request = toGraphWorkspacePathRequest({
+      ...DEFAULT_PARAMS,
+      from: CHARACTER.geralt,
+      path: true,
+      to: CHARACTER.ciri,
+      types: ["teacher_of", "distrusts", "biological_child_of", "biological_parent_of"],
+    });
+
+    expect(request?.types).toEqual([
+      "biological_parent_of",
+      "biological_child_of",
+      "distrusts",
+      "student_of",
+      "teacher_of",
+    ]);
+  });
+
+  it("asks the path for no types while none is selected", () => {
+    const request = toGraphWorkspacePathRequest({
+      ...DEFAULT_PARAMS,
+      from: CHARACTER.geralt,
+      path: true,
+      to: CHARACTER.ciri,
+    });
+
+    expect(request?.types).toEqual([]);
   });
 
   it.each<{ endpoints: Pick<GraphWorkspaceParams, "from" | "path" | "to">; label: string }>([

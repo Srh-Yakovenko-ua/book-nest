@@ -47,6 +47,7 @@ export function Logo({ className, title = "BookNest", variant = "horizontal" }: 
 
   return (
     <svg
+      aria-label={title}
       className={cn("inline-block h-auto w-auto", className)}
       fill="none"
       role="img"
@@ -54,7 +55,6 @@ export function Logo({ className, title = "BookNest", variant = "horizontal" }: 
       viewBox={art.viewBox}
       xmlns="http://www.w3.org/2000/svg"
     >
-      <title>{title}</title>
       <g dangerouslySetInnerHTML={{ __html: art.inner }} />
     </svg>
   );

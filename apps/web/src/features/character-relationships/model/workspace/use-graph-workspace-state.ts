@@ -17,7 +17,7 @@ import type {
 
 import {
   canonicalizeGraphWorkspaceParams,
-  GRAPH_WORKSPACE_FILTERS_RESET,
+  GRAPH_WORKSPACE_RESET,
   graphWorkspaceParsers,
   loadGraphWorkspaceParams,
   needsGraphWorkspaceCanonicalReplace,
@@ -52,6 +52,7 @@ type GraphWorkspaceActions = {
     to?: Nullable<string>;
   }) => void;
   resetFilters: () => void;
+  resetMap: () => void;
   resetTreeLinks: () => void;
   setDepth: (depth: number) => void;
   setFilters: (filters: { categories: RelationshipCategory[]; types: RelationshipType[] }) => void;
@@ -104,7 +105,8 @@ export function useGraphWorkspaceState(): GraphWorkspaceState {
         HISTORY.push,
       ),
     openPath: ({ from, to }) => void setParams({ from, path: true, to: to ?? null }, HISTORY.push),
-    resetFilters: () => void setParams(GRAPH_WORKSPACE_FILTERS_RESET, HISTORY.replace),
+    resetFilters: () => void setParams(GRAPH_WORKSPACE_RESET.filters, HISTORY.replace),
+    resetMap: () => void setParams(GRAPH_WORKSPACE_RESET.map, HISTORY.push),
     resetTreeLinks: () => void setParams({ treeLinks: TREE_LINKS_DEFAULT }, HISTORY.replace),
     setDepth: (depth) => void setParams({ depth }, HISTORY.replace),
     setFilters: (filters) =>

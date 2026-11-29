@@ -1,11 +1,14 @@
-import type {
-  BookDetailsView,
-  BookFamilyTreeView,
-  CharacterGraphView,
-  FamilyTreeGraphView,
-  Nullable,
-  RelationshipCategory,
-  RelationshipType,
+import {
+  type BookDetailsView,
+  type BookFamilyTreeView,
+  type CharacterGraphView,
+  type FamilyTreeGraphView,
+  getInverseRelationshipType,
+  isCatalogRelationshipType,
+  type Nullable,
+  type RelationshipCategory,
+  type RelationshipType,
+  RelationshipTypeSchema,
 } from "@app/shared";
 
 import type { BookCharacterGraphControllerGetParams } from "@/shared/api/generated/model";
@@ -42,7 +45,7 @@ export type GraphWorkspaceSceneRequest =
   | { ancestors: number; descendants: number; focusCharacterId: string; kind: "tree" }
   | {
       depth: number;
-      filters: GraphWorkspaceFilters;
+      filters: Pick<GraphWorkspaceFilters, "categories">;
       focusCharacterId: string;
       kind: "person";
     }
@@ -60,7 +63,7 @@ export function toBookGraphRequestParams(
         depth: request.depth,
         focusCharacterId: request.focusCharacterId,
         mode: "all",
-        ...toFilterParams(request.filters),
+        ...toCategoryParams(request.filters),
       };
     case "tree":
       return {
@@ -93,7 +96,7 @@ export function toGraphWorkspacePathRequest(
     fromId: params.from,
     kind: "path",
     toId: params.to,
-    types: params.types,
+    types: withInverseRelationshipTypes(params.types),
   };
 }
 
@@ -101,14 +104,18 @@ export function toGraphWorkspaceSceneRequest(
   params: GraphWorkspaceParams,
 ): Nullable<GraphWorkspaceSceneRequest> {
   if (params.path) return null;
-  const filters = { categories: params.categories, types: params.types };
   switch (params.view) {
     case "network":
-      return { filters, kind: "network" };
+      return { filters: { categories: params.categories, types: params.types }, kind: "network" };
     case "person":
       return params.characterId === null
         ? null
-        : { depth: params.depth, filters, focusCharacterId: params.characterId, kind: "person" };
+        : {
+            depth: params.depth,
+            filters: { categories: params.categories },
+            focusCharacterId: params.characterId,
+            kind: "person",
+          };
     case "tree":
       if (params.treeScope === "full") return { kind: "genealogy" };
       return params.characterId === null
@@ -124,9 +131,23 @@ export function toGraphWorkspaceSceneRequest(
   }
 }
 
+function toCategoryParams({ categories }: Pick<GraphWorkspaceFilters, "categories">) {
+  return categories.length === 0 ? {} : { categories };
+}
+
 function toFilterParams(filters: GraphWorkspaceFilters) {
   return {
-    ...(filters.categories.length === 0 ? {} : { categories: filters.categories }),
+    ...toCategoryParams(filters),
     ...(filters.types.length === 0 ? {} : { relationshipTypes: filters.types }),
   };
+}
+
+function withInverseRelationshipTypes(types: readonly RelationshipType[]): RelationshipType[] {
+  const expanded = new Set(types);
+  for (const type of types) {
+    if (!isCatalogRelationshipType(type)) continue;
+    const inverse = getInverseRelationshipType(type);
+    if (inverse !== null) expanded.add(inverse);
+  }
+  return RelationshipTypeSchema.options.filter((type) => expanded.has(type));
 }
