@@ -4289,6 +4289,11 @@
           "description": "Pick a wider period to see the purchases.",
           "action": "Change the period"
         },
+        "undatedEmpty": {
+          "title": "No orders with a date in this period",
+          "description": "Orders without a date can be viewed under all time.",
+          "action": "Show all time"
+        },
         "filteredEmpty": {
           "title": "Nothing matches these filters",
           "description": "Try changing or resetting the filters.",
