@@ -29,6 +29,7 @@ const PICKER = {
   hintId: "relationship-participant-hint",
   id: "relationship-participant",
   label: messages.relationships.editor.participants.source,
+  placeholder: "Find a character by name",
   qualifierSlot: "relationship-participant-qualifier",
   rosterPath: `/api/books/${RELATIONSHIP_FIXTURE.book.id}/characters`,
 } as const;
@@ -394,5 +395,27 @@ describe("RelationshipParticipantPicker clear button", () => {
     await userEvent.keyboard("{Enter}");
 
     expect(onClear).toHaveBeenCalledOnce();
+  });
+});
+
+describe("RelationshipParticipantPicker empty trigger", () => {
+  it("shows the owner's placeholder instead of the default one while nobody is chosen", () => {
+    renderPicker({ placeholder: PICKER.placeholder });
+
+    expect(within(trigger()).getByText(PICKER.placeholder)).toBeInTheDocument();
+    expect(within(trigger()).queryByText(picker.placeholder)).not.toBeInTheDocument();
+  });
+
+  it("shows the default placeholder when the owner gives none", () => {
+    renderPicker();
+
+    expect(within(trigger()).getByText(picker.placeholder)).toBeInTheDocument();
+  });
+
+  it("shows the chosen name rather than the owner's placeholder once someone is chosen", () => {
+    renderPicker({ placeholder: PICKER.placeholder, value: participantOf(AEGON.conqueror) });
+
+    expect(within(trigger()).getByText(AEGON.conqueror.name)).toBeInTheDocument();
+    expect(within(trigger()).queryByText(PICKER.placeholder)).not.toBeInTheDocument();
   });
 });

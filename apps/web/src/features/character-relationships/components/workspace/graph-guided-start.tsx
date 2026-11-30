@@ -1,37 +1,44 @@
 "use client";
 
-import type {
-  BookCharacterSummaryView,
-  BookView,
-  CharacterSummaryView,
-  Nullable,
-} from "@app/shared";
+import type { BookView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useEffect, useId, useRef } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Illustration } from "@/components/illustration";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toCharacterBookContext, useBookCharacterSummary } from "@/features/characters";
-import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 
 import { getBookCharactersListPath } from "../../model/workspace/graph-workspace-routes";
+import { RelationshipParticipantPicker } from "../relationship-participant-picker";
 import { GraphWorkspaceMessage } from "./graph-workspace-message";
 
-const GUIDED_START = {
-  skeletonCount: 6,
-  topLimit: 6,
+const GUIDED_START_LAYOUT = {
+  body: "flex flex-col items-center gap-6 text-center @2xl/guided-start:flex-row @2xl/guided-start:gap-8 @2xl/guided-start:text-left",
+  container: "@container/guided-start w-full",
+  frame:
+    "mx-auto w-full max-w-4xl rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-6 @2xl/guided-start:p-8",
+  illustration: "h-40 shrink-0 @2xl/guided-start:h-56",
+  picker: "mt-5 w-full",
+  text: "flex w-full min-w-0 flex-col @2xl/guided-start:flex-1",
 } as const;
+
+type GraphGuidedStartPickerFocus = {
+  isRequested: boolean;
+  onFocused: () => void;
+};
 
 type GraphGuidedStartProps = {
   book: BookView;
   onChoose: (characterId: string) => void;
-  onOpenPicker: () => void;
-  view: "person" | "tree";
+  pickerFocus: GraphGuidedStartPickerFocus;
+  view: GraphGuidedStartView;
 };
 
-export function GraphGuidedStart({ book, onChoose, onOpenPicker, view }: GraphGuidedStartProps) {
+type GraphGuidedStartView = "person" | "tree";
+
+export function GraphGuidedStart({ book, onChoose, pickerFocus, view }: GraphGuidedStartProps) {
   const t = useTranslations("relationships.workspace.guided");
   const summary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
 
@@ -55,127 +62,95 @@ export function GraphGuidedStart({ book, onChoose, onOpenPicker, view }: GraphGu
     );
   }
 
+  if (summary.data === undefined) return <GuidedStartLoading />;
+
   return (
-    <PersonGuidedStart
-      book={book}
-      onChoose={onChoose}
-      onOpenPicker={onOpenPicker}
-      summary={summary.data ?? null}
-      view={view}
-    />
+    <GuidedStartCard bookId={book.id} onChoose={onChoose} pickerFocus={pickerFocus} view={view} />
   );
 }
 
-function PersonGuidedStart({
-  book,
+function GuidedStartCard({
+  bookId,
   onChoose,
-  onOpenPicker,
-  summary,
+  pickerFocus,
   view,
 }: {
-  book: BookView;
+  bookId: string;
   onChoose: (characterId: string) => void;
-  onOpenPicker: () => void;
-  summary: Nullable<BookCharacterSummaryView>;
-  view: "person" | "tree";
+  pickerFocus: GraphGuidedStartPickerFocus;
+  view: GraphGuidedStartView;
 }) {
-  const t = useTranslations("relationships.workspace.guided");
-  const hasQuickPicks = summary === null || summary.top.length > 0;
+  const t = useTranslations("relationships.workspace");
+  const titleId = useId();
+  const descriptionId = useId();
+  const pickerId = useId();
+  const pickerRef = useRef<Nullable<HTMLButtonElement>>(null);
+  const { isRequested, onFocused } = pickerFocus;
+
+  useEffect(() => {
+    if (!isRequested) return;
+    pickerRef.current?.focus();
+    onFocused();
+  }, [isRequested, onFocused]);
 
   return (
-    <section
-      aria-labelledby="graph-guided-title"
-      className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-6"
-    >
-      <div className="flex flex-col gap-4 @xl/workspace:flex-row @xl/workspace:items-center @xl/workspace:justify-between">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h2 className="font-heading text-xl font-semibold text-ink" id="graph-guided-title">
-            {t(view === "tree" ? "treeTitle" : "personTitle")}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t(toGuidedHintKey({ hasQuickPicks, view }))}
-          </p>
+    <div className={GUIDED_START_LAYOUT.container}>
+      <section aria-labelledby={titleId} className={GUIDED_START_LAYOUT.frame}>
+        <div className={GUIDED_START_LAYOUT.body}>
+          <Illustration
+            className={GUIDED_START_LAYOUT.illustration}
+            name="character-relationships/connection"
+            size="sm"
+          />
+          <div className={GUIDED_START_LAYOUT.text}>
+            <h2 className="font-heading text-2xl font-medium text-ink" id={titleId}>
+              {t("guided.start.title")}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground" id={descriptionId}>
+              {t(`guided.start.description.${view}`)}
+            </p>
+            <div className={GUIDED_START_LAYOUT.picker}>
+              <label className="sr-only" htmlFor={pickerId}>
+                {t("picker.label")}
+              </label>
+              <RelationshipParticipantPicker
+                bookId={bookId}
+                describedBy={descriptionId}
+                excludedIds={[]}
+                id={pickerId}
+                invalid={false}
+                onBlur={() => undefined}
+                onChange={(participant) => onChoose(participant.id)}
+                placeholder={t("guided.start.placeholder")}
+                ref={pickerRef}
+                value={null}
+              />
+            </div>
+          </div>
         </div>
-        <Button
-          className="h-11 w-full shrink-0 sm:h-10 @xl/workspace:w-auto"
-          onClick={onOpenPicker}
-          type="button"
-        >
-          <UiIcon name="search" />
-          {t("choose")}
-        </Button>
-      </div>
-      {hasQuickPicks ? (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold text-muted-foreground">
-            {summary === null
-              ? t("charactersTitle")
-              : t("charactersCount", { count: summary.totalVisibleCharacters })}
-          </h3>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 @3xl/workspace:grid-cols-6">
-            {summary === null
-              ? Array.from({ length: GUIDED_START.skeletonCount }, (_, index) => (
-                  <li key={index}>
-                    <Skeleton className="h-32 w-full rounded-2xl" />
-                  </li>
-                ))
-              : summary.top.slice(0, GUIDED_START.topLimit).map((character) => (
-                  <li className="min-w-0" key={character.characterId}>
-                    <PersonSuggestion character={character} onChoose={onChoose} />
-                  </li>
-                ))}
-          </ul>
-        </div>
-      ) : null}
-      <Button asChild className="self-start" variant="link">
-        <Link href={getBookCharactersListPath(book.id)}>{t("toCharacters")}</Link>
-      </Button>
-    </section>
+      </section>
+    </div>
   );
 }
 
-function PersonSuggestion({
-  character,
-  onChoose,
-}: {
-  character: CharacterSummaryView;
-  onChoose: (characterId: string) => void;
-}) {
-  const t = useTranslations("relationships.workspace.guided");
-  const tImportance = useTranslations("characters.importance");
-  const name = character.displayName ?? character.name;
-  const media = character.portrait ?? character.avatar;
+function GuidedStartLoading() {
+  const t = useTranslations("common");
 
   return (
-    <button
-      aria-label={t("pick", { name })}
-      className="flex h-full w-full cursor-pointer flex-col items-center gap-2 rounded-2xl border border-border bg-background/60 px-2 py-3 text-center transition-colors outline-none hover:border-accent-border hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-      onClick={() => onChoose(character.characterId)}
-      type="button"
-    >
-      <Avatar className="size-16 border-2 border-card shadow-soft ring-1 ring-border">
-        {media === null ? null : (
-          <AvatarImage alt="" className="object-cover" src={media.urls.thumb} />
-        )}
-        <AvatarFallback className="font-heading text-xl">
-          {name.trim().charAt(0).toUpperCase()}
-        </AvatarFallback>
-      </Avatar>
-      <span className="line-clamp-2 w-full text-sm leading-tight font-medium break-words text-ink">
-        {name}
-      </span>
-      <span className="text-xs text-muted-foreground">{tImportance(character.importance)}</span>
-    </button>
+    <div className={GUIDED_START_LAYOUT.container}>
+      <section aria-busy="true" className={GUIDED_START_LAYOUT.frame}>
+        <div className={GUIDED_START_LAYOUT.body}>
+          <Skeleton className={cn(GUIDED_START_LAYOUT.illustration, "aspect-4/3 rounded-2xl")} />
+          <div className={GUIDED_START_LAYOUT.text}>
+            <Skeleton className="mx-auto h-8 w-56 max-w-full @2xl/guided-start:mx-0" />
+            <Skeleton className="mx-auto mt-3 h-4 w-full max-w-sm @2xl/guided-start:mx-0" />
+            <Skeleton className={cn(GUIDED_START_LAYOUT.picker, "h-11 sm:h-10")} />
+          </div>
+        </div>
+        <span className="sr-only" role="status">
+          {t("loading")}
+        </span>
+      </section>
+    </div>
   );
-}
-
-function toGuidedHintKey({
-  hasQuickPicks,
-  view,
-}: {
-  hasQuickPicks: boolean;
-  view: "person" | "tree";
-}): "hint" | "hintSearchOnly" | "treeHint" {
-  if (view === "tree") return "treeHint";
-  return hasQuickPicks ? "hint" : "hintSearchOnly";
 }

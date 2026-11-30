@@ -28,6 +28,7 @@ const ILLUSTRATION_FORMAT = {
 } as const satisfies Record<string, IllustrationFormat>;
 
 const ILLUSTRATION_FORMAT_BY_ART = {
+  "character-relationships/connection": "landscape",
   "character-relationships/person-guided-start": "landscape",
   "email-sent": "square",
   "email-verified": "square",

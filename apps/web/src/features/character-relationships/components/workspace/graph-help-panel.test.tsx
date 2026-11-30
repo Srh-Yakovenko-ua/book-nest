@@ -1,0 +1,207 @@
+import type { ComponentProps } from "react";
+
+import { describe, expect, it, vi } from "vitest";
+
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+
+import { GraphHelpPanel } from "./graph-help-panel";
+
+const help = messages.relationships.workspace.help;
+
+const STEPS = [
+  help.panel.steps.character,
+  help.panel.steps.depth,
+  help.panel.steps.details,
+  help.panel.steps.path,
+];
+
+const TREE_STEPS = [
+  help.tree.steps.character,
+  help.tree.steps.scope,
+  help.tree.steps.links,
+  help.tree.steps.explore,
+];
+
+function helpRegion(): HTMLElement {
+  return screen.getByRole("complementary", { name: help.title });
+}
+
+function listedSteps() {
+  return within(within(helpRegion()).getByRole("list"))
+    .getAllByRole("listitem")
+    .map((item) => ({
+      text: within(item).getByRole("paragraph").textContent,
+      title: within(item).getByRole("heading", { level: 3 }).textContent,
+    }));
+}
+
+function renderHelp(overrides: Partial<ComponentProps<typeof GraphHelpPanel>> = {}) {
+  renderWithProviders(
+    <GraphHelpPanel
+      fitsCanvas
+      id="graph-person-help"
+      onClose={vi.fn()}
+      onRestoreFocus={vi.fn()}
+      open
+      reserveColumn={false}
+      topic="person"
+      widthClass="wide"
+      {...overrides}
+    />,
+  );
+}
+
+describe("GraphHelpPanel beside the map", () => {
+  it.each(["medium", "wide"] as const)(
+    "shows a region named after the map help at %s width",
+    (widthClass) => {
+      renderHelp({ widthClass });
+
+      expect(helpRegion()).toBeInTheDocument();
+    },
+  );
+
+  it("titles the panel with a level 2 heading", () => {
+    renderHelp();
+
+    expect(
+      within(helpRegion()).getByRole("heading", { level: 2, name: help.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the four steps in order, each a level 3 title with its text", () => {
+    renderHelp();
+
+    expect(listedSteps()).toEqual(STEPS);
+  });
+
+  it("shows the reading context note outside the steps list", () => {
+    renderHelp();
+
+    expect(within(helpRegion()).getByText(help.panel.note)).toBeInTheDocument();
+    expect(
+      within(within(helpRegion()).getByRole("list")).queryByText(help.panel.note),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides every icon from assistive technology", () => {
+    renderHelp();
+
+    const icons = Array.from(helpRegion().querySelectorAll("svg"));
+
+    expect(icons.length).toBeGreaterThanOrEqual(STEPS.length + 1);
+    for (const icon of icons) expect(icon).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("closes from its close button and hands the focus back", async () => {
+    const onClose = vi.fn();
+    const onRestoreFocus = vi.fn();
+    renderHelp({ onClose, onRestoreFocus });
+
+    await userEvent.click(screen.getByRole("button", { name: help.panel.close }));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onRestoreFocus).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the region out while the help is closed", () => {
+    renderHelp({ open: false });
+
+    expect(screen.queryByRole("complementary", { name: help.title })).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphHelpPanel on a compact screen", () => {
+  it("opens as a dialog named after the map help", () => {
+    renderHelp({ widthClass: "compact" });
+
+    expect(screen.getByRole("dialog", { name: help.title })).toBeInTheDocument();
+  });
+
+  it("describes the dialog with what the help covers", () => {
+    renderHelp({ widthClass: "compact" });
+
+    expect(screen.getByRole("dialog", { name: help.title })).toHaveAccessibleDescription(
+      help.panel.description,
+    );
+  });
+
+  it("asks to close from its close button", async () => {
+    const onClose = vi.fn();
+    renderHelp({ onClose, widthClass: "compact" });
+
+    await userEvent.click(screen.getByRole("button", { name: help.panel.close }));
+
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("GraphHelpPanel in a reserved column", () => {
+  it.each(["medium", "wide"] as const)(
+    "keeps the region and its close button out while the help is closed at %s width",
+    (widthClass) => {
+      renderHelp({ open: false, reserveColumn: true, widthClass });
+
+      expect(screen.queryByRole("complementary", { name: help.title })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: help.panel.close })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(["medium", "wide"] as const)(
+    "shows the open help inline as a region named after the map help at %s width",
+    (widthClass) => {
+      renderHelp({ reserveColumn: true, widthClass });
+
+      expect(helpRegion()).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    },
+  );
+
+  it("still opens as a dialog named after the map help on a compact screen", () => {
+    renderHelp({ reserveColumn: true, widthClass: "compact" });
+
+    expect(screen.getByRole("dialog", { name: help.title })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("complementary", { hidden: true, name: help.title }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphHelpPanel about the family tree", () => {
+  it("lists the four tree steps in order, each a level 3 title with its text", () => {
+    renderHelp({ topic: "tree" });
+
+    expect(listedSteps()).toEqual(TREE_STEPS);
+  });
+
+  it("shows the tree reading context note outside the steps list", () => {
+    renderHelp({ topic: "tree" });
+
+    expect(within(helpRegion()).getByText(help.tree.note)).toBeInTheDocument();
+    expect(
+      within(within(helpRegion()).getByRole("list")).queryByText(help.tree.note),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the person map steps and note out", () => {
+    renderHelp({ topic: "tree" });
+
+    for (const text of [
+      help.panel.steps.depth.title,
+      help.panel.steps.details.title,
+      help.panel.steps.path.title,
+      help.panel.note,
+    ]) {
+      expect(within(helpRegion()).queryByText(text)).not.toBeInTheDocument();
+    }
+  });
+
+  it("describes the dialog with what the tree help covers on a compact screen", () => {
+    renderHelp({ topic: "tree", widthClass: "compact" });
+
+    expect(screen.getByRole("dialog", { name: help.title })).toHaveAccessibleDescription(
+      help.tree.description,
+    );
+  });
+});
