@@ -16,7 +16,11 @@ export const NETWORK_SCENE_BUDGET = {
   focusNeighbors: 10,
 } as const;
 
-export type NetworkExpansion = { extraClusters: number; focus: NetworkFocusExpansion };
+export type NetworkExpansion = {
+  extraClusters: number;
+  focus: NetworkFocusExpansion;
+  revealedBucketIds: readonly string[];
+};
 
 export type NetworkFocusExpansion = {
   bucketId: Nullable<string>;
@@ -42,6 +46,7 @@ export type NetworkScene =
       hiddenBucketCount: number;
       kind: "overview";
       links: readonly NetworkAggregateLink[];
+      nextBucketCount: number;
     };
 
 type FocusPairTally = {
@@ -53,6 +58,7 @@ type FocusPairTally = {
 export const EMPTY_NETWORK_EXPANSION: NetworkExpansion = {
   extraClusters: 0,
   focus: { bucketId: null, pages: 0, revealedIds: [] },
+  revealedBucketIds: [],
 };
 
 export function buildNetworkScene({
@@ -132,6 +138,22 @@ export function toNetworkLinkExplore({
   return { bucketId, revealIds };
 }
 
+export function withMoreNetworkClusters({
+  expansion,
+  index,
+}: {
+  expansion: NetworkExpansion;
+  index: NetworkIndex;
+}): NetworkExpansion {
+  const total = index.buckets.length;
+  const hiddenCount = total - toOverviewBuckets({ expansion, index }).length;
+  if (hiddenCount === 0) return expansion;
+  if (hiddenCount > NETWORK_SCENE_BUDGET.clusters) {
+    return { ...expansion, extraClusters: expansion.extraClusters + 1 };
+  }
+  return { ...expansion, extraClusters: Math.ceil(total / NETWORK_SCENE_BUDGET.clusters) - 1 };
+}
+
 export function withMoreNetworkMembers(expansion: NetworkExpansion): NetworkExpansion {
   return { ...expansion, focus: { ...expansion.focus, pages: expansion.focus.pages + 1 } };
 }
@@ -158,6 +180,21 @@ export function withNetworkFocus({
   }
   if (isSameBucket && addedIds.length === 0) return expansion;
   return { ...expansion, focus: { ...focus, revealedIds: [...focus.revealedIds, ...addedIds] } };
+}
+
+export function withRevealedNetworkBucket({
+  bucketId,
+  expansion,
+  index,
+}: {
+  bucketId: string;
+  expansion: NetworkExpansion;
+  index: NetworkIndex;
+}): NetworkExpansion {
+  const order = index.buckets.findIndex((bucket) => bucket.id === bucketId);
+  if (order === -1 || order < toOverviewBudget(expansion)) return expansion;
+  if (expansion.revealedBucketIds.includes(bucketId)) return expansion;
+  return { ...expansion, revealedBucketIds: [...expansion.revealedBucketIds, bucketId] };
 }
 
 function buildFocusScene({
@@ -208,12 +245,13 @@ function buildOverviewScene({
   expansion: NetworkExpansion;
   index: NetworkIndex;
 }): NetworkScene {
-  const buckets = index.buckets.slice(
-    0,
-    NETWORK_SCENE_BUDGET.clusters * (1 + expansion.extraClusters),
-  );
+  const buckets = toOverviewBuckets({ expansion, index });
   const shownIds = new Set(buckets.map((bucket) => bucket.id));
   const hiddenBucketCount = index.buckets.length - buckets.length;
+  const nextBuckets = toOverviewBuckets({
+    expansion: withMoreNetworkClusters({ expansion, index }),
+    index,
+  });
   return {
     buckets,
     hasMoreBuckets: hiddenBucketCount > 0,
@@ -222,6 +260,7 @@ function buildOverviewScene({
     links: index.bucketLinks.filter(
       (link) => shownIds.has(link.sourceId) && shownIds.has(link.targetId),
     ),
+    nextBucketCount: nextBuckets.length - buckets.length,
   };
 }
 
@@ -259,6 +298,22 @@ function tallyFocusPairs({
     }
   }
   return { connectionIds, linkPairs, neighborPairs };
+}
+
+function toOverviewBuckets({
+  expansion,
+  index,
+}: {
+  expansion: NetworkExpansion;
+  index: NetworkIndex;
+}): NetworkBucket[] {
+  const budget = toOverviewBudget(expansion);
+  const revealedIds = new Set(expansion.revealedBucketIds);
+  return index.buckets.filter((bucket, order) => order < budget || revealedIds.has(bucket.id));
+}
+
+function toOverviewBudget(expansion: NetworkExpansion): number {
+  return NETWORK_SCENE_BUDGET.clusters * (1 + expansion.extraClusters);
 }
 
 function toShownMemberIds({

@@ -17,7 +17,6 @@ import {
 import { Button } from "@/components/ui/button";
 
 import type { NetworkScene } from "../../model/workspace/graph-network-scene";
-import type { NetworkGrouping } from "../../model/workspace/graph-workspace-params";
 
 import { NETWORK_SCENE_BUDGET } from "../../model/workspace/graph-network-scene";
 import { useNetworkBucketLabel } from "./use-network-bucket-label";
@@ -27,54 +26,27 @@ const FOCUS_BAR = {
 } as const;
 
 type GraphNetworkFocusBarProps = {
-  grouping: NetworkGrouping;
   onFocusGroup: (bucketId: Nullable<string>) => void;
-  onMoreClusters: () => void;
   onMoreMembers: () => void;
   onOpenMembers: () => void;
-  scene: NetworkScene;
+  scene: Extract<NetworkScene, { kind: "focus" }>;
 };
 
 export function GraphNetworkFocusBar({
-  grouping,
   onFocusGroup,
-  onMoreClusters,
   onMoreMembers,
   onOpenMembers,
   scene,
 }: GraphNetworkFocusBarProps) {
   const t = useTranslations("relationships.workspace.network");
   const toLabel = useNetworkBucketLabel();
-
-  if (scene.kind === "overview") {
-    return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-          {t(`overview.hint.${grouping}`)} {t("overview.links", { count: scene.links.length })}
-        </p>
-        {scene.hasMoreBuckets ? (
-          <Button
-            className={FOCUS_BAR.hitArea}
-            onClick={onMoreClusters}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Plus aria-hidden />
-            {t("overview.moreGroups", { count: scene.hiddenBucketCount })}
-          </Button>
-        ) : null}
-      </div>
-    );
-  }
-
   const groupLabel = toLabel(scene.bucket.label);
   const total = scene.bucket.memberIds.length;
   const nextPage = Math.min(NETWORK_SCENE_BUDGET.focusMembers, scene.hiddenMemberCount);
 
   return (
-    <div className="flex flex-col gap-2">
-      <Breadcrumb aria-label={t("focus.breadcrumb")}>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <Breadcrumb aria-label={t("focus.breadcrumb")} className="min-w-0">
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink asChild>
@@ -99,7 +71,7 @@ export function GraphNetworkFocusBar({
         </BreadcrumbList>
       </Breadcrumb>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+        <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
           <span>{t("focus.shown", { shown: scene.memberIds.length, total })}</span>
           {scene.hiddenNeighborCount > 0 ? (
             <span>{t("focus.hiddenNeighbors", { count: scene.hiddenNeighborCount })}</span>

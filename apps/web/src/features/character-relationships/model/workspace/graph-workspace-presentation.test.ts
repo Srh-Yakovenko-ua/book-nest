@@ -523,13 +523,53 @@ describe("buildGraphWorkspacePresentation", () => {
     view: GraphWorkspaceView;
   }>([
     { empty: "filteredEmpty", filters: { categories: ["social"], types: [] }, view: "person" },
-    { empty: "filteredEmpty", filters: { categories: [], types: ["friend_of"] }, view: "network" },
     { empty: "noRelations", filters: { categories: [], types: [] }, view: "person" },
-    { empty: "networkEmpty", filters: { categories: [], types: [] }, view: "network" },
   ])("explains an empty $view map as $empty", ({ empty, filters, view }) => {
     const params = { ...PERSON_PARAMS, ...filters, view };
 
     expect(presentationFor({ graph: LONE_GRAPH, params })?.empty).toBe(empty);
+  });
+
+  it.each<{ filters: Pick<GraphWorkspaceParams, "categories" | "types">; label: string }>([
+    { filters: { categories: [], types: [] }, label: "without filters" },
+    { filters: { categories: [], types: ["friend_of"] }, label: "with active filters" },
+  ])("keeps the characters of an unlinked network on the map $label", ({ filters }) => {
+    const presentation = presentationFor({
+      graph: LONE_GRAPH,
+      params: { ...NETWORK_PARAMS, ...filters },
+    });
+
+    expect({
+      empty: presentation?.empty,
+      isUnlinked: presentation?.notices.includes("networkUnlinked"),
+    }).toEqual({ empty: null, isUnlinked: true });
+  });
+
+  it.each<{
+    empty: GraphPresentationEmpty;
+    filters: Pick<GraphWorkspaceParams, "categories" | "types">;
+    label: string;
+  }>([
+    { empty: "networkEmpty", filters: { categories: [], types: [] }, label: "without filters" },
+    {
+      empty: "filteredEmpty",
+      filters: { categories: ["social"], types: [] },
+      label: "filtered by category",
+    },
+    {
+      empty: "filteredEmpty",
+      filters: { categories: [], types: ["friend_of"] },
+      label: "filtered by type",
+    },
+  ])("explains a network without characters $label as $empty", ({ empty, filters }) => {
+    const graph = makeRelationshipGraph({ edges: [], nodes: [] });
+    const presentation = presentationFor({ graph, params: { ...NETWORK_PARAMS, ...filters } });
+
+    expect({
+      empty: presentation?.empty,
+      hasFallback: presentation?.notices.includes("fallbackComponents"),
+      isUnlinked: presentation?.notices.includes("networkUnlinked"),
+    }).toEqual({ empty, hasFallback: false, isUnlinked: false });
   });
 
   it("explains nothing when the map has relationships", () => {

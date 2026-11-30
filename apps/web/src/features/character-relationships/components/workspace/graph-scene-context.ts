@@ -23,6 +23,10 @@ export const GRAPH_SCENE_FLOW = {
   treeNode: "workspace-tree",
 } as const;
 
+export const GRAPH_NETWORK_GROUP_TABS = ["overview", "members", "links"] as const;
+
+export type GraphNetworkGroupTab = (typeof GRAPH_NETWORK_GROUP_TABS)[number];
+
 export type GraphSceneFlowEdge = Edge<
   GraphSceneEdgeData,
   | typeof GRAPH_SCENE_FLOW.aggregateEdge
@@ -45,7 +49,7 @@ export type GraphSceneSelection =
   | { id: string; kind: "aggregate" }
   | { id: string; kind: "character" }
   | { id: string; kind: "connection" }
-  | { id: string; kind: "members" };
+  | { id: string; kind: "group"; tab: GraphNetworkGroupTab };
 
 export type GraphSceneSelectionKind = NonNullable<GraphSceneSelection>["kind"];
 

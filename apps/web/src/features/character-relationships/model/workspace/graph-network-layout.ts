@@ -7,14 +7,22 @@ import type { NetworkAggregateLink, NetworkBucket } from "./graph-network-index"
 import type { NetworkScene } from "./graph-network-scene";
 import type { GraphWorkspacePositions } from "./graph-workspace-layout";
 
+import { NETWORK_SCENE_BUDGET } from "./graph-network-scene";
 import { GRAPH_NODE_BOX } from "./graph-workspace-layout";
 
 export const NETWORK_LAYOUT = {
   firstAngle: -Math.PI / 2,
-  focus: { memberGap: 32, neighborClearance: 64, neighborGap: 24 },
+  focus: { memberGap: 32, neighborClearance: 64, neighborGap: 24, verticalCost: 1 },
   originPull: 0.25,
-  overview: { bucketGap: 48, occlusionMargin: 8, occlusionMaxBuckets: 48, occlusionReach: 3 },
-  revision: "network-3",
+  overview: {
+    bucketGap: 64,
+    occlusionMargin: 8,
+    occlusionMaxBuckets: 48,
+    occlusionReach: 3,
+    pageSize: NETWORK_SCENE_BUDGET.clusters,
+    verticalCost: 2,
+  },
+  revision: "network-4",
   tolerance: 1e-6,
 } as const;
 
@@ -54,21 +62,24 @@ function chooseCell({
   cellSize,
   penaltyOf,
   positions,
+  verticalCost,
   weights,
 }: {
   candidates: Iterable<GridCell>;
   cellSize: CellSize;
   penaltyOf: (point: RelationshipGraphPoint) => number;
   positions: ReadonlyMap<string, RelationshipGraphPoint>;
+  verticalCost: number;
   weights: ReadonlyMap<string, number>;
 }): Nullable<GridCell> {
   let best: Nullable<ScoredCell> = null;
   for (const cell of candidates) {
     const point = toPoint({ cell, cellSize });
-    let score = NETWORK_LAYOUT.originPull * Math.hypot(point.x, point.y);
+    let score = NETWORK_LAYOUT.originPull * Math.hypot(point.x, point.y * verticalCost);
     for (const [otherId, weight] of weights) {
       const other = positions.get(otherId);
-      if (other !== undefined) score += weight * Math.hypot(point.x - other.x, point.y - other.y);
+      if (other === undefined) continue;
+      score += weight * Math.hypot(point.x - other.x, (point.y - other.y) * verticalCost);
     }
     const scored = { cell, score: score + penaltyOf(point) };
     if (best === null || isBetterCell({ candidate: scored, current: best })) best = scored;
@@ -137,6 +148,7 @@ function layoutFocusScene(scene: FocusScene): GraphWorkspacePositions {
     cellSize: toCellSize({ box: GRAPH_NODE_BOX.character, gap: NETWORK_LAYOUT.focus.memberGap }),
     ids: scene.memberIds,
     occlusion: { kind: "ignore" },
+    verticalCost: NETWORK_LAYOUT.focus.verticalCost,
     weights: toWeightMap(
       scene.connections.map((connection) => ({
         leftId: connection.sourceId,
@@ -165,6 +177,7 @@ function layoutOverviewScene(scene: OverviewScene): GraphWorkspacePositions {
     cellSize: toCellSize({ box: GRAPH_NODE_BOX.cluster, gap: NETWORK_LAYOUT.overview.bucketGap }),
     ids: toOverviewOrder({ buckets: scene.buckets, weights }),
     occlusion: toOverviewOcclusion(scene.buckets.length),
+    verticalCost: NETWORK_LAYOUT.overview.verticalCost,
     weights,
   });
 }
@@ -247,11 +260,13 @@ function placeOnGrid({
   cellSize,
   ids,
   occlusion,
+  verticalCost,
   weights,
 }: {
   cellSize: CellSize;
   ids: readonly string[];
   occlusion: Occlusion;
+  verticalCost: number;
   weights: WeightMap;
 }): Map<string, RelationshipGraphPoint> {
   const origin: GridCell = { column: 0, row: 0 };
@@ -272,6 +287,7 @@ function placeOnGrid({
         weights: linkWeights,
       }),
       positions,
+      verticalCost,
       weights: linkWeights,
     });
     if (cell === null) continue;
@@ -439,19 +455,45 @@ function toOverviewOrder({
   buckets: readonly NetworkBucket[];
   weights: WeightMap;
 }): string[] {
+  const { pageSize } = NETWORK_LAYOUT.overview;
+  const order: string[] = [];
+  for (let start = 0; start < buckets.length; start += pageSize) {
+    order.push(
+      ...toPageOrder({ buckets: buckets.slice(start, start + pageSize), placed: order, weights }),
+    );
+  }
+  return order;
+}
+
+function toPageOrder({
+  buckets,
+  placed,
+  weights,
+}: {
+  buckets: readonly NetworkBucket[];
+  placed: readonly string[];
+  weights: WeightMap;
+}): string[] {
   const sizeById = new Map(buckets.map((bucket) => [bucket.id, bucket.memberIds.length]));
+  const pending = new Set(sizeById.keys());
   const totalWeightById = new Map<string, number>();
-  for (const [id, row] of weights) {
+  for (const id of pending) {
     let total = 0;
-    for (const weight of row.values()) total += weight;
+    for (const [otherId, weight] of weights.get(id) ?? new Map<string, number>()) {
+      if (pending.has(otherId)) total += weight;
+    }
     totalWeightById.set(id, total);
   }
   const pullById = new Map<string, number>();
-  const pending = new Set(sizeById.keys());
+  for (const placedId of placed) {
+    for (const [otherId, weight] of weights.get(placedId) ?? new Map<string, number>()) {
+      if (pending.has(otherId)) pullById.set(otherId, (pullById.get(otherId) ?? 0) + weight);
+    }
+  }
   const order: string[] = [];
   while (pending.size > 0) {
     const scoreOf =
-      order.length === 0
+      order.length === 0 && placed.length === 0
         ? (id: string) => totalWeightById.get(id) ?? 0
         : (id: string) => pullById.get(id) ?? 0;
     const next = pickStrongest({ candidates: pending, scoreOf, sizeById });

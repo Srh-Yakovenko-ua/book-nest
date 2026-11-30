@@ -141,9 +141,21 @@ const FILTERS_RESET = {
 export const GRAPH_WORKSPACE_RESET = {
   filters: FILTERS_RESET,
   map: { ...FILTERS_RESET, characterId: null, depth: CHARACTER_GRAPH_DEPTH_DEFAULT },
+  network: {
+    ...FILTERS_RESET,
+    from: null,
+    networkFocus: null,
+    networkGroup: "group",
+    path: false,
+    to: null,
+  },
 } satisfies {
   filters: Pick<GraphWorkspaceParams, "categories" | "types">;
   map: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "types">;
+  network: Pick<
+    GraphWorkspaceParams,
+    "categories" | "from" | "networkFocus" | "networkGroup" | "path" | "to" | "types"
+  >;
 };
 
 export function canonicalizeGraphWorkspaceParams(
@@ -157,7 +169,7 @@ export function canonicalizeGraphWorkspaceParams(
     ...params,
     ...filters,
     from: params.path ? params.from : null,
-    networkFocus: params.view === "network" && !params.path ? params.networkFocus : null,
+    networkFocus: params.view === "network" ? params.networkFocus : null,
     personMode: params.view === "person" ? params.personMode : "map",
     to: params.path ? params.to : null,
   };

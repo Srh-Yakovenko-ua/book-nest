@@ -51,8 +51,10 @@ type GraphWorkspaceActions = {
     origin?: GraphPathOrigin;
     to?: Nullable<string>;
   }) => void;
+  openTree: (characterId: string) => void;
   resetFilters: () => void;
   resetMap: () => void;
+  resetNetworkMap: () => void;
   resetTreeLinks: () => void;
   setDepth: (depth: number) => void;
   setFilters: (filters: { categories: RelationshipCategory[]; types: RelationshipType[] }) => void;
@@ -105,8 +107,11 @@ export function useGraphWorkspaceState(): GraphWorkspaceState {
         HISTORY.push,
       ),
     openPath: ({ from, to }) => void setParams({ from, path: true, to: to ?? null }, HISTORY.push),
+    openTree: (characterId) =>
+      void setParams({ characterId, treeScope: "branch", view: "tree" }, HISTORY.push),
     resetFilters: () => void setParams(GRAPH_WORKSPACE_RESET.filters, HISTORY.replace),
     resetMap: () => void setParams(GRAPH_WORKSPACE_RESET.map, HISTORY.push),
+    resetNetworkMap: () => void setParams(GRAPH_WORKSPACE_RESET.network, HISTORY.push),
     resetTreeLinks: () => void setParams({ treeLinks: TREE_LINKS_DEFAULT }, HISTORY.replace),
     setDepth: (depth) => void setParams({ depth }, HISTORY.replace),
     setFilters: (filters) =>

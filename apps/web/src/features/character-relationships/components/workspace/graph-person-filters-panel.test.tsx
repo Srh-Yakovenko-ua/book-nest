@@ -1,3 +1,4 @@
+import type { RelationshipType } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
@@ -10,11 +11,32 @@ import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
 
 const copy = {
   categories: messages.relationships.categories,
-  emptyTypes: messages.relationships.graph.controls.types.empty,
+  controls: messages.relationships.graph.controls,
   filters: messages.relationships.workspace.filters,
   lead: messages.relationships.workspace.help.filters,
+  networkFilters: messages.relationships.workspace.networkControls.filters,
   types: messages.relationships.types,
 };
+
+const FAMILY_TYPES = [
+  "biological_parent_of",
+  "biological_child_of",
+  "adoptive_parent_of",
+  "adoptive_child_of",
+  "step_parent_of",
+  "step_child_of",
+  "guardian_of",
+  "ward_of",
+  "ancestor_of",
+  "descendant_of",
+  "sibling_of",
+  "half_sibling_of",
+  "step_sibling_of",
+  "twin_of",
+  "spouse_of",
+  "ex_spouse_of",
+  "relative_of",
+] as const;
 
 const translate = createTranslator({
   locale: "uk",
@@ -24,14 +46,24 @@ const translate = createTranslator({
 
 const TRIGGER_ID = "graph-workspace-filters";
 
-function categoryCheckbox(dialog: HTMLElement, category: keyof typeof copy.categories) {
-  const categories = within(dialog).getByRole("group", { name: copy.filters.panel.categories });
-  return within(categories).getByRole("checkbox", { name: copy.categories[category] });
+function chipRemoveName(label: string): string {
+  return `Прибрати ${label}`;
+}
+
+async function chooseOption(dialog: HTMLElement, field: string, option: string) {
+  await openList(dialog, field);
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+  await closeList();
 }
 
 async function closeFilters(dialog: HTMLElement) {
   await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.close }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+}
+
+async function closeList() {
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
 }
 
 function filtersTrigger(): HTMLElement {
@@ -41,6 +73,11 @@ function filtersTrigger(): HTMLElement {
 async function openFilters(): Promise<HTMLElement> {
   await userEvent.click(filtersTrigger());
   return screen.findByRole("dialog", { name: copy.filters.panel.title });
+}
+
+async function openList(dialog: HTMLElement, field: string): Promise<HTMLElement> {
+  await userEvent.click(within(dialog).getByRole("button", { name: field }));
+  return screen.findByRole("listbox");
 }
 
 function renderPanel(overrides: Partial<ComponentProps<typeof GraphPersonFiltersPanel>> = {}) {
@@ -56,8 +93,10 @@ function renderPanel(overrides: Partial<ComponentProps<typeof GraphPersonFilters
   );
 }
 
-function typeSearch(dialog: HTMLElement): HTMLElement {
-  return within(dialog).getByRole("searchbox", { name: copy.filters.panel.searchLabel });
+async function searchTypes(dialog: HTMLElement, text: string): Promise<HTMLElement> {
+  const list = await openList(dialog, copy.filters.panel.types);
+  await userEvent.type(await screen.findByPlaceholderText(copy.controls.types.search), text);
+  return list;
 }
 
 describe("GraphPersonFiltersPanel trigger", () => {
@@ -79,37 +118,78 @@ describe("GraphPersonFiltersPanel trigger", () => {
 });
 
 describe("GraphPersonFiltersPanel draft", () => {
-  it("applies a checked category once from the apply button", async () => {
+  it("applies a chosen category once from the apply button", async () => {
     const onChange = vi.fn();
     renderPanel({ onChange });
     const dialog = await openFilters();
 
-    await userEvent.click(categoryCheckbox(dialog, "family"));
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
     await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["family"], types: [] });
   });
 
-  it("applies the committed categories without the one unchecked in the draft", async () => {
+  it("applies the committed categories without the one whose chip was removed in the draft", async () => {
     const onChange = vi.fn();
     renderPanel({ categories: ["family", "romantic"], onChange });
     const dialog = await openFilters();
 
-    await userEvent.click(categoryCheckbox(dialog, "family"));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: chipRemoveName(copy.categories.family) }),
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["romantic"], types: [] });
   });
 
-  it("leaves the filters alone while a category is only checked in the draft", async () => {
+  it("applies the committed categories without the one chosen again in the list", async () => {
+    const onChange = vi.fn();
+    renderPanel({ categories: ["family", "romantic"], onChange });
+    const dialog = await openFilters();
+
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["romantic"], types: [] });
+  });
+
+  it("leaves the filters alone while a category is only chosen in the draft", async () => {
     const onChange = vi.fn();
     renderPanel({ onChange });
     const dialog = await openFilters();
 
-    await userEvent.click(categoryCheckbox(dialog, "family"));
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
 
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("shows a chosen category as a chip in the draft", async () => {
+    renderPanel();
+    const dialog = await openFilters();
+
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
+
+    expect(
+      within(dialog).getByRole("button", { name: chipRemoveName(copy.categories.family) }),
+    ).toBeInTheDocument();
+  });
+
+  it.each<{ committed: RelationshipType[]; kept: RelationshipType[] }>([
+    { committed: ["friend_of"], kept: [] },
+    { committed: ["friend_of", "sibling_of"], kept: ["sibling_of"] },
+  ])(
+    "drops only the types the chosen category excludes from $committed once applied",
+    async ({ committed, kept }) => {
+      const onChange = vi.fn();
+      renderPanel({ onChange, types: committed });
+      const dialog = await openFilters();
+
+      await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
+      await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["family"], types: kept });
+    },
+  );
 
   it("closes the sheet once the filters are applied", async () => {
     renderPanel();
@@ -134,7 +214,7 @@ describe("GraphPersonFiltersPanel draft", () => {
     const onChange = vi.fn();
     renderPanel({ onChange });
     const dialog = await openFilters();
-    await userEvent.click(categoryCheckbox(dialog, "family"));
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
 
     await closeFilters(dialog);
 
@@ -144,38 +224,65 @@ describe("GraphPersonFiltersPanel draft", () => {
   it("shows the committed filters again when reopened after closing without applying", async () => {
     renderPanel({ categories: ["romantic"] });
     const first = await openFilters();
-    await userEvent.click(categoryCheckbox(first, "family"));
+    await chooseOption(first, copy.filters.panel.categories, copy.categories.family);
     await closeFilters(first);
 
     const reopened = await openFilters();
 
-    expect(categoryCheckbox(reopened, "family")).not.toBeChecked();
-    expect(categoryCheckbox(reopened, "romantic")).toBeChecked();
+    expect(
+      within(reopened).queryByRole("button", { name: chipRemoveName(copy.categories.family) }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(reopened).getByRole("button", { name: chipRemoveName(copy.categories.romantic) }),
+    ).toBeInTheDocument();
   });
 });
 
-describe("GraphPersonFiltersPanel type search", () => {
-  it("narrows the type list to the types whose label matches the search", async () => {
+describe("GraphPersonFiltersPanel open callback", () => {
+  it("reports the sheet opened from its trigger and closed once the filters are applied", async () => {
+    const onOpenChange = vi.fn();
+    renderPanel({ onOpenChange });
+    const dialog = await openFilters();
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("reports the sheet opened and then closed from its close button", async () => {
+    const onOpenChange = vi.fn();
+    renderPanel({ onOpenChange });
+    const dialog = await openFilters();
+
+    await closeFilters(dialog);
+
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+describe("GraphPersonFiltersPanel type list", () => {
+  it("narrows the type options to the types whose label matches the search", async () => {
     renderPanel();
     const dialog = await openFilters();
 
-    await userEvent.type(typeSearch(dialog), copy.types.friend_of);
+    const list = await searchTypes(dialog, copy.types.friend_of);
 
-    const types = within(within(dialog).getByRole("group", { name: copy.filters.panel.types }));
-    expect(types.getAllByRole("checkbox")).toHaveLength(2);
-    expect(types.getByRole("checkbox", { name: copy.types.friend_of })).toBeInTheDocument();
-    expect(types.getByRole("checkbox", { name: copy.types.best_friend_of })).toBeInTheDocument();
+    expect(within(list).getAllByRole("option")).toHaveLength(2);
+    expect(within(list).getByRole("option", { name: copy.types.friend_of })).toBeInTheDocument();
+    expect(
+      within(list).getByRole("option", { name: copy.types.best_friend_of }),
+    ).toBeInTheDocument();
   });
 
-  it("applies a type checked through the search", async () => {
+  it("applies a type chosen through the search", async () => {
     const onChange = vi.fn();
     renderPanel({ onChange });
     const dialog = await openFilters();
+    const list = await searchTypes(dialog, copy.types.friend_of);
 
-    await userEvent.type(typeSearch(dialog), copy.types.friend_of);
-    await userEvent.click(
-      within(dialog).getByRole("checkbox", { name: copy.types.best_friend_of }),
-    );
+    await userEvent.click(within(list).getByRole("option", { name: copy.types.best_friend_of }));
+    await closeList();
     await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
@@ -184,50 +291,72 @@ describe("GraphPersonFiltersPanel type search", () => {
     });
   });
 
-  it("replaces the type list with an empty status when the search matches no type", async () => {
+  it("replaces the type options with the empty notice when the search matches no type", async () => {
     renderPanel();
     const dialog = await openFilters();
 
-    await userEvent.type(typeSearch(dialog), "zzz");
+    const list = await searchTypes(dialog, "zzz");
 
-    expect(within(dialog).getByRole("status")).toHaveTextContent(copy.emptyTypes);
-    expect(
-      within(dialog).queryByRole("group", { name: copy.filters.panel.types }),
-    ).not.toBeInTheDocument();
+    expect(within(list).getByText(copy.controls.types.empty)).toBeInTheDocument();
+    expect(within(list).queryByRole("option")).not.toBeInTheDocument();
   });
 
-  it("keeps the type status in place but silent while the search matches types", async () => {
+  it("keeps the empty notice away while the search matches types", async () => {
     renderPanel();
     const dialog = await openFilters();
 
-    await userEvent.type(typeSearch(dialog), copy.types.friend_of);
+    const list = await searchTypes(dialog, copy.types.friend_of);
 
-    expect(within(dialog).getByRole("status")).toBeEmptyDOMElement();
+    expect(within(list).queryByText(copy.controls.types.empty)).not.toBeInTheDocument();
   });
 
-  it("clears a filled search on Escape and keeps the sheet open", async () => {
+  it("closes only the type list on Escape and keeps the sheet open", async () => {
     renderPanel();
     const dialog = await openFilters();
-    const search = typeSearch(dialog);
-    await userEvent.type(search, "zzz");
+    await searchTypes(dialog, copy.types.friend_of);
 
     await userEvent.keyboard("{Escape}");
 
-    expect(search).toHaveValue("");
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: copy.filters.panel.title })).toBeInTheDocument();
   });
 
-  it("closes on Escape from an empty search without applying the draft", async () => {
+  it("closes the sheet on a second Escape without applying the draft", async () => {
     const onChange = vi.fn();
     renderPanel({ onChange });
     const dialog = await openFilters();
-    await userEvent.click(categoryCheckbox(dialog, "family"));
-    await userEvent.click(typeSearch(dialog));
+    await openList(dialog, copy.filters.panel.categories);
+    await userEvent.click(await screen.findByRole("option", { name: copy.categories.family }));
+    await closeList();
 
     await userEvent.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("offers only the family types once the family category is chosen", async () => {
+    renderPanel();
+    const dialog = await openFilters();
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
+
+    const list = await openList(dialog, copy.filters.panel.types);
+
+    expect(
+      within(list)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(FAMILY_TYPES.map((type) => copy.types[type]));
+  });
+
+  it("offers the types of every category while no category is chosen", async () => {
+    renderPanel();
+    const dialog = await openFilters();
+
+    const list = await openList(dialog, copy.filters.panel.types);
+
+    expect(within(list).getByRole("option", { name: copy.types.friend_of })).toBeInTheDocument();
+    expect(within(list).getByRole("option", { name: copy.types.sibling_of })).toBeInTheDocument();
   });
 
   it("describes the type list with what a type means on the map", async () => {
@@ -248,9 +377,36 @@ describe("GraphPersonFiltersPanel type search", () => {
     expect(types).toHaveAccessibleDescription(
       expect.stringContaining(`«${copy.types.biological_child_of}»`),
     );
+    const list = await openList(dialog, copy.filters.panel.types);
     expect(
-      within(types).getByRole("checkbox", { name: copy.types.biological_child_of }),
+      within(list).getByRole("option", { name: copy.types.biological_child_of }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("GraphPersonFiltersPanel network copy", () => {
+  it("describes the sheet with the description it is given", async () => {
+    renderPanel({
+      description: copy.networkFilters.lead,
+      typesHint: copy.networkFilters.typesHint,
+    });
+
+    const dialog = await openFilters();
+
+    expect(dialog).toHaveAccessibleDescription(copy.networkFilters.lead);
+  });
+
+  it("describes the type list with the types hint it is given", async () => {
+    renderPanel({
+      description: copy.networkFilters.lead,
+      typesHint: copy.networkFilters.typesHint,
+    });
+
+    const dialog = await openFilters();
+
+    expect(
+      within(dialog).getByRole("group", { name: copy.filters.panel.types }),
+    ).toHaveAccessibleDescription(copy.networkFilters.typesHint);
   });
 });
 
@@ -269,11 +425,15 @@ describe("GraphPersonFiltersPanel reset", () => {
   it("clears the draft on reset", async () => {
     renderPanel({ categories: ["family"] });
     const dialog = await openFilters();
-    expect(categoryCheckbox(dialog, "family")).toBeChecked();
+    expect(
+      within(dialog).getByRole("button", { name: chipRemoveName(copy.categories.family) }),
+    ).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
 
-    expect(categoryCheckbox(dialog, "family")).not.toBeChecked();
+    expect(
+      within(dialog).queryByRole("button", { name: chipRemoveName(copy.categories.family) }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the reset focusable but inert while neither the filters nor the draft hold any", async () => {
@@ -293,7 +453,7 @@ describe("GraphPersonFiltersPanel reset", () => {
     const onReset = vi.fn();
     renderPanel({ onReset });
     const dialog = await openFilters();
-    await userEvent.click(categoryCheckbox(dialog, "family"));
+    await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
 
     await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
 

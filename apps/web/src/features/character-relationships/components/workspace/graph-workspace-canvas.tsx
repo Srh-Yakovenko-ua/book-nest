@@ -284,7 +284,7 @@ export function GraphWorkspaceCanvas({
                 )}
                 {network === null ? null : (
                   <>
-                    <GraphNetworkCameraFocus />
+                    <GraphNetworkCameraFocus sceneKey={sceneKey} />
                     {network.miniMap?.isOpen ? <GraphNetworkMiniMap /> : null}
                   </>
                 )}

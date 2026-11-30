@@ -1,38 +1,50 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { CharacterGraphViewport, Nullable } from "@app/shared";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { assertNever } from "@/lib/assert-never";
 
 import type { NetworkExpansion } from "../../model/workspace/graph-network-scene";
-import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
+import type { NetworkTrackedGroup } from "../../model/workspace/graph-network-tracking";
+import type {
+  GraphWorkspaceParams,
+  NetworkGrouping,
+} from "../../model/workspace/graph-workspace-params";
 import type {
   GraphNetworkPresentation,
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
 import type {
   GraphReaderKey,
-  GraphWorkspaceSceneData,
   GraphWorkspaceSceneRequest,
 } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphNetworkNotice, GraphNetworkNoticeKind } from "./graph-network-notices";
+import type { GraphNetworkAuxPanel, GraphNetworkPanels } from "./graph-network-panel";
 import type { GraphNetworkNavigation } from "./graph-network-scene";
-import type { GraphSceneSelection } from "./graph-scene-context";
+import type { GraphToolbarNetwork } from "./graph-network-toolbar";
+import type { GraphNetworkGroupTab, GraphSceneSelection } from "./graph-scene-context";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
-import type { GraphToolbarNetworkSearch } from "./graph-workspace-toolbar";
 
 import { useGraphWorkspaceScene } from "../../api/use-graph-workspace-queries";
 import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
 import {
   EMPTY_NETWORK_EXPANSION,
   toNetworkLinkExplore,
+  withMoreNetworkClusters,
   withMoreNetworkMembers,
   withNetworkFocus,
+  withRevealedNetworkBucket,
 } from "../../model/workspace/graph-network-scene";
+import {
+  findRecomposedNetworkGroups,
+  isSameNetworkTracking,
+  toNetworkTrackedGroups,
+} from "../../model/workspace/graph-network-tracking";
 import { toGraphSceneKey } from "../../model/workspace/graph-workspace-signature";
+import { isNetworkSelectionOnCanvas } from "./graph-network-selection";
 import { useNetworkBucketLabel } from "./use-network-bucket-label";
 
 const NETWORK_WORKSPACE: {
@@ -43,6 +55,8 @@ const NETWORK_WORKSPACE: {
   unfilteredRequest: { filters: { categories: [], types: [] }, kind: "network" },
 };
 
+export type GraphNetworkReturn = Pick<NetworkLocalState, "cameras" | "expansion" | "layoutNotice">;
+
 type GraphNetworkLocal = {
   state: NetworkLocalState;
   update: (change: (state: NetworkLocalState) => NetworkLocalState) => void;
@@ -51,7 +65,7 @@ type GraphNetworkLocal = {
 type GraphNetworkWorkspace = {
   nav: Nullable<GraphNetworkNavigation>;
   onClusterOpen: (bucketId: string) => void;
-  search: Nullable<GraphToolbarNetworkSearch>;
+  toolbar: Nullable<GraphToolbarNetwork>;
 };
 
 type NetworkLayoutNotice =
@@ -59,13 +73,20 @@ type NetworkLayoutNotice =
 
 type NetworkLocalState = {
   blocked: Nullable<{ id: string; name: string }>;
+  cameras: Readonly<Record<string, CharacterGraphViewport>>;
   carriedSelection: GraphSceneSelection;
   expansion: NetworkExpansion;
   focusKey: Nullable<string>;
   identityKey: string;
   isFocusMissing: boolean;
+  isGroupFiltered: boolean;
   layoutNotice: NetworkLayoutNotice;
   pendingPick: Nullable<NetworkPendingPick>;
+  recomposedFocusKey: Nullable<string>;
+  resetEpoch: number;
+  scopeKey: string;
+  trackedGroups: readonly NetworkTrackedGroup[];
+  trackedIdentity: string;
 };
 
 type NetworkPendingPick = { id: string; nonce: number };
@@ -74,6 +95,11 @@ type NetworkSceneFocus =
   { bucketId: string; kind: "returning" } | { kind: "revealed"; previousIds: ReadonlySet<string> };
 
 type UseGraphNetworkWorkspaceInput = {
+  auxPanel: {
+    active: Nullable<GraphNetworkAuxPanel>;
+    onChange: (panel: Nullable<GraphNetworkAuxPanel>) => void;
+    triggerIds: Readonly<Record<GraphNetworkAuxPanel, string>>;
+  };
   bookId: string;
   camera: {
     focusRequest: Nullable<GraphGenealogyFocusRequest>;
@@ -84,12 +110,12 @@ type UseGraphNetworkWorkspaceInput = {
   identityKey: string;
   isLayoutStale: boolean;
   isNetworkScene: boolean;
+  isPlaceholder: boolean;
   local: GraphNetworkLocal;
   network: Nullable<GraphNetworkPresentation>;
   params: Pick<GraphWorkspaceParams, "networkFocus" | "networkGroup">;
   presentation: Nullable<GraphWorkspacePresentation>;
   reader: GraphReaderKey;
-  sceneData: Nullable<GraphWorkspaceSceneData>;
   selection: {
     live: GraphSceneSelection;
     onChange: (change: (selection: GraphSceneSelection) => GraphSceneSelection) => void;
@@ -102,9 +128,17 @@ type UseGraphNetworkWorkspaceInput = {
   statusId: string;
   urlActions: Pick<
     GraphWorkspaceState["actions"],
-    "clearNetworkFocus" | "focusNetworkGroup" | "resetFilters" | "setNetworkGroup"
+    | "clearNetworkFocus"
+    | "focusNetworkGroup"
+    | "resetFilters"
+    | "resetNetworkMap"
+    | "setNetworkGroup"
   >;
 };
+
+export function toGraphNetworkReturn(state: NetworkLocalState): GraphNetworkReturn {
+  return { cameras: state.cameras, expansion: state.expansion, layoutNotice: state.layoutNotice };
+}
 
 export function toNetworkFocusBucketId(
   network: Nullable<GraphNetworkPresentation>,
@@ -117,13 +151,17 @@ export function toNetworkSceneKeys({
   focusBucketId,
   identityKey,
   relayout,
+  resetEpoch,
   restoreVersion,
+  scopeKey,
 }: {
   allowedIds: ReadonlySet<string>;
   focusBucketId: Nullable<string>;
   identityKey: string;
   relayout: number;
+  resetEpoch: number;
   restoreVersion: Nullable<string>;
+  scopeKey: string;
 }): { layoutKey: string; sceneKey: string } {
   return {
     layoutKey: toGraphSceneKey([
@@ -133,7 +171,7 @@ export function toNetworkSceneKeys({
       relayout,
       restoreVersion,
     ]),
-    sceneKey: toGraphSceneKey([identityKey, focusBucketId, restoreVersion]),
+    sceneKey: toGraphSceneKey([scopeKey, focusBucketId, restoreVersion, resetEpoch]),
   };
 }
 
@@ -141,45 +179,62 @@ export function useGraphNetworkLocal({
   carriesNetwork,
   identityKey,
   networkFocus,
+  returning,
+  scopeKey,
   selection,
 }: {
   carriesNetwork: boolean;
   identityKey: string;
   networkFocus: Nullable<string>;
+  returning: Nullable<GraphNetworkReturn>;
+  scopeKey: string;
   selection: GraphSceneSelection;
 }): GraphNetworkLocal {
-  const [state, setState] = useState(() => createNetworkLocalState({ identityKey, networkFocus }));
+  const [state, setState] = useState(() =>
+    createNetworkLocalState({ identityKey, networkFocus, returning: null, scopeKey }),
+  );
   if (state.identityKey !== identityKey) {
+    const keepsScope = state.scopeKey === scopeKey;
     setState({
-      ...createNetworkLocalState({ identityKey, networkFocus }),
+      ...createNetworkLocalState({
+        identityKey,
+        networkFocus,
+        returning: returning ?? (keepsScope ? toGraphNetworkReturn(state) : null),
+        scopeKey,
+      }),
       carriedSelection: carriesNetwork ? selection : null,
       pendingPick: carriesNetwork ? state.pendingPick : null,
+      resetEpoch: keepsScope ? state.resetEpoch : 0,
+      trackedGroups: carriesNetwork ? state.trackedGroups : [],
+      trackedIdentity: state.trackedIdentity,
     });
   }
   return { state, update: setState };
 }
 
 export function useGraphNetworkWorkspace({
+  auxPanel,
   bookId,
   camera,
   hasActiveFilters,
   identityKey,
   isLayoutStale,
   isNetworkScene,
+  isPlaceholder,
   local,
   network,
   params,
   presentation,
   reader,
-  sceneData,
   selection,
   statusId,
   urlActions,
 }: UseGraphNetworkWorkspaceInput): GraphNetworkWorkspace {
   const toBucketLabel = useNetworkBucketLabel();
   const [isSearchOpen, setSearchOpen] = useState(false);
-  const searchTriggerId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const clearedFocusKey = useRef<Nullable<string>>(null);
+  const clearedRecomposedKey = useRef<Nullable<string>>(null);
   const sceneFocus = useRef<Nullable<NetworkSceneFocus>>(null);
   const unfilteredScene = useGraphWorkspaceScene({
     bookId,
@@ -205,9 +260,13 @@ export function useGraphNetworkWorkspace({
       expansion: withNetworkFocus({ bucketId: focusBucketId, expansion: current.expansion }),
       focusKey: params.networkFocus,
     }));
-    if (selection.raw?.kind === "members") {
-      selection.onChange((current) => (current?.kind === "members" ? null : current));
-    }
+    const left = selection.raw;
+    const isLeftBehind =
+      left !== null &&
+      left.kind !== "group" &&
+      presentation !== null &&
+      !isNetworkSelectionOnCanvas({ presentation, scene: network.scene, selection: left });
+    if (isLeftBehind) selection.onChange((current) => (current === left ? null : current));
   }
   if (missingFocusKey !== null && !state.isFocusMissing) {
     local.update((current) => ({ ...current, isFocusMissing: true }));
@@ -243,8 +302,42 @@ export function useGraphNetworkWorkspace({
   if (isCurrent && staleSelection !== null && !isCarried) {
     selection.onChange((current) => (current === staleSelection ? null : current));
   }
-  if (isCurrent && hasLiveSelection && state.carriedSelection !== null) {
+  if (isCurrent && hasLiveSelection && !isPlaceholder && state.carriedSelection !== null) {
     local.update((current) => ({ ...current, carriedSelection: null }));
+  }
+
+  const selectedGroupId = selection.raw?.kind === "group" ? selection.raw.id : null;
+  const isSettled = isCurrent && network !== null && !isPlaceholder;
+  const recomposedIds =
+    isSettled && state.trackedIdentity !== identityKey
+      ? findRecomposedNetworkGroups({ index: network.index, tracked: state.trackedGroups })
+      : new Set<string>();
+  const trackedGroups =
+    network === null
+      ? []
+      : toNetworkTrackedGroups({
+          bucketIds: [focusBucketId, selectedGroupId],
+          index: network.index,
+        });
+  if (isSettled && state.trackedIdentity !== identityKey) {
+    const isFocusRecomposed = focusBucketId !== null && recomposedIds.has(focusBucketId);
+    local.update((current) => ({
+      ...current,
+      isGroupFiltered: current.isGroupFiltered || recomposedIds.size > 0,
+      recomposedFocusKey: isFocusRecomposed ? params.networkFocus : null,
+      trackedGroups,
+      trackedIdentity: identityKey,
+    }));
+    if (selectedGroupId !== null && recomposedIds.has(selectedGroupId)) {
+      selection.onChange((current) => (current?.kind === "group" ? null : current));
+    }
+  }
+  if (
+    isSettled &&
+    state.trackedIdentity === identityKey &&
+    !isSameNetworkTracking({ left: trackedGroups, right: state.trackedGroups })
+  ) {
+    local.update((current) => ({ ...current, trackedGroups }));
   }
 
   const layoutNotice = state.layoutNotice;
@@ -276,6 +369,17 @@ export function useGraphNetworkWorkspace({
     clearedFocusKey.current = missingFocusKey;
     clearNetworkFocus();
   }, [clearNetworkFocus, missingFocusKey]);
+
+  const { recomposedFocusKey } = state;
+  useEffect(() => {
+    if (recomposedFocusKey === null) {
+      clearedRecomposedKey.current = null;
+      return;
+    }
+    if (clearedRecomposedKey.current === recomposedFocusKey) return;
+    clearedRecomposedKey.current = recomposedFocusKey;
+    clearNetworkFocus();
+  }, [clearNetworkFocus, recomposedFocusKey]);
 
   useEffect(() => {
     const pending = sceneFocus.current;
@@ -344,6 +448,26 @@ export function useGraphNetworkWorkspace({
     requestFocus([characterId]);
   }
 
+  function openGroup({
+    bucketId,
+    tab,
+    trigger,
+  }: {
+    bucketId: string;
+    tab: GraphNetworkGroupTab;
+    trigger: Nullable<Element>;
+  }) {
+    if (network === null || !network.index.bucketById.has(bucketId)) return;
+    const { index } = network;
+    if (network.scene.kind === "overview") {
+      local.update((current) => ({
+        ...current,
+        expansion: withRevealedNetworkBucket({ bucketId, expansion: current.expansion, index }),
+      }));
+    }
+    selection.onOpen({ selection: { id: bucketId, kind: "group", tab }, trigger });
+  }
+
   function exploreLink({ aggregateId, bucketId }: { aggregateId: string; bucketId: string }) {
     if (network === null) return;
     const link = [...network.index.bucketLinks, ...network.scene.links].find(
@@ -393,6 +517,9 @@ export function useGraphNetworkWorkspace({
       case "focusMissing":
         local.update((current) => ({ ...current, isFocusMissing: false }));
         break;
+      case "groupFiltered":
+        local.update((current) => ({ ...current, isGroupFiltered: false }));
+        break;
       case "layoutStale":
         local.update((current) => ({ ...current, layoutNotice: { kind: "dismissed" } }));
         break;
@@ -411,64 +538,126 @@ export function useGraphNetworkWorkspace({
     local.update((current) => ({ ...current, expansion: change(current.expansion) }));
   }
 
+  function pickGroup(bucketId: string) {
+    if (network === null || !network.index.bucketById.has(bucketId)) return;
+    const { index } = network;
+    local.update((current) => ({
+      ...current,
+      expansion: withRevealedNetworkBucket({ bucketId, expansion: current.expansion, index }),
+      isFocusMissing: false,
+    }));
+    if (params.networkFocus !== null) urlActions.focusNetworkGroup(null);
+    selection.onOpen({
+      selection: { id: bucketId, kind: "group", tab: "overview" },
+      trigger: searchInput.current,
+    });
+    requestFocus([bucketId]);
+  }
+
+  function changeGrouping(grouping: NetworkGrouping) {
+    const keepsBuckets =
+      grouping === params.networkGroup || network?.index.effectiveGrouping === grouping;
+    if (!keepsBuckets) selection.onChange(withoutGroupingSelection);
+    urlActions.setNetworkGroup(grouping);
+  }
+
+  function resetMap() {
+    local.update((current) => ({
+      ...current,
+      blocked: null,
+      cameras: {},
+      carriedSelection: null,
+      expansion: EMPTY_NETWORK_EXPANSION,
+      isFocusMissing: false,
+      isGroupFiltered: false,
+      resetEpoch: current.resetEpoch + 1,
+    }));
+    selection.onChange(() => null);
+    urlActions.resetNetworkMap();
+    focusStatusSoon(statusId);
+  }
+
+  const shownExpansion = state.expansion;
+  const isMapChanged =
+    params.networkGroup !== "group" ||
+    hasActiveFilters ||
+    params.networkFocus !== null ||
+    selection.raw !== null ||
+    shownExpansion.extraClusters > 0 ||
+    shownExpansion.revealedBucketIds.length > 0 ||
+    shownExpansion.focus.pages > 0 ||
+    shownExpansion.focus.revealedIds.length > 0;
+  const panels: GraphNetworkPanels = {
+    active: auxPanel.active,
+    onClose: () => auxPanel.onChange(null),
+    onGroupingChange: changeGrouping,
+    onOpen: auxPanel.onChange,
+    onRestoreFocus: (panel) => focusElementSoon(auxPanel.triggerIds[panel]),
+    requestedGrouping: params.networkGroup,
+  };
   const unfilteredData = unfilteredScene.data;
-  const search: Nullable<GraphToolbarNetworkSearch> =
+  const toolbar: Nullable<GraphToolbarNetwork> =
     network === null
       ? null
       : {
-          blockedNodes:
-            hasActiveFilters && unfilteredData?.kind === "graph"
-              ? unfilteredData.graph.nodes.filter((node) => !network.index.nodeById.has(node.id))
-              : [],
-          index: network.index,
-          labelOf: (bucket) => toBucketLabel(bucket.label),
-          onOpenChange: setSearchOpen,
-          onPickBlocked: (node) =>
-            local.update((current) => ({
-              ...current,
-              blocked: { id: node.id, name: node.displayName },
-            })),
-          onPickCharacter: (characterId) =>
-            pickCharacter({
-              characterId,
-              trigger: document.getElementById(searchTriggerId),
-            }),
-          onPickGroup: focusBucket,
-          triggerId: searchTriggerId,
+          effectiveGrouping: network.index.effectiveGrouping,
+          panels,
+          resetKey: state.resetEpoch,
+          search: {
+            blockedNodes:
+              hasActiveFilters && unfilteredData?.kind === "graph"
+                ? unfilteredData.graph.nodes.filter((node) => !network.index.nodeById.has(node.id))
+                : [],
+            index: network.index,
+            inputRef: searchInput,
+            labelOf: (bucket) => toBucketLabel(bucket.label),
+            onOpenChange: setSearchOpen,
+            onPickBlocked: (node) =>
+              local.update((current) => ({
+                ...current,
+                blocked: { id: node.id, name: node.displayName },
+              })),
+            onPickCharacter: (characterId) =>
+              pickCharacter({ characterId, trigger: searchInput.current }),
+            onPickGroup: pickGroup,
+          },
+          triggerIds: auxPanel.triggerIds,
         };
+  const cameraKey = toGraphSceneKey([state.scopeKey, focusBucketId]);
   const nav: Nullable<GraphNetworkNavigation> =
     network === null
       ? null
       : {
-          cameraKey: toGraphSceneKey([identityKey, focusBucketId]),
-          canUseGroupGrouping:
-            sceneData?.kind === "graph" &&
-            sceneData.graph.clusters.some((cluster) => cluster.kind === "group"),
           focusRequest: camera.focusRequest,
           notices: toNetworkNotices({
             blocked: state.blocked,
             isFocusMissing: state.isFocusMissing,
+            isGroupFiltered: state.isGroupFiltered,
             isLayoutStale: showsLayoutNotice,
             staleSelection: isCarried ? staleSelection : null,
           }),
+          onCameraChange: (viewport) =>
+            local.update((current) => ({
+              ...current,
+              cameras: { ...current.cameras, [cameraKey]: viewport },
+            })),
           onDismissNotice: dismissNotice,
           onExplore: exploreLink,
           onFocusGroup: focusBucket,
+          onGroupTab: (tab) =>
+            selection.onChange((current) =>
+              current?.kind === "group" ? { ...current, tab } : current,
+            ),
           onMoreClusters: () =>
-            revealMore((expansion) => ({
-              ...expansion,
-              extraClusters: expansion.extraClusters + 1,
-            })),
+            revealMore((expansion) => withMoreNetworkClusters({ expansion, index: network.index })),
           onMoreMembers: () =>
             revealMore((expansion) =>
               withMoreNetworkMembers(withNetworkFocus({ bucketId: focusBucketId, expansion })),
             ),
+          onOpenGroup: (bucketId) => openGroup({ bucketId, tab: "overview", trigger: null }),
           onOpenMembers: () => {
             if (focusBucketId === null) return;
-            selection.onOpen({
-              selection: { id: focusBucketId, kind: "members" },
-              trigger: activeTrigger(),
-            });
+            openGroup({ bucketId: focusBucketId, tab: "members", trigger: activeTrigger() });
           },
           onPickCharacter: (characterId) =>
             pickCharacter({ characterId, trigger: activeTrigger() }),
@@ -478,29 +667,54 @@ export function useGraphNetworkWorkspace({
             urlActions.resetFilters();
             focusStatusSoon(statusId);
           },
-          onUseGroupGrouping: () => urlActions.setNetworkGroup("group"),
+          onResetMap: isMapChanged ? resetMap : null,
+          panels,
+          viewport: state.cameras[cameraKey] ?? null,
         };
 
-  return { nav, onClusterOpen: focusBucket, search };
+  return {
+    nav,
+    onClusterOpen: (bucketId) => {
+      const current = selection.raw;
+      if (current?.kind === "group" && current.id === bucketId) return;
+      openGroup({ bucketId, tab: "overview", trigger: activeTrigger() });
+    },
+    toolbar,
+  };
 }
 
 function createNetworkLocalState({
   identityKey,
   networkFocus,
+  returning,
+  scopeKey,
 }: {
   identityKey: string;
   networkFocus: Nullable<string>;
+  returning: Nullable<GraphNetworkReturn>;
+  scopeKey: string;
 }): NetworkLocalState {
   return {
     blocked: null,
+    cameras: returning?.cameras ?? {},
     carriedSelection: null,
-    expansion: EMPTY_NETWORK_EXPANSION,
+    expansion: returning?.expansion ?? EMPTY_NETWORK_EXPANSION,
     focusKey: networkFocus,
     identityKey,
     isFocusMissing: false,
-    layoutNotice: { kind: "unseen" },
+    isGroupFiltered: false,
+    layoutNotice: returning?.layoutNotice ?? { kind: "unseen" },
     pendingPick: null,
+    recomposedFocusKey: null,
+    resetEpoch: 0,
+    scopeKey,
+    trackedGroups: [],
+    trackedIdentity: identityKey,
   };
+}
+
+function focusElementSoon(elementId: string): void {
+  requestAnimationFrame(() => document.getElementById(elementId)?.focus());
 }
 
 function focusNodeWhenReady({
@@ -534,20 +748,27 @@ function focusStatusSoon(statusId: string): void {
 function toNetworkNotices({
   blocked,
   isFocusMissing,
+  isGroupFiltered,
   isLayoutStale,
   staleSelection,
 }: {
   blocked: NetworkLocalState["blocked"];
   isFocusMissing: boolean;
+  isGroupFiltered: boolean;
   isLayoutStale: boolean;
   staleSelection: GraphSceneSelection;
 }): GraphNetworkNotice[] {
   const notices: GraphNetworkNotice[] = [];
   if (blocked !== null) notices.push({ kind: "blocked", name: blocked.name });
   if (isFocusMissing) notices.push({ kind: "focusMissing" });
+  if (isGroupFiltered) notices.push({ kind: "groupFiltered" });
   if (staleSelection !== null) {
     notices.push({ kind: "staleSelection", selection: staleSelection.kind });
   }
   if (isLayoutStale) notices.push({ kind: "layoutStale" });
   return notices;
+}
+
+function withoutGroupingSelection(selection: GraphSceneSelection): GraphSceneSelection {
+  return selection?.kind === "group" || selection?.kind === "aggregate" ? null : selection;
 }

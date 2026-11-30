@@ -8,7 +8,7 @@ import {
   FamilyTreeGraphViewSchema,
   type Nullable,
 } from "@app/shared";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { type DefaultError, skipToken, useQuery } from "@tanstack/react-query";
 
 import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { ApiError } from "@/lib/http-client";
@@ -33,6 +33,7 @@ import { relationshipKeys } from "./relationship-keys";
 const GRAPH_WORKSPACE_QUERY = {
   clientErrorStatusMax: 499,
   clientErrorStatusMin: 400,
+  requestKeyIndex: 4,
   staleTimeMs: 0,
   transientRetries: 1,
   windowFocusRefetch: "always",
@@ -121,7 +122,17 @@ export function useGraphWorkspaceScene({
   reader,
   request,
 }: GraphWorkspaceQueryScope & { request: Nullable<GraphWorkspaceSceneRequest> }) {
-  return useQuery({
+  const queryKey = relationshipKeys.workspace({
+    bookId,
+    reader: reader ?? EMPTY_READER,
+    request: request ?? { filters: { categories: [], types: [] }, kind: "network" },
+  });
+  return useQuery<GraphWorkspaceSceneData, DefaultError, GraphWorkspaceSceneData, typeof queryKey>({
+    placeholderData: (previous, previousQuery) =>
+      request?.kind === "network" &&
+      isSameNetworkScope({ current: queryKey, previous: previousQuery?.queryKey ?? null })
+        ? previous
+        : undefined,
     queryFn:
       reader === null || request === null
         ? skipToken
@@ -143,15 +154,30 @@ export function useGraphWorkspaceScene({
               ? { kind: "tree", tree: FamilyTreeGraphViewSchema.parse(response) }
               : { graph: CharacterGraphViewSchema.parse(response), kind: "graph" };
           },
-    queryKey: relationshipKeys.workspace({
-      bookId,
-      reader: reader ?? EMPTY_READER,
-      request: request ?? { filters: { categories: [], types: [] }, kind: "network" },
-    }),
+    queryKey,
     refetchOnWindowFocus: GRAPH_WORKSPACE_QUERY.windowFocusRefetch,
     retry: retryTransientOnly,
     staleTime: GRAPH_WORKSPACE_QUERY.staleTimeMs,
   });
+}
+
+function isSameNetworkScope({
+  current,
+  previous,
+}: {
+  current: readonly unknown[];
+  previous: Nullable<readonly unknown[]>;
+}): boolean {
+  if (previous === null) return false;
+  const previousRequest = previous[GRAPH_WORKSPACE_QUERY.requestKeyIndex];
+  const isNetwork =
+    typeof previousRequest === "object" &&
+    previousRequest !== null &&
+    "kind" in previousRequest &&
+    previousRequest.kind === "network";
+  const scope = (key: readonly unknown[]) =>
+    JSON.stringify(key.slice(0, GRAPH_WORKSPACE_QUERY.requestKeyIndex));
+  return isNetwork && scope(previous) === scope(current);
 }
 
 async function loadEndpoint({

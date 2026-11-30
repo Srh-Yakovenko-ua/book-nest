@@ -28,8 +28,31 @@ export function isNetworkSelectionLive({
       return index.nodeById.has(selection.id);
     case "connection":
       return index.connectionById.has(selection.id);
-    case "members":
+    case "group":
       return index.bucketById.has(selection.id);
+    default:
+      return assertNever(selection);
+  }
+}
+
+export function isNetworkSelectionOnCanvas({
+  presentation,
+  scene,
+  selection,
+}: {
+  presentation: GraphWorkspacePresentation;
+  scene: NetworkScene;
+  selection: NonNullable<GraphSceneSelection>;
+}): boolean {
+  switch (selection.kind) {
+    case "aggregate":
+      return scene.links.some((link) => link.id === selection.id);
+    case "character":
+      return presentation.characters.has(selection.id);
+    case "connection":
+      return presentation.connections.some((connection) => connection.id === selection.id);
+    case "group":
+      return presentation.clusters.has(selection.id);
     default:
       return assertNever(selection);
   }
@@ -57,6 +80,19 @@ export function toNetworkEmphasis({
   }
   if (selection.kind === "connection") {
     return toGraphPersonEmphasis({ connections: presentation.connections, focus: selection });
+  }
+  if (selection.kind === "group") {
+    if (!presentation.clusters.has(selection.id)) return null;
+    const groupLinks = scene.links.filter(
+      (link) => link.sourceId === selection.id || link.targetId === selection.id,
+    );
+    return {
+      characterIds: new Set([
+        selection.id,
+        ...groupLinks.flatMap((link) => [link.sourceId, link.targetId]),
+      ]),
+      connectionIds: new Set(groupLinks.map((link) => link.id)),
+    };
   }
   if (selection.kind !== "character" || !presentation.characters.has(selection.id)) return null;
   const base = toGraphPersonEmphasis({ connections: presentation.connections, focus: selection });
@@ -93,8 +129,8 @@ export function toNetworkSelectionIds({
       const connection = sceneValue.connections.get(selection.id);
       return connection === undefined ? [] : [connection.sourceId, connection.targetId];
     }
-    case "members":
-      return [];
+    case "group":
+      return sceneValue.clusters.has(selection.id) ? [selection.id] : [];
     default:
       return assertNever(selection);
   }

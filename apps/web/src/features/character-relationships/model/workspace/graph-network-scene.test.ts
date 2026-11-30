@@ -20,8 +20,10 @@ import {
   EMPTY_NETWORK_EXPANSION,
   summarizeNetworkLink,
   toNetworkLinkExplore,
+  withMoreNetworkClusters,
   withMoreNetworkMembers,
   withNetworkFocus,
+  withRevealedNetworkBucket,
 } from "./graph-network-scene";
 
 type FocusScene = Extract<NetworkScene, { kind: "focus" }>;
@@ -142,6 +144,53 @@ describe("buildNetworkScene overview", () => {
       "aggregate:cluster:group:g01:cluster:group:g02",
       "aggregate:cluster:group:g01:cluster:group:g13",
     ]);
+  });
+
+  it("adds revealed groups to the page in group order and counts the rest as hidden", () => {
+    const scene = overviewOf({
+      extraClusters: 0,
+      graph: MANY_GROUPS,
+      revealedBucketIds: ["cluster:group:none", "cluster:group:g13"],
+    });
+
+    expect({
+      bucketIds: scene.buckets.map((bucket) => bucket.id),
+      hasMoreBuckets: scene.hasMoreBuckets,
+      hiddenBucketCount: scene.hiddenBucketCount,
+    }).toEqual({
+      bucketIds: [...numbered("cluster:group:g", 1, 13), "cluster:group:none"],
+      hasMoreBuckets: true,
+      hiddenBucketCount: 1,
+    });
+  });
+
+  it("links a revealed group to the groups shown on the page", () => {
+    const scene = overviewOf({
+      extraClusters: 0,
+      graph: MANY_GROUPS,
+      revealedBucketIds: ["cluster:group:g13"],
+    });
+
+    expect(scene.links.map((link) => link.id)).toEqual([
+      "aggregate:cluster:group:g01:cluster:group:g02",
+      "aggregate:cluster:group:g01:cluster:group:g13",
+    ]);
+  });
+
+  it("shows a revealed group once after its page is shown", () => {
+    const scene = overviewOf({
+      extraClusters: 1,
+      graph: MANY_GROUPS,
+      revealedBucketIds: ["cluster:group:g13"],
+    });
+
+    expect({
+      bucketIds: scene.buckets.map((bucket) => bucket.id),
+      hiddenBucketCount: scene.hiddenBucketCount,
+    }).toEqual({
+      bucketIds: [...numbered("cluster:group:g", 1, 14), "cluster:group:none"],
+      hiddenBucketCount: 0,
+    });
   });
 
   it("shows the overview when the focused group is not on the map", () => {
@@ -286,11 +335,13 @@ describe("withNetworkFocus", () => {
     const expansion: NetworkExpansion = {
       extraClusters: 1,
       focus: { bucketId: BUCKET.big, pages: 2, revealedIds: ["big-30"] },
+      revealedBucketIds: [BUCKET.south],
     };
 
     expect(withNetworkFocus({ bucketId: BUCKET.other, expansion })).toEqual({
       extraClusters: 1,
       focus: { bucketId: BUCKET.other, pages: 0, revealedIds: [] },
+      revealedBucketIds: [BUCKET.south],
     });
   });
 
@@ -298,6 +349,7 @@ describe("withNetworkFocus", () => {
     const expansion: NetworkExpansion = {
       extraClusters: 0,
       focus: { bucketId: BUCKET.big, pages: 1, revealedIds: ["big-20", "big-21"] },
+      revealedBucketIds: [],
     };
     const revealIds = ["big-21", "big-22", "big-22"];
 
@@ -306,6 +358,161 @@ describe("withNetworkFocus", () => {
       pages: 1,
       revealedIds: ["big-20", "big-21", "big-22"],
     });
+  });
+});
+
+describe("withRevealedNetworkBucket", () => {
+  it.each<{ bucketId: string; expansion: NetworkExpansion; label: string }>([
+    {
+      bucketId: "cluster:group:g12",
+      expansion: EMPTY_NETWORK_EXPANSION,
+      label: "the last group of the first page",
+    },
+    {
+      bucketId: "cluster:group:g13",
+      expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters: 1 },
+      label: "a group on a page already shown",
+    },
+    {
+      bucketId: "cluster:group:missing",
+      expansion: EMPTY_NETWORK_EXPANSION,
+      label: "an unknown group",
+    },
+    {
+      bucketId: "cluster:group:g13",
+      expansion: { ...EMPTY_NETWORK_EXPANSION, revealedBucketIds: ["cluster:group:g13"] },
+      label: "a group already revealed",
+    },
+  ])("leaves the expansion alone for $label", ({ bucketId, expansion }) => {
+    const index = indexOf(MANY_GROUPS);
+
+    expect(withRevealedNetworkBucket({ bucketId, expansion, index })).toEqual(expansion);
+  });
+
+  it("reveals the first group past the first page", () => {
+    const expansion = withRevealedNetworkBucket({
+      bucketId: "cluster:group:g13",
+      expansion: EMPTY_NETWORK_EXPANSION,
+      index: indexOf(MANY_GROUPS),
+    });
+
+    expect(expansion.revealedBucketIds).toEqual(["cluster:group:g13"]);
+  });
+
+  it("appends a group past the shown pages after the groups revealed before it", () => {
+    const expansion = withRevealedNetworkBucket({
+      bucketId: "cluster:group:none",
+      expansion: { ...EMPTY_NETWORK_EXPANSION, revealedBucketIds: ["cluster:group:g14"] },
+      index: indexOf(MANY_GROUPS),
+    });
+
+    expect(expansion).toEqual({
+      ...EMPTY_NETWORK_EXPANSION,
+      revealedBucketIds: ["cluster:group:g14", "cluster:group:none"],
+    });
+  });
+});
+
+describe("withMoreNetworkClusters", () => {
+  it("shows every group once the groups left beside the revealed ones fit one page", () => {
+    const graph = groupedGraph({
+      edges: [],
+      memberIds: numbered("g", 1, 30).map((groupId) => `${groupId}-01`),
+    });
+    const expansion = withMoreNetworkClusters({
+      expansion: {
+        ...EMPTY_NETWORK_EXPANSION,
+        revealedBucketIds: numbered("cluster:group:g", 13, 19),
+      },
+      index: indexOf(graph),
+    });
+
+    const scene = overviewOf({
+      extraClusters: expansion.extraClusters,
+      graph,
+      revealedBucketIds: expansion.revealedBucketIds,
+    });
+    expect({
+      hiddenBucketCount: scene.hiddenBucketCount,
+      revealedBucketIds: expansion.revealedBucketIds,
+      shownCount: scene.buckets.length,
+    }).toEqual({
+      hiddenBucketCount: 0,
+      revealedBucketIds: numbered("cluster:group:g", 13, 19),
+      shownCount: 30,
+    });
+  });
+
+  it("adds one page of twelve while more than a page of groups stays hidden", () => {
+    const graph = groupedGraph({
+      edges: [],
+      memberIds: numbered("g", 1, 40).map((groupId) => `${groupId}-01`),
+    });
+    const expansion = withMoreNetworkClusters({
+      expansion: EMPTY_NETWORK_EXPANSION,
+      index: indexOf(graph),
+    });
+
+    const scene = overviewOf({
+      extraClusters: expansion.extraClusters,
+      graph,
+      revealedBucketIds: expansion.revealedBucketIds,
+    });
+    expect({
+      bucketIds: scene.buckets.map((bucket) => bucket.id),
+      hiddenBucketCount: scene.hiddenBucketCount,
+      revealedBucketIds: expansion.revealedBucketIds,
+    }).toEqual({
+      bucketIds: numbered("cluster:group:g", 1, 24),
+      hiddenBucketCount: 16,
+      revealedBucketIds: [],
+    });
+  });
+
+  it("counts the next page without the revealed group it already shows", () => {
+    const graph = groupedGraph({
+      edges: [],
+      memberIds: numbered("g", 1, 30).map((groupId) => `${groupId}-01`),
+    });
+    const scene = overviewOf({
+      extraClusters: 0,
+      graph,
+      revealedBucketIds: ["cluster:group:g13"],
+    });
+    const expansion = withMoreNetworkClusters({
+      expansion: { ...EMPTY_NETWORK_EXPANSION, revealedBucketIds: ["cluster:group:g13"] },
+      index: indexOf(graph),
+    });
+
+    const next = overviewOf({
+      extraClusters: expansion.extraClusters,
+      graph,
+      revealedBucketIds: expansion.revealedBucketIds,
+    });
+    expect({
+      nextBucketCount: scene.nextBucketCount,
+      nextShownCount: next.buckets.length,
+      shownCount: scene.buckets.length,
+    }).toEqual({ nextBucketCount: 11, nextShownCount: 24, shownCount: 13 });
+  });
+
+  it("counts every hidden group on the next page once they fit one page", () => {
+    const scene = overviewOf({ extraClusters: 0, graph: MANY_GROUPS });
+
+    expect({
+      hiddenBucketCount: scene.hiddenBucketCount,
+      nextBucketCount: scene.nextBucketCount,
+    }).toEqual({ hiddenBucketCount: 3, nextBucketCount: 3 });
+  });
+
+  it("hands back the same expansion while no group is hidden", () => {
+    const expansion: NetworkExpansion = {
+      ...EMPTY_NETWORK_EXPANSION,
+      extraClusters: 1,
+      revealedBucketIds: ["cluster:group:g13"],
+    };
+
+    expect(withMoreNetworkClusters({ expansion, index: indexOf(MANY_GROUPS) })).toBe(expansion);
   });
 });
 
@@ -483,12 +690,14 @@ function onlyLinkOf(index: NetworkIndex): NetworkAggregateLink {
 function overviewOf({
   extraClusters,
   graph,
+  revealedBucketIds = [],
 }: {
   extraClusters: number;
   graph: CharacterGraphView;
+  revealedBucketIds?: readonly string[];
 }): OverviewScene {
   const scene = buildNetworkScene({
-    expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters },
+    expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters, revealedBucketIds },
     focusBucketId: null,
     index: indexOf(graph),
   });

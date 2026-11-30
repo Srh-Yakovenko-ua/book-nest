@@ -1,6 +1,6 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { BookDetailsView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
@@ -26,6 +26,7 @@ import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-contro
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { GraphGenealogyScene } from "./graph-genealogy-scene";
+import { GraphNetworkErrorState } from "./graph-network-empty-state";
 import { GraphNetworkScene } from "./graph-network-scene";
 import { GraphPersonScene } from "./graph-person-scene";
 import { GraphTreeScene } from "./graph-tree-scene";
@@ -42,6 +43,7 @@ export type GraphGenealogyNavigation = {
 
 type GraphSceneSectionProps = {
   actions: GraphWorkspaceState["actions"];
+  book: BookDetailsView;
   bookId: string;
   genealogyNav: GraphGenealogyNavigation;
   hiddenSelection: Nullable<GraphHiddenSelection>;
@@ -81,24 +83,32 @@ type GraphSceneSectionProps = {
   widthClass: WorkspaceWidthClass;
 };
 
+const NETWORK_STATUS_OVERLAY =
+  "pointer-events-none absolute top-2 right-2 left-2 z-10 w-fit rounded-md border border-border bg-background px-3 py-1.5 opacity-0 shadow-soft focus-visible:opacity-100";
+
 export function GraphSceneSection(props: GraphSceneSectionProps) {
   const t = useTranslations("relationships.workspace");
   const counterText = useGraphCounterText(props.presentation);
   const announcement = props.isError ? "" : (counterText ?? t("states.loading"));
+  const isHidden = announcement === "" || props.statusInline;
+  const isNetwork = props.params.view === "network";
+  const status = (
+    <p
+      aria-live="polite"
+      className={cn(
+        "rounded-sm pb-2 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        isNetwork && !isHidden ? NETWORK_STATUS_OVERLAY : isHidden && "sr-only",
+      )}
+      id={props.statusId}
+      tabIndex={-1}
+    >
+      {announcement}
+    </p>
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p
-        aria-live="polite"
-        className={cn(
-          "rounded-sm pb-2 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-          (announcement === "" || props.statusInline) && "sr-only",
-        )}
-        id={props.statusId}
-        tabIndex={-1}
-      >
-        {announcement}
-      </p>
+      {isNetwork ? <div className="relative">{status}</div> : status}
       <SceneContent {...props} />
     </div>
   );
@@ -108,8 +118,12 @@ function SceneContent(props: GraphSceneSectionProps) {
   const t = useTranslations("relationships.workspace");
   const { actions, isError, isNotFound, params, presentation, sceneValue } = props;
 
+  if (isError && params.view === "network") {
+    return <GraphNetworkErrorState onRetry={props.onRetry} />;
+  }
+
   if (isError) {
-    return isNotFound && params.view !== "network" ? (
+    return isNotFound ? (
       <GraphWorkspaceMessage
         action={{ label: t("states.unavailableCharacter.action"), onClick: actions.clearCharacter }}
         description={t("states.unavailableCharacter.description")}

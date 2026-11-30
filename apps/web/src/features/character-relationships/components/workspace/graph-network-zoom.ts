@@ -1,10 +1,10 @@
 import { assertNever } from "@/lib/assert-never";
 
 export const NETWORK_ZOOM = {
-  detailsFrom: 0.85,
+  detailsFrom: 1,
   explorationFrom: 0.5,
   hysteresis: 0.05,
-  initialBand: "details",
+  initialBand: "exploration",
 } as const;
 
 export type NetworkZoomBand = "details" | "exploration" | "overview";

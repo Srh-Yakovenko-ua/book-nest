@@ -4,9 +4,11 @@ import type {
   CharacterGraphEdgeView,
   CharacterGraphNodeView,
   CharacterRelationshipPathView,
+  Nullable,
 } from "@app/shared";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowDownUp, CircleCheck, PencilLine, Route } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
@@ -45,6 +47,8 @@ type GraphPathExplorerProps = {
   widthClass: WorkspaceWidthClass;
 };
 
+type PathPair = { from: string; to: string };
+
 type PathSelection =
   | null
   | { edge: CharacterGraphEdgeView; kind: "step" }
@@ -57,6 +61,7 @@ type PathStatus =
   | { kind: "limited" }
   | { kind: "loading" }
   | { kind: "notFound" }
+  | { kind: "ready" }
   | { kind: "same" }
   | { kind: "unavailable" }
   | { kind: "unknown" };
@@ -66,6 +71,7 @@ const PATH_EXPLORER = {
     { id: "graph-path-from", key: "from" },
     { id: "graph-path-to", key: "to" },
   ],
+  statusId: "graph-path-status",
   titleId: "graph-path-title",
 } as const;
 
@@ -87,6 +93,11 @@ export function GraphPathExplorer({
   const firstEmptyField = useRef(
     PATH_EXPLORER.endpointFields.find((field) => params[field.key] === null),
   );
+  const isNetwork = params.view === "network";
+  const [submitted, setSubmitted] = useState<Nullable<PathPair>>(() =>
+    params.from === null || params.to === null ? null : { from: params.from, to: params.to },
+  );
+  const isSubmitted = !isNetwork || (submitted?.from === params.from && submitted.to === params.to);
 
   useEffect(() => {
     const field = firstEmptyField.current;
@@ -97,9 +108,11 @@ export function GraphPathExplorer({
   const toEndpoint = useGraphWorkspaceEndpoint({ bookId, characterId: params.to, reader });
   const endpoints = { from: fromEndpoint, to: toEndpoint };
   const bothValid = fromEndpoint.data?.kind === "valid" && toEndpoint.data?.kind === "valid";
-  const request = bothValid ? toGraphWorkspacePathRequest(params) : null;
+  const isPairReady = bothValid && params.from !== params.to;
+  const request = bothValid && isSubmitted ? toGraphWorkspacePathRequest(params) : null;
   const path = useGraphWorkspacePath({ bookId, reader, request });
-  const status = toPathStatus({ endpoints, params, path });
+  const status = toPathStatus({ endpoints, isSubmitted, params, path });
+  const hasResultActions = isNetwork && isSubmitted && status.kind !== "loading";
   const hasFilters = params.categories.length > 0 || params.types.length > 0;
 
   useEffect(() => {
@@ -132,10 +145,28 @@ export function GraphPathExplorer({
       endpoint,
     );
     setSelection(null);
+    setSubmitted(null);
     actions.setPathEndpoints({
       from: key === "from" ? participant.id : params.from,
       to: key === "to" ? participant.id : params.to,
     });
+  }
+
+  function changeEndpoints(endpoints: { from: Nullable<string>; to: Nullable<string> }) {
+    setSelection(null);
+    setSubmitted(null);
+    actions.setPathEndpoints(endpoints);
+  }
+
+  function runSearch() {
+    if (params.from === null || params.to === null) return;
+    setSubmitted({ from: params.from, to: params.to });
+  }
+
+  function editEndpoints() {
+    setSelection(null);
+    setSubmitted(null);
+    document.getElementById(PATH_EXPLORER.endpointFields[0].id)?.focus();
   }
 
   const nodeNames = new Map(
@@ -151,20 +182,31 @@ export function GraphPathExplorer({
           ref={heading}
           tabIndex={-1}
         >
-          {t("title")}
+          {isNetwork ? t("network.title") : t("title")}
         </h2>
         <Button onClick={actions.closePath} type="button" variant="outline">
           <UiIcon name="arrow-left" size={16} />
-          {t("back")}
+          {isNetwork ? t("network.back") : t("back")}
         </Button>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      {isNetwork ? (
+        <p className="-mt-3 text-sm text-muted-foreground">{t("network.lead")}</p>
+      ) : null}
+      <div
+        className={
+          isNetwork
+            ? "flex max-w-xl flex-col gap-3"
+            : "flex flex-col gap-3 sm:flex-row sm:items-end"
+        }
+      >
         {PATH_EXPLORER.endpointFields.map((field) => {
           const endpoint = endpoints[field.key].data;
           const otherId = field.key === "from" ? params.to : params.from;
           return (
             <div className="flex min-w-0 flex-1 flex-col gap-1.5" key={field.key}>
-              <Label htmlFor={field.id}>{t(field.key)}</Label>
+              <Label htmlFor={field.id}>
+                {isNetwork ? t(`network.${field.key}`) : t(field.key)}
+              </Label>
               <RelationshipParticipantPicker
                 bookId={bookId}
                 excludedIds={otherId === null ? [] : [otherId]}
@@ -179,14 +221,26 @@ export function GraphPathExplorer({
         })}
         <Button
           aria-label={t("swap")}
+          className={isNetwork ? "self-center" : undefined}
           disabled={params.from === null && params.to === null}
-          onClick={() => actions.setPathEndpoints({ from: params.to, to: params.from })}
+          onClick={() => changeEndpoints({ from: params.to, to: params.from })}
           size="icon"
           type="button"
           variant="outline"
         >
-          <UiIcon name="swap" size={16} />
+          {isNetwork ? <ArrowDownUp aria-hidden /> : <UiIcon name="swap" size={16} />}
         </Button>
+        {isNetwork ? (
+          <Button
+            aria-describedby={isPairReady ? undefined : PATH_EXPLORER.statusId}
+            disabled={!isPairReady}
+            onClick={runSearch}
+            type="button"
+          >
+            <Route aria-hidden />
+            {t("network.run")}
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-col gap-2">
         <p className="text-xs text-muted-foreground">
@@ -206,7 +260,8 @@ export function GraphPathExplorer({
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div aria-live="polite" className="flex flex-col gap-3">
             <PathStatusMessage
-              onClear={() => actions.setPathEndpoints({ from: null, to: null })}
+              id={PATH_EXPLORER.statusId}
+              onClear={() => changeEndpoints({ from: null, to: null })}
               onRetry={() => {
                 const failed = [fromEndpoint, toEndpoint].filter((endpoint) => endpoint.isError);
                 if (failed.length === 0) {
@@ -217,7 +272,21 @@ export function GraphPathExplorer({
               }}
               status={status}
             />
-            {status.kind === "found" ? (
+            {status.kind === "found" && isNetwork ? (
+              <div className="flex flex-col gap-0.5">
+                <p className="flex items-center gap-2 text-sm font-semibold">
+                  <CircleCheck aria-hidden className="size-4 shrink-0 text-success" />
+                  {t("network.found")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("network.summary", {
+                    intermediates: Math.max(0, status.path.nodes.length - 2),
+                    steps: status.path.edges.length,
+                  })}
+                </p>
+              </div>
+            ) : null}
+            {status.kind === "found" && !isNetwork ? (
               <p className="text-sm font-medium">
                 {t("found", { count: status.path.edges.length })}
               </p>
@@ -256,6 +325,18 @@ export function GraphPathExplorer({
                 })}
               </ol>
             </>
+          ) : null}
+          {hasResultActions ? (
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={editEndpoints} type="button" variant="outline">
+                <PencilLine aria-hidden />
+                {t("network.change")}
+              </Button>
+              <Button onClick={actions.closePath} type="button" variant="ghost">
+                <UiIcon name="arrow-left" size={16} />
+                {t("network.back")}
+              </Button>
+            </div>
           ) : null}
         </div>
         <GraphDetailsPanel
@@ -312,10 +393,12 @@ function PathNodeButton({ node, onOpen }: { node: CharacterGraphNodeView; onOpen
 }
 
 function PathStatusMessage({
+  id,
   onClear,
   onRetry,
   status,
 }: {
+  id: string;
   onClear: () => void;
   onRetry: () => void;
   status: PathStatus;
@@ -325,25 +408,34 @@ function PathStatusMessage({
     case "error":
       return (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-destructive">{t("error")}</p>
+          <p className="text-sm text-destructive" id={id}>
+            {t("error")}
+          </p>
           <Button onClick={onRetry} size="sm" type="button" variant="outline">
             {t("retry")}
           </Button>
         </div>
       );
     case "found":
+    case "ready":
       return null;
     case "unavailable":
       return (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted-foreground">{t("unavailable")}</p>
+          <p className="text-sm text-muted-foreground" id={id}>
+            {t("unavailable")}
+          </p>
           <Button onClick={onClear} size="sm" type="button" variant="outline">
             {t("clear")}
           </Button>
         </div>
       );
     default:
-      return <p className="text-sm text-muted-foreground">{t(status.kind)}</p>;
+      return (
+        <p className="text-sm text-muted-foreground" id={id}>
+          {t(status.kind)}
+        </p>
+      );
   }
 }
 
@@ -355,10 +447,12 @@ function restoreTriggerFocus(trigger: HTMLElement | null): void {
 
 function toPathStatus({
   endpoints,
+  isSubmitted,
   params,
   path,
 }: {
   endpoints: Record<"from" | "to", { data: GraphWorkspaceEndpoint | undefined; isError: boolean }>;
+  isSubmitted: boolean;
   params: GraphWorkspaceParams;
   path: { data: CharacterRelationshipPathView | undefined; isError: boolean };
 }): PathStatus {
@@ -367,6 +461,7 @@ function toPathStatus({
   if (endpoints.from.isError || endpoints.to.isError) return { kind: "error" };
   const endpointKinds = [endpoints.from.data?.kind, endpoints.to.data?.kind];
   if (endpointKinds.includes("unavailable")) return { kind: "unavailable" };
+  if (!isSubmitted) return { kind: "ready" };
   if (endpointKinds.includes(undefined)) return { kind: "loading" };
   if (path.isError) return { kind: "error" };
   if (path.data === undefined) return { kind: "loading" };

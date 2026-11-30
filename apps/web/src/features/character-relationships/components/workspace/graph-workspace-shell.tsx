@@ -24,6 +24,7 @@ import type {
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphPathOrigin } from "../../model/workspace/use-graph-workspace-state";
+import type { GraphNetworkAuxPanel } from "./graph-network-panel";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
 import type { GraphHiddenSelection } from "./graph-tree-status";
@@ -41,6 +42,7 @@ import {
 } from "../../model/workspace/graph-genealogy-navigation";
 import { EMPTY_GENEALOGY_EXPANSION } from "../../model/workspace/graph-genealogy-scene";
 import { NETWORK_LAYOUT } from "../../model/workspace/graph-network-layout";
+import { toGraphNetworkStats } from "../../model/workspace/graph-network-stats";
 import {
   EMPTY_PERSON_EXPANSION,
   withPersonBranch,
@@ -77,7 +79,9 @@ import {
 } from "./graph-genealogy-branches";
 import { GraphGuidedStart } from "./graph-guided-start";
 import { GraphHelpPanel } from "./graph-help-panel";
+import { GRAPH_NETWORK_PANEL } from "./graph-network-panel";
 import { isNetworkSelectionLive } from "./graph-network-selection";
+import { GraphNetworkStatsRow } from "./graph-network-stats-row";
 import { GraphPathExplorer } from "./graph-path-explorer";
 import { findGraphPathOrigin } from "./graph-path-origin";
 import { GraphSceneSection } from "./graph-scene-section";
@@ -85,6 +89,8 @@ import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
 import { useGraphCounterText } from "./use-graph-counter-text";
 import {
+  type GraphNetworkReturn,
+  toGraphNetworkReturn,
   toNetworkFocusBucketId,
   toNetworkSceneKeys,
   useGraphNetworkLocal,
@@ -96,7 +102,7 @@ import { useWorkspaceWidthClass } from "./use-workspace-width-class";
 type CreateLocalStateInput = {
   filterScopeKey: string;
   identityKey: string;
-  returning: Nullable<PersonPathReturn>;
+  returning: Nullable<PathReturn>;
   rootId: Nullable<string>;
   selection: GraphSceneSelection;
   view: GraphWorkspaceView;
@@ -113,19 +119,22 @@ type LayoutSnapshot = {
 
 type PanelIntent = "auto" | "closed" | "open";
 
+type PathReturn = PathReturnFocus & {
+  identityKey: string;
+  scene: PathReturnScene;
+  selection: GraphSceneSelection;
+};
+
 type PathReturnFocus = {
   origin: Nullable<GraphPathOrigin>;
 };
 
+type PathReturnScene =
+  { kind: "network"; network: GraphNetworkReturn } | { kind: "person"; person: PersonExpansion };
+
 type PersonPanelIntent = {
   intent: PanelIntent;
   rootId: Nullable<string>;
-};
-
-type PersonPathReturn = PathReturnFocus & {
-  identityKey: string;
-  person: PersonExpansion;
-  selection: GraphSceneSelection;
 };
 
 type WorkspaceLocalState = {
@@ -165,12 +174,15 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const focusNonce = useRef(0);
   const focusSceneStatus = useRef(false);
   const handledReturnFocus = useRef<Nullable<PathReturnFocus>>(null);
-  const [pathReturn, setPathReturn] = useState<Nullable<PersonPathReturn>>(null);
+  const [pathReturn, setPathReturn] = useState<Nullable<PathReturn>>(null);
   const statusId = useId();
   const filtersTriggerId = useId();
   const helpPanelId = useId();
   const helpTriggerId = useId();
   const branchesTriggerId = useId();
+  const networkHelpTriggerId = useId();
+  const networkViewTriggerId = useId();
+  const [networkAux, setNetworkAux] = useState<Nullable<GraphNetworkAuxPanel>>(null);
   const scope: RelationshipScope = { bookId, kind: "book" };
   const authoring = useRelationshipAuthoring({
     bookOptions: [{ id: bookId, title: book.title }],
@@ -216,21 +228,27 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     }),
   );
   const carriesNetwork = isNetworkScene && local.view === "network";
+  const landsOnScene = !params.path;
+  const landingReturn = landsOnScene && pathReturn?.identityKey === identityKey ? pathReturn : null;
+  const networkScopeKey = toGraphSceneKey([bookId, reader, params.networkGroup]);
   const networkLocal = useGraphNetworkLocal({
     carriesNetwork,
     identityKey,
     networkFocus: params.networkFocus,
+    returning: landingReturn?.scene.kind === "network" ? landingReturn.scene.network : null,
+    scopeKey: networkScopeKey,
     selection: local.selection,
   });
+  if (networkAux !== null && params.view !== "network") setNetworkAux(null);
+  if (networkAux === "help" && immersive) setNetworkAux(null);
   if (local.identityKey !== identityKey) {
     const keepsTreeSelection = isTreeScene && local.rootId === params.characterId;
     const keepsPersonSelection = isPersonScene && local.filterScopeKey === filterScopeKey;
-    const landsOnScene = !params.path;
     setLocal(
       createLocalState({
         filterScopeKey,
         identityKey,
-        returning: landsOnScene && pathReturn?.identityKey === identityKey ? pathReturn : null,
+        returning: landingReturn,
         rootId: params.characterId,
         selection:
           carriesNetwork || keepsTreeSelection || keepsPersonSelection ? local.selection : null,
@@ -267,15 +285,17 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       urlActions.makeCenter(characterId);
     },
     openPath: (request: Parameters<typeof urlActions.openPath>[0]) => {
+      const returnScene = toPathReturnScene();
+      setNetworkAux(null);
       setPathReturn(
-        isPersonScene
-          ? {
+        returnScene === null
+          ? null
+          : {
               identityKey,
               origin: request.origin ?? null,
-              person: local.person,
+              scene: returnScene,
               selection: local.selection,
-            }
-          : null,
+            },
       );
       urlActions.openPath(request);
     },
@@ -328,6 +348,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const neighborCount = counters?.kind === "person" ? counters.neighbors : null;
   const network = isNetworkScene ? (presentation?.network ?? null) : null;
   const networkFocusBucketId = toNetworkFocusBucketId(network);
+  const networkStats =
+    isNetworkScene && !immersive
+      ? toGraphNetworkStats({ hasActiveFilters, isError: isSceneError, presentation })
+      : null;
 
   const storageKey: RelationshipGraphLayoutKey = {
     contextBookId: null,
@@ -377,15 +401,28 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   }, [isSceneReady, identityKey, returnFocus, statusId]);
   const hasSelection = selection !== null;
   const hasPersonPanel = isPanelScene && isSceneReady && isPersonPanelOpen;
+  const networkTriggerIds = {
+    help: networkHelpTriggerId,
+    view: networkViewTriggerId,
+  } as const satisfies Record<GraphNetworkAuxPanel, string>;
+  const openNetworkAux = isNetworkScene ? networkAux : null;
+  const networkAuxTriggerId = openNetworkAux === null ? null : networkTriggerIds[openNetworkAux];
 
   useEffect(() => {
-    if (!hasSelection && !hasPersonPanel && !immersive && !isHelpOpen) return;
+    const isIdle =
+      !hasSelection && !hasPersonPanel && !immersive && !isHelpOpen && networkAuxTriggerId === null;
+    if (isIdle) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][data-state="open"]') !== null) return;
       if (isHelpOpen) {
         setIsHelpPanelOpen(false);
         focusTrigger(document.getElementById(helpTriggerId));
+        return;
+      }
+      if (networkAuxTriggerId !== null) {
+        setNetworkAux(null);
+        focusTrigger(document.getElementById(networkAuxTriggerId));
         return;
       }
       if (hasSelection || hasPersonPanel) {
@@ -411,6 +448,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     immersive,
     isHelpOpen,
     isPanelScene,
+    networkAuxTriggerId,
     statusId,
     usesStatusFallback,
   ]);
@@ -419,6 +457,14 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     if (!immersive || container === null) return;
     return makeSurroundingsInert(container);
   }, [container, immersive]);
+
+  function toPathReturnScene(): Nullable<PathReturnScene> {
+    if (isPersonScene) return { kind: "person", person: local.person };
+    if (isNetworkScene) {
+      return { kind: "network", network: toGraphNetworkReturn(networkLocal.state) };
+    }
+    return null;
+  }
 
   function select(next: GraphSceneSelection) {
     if (next === null) {
@@ -441,6 +487,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     if (trigger instanceof HTMLElement) lastTrigger.current = trigger;
     changeSelection(() => next);
     setIsHelpPanelOpen(false);
+    setNetworkAux(null);
     if (isPanelScene) setPersonPanel((current) => ({ ...current, intent: "open" }));
   }
 
@@ -569,6 +616,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   }
 
   const networkWorkspace = useGraphNetworkWorkspace({
+    auxPanel: { active: openNetworkAux, onChange: setNetworkAux, triggerIds: networkTriggerIds },
     bookId,
     camera: {
       focusRequest: local.focusRequest,
@@ -579,12 +627,12 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     identityKey,
     isLayoutStale: (savedLayout.layout.data ?? null) !== null && restore === null,
     isNetworkScene,
+    isPlaceholder: scene.isPlaceholderData,
     local: networkLocal,
     network,
     params,
     presentation,
     reader,
-    sceneData: scene.data ?? null,
     selection: {
       live: selection,
       onChange: changeSelection,
@@ -659,7 +707,9 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     focusBucketId: networkFocusBucketId,
     identityKey,
     relayout: local.relayout,
+    resetEpoch: networkLocal.state.resetEpoch,
     restoreVersion,
+    scopeKey: networkScopeKey,
   });
   const layoutKey = isNetworkScene
     ? networkKeys.layoutKey
@@ -764,7 +814,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       bookId={bookId}
       filtersTriggerId={filtersTriggerId}
       genealogy={isGenealogyScene ? toolbarGenealogy : null}
-      networkSearch={networkWorkspace.search}
+      network={networkWorkspace.toolbar}
       onTreeOptionsChange={actions.setTreeOptions}
       onTreeOptionsReset={actions.resetTreeLinks}
       params={params}
@@ -786,12 +836,21 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       {immersive ? null : (
         <GraphWorkspaceHeader
           book={book}
-          helpPanel={{
-            isOpen: isHelpOpen,
-            onToggle: toggleHelp,
-            panelId: helpPanelId,
-            triggerId: helpTriggerId,
-          }}
+          helpPanel={
+            isNetworkScene
+              ? {
+                  isOpen: openNetworkAux === "help",
+                  onToggle: () => setNetworkAux(openNetworkAux === "help" ? null : "help"),
+                  panelId: GRAPH_NETWORK_PANEL.id,
+                  triggerId: networkHelpTriggerId,
+                }
+              : {
+                  isOpen: isHelpOpen,
+                  onToggle: toggleHelp,
+                  panelId: helpPanelId,
+                  triggerId: helpTriggerId,
+                }
+          }
           params={params}
         />
       )}
@@ -835,6 +894,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 types={params.types}
               />
             )}
+            {networkStats === null ? null : <GraphNetworkStatsRow stats={networkStats} />}
           </div>
           <div className={cn("flex min-h-0 flex-1 gap-3", isGuidedStart && "mt-4")}>
             <div className="flex min-w-0 flex-1 flex-col">
@@ -851,6 +911,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               ) : (
                 <GraphSceneSection
                   actions={actions}
+                  book={book}
                   bookId={bookId}
                   genealogyNav={{
                     activeBranchId,
@@ -974,7 +1035,7 @@ function createLocalState({
     genealogy: EMPTY_GENEALOGY_EXPANSION,
     identityKey,
     pendingOverwrite: null,
-    person: returning?.person ?? EMPTY_PERSON_EXPANSION,
+    person: returning?.scene.kind === "person" ? returning.scene.person : EMPTY_PERSON_EXPANSION,
     relayout: 0,
     returnFocus: returning === null ? null : { origin: returning.origin },
     rootId,

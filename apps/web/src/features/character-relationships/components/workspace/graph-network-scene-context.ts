@@ -19,6 +19,7 @@ export type GraphNetworkCanvasScene = {
   miniMap: Nullable<GraphPersonMiniMapState>;
   onCameraChange: (viewport: CharacterGraphViewport) => void;
   onFocusSelected: Nullable<() => void>;
+  onResetMap: Nullable<() => void>;
 };
 
 export const GraphNetworkSceneContext = createContext<Nullable<GraphNetworkCanvasScene>>(null);

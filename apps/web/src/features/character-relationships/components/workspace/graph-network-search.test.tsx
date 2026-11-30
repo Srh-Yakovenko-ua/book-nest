@@ -2,13 +2,13 @@ import type { CharacterGraphClusterView } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
-import { act } from "react";
+import { act, createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
-import type { NetworkBucket } from "../../model/workspace/graph-network-index";
+import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
 
 import {
   makeRelationshipGraph,
@@ -70,8 +70,6 @@ const CHARACTERS = {
   }),
 };
 
-const TRIGGER_ID = "graph-network-search-trigger";
-
 const INDEX = buildNetworkIndex({
   graph: makeRelationshipGraph({
     clusterBy: "group",
@@ -82,40 +80,147 @@ const INDEX = buildNetworkIndex({
   grouping: "group",
 });
 
-function labelOf(bucket: NetworkBucket): string {
-  return bucket.label.kind === "group" ? (bucket.label.name ?? "") : bucket.key;
+function indexOfNamesakes(count: number): NetworkIndex {
+  return buildNetworkIndex({
+    graph: makeRelationshipGraph({
+      clusterBy: "group",
+      clusters: CLUSTERS,
+      edges: [],
+      nodes: Array.from({ length: count }, (_, position) =>
+        makeRelationshipGraphNode({
+          clusterId: GROUPS.marauders.id,
+          id: `0c0c0c0c-0000-4000-8000-${String(position + 1).padStart(12, "0")}`,
+          name: `Arya ${position + 1}`,
+        }),
+      ),
+    }),
+    grouping: "group",
+  });
 }
 
-async function openSearch(): Promise<HTMLElement> {
-  await userEvent.click(screen.getByRole("button", { name: copy.trigger }));
-  return screen.findByRole("combobox", { name: copy.label });
+function labelOf(bucket: NetworkBucket): string {
+  return bucket.label.kind === "group" ? (bucket.label.name ?? "") : bucket.key;
 }
 
 function renderSearch(overrides: Partial<ComponentProps<typeof GraphNetworkSearch>> = {}) {
   renderWithProviders(
     <GraphNetworkSearch
       blockedNodes={[]}
-      compact={false}
       index={INDEX}
+      inputRef={createRef<HTMLInputElement>()}
       labelOf={labelOf}
       onOpenChange={vi.fn()}
       onPickBlocked={vi.fn()}
       onPickCharacter={vi.fn()}
       onPickGroup={vi.fn()}
-      triggerId={TRIGGER_ID}
       {...overrides}
     />,
   );
 }
 
+function searchField(): HTMLElement {
+  return screen.getByRole("combobox", { name: copy.label });
+}
+
 describe("GraphNetworkSearch", () => {
-  it("labels each result with its kind and a character with its group", async () => {
+  it("is a text field with its placeholder, not a button standing in for one", () => {
     renderSearch();
 
-    await userEvent.type(await openSearch(), "mar");
+    expect(searchField()).toHaveAttribute("placeholder", copy.placeholder);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 
-    const groups = screen.getByRole("group", { name: copy.groups });
-    const characters = screen.getByRole("group", { name: copy.characters });
+  it("hands its text field to the given ref", () => {
+    const inputRef = createRef<HTMLInputElement>();
+    renderSearch({ inputRef });
+
+    expect(inputRef.current).toBe(searchField());
+  });
+
+  it("hints what to type once the empty field is clicked", async () => {
+    renderSearch();
+
+    await userEvent.click(searchField());
+
+    expect(await screen.findByText(copy.hint)).toBeInTheDocument();
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
+  it("stays closed when the field only receives focus", () => {
+    const onOpenChange = vi.fn();
+    renderSearch({ onOpenChange });
+
+    act(() => searchField().focus());
+
+    expect(searchField()).toHaveFocus();
+    expect(searchField()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(copy.hint)).not.toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("opens the empty field with the down arrow", async () => {
+    renderSearch();
+    act(() => searchField().focus());
+
+    await userEvent.keyboard("{ArrowDown}");
+
+    expect(searchField()).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText(copy.hint)).toBeInTheDocument();
+  });
+
+  it("points the closed field at no list and no option", () => {
+    renderSearch();
+
+    expect(searchField()).toHaveAttribute("aria-expanded", "false");
+    expect(searchField()).not.toHaveAttribute("aria-controls");
+    expect(searchField()).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("points the field back at no list and no option after Escape", async () => {
+    renderSearch();
+    await userEvent.type(searchField(), "marcus");
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(searchField()).toHaveAttribute("aria-expanded", "false");
+    expect(searchField()).not.toHaveAttribute("aria-controls");
+    expect(searchField()).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("points the open field at its results list and the highlighted option", async () => {
+    renderSearch();
+
+    await userEvent.type(searchField(), "jon snow");
+
+    const highlighted = screen.getByRole("option", { selected: true });
+    expect(screen.getAllByRole("option").indexOf(highlighted)).toBe(0);
+    expect(searchField()).toHaveAttribute("aria-expanded", "true");
+    expect(searchField()).toHaveAttribute(
+      "aria-controls",
+      screen.getByRole("listbox", { name: copy.listLabel }).id,
+    );
+    expect(searchField()).toHaveAttribute("aria-activedescendant", highlighted.id);
+  });
+
+  it("moves the highlighted option the field points at with the down arrow", async () => {
+    renderSearch();
+    await userEvent.type(searchField(), "jon snow");
+
+    await userEvent.keyboard("{ArrowDown}");
+
+    const highlighted = screen.getByRole("option", { selected: true });
+    expect(screen.getAllByRole("option").indexOf(highlighted)).toBe(1);
+    expect(searchField()).toHaveAttribute("aria-activedescendant", highlighted.id);
+  });
+
+  it("lists the results under the field with each group's member count and each character's group", async () => {
+    renderSearch();
+
+    await userEvent.type(searchField(), "mar");
+
+    const results = screen.getByRole("listbox", { name: copy.listLabel });
+    const groups = within(results).getByRole("group", { name: copy.groups });
+    const characters = within(results).getByRole("group", { name: copy.characters });
     expect(within(groups).getByText(GROUPS.marauders.name)).toBeInTheDocument();
     expect(within(groups).getByText(translate("groupMeta", { count: 2 }))).toBeInTheDocument();
     expect(within(characters).getByText(CHARACTERS.marcus.displayName)).toBeInTheDocument();
@@ -126,23 +231,73 @@ describe("GraphNetworkSearch", () => {
     ).toBeInTheDocument();
   });
 
-  it("picks the highlighted group with Enter by its bucket id", async () => {
+  it("announces how many results it found", async () => {
+    renderSearch();
+
+    await userEvent.type(searchField(), "marcus");
+
+    expect(screen.getByRole("status")).toHaveTextContent(translate("found", { count: 1 }));
+  });
+
+  it("says nothing was found and drops the earlier result once no name matches", async () => {
+    renderSearch();
+    await userEvent.type(searchField(), "marcus");
+
+    await userEvent.type(searchField(), "z");
+
+    expect(await screen.findByText(copy.empty)).toBeInTheDocument();
+    expect(screen.getByText(copy.emptyHint)).toBeInTheDocument();
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
+  it("shows the first 30 of 31 matches and asks to refine the query", async () => {
+    renderSearch({ index: indexOfNamesakes(31) });
+
+    await userEvent.type(searchField(), "arya");
+
+    expect(screen.getAllByRole("option")).toHaveLength(30);
+    expect(screen.getByText(translate("refine", { count: 30 }))).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(translate("refine", { count: 30 }));
+  });
+
+  it("asks for no refinement when all 30 matches fit", async () => {
+    renderSearch({ index: indexOfNamesakes(30) });
+
+    await userEvent.type(searchField(), "arya");
+
+    expect(screen.getAllByRole("option")).toHaveLength(30);
+    expect(screen.queryByText(translate("refine", { count: 30 }))).not.toBeInTheDocument();
+  });
+
+  it("picks the highlighted group with Enter through the group handler", async () => {
     const onPickCharacter = vi.fn();
     const onPickGroup = vi.fn();
     renderSearch({ onPickCharacter, onPickGroup });
 
-    await userEvent.type(await openSearch(), "old market");
+    await userEvent.type(searchField(), "old market");
     await userEvent.keyboard("{Enter}");
 
     expect(onPickGroup).toHaveBeenCalledExactlyOnceWith(`cluster:group:${GROUPS.market.id}`);
     expect(onPickCharacter).not.toHaveBeenCalled();
   });
 
-  it("keeps namesakes apart and picks the highlighted one by its id", async () => {
+  it("picks a clicked character through the character handler", async () => {
+    const onPickCharacter = vi.fn();
+    const onPickGroup = vi.fn();
+    renderSearch({ onPickCharacter, onPickGroup });
+
+    await userEvent.type(searchField(), "marcus");
+    await userEvent.click(screen.getByRole("option", { name: /Marcus/ }));
+
+    expect(onPickCharacter).toHaveBeenCalledExactlyOnceWith(CHARACTERS.marcus.id);
+    expect(onPickGroup).not.toHaveBeenCalled();
+  });
+
+  it("keeps namesakes apart and picks the one the arrows highlight with Enter", async () => {
     const onPickCharacter = vi.fn();
     renderSearch({ onPickCharacter });
 
-    await userEvent.type(await openSearch(), "jon snow");
+    await userEvent.type(searchField(), "jon snow");
     await userEvent.keyboard("{ArrowDown}");
 
     expect(screen.getAllByRole("option")).toHaveLength(2);
@@ -156,13 +311,14 @@ describe("GraphNetworkSearch", () => {
     expect(onPickCharacter).toHaveBeenCalledExactlyOnceWith(CHARACTERS.jonInMarket.id);
   });
 
-  it("lists a character hidden by the filters apart and hands it back on pick", async () => {
+  it("lists a character hidden by the filters apart, explains why and hands it back on pick", async () => {
     const onPickBlocked = vi.fn();
     const onPickCharacter = vi.fn();
     renderSearch({ blockedNodes: [CHARACTERS.marek], onPickBlocked, onPickCharacter });
 
-    await userEvent.type(await openSearch(), "marek");
+    await userEvent.type(searchField(), "marek");
     const blocked = screen.getByRole("group", { name: copy.blocked });
+    expect(within(blocked).getByText(copy.blockedHint)).toBeInTheDocument();
     expect(within(blocked).getByText(copy.blockedMeta)).toBeInTheDocument();
     await userEvent.click(within(blocked).getByText(CHARACTERS.marek.displayName));
 
@@ -170,38 +326,26 @@ describe("GraphNetworkSearch", () => {
     expect(onPickCharacter).not.toHaveBeenCalled();
   });
 
-  it("says nothing was found and drops the earlier result once no name matches", async () => {
+  it("clears the text with X and keeps the focus in the field", async () => {
     renderSearch();
-    const input = await openSearch();
-    await userEvent.type(input, "marcus");
+    await userEvent.type(searchField(), "marcus");
 
-    await userEvent.type(input, "z");
+    await userEvent.click(screen.getByRole("button", { name: copy.clear }));
 
-    expect(await screen.findByText(copy.empty)).toBeInTheDocument();
-    expect(screen.getByText(copy.emptyHint)).toBeInTheDocument();
-    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(searchField()).toHaveValue("");
+    expect(searchField()).toHaveFocus();
   });
 
-  it("closes on Escape and gives the focus back to its trigger", async () => {
+  it("closes the results on Escape and keeps the typed text", async () => {
     const onOpenChange = vi.fn();
     renderSearch({ onOpenChange });
-    await openSearch();
+    await userEvent.type(searchField(), "marcus");
 
     await userEvent.keyboard("{Escape}");
 
-    expect(screen.queryByRole("combobox", { name: copy.label })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: copy.trigger })).toHaveFocus());
+    expect(screen.queryByRole("listbox", { name: copy.listLabel })).not.toBeInTheDocument();
+    expect(searchField()).toHaveValue("marcus");
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
-  });
-
-  it("gives the focus back to its trigger after a pick that moves no focus", async () => {
-    renderSearch({ onPickCharacter: vi.fn() });
-    await userEvent.type(await openSearch(), "marcus");
-
-    await userEvent.keyboard("{Enter}");
-
-    expect(screen.queryByRole("combobox", { name: copy.label })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: copy.trigger })).toHaveFocus());
   });
 
   it("leaves the focus where the pick moved it", async () => {
@@ -210,21 +354,12 @@ describe("GraphNetworkSearch", () => {
       onPickCharacter: () =>
         screen.getByRole("button", { name: CHARACTERS.marcus.displayName }).focus(),
     });
-    await userEvent.type(await openSearch(), "marcus");
+    await userEvent.type(searchField(), "marcus");
 
     await userEvent.keyboard("{Enter}");
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
-    expect(screen.queryByRole("combobox", { name: copy.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("listbox", { name: copy.listLabel })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: CHARACTERS.marcus.displayName })).toHaveFocus();
   });
-
-  it.each([{ compact: false }, { compact: true }])(
-    "puts the given id on its trigger when compact is $compact",
-    ({ compact }) => {
-      renderSearch({ compact });
-
-      expect(screen.getByRole("button", { name: copy.trigger })).toHaveAttribute("id", TRIGGER_ID);
-    },
-  );
 });

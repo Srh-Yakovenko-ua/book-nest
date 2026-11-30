@@ -56,6 +56,8 @@ const EXPLORE_PREFIX = copy.aggregate.explore.slice(0, copy.aggregate.explore.in
 
 const PAIR_OPEN_PREFIX = copy.aggregate.pairs.open.slice(0, copy.aggregate.pairs.open.indexOf("{"));
 
+const PARTIAL_PREFIX = copy.aggregate.partial.slice(0, copy.aggregate.partial.indexOf("{"));
+
 const SHOW_ALL = translate("networkPanel.list.showAll", { count: LINK.pairCount });
 
 function categoryCount(count: number): string {
@@ -104,6 +106,7 @@ function renderDetails(
       pairs={PAIRS}
       sourceLabel={SIDES.source}
       targetLabel={SIDES.target}
+      visiblePairCount={LINK.pairCount}
       {...overrides}
     />,
   );
@@ -135,6 +138,29 @@ describe("GraphNetworkAggregateDetails", () => {
         .getAllByRole("definition")
         .map((definition) => definition.textContent),
     ).toEqual(["14", "7"]);
+  });
+
+  it("says the map shows 4 of the 7 pairs when only some of them are on it", () => {
+    renderDetails({ visiblePairCount: 4 });
+
+    const stats = screen.getByRole("region", { name: copy.aggregate.stats.label });
+    expect(
+      within(stats).getByText(translate("networkPanel.aggregate.partial", { shown: 4, total: 7 })),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the visible-of-total line out when the map shows every pair", () => {
+    renderDetails({ visiblePairCount: LINK.pairCount });
+
+    expect(screen.queryByText((text) => text.startsWith(PARTIAL_PREFIX))).not.toBeInTheDocument();
+  });
+
+  it("keeps all 7 available pairs in the list when the map shows only 4", async () => {
+    renderDetails({ visiblePairCount: 4 });
+
+    await userEvent.click(screen.getByRole("button", { name: SHOW_ALL }));
+
+    expect(pairRows()).toHaveLength(7);
   });
 
   it("breaks the records down by category without a row or count for the masked ones", () => {

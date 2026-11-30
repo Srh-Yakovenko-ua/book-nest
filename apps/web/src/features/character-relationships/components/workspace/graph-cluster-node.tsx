@@ -15,21 +15,26 @@ import { useNetworkBucketLabel } from "./use-network-bucket-label";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const CLUSTER_NODE_STYLES = {
-  card: "flex h-24 w-44 cursor-pointer flex-col justify-center gap-1 rounded-2xl border px-3 text-left text-foreground shadow-sm transition outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
-  count: "text-xs font-medium",
+  badge:
+    "grid size-9 shrink-0 place-items-center rounded-full bg-accent text-primary zoom-overview:hidden",
+  card: "flex h-24 w-52 cursor-pointer items-center gap-3 rounded-2xl border px-3 text-left text-foreground shadow-sm transition outline-none hover:border-primary/60 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
+  count: "text-xs font-medium text-muted-foreground zoom-overview:hidden zoom-exploration:text-sm",
   dimmed: {
-    neighbor: "border-border/50 bg-card/50 text-muted-foreground shadow-none",
-    overview: "border-border/50 bg-muted/50 text-muted-foreground shadow-none",
+    neighbor: "border-border/60 bg-card/70 text-muted-foreground shadow-none",
+    overview: "border-border/60 bg-card/70 text-muted-foreground shadow-none",
   },
-  emphasized: "border-primary ring-2 ring-primary/30",
+  emphasized: "border-primary/60 ring-2 ring-primary/20",
   handle: "opacity-0",
-  name: "flex min-w-0 items-start gap-1.5 text-sm leading-tight font-semibold zoom-overview:text-base",
+  name: "text-sm leading-tight font-semibold zoom-overview:text-lg zoom-exploration:text-base",
   role: {
     neighbor: "border-dashed border-border bg-card/90",
-    overview: "border-border bg-muted",
+    overview: "border-border bg-card",
   },
-  selected: "border-primary",
-  summary: "text-xs text-muted-foreground zoom-overview:hidden",
+  selected:
+    "scale-105 border-2 border-primary bg-accent shadow-md ring-4 ring-primary/20 hover:border-primary",
+  selectedMeta: "text-accent-foreground",
+  selectedName: "text-ink",
+  summary: "hidden text-xs text-muted-foreground zoom-details:block",
 } as const;
 
 export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
@@ -45,7 +50,7 @@ export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const count = cluster.bucket.memberIds.length;
   const { internalPairCount, linkedBucketCount } = cluster.summary;
   const focusPairs = cluster.focusPairCount ?? 0;
-  const isSelected = selection?.kind === "members" && selection.id === id;
+  const isSelected = selection?.kind === "group" && selection.id === id;
   const isEmphasized = emphasis?.characterIds.has(id) ?? false;
   const isDimmed = emphasis !== null && !isEmphasized && !isSelected;
   const label =
@@ -62,33 +67,46 @@ export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
         type="target"
       />
       <button
+        aria-current={isSelected ? "true" : undefined}
         aria-label={label}
         className={cn(
           CLUSTER_NODE_STYLES.card,
           CLUSTER_NODE_STYLES.role[cluster.role],
-          isSelected && CLUSTER_NODE_STYLES.selected,
           isEmphasized && CLUSTER_NODE_STYLES.emphasized,
           isDimmed && CLUSTER_NODE_STYLES.dimmed[cluster.role],
+          isSelected && CLUSTER_NODE_STYLES.selected,
         )}
         onClick={() => onClusterOpen(id)}
         onFocus={revealOnFocus}
         type="button"
       >
-        <span aria-hidden className={CLUSTER_NODE_STYLES.name}>
-          <UiIcon
-            className="mt-0.5 shrink-0 text-muted-foreground zoom-overview:hidden"
-            name="users-round"
-            size={14}
-          />
-          <TruncatedText lines={2} text={name} />
+        <span aria-hidden className={CLUSTER_NODE_STYLES.badge}>
+          <UiIcon name="users-round" size={18} />
         </span>
-        <span aria-hidden className={CLUSTER_NODE_STYLES.count}>
-          {t("members", { count })}
-        </span>
-        <span aria-hidden className={CLUSTER_NODE_STYLES.summary}>
-          {cluster.role === "neighbor"
-            ? t("withFocus", { count: focusPairs })
-            : t("summary", { linked: linkedBucketCount, pairs: internalPairCount })}
+        <span aria-hidden className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span
+            className={cn(CLUSTER_NODE_STYLES.name, isSelected && CLUSTER_NODE_STYLES.selectedName)}
+          >
+            <TruncatedText lines={2} text={name} />
+          </span>
+          <span
+            className={cn(
+              CLUSTER_NODE_STYLES.count,
+              isSelected && CLUSTER_NODE_STYLES.selectedMeta,
+            )}
+          >
+            {t("members", { count })}
+          </span>
+          <span
+            className={cn(
+              CLUSTER_NODE_STYLES.summary,
+              isSelected && CLUSTER_NODE_STYLES.selectedMeta,
+            )}
+          >
+            {cluster.role === "neighbor"
+              ? t("withFocus", { count: focusPairs })
+              : t("summary", { linked: linkedBucketCount, pairs: internalPairCount })}
+          </span>
         </span>
       </button>
       <Handle

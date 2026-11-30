@@ -30,24 +30,14 @@ import {
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Segmented } from "@/components/ui/segmented";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { TreeOptionKey, TreeOptions } from "../../model/workspace/graph-tree-scene";
-import type {
-  GraphWorkspaceParams,
-  NetworkGrouping,
-} from "../../model/workspace/graph-workspace-params";
+import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphGenealogyBarProps } from "./graph-genealogy-bar";
-import type { GraphNetworkSearchProps } from "./graph-network-search";
+import type { GraphToolbarNetwork } from "./graph-network-toolbar";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import {
@@ -58,13 +48,11 @@ import {
 import {
   GRAPH_TREE_SCOPES,
   isGraphWorkspaceMapChanged,
-  NETWORK_GROUPINGS,
 } from "../../model/workspace/graph-workspace-params";
 import { RelationshipParticipantPicker } from "../relationship-participant-picker";
 import { GraphGenealogyBar } from "./graph-genealogy-bar";
-import { GraphNetworkSearch } from "./graph-network-search";
+import { GraphNetworkToolbar } from "./graph-network-toolbar";
 import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
-import { GraphWorkspaceFilters } from "./graph-workspace-filters";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
 const TOOLBAR = {
@@ -85,14 +73,12 @@ export type GraphToolbarGenealogy = Omit<GraphGenealogyBarProps, "compact"> & {
   onExpandAll: () => void;
 };
 
-export type GraphToolbarNetworkSearch = Omit<GraphNetworkSearchProps, "compact">;
-
 type GraphWorkspaceToolbarProps = {
   actions: GraphWorkspaceState["actions"];
   bookId: string;
   filtersTriggerId: string;
   genealogy: Nullable<GraphToolbarGenealogy>;
-  networkSearch: Nullable<GraphToolbarNetworkSearch>;
+  network: Nullable<GraphToolbarNetwork>;
   onTreeOptionsChange: (options: TreeOptions) => void;
   onTreeOptionsReset: () => void;
   params: GraphWorkspaceParams;
@@ -130,7 +116,7 @@ export function GraphWorkspaceToolbar({
   bookId,
   filtersTriggerId,
   genealogy,
-  networkSearch,
+  network,
   onTreeOptionsChange,
   onTreeOptionsReset,
   params,
@@ -146,6 +132,22 @@ export function GraphWorkspaceToolbar({
   const isGuidedStart = usesRoot && params.characterId === null;
   const grouped = isTree && (isShort || widthClass === "compact");
   const pathFrom = params.view === "network" ? null : params.characterId;
+
+  if (params.view === "network") {
+    return (
+      <GraphNetworkToolbar
+        filters={{
+          categories: params.categories,
+          onChange: actions.setFilters,
+          onReset: actions.resetFilters,
+          triggerId: filtersTriggerId,
+          types: params.types,
+        }}
+        network={network}
+        onOpenPath={() => actions.openPath({ from: null, origin: "toolbar" })}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -196,42 +198,8 @@ export function GraphWorkspaceToolbar({
           />
         </>
       ) : null}
-      {params.view === "network" ? (
-        <>
-          {networkSearch === null ? null : (
-            <GraphNetworkSearch {...networkSearch} compact={widthClass === "compact"} />
-          )}
-          <Select
-            onValueChange={(value) => {
-              const grouping = NETWORK_GROUPINGS.find((entry) => entry === value);
-              if (grouping !== undefined) actions.setNetworkGroup(grouping);
-            }}
-            value={params.networkGroup}
-          >
-            <SelectTrigger aria-label={t("grouping.label")} className="w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {NETWORK_GROUPINGS.map((grouping: NetworkGrouping) => (
-                <SelectItem key={grouping} value={grouping}>
-                  {t(`grouping.${grouping}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </>
-      ) : null}
       {params.view === "person" && !isGuidedStart ? (
         <GraphPersonFiltersPanel
-          categories={params.categories}
-          onChange={actions.setFilters}
-          onReset={actions.resetFilters}
-          triggerId={filtersTriggerId}
-          types={params.types}
-        />
-      ) : null}
-      {params.view === "network" ? (
-        <GraphWorkspaceFilters
           categories={params.categories}
           onChange={actions.setFilters}
           onReset={actions.resetFilters}

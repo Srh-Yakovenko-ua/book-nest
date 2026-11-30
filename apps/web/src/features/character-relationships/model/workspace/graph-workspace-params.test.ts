@@ -120,7 +120,7 @@ describe("canonicalizeGraphWorkspaceParams", () => {
     expect(canonical.networkFocus).toBeNull();
   });
 
-  it("drops the focused network group while the path is open", () => {
+  it("keeps the focused network group while the path is open in the network view", () => {
     const canonical = canonicalizeGraphWorkspaceParams({
       ...DEFAULT_PARAMS,
       networkFocus: "north",
@@ -128,8 +128,22 @@ describe("canonicalizeGraphWorkspaceParams", () => {
       view: "network",
     });
 
-    expect(canonical.networkFocus).toBeNull();
+    expect(canonical.networkFocus).toBe("north");
   });
+
+  it.each(["person", "tree"] as const)(
+    "drops the focused network group while the path is open in the %s view",
+    (view) => {
+      const canonical = canonicalizeGraphWorkspaceParams({
+        ...DEFAULT_PARAMS,
+        networkFocus: "north",
+        path: true,
+        view,
+      });
+
+      expect(canonical.networkFocus).toBeNull();
+    },
+  );
 
   it("keeps the person list mode in the person view", () => {
     const canonical = canonicalizeGraphWorkspaceParams({
@@ -357,6 +371,18 @@ describe("isGraphWorkspaceMapChanged", () => {
 
   it("resets the filters to no categories and no types", () => {
     expect(GRAPH_WORKSPACE_RESET.filters).toEqual({ categories: [], types: [] });
+  });
+
+  it("resets the whole network to groups with no filters, path or focused group", () => {
+    expect(GRAPH_WORKSPACE_RESET.network).toEqual({
+      categories: [],
+      from: null,
+      networkFocus: null,
+      networkGroup: "group",
+      path: false,
+      to: null,
+      types: [],
+    });
   });
 
   it("sees no change on the default map", () => {

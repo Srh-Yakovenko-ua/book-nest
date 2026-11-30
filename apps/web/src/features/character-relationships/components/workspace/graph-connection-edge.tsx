@@ -21,22 +21,29 @@ import { useGraphScene } from "./graph-scene-context";
 
 export const CONNECTION_EDGE_STYLES = {
   aggregate: {
-    default: "fill-none stroke-muted-foreground",
+    default: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
     selected: "fill-none stroke-primary",
   },
   aggregateWidth: { max: 6, min: 1.5, perPair: 0.5 },
-  arrow: { default: "fill-muted-foreground", selected: "fill-primary" },
+  arrow: {
+    default: "fill-muted-foreground group-hover/edge:fill-foreground",
+    selected: "fill-primary",
+  },
   badge: {
     base: "pointer-events-none absolute hidden min-w-6 items-center justify-center rounded-full border bg-card px-1.5 text-xs font-semibold tabular-nums shadow-sm zoom-details:flex zoom-exploration:flex",
     default: "border-border text-foreground",
     selected: "border-primary text-primary",
   },
   dash: "6 6",
-  dimmed: { dash: "2 4", opacity: 0.75, width: 1 },
-  group: "transition-opacity duration-200 motion-reduce:transition-none",
+  dimmed: { opacity: 0.4, width: 1.25 },
+  group:
+    "group/edge transition-opacity duration-200 hover:opacity-100 motion-reduce:transition-none",
   hit: "cursor-pointer fill-none stroke-transparent outline-none",
   hitWidth: 24,
-  line: { default: "fill-none stroke-muted-foreground", selected: "fill-none stroke-primary" },
+  line: {
+    default: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
+    selected: "fill-none stroke-primary",
+  },
   opacity: { idle: 1, memberLink: 0.75 },
   width: { default: 1.75, selected: 3 },
 } as const;
@@ -112,7 +119,7 @@ export function GraphConnectionEdge({ id, source, target }: EdgeProps<GraphScene
   const tone = isEmphasized ? "selected" : "default";
   const isDimmed = emphasis !== null && !isEmphasized;
   const stroke: EdgeStroke = isDimmed
-    ? CONNECTION_EDGE_STYLES.dimmed
+    ? { dash: undefined, ...CONNECTION_EDGE_STYLES.dimmed }
     : {
         dash: undefined,
         opacity: CONNECTION_EDGE_STYLES.opacity.idle,
@@ -156,7 +163,7 @@ function toAggregateStroke({
   const { max, min, perPair } = CONNECTION_EDGE_STYLES.aggregateWidth;
   const width = Math.min(max, min + (pairCount - 1) * perPair);
   if (isEmphasized) return { dash, opacity: opacity.idle, width: isSelected ? width + 1 : width };
-  if (hasEmphasis) return CONNECTION_EDGE_STYLES.dimmed;
+  if (hasEmphasis) return { dash, ...CONNECTION_EDGE_STYLES.dimmed };
   if (isMemberLink) return { dash, opacity: opacity.memberLink, width: min };
   return { dash, opacity: opacity.idle, width };
 }
