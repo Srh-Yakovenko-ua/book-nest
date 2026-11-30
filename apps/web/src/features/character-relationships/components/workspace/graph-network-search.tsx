@@ -1,12 +1,12 @@
 "use client";
 
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
-import type { RefObject } from "react";
+import type { ComponentProps, RefObject } from "react";
 
-import { Command as CommandPrimitive } from "cmdk";
+import { Command as CommandPrimitive, useCommandState } from "cmdk";
 import { EyeOff, Search, UsersRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,6 +28,7 @@ const SEARCH_FIELD = {
     expanded: { "aria-expanded": true },
   },
   openKeys: new Set(["ArrowDown", "ArrowUp"]),
+  selectedOption: '[role="option"][aria-selected="true"]',
 } as const;
 
 export type GraphNetworkSearchProps = {
@@ -55,6 +56,7 @@ export function GraphNetworkSearch({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const field = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const hasQuery = query.trim().length > 0;
   const found =
     open && hasQuery
@@ -117,7 +119,7 @@ export function GraphNetworkSearch({
               ref={inputRef}
               value={query}
             >
-              <input {...SEARCH_FIELD.combobox[open ? "expanded" : "collapsed"]} />
+              <SearchFieldInput listRef={list} open={open} />
             </CommandPrimitive.Input>
             {query === "" ? null : (
               <InputGroupAddon align="inline-end">
@@ -140,7 +142,7 @@ export function GraphNetworkSearch({
           sideOffset={6}
         >
           {hasQuery ? null : <p className="px-3 py-3 text-sm text-muted-foreground">{t("hint")}</p>}
-          <CommandList className="max-h-80" label={t("listLabel")}>
+          <CommandList className="max-h-80" label={t("listLabel")} ref={list}>
             {hasQuery ? (
               <CommandEmpty className="flex flex-col gap-1 px-3 py-4 text-left text-sm">
                 <span className="font-medium">{t("empty")}</span>
@@ -244,4 +246,23 @@ function ResultText({ meta, name }: { meta: string; name: string }) {
       <TruncatedText className="text-xs text-muted-foreground" text={meta} />
     </span>
   );
+}
+
+function SearchFieldInput({
+  listRef,
+  open,
+  ...props
+}: ComponentProps<"input"> & { listRef: RefObject<Nullable<HTMLDivElement>>; open: boolean }) {
+  const highlightedValue = useCommandState((state) => state.value);
+  const [highlightedOptionId, setHighlightedOptionId] = useState<string | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    setHighlightedOptionId(listRef.current?.querySelector(SEARCH_FIELD.selectedOption)?.id);
+  }, [highlightedValue, listRef, open]);
+
+  const combobox = open
+    ? { ...SEARCH_FIELD.combobox.expanded, "aria-activedescendant": highlightedOptionId }
+    : SEARCH_FIELD.combobox.collapsed;
+
+  return <input {...props} {...combobox} />;
 }

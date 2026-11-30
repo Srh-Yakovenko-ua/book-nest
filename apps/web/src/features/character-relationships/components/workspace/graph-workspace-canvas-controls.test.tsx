@@ -7,10 +7,12 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import type { GraphNetworkCanvasScene } from "./graph-network-scene-context";
+import type { GraphSceneValue } from "./graph-scene-context";
 
 import { makeRelationshipGraph } from "../../model/relationships.fixtures";
 import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
+import { GraphSceneContext } from "./graph-scene-context";
 import { GraphWorkspaceCanvasControls } from "./graph-workspace-canvas-controls";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 
@@ -40,19 +42,32 @@ function renderControls({ onResetMap, pane }: { onResetMap: Nullable<() => void>
     onFocusSelected: null,
     onResetMap,
   };
+  const sceneValue: GraphSceneValue = {
+    characters: new Map(),
+    clusters: new Map(),
+    connections: new Map(),
+    onAggregateOpen: vi.fn(),
+    onBranchToggle: vi.fn(),
+    onCharacterOpen: vi.fn(),
+    onClusterOpen: vi.fn(),
+    onConnectionOpen: vi.fn(),
+    selection: null,
+  };
   renderWithProviders(
     <ReactFlowProvider initialHeight={pane.height} initialWidth={pane.width}>
-      <GraphNetworkSceneContext value={scene}>
-        <GraphWorkspaceCanvasControls
-          immersive={false}
-          layout={null}
-          onToggleImmersive={vi.fn()}
-          position="top-right"
-          rootId={null}
-          sceneKey="network:overview"
-          viewport={null}
-        />
-      </GraphNetworkSceneContext>
+      <GraphSceneContext value={sceneValue}>
+        <GraphNetworkSceneContext value={scene}>
+          <GraphWorkspaceCanvasControls
+            immersive={false}
+            layout={null}
+            onToggleImmersive={vi.fn()}
+            position="top-right"
+            rootId={null}
+            sceneKey="network:overview"
+            viewport={null}
+          />
+        </GraphNetworkSceneContext>
+      </GraphSceneContext>
     </ReactFlowProvider>,
   );
 }

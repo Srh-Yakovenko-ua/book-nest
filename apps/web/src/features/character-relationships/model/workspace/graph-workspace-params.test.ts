@@ -250,7 +250,7 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "networkFocus=north",
     "networkFocus=North&view=network",
     "networkFocus=a.b&view=network",
-    "networkFocus=north&path=1&view=network",
+    "networkFocus=north&path=1&view=tree",
     "personMode=map",
     "personMode=list&view=tree",
     "personMode=list&view=network",
@@ -267,6 +267,7 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "treeLinks=none&view=tree",
     "treeScope=full&view=tree",
     "networkFocus=north&view=network",
+    "networkFocus=north&path=1&view=network",
     "personMode=list",
   ])("leaves the canonical URL '%s' alone", (query) => {
     expect(needsReplaceFor(query)).toBe(false);

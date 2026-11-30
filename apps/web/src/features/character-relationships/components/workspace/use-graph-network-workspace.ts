@@ -254,7 +254,7 @@ export function useGraphNetworkWorkspace({
       ? []
       : [...presentation.characters.keys(), ...presentation.clusters.keys()];
 
-  if (network !== null && state.focusKey !== params.networkFocus) {
+  if (isCurrent && network !== null && state.focusKey !== params.networkFocus) {
     local.update((current) => ({
       ...current,
       expansion: withNetworkFocus({ bucketId: focusBucketId, expansion: current.expansion }),
