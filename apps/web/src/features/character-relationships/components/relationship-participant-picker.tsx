@@ -55,6 +55,7 @@ type RelationshipParticipantPickerProps = {
   onChange: ParticipantPick;
   onOpenChange?: (open: boolean) => void;
   open?: boolean;
+  placeholder?: string;
   ref?: Ref<HTMLButtonElement>;
   value: Nullable<RelationshipParticipant>;
 };
@@ -70,6 +71,7 @@ export function RelationshipParticipantPicker({
   onChange,
   onOpenChange,
   open: controlledOpen,
+  placeholder,
   ref,
   value,
 }: RelationshipParticipantPickerProps) {
@@ -123,7 +125,9 @@ export function RelationshipParticipantPicker({
                 variant="outline"
               >
                 {value === null ? (
-                  <span className="truncate text-muted-foreground">{t("placeholder")}</span>
+                  <span className="truncate text-muted-foreground">
+                    {placeholder ?? t("placeholder")}
+                  </span>
                 ) : (
                   <RelationshipParticipantChip participant={value} textRef={nameRef} />
                 )}

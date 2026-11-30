@@ -53,6 +53,7 @@ const TREE_SCENE_VIEW = {
 } as const;
 
 export type GraphTreePanelState = {
+  content: "details" | "help";
   isOpen: boolean;
   onClose: () => void;
 };
@@ -116,7 +117,8 @@ export function GraphTreeScene(props: GraphTreeSceneProps) {
   const panelFocus = useRef<Nullable<string>>(null);
   const nameOf = (id: string) => presentation.characters.get(id)?.node.displayName ?? "";
   const entries = toGraphPairEntries({ connections: presentation.connections, nameOf, rootId });
-  const target = toPanelTarget({ isOpen: treePanel.isOpen, rootId, selection });
+  const holdsHelp = treePanel.content === "help";
+  const target = holdsHelp ? null : toPanelTarget({ isOpen: treePanel.isOpen, rootId, selection });
   const hasTarget = target !== null;
   useEffect(() => {
     if (!hasTarget) panelFocus.current = null;
@@ -125,8 +127,9 @@ export function GraphTreeScene(props: GraphTreeSceneProps) {
   const fitRef = useCanvasFitHeight(immersive || !isCompact);
   const controlsPosition = toControlsPosition({ hasPanel: target !== null, widthClass });
   const isOverlayOpen = widthClass === "medium" && target !== null;
+  const isMediumPanelOpen = widthClass === "medium" && (target !== null || holdsHelp);
   const hasMiniMap =
-    !isCompact && !isOverlayOpen && presentation.characters.size >= TREE_SCENE_VIEW.miniMapFrom;
+    !isCompact && !isMediumPanelOpen && presentation.characters.size >= TREE_SCENE_VIEW.miniMapFrom;
   const baseCover = {
     ...GRAPH_PERSON_CONTROLS_COVER[controlsPosition],
     right: isOverlayOpen

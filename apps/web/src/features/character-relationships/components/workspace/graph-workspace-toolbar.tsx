@@ -97,7 +97,6 @@ type GraphWorkspaceToolbarProps = {
   onTreeOptionsReset: () => void;
   params: GraphWorkspaceParams;
   rootParticipant: Nullable<RelationshipParticipant>;
-  rootPicker: { onOpenChange: (open: boolean) => void; open: boolean };
   treeOptions: TreeOptions;
   widthClass: WorkspaceWidthClass;
 };
@@ -136,7 +135,6 @@ export function GraphWorkspaceToolbar({
   onTreeOptionsReset,
   params,
   rootParticipant,
-  rootPicker,
   treeOptions,
   widthClass,
 }: GraphWorkspaceToolbarProps) {
@@ -145,47 +143,38 @@ export function GraphWorkspaceToolbar({
   const isTree = params.view === "tree";
   const isGenealogy = isTree && params.treeScope === "full";
   const usesRoot = params.view !== "network" && !isGenealogy;
+  const isGuidedStart = usesRoot && params.characterId === null;
   const grouped = isTree && (isShort || widthClass === "compact");
   const pathFrom = params.view === "network" ? null : params.characterId;
-  const focusRootPicker = () => document.getElementById(TOOLBAR.pickerId)?.focus();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {genealogy === null ? null : (
         <GraphGenealogyBar {...genealogy} compact={grouped && widthClass === "compact"} />
       )}
-      {usesRoot ? (
+      {usesRoot && !isGuidedStart ? (
         <div className="w-full min-w-0 sm:w-72">
           <label className="sr-only" htmlFor={TOOLBAR.pickerId}>
             {t("picker.label")}
           </label>
           <RelationshipParticipantPicker
             bookId={bookId}
-            clear={{
-              label: t("picker.clear"),
-              onClear: () => {
-                actions.clearCharacter();
-                focusRootPicker();
-              },
-            }}
+            clear={{ label: t("picker.clear"), onClear: actions.clearCharacter }}
             excludedIds={[]}
             id={TOOLBAR.pickerId}
             invalid={false}
             onBlur={() => undefined}
             onChange={(participant) => actions.chooseCharacter(participant.id)}
-            onOpenChange={rootPicker.onOpenChange}
-            open={rootPicker.open}
             value={rootParticipant}
           />
         </div>
       ) : null}
-      {params.view === "person" ? (
+      {params.view === "person" && !isGuidedStart ? (
         <div className="flex items-center gap-2">
           <span aria-hidden className="hidden text-sm text-muted-foreground @3xl/workspace:inline">
             {t("depth.label")}
           </span>
           <Segmented
-            disabled={params.characterId === null}
             label={t("depth.label")}
             onValueChange={(value) => actions.setDepth(Number(value))}
             options={TOOLBAR.depthOptions.map((depth) => ({
@@ -196,7 +185,7 @@ export function GraphWorkspaceToolbar({
           />
         </div>
       ) : null}
-      {isTree ? (
+      {isTree && !isGuidedStart ? (
         <>
           {isGenealogy ? null : <GenerationsControl actions={actions} params={params} />}
           <TreeOptionsControl
@@ -232,7 +221,7 @@ export function GraphWorkspaceToolbar({
           </Select>
         </>
       ) : null}
-      {params.view === "person" ? (
+      {params.view === "person" && !isGuidedStart ? (
         <GraphPersonFiltersPanel
           categories={params.categories}
           onChange={actions.setFilters}
@@ -269,16 +258,10 @@ export function GraphWorkspaceToolbar({
           </Button>
         </>
       )}
-      {params.view === "person" ? null : (
-        <HelpControl isGenealogy={isGenealogy} view={params.view} />
-      )}
       {params.view === "person" && isGraphWorkspaceMapChanged(params) ? (
         <Button
           className="ml-auto"
-          onClick={() => {
-            actions.resetMap();
-            focusRootPicker();
-          }}
+          onClick={() => actions.resetMap()}
           type="button"
           variant="ghost"
         >
@@ -324,7 +307,6 @@ function GenerationsControl({
   params: GraphWorkspaceParams;
 }) {
   const t = useTranslations("relationships.workspace.generations");
-  const disabled = params.characterId === null;
   const groups = (
     <>
       {(["treeUp", "treeDown"] as const).map((key) => (
@@ -333,7 +315,6 @@ function GenerationsControl({
             {t(key === "treeUp" ? "ancestors" : "descendants")}
           </span>
           <Segmented
-            disabled={disabled}
             label={t(key === "treeUp" ? "ancestorsLabel" : "descendantsLabel")}
             onValueChange={(value) =>
               actions.setGenerations({
@@ -367,12 +348,7 @@ function GenerationsControl({
       </div>
       <Popover>
         <PopoverTrigger asChild>
-          <Button
-            className="@7xl/workspace:hidden"
-            disabled={disabled}
-            type="button"
-            variant="outline"
-          >
+          <Button className="@7xl/workspace:hidden" type="button" variant="outline">
             <UsersRound aria-hidden className="size-4" />
             {t("trigger", { down: params.treeDown, up: params.treeUp })}
           </Button>
@@ -382,55 +358,6 @@ function GenerationsControl({
         </PopoverContent>
       </Popover>
     </>
-  );
-}
-
-function HelpControl({
-  isGenealogy,
-  view,
-}: {
-  isGenealogy: boolean;
-  view: GraphWorkspaceParams["view"];
-}) {
-  const t = useTranslations("relationships.workspace.help");
-  const tTree = useTranslations("relationships.workspace.tree.help");
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button aria-label={t("trigger")} size="icon" type="button" variant="ghost">
-          <UiIcon name="help-circle" size={18} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-80 flex-col gap-2 text-sm">
-        <p className="font-medium">{t("title")}</p>
-        {isGenealogy ? (
-          <>
-            <p className="text-muted-foreground">{tTree("genealogy")}</p>
-            <p className="text-muted-foreground">{tTree("navigation")}</p>
-            <p className="text-muted-foreground">{tTree("collapse")}</p>
-            <p className="text-muted-foreground">{t("spoilers")}</p>
-          </>
-        ) : null}
-        {view === "tree" && !isGenealogy ? (
-          <>
-            <p className="text-muted-foreground">{tTree("generations")}</p>
-            <p className="text-muted-foreground">{tTree("links")}</p>
-            <p className="text-muted-foreground">{tTree("lines")}</p>
-            <p className="text-muted-foreground">{tTree("navigation")}</p>
-            <p className="text-muted-foreground">{t("spoilers")}</p>
-          </>
-        ) : null}
-        {view === "tree" ? null : (
-          <>
-            <p className="text-muted-foreground">{t("depth")}</p>
-            <p className="text-muted-foreground">{t("filters")}</p>
-            <p className="text-muted-foreground">{t("click")}</p>
-            <p className="text-muted-foreground">{t("spoilers")}</p>
-          </>
-        )}
-      </PopoverContent>
-    </Popover>
   );
 }
 

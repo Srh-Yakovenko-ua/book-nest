@@ -10939,7 +10939,11 @@
         "breadcrumb": "Breadcrumb",
         "characters": "Characters",
         "title": "Relationship map",
-        "personLead": "A character’s closest circle: family, allies, rivals and other connections at your point in the book."
+        "lead": {
+          "person": "A character’s closest circle: family, allies, rivals and other connections at your point in the book.",
+          "tree": "A character’s family by generation: parents, children, marriages and other family ties at your point in the book.",
+          "network": "Every character in the book and the ties between them, grouped by faction or importance, at your point in the book."
+        }
       },
       "views": {
         "label": "Map mode",
@@ -11048,24 +11052,45 @@
         },
         "spoilers": "The map shows only what is available in your reading context.",
         "title": "How the map works",
+        "tree": {
+          "description": "How to choose a character and the tree scope, set the visible links and look around the canvas.",
+          "note": "The tree shows connections available in your reading context.",
+          "steps": {
+            "character": {
+              "text": "In “Character branch” mode the tree is built around the chosen character. Their ancestors appear above and their descendants below.",
+              "title": "Choose a character"
+            },
+            "explore": {
+              "text": "Drag the canvas to see other branches. Use the “Zoom in” and “Zoom out” buttons to change the scale.",
+              "title": "Look around the tree"
+            },
+            "links": {
+              "text": "In the “Show links” menu you can add or hide spouses, siblings, guardianship and other relatives. Available parent and child links always stay visible.",
+              "title": "Set who is visible"
+            },
+            "scope": {
+              "text": "“Character branch” shows the chosen character’s family by generation. “Whole genealogy” lets you browse the whole tree.",
+              "title": "Choose what to show"
+            }
+          }
+        },
         "trigger": "How the map works"
       },
       "guided": {
-        "charactersCount": "{count, plural, one {# character in the book} other {# characters in the book}}",
-        "charactersTitle": "Book characters",
-        "choose": "Choose a character",
         "errorDescription": "Check your connection and try again.",
         "errorTitle": "Could not load the characters",
-        "hint": "Use the character search above or pick someone below.",
-        "hintSearchOnly": "Use the character search above.",
         "noCharactersDescription": "Add characters to the book to build a relationship map.",
         "noCharactersTitle": "This book has no characters yet",
-        "personTitle": "Pick a character to see their connections",
-        "pick": "Show connections of {name}",
         "retry": "Try again",
-        "toCharacters": "To book characters",
-        "treeTitle": "Pick a character to see their family",
-        "treeHint": "Pick a character to see their parents, children, marriages and other family links generation by generation."
+        "start": {
+          "description": {
+            "person": "Pick a character and see who they are connected to.",
+            "tree": "Pick a character and see their family generation by generation."
+          },
+          "placeholder": "Find a character by name",
+          "title": "Who shall we start with?"
+        },
+        "toCharacters": "To book characters"
       },
       "states": {
         "bookUnavailable": {
@@ -11313,14 +11338,6 @@
           },
           "label": "Generation {value}",
           "ordinal": "Generation {value}"
-        },
-        "help": {
-          "generations": "Generations are counted from the central character: ancestors above, descendants below, up to three each way.",
-          "lines": "Solid brown lines lead from each confirmed parent to the child. Marriages, siblings and guardianship never change a generation.",
-          "links": "Parents and children are always shown. Use “Show links” to add or hide marriages, siblings, guardians and distant relatives.",
-          "collapse": "Collapse a branch from the character panel to hide that character’s descendants. Shared relatives that another visible branch needs stay on the map.",
-          "genealogy": "“Whole genealogy” shows every available generation of the book. Unrelated families stand side by side and get no invented common ancestors.",
-          "navigation": "Drag the canvas to move around. Zoom with the buttons, Ctrl + wheel or a pinch. A plain scroll moves the page."
         },
         "legend": {
           "caption": "Line style, icon and label always tell the type apart, not colour alone.",

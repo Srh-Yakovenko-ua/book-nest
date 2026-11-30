@@ -2,15 +2,23 @@
 
 import type { Nullable } from "@app/shared";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 const WORKSPACE_WIDTH = {
   compactBelow: 640,
+  guidedStart: { cardMin: 600 },
   person: { gap: 12, graphMin: 820, panel: 360 },
   wideFrom: 1180,
 } as const;
 
+export type GuidedStartLayout = "single" | "split";
+
 export type WorkspaceWidthClass = "compact" | "medium" | "wide";
+
+export function toGuidedStartLayout(innerWidth: number): GuidedStartLayout {
+  const { gap, panel } = WORKSPACE_WIDTH.person;
+  return innerWidth >= WORKSPACE_WIDTH.guidedStart.cardMin + gap + panel ? "split" : "single";
+}
 
 export function toPersonWidthClass(innerWidth: number): WorkspaceWidthClass {
   if (innerWidth < WORKSPACE_WIDTH.compactBelow) return "compact";
@@ -25,6 +33,7 @@ export function toWorkspaceWidthClass(width: number): WorkspaceWidthClass {
 
 export function useWorkspaceWidthClass(): {
   element: Nullable<HTMLElement>;
+  guidedStartLayout: GuidedStartLayout;
   personWidthClass: WorkspaceWidthClass;
   ref: (element: Nullable<HTMLElement>) => void;
   widthClass: WorkspaceWidthClass;
@@ -32,19 +41,24 @@ export function useWorkspaceWidthClass(): {
   const [element, setElement] = useState<Nullable<HTMLElement>>(null);
   const [widthClass, setWidthClass] = useState<WorkspaceWidthClass>("medium");
   const [personWidthClass, setPersonWidthClass] = useState<WorkspaceWidthClass>("medium");
+  const [guidedStartLayout, setGuidedStartLayout] = useState<GuidedStartLayout>("single");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (element === null) return;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const styles = getComputedStyle(element);
       const padding =
         Number.parseFloat(styles.paddingLeft) + Number.parseFloat(styles.paddingRight);
+      const innerWidth = element.clientWidth - (padding || 0);
       setWidthClass(toWorkspaceWidthClass(element.clientWidth));
-      setPersonWidthClass(toPersonWidthClass(element.clientWidth - (padding || 0)));
-    });
+      setPersonWidthClass(toPersonWidthClass(innerWidth));
+      setGuidedStartLayout(toGuidedStartLayout(innerWidth));
+    };
+    if (element.clientWidth > 0) measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, [element]);
 
-  return { element, personWidthClass, ref: setElement, widthClass };
+  return { element, guidedStartLayout, personWidthClass, ref: setElement, widthClass };
 }

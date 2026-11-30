@@ -76,10 +76,10 @@ import {
   toGenealogyHouseMarks,
 } from "./graph-genealogy-branches";
 import { GraphGuidedStart } from "./graph-guided-start";
+import { GraphHelpPanel } from "./graph-help-panel";
 import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphPathExplorer } from "./graph-path-explorer";
 import { findGraphPathOrigin } from "./graph-path-origin";
-import { GraphPersonHelpPanel } from "./graph-person-help-panel";
 import { GraphSceneSection } from "./graph-scene-section";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
@@ -154,12 +154,13 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const scene = useGraphWorkspaceScene({ bookId, reader, request: sceneRequest });
   const {
     element: container,
+    guidedStartLayout,
     personWidthClass,
     ref: containerRef,
     widthClass,
   } = useWorkspaceWidthClass();
   const [immersive, setImmersive] = useState(false);
-  const [isRootPickerOpen, setIsRootPickerOpen] = useState(false);
+  const [isStartPickerFocusRequested, setIsStartPickerFocusRequested] = useState(false);
   const lastTrigger = useRef<Nullable<HTMLElement>>(null);
   const focusNonce = useRef(0);
   const focusSceneStatus = useRef(false);
@@ -190,8 +191,12 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     params.depth,
   ]);
   const isPersonScene = params.view === "person" && !params.path;
+  const isPersonStart = isPersonScene && params.characterId === null;
   const isTreeScene = params.view === "tree" && !params.path;
   const isGenealogyScene = isTreeScene && params.treeScope === "full";
+  const isTreeStart = isTreeScene && !isGenealogyScene && params.characterId === null;
+  const isGuidedStart = isPersonStart || isTreeStart;
+  const isStartSplit = isGuidedStart && guidedStartLayout === "split";
   const isPanelScene = isPersonScene || isTreeScene;
   const isNetworkScene = params.view === "network" && !params.path;
   const usesStatusFallback = isPanelScene || isNetworkScene;
@@ -235,13 +240,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     if (landsOnScene && pathReturn !== null) setPathReturn(null);
   }
   const [isHelpPanelOpen, setIsHelpPanelOpen] = useState(false);
-  if (isHelpPanelOpen && (!isPersonScene || immersive)) setIsHelpPanelOpen(false);
-  const isHelpOpen = isPersonScene && isHelpPanelOpen;
+  if (isHelpPanelOpen && (!isPanelScene || immersive)) setIsHelpPanelOpen(false);
+  const isHelpOpen = isPanelScene && isHelpPanelOpen;
   const actions = {
     ...urlActions,
     chooseCharacter: (characterId: string) => {
       focusSceneStatus.current = true;
       urlActions.chooseCharacter(characterId);
+    },
+    clearCharacter: () => {
+      const landsOnStart =
+        params.view === "person" || (params.view === "tree" && params.treeScope === "branch");
+      if (landsOnStart) setIsStartPickerFocusRequested(true);
+      urlActions.clearCharacter();
     },
     closePath: () => {
       focusSceneStatus.current = true;
@@ -270,6 +281,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     },
     resetMap: () => {
       setIsHelpPanelOpen(false);
+      setIsStartPickerFocusRequested(true);
       urlActions.resetMap();
     },
     setTreeScope: (scope: Parameters<typeof urlActions.setTreeScope>[0]) => {
@@ -746,13 +758,27 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       {counterText ?? t("states.loading")}
     </p>
   );
+  const toolbar = (
+    <GraphWorkspaceToolbar
+      actions={actions}
+      bookId={bookId}
+      filtersTriggerId={filtersTriggerId}
+      genealogy={isGenealogyScene ? toolbarGenealogy : null}
+      networkSearch={networkWorkspace.search}
+      onTreeOptionsChange={actions.setTreeOptions}
+      onTreeOptionsReset={actions.resetTreeLinks}
+      params={params}
+      rootParticipant={toRootParticipant({ presentation, rootId: params.characterId })}
+      treeOptions={treeOptions}
+      widthClass={sceneWidthClass}
+    />
+  );
 
   return (
     <div
       className={cn(
-        "@container/workspace flex flex-col",
-        isPanelScene ? "gap-3" : "gap-4",
-        isSceneMode && "graph-workspace-viewport",
+        "@container/workspace flex flex-col gap-3",
+        (isSceneMode || isStartSplit) && "graph-workspace-viewport",
         immersive && "graph-workspace-immersive overflow-y-auto bg-background p-3 sm:p-4",
       )}
       ref={containerRef}
@@ -760,17 +786,13 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       {immersive ? null : (
         <GraphWorkspaceHeader
           book={book}
-          decorated={isPersonScene}
-          help={
-            isPersonScene
-              ? {
-                  isOpen: isHelpOpen,
-                  onToggle: toggleHelp,
-                  panelId: helpPanelId,
-                  triggerId: helpTriggerId,
-                }
-              : null
-          }
+          helpPanel={{
+            isOpen: isHelpOpen,
+            onToggle: toggleHelp,
+            panelId: helpPanelId,
+            triggerId: helpTriggerId,
+          }}
+          params={params}
         />
       )}
       {params.path ? (
@@ -785,29 +807,26 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       ) : (
         <>
           <div className={cn("flex flex-col", isPanelScene ? "gap-2" : "gap-3")}>
-            {immersive && isTreeScene ? null : isStatusInline ? (
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                {modeSwitch}
-                {isSceneError ? null : sceneSummary}
+            {isGuidedStart ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {viewSwitch}
+                {isTreeStart ? <GraphTreeScopeSwitch actions={actions} params={params} /> : null}
+                <div className="ml-auto">{toolbar}</div>
               </div>
             ) : (
-              modeSwitch
+              <>
+                {immersive && isTreeScene ? null : isStatusInline ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    {modeSwitch}
+                    {isSceneError ? null : sceneSummary}
+                  </div>
+                ) : (
+                  modeSwitch
+                )}
+                {toolbar}
+              </>
             )}
-            <GraphWorkspaceToolbar
-              actions={actions}
-              bookId={bookId}
-              filtersTriggerId={filtersTriggerId}
-              genealogy={isGenealogyScene ? toolbarGenealogy : null}
-              networkSearch={networkWorkspace.search}
-              onTreeOptionsChange={actions.setTreeOptions}
-              onTreeOptionsReset={actions.resetTreeLinks}
-              params={params}
-              rootParticipant={toRootParticipant({ presentation, rootId: params.characterId })}
-              rootPicker={{ onOpenChange: setIsRootPickerOpen, open: isRootPickerOpen }}
-              treeOptions={treeOptions}
-              widthClass={sceneWidthClass}
-            />
-            {isTreeScene ? null : (
+            {isTreeScene || isPersonStart ? null : (
               <GraphActiveFilters
                 categories={params.categories}
                 filtersTriggerId={filtersTriggerId}
@@ -817,13 +836,16 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               />
             )}
           </div>
-          <div className="flex min-h-0 flex-1 gap-3">
+          <div className={cn("flex min-h-0 flex-1 gap-3", isGuidedStart && "mt-4")}>
             <div className="flex min-w-0 flex-1 flex-col">
               {sceneRequest === null && params.view !== "network" ? (
                 <GraphGuidedStart
                   book={book}
                   onChoose={actions.chooseCharacter}
-                  onOpenPicker={() => setIsRootPickerOpen(true)}
+                  pickerFocus={{
+                    isRequested: isStartPickerFocusRequested,
+                    onFocused: () => setIsStartPickerFocusRequested(false),
+                  }}
                   view={params.view}
                 />
               ) : (
@@ -903,20 +925,28 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   statusInline={isStatusInline}
                   treeOptions={treeOptions}
                   treePanel={
-                    isTreeScene ? { isOpen: isPersonPanelOpen, onClose: closePersonPanel } : null
+                    isTreeScene
+                      ? {
+                          content: isHelpOpen ? "help" : "details",
+                          isOpen: isPersonPanelOpen,
+                          onClose: closePersonPanel,
+                        }
+                      : null
                   }
                   widthClass={sceneWidthClass}
                 />
               )}
             </div>
-            {isPersonScene ? (
-              <GraphPersonHelpPanel
+            {isPanelScene ? (
+              <GraphHelpPanel
+                fitsCanvas={isTreeScene || params.personMode === "map"}
                 id={helpPanelId}
                 onClose={() => setIsHelpPanelOpen(false)}
                 onRestoreFocus={restoreHelpFocus}
                 open={isHelpOpen}
-                personMode={params.personMode}
-                widthClass={sceneWidthClass}
+                reserveColumn={isStartSplit}
+                topic={isTreeScene ? "tree" : "person"}
+                widthClass={isGuidedStart && !isStartSplit ? "compact" : sceneWidthClass}
               />
             ) : null}
           </div>

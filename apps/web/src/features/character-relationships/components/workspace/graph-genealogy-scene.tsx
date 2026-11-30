@@ -130,7 +130,10 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
     activeBranch === null
       ? null
       : new Set(toGenealogyBranchMembers({ branchId: activeBranch.id, genealogy }));
-  const target = toPanelTarget({ focusId: liveFocusId, isOpen: treePanel.isOpen, selection });
+  const holdsHelp = treePanel.content === "help";
+  const target = holdsHelp
+    ? null
+    : toPanelTarget({ focusId: liveFocusId, isOpen: treePanel.isOpen, selection });
   const hasTarget = target !== null;
   useEffect(() => {
     if (!hasTarget) panelFocus.current = null;
@@ -138,7 +141,8 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
   const isCompact = widthClass === "compact";
   const fitRef = useCanvasFitHeight(immersive || !isCompact);
   const isOverlayOpen = widthClass === "medium" && target !== null;
-  const hasMiniMap = !isCompact && !isOverlayOpen && presentation.characters.size > 1;
+  const isMediumPanelOpen = widthClass === "medium" && (target !== null || holdsHelp);
+  const hasMiniMap = !isCompact && !isMediumPanelOpen && presentation.characters.size > 1;
   const controlsPosition = toControlsPosition({ hasPanel: target !== null, widthClass });
   const baseCover = {
     ...GRAPH_PERSON_CONTROLS_COVER[controlsPosition],

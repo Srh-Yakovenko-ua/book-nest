@@ -42,6 +42,10 @@ const NETWORK_SEARCH = { view: "network" };
 
 const NETWORK_SEARCH_TRIGGER_ID = "graph-network-search";
 
+const TREE_BRANCH_SEARCH = { treeScope: "branch", view: "tree" };
+
+const TREE_OPTIONS_LABEL = translate("treeOptions.triggerLabel", { enabled: 4, total: 5 });
+
 function makeActions(): GraphWorkspaceState["actions"] {
   return {
     chooseCharacter: vi.fn(),
@@ -114,7 +118,6 @@ function renderToolbar({
       onTreeOptionsReset={vi.fn()}
       params={loadGraphWorkspaceParams(new URLSearchParams(search))}
       rootParticipant={null}
-      rootPicker={{ onOpenChange: vi.fn(), open: false }}
       treeOptions={TREE_SCENE.defaultOptions}
       widthClass="wide"
       {...overrides}
@@ -180,13 +183,31 @@ describe("GraphWorkspaceToolbar", () => {
     expect(screen.queryByRole("group", { name: copy.generations.label })).not.toBeInTheDocument();
   });
 
-  it("shows the central character picker and the generations for a character branch", () => {
+  it("shows the central character picker, the generations and the tree options for a character branch", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: { characterId: CHARACTER_ID, treeScope: "branch", view: "tree" } });
+    renderToolbar({ search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH } });
 
     expect(screen.getByRole("combobox", { name: copy.picker.label })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: copy.generations.label })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: TREE_OPTIONS_LABEL })).toBeInTheDocument();
   });
+
+  it.each<{ entry: string; isShort: boolean; screenHeight: string }>([
+    { entry: copy.pathEntry, isShort: false, screenHeight: "a tall" },
+    { entry: copy.toolbar.more, isShort: true, screenHeight: "a short" },
+  ])(
+    "offers only the path entry among the tree controls before a central character is chosen on $screenHeight screen",
+    ({ entry, isShort }) => {
+      stubScreenHeight(isShort);
+      renderToolbar({ search: TREE_BRANCH_SEARCH });
+
+      expect(screen.getByRole("button", { name: entry })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: copy.picker.label })).not.toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: copy.generations.label })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: TREE_OPTIONS_LABEL })).not.toBeInTheDocument();
+    },
+  );
 
   it("keeps expand all focusable but inert when no branch is collapsed", async () => {
     stubScreenHeight(false);
@@ -356,13 +377,53 @@ describe("GraphWorkspaceToolbar", () => {
     expect(actions.clearCharacter).toHaveBeenCalledOnce();
   });
 
-  it("returns the focus to the central character picker after clearing it", async () => {
+  it("leaves the focus off the central character picker after clearing it in a character branch", async () => {
     stubScreenHeight(false);
-    renderToolbar({ rootParticipant: ROOT_PARTICIPANT, search: { characterId: CHARACTER_ID } });
+    const actions = makeActions();
+    renderToolbar({
+      actions,
+      rootParticipant: ROOT_PARTICIPANT,
+      search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH },
+    });
 
     await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
 
-    expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus();
+    expect(actions.clearCharacter).toHaveBeenCalledOnce();
+    expect(screen.getByRole("combobox", { name: copy.picker.label })).not.toHaveFocus();
+  });
+
+  it("leaves the focus off the central character picker after clearing it in the person view", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({
+      actions,
+      rootParticipant: ROOT_PARTICIPANT,
+      search: { characterId: CHARACTER_ID },
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+
+    expect(actions.clearCharacter).toHaveBeenCalledOnce();
+    expect(screen.getByRole("combobox", { name: copy.picker.label })).not.toHaveFocus();
+  });
+
+  it("offers only the path search among the person controls before a central character is chosen", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: {} });
+
+    expect(screen.getByRole("button", { name: copy.pathEntry })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: copy.picker.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: copy.depth.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.filters.trigger })).not.toBeInTheDocument();
+  });
+
+  it("offers the central character picker, the depth and the filters once a character is central", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
+
+    expect(screen.getByRole("combobox", { name: copy.picker.label })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.filters.trigger })).toBeInTheDocument();
   });
 
   it("leaves the clear button out while the central character is not resolved yet", () => {
@@ -374,7 +435,7 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("marks the person filters trigger as opening a dialog", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: {} });
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
 
     expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveAttribute(
       "aria-haspopup",
@@ -384,7 +445,7 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("opens the link filters sheet from the person filters trigger", async () => {
     stubScreenHeight(false);
-    renderToolbar({ search: {} });
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
 
     await userEvent.click(screen.getByRole("button", { name: copy.filters.trigger }));
 
@@ -395,7 +456,7 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("marks the person filters trigger expanded once its sheet opens", async () => {
     stubScreenHeight(false);
-    renderToolbar({ search: {} });
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
     const trigger = screen.getByRole("button", { name: copy.filters.trigger });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
@@ -406,7 +467,7 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("points the person filters trigger at the sheet it opens", async () => {
     stubScreenHeight(false);
-    renderToolbar({ search: {} });
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
     const trigger = screen.getByRole("button", { name: copy.filters.trigger });
 
     await userEvent.click(trigger);
@@ -417,7 +478,7 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("puts the filters trigger id on the person filters trigger so the focus can return there", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: {} });
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
 
     expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveAttribute(
       "id",
@@ -439,20 +500,21 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("leaves the help popover out of the person view", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: {} });
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
 
     expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
   });
 
   it.each<{ search: Record<string, string>; view: string }>([
-    { search: { view: "tree" }, view: "tree" },
+    { search: { view: "tree" }, view: "family tree start" },
+    { search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH }, view: "family branch" },
     { search: GENEALOGY_SEARCH, view: "genealogy" },
     { search: NETWORK_SEARCH, view: "network" },
-  ])("keeps the help popover in the $view view", ({ search }) => {
+  ])("leaves the help popover out of the $view view", ({ search }) => {
     stubScreenHeight(false);
     renderToolbar({ search });
 
-    expect(screen.getByRole("button", { name: copy.help.trigger })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
   });
 
   it("hides the map reset while the map keeps its defaults", () => {
@@ -482,15 +544,6 @@ describe("GraphWorkspaceToolbar", () => {
     await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
 
     expect(actions.resetMap).toHaveBeenCalledOnce();
-  });
-
-  it("moves the focus to the central character picker after resetting the map", async () => {
-    stubScreenHeight(false);
-    renderToolbar({ search: { depth: "3" } });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
-
-    expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveFocus();
   });
 
   it.each<{ search: Record<string, string>; view: string }>([
