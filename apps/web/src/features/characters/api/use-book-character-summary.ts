@@ -7,8 +7,13 @@ import { bookCharacterSummaryControllerGet } from "@/shared/api/generated/endpoi
 
 import { characterKeys } from "./character-keys";
 
-export function useBookCharacterSummary(bookId: string, bookContext: BookCharacterSummaryQuery) {
+export function useBookCharacterSummary(
+  bookId: string,
+  bookContext: BookCharacterSummaryQuery,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
+    enabled,
     queryFn: async (): Promise<BookCharacterSummaryView> =>
       BookCharacterSummaryViewSchema.parse(
         await bookCharacterSummaryControllerGet(bookId, bookContext),

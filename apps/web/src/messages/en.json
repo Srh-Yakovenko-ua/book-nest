@@ -11040,7 +11040,6 @@
             }
           }
         },
-        "spoilers": "The map shows only what is available in your reading context.",
         "title": "How the map works",
         "tree": {
           "description": "How to choose a character and the tree scope, set the visible links and look around the canvas.",
@@ -11262,40 +11261,84 @@
       "path": {
         "back": "To the map",
         "clear": "Clear selection",
-        "context": "The path only goes through connections available in your reading context for this book.",
+        "clearField": {
+          "from": "Clear the “From” field",
+          "to": "Clear the “To” field"
+        },
         "direction": {
+          "actual": "Actual direction: from {source} to {target}",
           "forward": "{source} → {target}",
           "symmetric": "Mutual",
           "unknown": "Direction not revealed"
         },
-        "error": "Could not find a path.",
+        "endpointError": {
+          "description": "Check the connection and try again.",
+          "title": "Could not load the character"
+        },
+        "error": {
+          "description": "The search result could not be loaded.",
+          "retry": "Try again",
+          "title": "Could not find a path"
+        },
         "filtered": "The Categories and Types filters apply to every step: the path only goes through connections that match both. Connections with a hidden type are left out while filters are active.",
-        "found": "Shortest chain found: {count, plural, one {# step} other {# steps}}.",
-        "from": "Character A",
-        "idle": "Pick two characters to see how they are connected.",
+        "found": {
+          "count": "{count, plural, one {# connection} other {# connections}}",
+          "direct": "Direct connection",
+          "title": "Path found"
+        },
+        "from": "From",
+        "help": {
+          "description": "How to start a search, read the path and what the search takes into account.",
+          "steps": {
+            "context": {
+              "text": "The search shows the shortest chain of connections available in your reading context for this book. Connections you have not reached yet are left out.",
+              "title": "Search limits"
+            },
+            "read": {
+              "text": "The path goes from the “From” character to the “To” character, and the caption between them explains the connection. If the caption names the type of a connection that points the other way, its actual direction is shown under it.",
+              "title": "Read the path"
+            },
+            "start": {
+              "auto": "Pick two characters and the search starts by itself. Changing or swapping the characters starts a new search.",
+              "manual": "Pick two characters and press “Find path”. After changing or swapping the characters, press the button again.",
+              "title": "Pick the characters"
+            }
+          },
+          "title": "How the search works"
+        },
+        "hint": {
+          "auto": "Pick the second character. The search will start automatically.",
+          "manual": "Pick the second character. Then press “Find path”."
+        },
+        "lead": "See how two characters are connected",
         "limited": "The search stopped at a safety limit, so the answer is incomplete. Try narrowing the filters.",
         "loading": "Searching for a path…",
-        "network": {
-          "back": "Back to the map",
-          "change": "Change characters",
-          "found": "Connection found",
-          "from": "First character",
-          "lead": "Find out how two characters are connected, even if there is no direct connection between them.",
-          "run": "Find connection",
-          "summary": "{steps, plural, one {# connection} other {# connections}} · {intermediates, plural, =0 {direct connection} one {# character in between} other {# characters in between}}",
-          "title": "Connection between characters",
-          "to": "Second character"
+        "noMatchesHint": "Try a different name",
+        "notFound": {
+          "description": "Among the connections of this book available to you, there is no path between them.",
+          "title": "No path found between these characters"
         },
-        "notFound": "No path was found among the connections available for reading.",
-        "retry": "Try again",
+        "result": {
+          "back": "Back to the map",
+          "change": "Change characters"
+        },
+        "resultLabel": "Search result",
+        "run": "Find path",
         "same": "Pick two different characters.",
         "sequence": "Path between the characters",
+        "start": {
+          "description": "Pick two characters to see who connects them.",
+          "title": "How are the characters connected?"
+        },
         "step": "Step {index}",
-        "stepHint": "A step is one available connection between two characters. The connection’s own direction may differ from the path order.",
         "stepTitle": "Path step",
         "swap": "Swap the characters",
         "title": "Find path",
-        "to": "Character B",
+        "to": "To",
+        "tooFew": {
+          "link": "To the book’s characters",
+          "title": "The search needs at least two characters"
+        },
         "unavailable": "The character is unavailable in this book.",
         "unknown": "Could not confirm that the search finished completely."
       },

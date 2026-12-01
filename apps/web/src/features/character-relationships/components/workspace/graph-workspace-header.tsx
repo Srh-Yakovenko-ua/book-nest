@@ -15,7 +15,7 @@ import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace
 
 import { GRAPH_WORKSPACE_VIEWS } from "../../model/workspace/graph-workspace-params";
 import { getBookCharactersListPath } from "../../model/workspace/graph-workspace-routes";
-import { GraphMapHelpPopover } from "./graph-map-help-popover";
+import { GraphWorkspaceBreadcrumb } from "./graph-workspace-breadcrumb";
 
 type GraphWorkspaceHeaderHelpPanel = {
   isOpen: boolean;
@@ -24,7 +24,7 @@ type GraphWorkspaceHeaderHelpPanel = {
   triggerId: string;
 };
 
-type GraphWorkspaceHeaderParams = Pick<GraphWorkspaceParams, "path" | "treeScope" | "view">;
+type GraphWorkspaceHeaderParams = Pick<GraphWorkspaceParams, "treeScope" | "view">;
 
 export function GraphWorkspaceHeader({
   book,
@@ -36,29 +36,12 @@ export function GraphWorkspaceHeader({
   params: GraphWorkspaceHeaderParams;
 }) {
   const t = useTranslations("relationships.workspace.header");
-  const charactersPath = getBookCharactersListPath(book.id);
 
   return (
     <header className="flex flex-col gap-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
-          <nav aria-label={t("breadcrumb")}>
-            <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-              <li>
-                <Link className="hover:text-foreground" href={`/books/${book.id}`}>
-                  {book.title}
-                </Link>
-              </li>
-              <li aria-hidden>/</li>
-              <li>
-                <Link className="hover:text-foreground" href={charactersPath}>
-                  {t("characters")}
-                </Link>
-              </li>
-              <li aria-hidden>/</li>
-              <li aria-current="page">{t("title")}</li>
-            </ol>
-          </nav>
+          <GraphWorkspaceBreadcrumb book={book} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex items-center gap-3">
               <h1 className="font-heading text-2xl font-semibold text-ink sm:text-3xl">
@@ -66,11 +49,11 @@ export function GraphWorkspaceHeader({
               </h1>
               <TitleLeaf />
             </div>
-            <HeaderHelpTrigger helpPanel={helpPanel} params={params} />
+            <HeaderHelpTrigger helpPanel={helpPanel} />
           </div>
         </div>
         <Button asChild className="self-start sm:self-auto" variant="outline">
-          <Link href={charactersPath}>
+          <Link href={getBookCharactersListPath(book.id)}>
             <UiIcon name="arrow-left" size={16} />
             {t("back")}
           </Link>
@@ -95,16 +78,8 @@ export function GraphWorkspaceHeader({
   );
 }
 
-function HeaderHelpTrigger({
-  helpPanel,
-  params,
-}: {
-  helpPanel: GraphWorkspaceHeaderHelpPanel;
-  params: GraphWorkspaceHeaderParams;
-}) {
+function HeaderHelpTrigger({ helpPanel }: { helpPanel: GraphWorkspaceHeaderHelpPanel }) {
   const t = useTranslations("relationships.workspace.help");
-
-  if (params.path) return <GraphMapHelpPopover topic="path" />;
 
   return (
     <Button

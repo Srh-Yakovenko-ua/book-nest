@@ -5,11 +5,13 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { GraphDetailsPanel } from "./graph-details-panel";
 
 const copy = messages.relationships.workspace.panel;
+
+const LABELS = { close: "Hide the help", description: "How the search works" } as const;
 
 const TITLES = { first: "Aegon II Targaryen", second: "Rhaenyra Targaryen" } as const;
 
@@ -182,6 +184,28 @@ describe("GraphDetailsPanel at compact width", () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
     expect(field).toHaveFocus();
+  });
+});
+
+describe("GraphDetailsPanel default sheet at compact width", () => {
+  it("names its only close button by the given label", () => {
+    renderWithProviders(
+      <GraphDetailsPanel
+        appearance="default"
+        autoFocus
+        labels={LABELS}
+        onClose={vi.fn()}
+        onRestoreFocus={vi.fn()}
+        open
+        title={TITLES.first}
+        widthClass="compact"
+      >
+        <p>details</p>
+      </GraphDetailsPanel>,
+    );
+
+    const sheet = screen.getByRole("dialog", { name: TITLES.first });
+    expect(within(sheet).getByRole("button")).toHaveAccessibleName(LABELS.close);
   });
 });
 

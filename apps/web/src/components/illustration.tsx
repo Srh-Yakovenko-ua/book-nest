@@ -21,6 +21,7 @@ type IllustrationScaleStep = {
 };
 
 const ILLUSTRATION_FORMAT = {
+  banner: { height: 724, lgScale: "capped", width: 2172 },
   landscape: { height: 1086, lgScale: "capped", width: 1448 },
   square: { height: 1024, lgScale: "full", width: 1024 },
   squarish: { height: 1199, lgScale: "full", width: 1312 },
@@ -29,6 +30,8 @@ const ILLUSTRATION_FORMAT = {
 
 const ILLUSTRATION_FORMAT_BY_ART = {
   "character-relationships/connection": "landscape",
+  "character-relationships/path-not-found": "banner",
+  "character-relationships/path-start": "banner",
   "character-relationships/person-guided-start": "landscape",
   "email-sent": "square",
   "email-verified": "square",

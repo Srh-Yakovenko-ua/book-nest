@@ -169,11 +169,15 @@ const API = {
 const SEARCH = {
   filters: "?categories=social&types=friend_of",
   genealogy: "?view=tree&treeScope=full",
+  genealogyTuned: `?view=tree&treeScope=full&characterId=${GERALT.id}&treeUp=1&treeDown=3&treeLinks=siblings,guardians,distant`,
   network: "?view=network",
   networkAfterGenealogy: "?view=network&treeScope=full",
   networkFamily: "?view=network&categories=family",
   networkImportanceFamily: "?view=network&networkGroup=importance&categories=family",
   path: `?path=1&from=${GERALT.id}&to=${CIRI.id}`,
+  pathNetwork: `?path=1&from=${GERALT.id}&to=${CIRI.id}&view=network`,
+  pathStart: "?path=1",
+  pathTree: `?path=1&from=${GERALT.id}&to=${CIRI.id}&view=tree&characterId=${YENNEFER.id}`,
   person: `?characterId=${GERALT.id}`,
   personDeep: `?characterId=${GERALT.id}&depth=3&types=partner_of`,
   personFiltered: `?characterId=${GERALT.id}&depth=2&categories=romantic&types=partner_of`,
@@ -185,6 +189,7 @@ const SEARCH = {
   tree: `?view=tree&characterId=${CIRI.id}&categories=social`,
   treeNoLinks: `?view=tree&characterId=${CIRI.id}&categories=social&treeLinks=none`,
   treeStart: "?view=tree",
+  treeTuned: `?view=tree&characterId=${GERALT.id}&treeUp=1&treeDown=3&treeLinks=siblings,guardians,distant`,
 } as const;
 
 const PAGE = { current: 120, next: 200 } as const;
@@ -609,7 +614,7 @@ async function openPathFromGeraltDetails(): Promise<HTMLElement> {
   await userEvent.click(
     within(details).getByRole("button", { name: copy.networkPanel.character.actions.path }),
   );
-  return screen.findByRole("heading", { name: copy.path.network.title });
+  return screen.findByRole("heading", { level: 1, name: copy.path.title });
 }
 
 async function openTreeOptions(enabled: number): Promise<HTMLElement> {
@@ -738,6 +743,15 @@ function serve(overrides: Partial<GraphRoutes> = {}) {
 
 function startingWith(text: string): (accessibleName: string) => boolean {
   return (accessibleName) => accessibleName.startsWith(text);
+}
+
+function stubTallScreen() {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    addEventListener: vi.fn(),
+    matches: false,
+    media,
+    removeEventListener: vi.fn(),
+  }));
 }
 
 function toResponse(body: unknown, status = 200): Response {
@@ -2320,22 +2334,28 @@ describe("GraphWorkspaceShell network panels at different widths", () => {
 });
 
 describe("GraphWorkspaceShell path view", () => {
+  const TREE_SCENES = [
+    { scene: "family branch", search: SEARCH.treeTuned },
+    { scene: "whole genealogy", search: SEARCH.genealogyTuned },
+  ] as const;
+
   it("validates both characters before it searches the path, and loads no graph", async () => {
     renderWorkspace({ search: SEARCH.path });
 
-    expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(copy.path.notFound.title)).toBeInTheDocument();
     const [first, second, last, ...rest] = requestedPathnames();
     expect([first, second]).toEqual(
       expect.arrayContaining([API.character(GERALT.id), API.character(CIRI.id)]),
     );
     expect([last, ...rest]).toEqual([API.path]);
     expect(getRequests(API.graph)).toEqual([]);
+    expect(getRequests(API.summary)).toEqual([]);
   });
 
   it("searches the path across every relationship in the book's reading context", async () => {
     renderWorkspace({ search: SEARCH.path });
 
-    expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(copy.path.notFound.title)).toBeInTheDocument();
     expect(requestParams(API.path)).toEqual([
       { contextBookId: BOOK.id, fromId: GERALT.id, mode: "all", toId: CIRI.id },
     ]);
@@ -2349,7 +2369,7 @@ describe("GraphWorkspaceShell path view", () => {
     },
     {
       body: pathView({ searchLimited: false }),
-      message: copy.path.notFound,
+      message: copy.path.notFound.title,
       outcome: "finished without a route",
     },
     { body: pathView(), message: copy.path.unknown, outcome: "cannot confirm it finished" },
@@ -2360,24 +2380,121 @@ describe("GraphWorkspaceShell path view", () => {
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
 
-  it("offers the path help from its single entry in the page header", async () => {
+  it("titles the page with the path search alone and leaves the map help out", async () => {
     renderWorkspace({ search: SEARCH.path });
-    await screen.findByText(copy.path.notFound);
+    await screen.findByText(copy.path.notFound.title);
 
-    expect(screen.getAllByRole("button", { name: copy.help.trigger })).toHaveLength(1);
-    await userEvent.click(
-      within(screen.getByRole("banner")).getByRole("button", { name: copy.help.trigger }),
-    );
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings.map((heading) => heading.textContent)).toEqual([copy.path.title]);
+    expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
+  });
 
-    const help = await screen.findByRole("dialog", { name: copy.help.title });
-    expect(within(help).getByText(copy.help.panel.steps.path.text)).toBeInTheDocument();
+  it.each([
+    { observer: WideWidthResizeObserver, role: "complementary", width: CONTAINER_WIDTH.wide },
+    { observer: MediumWidthResizeObserver, role: "dialog", width: CONTAINER_WIDTH.medium },
+    { observer: PhoneWidthResizeObserver, role: "dialog", width: CONTAINER_WIDTH.phone },
+  ])("opens the path help as a $role at $width px", async ({ observer, role }) => {
+    vi.stubGlobal("ResizeObserver", observer);
+    renderWorkspace({ search: SEARCH.path });
+
+    await userEvent.click(await screen.findByRole("button", { name: copy.path.help.title }));
+
+    const help = await screen.findByRole(role, { name: copy.path.help.title });
+    expect(within(help).getByText(copy.path.help.steps.start.auto)).toBeInTheDocument();
+  });
+
+  it("offers the start card and searches nothing from a link without characters", async () => {
+    renderWorkspace({ search: SEARCH.pathStart });
+
+    expect(await screen.findByText(copy.path.start.title)).toBeInTheDocument();
+    await waitFor(() => expect(getRequests(API.summary)).toHaveLength(1));
+    expect(getRequests(API.path)).toEqual([]);
+  });
+
+  it("lands on the guided start of the default map from a link without characters", async () => {
+    renderWorkspace({ search: SEARCH.pathStart });
+    await screen.findByText(copy.path.start.title);
+    expect(
+      screen.queryByRole("heading", { name: copy.guided.start.title }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.back }));
+
+    expect(
+      await screen.findByRole("heading", { name: copy.guided.start.title }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(Object.fromEntries(urlState.search)).toEqual({}));
+  });
+
+  it.each(TREE_SCENES)(
+    "starts the path opened from the $scene toolbar at its central character",
+    async ({ search }) => {
+      stubTallScreen();
+      serve({ graph: () => json({ ...FAMILY_TREE_WITH_SPOUSE, focusCharacterId: GERALT.id }) });
+      renderWorkspace({ search });
+
+      await userEvent.click(await screen.findByRole("button", { name: copy.pathEntry }));
+
+      const from = await screen.findByRole("combobox", { name: copy.path.from });
+      await waitFor(() => expect(from).toHaveTextContent(GERALT.name));
+      expect(screen.getByRole("combobox", { name: copy.path.to })).toHaveTextContent(
+        messages.relationships.editor.picker.placeholder,
+      );
+      await waitFor(() =>
+        expect(Object.fromEntries(urlState.search)).toEqual({
+          ...Object.fromEntries(new URLSearchParams(search)),
+          from: GERALT.id,
+          path: "1",
+        }),
+      );
+    },
+  );
+
+  it.each(TREE_SCENES)(
+    "leaves only the $scene settings in the address once the path opened from it closes",
+    async ({ search }) => {
+      stubTallScreen();
+      serve({ graph: () => json({ ...FAMILY_TREE_WITH_SPOUSE, focusCharacterId: GERALT.id }) });
+      renderWorkspace({ search });
+      await userEvent.click(await screen.findByRole("button", { name: copy.pathEntry }));
+      const back = await screen.findByRole("button", { name: copy.path.back });
+      await waitFor(() => expect(urlState.search.get("path")).toBe("1"));
+
+      await userEvent.click(back);
+
+      await waitFor(() =>
+        expect(Object.fromEntries(urlState.search)).toEqual(
+          Object.fromEntries(new URLSearchParams(search)),
+        ),
+      );
+    },
+  );
+
+  it("searches at once from a family tree link with both characters", async () => {
+    renderWorkspace({ search: SEARCH.pathTree });
+
+    expect(await screen.findByText(copy.path.notFound.title)).toBeInTheDocument();
+    expect(requestParams(API.path)).toEqual([
+      { contextBookId: BOOK.id, fromId: GERALT.id, mode: "all", toId: CIRI.id },
+    ]);
+  });
+
+  it("keeps the central character of the tree when the path form gets another participant", async () => {
+    renderWorkspace({ search: SEARCH.pathTree });
+    await screen.findByText(copy.path.notFound.title);
+
+    await userEvent.click(screen.getByRole("combobox", { name: copy.path.to }));
+    await userEvent.click(await screen.findByRole("option", { name: endingWith(JASKIER.name) }));
+
+    await waitFor(() => expect(urlState.search.get("to")).toBe(JASKIER.id));
+    expect(urlState.search.get("characterId")).toBe(YENNEFER.id);
   });
 
   it("shows no network counters while a path over the network is open", async () => {
     serve({ graph: () => json(GRAPHS.networkLinked) });
-    renderWorkspace({ search: `${SEARCH.path}&view=network` });
+    renderWorkspace({ search: SEARCH.pathNetwork });
 
-    expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(copy.path.notFound.title)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: copy.network.stats.label })).not.toBeInTheDocument();
     expect(screen.queryByText(copy.network.stats.characters)).not.toBeInTheDocument();
   });
@@ -2395,9 +2512,9 @@ describe("GraphWorkspaceShell path view", () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
     await openPathFromGeraltDetails();
-    await userEvent.click(screen.getByRole("combobox", { name: copy.path.network.to }));
+    await userEvent.click(screen.getByRole("combobox", { name: copy.path.to }));
     await userEvent.click(await screen.findByRole("option", { name: endingWith(CIRI.name) }));
-    const run = screen.getByRole("button", { name: copy.path.network.run });
+    const run = screen.getByRole("button", { name: copy.path.run });
     await waitFor(() => expect(run).toBeEnabled());
     expect(getRequests(API.path)).toEqual([]);
 
@@ -2415,10 +2532,62 @@ describe("GraphWorkspaceShell path view", () => {
     renderWorkspace({ search: SEARCH.network });
     await openPathFromGeraltDetails();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.path.network.back }));
+    await userEvent.click(screen.getByRole("button", { name: copy.path.back }));
 
     expect(await screen.findByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
-    expect(urlState.search.get("networkFocus")).toBe(IDS.witchers);
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({
+        networkFocus: IDS.witchers,
+        view: "network",
+      }),
+    );
+  });
+
+  it("returns the focus to the path button in the details once a path from a group map closes", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openPathFromGeraltDetails();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.back }));
+
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("complementary", { name: GERALT.name })).getByRole("button", {
+          name: copy.networkPanel.character.actions.path,
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("searches at once from a network link with both characters", async () => {
+    renderWorkspace({ search: SEARCH.pathNetwork });
+
+    expect(await screen.findByText(copy.path.notFound.title)).toBeInTheDocument();
+    expect(requestParams(API.path)).toEqual([
+      { contextBookId: BOOK.id, fromId: GERALT.id, mode: "all", toId: CIRI.id },
+    ]);
+  });
+
+  it("waits for the search button after the characters of a network link are swapped", async () => {
+    renderWorkspace({ search: SEARCH.pathNetwork });
+    await screen.findByText(copy.path.notFound.title);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.swap }));
+
+    await waitFor(() => expect(urlState.search.get("from")).toBe(CIRI.id));
+    expect(screen.queryByText(copy.path.loading)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.path.notFound.title)).not.toBeInTheDocument();
+    expect(getRequests(API.path)).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.run }));
+
+    await waitFor(() =>
+      expect(requestParams(API.path)).toEqual([
+        { contextBookId: BOOK.id, fromId: GERALT.id, mode: "all", toId: CIRI.id },
+        { contextBookId: BOOK.id, fromId: CIRI.id, mode: "all", toId: GERALT.id },
+      ]),
+    );
   });
 });
 

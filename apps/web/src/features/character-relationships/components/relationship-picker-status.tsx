@@ -15,6 +15,7 @@ const PICKER_STATUS = {
 } as const;
 
 export type RelationshipPickerStatusMessage = {
+  hint?: string;
   text: string;
   tone: "error" | "info" | "progress";
 };
@@ -68,7 +69,14 @@ export function RelationshipPickerStatus({
       role="status"
     >
       {shown?.tone === "progress" ? <Spinner size="sm" /> : null}
-      {shown?.text}
+      {shown?.hint === undefined ? (
+        shown?.text
+      ) : (
+        <span className="flex min-w-0 flex-col">
+          <span>{shown.text}</span>
+          <span>{shown.hint}</span>
+        </span>
+      )}
     </p>
   );
 }

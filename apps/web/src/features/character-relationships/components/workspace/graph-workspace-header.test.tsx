@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 
@@ -27,8 +27,7 @@ const HELP_IDS = { panel: "graph-person-help", trigger: "graph-person-help-trigg
 const PARAMS = {
   genealogy: { treeScope: "full", view: "tree" },
   network: { view: "network" },
-  path: { path: true },
-  person: { path: false, treeScope: "branch", view: "person" },
+  person: { treeScope: "branch", view: "person" },
   tree: { view: "tree" },
 } as const satisfies Record<string, Partial<HeaderParams>>;
 
@@ -180,7 +179,6 @@ describe("GraphWorkspaceHeader title row", () => {
     { params: PARAMS.tree, view: "family branch" },
     { params: PARAMS.genealogy, view: "whole genealogy" },
     { params: PARAMS.network, view: "network" },
-    { params: PARAMS.path, view: "path" },
   ])("titles the $view view with the map heading", ({ params }) => {
     renderHeader({ params });
 
@@ -212,12 +210,6 @@ describe("GraphWorkspaceHeader title row", () => {
       params: PARAMS.network,
       view: "network",
     },
-    {
-      announced: copy.header.lead.network,
-      hidden: [copy.header.lead.person, copy.header.lead.tree],
-      params: { path: true, view: "network" },
-      view: "path over the network",
-    },
   ])("announces only the $view lead under the title", ({ announced, hidden, params }) => {
     renderHeader({ params });
 
@@ -232,58 +224,6 @@ describe("GraphWorkspaceHeader title row", () => {
 
     expect(screen.getByText(copy.header.lead.tree)).toBeInTheDocument();
     expect(screen.getByText(copy.header.lead.network)).toBeInTheDocument();
-  });
-});
-
-describe("GraphWorkspaceHeader map help popover", () => {
-  it.each<{ lines: string[]; params: Partial<HeaderParams>; view: string }>([
-    {
-      lines: [helpCopy.panel.steps.path.text, helpCopy.spoilers],
-      params: PARAMS.path,
-      view: "path over the person view",
-    },
-    {
-      lines: [helpCopy.panel.steps.path.text, helpCopy.spoilers],
-      params: { path: true, treeScope: "full", view: "tree" },
-      view: "path over the whole genealogy",
-    },
-    {
-      lines: [helpCopy.panel.steps.path.text, helpCopy.spoilers],
-      params: { path: true, view: "network" },
-      view: "path over the network",
-    },
-  ])("opens the $view help from the button next to the title", async ({ lines, params }) => {
-    renderHeader({ params });
-
-    await userEvent.click(screen.getByRole("button", { name: helpCopy.trigger }));
-
-    const help = await screen.findByRole("dialog", { name: helpCopy.title });
-    for (const line of lines) {
-      expect(within(help).getByText(line)).toBeInTheDocument();
-    }
-  });
-
-  it("opens the popover instead of toggling the side panel in path mode over the person view", async () => {
-    const onToggle = vi.fn();
-    renderHeader({ helpPanel: makeHelpPanel({ onToggle }), params: PARAMS.path });
-
-    await userEvent.click(screen.getByRole("button", { name: helpCopy.trigger }));
-
-    await screen.findByRole("dialog", { name: helpCopy.title });
-    expect(onToggle).not.toHaveBeenCalled();
-  });
-
-  it("opens the popover instead of toggling the side panel in path mode over the network", async () => {
-    const onToggle = vi.fn();
-    renderHeader({
-      helpPanel: makeHelpPanel({ onToggle }),
-      params: { path: true, view: "network" },
-    });
-
-    await userEvent.click(screen.getByRole("button", { name: helpCopy.trigger }));
-
-    await screen.findByRole("dialog", { name: helpCopy.title });
-    expect(onToggle).not.toHaveBeenCalled();
   });
 });
 

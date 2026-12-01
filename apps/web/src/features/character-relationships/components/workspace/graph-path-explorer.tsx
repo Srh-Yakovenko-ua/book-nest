@@ -1,28 +1,24 @@
 "use client";
 
-import type {
-  CharacterGraphEdgeView,
-  CharacterGraphNodeView,
-  CharacterRelationshipPathView,
-  Nullable,
-} from "@app/shared";
+import type { BookDetailsView, Nullable } from "@app/shared";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDownUp, CircleCheck, PencilLine, Route } from "lucide-react";
+import { PencilLine } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { toCharacterBookContext, useBookCharacterSummary } from "@/features/characters";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
+import type { GraphPathPanel } from "../../model/workspace/graph-path-panel";
+import type { GraphPathEndpointKey } from "../../model/workspace/graph-path-status";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
-import type { WorkspaceWidthClass } from "./use-workspace-width-class";
+import type { GraphPathRouteOpen } from "./graph-path-route";
 
 import { relationshipKeys } from "../../api/relationship-keys";
 import {
@@ -30,80 +26,54 @@ import {
   useGraphWorkspaceEndpoint,
   useGraphWorkspacePath,
 } from "../../api/use-graph-workspace-queries";
+import { resolveGraphPathPanel } from "../../model/workspace/graph-path-panel";
+import { toGraphPathSearchMode, toGraphPathStatus } from "../../model/workspace/graph-path-status";
 import { toGraphWorkspacePathRequest } from "../../model/workspace/graph-workspace-request";
-import { RelationshipParticipantPicker } from "../relationship-participant-picker";
 import { GraphActiveFilters } from "./graph-active-filters";
-import { GraphCharacterDetails } from "./graph-character-details";
-import { GraphConnectionDetails } from "./graph-connection-details";
-import { GraphDetailsPanel } from "./graph-details-panel";
-import { useGraphEdgeLabel } from "./use-graph-edge-label";
+import { GraphPathForm } from "./graph-path-form";
+import { GraphPathHeader } from "./graph-path-header";
+import { GRAPH_PATH_IDS } from "./graph-path-ids";
+import { GraphPathSidePanel } from "./graph-path-panel";
+import { GraphPathRoute } from "./graph-path-route";
+import { GraphPathStatusMessage } from "./graph-path-status";
 
 type GraphPathExplorerProps = {
   actions: GraphWorkspaceState["actions"];
-  bookId: string;
+  book: BookDetailsView;
+  isSplit: boolean;
   params: GraphWorkspaceParams;
   reader: GraphReaderKey;
   relationshipActions: RelationshipActions;
-  widthClass: WorkspaceWidthClass;
 };
 
-type PathPair = { from: string; to: string };
+type PathPair = Record<GraphPathEndpointKey, string>;
 
-type PathSelection =
-  | null
-  | { edge: CharacterGraphEdgeView; kind: "step" }
-  | { kind: "character"; node: CharacterGraphNodeView };
-
-type PathStatus =
-  | { kind: "error" }
-  | { kind: "found"; path: CharacterRelationshipPathView }
-  | { kind: "idle" }
-  | { kind: "limited" }
-  | { kind: "loading" }
-  | { kind: "notFound" }
-  | { kind: "ready" }
-  | { kind: "same" }
-  | { kind: "unavailable" }
-  | { kind: "unknown" };
-
-const PATH_EXPLORER = {
-  endpointFields: [
-    { id: "graph-path-from", key: "from" },
-    { id: "graph-path-to", key: "to" },
-  ],
-  statusId: "graph-path-status",
-  titleId: "graph-path-title",
-} as const;
+const PATH_FIELD_ORDER = ["from", "to"] as const satisfies readonly GraphPathEndpointKey[];
 
 export function GraphPathExplorer({
   actions,
-  bookId,
+  book,
+  isSplit,
   params,
   reader,
   relationshipActions,
-  widthClass,
 }: GraphPathExplorerProps) {
   const t = useTranslations("relationships.workspace.path");
+  const bookId = book.id;
+  const mode = toGraphPathSearchMode(params.view);
   const queryClient = useQueryClient();
-  const toLabel = useGraphEdgeLabel();
-  const toDirection = usePathDirectionText();
-  const [selection, setSelection] = useState<PathSelection>(null);
-  const lastTrigger = useRef<HTMLElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const firstEmptyField = useRef(
-    PATH_EXPLORER.endpointFields.find((field) => params[field.key] === null),
-  );
-  const isNetwork = params.view === "network";
+  const [panel, setPanel] = useState<Nullable<GraphPathPanel>>(null);
   const [submitted, setSubmitted] = useState<Nullable<PathPair>>(() =>
     params.from === null || params.to === null ? null : { from: params.from, to: params.to },
   );
-  const isSubmitted = !isNetwork || (submitted?.from === params.from && submitted.to === params.to);
+  const lastFocused = useRef<Nullable<HTMLElement>>(null);
+  const lastTrigger = useRef<Nullable<HTMLElement>>(null);
+  const heading = useRef<Nullable<HTMLHeadingElement>>(null);
+  const result = useRef<Nullable<HTMLDivElement>>(null);
+  const firstEmptyField = useRef(PATH_FIELD_ORDER.find((key) => params[key] === null));
 
-  useEffect(() => {
-    const field = firstEmptyField.current;
-    (field === undefined ? heading.current : document.getElementById(field.id))?.focus();
-  }, []);
-  const hasSelection = selection !== null;
+  const isSubmitted =
+    mode === "auto" || (submitted?.from === params.from && submitted.to === params.to);
   const fromEndpoint = useGraphWorkspaceEndpoint({ bookId, characterId: params.from, reader });
   const toEndpoint = useGraphWorkspaceEndpoint({ bookId, characterId: params.to, reader });
   const endpoints = { from: fromEndpoint, to: toEndpoint };
@@ -111,30 +81,88 @@ export function GraphPathExplorer({
   const isPairReady = bothValid && params.from !== params.to;
   const request = bothValid && isSubmitted ? toGraphWorkspacePathRequest(params) : null;
   const path = useGraphWorkspacePath({ bookId, reader, request });
-  const status = toPathStatus({ endpoints, isSubmitted, params, path });
-  const hasResultActions = isNetwork && isSubmitted && status.kind !== "loading";
+  const summary = useBookCharacterSummary(bookId, toCharacterBookContext(book), {
+    enabled: params.from === null || params.to === null,
+  });
+  const isCountConfirmed = summary.isFetchedAfterMount || !summary.isFetching;
+  const status = toGraphPathStatus({
+    endpoints,
+    isSubmitted,
+    params,
+    path,
+    visibleCharacters: isCountConfirmed ? summary.data?.totalVisibleCharacters : undefined,
+  });
+
+  const shownPath = status.kind === "found" ? status.path : null;
+  const panelContent = resolveGraphPathPanel({ panel, path: shownPath });
+  if (panel !== null && panelContent === null) setPanel(null);
+  const isPanelOpen = panelContent !== null;
+  const isHelpOpen = panelContent?.kind === "help";
+  const isTooFew = status.kind === "tooFew";
   const hasFilters = params.categories.length > 0 || params.types.length > 0;
+  const hasResultActions = mode === "manual" && isSubmitted && status.kind !== "loading";
 
   useEffect(() => {
-    if (!hasSelection) return;
+    const key = firstEmptyField.current;
+    const field = key === undefined ? null : document.getElementById(GRAPH_PATH_IDS.fields[key]);
+    (field ?? heading.current)?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (isTooFew) recoverLostFocus(heading.current);
+  }, [isTooFew]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (lastFocused.current?.isConnected === false) recoverLostFocus(result.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shownPath, status.kind]);
+
+  useEffect(() => {
+    if (!isPanelOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][data-state="open"]') !== null) return;
-      setSelection(null);
-      restoreTriggerFocus(lastTrigger.current);
+      setPanel(null);
+      restoreTriggerFocus({ fallback: result.current, trigger: lastTrigger.current });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [hasSelection]);
+  }, [isPanelOpen]);
 
-  function open(next: Exclude<PathSelection, null>) {
-    if (selection === null && document.activeElement instanceof HTMLElement) {
-      lastTrigger.current = document.activeElement;
+  const openSelection: GraphPathRouteOpen = ({ selection, trigger }) => {
+    lastTrigger.current = trigger;
+    setPanel(selection);
+  };
+
+  function toggleHelp(trigger: HTMLElement) {
+    lastTrigger.current = trigger;
+    if (!isHelpOpen) {
+      setPanel({ kind: "help" });
+      return;
     }
-    setSelection(next);
+    setPanel(null);
+    trigger.focus();
   }
 
-  function pickEndpoint(key: "from" | "to", participant: RelationshipParticipant) {
+  function dropSelection() {
+    setPanel((current) => (current?.kind === "help" ? current : null));
+  }
+
+  function changeEndpoints(next: Record<GraphPathEndpointKey, Nullable<string>>) {
+    dropSelection();
+    setSubmitted(null);
+    actions.setPathEndpoints(next);
+  }
+
+  function pickEndpoint({
+    key,
+    participant,
+  }: {
+    key: GraphPathEndpointKey;
+    participant: RelationshipParticipant;
+  }) {
     const endpoint: GraphWorkspaceEndpoint = { kind: "valid", participant };
     queryClient.setQueryData(
       relationshipKeys.workspace({
@@ -144,343 +172,188 @@ export function GraphPathExplorer({
       }),
       endpoint,
     );
-    setSelection(null);
-    setSubmitted(null);
-    actions.setPathEndpoints({
+    changeEndpoints({
       from: key === "from" ? participant.id : params.from,
       to: key === "to" ? participant.id : params.to,
     });
   }
 
-  function changeEndpoints(endpoints: { from: Nullable<string>; to: Nullable<string> }) {
-    setSelection(null);
+  function clearEndpoint(key: GraphPathEndpointKey) {
+    changeEndpoints({
+      from: key === "from" ? null : params.from,
+      to: key === "to" ? null : params.to,
+    });
+    focusField(key);
+  }
+
+  function clearUnavailableEndpoints() {
+    const cleared = PATH_FIELD_ORDER.filter((key) => endpoints[key].data?.kind === "unavailable");
+    const [firstCleared] = cleared;
+    if (firstCleared === undefined) return;
+    changeEndpoints({
+      from: cleared.includes("from") ? null : params.from,
+      to: cleared.includes("to") ? null : params.to,
+    });
+    focusField(firstCleared);
+  }
+
+  function editEndpoints() {
+    dropSelection();
     setSubmitted(null);
-    actions.setPathEndpoints(endpoints);
+    focusField("from");
+  }
+
+  function refetchFailed() {
+    for (const query of [fromEndpoint, toEndpoint, path]) {
+      if (query.isError) void query.refetch({ cancelRefetch: false });
+    }
+  }
+
+  function retrySearch() {
+    refetchFailed();
+    result.current?.focus();
   }
 
   function runSearch() {
     if (params.from === null || params.to === null) return;
     setSubmitted({ from: params.from, to: params.to });
+    if (status.kind === "endpointError" || status.kind === "error") refetchFailed();
   }
 
-  function editEndpoints() {
-    setSelection(null);
-    setSubmitted(null);
-    document.getElementById(PATH_EXPLORER.endpointFields[0].id)?.focus();
-  }
-
-  const nodeNames = new Map(
-    status.kind === "found" ? status.path.nodes.map((node) => [node.id, node.displayName]) : [],
+  const sidePanel = (
+    <GraphPathSidePanel
+      bookId={bookId}
+      content={panelContent}
+      isSplit={isSplit}
+      mode={mode}
+      nodes={shownPath?.nodes ?? []}
+      onClose={() => setPanel(null)}
+      onExplore={actions.exploreFromPath}
+      onRestoreFocus={() =>
+        restoreTriggerFocus({ fallback: result.current, trigger: lastTrigger.current })
+      }
+      reader={reader}
+      relationshipActions={relationshipActions}
+    />
   );
 
   return (
-    <section aria-labelledby={PATH_EXPLORER.titleId} className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2
-          className="font-heading text-xl font-medium outline-none"
-          id={PATH_EXPLORER.titleId}
-          ref={heading}
-          tabIndex={-1}
-        >
-          {isNetwork ? t("network.title") : t("title")}
-        </h2>
-        <Button onClick={actions.closePath} type="button" variant="outline">
-          <UiIcon name="arrow-left" size={16} />
-          {isNetwork ? t("network.back") : t("back")}
-        </Button>
-      </div>
-      {isNetwork ? (
-        <p className="-mt-3 text-sm text-muted-foreground">{t("network.lead")}</p>
-      ) : null}
-      <div
-        className={
-          isNetwork
-            ? "flex max-w-xl flex-col gap-3"
-            : "flex flex-col gap-3 sm:flex-row sm:items-end"
-        }
-      >
-        {PATH_EXPLORER.endpointFields.map((field) => {
-          const endpoint = endpoints[field.key].data;
-          const otherId = field.key === "from" ? params.to : params.from;
-          return (
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5" key={field.key}>
-              <Label htmlFor={field.id}>
-                {isNetwork ? t(`network.${field.key}`) : t(field.key)}
-              </Label>
-              <RelationshipParticipantPicker
-                bookId={bookId}
-                excludedIds={otherId === null ? [] : [otherId]}
-                id={field.id}
-                invalid={endpoint?.kind === "unavailable"}
-                onBlur={() => undefined}
-                onChange={(participant) => pickEndpoint(field.key, participant)}
-                value={endpoint?.kind === "valid" ? endpoint.participant : null}
-              />
-            </div>
-          );
-        })}
-        <Button
-          aria-label={t("swap")}
-          className={isNetwork ? "self-center" : undefined}
-          disabled={params.from === null && params.to === null}
-          onClick={() => changeEndpoints({ from: params.to, to: params.from })}
-          size="icon"
-          type="button"
-          variant="outline"
-        >
-          {isNetwork ? <ArrowDownUp aria-hidden /> : <UiIcon name="swap" size={16} />}
-        </Button>
-        {isNetwork ? (
-          <Button
-            aria-describedby={isPairReady ? undefined : PATH_EXPLORER.statusId}
-            disabled={!isPairReady}
-            onClick={runSearch}
-            type="button"
-          >
-            <Route aria-hidden />
-            {t("network.run")}
-          </Button>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-2">
-        <p className="text-xs text-muted-foreground">
-          {t("context")} {hasFilters ? t("filtered") : null}
-        </p>
-        {hasFilters ? (
-          <GraphActiveFilters
-            categories={params.categories}
-            filtersTriggerId={PATH_EXPLORER.titleId}
-            onChange={actions.setFilters}
-            onReset={actions.resetFilters}
-            types={params.types}
-          />
-        ) : null}
-      </div>
+    <section
+      aria-labelledby={GRAPH_PATH_IDS.title}
+      className="flex flex-col gap-5"
+      onBlur={() => {
+        lastFocused.current = null;
+      }}
+      onFocus={(event) => {
+        lastFocused.current = event.target;
+      }}
+    >
+      <GraphPathHeader
+        book={book}
+        isHelpOpen={isHelpOpen}
+        onBack={actions.closePath}
+        onHelpToggle={toggleHelp}
+        titleRef={heading}
+      />
       <div className="flex gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div aria-live="polite" className="flex flex-col gap-3">
-            <PathStatusMessage
-              id={PATH_EXPLORER.statusId}
-              onClear={() => changeEndpoints({ from: null, to: null })}
-              onRetry={() => {
-                const failed = [fromEndpoint, toEndpoint].filter((endpoint) => endpoint.isError);
-                if (failed.length === 0) {
-                  void path.refetch();
-                  return;
-                }
-                for (const endpoint of failed) void endpoint.refetch();
-              }}
+        <div className="flex max-w-3xl min-w-0 flex-1 flex-col gap-5">
+          {isTooFew ? null : (
+            <GraphPathForm
+              bookId={bookId}
+              endpoints={endpoints}
+              isPairReady={isPairReady}
+              mode={mode}
+              onClear={clearEndpoint}
+              onPick={pickEndpoint}
+              onRun={runSearch}
+              onSwap={() => changeEndpoints({ from: params.to, to: params.from })}
+              params={params}
               status={status}
             />
-            {status.kind === "found" && isNetwork ? (
-              <div className="flex flex-col gap-0.5">
-                <p className="flex items-center gap-2 text-sm font-semibold">
-                  <CircleCheck aria-hidden className="size-4 shrink-0 text-success" />
-                  {t("network.found")}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t("network.summary", {
-                    intermediates: Math.max(0, status.path.nodes.length - 2),
-                    steps: status.path.edges.length,
-                  })}
-                </p>
-              </div>
-            ) : null}
-            {status.kind === "found" && !isNetwork ? (
-              <p className="text-sm font-medium">
-                {t("found", { count: status.path.edges.length })}
-              </p>
-            ) : null}
-          </div>
-          {status.kind === "found" ? (
-            <>
-              <p className="text-xs text-muted-foreground">{t("stepHint")}</p>
-              <ol aria-label={t("sequence")} className="flex flex-col gap-2">
-                {status.path.nodes.map((node, index) => {
-                  const edge = status.path.edges[index];
-                  return (
-                    <li className="flex flex-col gap-2" key={node.id}>
-                      <PathNodeButton
-                        node={node}
-                        onOpen={() => open({ kind: "character", node })}
-                      />
-                      {edge === undefined ? null : (
-                        <Button
-                          className="ml-6 h-auto max-w-full flex-wrap justify-start gap-2 self-start py-1.5 text-left whitespace-normal"
-                          onClick={() => open({ edge, kind: "step" })}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <span className="text-xs font-medium text-muted-foreground">
-                            {t("step", { index: index + 1 })}
-                          </span>
-                          <span className="text-sm">{toLabel(edge)}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {toDirection({ edge, nodeNames })}
-                          </span>
-                        </Button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </>
-          ) : null}
-          {hasResultActions ? (
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={editEndpoints} type="button" variant="outline">
-                <PencilLine aria-hidden />
-                {t("network.change")}
-              </Button>
-              <Button onClick={actions.closePath} type="button" variant="ghost">
-                <UiIcon name="arrow-left" size={16} />
-                {t("network.back")}
-              </Button>
+          )}
+          {hasFilters && !isTooFew ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">{t("filtered")}</p>
+              <GraphActiveFilters
+                categories={params.categories}
+                filtersTriggerId={GRAPH_PATH_IDS.title}
+                onChange={actions.setFilters}
+                onReset={actions.resetFilters}
+                types={params.types}
+              />
             </div>
           ) : null}
-        </div>
-        <GraphDetailsPanel
-          appearance="default"
-          autoFocus
-          onClose={() => setSelection(null)}
-          onRestoreFocus={() => restoreTriggerFocus(lastTrigger.current)}
-          open={selection !== null}
-          title={selection?.kind === "character" ? selection.node.displayName : t("stepTitle")}
-          widthClass={widthClass === "compact" ? "compact" : "wide"}
-        >
-          {selection?.kind === "character" ? (
-            <GraphCharacterDetails
+          <div
+            aria-label={t("resultLabel")}
+            className="-m-2 flex flex-col gap-4 rounded-xl p-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            ref={result}
+            role="group"
+            tabIndex={-1}
+          >
+            <GraphPathStatusMessage
               bookId={bookId}
-              node={selection.node}
-              onExplore={() => actions.exploreFromPath(selection.node.id)}
+              onClear={clearUnavailableEndpoints}
+              onRetry={retrySearch}
+              params={params}
+              status={status}
             />
-          ) : null}
-          {selection?.kind === "step" ? (
-            <GraphConnectionDetails
-              actions={relationshipActions}
-              contentKey={JSON.stringify([bookId, reader])}
-              edges={[selection.edge]}
-              names={{
-                source: nodeNames.get(selection.edge.source) ?? "",
-                target: nodeNames.get(selection.edge.target) ?? "",
-              }}
-              scope={{ bookId, kind: "book" }}
-            />
-          ) : null}
-        </GraphDetailsPanel>
+            {status.kind === "found" ? (
+              <GraphPathRoute onOpen={openSelection} path={status.path} />
+            ) : null}
+            {hasResultActions ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  className="h-11 sm:h-8"
+                  onClick={editEndpoints}
+                  type="button"
+                  variant="outline"
+                >
+                  <PencilLine aria-hidden />
+                  {t("result.change")}
+                </Button>
+                <Button
+                  className="h-11 sm:h-8"
+                  onClick={actions.closePath}
+                  type="button"
+                  variant="ghost"
+                >
+                  <UiIcon name="arrow-left" size={16} />
+                  {t("result.back")}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+        {isSplit ? (
+          <div className="w-90 shrink-0">
+            <div className="graph-path-aside">{sidePanel}</div>
+          </div>
+        ) : (
+          sidePanel
+        )}
       </div>
     </section>
   );
 }
 
-function PathNodeButton({ node, onOpen }: { node: CharacterGraphNodeView; onOpen: () => void }) {
-  return (
-    <Button
-      className="h-auto w-full max-w-sm justify-start gap-3 rounded-xl px-3 py-2"
-      onClick={onOpen}
-      type="button"
-      variant="outline"
-    >
-      <Avatar size="lg">
-        {node.displayMedia === null ? null : (
-          <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
-        )}
-        <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
-      </Avatar>
-      <span className="min-w-0 truncate font-medium">{node.displayName}</span>
-    </Button>
-  );
+function focusField(key: GraphPathEndpointKey): void {
+  document.getElementById(GRAPH_PATH_IDS.fields[key])?.focus();
 }
 
-function PathStatusMessage({
-  id,
-  onClear,
-  onRetry,
-  status,
+function recoverLostFocus(target: Nullable<HTMLElement>): void {
+  const { activeElement } = document;
+  if (activeElement === null || activeElement === document.body) target?.focus();
+}
+
+function restoreTriggerFocus({
+  fallback,
+  trigger,
 }: {
-  id: string;
-  onClear: () => void;
-  onRetry: () => void;
-  status: PathStatus;
-}) {
-  const t = useTranslations("relationships.workspace.path");
-  switch (status.kind) {
-    case "error":
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-destructive" id={id}>
-            {t("error")}
-          </p>
-          <Button onClick={onRetry} size="sm" type="button" variant="outline">
-            {t("retry")}
-          </Button>
-        </div>
-      );
-    case "found":
-    case "ready":
-      return null;
-    case "unavailable":
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted-foreground" id={id}>
-            {t("unavailable")}
-          </p>
-          <Button onClick={onClear} size="sm" type="button" variant="outline">
-            {t("clear")}
-          </Button>
-        </div>
-      );
-    default:
-      return (
-        <p className="text-sm text-muted-foreground" id={id}>
-          {t(status.kind)}
-        </p>
-      );
-  }
-}
-
-function restoreTriggerFocus(trigger: HTMLElement | null): void {
+  fallback: Nullable<HTMLElement>;
+  trigger: Nullable<HTMLElement>;
+}): void {
   requestAnimationFrame(() => {
-    if (trigger !== null && trigger.isConnected) trigger.focus();
+    const target = trigger?.isConnected === true ? trigger : fallback;
+    target?.focus();
   });
-}
-
-function toPathStatus({
-  endpoints,
-  isSubmitted,
-  params,
-  path,
-}: {
-  endpoints: Record<"from" | "to", { data: GraphWorkspaceEndpoint | undefined; isError: boolean }>;
-  isSubmitted: boolean;
-  params: GraphWorkspaceParams;
-  path: { data: CharacterRelationshipPathView | undefined; isError: boolean };
-}): PathStatus {
-  if (params.from === null || params.to === null) return { kind: "idle" };
-  if (params.from === params.to) return { kind: "same" };
-  if (endpoints.from.isError || endpoints.to.isError) return { kind: "error" };
-  const endpointKinds = [endpoints.from.data?.kind, endpoints.to.data?.kind];
-  if (endpointKinds.includes("unavailable")) return { kind: "unavailable" };
-  if (!isSubmitted) return { kind: "ready" };
-  if (endpointKinds.includes(undefined)) return { kind: "loading" };
-  if (path.isError) return { kind: "error" };
-  if (path.data === undefined) return { kind: "loading" };
-  if (path.data.found) return { kind: "found", path: path.data };
-  if (path.data.searchLimited === true) return { kind: "limited" };
-  return path.data.searchLimited === false ? { kind: "notFound" } : { kind: "unknown" };
-}
-
-function usePathDirectionText(): (args: {
-  edge: CharacterGraphEdgeView;
-  nodeNames: ReadonlyMap<string, string>;
-}) => string {
-  const t = useTranslations("relationships.workspace.path.direction");
-  return ({ edge, nodeNames }) => {
-    if (edge.typeHidden || edge.directionality === null) return t("unknown");
-    if (edge.directionality === "symmetric") return t("symmetric");
-    return t("forward", {
-      source: nodeNames.get(edge.source) ?? "",
-      target: nodeNames.get(edge.target) ?? "",
-    });
-  };
 }

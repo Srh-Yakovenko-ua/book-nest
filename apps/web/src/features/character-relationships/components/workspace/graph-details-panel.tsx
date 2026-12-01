@@ -44,9 +44,10 @@ const PANEL_STYLES = {
   body: "flex min-h-0 flex-1 scroll-pb-20 flex-col gap-3.5 overflow-x-hidden overflow-y-auto overscroll-contain p-4",
   close: "size-11 shrink-0",
   default: {
+    body: "flex min-h-0 flex-1 scroll-pb-20 flex-col gap-4 overflow-y-auto p-4",
     medium:
       "absolute inset-y-2 right-2 z-10 w-full max-w-sm rounded-2xl border border-border bg-card shadow-lg",
-    wide: "w-96 shrink-0 rounded-2xl border border-border bg-card",
+    wide: "w-full rounded-2xl border border-border bg-card",
   },
   footer: "flex shrink-0 flex-col gap-2 border-t border-border bg-card p-3",
   person: {
@@ -174,18 +175,30 @@ export function GraphDetailsPanel({
         open={open}
       >
         <SheetContent
-          className="max-h-4/5 overflow-y-auto safe-bottom"
+          className="max-h-4/5 scroll-pb-20 overflow-y-auto safe-bottom"
           id={id}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             onRestoreFocus();
           }}
           onEscapeKeyDown={keepOpenWhileClearingField}
+          showCloseButton={false}
           side="bottom"
         >
-          <SheetHeader className="text-left">
-            <SheetTitle>{title}</SheetTitle>
+          <SheetHeader className="flex-row items-center justify-between gap-2 py-1 pr-1.5 pl-4 text-left">
+            <SheetTitle className="min-w-0 break-words">{title}</SheetTitle>
             <SheetDescription className="sr-only">{copy.description}</SheetDescription>
+            <SheetClose asChild>
+              <Button
+                aria-label={copy.close}
+                className={PANEL_STYLES.close}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <UiIcon name="x" size={18} />
+              </Button>
+            </SheetClose>
           </SheetHeader>
           <div className="flex flex-col gap-4 px-4 pb-4">{children}</div>
         </SheetContent>
@@ -254,7 +267,7 @@ export function GraphDetailsPanel({
           <UiIcon name="x" size={16} />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{children}</div>
+      <div className={PANEL_STYLES.default.body}>{children}</div>
     </aside>
   );
 }
