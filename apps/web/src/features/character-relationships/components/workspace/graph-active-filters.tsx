@@ -1,53 +1,37 @@
 "use client";
 
-import type { Nullable, RelationshipCategory, RelationshipType } from "@app/shared";
+import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-
-import { useRelationshipLabels } from "../../model/use-relationship-labels";
+import { ActiveFilterPill, ActiveFiltersClearAll } from "@/components/catalog/active-filters";
 
 const ACTIVE_FILTERS = {
   preview: 6,
 } as const;
 
+export type GraphActiveFilterChip = {
+  key: string;
+  label: string;
+  onRemove: () => void;
+};
+
 type GraphActiveFiltersProps = {
-  categories: RelationshipCategory[];
+  chips: readonly GraphActiveFilterChip[];
   filtersTriggerId: string;
-  onChange: (filters: { categories: RelationshipCategory[]; types: RelationshipType[] }) => void;
-  onReset: () => void;
-  types: RelationshipType[];
+  onClearAll: () => void;
 };
 
 export function GraphActiveFilters({
-  categories,
+  chips,
   filtersTriggerId,
-  onChange,
-  onReset,
-  types,
+  onClearAll,
 }: GraphActiveFiltersProps) {
   const t = useTranslations("relationships.workspace.filters");
-  const labels = useRelationshipLabels();
   const group = useRef<HTMLDivElement>(null);
   const [isExpanded, setExpanded] = useState(false);
-  if (categories.length === 0 && types.length === 0) return null;
-
-  const chips = [
-    ...categories.map((category) => ({
-      key: `category:${category}`,
-      label: labels.category(category),
-      remove: () =>
-        onChange({ categories: categories.filter((entry) => entry !== category), types }),
-    })),
-    ...types.map((type) => ({
-      key: `type:${type}`,
-      label: labels.type(type),
-      remove: () => onChange({ categories, types: types.filter((entry) => entry !== type) }),
-    })),
-  ];
+  if (chips.length === 0) return null;
 
   const visibleChips = isExpanded ? chips : chips.slice(0, ACTIVE_FILTERS.preview);
   const hiddenCount = chips.length - visibleChips.length;
@@ -60,26 +44,20 @@ export function GraphActiveFilters({
       role="group"
     >
       {visibleChips.map((chip, index) => (
-        <Button
-          aria-label={t("remove", { label: chip.label })}
-          className="h-7 gap-1 rounded-full px-2.5 text-xs"
-          data-filter-chip=""
+        <ActiveFilterPill
           key={chip.key}
-          onClick={() => {
-            chip.remove();
+          label={chip.label}
+          onRemove={() => {
+            chip.onRemove();
             focusChipSoon({ group: group.current, index, triggerId: filtersTriggerId });
           }}
-          type="button"
-          variant="secondary"
-        >
-          {chip.label}
-          <UiIcon name="x" size={12} />
-        </Button>
+          removeLabel={t("remove", { label: chip.label })}
+        />
       ))}
       {hiddenCount > 0 ? (
-        <Button
+        <button
           aria-label={t("moreLabel", { count: hiddenCount })}
-          className="h-7 rounded-full px-2.5 text-xs"
+          className="cursor-pointer rounded-full border border-border bg-tag px-3 py-1 text-sm font-medium text-tag-foreground transition-[background-color,border-color] hover:border-accent-border hover:bg-secondary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           onClick={() => {
             setExpanded(true);
             focusChipSoon({
@@ -89,22 +67,18 @@ export function GraphActiveFilters({
             });
           }}
           type="button"
-          variant="outline"
         >
           {t("more", { count: hiddenCount })}
-        </Button>
+        </button>
       ) : null}
-      <Button
-        className="h-7 px-2 text-xs"
+      <ActiveFiltersClearAll
         onClick={() => {
-          onReset();
+          onClearAll();
           focusChipSoon({ group: null, index: 0, triggerId: filtersTriggerId });
         }}
-        type="button"
-        variant="ghost"
       >
-        {t("reset")}
-      </Button>
+        {t("clearAll")}
+      </ActiveFiltersClearAll>
     </div>
   );
 }
@@ -122,7 +96,11 @@ function focusChipSoon({
     const chips =
       group === null || !group.isConnected
         ? []
-        : [...group.querySelectorAll<HTMLButtonElement>("button[data-filter-chip]")];
+        : [
+            ...group.querySelectorAll<HTMLButtonElement>(
+              'button[data-slot="active-filter-remove"]',
+            ),
+          ];
     const next = chips[Math.min(index, chips.length - 1)];
     (next ?? document.getElementById(triggerId))?.focus();
   });

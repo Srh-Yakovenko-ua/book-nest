@@ -46,7 +46,7 @@ import { GRAPH_PERSON_CONTROLS_COVER, useGraphPersonCamera } from "./use-graph-p
 import { useGraphTreeCamera } from "./use-graph-tree-camera";
 
 const CANVAS_CONTROLS = {
-  compactBelow: { horizontal: 440, vertical: 520 },
+  compactBelow: { horizontal: 440, personVertical: 365, vertical: 520 },
   durationMs: 250,
   extraControl: 48,
   fitMaxZoom: 1,
@@ -118,7 +118,7 @@ export function GraphWorkspaceCanvasControls({
     networkScene?.cover ??
     GRAPH_PERSON_CONTROLS_COVER[position];
   const miniMap = treeScene?.miniMap ?? personScene?.miniMap ?? networkScene?.miniMap ?? null;
-  const resetMap = networkScene?.onResetMap ?? null;
+  const resetMap = networkScene?.onResetMap ?? personScene?.onResetMap ?? null;
   const duration = prefersReducedMotion
     ? CANVAS_CONTROLS.reducedDurationMs
     : CANVAS_CONTROLS.durationMs;
@@ -237,10 +237,17 @@ export function GraphWorkspaceCanvasControls({
 
   const orientation = position === "bottom-center" ? "horizontal" : "vertical";
   const tooltipSide = orientation === "horizontal" ? "top" : "left";
+  const isPersonOnly = personScene !== null && treeScene === null && networkScene === null;
+  const compactHeight = isPersonOnly
+    ? CANVAS_CONTROLS.compactBelow.personVertical
+    : CANVAS_CONTROLS.compactBelow.vertical;
+  const canCompact = isPersonOnly
+    ? orientation === "vertical"
+    : treeScene !== null || networkScene !== null;
   const isCompact =
-    (treeScene !== null || networkScene !== null) &&
+    canCompact &&
     (orientation === "vertical"
-      ? paneHeight < CANVAS_CONTROLS.compactBelow.vertical + toExtraHeight(resetMap)
+      ? paneHeight < compactHeight + toExtraHeight(resetMap)
       : paneWidth < CANVAS_CONTROLS.compactBelow.horizontal);
   const focusLabel =
     networkScene === null

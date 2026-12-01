@@ -109,7 +109,7 @@ export function TagsToolbar({ query, quickCounts, quickCountsPending }: TagsTool
           />
 
           <Segmented
-            className="ml-auto h-10 shrink-0 items-stretch sm:ml-0 [&_[data-slot=segmented-item]]:py-0 max-sm:[&_[data-slot=segmented-item]]:px-2.5"
+            className="ml-auto sm:ml-0"
             label={t("toolbar.viewLabel")}
             onValueChange={(next) => query.setView(next === "list" ? "list" : "grid")}
             options={[
@@ -124,6 +124,7 @@ export function TagsToolbar({ query, quickCounts, quickCountsPending }: TagsTool
                 value: "list",
               },
             ]}
+            size="toolbar"
             value={state.view}
           />
         </div>

@@ -3,8 +3,6 @@ import type { CharacterGraphEdgeView, CharacterGraphNodeView, Nullable } from "@
 import { BookCharacterImportanceSchema } from "@app/shared";
 
 export const PERSON_SCENE_BUDGET = {
-  firstRing: 12,
-  nextRings: 8,
   softVisibleLimit: 60,
 } as const;
 
@@ -12,13 +10,11 @@ export type PersonBranchState = "collapsed" | "expanded";
 
 export type PersonExpansion = {
   branches: ReadonlyMap<string, PersonBranchState>;
-  extraByHop: ReadonlyMap<number, number>;
 };
 
 export type PersonScene = {
   edges: CharacterGraphEdgeView[];
   expandableIds: ReadonlySet<string>;
-  hiddenByHop: ReadonlyMap<number, number>;
   hopById: ReadonlyMap<string, number>;
   nodes: CharacterGraphNodeView[];
   overSoftLimit: boolean;
@@ -27,7 +23,6 @@ export type PersonScene = {
 
 export const EMPTY_PERSON_EXPANSION: PersonExpansion = {
   branches: new Map(),
-  extraByHop: new Map(),
 };
 
 export function buildPersonScene({
@@ -50,39 +45,20 @@ export function buildPersonScene({
     comparePersonPriority({ degreeById, left, nodeById, right });
 
   const visible = new Set<string>([rootId]);
-  const hiddenByHop = new Map<number, number>();
   const maxHop = Math.max(0, ...hopById.values());
+  const isOpenParent = ({ hop, id }: { hop: number; id: string }) =>
+    visible.has(id) && hopById.get(id) === hop - 1 && expansion.branches.get(id) !== "collapsed";
 
   for (let hop = 1; hop <= maxHop; hop += 1) {
-    const offeredBy = new Map<string, string[]>();
-    for (const [id, distance] of hopById) {
-      if (distance !== hop) continue;
-      const parents = (adjacency.get(id) ?? []).filter(
-        (neighbor) =>
-          visible.has(neighbor) &&
-          hopById.get(neighbor) === hop - 1 &&
-          expansion.branches.get(neighbor) !== "collapsed",
-      );
-      if (parents.length > 0) offeredBy.set(id, parents);
-    }
-    const candidates = [...offeredBy.keys()].sort(compare);
-    const budget =
-      (hop === 1 ? PERSON_SCENE_BUDGET.firstRing : PERSON_SCENE_BUDGET.nextRings) *
-      (1 + (expansion.extraByHop.get(hop) ?? 0));
-    let sampled = 0;
-    for (const id of candidates) {
-      const forced = (offeredBy.get(id) ?? []).some(
-        (parent) => expansion.branches.get(parent) === "expanded",
-      );
-      if (forced) {
-        visible.add(id);
-      } else if (sampled < budget) {
-        visible.add(id);
-        sampled += 1;
-      } else {
-        hiddenByHop.set(hop, (hiddenByHop.get(hop) ?? 0) + 1);
-      }
-    }
+    const ring = [...hopById]
+      .filter(
+        ([id, distance]) =>
+          distance === hop &&
+          (adjacency.get(id) ?? []).some((neighbor) => isOpenParent({ hop, id: neighbor })),
+      )
+      .map(([id]) => id)
+      .sort(compare);
+    for (const id of ring) visible.add(id);
   }
 
   const expandableIds = new Set(
@@ -97,7 +73,6 @@ export function buildPersonScene({
   return {
     edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
     expandableIds,
-    hiddenByHop,
     hopById,
     nodes: [...visible]
       .map((id) => nodeById.get(id))
@@ -166,17 +141,6 @@ export function withPersonBranch({
   state: PersonBranchState;
 }): PersonExpansion {
   return { ...expansion, branches: new Map(expansion.branches).set(nodeId, state) };
-}
-
-export function withPersonMore({
-  expansion,
-  hop,
-}: {
-  expansion: PersonExpansion;
-  hop: number;
-}): PersonExpansion {
-  const current = expansion.extraByHop.get(hop) ?? 0;
-  return { ...expansion, extraByHop: new Map(expansion.extraByHop).set(hop, current + 1) };
 }
 
 function importanceRank(node: CharacterGraphNodeView | undefined): number {

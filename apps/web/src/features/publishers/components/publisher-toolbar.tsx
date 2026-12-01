@@ -121,7 +121,7 @@ export function PublisherToolbar({
         </div>
         <PublisherAdvancedFilters filters={advancedFilters} onApply={onAdvancedApply} />
         <Segmented
-          className="ml-auto h-10 shrink-0 items-stretch max-sm:h-11 sm:ml-0 [&_[data-slot=segmented-item]]:py-0 max-sm:[&_[data-slot=segmented-item]]:px-2.5"
+          className="ml-auto max-sm:h-11 sm:ml-0"
           label={t("viewLabel")}
           onValueChange={(next) => onViewChange(next === "list" ? "list" : "grid")}
           options={[
@@ -136,6 +136,7 @@ export function PublisherToolbar({
               value: "list",
             },
           ]}
+          size="toolbar"
           value={view}
         />
       </div>

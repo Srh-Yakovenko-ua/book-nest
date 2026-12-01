@@ -8,7 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
-import type { TreeOptions } from "../../model/workspace/graph-tree-scene";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
@@ -57,7 +56,6 @@ type GraphSceneSectionProps = {
   onConfirmOverwrite: () => void;
   onDismissHiddenSelection: () => void;
   onDismissOverwrite: () => void;
-  onMoreHop: (hop: number) => void;
   onResetFilters: () => void;
   onRestoreFocus: () => void;
   onRetry: () => void;
@@ -78,7 +76,6 @@ type GraphSceneSectionProps = {
   selection: GraphSceneSelection;
   statusId: string;
   statusInline: boolean;
-  treeOptions: TreeOptions;
   treePanel: Nullable<GraphTreePanelState>;
   widthClass: WorkspaceWidthClass;
 };

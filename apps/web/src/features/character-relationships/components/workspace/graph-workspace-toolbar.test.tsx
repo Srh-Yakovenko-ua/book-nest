@@ -5,7 +5,7 @@ import { act, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
@@ -64,7 +64,7 @@ const NETWORK_NAMES = {
 
 const TREE_BRANCH_SEARCH = { treeScope: "branch", view: "tree" };
 
-const TREE_OPTIONS_LABEL = translate("treeOptions.triggerLabel", { enabled: 4, total: 5 });
+const TREE_OPTIONS_LABEL = copy.filters.trigger;
 
 function makeActions(): GraphWorkspaceState["actions"] {
   return {
@@ -141,6 +141,11 @@ function makeNetworkPanels(overrides: Partial<GraphNetworkPanels> = {}): GraphNe
   };
 }
 
+async function openTreeFilters(triggerName: string): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole("button", { name: triggerName }));
+  return screen.findByRole("dialog", { name: copy.filters.panel.title });
+}
+
 function renderToolbar({
   actions = makeActions(),
   search,
@@ -156,7 +161,6 @@ function renderToolbar({
       genealogy={null}
       network={null}
       onTreeOptionsChange={vi.fn()}
-      onTreeOptionsReset={vi.fn()}
       params={loadGraphWorkspaceParams(new URLSearchParams(search))}
       rootParticipant={null}
       treeOptions={TREE_SCENE.defaultOptions}
@@ -321,46 +325,196 @@ describe("GraphWorkspaceToolbar", () => {
     },
   );
 
-  it("marks the link filter changed from the defaults and warns about hidden characters", async () => {
+  it("counts the tree links changed from the defaults in a badge hidden from the filters name", () => {
     stubScreenHeight(false);
-    const onTreeOptionsReset = vi.fn();
     renderToolbar({
-      onTreeOptionsReset,
       search: GENEALOGY_SEARCH,
       treeOptions: { ...TREE_SCENE.defaultOptions, marriages: false },
     });
 
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: translate("treeOptions.triggerLabelChanged", { changed: 1, enabled: 3, total: 5 }),
-      }),
-    );
-    const options = await screen.findByRole("dialog", { name: copy.treeOptions.trigger });
+    const trigger = screen.getByRole("button", {
+      name: translate("filters.triggerCount", { count: 1 }),
+    });
 
-    expect(within(options).getByText(copy.treeOptions.changedOff)).toBeInTheDocument();
-    expect(within(options).getByText(copy.treeOptions.hidesCharacters)).toBeInTheDocument();
-    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
-
-    expect(onTreeOptionsReset).toHaveBeenCalledOnce();
+    expect(within(trigger).getByText("1")).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("keeps the defaults reset inert while nothing differs from the defaults", async () => {
+  it("warns that hiding the only tree link of a character hides the character too", async () => {
     stubScreenHeight(false);
-    const onTreeOptionsReset = vi.fn();
-    renderToolbar({ onTreeOptionsReset, search: GENEALOGY_SEARCH });
+    renderToolbar({ search: GENEALOGY_SEARCH });
+
+    const options = await openTreeFilters(copy.filters.trigger);
+
+    expect(within(options).getByText(copy.treeOptions.hidesCharacters)).toBeInTheDocument();
+  });
+
+  it("describes siblings, guardians and other relatives with their hints", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: GENEALOGY_SEARCH });
+
+    const options = await openTreeFilters(copy.filters.trigger);
+
+    expect(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.siblings }),
+    ).toHaveAccessibleDescription(copy.treeOptions.hints.siblings);
+    expect(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.guardians }),
+    ).toHaveAccessibleDescription(copy.treeOptions.hints.guardians);
+    expect(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.distant }),
+    ).toHaveAccessibleDescription(copy.treeOptions.hints.distant);
+  });
+
+  it("leaves marriages and former marriages without a hint", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: GENEALOGY_SEARCH });
+
+    const options = await openTreeFilters(copy.filters.trigger);
+
+    expect(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
+    ).not.toHaveAccessibleDescription();
+    expect(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.exUnions }),
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it("toggles a tree link from a click on its hint", async () => {
+    stubScreenHeight(false);
+    const onTreeOptionsChange = vi.fn();
+    renderToolbar({ onTreeOptionsChange, search: GENEALOGY_SEARCH });
+    const options = await openTreeFilters(copy.filters.trigger);
+
+    await userEvent.click(within(options).getByText(copy.treeOptions.hints.guardians));
+    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(onTreeOptionsChange).toHaveBeenCalledExactlyOnceWith({
+      distant: true,
+      exUnions: false,
+      guardians: false,
+      marriages: true,
+      siblings: true,
+    });
+  });
+
+  it("applies an unchecked tree link only from the apply button", async () => {
+    stubScreenHeight(false);
+    const onTreeOptionsChange = vi.fn();
+    renderToolbar({ onTreeOptionsChange, search: GENEALOGY_SEARCH });
+    const options = await openTreeFilters(copy.filters.trigger);
 
     await userEvent.click(
-      screen.getByRole("button", {
-        name: translate("treeOptions.triggerLabel", { enabled: 4, total: 5 }),
-      }),
+      within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
-    const options = await screen.findByRole("dialog", { name: copy.treeOptions.trigger });
-    const reset = within(options).getByRole("button", { name: copy.treeOptions.reset });
-    expect(reset).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(reset);
+    expect(onTreeOptionsChange).not.toHaveBeenCalled();
+    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
 
-    expect(onTreeOptionsReset).not.toHaveBeenCalled();
-    expect(within(options).queryByText(copy.treeOptions.changedOff)).not.toBeInTheDocument();
+    expect(onTreeOptionsChange).toHaveBeenCalledExactlyOnceWith({
+      distant: true,
+      exUnions: false,
+      guardians: true,
+      marriages: false,
+      siblings: true,
+    });
+  });
+
+  it("closes the tree filters once they are applied", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: GENEALOGY_SEARCH });
+    const options = await openTreeFilters(copy.filters.trigger);
+
+    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: copy.filters.panel.title }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("offers the tree links reset only once the draft differs from the defaults", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: GENEALOGY_SEARCH });
+    const options = await openTreeFilters(copy.filters.trigger);
+    expect(
+      within(options).queryByRole("button", { name: copy.treeOptions.reset }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
+    );
+
+    expect(
+      within(options).getByRole("button", { name: copy.treeOptions.reset }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the tree links reset at once when the applied links differ from the defaults", async () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      search: GENEALOGY_SEARCH,
+      treeOptions: { ...TREE_SCENE.defaultOptions, marriages: false },
+    });
+
+    const options = await openTreeFilters(translate("filters.triggerCount", { count: 1 }));
+
+    expect(
+      within(options).getByRole("button", { name: copy.treeOptions.reset }),
+    ).toBeInTheDocument();
+  });
+
+  it("applies the defaults only after a reset of the applied tree links", async () => {
+    stubScreenHeight(false);
+    const onTreeOptionsChange = vi.fn();
+    renderToolbar({
+      onTreeOptionsChange,
+      search: GENEALOGY_SEARCH,
+      treeOptions: { ...TREE_SCENE.defaultOptions, marriages: false },
+    });
+    const options = await openTreeFilters(translate("filters.triggerCount", { count: 1 }));
+
+    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
+    expect(onTreeOptionsChange).not.toHaveBeenCalled();
+    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(onTreeOptionsChange).toHaveBeenCalledExactlyOnceWith({
+      distant: true,
+      exUnions: false,
+      guardians: true,
+      marriages: true,
+      siblings: true,
+    });
+  });
+
+  it("moves the focus to the first tree link once the reset is gone", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: GENEALOGY_SEARCH });
+    const options = await openTreeFilters(copy.filters.trigger);
+    await userEvent.click(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.exUnions }),
+    );
+
+    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
+
+    expect(
+      within(options).queryByRole("button", { name: copy.treeOptions.reset }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
+    ).toHaveFocus();
+  });
+
+  it("puts a draft changed from the defaults back to the defaults on reset", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: GENEALOGY_SEARCH });
+    const options = await openTreeFilters(copy.filters.trigger);
+    const exUnions = within(options).getByRole("checkbox", { name: copy.treeOptions.exUnions });
+    await userEvent.click(exUnions);
+    expect(exUnions).toBeChecked();
+
+    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
+
+    expect(exUnions).not.toBeChecked();
   });
 
   it("lays the network toolbar out as map view, filters and the path search", () => {
@@ -757,49 +911,14 @@ describe("GraphWorkspaceToolbar", () => {
     expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
   });
 
-  it("hides the map reset while the map keeps its defaults", () => {
-    stubScreenHeight(false);
-    renderToolbar({ search: {} });
-
-    expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
-  });
-
-  it.each<{ search: Record<string, string>; trigger: string }>([
-    { search: { characterId: CHARACTER_ID }, trigger: "a central character" },
-    { search: { categories: "family" }, trigger: "a category" },
-    { search: { types: "friend_of" }, trigger: "a type" },
-    { search: { depth: "3" }, trigger: "depth 3" },
-  ])("offers the map reset once the map has $trigger", ({ search }) => {
-    stubScreenHeight(false);
-    renderToolbar({ search });
-
-    expect(screen.getByRole("button", { name: copy.toolbar.resetMap })).toBeInTheDocument();
-  });
-
-  it("resets the map from its button", async () => {
-    stubScreenHeight(false);
-    const actions = makeActions();
-    renderToolbar({ actions, search: { depth: "3" } });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
-
-    expect(actions.resetMap).toHaveBeenCalledOnce();
-  });
-
-  it("leaves the map reset out of the tree view", () => {
-    stubScreenHeight(false);
-    renderToolbar({ search: { characterId: CHARACTER_ID, depth: "3", view: "tree" } });
-
-    expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
-  });
-
-  it("leaves the map reset out of the network toolbar even with a filter set", () => {
+  it("leaves the map reset to the canvas controls even when the person map is changed", () => {
     stubScreenHeight(false);
     renderToolbar({
-      network: makeNetwork(),
-      search: { ...NETWORK_SEARCH, types: "friend_of" },
+      search: { categories: "family", characterId: CHARACTER_ID, depth: "3", types: "friend_of" },
     });
 
-    expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.network.controls.resetMap }),
+    ).not.toBeInTheDocument();
   });
 });

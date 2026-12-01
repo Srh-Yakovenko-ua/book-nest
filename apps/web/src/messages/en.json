@@ -10974,29 +10974,24 @@
         "label": "Generations"
       },
       "treeOptions": {
-        "count": "{enabled}/{total}",
-        "distant": "Distant and custom family types",
+        "chips": {
+          "hidden": "Hidden: {label}",
+          "shown": "Shown: {label}"
+        },
+        "distant": "Other family links",
         "exUnions": "Former marriages",
         "guardians": "Guardianship",
         "hints": {
-          "distant": "Ancestors and descendants without a direct parent record, other relatives and custom family types.",
-          "exUnions": "Marriages that have ended.",
-          "guardians": "Guardians and wards. This is not descent.",
-          "marriages": "Confirmed marriages.",
-          "siblings": "Full, half and step siblings, and twins."
+          "distant": "Ancestors and descendants without a direct link record, other relatives and custom link types.",
+          "guardians": "Guardians and wards.",
+          "siblings": "Including step-siblings, half-siblings and twins."
         },
-        "lineage": "Always shown: the generations are built from them.",
-        "lineageTitle": "Parents and children",
+        "lineage": "Links between parents and children are always shown within the selected generations.",
         "marriages": "Marriages",
-        "partners": "Romantic partners are not shown in the family tree.",
-        "reset": "Defaults",
+        "reset": "Restore the default view",
+        "section": "Additional links",
         "siblings": "Siblings",
-        "trigger": "Show links",
-        "triggerLabel": "Show links: {enabled} of {total} on",
-        "triggerLabelChanged": "Show links: {enabled} of {total} on, {changed} changed from the defaults",
-        "changedOff": "on by default",
-        "changedOn": "off by default",
-        "hidesCharacters": "Turning a type off also hides characters that only links of that type connect to the tree."
+        "hidesCharacters": "If you hide a character’s only link to the tree, their card disappears too."
       },
       "filters": {
         "active": "Active filters",
@@ -11009,7 +11004,8 @@
           "types": "Relationship types"
         },
         "remove": "Remove filter “{label}”",
-        "reset": "Reset filters",
+        "reset": "Clear filters",
+        "clearAll": "Clear all",
         "trigger": "Filters",
         "triggerCount": "Filters · {count}",
         "more": "+{count}",
@@ -11020,6 +11016,9 @@
         "panel": {
           "close": "Close help",
           "description": "How to choose the center, the circle of connections, details and a path on the map.",
+          "legend": {
+            "title": "Line key"
+          },
           "note": "The map shows connections available in your reading context.",
           "steps": {
             "character": {
@@ -11053,8 +11052,12 @@
               "text": "Drag the canvas to see other branches. Use the “Zoom in” and “Zoom out” buttons to change the scale.",
               "title": "Look around the tree"
             },
+            "lines": {
+              "text": "Sometimes a line connects characters across several rows. Click the line to see how these characters are related.",
+              "title": "How to read lines between rows"
+            },
             "links": {
-              "text": "In the “Show links” menu you can add or hide spouses, siblings, guardianship and other relatives. Available parent and child links always stay visible.",
+              "text": "In the Filters panel you can add or hide spouses, siblings, guardianship and other relatives. Links between parents and children always stay visible. Romantic partners are not shown in the family tree.",
               "title": "Set who is visible"
             },
             "scope": {
@@ -11114,7 +11117,7 @@
         },
         "treeFiltered": {
           "title": "All family links are hidden",
-          "description": "This character has no parents or children here, and the other available links are switched off in “Show links”."
+          "description": "This character has no parents or children here, and the other available links are switched off in the Filters panel."
         },
         "genealogyEmpty": {
           "description": "Parents, children, marriages and other family links will appear here once they are available in your reading context.",
@@ -11122,7 +11125,7 @@
         },
         "genealogyFiltered": {
           "title": "All family links are hidden right now",
-          "description": "This book has no parent and child records, and the other links are switched off in “Show links”. Turn on marriages or other links to see the genealogy."
+          "description": "This book has no parent and child records, and the other links are switched off in the Filters panel. Turn on marriages or other links to see the genealogy."
         }
       },
       "notices": {
@@ -11134,7 +11137,6 @@
         "treeConflicts": "Some parent and child records contradict each other and form a cycle. They are drawn as dashed red lines and are not used to place generations.",
         "treeFewerAncestors": "There are no more ancestors in the available records.",
         "treeFewerDescendants": "There are no more descendants in the available records.",
-        "treeMultiLine": "Some relatives are linked to this character through several lines of descent of different length, so a few lines cross more than one generation.",
         "treeTruncated": "Only part of the available family tree is shown. Choose another central character to explore the rest.",
         "genealogyCollapsed": "{branches, plural, one {# branch} other {# branches}} collapsed, {hidden, plural, one {# character hidden} other {# characters hidden}}. Characters that another visible branch needs are never hidden.",
         "genealogyComponents": "This genealogy holds several unrelated families. They are shown side by side, with no invented common ancestors.",
@@ -11152,10 +11154,6 @@
         "genealogy": "Genealogy: {generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}}",
         "networkOverview": "{shownGroups} of {groups, plural, one {# group} other {# groups}} on the map · {characters, plural, one {# character} other {# characters}} · {pairs, plural, one {# linked pair} other {# linked pairs}}",
         "networkFocus": "“{group}” · Group members on the map: {shownMembers} of {members} · {pairs, plural, one {# unique pair} other {# unique pairs}} among them · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
-      },
-      "more": {
-        "ring": "Show more at step {hop}",
-        "ringCount": "Show more at step {hop} · {count, plural, one {# more character} other {# more characters}}"
       },
       "node": {
         "collapse": "Collapse the connections of {name}",
@@ -11343,12 +11341,9 @@
         "unknown": "Could not confirm that the search finished completely."
       },
       "legend": {
-        "filteredOut": "(filtered out)",
         "masked": "Hidden",
         "mixed": "Mixed types",
-        "title": "Connection legend",
-        "expand": "Show all",
-        "collapse": "Show less"
+        "title": "Connection legend"
       },
       "pair": {
         "count": "{count, plural, one {# connection} other {# connections}}",
@@ -11363,7 +11358,7 @@
         "pair": "{first} — {second}",
         "search": "Search shown connections",
         "showLess": "Show fewer",
-        "title": "Connections on the map",
+        "title": "Connections list",
         "showMore": "Show {count} more"
       },
       "rings": {
@@ -11386,20 +11381,17 @@
         },
         "legend": {
           "caption": "Line style, icon and label always tell the type apart, not colour alone.",
-          "collapse": "Collapse",
-          "expand": "Show all",
           "items": {
             "adoptive": "Adoptive parent and child",
             "biological": "Parent and child",
             "conflict": "Conflicting record",
-            "distant": "Distant and custom family types",
+            "distant": "Other family links",
             "exUnions": "Former marriage",
             "guardians": "Guardianship",
             "marriages": "Marriage",
             "siblings": "Siblings",
             "step": "Step-parent and child"
           },
-          "off": "(hidden)",
           "side": "Dashed frame: an extra relative without a confirmed generation",
           "title": "Tree legend"
         },
@@ -11455,7 +11447,7 @@
         },
         "styles": {
           "conflict": "Conflicting record of descent",
-          "distant": "Distant and custom family types",
+          "distant": "Other family links",
           "exUnions": "Former marriage",
           "guardians": "Guardianship",
           "lineage": "Parent and child",
@@ -11535,8 +11527,7 @@
         "map": "Map"
       },
       "toolbar": {
-        "more": "More actions",
-        "resetMap": "Reset map"
+        "more": "More actions"
       },
       "networkPanel": {
         "list": {
@@ -11779,8 +11770,8 @@
           "dismiss": "Dismiss notice",
           "focusMissing": "The group from the link is not in the current network, so the overview is shown.",
           "layoutStale": "The saved layout belongs to another part of the network, other filters or grouping, or is out of date, so an automatic layout is shown here.",
-          "resetBlocked": "Reset filters and show the character",
-          "resetBlockedLabel": "Reset filters and show the character {name}",
+          "resetBlocked": "Clear filters and show the character",
+          "resetBlockedLabel": "Clear filters and show the character {name}",
           "staleSelection": {
             "aggregate": "The selected link between groups is not available with the current filters or grouping, so the panel was closed.",
             "character": "The selected character is not in the network with the current filters, so the panel was closed.",
@@ -11803,8 +11794,8 @@
             "title": "Could not load the relationship map"
           },
           "filtered": {
-            "action": "Reset filters",
-            "description": "Try changing or resetting the filters to see more connections.",
+            "action": "Clear filters",
+            "description": "Try changing or clearing the filters to see more connections.",
             "title": "No matching connections"
           },
           "noCharacters": {

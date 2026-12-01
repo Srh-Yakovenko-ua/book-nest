@@ -5,14 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { PersonExpansion } from "./graph-person-scene";
 
 import { makeRelationshipGraphEdge, makeRelationshipGraphNode } from "../relationships.fixtures";
-import {
-  buildPersonScene,
-  EMPTY_PERSON_EXPANSION,
-  withPersonBranch,
-  withPersonMore,
-} from "./graph-person-scene";
+import { buildPersonScene, EMPTY_PERSON_EXPANSION, withPersonBranch } from "./graph-person-scene";
 
 const CHARACTER = {
+  child: "a0a0a0a0-0000-4000-8000-000000000005",
   hub: "a0a0a0a0-0000-4000-8000-000000000002",
   left: "a0a0a0a0-0000-4000-8000-000000000003",
   right: "a0a0a0a0-0000-4000-8000-000000000004",
@@ -31,50 +27,43 @@ describe("buildPersonScene", () => {
     expect(scene?.nodes.map((node) => node.id)).toEqual([CHARACTER.root]);
   });
 
-  it("shows twelve neighbours on the first ring and reports more when there are thirteen", () => {
-    const scene = starScene(13, EMPTY_PERSON_EXPANSION);
-
-    expect(scene?.nodes).toHaveLength(13);
-    expect(scene?.hiddenByHop).toEqual(new Map([[1, 1]]));
+  it.each([
+    { neighbours: 13, shown: 14 },
+    { neighbours: 30, shown: 31 },
+  ])("shows the root with all of its $neighbours neighbours", ({ neighbours, shown }) => {
+    expect(starScene(neighbours, EMPTY_PERSON_EXPANSION)?.nodes).toHaveLength(shown);
   });
 
-  it("reports nothing more when all twelve neighbours fit the first ring", () => {
-    const scene = starScene(12, EMPTY_PERSON_EXPANSION);
-
-    expect(scene?.nodes).toHaveLength(13);
-    expect(scene?.hiddenByHop).toEqual(new Map());
+  it("shows every character of the second ring", () => {
+    expect(hubScene(20, EMPTY_PERSON_EXPANSION)?.nodes).toHaveLength(22);
   });
 
-  it("shows eight characters on the second ring by default and reports more", () => {
-    const scene = hubScene(9, EMPTY_PERSON_EXPANSION);
+  it("shows every character of the third ring", () => {
+    const grandchildIds = characterIds(15);
+    const scene = buildPersonScene({
+      edges: toEdges([
+        [CHARACTER.root, CHARACTER.hub],
+        [CHARACTER.hub, CHARACTER.child],
+        ...grandchildIds.map((id) => [CHARACTER.child, id] as const),
+      ]),
+      expansion: EMPTY_PERSON_EXPANSION,
+      nodes: toNodes([CHARACTER.root, CHARACTER.hub, CHARACTER.child, ...grandchildIds]),
+      rootId: CHARACTER.root,
+    });
 
-    expect(scene?.nodes).toHaveLength(10);
-    expect(scene?.hiddenByHop).toEqual(new Map([[2, 1]]));
+    expect(scene?.nodes).toHaveLength(18);
   });
 
-  it("widens a ring once the reader asks for more of it", () => {
-    const scene = starScene(13, withPersonMore({ expansion: EMPTY_PERSON_EXPANSION, hop: 1 }));
-
-    expect(scene?.nodes).toHaveLength(14);
-    expect(scene?.hiddenByHop).toEqual(new Map());
+  it("stays within the soft limit with sixty characters shown", () => {
+    expect(starScene(59, EMPTY_PERSON_EXPANSION)?.overSoftLimit).toBe(false);
   });
 
-  it("counts every second-ring character hidden over the budget of eight", () => {
-    expect(hubScene(20, EMPTY_PERSON_EXPANSION)?.hiddenByHop).toEqual(new Map([[2, 12]]));
+  it("reports going over the soft limit with sixty-one characters shown", () => {
+    expect(starScene(60, EMPTY_PERSON_EXPANSION)?.overSoftLimit).toBe(true);
   });
 
-  it("counts the second-ring characters still hidden after the reader asks for more once", () => {
-    const expansion = withPersonMore({ expansion: EMPTY_PERSON_EXPANSION, hop: 2 });
-
-    expect(hubScene(20, expansion)?.hiddenByHop).toEqual(new Map([[2, 4]]));
-  });
-
-  it("drops the hidden count of a ring once the reader has asked for more until it fits", () => {
-    const once = withPersonMore({ expansion: EMPTY_PERSON_EXPANSION, hop: 2 });
-    const scene = hubScene(20, withPersonMore({ expansion: once, hop: 2 }));
-
-    expect(scene?.nodes).toHaveLength(22);
-    expect(scene?.hiddenByHop).toEqual(new Map());
+  it("reports no hidden characters per ring", () => {
+    expect(hubScene(20, EMPTY_PERSON_EXPANSION)).not.toHaveProperty("hiddenByHop");
   });
 
   it("shows every next-ring neighbour of an expanded character", () => {
@@ -97,6 +86,54 @@ describe("buildPersonScene", () => {
 
     expect(new Set(scene?.nodes.map((node) => node.id))).toEqual(
       new Set([CHARACTER.hub, CHARACTER.root]),
+    );
+  });
+
+  it("offers a collapsed character for expanding", () => {
+    const expansion = withPersonBranch({
+      expansion: EMPTY_PERSON_EXPANSION,
+      nodeId: CHARACTER.hub,
+      state: "collapsed",
+    });
+
+    expect(hubScene(20, expansion)?.expandableIds).toContain(CHARACTER.hub);
+  });
+
+  it("shows the whole next ring again once a collapsed character is expanded", () => {
+    const collapsed = withPersonBranch({
+      expansion: EMPTY_PERSON_EXPANSION,
+      nodeId: CHARACTER.hub,
+      state: "collapsed",
+    });
+    const expansion = withPersonBranch({
+      expansion: collapsed,
+      nodeId: CHARACTER.hub,
+      state: "expanded",
+    });
+
+    expect(hubScene(20, expansion)?.nodes).toHaveLength(22);
+  });
+
+  it("keeps a character reachable through a neighbour that is not collapsed", () => {
+    const expansion = withPersonBranch({
+      expansion: EMPTY_PERSON_EXPANSION,
+      nodeId: CHARACTER.left,
+      state: "collapsed",
+    });
+    const scene = buildPersonScene({
+      edges: toEdges([
+        [CHARACTER.root, CHARACTER.left],
+        [CHARACTER.root, CHARACTER.right],
+        [CHARACTER.left, CHARACTER.hub],
+        [CHARACTER.right, CHARACTER.hub],
+      ]),
+      expansion,
+      nodes: toNodes([CHARACTER.root, CHARACTER.left, CHARACTER.right, CHARACTER.hub]),
+      rootId: CHARACTER.root,
+    });
+
+    expect(new Set(scene?.nodes.map((node) => node.id))).toEqual(
+      new Set([CHARACTER.hub, CHARACTER.left, CHARACTER.right, CHARACTER.root]),
     );
   });
 

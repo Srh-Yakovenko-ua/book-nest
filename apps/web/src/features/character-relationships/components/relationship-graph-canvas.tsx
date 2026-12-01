@@ -9,6 +9,7 @@ import {
   type FitViewOptions,
   type NodeOrigin,
   type NodeTypes,
+  type ProOptions,
   ReactFlow,
 } from "@xyflow/react";
 import { useTranslations } from "next-intl";
@@ -44,6 +45,7 @@ const GRAPH_CANVAS = {
   minZoom: 0.1,
   nodeOrigin: [0.5, 0.5],
   nodeTypes: { [RELATIONSHIP_GRAPH_FLOW.nodeType]: RelationshipGraphNode },
+  proOptions: { hideAttribution: true },
   style: { backgroundColor: "transparent" },
 } satisfies {
   edgeTypes: EdgeTypes;
@@ -52,6 +54,7 @@ const GRAPH_CANVAS = {
   minZoom: number;
   nodeOrigin: NodeOrigin;
   nodeTypes: NodeTypes;
+  proOptions: ProOptions;
   style: CSSProperties;
 };
 
@@ -170,6 +173,7 @@ export function RelationshipGraphCanvas({
         nodeTypes={GRAPH_CANVAS.nodeTypes}
         onEdgeClick={(_event, edge) => onEdgeOpen(edge.id)}
         preventScrolling={false}
+        proOptions={GRAPH_CANVAS.proOptions}
         selectionKeyCode={null}
         style={GRAPH_CANVAS.style}
         zoomOnScroll={false}

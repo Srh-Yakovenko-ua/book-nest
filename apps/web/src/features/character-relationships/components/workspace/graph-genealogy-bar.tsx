@@ -71,7 +71,7 @@ export function GraphGenealogyBar({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              className={cn("min-w-0", compact ? "max-w-40" : "max-w-60")}
+              className={cn("h-10 min-w-0", compact ? "max-w-40" : "max-w-60")}
               id={branchesTriggerId}
               type="button"
               variant="outline"
@@ -175,11 +175,17 @@ function CharacterSearch({
     >
       <PopoverTrigger asChild>
         {compact ? (
-          <Button aria-label={t("trigger")} size="icon" type="button" variant="outline">
+          <Button
+            aria-label={t("trigger")}
+            className="size-10"
+            size="icon"
+            type="button"
+            variant="outline"
+          >
             <Search aria-hidden className="size-4" />
           </Button>
         ) : (
-          <Button className="w-full justify-start sm:w-52" type="button" variant="outline">
+          <Button className="h-10 w-full justify-start sm:w-52" type="button" variant="outline">
             <Search aria-hidden className="size-4" />
             <span className="truncate text-muted-foreground">{t("trigger")}</span>
           </Button>

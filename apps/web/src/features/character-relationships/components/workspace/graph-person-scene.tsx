@@ -5,8 +5,6 @@ import type { CharacterGraphEdgeView, Nullable } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
@@ -25,12 +23,15 @@ import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-contro
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphPersonLegendTones } from "../../model/workspace/graph-person-legend-tones";
 import {
   toGraphCharacterReach,
   toGraphPairEntries,
   toGraphPairSemanticsById,
   toGraphPersonLabelPairIds,
 } from "../../model/workspace/graph-person-semantics";
+import { toGraphPairStrokesById } from "../../model/workspace/graph-person-strokes";
+import { isGraphWorkspaceMapChanged } from "../../model/workspace/graph-workspace-params";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphDetailsPanel } from "./graph-details-panel";
@@ -51,11 +52,7 @@ const PERSON_SCENE = {
     regular: "graph-person-canvas",
   },
   miniMapFrom: 12,
-  more: {
-    compact: "top-3 left-3",
-    regular: "bottom-3 left-3",
-  },
-  partialNotices: ["overBudget", "truncated"],
+  partialNotices: ["truncated"],
 } as const;
 
 export type GraphPersonPanelState = {
@@ -73,7 +70,6 @@ type GraphPersonSceneProps = {
   onClearSelection: () => void;
   onConfirmOverwrite: () => void;
   onDismissOverwrite: () => void;
-  onMoreHop: (hop: number) => void;
   onResetFilters: () => void;
   onRestoreFocus: () => void;
   onToggleImmersive: () => void;
@@ -98,6 +94,7 @@ type PersonPanelTarget =
 
 export function GraphPersonScene(props: GraphPersonSceneProps) {
   const {
+    actions,
     immersive,
     layout,
     layoutKey,
@@ -115,10 +112,13 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     selection,
     widthClass,
   } = props;
-  const t = useTranslations("relationships.workspace");
   const listId = useId();
   const [isMiniMapOpen, setMiniMapOpen] = useState(true);
   const semantics = toGraphPairSemanticsById({
+    connections: presentation.connections,
+    edges: presentation.edges,
+  });
+  const strokes = toGraphPairStrokesById({
     connections: presentation.connections,
     edges: presentation.edges,
   });
@@ -131,7 +131,6 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   const isCompact = widthClass === "compact";
   const controlsPosition = toControlsPosition(widthClass);
   const isMediumPanelOpen = widthClass === "medium" && (target !== null || holdsHelp);
-  const morePlacement = PERSON_SCENE.more[isCompact ? "compact" : "regular"];
   const hasMiniMap =
     !isCompact && !isMediumPanelOpen && presentation.characters.size >= PERSON_SCENE.miniMapFrom;
 
@@ -154,7 +153,6 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
       <GraphSceneNotices
         onConfirmOverwrite={props.onConfirmOverwrite}
         onDismissOverwrite={props.onDismissOverwrite}
-        onMoreHop={isListMode ? props.onMoreHop : null}
         onResetFilters={props.onResetFilters}
         pendingOverwrite={props.pendingOverwrite}
         presentation={presentation}
@@ -213,8 +211,10 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                         onToggle: () => setMiniMapOpen((current) => !current),
                       }
                     : null,
+                  onResetMap: isGraphWorkspaceMapChanged(params) ? actions.resetMap : null,
                   rootId,
                   semantics,
+                  strokes,
                 }}
                 placementKey={placementKey}
                 positions={withRestoredPositions({ positions: presentation.positions, restore })}
@@ -222,27 +222,8 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                 value={sceneValue}
                 viewport={restore?.viewport ?? null}
               />
-              {presentation.moreHops.length > 0 ? (
-                <div className={cn("absolute z-10 flex flex-wrap gap-2", morePlacement)}>
-                  {presentation.moreHops.map(({ hidden, hop }) => (
-                    <Button
-                      className="bg-card/95 shadow-soft backdrop-blur-sm"
-                      key={hop}
-                      onClick={() => props.onMoreHop(hop)}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      <UiIcon name="plus" size={14} />
-                      {hidden === null
-                        ? t("more.ring", { hop })
-                        : t("more.ringCount", { count: hidden, hop })}
-                    </Button>
-                  ))}
-                </div>
-              ) : null}
             </div>
-            <GraphPersonLegend activeCategories={params.categories} />
+            <GraphPersonLegend tones={toGraphPersonLegendTones(strokes.values())} />
           </div>
         )}
         {isCompact ? panel : null}
@@ -298,12 +279,9 @@ function CharacterPanelContent({
             }
           : null
       }
-      isPartial={
-        presentation.moreHops.length > 0 ||
-        presentation.notices.some((notice) =>
-          PERSON_SCENE.partialNotices.some((partial) => partial === notice),
-        )
-      }
+      isPartial={presentation.notices.some((notice) =>
+        PERSON_SCENE.partialNotices.some((partial) => partial === notice),
+      )}
       isRoot={character.isRoot}
       key={characterId}
       mapCharacters={presentation.characters.size}

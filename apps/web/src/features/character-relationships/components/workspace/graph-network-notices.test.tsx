@@ -39,7 +39,6 @@ function presentationWith(notices: readonly GraphPresentationNotice[]): GraphWor
     edges: [],
     empty: null,
     genealogy: null,
-    moreHops: [],
     network: null,
     notices,
     positions: new Map(),

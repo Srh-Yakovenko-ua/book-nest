@@ -102,6 +102,7 @@ function PanelButton({
         aria-controls={isOpen ? GRAPH_NETWORK_PANEL.id : undefined}
         aria-expanded={isOpen}
         aria-label={name}
+        className="h-10"
         id={network.triggerIds[panel]}
         onClick={() => {
           if (isOpen) {
@@ -125,6 +126,7 @@ function PathButton({ label, onOpenPath }: { label: string; onOpenPath: () => vo
     <TooltipHint label={label}>
       <Button
         aria-label={label}
+        className="h-10"
         data-graph-path-origin="toolbar"
         onClick={onOpenPath}
         type="button"

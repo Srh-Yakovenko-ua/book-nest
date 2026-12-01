@@ -7,52 +7,35 @@ import {
   CHARACTER_GRAPH_DEPTH_MIN,
   FAMILY_TREE_GENERATIONS,
 } from "@app/shared";
-import {
-  Lock,
-  RotateCcw,
-  Route,
-  SlidersHorizontal,
-  TriangleAlert,
-  UnfoldVertical,
-  UsersRound,
-} from "lucide-react";
+import { Route, UnfoldVertical, UsersRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Segmented } from "@/components/ui/segmented";
-import { cn } from "@/lib/utils";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
-import type { TreeOptionKey, TreeOptions } from "../../model/workspace/graph-tree-scene";
+import type { TreeOptions } from "../../model/workspace/graph-tree-scene";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphGenealogyBarProps } from "./graph-genealogy-bar";
 import type { GraphToolbarNetwork } from "./graph-network-toolbar";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
-import {
-  countEnabledTreeOptions,
-  TREE_OPTION_KEYS,
-  TREE_SCENE,
-} from "../../model/workspace/graph-tree-scene";
-import {
-  GRAPH_TREE_SCOPES,
-  isGraphWorkspaceMapChanged,
-} from "../../model/workspace/graph-workspace-params";
+import { GRAPH_TREE_SCOPES } from "../../model/workspace/graph-workspace-params";
 import { RelationshipParticipantPicker } from "../relationship-participant-picker";
 import { GraphGenealogyBar } from "./graph-genealogy-bar";
 import { GraphNetworkToolbar } from "./graph-network-toolbar";
 import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
+import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
+import { GraphTreeFiltersPanel } from "./graph-tree-filters-panel";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
 const TOOLBAR = {
@@ -80,7 +63,6 @@ type GraphWorkspaceToolbarProps = {
   genealogy: Nullable<GraphToolbarGenealogy>;
   network: Nullable<GraphToolbarNetwork>;
   onTreeOptionsChange: (options: TreeOptions) => void;
-  onTreeOptionsReset: () => void;
   params: GraphWorkspaceParams;
   rootParticipant: Nullable<RelationshipParticipant>;
   treeOptions: TreeOptions;
@@ -106,6 +88,7 @@ export function GraphTreeScopeSwitch({
         }
       }}
       options={GRAPH_TREE_SCOPES.map((scope) => ({ label: t(scope), value: scope }))}
+      size="toolbar"
       value={params.treeScope}
     />
   );
@@ -118,7 +101,6 @@ export function GraphWorkspaceToolbar({
   genealogy,
   network,
   onTreeOptionsChange,
-  onTreeOptionsReset,
   params,
   rootParticipant,
   treeOptions,
@@ -183,6 +165,7 @@ export function GraphWorkspaceToolbar({
               label: t("depth.short", { depth }),
               value: String(depth),
             }))}
+            size="toolbar"
             value={String(params.depth)}
           />
         </div>
@@ -190,11 +173,10 @@ export function GraphWorkspaceToolbar({
       {isTree && !isGuidedStart ? (
         <>
           {isGenealogy ? null : <GenerationsControl actions={actions} params={params} />}
-          <TreeOptionsControl
-            compact={grouped && widthClass === "compact"}
+          <GraphTreeFiltersPanel
             onChange={onTreeOptionsChange}
-            onReset={onTreeOptionsReset}
             options={treeOptions}
+            triggerId={filtersTriggerId}
           />
         </>
       ) : null}
@@ -216,6 +198,7 @@ export function GraphWorkspaceToolbar({
         <>
           {genealogy === null ? null : <ExpandAllButton genealogy={genealogy} />}
           <Button
+            className="h-10"
             data-graph-path-origin="toolbar"
             onClick={() => actions.openPath({ from: pathFrom, origin: "toolbar" })}
             type="button"
@@ -226,16 +209,10 @@ export function GraphWorkspaceToolbar({
           </Button>
         </>
       )}
-      {params.view === "person" && isGraphWorkspaceMapChanged(params) ? (
-        <Button
-          className="ml-auto"
-          onClick={() => actions.resetMap()}
-          type="button"
-          variant="ghost"
-        >
-          <RotateCcw aria-hidden className="size-4" />
-          {t("toolbar.resetMap")}
-        </Button>
+      {params.view === "person" && !isGuidedStart && widthClass !== "compact" ? (
+        <div className="ml-auto">
+          <GraphPersonModeSwitch actions={actions} block={false} params={params} />
+        </div>
       ) : null}
     </div>
   );
@@ -254,7 +231,7 @@ function ExpandAllButton({ genealogy }: { genealogy: GraphToolbarGenealogy }) {
           ? t("expandAll")
           : t("expandAllLabel", { branches: collapsedBranches, hidden: hiddenCount })
       }
-      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      className="h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       onClick={() => {
         if (!isInert) onExpandAll();
       }}
@@ -275,7 +252,7 @@ function GenerationsControl({
   params: GraphWorkspaceParams;
 }) {
   const t = useTranslations("relationships.workspace.generations");
-  const groups = (
+  const renderGroups = (segmentedClassName?: string) => (
     <>
       {(["treeUp", "treeDown"] as const).map((key) => (
         <div className="flex items-center justify-between gap-2" key={key}>
@@ -283,6 +260,7 @@ function GenerationsControl({
             {t(key === "treeUp" ? "ancestors" : "descendants")}
           </span>
           <Segmented
+            className={segmentedClassName}
             label={t(key === "treeUp" ? "ancestorsLabel" : "descendantsLabel")}
             onValueChange={(value) =>
               actions.setGenerations({
@@ -305,24 +283,24 @@ function GenerationsControl({
     <>
       <div
         aria-label={t("label")}
-        className="hidden items-center gap-3 rounded-full border border-border bg-card px-3 py-1 @7xl/workspace:flex"
+        className="hidden h-10 items-center gap-3 rounded-full border border-border bg-card px-3 @7xl/workspace:flex"
         role="group"
       >
         <span className="flex items-center gap-1.5 text-sm font-medium">
           <UsersRound aria-hidden className="size-4 text-icon" />
           {t("label")}
         </span>
-        {groups}
+        {renderGroups("h-8 shrink-0 items-stretch [&_[data-slot=segmented-item]]:py-0")}
       </div>
       <Popover>
         <PopoverTrigger asChild>
-          <Button className="@7xl/workspace:hidden" type="button" variant="outline">
+          <Button className="h-10 @7xl/workspace:hidden" type="button" variant="outline">
             <UsersRound aria-hidden className="size-4" />
             {t("trigger", { down: params.treeDown, up: params.treeUp })}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" aria-label={t("label")} className="flex w-72 flex-col gap-3">
-          {groups}
+          {renderGroups()}
         </PopoverContent>
       </Popover>
     </>
@@ -341,7 +319,13 @@ function MoreActions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={t("toolbar.more")} size="icon" type="button" variant="outline">
+        <Button
+          aria-label={t("toolbar.more")}
+          className="size-10"
+          size="icon"
+          type="button"
+          variant="outline"
+        >
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>
@@ -372,112 +356,5 @@ function MoreActions({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function TreeOptionsControl({
-  compact,
-  onChange,
-  onReset,
-  options,
-}: {
-  compact: boolean;
-  onChange: (options: TreeOptions) => void;
-  onReset: () => void;
-  options: TreeOptions;
-}) {
-  const t = useTranslations("relationships.workspace.treeOptions");
-  const enabled = countEnabledTreeOptions(options);
-  const total = TREE_OPTION_KEYS.length;
-  const changedKeys = TREE_OPTION_KEYS.filter(
-    (key) => options[key] !== TREE_SCENE.defaultOptions[key],
-  );
-  const isDefault = changedKeys.length === 0;
-  const toggle = (key: TreeOptionKey, checked: boolean) => onChange({ ...options, [key]: checked });
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          aria-label={
-            isDefault
-              ? t("triggerLabel", { enabled, total })
-              : t("triggerLabelChanged", { changed: changedKeys.length, enabled, total })
-          }
-          type="button"
-          variant="outline"
-        >
-          <SlidersHorizontal aria-hidden className="size-4" />
-          <span className={cn(compact && "sr-only")}>{t("trigger")}</span>
-          <span
-            className={cn(
-              "rounded-full px-1.5 text-xs font-semibold tabular-nums",
-              isDefault ? "bg-muted text-muted-foreground" : "bg-primary/15 text-primary",
-            )}
-          >
-            {t("count", { enabled, total })}
-          </span>
-          {isDefault ? null : <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" aria-label={t("trigger")} className="flex w-80 flex-col gap-3">
-        <div className="flex items-start gap-2 rounded-xl bg-muted/60 px-2.5 py-2">
-          <Lock aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <div className="flex min-w-0 flex-col">
-            <span className="text-sm font-medium">{t("lineageTitle")}</span>
-            <span className="text-xs text-muted-foreground">{t("lineage")}</span>
-          </div>
-        </div>
-        <ul className="flex flex-col gap-2.5">
-          {TREE_OPTION_KEYS.map((key) => {
-            const isChanged = options[key] !== TREE_SCENE.defaultOptions[key];
-            return (
-              <li className="flex items-start gap-2" key={key}>
-                <Checkbox
-                  aria-describedby={`tree-option-${key}-hint`}
-                  checked={options[key]}
-                  className="mt-0.5"
-                  id={`tree-option-${key}`}
-                  onCheckedChange={(checked) => toggle(key, checked === true)}
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <Label htmlFor={`tree-option-${key}`}>{t(key)}</Label>
-                    {isChanged ? (
-                      <span className="rounded-full bg-primary/10 px-1.5 text-xs text-primary">
-                        {t(TREE_SCENE.defaultOptions[key] ? "changedOff" : "changedOn")}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-muted-foreground" id={`tree-option-${key}-hint`}>
-                    {t(`hints.${key}`)}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs text-foreground">
-          <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-warning" />
-          {t("hidesCharacters")}
-        </p>
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
-          <p className="text-xs text-muted-foreground">{t("partners")}</p>
-          <Button
-            aria-disabled={isDefault}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-            onClick={() => {
-              if (!isDefault) onReset();
-            }}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <RotateCcw aria-hidden />
-            {t("reset")}
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
   );
 }
