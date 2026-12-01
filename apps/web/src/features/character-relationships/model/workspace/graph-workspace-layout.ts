@@ -3,7 +3,7 @@ import type { PersonScene } from "./graph-person-scene";
 
 export const GRAPH_NODE_BOX = {
   character: { height: 112, width: 144 },
-  cluster: { height: 96, width: 176 },
+  cluster: { height: 96, width: 208 },
 } as const;
 
 export const PERSON_LAYOUT = {

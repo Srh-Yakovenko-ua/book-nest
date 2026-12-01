@@ -42,10 +42,15 @@ function makeHelpPanel(overrides: Partial<HeaderHelpPanel> = {}): HeaderHelpPane
   };
 }
 
+const networkStats = copy.network.stats;
+
 function renderHeader({
   helpPanel = makeHelpPanel(),
   params = {},
-}: { helpPanel?: HeaderHelpPanel; params?: Partial<HeaderParams> } = {}) {
+}: {
+  helpPanel?: HeaderHelpPanel;
+  params?: Partial<HeaderParams>;
+} = {}) {
   renderWithProviders(
     <GraphWorkspaceHeader
       book={makeBookDetailsView()}
@@ -55,9 +60,12 @@ function renderHeader({
   );
 }
 
-describe("GraphWorkspaceHeader help button", () => {
-  it("offers the side panel help next to the title in the person view", () => {
-    renderHeader();
+describe.each<{ params: Partial<HeaderParams>; view: string }>([
+  { params: PARAMS.person, view: "person" },
+  { params: PARAMS.network, view: "network" },
+])("GraphWorkspaceHeader help button in the $view view", ({ params }) => {
+  it("offers the side panel help next to the title", () => {
+    renderHeader({ params });
 
     expect(screen.getByRole("button", { name: helpCopy.trigger })).toBeInTheDocument();
   });
@@ -68,7 +76,7 @@ describe("GraphWorkspaceHeader help button", () => {
   ])(
     "marks the help button expanded=$expanded while the help open state is $isOpen",
     ({ expanded, isOpen }) => {
-      renderHeader({ helpPanel: makeHelpPanel({ isOpen }) });
+      renderHeader({ helpPanel: makeHelpPanel({ isOpen }), params });
 
       expect(screen.getByRole("button", { name: helpCopy.trigger })).toHaveAttribute(
         "aria-expanded",
@@ -78,7 +86,7 @@ describe("GraphWorkspaceHeader help button", () => {
   );
 
   it("points the help button at the help panel it controls", () => {
-    renderHeader();
+    renderHeader({ params });
 
     expect(screen.getByRole("button", { name: helpCopy.trigger })).toHaveAttribute(
       "aria-controls",
@@ -87,7 +95,7 @@ describe("GraphWorkspaceHeader help button", () => {
   });
 
   it("puts the trigger id on the help button so the focus can return there", () => {
-    renderHeader();
+    renderHeader({ params });
 
     expect(screen.getByRole("button", { name: helpCopy.trigger })).toHaveAttribute(
       "id",
@@ -97,7 +105,7 @@ describe("GraphWorkspaceHeader help button", () => {
 
   it("toggles the help from its button", async () => {
     const onToggle = vi.fn();
-    renderHeader({ helpPanel: makeHelpPanel({ onToggle }) });
+    renderHeader({ helpPanel: makeHelpPanel({ onToggle }), params });
 
     await userEvent.click(screen.getByRole("button", { name: helpCopy.trigger }));
 
@@ -230,11 +238,6 @@ describe("GraphWorkspaceHeader title row", () => {
 describe("GraphWorkspaceHeader map help popover", () => {
   it.each<{ lines: string[]; params: Partial<HeaderParams>; view: string }>([
     {
-      lines: [helpCopy.depth, helpCopy.filters, helpCopy.click, helpCopy.spoilers],
-      params: PARAMS.network,
-      view: "network",
-    },
-    {
       lines: [helpCopy.panel.steps.path.text, helpCopy.spoilers],
       params: PARAMS.path,
       view: "path over the person view",
@@ -243,6 +246,11 @@ describe("GraphWorkspaceHeader map help popover", () => {
       lines: [helpCopy.panel.steps.path.text, helpCopy.spoilers],
       params: { path: true, treeScope: "full", view: "tree" },
       view: "path over the whole genealogy",
+    },
+    {
+      lines: [helpCopy.panel.steps.path.text, helpCopy.spoilers],
+      params: { path: true, view: "network" },
+      view: "path over the network",
     },
   ])("opens the $view help from the button next to the title", async ({ lines, params }) => {
     renderHeader({ params });
@@ -263,5 +271,37 @@ describe("GraphWorkspaceHeader map help popover", () => {
 
     await screen.findByRole("dialog", { name: helpCopy.title });
     expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it("opens the popover instead of toggling the side panel in path mode over the network", async () => {
+    const onToggle = vi.fn();
+    renderHeader({
+      helpPanel: makeHelpPanel({ onToggle }),
+      params: { path: true, view: "network" },
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: helpCopy.trigger }));
+
+    await screen.findByRole("dialog", { name: helpCopy.title });
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+});
+
+describe("GraphWorkspaceHeader in the network view", () => {
+  it("toggles the side panel help instead of opening a popover now that the toolbar offers none", async () => {
+    const onToggle = vi.fn();
+    renderHeader({ helpPanel: makeHelpPanel({ onToggle }), params: PARAMS.network });
+
+    await userEvent.click(screen.getByRole("button", { name: helpCopy.trigger }));
+
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("leaves the network counters to the row above the map", () => {
+    renderHeader({ params: PARAMS.network });
+
+    expect(screen.queryByRole("list", { name: networkStats.label })).not.toBeInTheDocument();
+    expect(screen.queryByText(networkStats.characters)).not.toBeInTheDocument();
   });
 });

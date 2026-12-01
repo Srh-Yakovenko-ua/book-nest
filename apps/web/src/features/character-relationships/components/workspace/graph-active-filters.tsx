@@ -3,12 +3,16 @@
 import type { Nullable, RelationshipCategory, RelationshipType } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
+
+const ACTIVE_FILTERS = {
+  preview: 6,
+} as const;
 
 type GraphActiveFiltersProps = {
   categories: RelationshipCategory[];
@@ -28,6 +32,7 @@ export function GraphActiveFilters({
   const t = useTranslations("relationships.workspace.filters");
   const labels = useRelationshipLabels();
   const group = useRef<HTMLDivElement>(null);
+  const [isExpanded, setExpanded] = useState(false);
   if (categories.length === 0 && types.length === 0) return null;
 
   const chips = [
@@ -44,6 +49,9 @@ export function GraphActiveFilters({
     })),
   ];
 
+  const visibleChips = isExpanded ? chips : chips.slice(0, ACTIVE_FILTERS.preview);
+  const hiddenCount = chips.length - visibleChips.length;
+
   return (
     <div
       aria-label={t("active")}
@@ -51,7 +59,7 @@ export function GraphActiveFilters({
       ref={group}
       role="group"
     >
-      {chips.map((chip, index) => (
+      {visibleChips.map((chip, index) => (
         <Button
           aria-label={t("remove", { label: chip.label })}
           className="h-7 gap-1 rounded-full px-2.5 text-xs"
@@ -59,7 +67,7 @@ export function GraphActiveFilters({
           key={chip.key}
           onClick={() => {
             chip.remove();
-            focusAfterRemoval({ group: group.current, index, triggerId: filtersTriggerId });
+            focusChipSoon({ group: group.current, index, triggerId: filtersTriggerId });
           }}
           type="button"
           variant="secondary"
@@ -68,11 +76,29 @@ export function GraphActiveFilters({
           <UiIcon name="x" size={12} />
         </Button>
       ))}
+      {hiddenCount > 0 ? (
+        <Button
+          aria-label={t("moreLabel", { count: hiddenCount })}
+          className="h-7 rounded-full px-2.5 text-xs"
+          onClick={() => {
+            setExpanded(true);
+            focusChipSoon({
+              group: group.current,
+              index: ACTIVE_FILTERS.preview,
+              triggerId: filtersTriggerId,
+            });
+          }}
+          type="button"
+          variant="outline"
+        >
+          {t("more", { count: hiddenCount })}
+        </Button>
+      ) : null}
       <Button
         className="h-7 px-2 text-xs"
         onClick={() => {
           onReset();
-          focusAfterRemoval({ group: null, index: 0, triggerId: filtersTriggerId });
+          focusChipSoon({ group: null, index: 0, triggerId: filtersTriggerId });
         }}
         type="button"
         variant="ghost"
@@ -83,7 +109,7 @@ export function GraphActiveFilters({
   );
 }
 
-function focusAfterRemoval({
+function focusChipSoon({
   group,
   index,
   triggerId,

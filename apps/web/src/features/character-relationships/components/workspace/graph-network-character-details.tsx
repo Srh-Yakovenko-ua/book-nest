@@ -6,6 +6,7 @@ import { BOOK_CHARACTER_UNSPECIFIED } from "@app/shared";
 import {
   ChevronRight,
   Crosshair,
+  GitFork,
   MapPinned,
   MapPinOff,
   Orbit,
@@ -55,6 +56,7 @@ type GraphNetworkCharacterDetailsProps = {
   onFindPath: () => void;
   onFocusOnMap: Nullable<() => void>;
   onOpenConnection: (connectionId: string) => void;
+  onOpenTree: () => void;
 };
 
 export function GraphNetworkCharacterDetails({
@@ -67,6 +69,7 @@ export function GraphNetworkCharacterDetails({
   onFindPath,
   onFocusOnMap,
   onOpenConnection,
+  onOpenTree,
 }: GraphNetworkCharacterDetailsProps) {
   const t = useTranslations("relationships.workspace.networkPanel.character");
   const tPanel = useTranslations("relationships.workspace.panel");
@@ -153,7 +156,17 @@ export function GraphNetworkCharacterDetails({
           <Orbit aria-hidden />
           {t("actions.around")}
         </Button>
-        <Button className="min-w-0 grow" onClick={onFindPath} type="button" variant="outline">
+        <Button className="min-w-0 grow" onClick={onOpenTree} type="button" variant="outline">
+          <GitFork aria-hidden />
+          {t("actions.tree")}
+        </Button>
+        <Button
+          className="min-w-0 grow"
+          data-graph-path-origin="details"
+          onClick={onFindPath}
+          type="button"
+          variant="outline"
+        >
           <Route aria-hidden />
           {t("actions.path")}
         </Button>

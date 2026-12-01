@@ -148,7 +148,10 @@ function StatCard({
     <div
       className={cn("flex w-full items-center", size === "compact" ? "gap-2.5 sm:gap-3" : "gap-4")}
     >
-      <span className={statCardIconBadge({ size: iconBadgeSize, tone: iconTone })}>
+      <span
+        className={statCardIconBadge({ size: iconBadgeSize, tone: iconTone })}
+        data-slot="stat-card-icon"
+      >
         {iconSlot ?? <UiIcon name={icon} />}
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">

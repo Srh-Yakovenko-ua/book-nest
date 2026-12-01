@@ -47,6 +47,7 @@ type GraphNetworkAggregateDetailsProps = {
   pairs: readonly GraphNetworkAggregatePair[];
   sourceLabel: string;
   targetLabel: string;
+  visiblePairCount: number;
 };
 
 export function GraphNetworkAggregateDetails({
@@ -59,6 +60,7 @@ export function GraphNetworkAggregateDetails({
   pairs,
   sourceLabel,
   targetLabel,
+  visiblePairCount,
 }: GraphNetworkAggregateDetailsProps) {
   const t = useTranslations("relationships.workspace.networkPanel.aggregate");
   const labels = useRelationshipLabels();
@@ -89,6 +91,11 @@ export function GraphNetworkAggregateDetails({
             label={t("stats.pairs", { count: pairCount })}
           />
         </dl>
+        {visiblePairCount < pairCount ? (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {t("partial", { shown: visiblePairCount, total: pairCount })}
+          </p>
+        ) : null}
       </section>
       {explore.length === 0 ? null : (
         <div className="flex flex-col gap-2">

@@ -108,6 +108,7 @@ export type GraphPresentationNotice =
   | "importanceUnknown"
   | "locked"
   | "networkTruncated"
+  | "networkUnlinked"
   | "noAncestry"
   | "overBudget"
   | "singleComponent"
@@ -266,7 +267,7 @@ function buildNetworkPresentation({
         return edge === undefined ? [] : [edge];
       }),
     ),
-    empty: data.graph.edges.length === 0 ? toEmptyReason({ empty: "networkEmpty", params }) : null,
+    empty: data.graph.nodes.length === 0 ? toEmptyReason({ empty: "networkEmpty", params }) : null,
     genealogy: null,
     moreHops: [],
     network: {
@@ -276,8 +277,13 @@ function buildNetworkPresentation({
     },
     notices: [
       ...(hiddenContent.truncated ? (["networkTruncated"] as const) : []),
+      ...(data.graph.nodes.length > 0 && data.graph.edges.length === 0
+        ? (["networkUnlinked"] as const)
+        : []),
       ...(hiddenContent.hasLockedEdges ? (["locked"] as const) : []),
-      ...(index.usedFallback ? (["fallbackComponents"] as const) : []),
+      ...(index.usedFallback && data.graph.nodes.length > 0
+        ? (["fallbackComponents"] as const)
+        : []),
       ...(index.isImportanceUnknown ? (["importanceUnknown"] as const) : []),
       ...(index.isSingleComponent ? (["singleComponent"] as const) : []),
     ],

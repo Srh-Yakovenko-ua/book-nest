@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 const MAP_HELP_LINES = {
-  network: ["help.depth", "help.filters", "help.click", "help.spoilers"],
   path: ["help.panel.steps.path.text", "help.spoilers"],
 } as const;
 

@@ -9,23 +9,25 @@ export type NetworkSearchResult =
   | { bucketId: string; kind: "character"; node: CharacterGraphNodeView }
   | { kind: "blocked"; node: CharacterGraphNodeView };
 
-type SearchMatch = { id: string; label: string; rank: number; result: NetworkSearchResult };
-
-const NETWORK_SEARCH = {
+export const NETWORK_SEARCH = {
   kindOrder: { blocked: 2, character: 1, group: 0 },
   limit: 30,
   locale: "uk",
 } as const;
 
+type SearchMatch = { id: string; label: string; rank: number; result: NetworkSearchResult };
+
 export function searchNetwork({
   blockedNodes,
   index,
   labelOf,
+  limit = NETWORK_SEARCH.limit,
   query,
 }: {
   blockedNodes: readonly CharacterGraphNodeView[];
   index: NetworkIndex;
   labelOf: (bucket: NetworkBucket) => string;
+  limit?: number;
   query: string;
 }): NetworkSearchResult[] {
   const needle = normalizeGenealogyQuery(query);
@@ -62,7 +64,7 @@ export function searchNetwork({
   return [...groups, ...characters, ...blocked]
     .filter((match) => Number.isFinite(match.rank))
     .sort(compareSearchMatches)
-    .slice(0, NETWORK_SEARCH.limit)
+    .slice(0, limit)
     .map((match) => match.result);
 }
 

@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
+import { act, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -8,7 +9,9 @@ import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
-import type { GraphToolbarGenealogy, GraphToolbarNetworkSearch } from "./graph-workspace-toolbar";
+import type { GraphNetworkPanels } from "./graph-network-panel";
+import type { GraphToolbarNetwork } from "./graph-network-toolbar";
+import type { GraphToolbarGenealogy } from "./graph-workspace-toolbar";
 
 import { makeRelationshipGraph } from "../../model/relationships.fixtures";
 import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
@@ -30,6 +33,8 @@ const CHARACTER_ID = "f0f0f0f0-0000-4000-8000-000000000000";
 
 const FILTERS_TRIGGER_ID = "graph-workspace-filters";
 
+const GRAPH_NETWORK_PANEL_ID = "graph-network-panel";
+
 const ROOT_PARTICIPANT: RelationshipParticipant = {
   avatarUrl: null,
   id: CHARACTER_ID,
@@ -40,7 +45,22 @@ const GENEALOGY_SEARCH = { treeScope: "full", view: "tree" };
 
 const NETWORK_SEARCH = { view: "network" };
 
-const NETWORK_SEARCH_TRIGGER_ID = "graph-network-search";
+const NETWORK_TRIGGER_IDS = {
+  help: "graph-network-help-trigger",
+  view: "graph-network-view-trigger",
+} as const;
+
+const networkCopy = copy.networkControls;
+
+const NETWORK_NAMES = {
+  filters: copy.filters.trigger,
+  path: copy.path.network.title,
+  search: copy.networkSearch.label,
+  view: translate("networkControls.toolbar.viewCurrent", {
+    label: networkCopy.toolbar.view,
+    mode: networkCopy.view.options.group.title,
+  }),
+} as const;
 
 const TREE_BRANCH_SEARCH = { treeScope: "branch", view: "tree" };
 
@@ -56,8 +76,10 @@ function makeActions(): GraphWorkspaceState["actions"] {
     focusNetworkGroup: vi.fn(),
     makeCenter: vi.fn(),
     openPath: vi.fn(),
+    openTree: vi.fn(),
     resetFilters: vi.fn(),
     resetMap: vi.fn(),
+    resetNetworkMap: vi.fn(),
     resetTreeLinks: vi.fn(),
     setDepth: vi.fn(),
     setFilters: vi.fn(),
@@ -87,16 +109,35 @@ function makeGenealogy(overrides: Partial<GraphToolbarGenealogy> = {}): GraphToo
   };
 }
 
-function makeNetworkSearch(): GraphToolbarNetworkSearch {
+function makeNetwork(overrides: Partial<GraphToolbarNetwork> = {}): GraphToolbarNetwork {
   return {
-    blockedNodes: [],
-    index: buildNetworkIndex({ graph: makeRelationshipGraph(), grouping: "group" }),
-    labelOf: (bucket) => bucket.key,
-    onOpenChange: vi.fn(),
-    onPickBlocked: vi.fn(),
-    onPickCharacter: vi.fn(),
-    onPickGroup: vi.fn(),
-    triggerId: NETWORK_SEARCH_TRIGGER_ID,
+    effectiveGrouping: "group",
+    panels: makeNetworkPanels(),
+    resetKey: 0,
+    search: {
+      blockedNodes: [],
+      index: buildNetworkIndex({ graph: makeRelationshipGraph(), grouping: "group" }),
+      inputRef: createRef<HTMLInputElement>(),
+      labelOf: (bucket) => bucket.key,
+      onOpenChange: vi.fn(),
+      onPickBlocked: vi.fn(),
+      onPickCharacter: vi.fn(),
+      onPickGroup: vi.fn(),
+    },
+    triggerIds: NETWORK_TRIGGER_IDS,
+    ...overrides,
+  };
+}
+
+function makeNetworkPanels(overrides: Partial<GraphNetworkPanels> = {}): GraphNetworkPanels {
+  return {
+    active: null,
+    onClose: vi.fn(),
+    onGroupingChange: vi.fn(),
+    onOpen: vi.fn(),
+    onRestoreFocus: vi.fn(),
+    requestedGrouping: "group",
+    ...overrides,
   };
 }
 
@@ -113,7 +154,7 @@ function renderToolbar({
       bookId={BOOK_ID}
       filtersTriggerId={FILTERS_TRIGGER_ID}
       genealogy={null}
-      networkSearch={null}
+      network={null}
       onTreeOptionsChange={vi.fn()}
       onTreeOptionsReset={vi.fn()}
       params={loadGraphWorkspaceParams(new URLSearchParams(search))}
@@ -299,45 +340,234 @@ describe("GraphWorkspaceToolbar", () => {
     expect(within(options).queryByText(copy.treeOptions.changedOff)).not.toBeInTheDocument();
   });
 
-  it("offers the network search with a visible label next to the grouping", () => {
+  it("lays the network toolbar out as map view, filters and the link between characters", () => {
     stubScreenHeight(false);
-    renderToolbar({ networkSearch: makeNetworkSearch(), search: NETWORK_SEARCH });
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
 
-    const trigger = screen.getByRole("button", { name: copy.networkSearch.trigger });
-    expect(trigger).toHaveTextContent(copy.networkSearch.trigger);
-    expect(screen.getByRole("combobox", { name: copy.grouping.label })).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button");
+    expect(
+      [NETWORK_NAMES.view, NETWORK_NAMES.filters, NETWORK_NAMES.path].map((name) =>
+        buttons.indexOf(screen.getByRole("button", { name })),
+      ),
+    ).toEqual([0, 1, 2]);
+    expect(buttons).toHaveLength(3);
   });
 
-  it("shrinks the network search to an icon button at compact width", () => {
+  it("leaves the map help out of the network toolbar", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
+  });
+
+  it("puts the search field before the network buttons", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    const search = screen.getByRole("combobox", { name: NETWORK_NAMES.search });
+    const view = screen.getByRole("button", { name: NETWORK_NAMES.view });
+
+    expect(search.compareDocumentPosition(view)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("offers a typed search field in place of the old grouping select", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    expect(screen.getByRole("combobox", { name: NETWORK_NAMES.search })).toHaveAttribute(
+      "placeholder",
+      copy.networkSearch.placeholder,
+    );
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  });
+
+  it("names the map view button after the mode the map shows, not the one it asked for", () => {
     stubScreenHeight(false);
     renderToolbar({
-      networkSearch: makeNetworkSearch(),
+      network: makeNetwork({ effectiveGrouping: "components" }),
       search: NETWORK_SEARCH,
-      widthClass: "compact",
     });
 
-    const trigger = screen.getByRole("button", { name: copy.networkSearch.trigger });
-    expect(trigger).not.toHaveTextContent(copy.networkSearch.trigger);
+    expect(
+      screen.getByRole("button", {
+        name: translate("networkControls.toolbar.viewCurrent", {
+          label: networkCopy.toolbar.view,
+          mode: networkCopy.view.options.components.title,
+        }),
+      }),
+    ).toBeInTheDocument();
   });
 
-  it("puts the network search id on its trigger so the focus can return there", () => {
+  it("counts the active filters on the network filters button", () => {
     stubScreenHeight(false);
-    renderToolbar({ networkSearch: makeNetworkSearch(), search: NETWORK_SEARCH });
+    renderToolbar({
+      network: makeNetwork(),
+      search: { ...NETWORK_SEARCH, categories: "family,romantic", types: "friend_of" },
+    });
 
-    expect(screen.getByRole("button", { name: copy.networkSearch.trigger })).toHaveAttribute(
+    expect(
+      screen.getByRole("button", { name: translate("filters.triggerCount", { count: 3 }) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: NETWORK_NAMES.filters })).not.toBeInTheDocument();
+  });
+
+  it("opens the view side panel from its toolbar button", async () => {
+    stubScreenHeight(false);
+    const panels = makeNetworkPanels();
+    renderToolbar({ network: makeNetwork({ panels }), search: NETWORK_SEARCH });
+
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_NAMES.view }));
+
+    expect(panels.onOpen).toHaveBeenCalledExactlyOnceWith("view");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the open side panel from its own toolbar button", async () => {
+    stubScreenHeight(false);
+    const panels = makeNetworkPanels({ active: "view" });
+    renderToolbar({ network: makeNetwork({ panels }), search: NETWORK_SEARCH });
+    const view = screen.getByRole("button", { name: NETWORK_NAMES.view });
+
+    expect(view).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(view);
+
+    expect(panels.onClose).toHaveBeenCalledOnce();
+    expect(panels.onOpen).not.toHaveBeenCalled();
+  });
+
+  it("puts the view trigger id on its button so the focus can return there", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    expect(screen.getByRole("button", { name: NETWORK_NAMES.view })).toHaveAttribute(
       "id",
-      NETWORK_SEARCH_TRIGGER_ID,
+      NETWORK_TRIGGER_IDS.view,
     );
   });
 
-  it("leaves the network search out while the map offers none", () => {
+  it("opens the link between characters from the network toolbar with no start", async () => {
     stubScreenHeight(false);
-    renderToolbar({ networkSearch: null, search: NETWORK_SEARCH });
+    const actions = makeActions();
+    renderToolbar({ actions, network: makeNetwork(), search: NETWORK_SEARCH });
 
-    expect(screen.getByRole("combobox", { name: copy.grouping.label })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_NAMES.path }));
+
+    expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({ from: null, origin: "toolbar" });
+  });
+
+  it("puts the filters trigger id on the network filters button", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    expect(screen.getByRole("button", { name: NETWORK_NAMES.filters })).toHaveAttribute(
+      "id",
+      FILTERS_TRIGGER_ID,
+    );
+  });
+
+  it.each([
+    { label: "map view", name: NETWORK_NAMES.view },
+    { label: "link between characters", name: NETWORK_NAMES.path },
+  ])(
+    "shows the $label name as a tooltip once its button takes focus at compact width",
+    async ({ name }) => {
+      stubScreenHeight(false);
+      renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH, widthClass: "compact" });
+      const button = screen.getByRole("button", { name });
+
+      act(() => button.focus());
+
+      expect(await screen.findByRole("tooltip", { name })).toBeInTheDocument();
+      expect(button).not.toHaveAttribute("title");
+    },
+  );
+
+  it("keeps the network filters button named by its visible text at compact width", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH, widthClass: "compact" });
+
+    expect(screen.getByRole("button", { name: NETWORK_NAMES.filters })).toHaveTextContent(
+      NETWORK_NAMES.filters,
+    );
+  });
+
+  it("points the open view button at the side panel", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      network: makeNetwork({ panels: makeNetworkPanels({ active: "view" }) }),
+      search: NETWORK_SEARCH,
+    });
+
+    expect(screen.getByRole("button", { name: NETWORK_NAMES.view })).toHaveAttribute(
+      "aria-controls",
+      GRAPH_NETWORK_PANEL_ID,
+    );
+  });
+
+  it("points the closed view button at no side panel", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    expect(screen.getByRole("button", { name: NETWORK_NAMES.view })).not.toHaveAttribute(
+      "aria-controls",
+    );
+  });
+
+  it("leaves the view button closed and unlinked while the help fills the side panel", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      network: makeNetwork({ panels: makeNetworkPanels({ active: "help" }) }),
+      search: NETWORK_SEARCH,
+    });
+
+    const view = screen.getByRole("button", { name: NETWORK_NAMES.view });
+    expect(view).toHaveAttribute("aria-expanded", "false");
+    expect(view).not.toHaveAttribute("aria-controls");
+  });
+
+  it("never points the network filters button at the side panel", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      network: makeNetwork({ panels: makeNetworkPanels({ active: "view" }) }),
+      search: NETWORK_SEARCH,
+    });
+
+    expect(screen.getByRole("button", { name: NETWORK_NAMES.filters })).not.toHaveAttribute(
+      "aria-controls",
+      GRAPH_NETWORK_PANEL_ID,
+    );
+  });
+
+  it("closes the open side panel once the network filters open", async () => {
+    stubScreenHeight(false);
+    const panels = makeNetworkPanels({ active: "view" });
+    renderToolbar({ network: makeNetwork({ panels }), search: NETWORK_SEARCH });
+
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_NAMES.filters }));
+
+    expect(panels.onClose).toHaveBeenCalledOnce();
+    expect(panels.onOpen).not.toHaveBeenCalled();
+  });
+
+  it("opens the network filters as a sheet that says which links the map shows", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
+
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_NAMES.filters }));
+
     expect(
-      screen.queryByRole("button", { name: copy.networkSearch.trigger }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole("dialog", { name: copy.filters.panel.title }),
+    ).toHaveAccessibleDescription(expect.stringContaining(networkCopy.filters.lead));
+  });
+
+  it("offers only the link between characters while the map offers no network", () => {
+    stubScreenHeight(false);
+    renderToolbar({ network: null, search: NETWORK_SEARCH });
+
+    expect(
+      screen.getAllByRole("button").map((button) => button.getAttribute("aria-label")),
+    ).toEqual([NETWORK_NAMES.path]);
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   it("opens the path from the toolbar starting at the central character", async () => {
@@ -486,18 +716,6 @@ describe("GraphWorkspaceToolbar", () => {
     );
   });
 
-  it("keeps the filters popover instead of the sheet in the network view", async () => {
-    stubScreenHeight(false);
-    renderToolbar({ search: NETWORK_SEARCH });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.filters.trigger }));
-
-    expect(await screen.findByRole("group", { name: copy.filters.categories })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
-    ).not.toBeInTheDocument();
-  });
-
   it("leaves the help popover out of the person view", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
@@ -509,7 +727,6 @@ describe("GraphWorkspaceToolbar", () => {
     { search: { view: "tree" }, view: "family tree start" },
     { search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH }, view: "family branch" },
     { search: GENEALOGY_SEARCH, view: "genealogy" },
-    { search: NETWORK_SEARCH, view: "network" },
   ])("leaves the help popover out of the $view view", ({ search }) => {
     stubScreenHeight(false);
     renderToolbar({ search });
@@ -546,12 +763,19 @@ describe("GraphWorkspaceToolbar", () => {
     expect(actions.resetMap).toHaveBeenCalledOnce();
   });
 
-  it.each<{ search: Record<string, string>; view: string }>([
-    { search: { ...NETWORK_SEARCH, types: "friend_of" }, view: "network" },
-    { search: { characterId: CHARACTER_ID, depth: "3", view: "tree" }, view: "tree" },
-  ])("leaves the map reset out of the $view view", ({ search }) => {
+  it("leaves the map reset out of the tree view", () => {
     stubScreenHeight(false);
-    renderToolbar({ search });
+    renderToolbar({ search: { characterId: CHARACTER_ID, depth: "3", view: "tree" } });
+
+    expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
+  });
+
+  it("leaves the map reset out of the network toolbar even with a filter set", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      network: makeNetwork(),
+      search: { ...NETWORK_SEARCH, types: "friend_of" },
+    });
 
     expect(screen.queryByRole("button", { name: copy.toolbar.resetMap })).not.toBeInTheDocument();
   });

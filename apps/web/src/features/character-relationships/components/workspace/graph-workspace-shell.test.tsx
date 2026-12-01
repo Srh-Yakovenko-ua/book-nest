@@ -3,6 +3,7 @@ import type {
   CharacterGraphClusterView,
   CharacterRelationshipPathView,
   FamilyTreeGraphView,
+  Nullable,
 } from "@app/shared";
 import type { UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
@@ -54,17 +55,21 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
   const { default: catalog } = await import("@/messages/uk.json");
   const { useNetworkBucketLabel } = await import("./use-network-bucket-label");
   const canvasCopy = catalog.relationships.workspace.canvas;
+  const networkControlsCopy = catalog.relationships.workspace.network.controls;
 
   function MountCountingCanvas({
     controls,
+    network,
     onPaneClick,
     value,
   }: {
     controls: { immersive: boolean; onToggleImmersive: () => void };
+    network?: { onResetMap: Nullable<() => void> };
     onPaneClick: () => void;
     value: GraphSceneValue;
   }) {
     const toBucketLabel = useNetworkBucketLabel();
+    const resetMap = network?.onResetMap ?? null;
 
     useEffect(() => {
       canvasMounts.count += 1;
@@ -78,6 +83,11 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
         <button onClick={onPaneClick} type="button">
           {canvasPane.label}
         </button>
+        {resetMap === null ? null : (
+          <button onClick={resetMap} type="button">
+            {networkControlsCopy.resetMap}
+          </button>
+        )}
         <ul>
           {[...value.characters.values()].map(({ node }) => (
             <li key={node.id}>
@@ -123,7 +133,13 @@ const translate = createTranslator({
 
 const { book: BOOK, ciri: CIRI, geralt: GERALT, yennefer: YENNEFER } = RELATIONSHIP_FIXTURE;
 
-const GROUPS = { lodge: "Ложа чародійок", witchers: "Школа Вовка" } as const;
+const GROUPS = {
+  lastGuild: "Guild 25",
+  lodge: "Ложа чародійок",
+  major: messages.characters.importance.major,
+  revealedGuild: "Guild 13",
+  witchers: "Школа Вовка",
+} as const;
 
 const JASKIER = { id: "d4d4d4d4-0000-4000-8000-000000000005", name: "Любисток" } as const;
 
@@ -154,7 +170,9 @@ const SEARCH = {
   filters: "?categories=social&types=friend_of",
   genealogy: "?view=tree&treeScope=full",
   network: "?view=network",
+  networkAfterGenealogy: "?view=network&treeScope=full",
   networkFamily: "?view=network&categories=family",
+  networkImportanceFamily: "?view=network&networkGroup=importance&categories=family",
   path: `?path=1&from=${GERALT.id}&to=${CIRI.id}`,
   person: `?characterId=${GERALT.id}`,
   personDeep: `?characterId=${GERALT.id}&depth=3&types=partner_of`,
@@ -179,6 +197,7 @@ const EXPECTED_TEXT = {
     relations: 2,
     shownGroups: 1,
   }),
+  filteredEmptyAnnouncement: `${copy.network.states.filtered.title} ${copy.network.states.filtered.description}`,
   groupsCounter: translate("counters.networkOverview", {
     characters: 3,
     groups: 2,
@@ -186,6 +205,23 @@ const EXPECTED_TEXT = {
     relations: 2,
     shownGroups: 2,
   }),
+  guildsShown: translate("network.overview.shown", { shown: 25, total: 25 }),
+  networkHelpSteps: [
+    copy.networkControls.help.steps.explore.title,
+    copy.networkControls.help.steps.groups.title,
+    copy.networkControls.help.steps.search.title,
+    copy.networkControls.help.steps.links.title,
+    copy.networkControls.help.steps.view.title,
+    copy.networkControls.help.steps.filters.title,
+    copy.networkControls.help.steps.path.title,
+    copy.networkControls.help.steps.zoom.title,
+    copy.networkControls.help.steps.spoilers.title,
+  ],
+  networkStats: [
+    `${copy.network.stats.characters}3`,
+    `${copy.network.stats.groups}2`,
+    `${copy.network.stats.pairs}2`,
+  ],
   peopleCounter: "На карті: 3 персонажі · 2 пари · 2 зв’язки",
   summaryHeading: "2 персонажі у книзі",
   treeHelpSteps: [
@@ -201,9 +237,18 @@ const EXPECTED_TEXT = {
     pairs: 1,
     shownMembers: 2,
   }),
+  witchersFamilyCounter: translate("counters.networkFocus", {
+    group: GROUPS.witchers,
+    members: 2,
+    neighborGroups: 0,
+    pairs: 1,
+    shownMembers: 2,
+  }),
 } as const;
 
 const LABELS = {
+  allGuilds: translate("network.overview.showAll", { count: 12 }),
+  allWitchers: translate("network.focus.allMembers", { count: 2 }),
   ciriYenneferPair: copy.personList.pair
     .replace("{first}", CIRI.name)
     .replace("{second}", YENNEFER.name),
@@ -243,16 +288,37 @@ const LABELS = {
         .replace("{source}", GERALT.name)
         .replace("{target}", CIRI.name),
     ),
-  resetYennefer: translate("network.notices.resetBlocked", { name: YENNEFER.name }),
+  resetYennefer: translate("network.notices.resetBlockedLabel", { name: YENNEFER.name }),
   socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
+  witchersMembersTab: translate("networkGroup.tabs.members", { count: 2 }),
   yenneferFilteredOut: translate("network.notices.blocked", { name: YENNEFER.name }),
 } as const;
 
 const FILTER_OPTIONS = {
-  partners: { group: copy.filters.panel.types, option: messages.relationships.types.partner_of },
+  family: {
+    field: copy.filters.panel.categories,
+    option: messages.relationships.categories.family,
+  },
+  partners: { field: copy.filters.panel.types, option: messages.relationships.types.partner_of },
   romantic: {
-    group: copy.filters.panel.categories,
+    field: copy.filters.panel.categories,
     option: messages.relationships.categories.romantic,
+  },
+} as const;
+
+const NETWORK_PANELS = {
+  help: {
+    close: copy.networkControls.help.close,
+    title: copy.networkControls.help.title,
+    trigger: copy.help.trigger,
+  },
+  view: {
+    close: copy.networkControls.view.close,
+    title: copy.networkControls.view.title,
+    trigger: translate("networkControls.toolbar.viewCurrent", {
+      label: copy.networkControls.toolbar.view,
+      mode: copy.networkControls.view.options.group.title,
+    }),
   },
 } as const;
 
@@ -313,6 +379,16 @@ const NETWORK_NODES = {
   yennefer: makeRelationshipGraphNode({ ...YENNEFER, clusterId: IDS.lodge }),
 };
 
+const GUILDS = Array.from({ length: 25 }, (_, order) => {
+  const number = String(order + 1).padStart(2, "0");
+  return {
+    clusterId: `e5e5e5e5-0000-4000-8000-0000000001${number}`,
+    id: `e6e6e6e6-0000-4000-8000-0000000001${number}`,
+    member: `Master ${number}`,
+    name: `Guild ${number}`,
+  };
+});
+
 const GRAPHS = {
   network: makeRelationshipGraph({
     clusterBy: "group",
@@ -320,11 +396,26 @@ const GRAPHS = {
     edges: [EDGES.geraltCiri, EDGES.geraltYennefer],
     nodes: [NETWORK_NODES.geralt, NETWORK_NODES.ciri, NETWORK_NODES.yennefer],
   }),
+  networkEmpty: makeRelationshipGraph({ clusterBy: "group", clusters: [], edges: [], nodes: [] }),
   networkFamily: makeRelationshipGraph({
     clusterBy: "group",
     clusters: [CLUSTERS.witchers],
     edges: [EDGES.geraltCiri],
     nodes: [NETWORK_NODES.geralt, NETWORK_NODES.ciri],
+  }),
+  networkGuilds: makeRelationshipGraph({
+    clusterBy: "group",
+    clusters: GUILDS.map((guild): CharacterGraphClusterView => ({
+      groupType: "organization",
+      id: guild.clusterId,
+      kind: "group",
+      name: guild.name,
+      size: 1,
+    })),
+    edges: [],
+    nodes: GUILDS.map((guild) =>
+      makeRelationshipGraphNode({ clusterId: guild.clusterId, id: guild.id, name: guild.member }),
+    ),
   }),
   networkLinked: makeRelationshipGraph({
     clusterBy: "group",
@@ -411,10 +502,12 @@ class WideWidthResizeObserver extends FixedWidthResizeObserver {
 
 async function checkFilter(
   panel: HTMLElement,
-  { group, option }: { group: string; option: string },
+  { field, option }: { field: string; option: string },
 ) {
-  const options = within(panel).getByRole("group", { name: group });
-  await userEvent.click(within(options).getByRole("checkbox", { name: option }));
+  await userEvent.click(within(panel).getByRole("button", { name: field }));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
 }
 
 async function chooseGeraltFromStartField() {
@@ -429,6 +522,10 @@ async function chooseGeraltFromStartField() {
   await userEvent.keyboard("{Home}");
   await screen.findByRole("option", { ...geralt, selected: true });
   await userEvent.keyboard("{Enter}");
+}
+
+function endingWith(text: string): (accessibleName: string) => boolean {
+  return (accessibleName) => accessibleName.endsWith(text);
 }
 
 function getRequests(pathname: string): URL[] {
@@ -454,14 +551,30 @@ function networkByFilters(url: URL): Promise<Response> {
   return json(url.searchParams.has("categories") ? GRAPHS.networkFamily : GRAPHS.network);
 }
 
+function networkEmptiedByFilters(url: URL): Promise<Response> {
+  return json(url.searchParams.has("categories") ? GRAPHS.networkEmpty : GRAPHS.network);
+}
+
 async function openFiltersPanel(): Promise<HTMLElement> {
   await userEvent.click(await screen.findByRole("button", { name: LABELS.filtersTrigger }));
   return screen.findByRole("dialog", { name: copy.filters.panel.title });
 }
 
+async function openGeraltOnGroupMap(): Promise<HTMLElement> {
+  await openGroup(GROUPS.witchers);
+  await userEvent.click(screen.getByRole("button", { name: GERALT.name }));
+  return screen.findByRole("complementary", { name: GERALT.name });
+}
+
 async function openGroup(name: string): Promise<HTMLElement> {
-  await userEvent.click(await screen.findByRole("button", { name }));
+  const details = await openGroupDetails(name);
+  await userEvent.click(within(details).getByRole("button", { name: copy.networkGroup.openMap }));
   return screen.findByRole("navigation", { name: copy.network.focus.breadcrumb });
+}
+
+async function openGroupDetails(name: string): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name }));
+  return screen.findByRole("complementary", { name });
 }
 
 async function openGroupLink(): Promise<HTMLElement> {
@@ -480,6 +593,25 @@ async function openHelpPanel(): Promise<HTMLElement> {
   return screen.findByRole("complementary", { name: copy.help.title });
 }
 
+async function openNetworkPanel({
+  title,
+  trigger,
+}: {
+  title: string;
+  trigger: string;
+}): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: trigger }));
+  return screen.findByRole("complementary", { name: title });
+}
+
+async function openPathFromGeraltDetails(): Promise<HTMLElement> {
+  const details = await openGeraltOnGroupMap();
+  await userEvent.click(
+    within(details).getByRole("button", { name: copy.networkPanel.character.actions.path }),
+  );
+  return screen.findByRole("heading", { name: copy.path.network.title });
+}
+
 async function openTreeOptions(enabled: number): Promise<HTMLElement> {
   await userEvent.click(treeOptionsTrigger(enabled));
   return screen.findByRole("dialog", { name: copy.treeOptions.trigger });
@@ -492,13 +624,16 @@ function pathView(
 }
 
 async function pickFilteredOutCharacter(name: string) {
-  await userEvent.click(await screen.findByRole("button", { name: copy.networkSearch.trigger }));
+  await pickSearchResult({ name, section: copy.networkSearch.blocked });
+}
+
+async function pickSearchResult({ name, section }: { name: string; section: string }) {
   await userEvent.type(
     await screen.findByRole("combobox", { name: copy.networkSearch.label }),
     name,
   );
-  const filteredOut = await screen.findByRole("group", { name: copy.networkSearch.blocked });
-  await userEvent.click(within(filteredOut).getByText(name));
+  const results = await screen.findByRole("group", { name: section });
+  await userEvent.click(within(results).getByRole("option", { name: startingWith(name) }));
 }
 
 function readingBook(currentPage: number): BookDetailsView {
@@ -599,6 +734,10 @@ function serve(overrides: Partial<GraphRoutes> = {}) {
     ...overrides,
   };
   fetchMock.mockImplementation((input, init) => respond({ init, input, routes }));
+}
+
+function startingWith(text: string): (accessibleName: string) => boolean {
+  return (accessibleName) => accessibleName.startsWith(text);
 }
 
 function toResponse(body: unknown, status = 200): Response {
@@ -1331,9 +1470,13 @@ describe("GraphWorkspaceShell network view", () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
     await screen.findByText(EXPECTED_TEXT.groupsCounter);
+    const view = await openNetworkPanel(NETWORK_PANELS.view);
 
-    await userEvent.click(screen.getByRole("combobox", { name: copy.grouping.label }));
-    await userEvent.click(await screen.findByRole("option", { name: copy.grouping.components }));
+    await userEvent.click(
+      within(view).getByRole("radio", {
+        name: startingWith(copy.networkControls.view.options.components.title),
+      }),
+    );
 
     expect(await screen.findByText(EXPECTED_TEXT.componentsCounter)).toBeInTheDocument();
     expect(getRequests(API.graph)).toHaveLength(1);
@@ -1350,7 +1493,26 @@ describe("GraphWorkspaceShell network view", () => {
     expect(screen.queryByRole("button", { name: YENNEFER.name })).not.toBeInTheDocument();
   });
 
-  it("enters a clicked group as a new history entry that stays in the network", async () => {
+  it("opens a clicked group's details in the overview without entering its map", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
+    const details = await openGroupDetails(GROUPS.witchers);
+
+    expect(
+      within(details)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual([
+      copy.networkGroup.tabs.overview,
+      LABELS.witchersMembersTab,
+      copy.networkGroup.tabs.links,
+    ]);
+    expect(screen.queryByRole("button", { name: GERALT.name })).not.toBeInTheDocument();
+    expect(urlState.search.get("networkFocus")).toBeNull();
+  });
+
+  it("enters a group's map from its details as a new history entry that stays in the network", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
 
@@ -1407,6 +1569,61 @@ describe("GraphWorkspaceShell network view", () => {
     ).not.toBeInTheDocument();
     expect(urlState.search.get("networkFocus")).toBeNull();
     expect(getRequests(API.graph)).toHaveLength(1);
+  });
+
+  it("drops the open-map button from the details of the group whose map is open", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
+    await openGroup(GROUPS.witchers);
+
+    const details = screen.getByRole("complementary", { name: GROUPS.witchers });
+    expect(
+      within(details).queryByRole("button", { name: copy.networkGroup.openMap }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the members tab of the open group from the map's all-characters button", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroup(GROUPS.witchers);
+
+    await userEvent.click(screen.getByRole("button", { name: LABELS.allWitchers }));
+
+    const details = screen.getByRole("complementary", { name: GROUPS.witchers });
+    expect(within(details).getByRole("tab", { selected: true })).toHaveAccessibleName(
+      LABELS.witchersMembersTab,
+    );
+  });
+
+  it("drops a character chosen on a group map once the breadcrumb leads back to the network", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGeraltOnGroupMap();
+    const breadcrumb = screen.getByRole("navigation", { name: copy.network.focus.breadcrumb });
+
+    await userEvent.click(
+      within(breadcrumb).getByRole("button", { name: copy.network.focus.overview }),
+    );
+
+    await screen.findByRole("button", { name: GROUPS.witchers });
+    expect(screen.queryByRole("complementary", { name: GERALT.name })).not.toBeInTheDocument();
+  });
+
+  it("keeps the chosen group's details once the breadcrumb leads back to the network", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    const breadcrumb = await openGroup(GROUPS.witchers);
+
+    await userEvent.click(
+      within(breadcrumb).getByRole("button", { name: copy.network.focus.overview }),
+    );
+
+    await screen.findByRole("button", { name: GROUPS.witchers });
+    const details = screen.getByRole("complementary", { name: GROUPS.witchers });
+    expect(
+      within(details).getByRole("button", { name: copy.networkGroup.openMap }),
+    ).toBeInTheDocument();
   });
 
   it("opens a link between groups with relation records and pairs counted apart", async () => {
@@ -1478,18 +1695,627 @@ describe("GraphWorkspaceShell network view", () => {
     await waitFor(() => expect(urlState.search.get("categories")).toBeNull());
   });
 
-  it("offers the network help from its single entry in the page header", async () => {
+  it("opens the map help from the page header as its steps in the side panel", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
-    await screen.findByText(EXPECTED_TEXT.groupsCounter);
+    await screen.findByRole("button", { name: GROUPS.witchers });
 
-    expect(screen.getAllByRole("button", { name: copy.help.trigger })).toHaveLength(1);
     await userEvent.click(
-      within(screen.getByRole("banner")).getByRole("button", { name: copy.help.trigger }),
+      within(screen.getByRole("banner")).getByRole("button", { name: NETWORK_PANELS.help.trigger }),
     );
 
-    const help = await screen.findByRole("dialog", { name: copy.help.title });
-    expect(within(help).getByText(copy.help.depth)).toBeInTheDocument();
+    const help = await screen.findByRole("complementary", { name: NETWORK_PANELS.help.title });
+
+    expect(
+      within(help)
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(EXPECTED_TEXT.networkHelpSteps);
+  });
+
+  it("brings the group details back once the map view opened over them closes", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroupDetails(GROUPS.witchers);
+    const view = await openNetworkPanel(NETWORK_PANELS.view);
+    expect(screen.queryByRole("complementary", { name: GROUPS.witchers })).not.toBeInTheDocument();
+
+    await userEvent.click(within(view).getByRole("button", { name: NETWORK_PANELS.view.close }));
+
+    expect(await screen.findByRole("complementary", { name: GROUPS.witchers })).toBeInTheDocument();
+  });
+
+  it("applies a map view at once and keeps the filters", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+    const view = await openNetworkPanel(NETWORK_PANELS.view);
+
+    await userEvent.click(
+      within(view).getByRole("radio", {
+        name: startingWith(copy.networkControls.view.options.importance.title),
+      }),
+    );
+
+    await waitFor(() => expect(urlState.search.get("networkGroup")).toBe("importance"));
+    expect(urlState.search.get("categories")).toBe("family");
+  });
+
+  it("keeps the current network on screen until applied filters bring the new one", async () => {
+    const filtered = holdResponse();
+    serve({
+      graph: (url) =>
+        url.searchParams.has("categories") ? filtered.promise : json(GRAPHS.network),
+    });
+    renderWorkspace({ search: SEARCH.network });
+    const filters = await openFiltersPanel();
+    await checkFilter(filters, FILTER_OPTIONS.family);
+
+    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+
+    await waitFor(() => expect(getRequests(API.graph)).toHaveLength(2));
+    expect(screen.getByRole("button", { name: GROUPS.lodge })).toBeInTheDocument();
+    filtered.release(GRAPHS.networkFamily);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: GROUPS.lodge })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("leaves the group map and selects the group picked in the search", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroup(GROUPS.witchers);
+
+    await pickSearchResult({ name: GROUPS.lodge, section: copy.networkSearch.groups });
+
+    expect(await screen.findByRole("complementary", { name: GROUPS.lodge })).toBeInTheDocument();
+    await waitFor(() => expect(urlState.search.get("networkFocus")).toBeNull());
+  });
+
+  it("opens the group map of a character picked in the search and selects the character", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
+    await pickSearchResult({ name: CIRI.name, section: copy.networkSearch.characters });
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+    await waitFor(() => expect(urlState.search.get("networkFocus")).toBe(IDS.witchers));
+  });
+
+  it("keeps the group map and the chosen character when the filters are reset", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+    await openGeraltOnGroupMap();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.filters.reset }));
+
+    expect(await screen.findByText(EXPECTED_TEXT.witchersCounter)).toBeInTheDocument();
+    expect(urlState.search.get("categories")).toBeNull();
+    expect(urlState.search.get("networkFocus")).toBe(IDS.witchers);
+    expect(screen.getByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
+  });
+
+  it("resets the map to the whole network by group without deleting the saved layout", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkImportanceFamily });
+    await openGroup(GROUPS.major);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.resetMap }));
+
+    expect(await screen.findByRole("button", { name: GROUPS.lodge })).toBeInTheDocument();
+    expect(
+      ["categories", "networkFocus", "networkGroup"].map((key) => urlState.search.get(key)),
+    ).toEqual([null, null, null]);
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET")).not.toContain("DELETE");
+  });
+
+  it("sums up the network as characters, groups and linked pairs", async () => {
+    serve({ graph: () => json(GRAPHS.networkLinked) });
+    renderWorkspace({ search: SEARCH.network });
+
+    const stats = await screen.findByRole("list", { name: copy.network.stats.label });
+
+    expect(
+      within(stats)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(EXPECTED_TEXT.networkStats);
+  });
+
+  it("keeps the network counters out of the page header", async () => {
+    serve({ graph: () => json(GRAPHS.networkLinked) });
+    renderWorkspace({ search: SEARCH.network });
+    await screen.findByRole("list", { name: copy.network.stats.label });
+
+    expect(
+      within(screen.getByRole("banner")).queryByRole("list", { name: copy.network.stats.label }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says the counters follow the chosen filters while filters are active", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+
+    expect(
+      await screen.findByRole("list", { name: copy.network.stats.label }),
+    ).toHaveAccessibleDescription(copy.network.stats.scope.filtered);
+  });
+
+  it("drops the counters and offers the filters reset once the filters empty the map", async () => {
+    serve({ graph: networkEmptiedByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+    await screen.findByRole("heading", { name: copy.network.states.filtered.title });
+
+    expect(screen.queryByRole("list", { name: copy.network.stats.label })).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: copy.network.states.filtered.action })[0],
+    ).toBeInTheDocument();
+  });
+
+  it("drops the counters while the map is in full screen", async () => {
+    serve({ graph: () => json(GRAPHS.networkLinked) });
+    renderWorkspace({ search: SEARCH.network });
+    await screen.findByRole("list", { name: copy.network.stats.label });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.canvas.enterFullscreen }));
+
+    await screen.findByRole("button", { name: copy.canvas.exitFullscreen });
+    expect(screen.queryByRole("list", { name: copy.network.stats.label })).not.toBeInTheDocument();
+  });
+
+  it("offers a retry when the network fails to load", async () => {
+    serve({
+      graph: vi
+        .fn<() => Promise<Response>>()
+        .mockImplementationOnce(() => json({ message: "Graph unavailable" }, 404))
+        .mockImplementation(() => json(GRAPHS.network)),
+    });
+    renderWorkspace({ search: SEARCH.network });
+    await screen.findByRole("heading", { name: copy.network.states.error.title });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.network.states.error.retry }));
+
+    expect(await screen.findByRole("button", { name: GROUPS.witchers })).toBeInTheDocument();
+  });
+
+  it("opens the family branch of a character chosen on a group map as a new history entry", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkAfterGenealogy });
+    const details = await openGeraltOnGroupMap();
+
+    await userEvent.click(
+      within(details).getByRole("button", { name: copy.networkPanel.character.actions.tree }),
+    );
+
+    await waitFor(() =>
+      expect(
+        urlState.updates.map(({ options, searchParams }) => ({
+          characterId: searchParams.get("characterId"),
+          history: options.history,
+          treeScope: searchParams.get("treeScope"),
+          view: searchParams.get("view"),
+        })),
+      ).toContainEqual({ characterId: GERALT.id, history: "push", treeScope: null, view: "tree" }),
+    );
+  });
+
+  it("closes a chosen group's details without a stale notice once the map view regroups the network", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroupDetails(GROUPS.witchers);
+    const view = await openNetworkPanel(NETWORK_PANELS.view);
+    await userEvent.click(
+      within(view).getByRole("radio", {
+        name: startingWith(copy.networkControls.view.options.components.title),
+      }),
+    );
+    await screen.findByText(EXPECTED_TEXT.componentsCounter);
+
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_PANELS.view.close }));
+
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.network.notices.staleSelection.group)).not.toBeInTheDocument();
+  });
+
+  it("does not bring a dropped group selection back once the map view returns to groups", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroupDetails(GROUPS.witchers);
+    const view = await openNetworkPanel(NETWORK_PANELS.view);
+    await userEvent.click(
+      within(view).getByRole("radio", {
+        name: startingWith(copy.networkControls.view.options.components.title),
+      }),
+    );
+    await screen.findByText(EXPECTED_TEXT.componentsCounter);
+    await userEvent.click(
+      screen.getByRole("radio", {
+        name: startingWith(copy.networkControls.view.options.group.title),
+      }),
+    );
+    await screen.findByText(EXPECTED_TEXT.groupsCounter);
+
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_PANELS.view.close }));
+
+    expect(await screen.findByRole("button", { name: GROUPS.witchers })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: GROUPS.witchers })).not.toBeInTheDocument();
+  });
+
+  it("keeps a chosen character's details without a notice once the map view regroups the network", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGeraltOnGroupMap();
+    const view = await openNetworkPanel(NETWORK_PANELS.view);
+    await userEvent.click(
+      within(view).getByRole("radio", {
+        name: startingWith(copy.networkControls.view.options.components.title),
+      }),
+    );
+    await screen.findByText(EXPECTED_TEXT.componentsCounter);
+
+    await userEvent.click(screen.getByRole("button", { name: NETWORK_PANELS.view.close }));
+
+    expect(await screen.findByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
+    expect(
+      screen.queryByText(copy.network.notices.staleSelection.character),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows every group from show all once the search revealed a group beyond the budget", async () => {
+    serve({ graph: () => json(GRAPHS.networkGuilds) });
+    renderWorkspace({ search: SEARCH.network });
+    await pickSearchResult({ name: GROUPS.revealedGuild, section: copy.networkSearch.groups });
+    await screen.findByRole("complementary", { name: GROUPS.revealedGuild });
+
+    await userEvent.click(screen.getByRole("button", { name: LABELS.allGuilds }));
+
+    expect(await screen.findByText(EXPECTED_TEXT.guildsShown)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: GROUPS.lastGuild })).toBeInTheDocument();
+  });
+
+  it("links the notice of a network without links to the book's character list", async () => {
+    serve({ graph: () => json(GRAPHS.networkGuilds) });
+    renderWorkspace({ search: SEARCH.network });
+
+    expect(
+      await screen.findByRole("link", { name: copy.network.states.noLinks.action }),
+    ).toHaveAttribute("href", `/books/${BOOK.id}?tab=characters&charactersView=list`);
+  });
+
+  it.each([
+    { name: GROUPS.lodge, section: copy.networkSearch.groups },
+    { name: CIRI.name, section: copy.networkSearch.characters },
+  ])(
+    "returns the focus to the closed search field once Escape closes the details of $name picked in it",
+    async (result) => {
+      serve({ graph: () => json(GRAPHS.network) });
+      renderWorkspace({ search: SEARCH.network });
+      await pickSearchResult(result);
+      await screen.findByRole("complementary", { name: result.name });
+
+      await userEvent.keyboard("{Escape}");
+
+      const field = screen.getByRole("combobox", { name: copy.networkSearch.label });
+      await waitFor(() => expect(field).toHaveFocus());
+      expect(field).toHaveAttribute("aria-expanded", "false");
+    },
+  );
+
+  it.each([
+    { name: GROUPS.lodge, section: copy.networkSearch.groups },
+    { name: CIRI.name, section: copy.networkSearch.characters },
+  ])(
+    "returns the focus to the closed search field once the close button closes the details of $name picked in it",
+    async (result) => {
+      serve({ graph: () => json(GRAPHS.network) });
+      renderWorkspace({ search: SEARCH.network });
+      await pickSearchResult(result);
+      const details = await screen.findByRole("complementary", { name: result.name });
+
+      await userEvent.click(within(details).getByRole("button", { name: copy.panel.close }));
+
+      const field = screen.getByRole("combobox", { name: copy.networkSearch.label });
+      await waitFor(() => expect(field).toHaveFocus());
+      expect(field).toHaveAttribute("aria-expanded", "false");
+    },
+  );
+
+  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+    "points the $trigger button at its panel while the panel is open",
+    async (panel) => {
+      serve({ graph: () => json(GRAPHS.network) });
+      renderWorkspace({ search: SEARCH.network });
+
+      const opened = await openNetworkPanel(panel);
+
+      expect(opened).toHaveAttribute("id", "graph-network-panel");
+      expect(screen.getByRole("button", { name: panel.trigger })).toHaveAttribute(
+        "aria-controls",
+        "graph-network-panel",
+      );
+    },
+  );
+
+  it("drops the panel reference from the map view button once its panel closes", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    const opened = await openNetworkPanel(NETWORK_PANELS.view);
+
+    await userEvent.click(within(opened).getByRole("button", { name: NETWORK_PANELS.view.close }));
+
+    expect(screen.getByRole("button", { name: NETWORK_PANELS.view.trigger })).not.toHaveAttribute(
+      "aria-controls",
+    );
+  });
+
+  it("marks the header help button expanded while the network help is open", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    const trigger = await screen.findByRole("button", { name: NETWORK_PANELS.help.trigger });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(trigger);
+
+    await screen.findByRole("complementary", { name: NETWORK_PANELS.help.title });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAttribute("aria-controls", "graph-network-panel");
+  });
+
+  it("closes the network help from the header button that opened it", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    const trigger = await screen.findByRole("button", { name: NETWORK_PANELS.help.trigger });
+    await userEvent.click(trigger);
+    await screen.findByRole("complementary", { name: NETWORK_PANELS.help.title });
+
+    await userEvent.click(trigger);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: NETWORK_PANELS.help.title }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("leaves the map help out of the network toolbar", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await screen.findByRole("button", { name: GROUPS.witchers });
+
+    const banner = within(screen.getByRole("banner"));
+
+    expect(screen.getAllByRole("button", { name: NETWORK_PANELS.help.trigger })).toEqual([
+      banner.getByRole("button", { name: NETWORK_PANELS.help.trigger }),
+    ]);
+  });
+
+  it("closes the network help once the map enters full screen", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openNetworkPanel(NETWORK_PANELS.help);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.canvas.enterFullscreen }));
+
+    await screen.findByRole("button", { name: copy.canvas.exitFullscreen });
+    expect(
+      screen.queryByRole("complementary", { name: NETWORK_PANELS.help.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the network help closed after the map leaves the full screen it entered with the help open", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openNetworkPanel(NETWORK_PANELS.help);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.canvas.enterFullscreen }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.canvas.exitFullscreen }));
+
+    expect(
+      await screen.findByRole("button", { name: NETWORK_PANELS.help.trigger }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("complementary", { name: NETWORK_PANELS.help.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the network filters as a dialog that explains what they show", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
+    const filters = await openFiltersPanel();
+
+    expect(filters).toHaveAccessibleDescription(new RegExp(copy.networkControls.filters.lead));
+  });
+
+  it("writes the applied category to the URL in place of the current history entry", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.network });
+    const filters = await openFiltersPanel();
+    await checkFilter(filters, FILTER_OPTIONS.family);
+
+    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+
+    await waitFor(() =>
+      expect(
+        urlState.updates.map(({ options, searchParams }) => ({
+          categories: searchParams.get("categories"),
+          history: options.history,
+        })),
+      ).toContainEqual({ categories: "family", history: "replace" }),
+    );
+  });
+
+  it("keeps the group map and the chosen character once filters are applied", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.network });
+    await openGeraltOnGroupMap();
+    const filters = await openFiltersPanel();
+    await checkFilter(filters, FILTER_OPTIONS.family);
+
+    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+
+    expect(await screen.findByText(EXPECTED_TEXT.witchersFamilyCounter)).toBeInTheDocument();
+    expect(urlState.search.get("networkFocus")).toBe(IDS.witchers);
+    expect(screen.getByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
+  });
+
+  it("keeps the chosen group's details on the overview once filters are applied", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroupDetails(GROUPS.witchers);
+    const filters = await openFiltersPanel();
+    await checkFilter(filters, FILTER_OPTIONS.family);
+
+    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: GROUPS.lodge })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("complementary", { name: GROUPS.witchers })).toBeInTheDocument();
+  });
+
+  it("returns the focus to the filters button once the filters dialog closes", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    const filters = await openFiltersPanel();
+
+    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.close }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+    );
+  });
+
+  it("returns the focus to the filters button once Escape closes the filters dialog", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openFiltersPanel();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+    );
+  });
+
+  it("closes the map view once the filters dialog opens over it", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openNetworkPanel(NETWORK_PANELS.view);
+
+    await openFiltersPanel();
+
+    expect(
+      screen.getByRole("button", { hidden: true, name: NETWORK_PANELS.view.trigger }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("radiogroup", { hidden: true, name: NETWORK_PANELS.view.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("returns the focus to the filters button once the filters dialog opened over the map view closes", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openNetworkPanel(NETWORK_PANELS.view);
+    const filters = await openFiltersPanel();
+
+    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.close }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+    );
+  });
+
+  it("opens the filters dialog from the filters button of a network the filters emptied", async () => {
+    serve({ graph: networkEmptiedByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+    await screen.findByRole("heading", { name: copy.network.states.filtered.title });
+
+    expect(await openFiltersPanel()).toBeInTheDocument();
+  });
+
+  it("announces a network the filters emptied in a single status", async () => {
+    serve({ graph: networkEmptiedByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+    await screen.findByRole("heading", { name: copy.network.states.filtered.title });
+
+    const announcements = screen
+      .getAllByRole("status")
+      .filter((region) => region.textContent?.includes(EXPECTED_TEXT.filteredEmptyAnnouncement));
+
+    expect(announcements).toHaveLength(1);
+  });
+});
+
+describe("GraphWorkspaceShell network panels at different widths", () => {
+  beforeEach(() => {
+    serve({ graph: () => json(GRAPHS.network) });
+  });
+
+  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+    "returns the focus to the $trigger button once its close button closes the panel at phone width",
+    async (panel) => {
+      vi.stubGlobal("ResizeObserver", PhoneWidthResizeObserver);
+      renderWorkspace({ search: SEARCH.network });
+      await userEvent.click(await screen.findByRole("button", { name: panel.trigger }));
+      const opened = await screen.findByRole("dialog", { name: panel.title });
+
+      await userEvent.click(within(opened).getByRole("button", { name: panel.close }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: panel.trigger })).toHaveFocus(),
+      );
+    },
+  );
+
+  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+    "returns the focus to the $trigger button once Escape closes the panel at phone width",
+    async (panel) => {
+      vi.stubGlobal("ResizeObserver", PhoneWidthResizeObserver);
+      renderWorkspace({ search: SEARCH.network });
+      await userEvent.click(await screen.findByRole("button", { name: panel.trigger }));
+      await screen.findByRole("dialog", { name: panel.title });
+
+      await userEvent.keyboard("{Escape}");
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: panel.trigger })).toHaveFocus(),
+      );
+    },
+  );
+
+  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+    "returns the focus to the $trigger button once its close button closes the panel at wide width",
+    async (panel) => {
+      vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+      renderWorkspace({ search: SEARCH.network });
+      const opened = await openNetworkPanel(panel);
+
+      await userEvent.click(within(opened).getByRole("button", { name: panel.close }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: panel.trigger })).toHaveFocus(),
+      );
+    },
+  );
+
+  it("returns the focus to the header help button once Escape closes the help at wide width", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    renderWorkspace({ search: SEARCH.network });
+    const help = await openNetworkPanel(NETWORK_PANELS.help);
+    await waitFor(() =>
+      expect(within(help).getByRole("button", { name: NETWORK_PANELS.help.close })).toHaveFocus(),
+    );
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("banner")).getByRole("button", {
+          name: NETWORK_PANELS.help.trigger,
+        }),
+      ).toHaveFocus(),
+    );
   });
 });
 
@@ -1545,6 +2371,54 @@ describe("GraphWorkspaceShell path view", () => {
 
     const help = await screen.findByRole("dialog", { name: copy.help.title });
     expect(within(help).getByText(copy.help.panel.steps.path.text)).toBeInTheDocument();
+  });
+
+  it("shows no network counters while a path over the network is open", async () => {
+    serve({ graph: () => json(GRAPHS.networkLinked) });
+    renderWorkspace({ search: `${SEARCH.path}&view=network` });
+
+    expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: copy.network.stats.label })).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.network.stats.characters)).not.toBeInTheDocument();
+  });
+
+  it("keeps the group map in the address while a path from it is open", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
+    await openPathFromGeraltDetails();
+
+    expect(urlState.search.get("networkFocus")).toBe(IDS.witchers);
+  });
+
+  it("waits for the search button before it looks for a path opened from a group map", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openPathFromGeraltDetails();
+    await userEvent.click(screen.getByRole("combobox", { name: copy.path.network.to }));
+    await userEvent.click(await screen.findByRole("option", { name: endingWith(CIRI.name) }));
+    const run = screen.getByRole("button", { name: copy.path.network.run });
+    await waitFor(() => expect(run).toBeEnabled());
+    expect(getRequests(API.path)).toEqual([]);
+
+    await userEvent.click(run);
+
+    await waitFor(() =>
+      expect(requestParams(API.path)).toEqual([
+        { contextBookId: BOOK.id, fromId: GERALT.id, mode: "all", toId: CIRI.id },
+      ]),
+    );
+  });
+
+  it("returns from a path to the group map with the character's details", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openPathFromGeraltDetails();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.network.back }));
+
+    expect(await screen.findByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
+    expect(urlState.search.get("networkFocus")).toBe(IDS.witchers);
   });
 });
 
@@ -2232,5 +3106,16 @@ describe("GraphWorkspaceShell focus", () => {
 
     const filtersButton = await screen.findByRole("button", { name: copy.filters.trigger });
     await waitFor(() => expect(filtersButton).toHaveFocus());
+  });
+
+  it("moves focus to the map filters button when the last network filter is removed", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+
+    await userEvent.click(await screen.findByRole("button", { name: LABELS.familyChip }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+    );
   });
 });

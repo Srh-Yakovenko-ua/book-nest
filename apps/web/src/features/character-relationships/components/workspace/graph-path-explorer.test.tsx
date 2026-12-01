@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeCharacterDetails } from "@/features/characters/model/characters.fixtures";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
@@ -49,6 +49,7 @@ const READER: GraphReaderKey = { currentPage: 120, finishedAt: null, readingStat
 const SEARCH = {
   both: { from: GERALT.id, to: CIRI.id },
   filters: { categories: "social", types: "friend_of" },
+  network: { view: "network" },
 } as const;
 
 const FOUND_PATH: CharacterRelationshipPathView = {
@@ -86,6 +87,25 @@ const NO_PATH: CharacterRelationshipPathView = {
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+function explorerFor({
+  actions = makeActions(),
+  search,
+}: {
+  actions?: GraphWorkspaceState["actions"];
+  search: Record<string, string>;
+}) {
+  return (
+    <GraphPathExplorer
+      actions={actions}
+      bookId={BOOK.id}
+      params={loadGraphWorkspaceParams(new URLSearchParams({ path: "1", ...search }))}
+      reader={READER}
+      relationshipActions={{}}
+      widthClass="wide"
+    />
+  );
+}
+
 function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
@@ -105,8 +125,10 @@ function makeActions(): GraphWorkspaceState["actions"] {
     focusNetworkGroup: vi.fn(),
     makeCenter: vi.fn(),
     openPath: vi.fn(),
+    openTree: vi.fn(),
     resetFilters: vi.fn(),
     resetMap: vi.fn(),
+    resetNetworkMap: vi.fn(),
     resetTreeLinks: vi.fn(),
     setDepth: vi.fn(),
     setFilters: vi.fn(),
@@ -133,23 +155,11 @@ function pathRow(index: number): HTMLElement {
   return row;
 }
 
-function renderExplorer({
-  actions = makeActions(),
-  search,
-}: {
+function renderExplorer(options: {
   actions?: GraphWorkspaceState["actions"];
   search: Record<string, string>;
 }) {
-  renderWithProviders(
-    <GraphPathExplorer
-      actions={actions}
-      bookId={BOOK.id}
-      params={loadGraphWorkspaceParams(new URLSearchParams({ path: "1", ...search }))}
-      reader={READER}
-      relationshipActions={{}}
-      widthClass="wide"
-    />,
-  );
+  return renderWithProviders(explorerFor(options));
 }
 
 function serve(path: () => Promise<Response>) {
@@ -352,5 +362,160 @@ describe("GraphPathExplorer failed search", () => {
 
     expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
     expect(pathRequests()).toHaveLength(2);
+  });
+});
+
+describe("GraphPathExplorer in the person view", () => {
+  it("searches the path at once with no run button", async () => {
+    renderExplorer({ search: SEARCH.both });
+
+    expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
+    expect(pathRequests()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: copy.path.network.run })).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphPathExplorer form in the network view", () => {
+  it("titles the form as the link between characters and explains it", () => {
+    renderExplorer({ search: SEARCH.network });
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: copy.path.network.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.path.network.lead)).toBeInTheDocument();
+  });
+
+  it("names its two fields the first and the second character next to a swap", () => {
+    renderExplorer({ search: SEARCH.network });
+
+    expect(screen.getByRole("combobox", { name: copy.path.network.from })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: copy.path.network.to })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.path.swap })).toBeInTheDocument();
+  });
+
+  it("keeps the run disabled while only one character is chosen", async () => {
+    renderExplorer({ search: { ...SEARCH.network, from: GERALT.id } });
+
+    await screen.findByText(GERALT.name);
+
+    const run = screen.getByRole("button", { name: copy.path.network.run });
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription(copy.path.idle);
+  });
+
+  it("keeps the run disabled and says why when the same character is chosen twice", async () => {
+    renderExplorer({ search: { ...SEARCH.network, from: GERALT.id, to: GERALT.id } });
+
+    expect(await screen.findByText(copy.path.same)).toBeInTheDocument();
+    const run = screen.getByRole("button", { name: copy.path.network.run });
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription(copy.path.same);
+    expect(pathRequests()).toHaveLength(0);
+  });
+
+  it("sends no path request for a chosen pair until the run is pressed", async () => {
+    const view = renderExplorer({ search: { ...SEARCH.network, from: GERALT.id } });
+    await screen.findByText(GERALT.name);
+
+    view.rerender(explorerFor({ search: { ...SEARCH.network, ...SEARCH.both } }));
+    await screen.findByText(CIRI.name);
+    const run = screen.getByRole("button", { name: copy.path.network.run });
+    await waitFor(() => expect(run).toBeEnabled());
+
+    expect(pathRequests()).toHaveLength(0);
+    await userEvent.click(run);
+
+    expect(await screen.findByText(copy.path.notFound)).toBeInTheDocument();
+    expect(pathRequests()).toHaveLength(1);
+  });
+});
+
+describe("GraphPathExplorer result in the network view", () => {
+  beforeEach(() => {
+    serve(() => json(FOUND_PATH));
+  });
+
+  it("shows the result of a link that comes with both characters without a press", async () => {
+    renderExplorer({ search: { ...SEARCH.network, ...SEARCH.both } });
+
+    expect(await screen.findByText(copy.path.network.found)).toBeInTheDocument();
+    expect(pathRequests()).toHaveLength(1);
+  });
+
+  it("sums a three character path up as two links and one character between", async () => {
+    renderExplorer({ search: { ...SEARCH.network, ...SEARCH.both } });
+
+    expect(
+      await screen.findByText(translate("path.network.summary", { intermediates: 1, steps: 2 })),
+    ).toBeInTheDocument();
+  });
+
+  it("offers to change the characters and to go back to the map under the result", async () => {
+    renderExplorer({ search: { ...SEARCH.network, ...SEARCH.both } });
+
+    await screen.findByText(copy.path.network.found);
+
+    expect(screen.getByRole("button", { name: copy.path.network.change })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.path.network.back })).toHaveLength(2);
+  });
+
+  it("leaves the result actions out before the run", async () => {
+    renderExplorer({ search: { ...SEARCH.network, from: GERALT.id } });
+
+    await screen.findByText(GERALT.name);
+
+    expect(
+      screen.queryByRole("button", { name: copy.path.network.change }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.path.network.back })).toHaveLength(1);
+  });
+
+  it("drops the result once the characters are swapped", async () => {
+    const actions = makeActions();
+    renderExplorer({ actions, search: { ...SEARCH.network, ...SEARCH.both } });
+    await screen.findByText(copy.path.network.found);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.swap }));
+
+    expect(screen.queryByText(copy.path.network.found)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: copy.path.sequence })).not.toBeInTheDocument();
+    expect(actions.setPathEndpoints).toHaveBeenCalledExactlyOnceWith({
+      from: CIRI.id,
+      to: GERALT.id,
+    });
+  });
+
+  it("drops the result and sends no new request once an endpoint changes", async () => {
+    const view = renderExplorer({ search: { ...SEARCH.network, ...SEARCH.both } });
+    await screen.findByText(copy.path.network.found);
+
+    view.rerender(explorerFor({ search: { ...SEARCH.network, from: GERALT.id, to: YENNEFER.id } }));
+    await screen.findByText(YENNEFER.name);
+
+    expect(screen.queryByText(copy.path.network.found)).not.toBeInTheDocument();
+    expect(pathRequests()).toHaveLength(1);
+  });
+
+  it("drops the result and moves the focus to the first field to change the characters", async () => {
+    renderExplorer({ search: { ...SEARCH.network, ...SEARCH.both } });
+    await screen.findByText(copy.path.network.found);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.path.network.change }));
+
+    expect(screen.queryByText(copy.path.network.found)).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: copy.path.network.from })).toHaveFocus();
+  });
+});
+
+describe("GraphPathExplorer limited search in the network view", () => {
+  beforeEach(() => {
+    serve(() => json({ ...NO_PATH, searchLimited: true }));
+  });
+
+  it("says the search stopped at its limit instead of claiming no link exists", async () => {
+    renderExplorer({ search: { ...SEARCH.network, ...SEARCH.both } });
+
+    expect(await screen.findByText(copy.path.limited)).toBeInTheDocument();
+    expect(screen.queryByText(copy.path.notFound)).not.toBeInTheDocument();
   });
 });

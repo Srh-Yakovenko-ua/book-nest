@@ -29,6 +29,20 @@ const MAR_RESULTS = [
   "character:tamara",
 ];
 
+const SOLDIER_IDS = Array.from({ length: 35 }, (_, offset) => String(offset + 1).padStart(2, "0"));
+
+const CAMP_SEARCH = {
+  blockedNodes: [],
+  index: indexOf({
+    clusters: [group("camp", "Camp")],
+    nodes: SOLDIER_IDS.map((id) =>
+      character({ clusterId: "camp", displayName: `Soldier ${id}`, id: `soldier-${id}` }),
+    ),
+  }),
+  labelOf,
+  query: "soldier",
+};
+
 describe("searchNetwork", () => {
   it.each(["", "   "])("finds nothing for the query '%s'", (query) => {
     expect(search({ query })).toEqual([]);
@@ -73,18 +87,25 @@ describe("searchNetwork", () => {
   });
 
   it("returns at most thirty results", () => {
-    const ids = Array.from({ length: 35 }, (_, offset) => String(offset + 1).padStart(2, "0"));
-    const camp = indexOf({
-      clusters: [group("camp", "Camp")],
-      nodes: ids.map((id) =>
-        character({ clusterId: "camp", displayName: `Soldier ${id}`, id: `soldier-${id}` }),
-      ),
-    });
-    const results = searchNetwork({ blockedNodes: [], index: camp, labelOf, query: "soldier" });
+    const results = searchNetwork(CAMP_SEARCH);
 
     expect(results.map(describeResult)).toEqual(
-      ids.slice(0, 30).map((id) => `character:soldier-${id}`),
+      SOLDIER_IDS.slice(0, 30).map((id) => `character:soldier-${id}`),
     );
+  });
+
+  it.each([5, 31])("returns at most %i results when asked for that many", (limit) => {
+    const results = searchNetwork({ ...CAMP_SEARCH, limit });
+
+    expect(results.map(describeResult)).toEqual(
+      SOLDIER_IDS.slice(0, limit).map((id) => `character:soldier-${id}`),
+    );
+  });
+
+  it("returns every match when the limit is above their count", () => {
+    const results = searchNetwork({ ...CAMP_SEARCH, limit: 50 });
+
+    expect(results).toHaveLength(SOLDIER_IDS.length);
   });
 });
 

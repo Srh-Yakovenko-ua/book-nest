@@ -39,7 +39,6 @@ export function useGraphCounterText(
         characters: counters.characters,
         groups: counters.groups,
         pairs: counters.pairs,
-        relations: counters.relations,
         shownGroups: counters.shownGroups,
       });
     case "person":

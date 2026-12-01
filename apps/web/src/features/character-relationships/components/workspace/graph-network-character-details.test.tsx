@@ -94,6 +94,7 @@ function renderDetails(
       onFindPath={vi.fn()}
       onFocusOnMap={vi.fn()}
       onOpenConnection={vi.fn()}
+      onOpenTree={vi.fn()}
       {...overrides}
     />,
   );
@@ -169,6 +170,17 @@ describe("GraphNetworkCharacterDetails", () => {
     await userEvent.click(screen.getByRole("button", { name: copy.character.actions.path }));
 
     expect(onFindPath).toHaveBeenCalledOnce();
+  });
+
+  it("opens the family tree of the character", async () => {
+    const onOpenTree = vi.fn();
+    const onExploreAround = vi.fn();
+    renderDetails({ onExploreAround, onOpenTree });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.character.actions.tree }));
+
+    expect(onOpenTree).toHaveBeenCalledOnce();
+    expect(onExploreAround).not.toHaveBeenCalled();
   });
 
   it("links the character's profile within the book", () => {

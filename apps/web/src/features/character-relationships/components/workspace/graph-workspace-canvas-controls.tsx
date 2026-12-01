@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { Panel, useNodesInitialized, useReactFlow, useStore, useStoreApi } from "@xyflow/react";
 import {
+  ListRestart,
   LocateFixed,
   MapIcon,
   Maximize2,
@@ -40,12 +41,14 @@ import { GraphCameraStateContext } from "./graph-camera-state-context";
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
 import { GraphPersonSceneContext } from "./graph-person-scene-context";
 import { GraphTreeSceneContext } from "./graph-tree-scene-context";
+import { useGraphNetworkCamera } from "./use-graph-network-camera";
 import { GRAPH_PERSON_CONTROLS_COVER, useGraphPersonCamera } from "./use-graph-person-camera";
 import { useGraphTreeCamera } from "./use-graph-tree-camera";
 
 const CANVAS_CONTROLS = {
   compactBelow: { horizontal: 440, vertical: 520 },
   durationMs: 250,
+  extraControl: 48,
   fitMaxZoom: 1,
   fitPadding: 0.2,
   personButton:
@@ -101,6 +104,7 @@ export function GraphWorkspaceCanvasControls({
   const prefersReducedMotion = useReducedMotion();
   const fittedScene = useRef<Nullable<string>>(null);
   const camera = useGraphPersonCamera();
+  const networkCamera = useGraphNetworkCamera();
   const treeCamera = useGraphTreeCamera();
   const personScene = use(GraphPersonSceneContext);
   const treeScene = use(GraphTreeSceneContext);
@@ -114,6 +118,7 @@ export function GraphWorkspaceCanvasControls({
     networkScene?.cover ??
     GRAPH_PERSON_CONTROLS_COVER[position];
   const miniMap = treeScene?.miniMap ?? personScene?.miniMap ?? networkScene?.miniMap ?? null;
+  const resetMap = networkScene?.onResetMap ?? null;
   const duration = prefersReducedMotion
     ? CANVAS_CONTROLS.reducedDurationMs
     : CANVAS_CONTROLS.durationMs;
@@ -147,9 +152,8 @@ export function GraphWorkspaceCanvasControls({
       return;
     }
     if (networkScene !== null) {
-      camera.fitAll({ cover: personCover, duration: 0 });
-      if (cameraStateRef !== null)
-        cameraStateRef.current = { ...cameraStateRef.current, mode: "auto" };
+      const started = networkCamera.start(personCover);
+      if (started !== null) networkScene.onCameraChange(started);
       return;
     }
     if (rootId === null) {
@@ -169,6 +173,7 @@ export function GraphWorkspaceCanvasControls({
     cameraStateRef,
     flow,
     initialized,
+    networkCamera,
     networkScene,
     personCover,
     personScene,
@@ -235,7 +240,7 @@ export function GraphWorkspaceCanvasControls({
   const isCompact =
     (treeScene !== null || networkScene !== null) &&
     (orientation === "vertical"
-      ? paneHeight < CANVAS_CONTROLS.compactBelow.vertical
+      ? paneHeight < CANVAS_CONTROLS.compactBelow.vertical + toExtraHeight(resetMap)
       : paneWidth < CANVAS_CONTROLS.compactBelow.horizontal);
   const focusLabel =
     networkScene === null
@@ -289,7 +294,7 @@ export function GraphWorkspaceCanvasControls({
             </TooltipTrigger>
             <TooltipContent side={tooltipSide}>{t("more")}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end" side={tooltipSide}>
+          <DropdownMenuContent align="end" className="w-max" side={tooltipSide}>
             <DropdownMenuItem disabled={!canFocus} onSelect={focusTarget}>
               <LocateFixed aria-hidden />
               {focusLabel}
@@ -312,6 +317,12 @@ export function GraphWorkspaceCanvasControls({
                   {resetLabel}
                 </DropdownMenuItem>
               </>
+            )}
+            {resetMap === null ? null : (
+              <DropdownMenuItem onSelect={resetMap}>
+                <ListRestart aria-hidden />
+                {tNetwork("resetMap")}
+              </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -347,6 +358,11 @@ export function GraphWorkspaceCanvasControls({
                 <RotateCcw aria-hidden />
               </PersonControl>
             </>
+          )}
+          {resetMap === null ? null : (
+            <PersonControl label={tNetwork("resetMap")} onClick={resetMap} side={tooltipSide}>
+              <ListRestart aria-hidden />
+            </PersonControl>
           )}
         </>
       )}
@@ -388,4 +404,8 @@ function PersonControl({
       <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+function toExtraHeight(resetMap: Nullable<() => void>): number {
+  return resetMap === null ? 0 : CANVAS_CONTROLS.extraControl;
 }

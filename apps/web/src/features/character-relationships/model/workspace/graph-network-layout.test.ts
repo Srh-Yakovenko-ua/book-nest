@@ -71,6 +71,11 @@ const TOPOLOGY = groupedGraph({
   ],
 });
 
+const TWELVE_UNLINKED = groupedGraph({
+  links: [],
+  memberIds: range(1, 12).map((position) => `solo${pad(position)}-01`),
+});
+
 describe("layoutNetworkScene overview", () => {
   it("keeps the twelve shown group cards of a large map apart", () => {
     const positions = layoutNetworkScene(overviewOf(indexOf(largeGraph()), 0));
@@ -125,6 +130,44 @@ describe("layoutNetworkScene overview", () => {
     const reordered = layoutNetworkScene(overviewOf(indexOf(reversed(largeGraph())), 1));
 
     expect(reordered).toEqual(listed);
+  });
+
+  it.each<{ expansion: NetworkExpansion; label: string; placed: number }>([
+    {
+      expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters: 1 },
+      label: "the second page of groups is shown",
+      placed: 22,
+    },
+    {
+      expansion: { ...EMPTY_NETWORK_EXPANSION, revealedBucketIds: ["cluster:group:g20"] },
+      label: "a group past the first page is revealed",
+      placed: 13,
+    },
+  ])("keeps every group of the first page in place when $label", ({ expansion, placed }) => {
+    const index = indexOf(largeGraph());
+    const before = layoutNetworkScene(overviewOf(index, 0));
+    const after = layoutNetworkScene(buildNetworkScene({ expansion, focusBucketId: null, index }));
+    const firstPageIds = [...before.keys()];
+
+    expect({ placed: after.size, positions: firstPageIds.map((id) => after.get(id)) }).toEqual({
+      placed,
+      positions: firstPageIds.map((id) => before.get(id)),
+    });
+  });
+
+  it("lays twelve groups out wider than tall, in more columns than rows", () => {
+    const positions = layoutNetworkScene(overviewOf(indexOf(TWELVE_UNLINKED), 0));
+    const points = [...positions.values()];
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    const width = Math.max(...xs) - Math.min(...xs) + GRAPH_NODE_BOX.cluster.width;
+    const height = Math.max(...ys) - Math.min(...ys) + GRAPH_NODE_BOX.cluster.height;
+
+    expect({
+      isWider: width > height,
+      placed: positions.size,
+      spansMoreColumns: new Set(xs).size > new Set(ys).size,
+    }).toEqual({ isWider: true, placed: 12, spansMoreColumns: true });
   });
 });
 

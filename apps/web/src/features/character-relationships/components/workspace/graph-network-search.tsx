@@ -1,71 +1,88 @@
 "use client";
 
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
+import type { ComponentProps, RefObject } from "react";
 
-import { EyeOff, Search, Users } from "lucide-react";
+import { Command as CommandPrimitive, useCommandState } from "cmdk";
+import { EyeOff, Search, UsersRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
+import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 
 import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
 
-import { searchNetwork } from "../../model/workspace/graph-network-search";
+import { NETWORK_SEARCH, searchNetwork } from "../../model/workspace/graph-network-search";
+
+const SEARCH_FIELD = {
+  combobox: {
+    collapsed: {
+      "aria-activedescendant": undefined,
+      "aria-controls": undefined,
+      "aria-expanded": false,
+    },
+    expanded: { "aria-expanded": true },
+  },
+  openKeys: new Set(["ArrowDown", "ArrowUp"]),
+  selectedOption: '[role="option"][aria-selected="true"]',
+} as const;
 
 export type GraphNetworkSearchProps = {
   blockedNodes: readonly CharacterGraphNodeView[];
-  compact: boolean;
   index: NetworkIndex;
+  inputRef: RefObject<Nullable<HTMLInputElement>>;
   labelOf: (bucket: NetworkBucket) => string;
   onOpenChange: (open: boolean) => void;
   onPickBlocked: (node: CharacterGraphNodeView) => void;
   onPickCharacter: (characterId: string) => void;
   onPickGroup: (bucketId: string) => void;
-  triggerId: string;
 };
 
 export function GraphNetworkSearch({
   blockedNodes,
-  compact,
   index,
+  inputRef,
   labelOf,
   onOpenChange,
   onPickBlocked,
   onPickCharacter,
   onPickGroup,
-  triggerId,
 }: GraphNetworkSearchProps) {
   const t = useTranslations("relationships.workspace.networkSearch");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const picked = useRef(false);
+  const field = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const hasQuery = query.trim().length > 0;
-  const results = open && hasQuery ? searchNetwork({ blockedNodes, index, labelOf, query }) : [];
+  const found =
+    open && hasQuery
+      ? searchNetwork({ blockedNodes, index, labelOf, limit: NETWORK_SEARCH.limit + 1, query })
+      : [];
+  const results = found.slice(0, NETWORK_SEARCH.limit);
+  const isCut = found.length > NETWORK_SEARCH.limit;
   const groups = results.flatMap((result) => (result.kind === "group" ? [result] : []));
   const characters = results.flatMap((result) => (result.kind === "character" ? [result] : []));
   const blocked = results.flatMap((result) => (result.kind === "blocked" ? [result] : []));
 
   function changeOpen(next: boolean) {
+    if (next === open) return;
     setOpen(next);
-    if (!next) setQuery("");
     onOpenChange(next);
   }
 
   function pick(choose: () => void) {
-    picked.current = true;
-    choose();
+    setQuery("");
     changeOpen(false);
+    choose();
+  }
+
+  function clear() {
+    setQuery("");
+    inputRef.current?.focus();
   }
 
   function groupOf(bucketId: string): Nullable<string> {
@@ -74,48 +91,58 @@ export function GraphNetworkSearch({
   }
 
   return (
-    <Popover onOpenChange={changeOpen} open={open}>
-      <PopoverTrigger asChild>
-        {compact ? (
-          <Button
-            aria-label={t("trigger")}
-            id={triggerId}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Search aria-hidden className="size-4" />
-          </Button>
-        ) : (
-          <Button
-            className="w-full min-w-0 justify-start sm:w-60"
-            id={triggerId}
-            type="button"
-            variant="outline"
-          >
-            <Search aria-hidden className="size-4" />
-            <span className="truncate text-muted-foreground">{t("trigger")}</span>
-          </Button>
-        )}
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-80 max-w-(--radix-popover-content-available-width) p-0"
-        onCloseAutoFocus={(event) => {
-          if (!picked.current) return;
-          picked.current = false;
-          const { activeElement } = document;
-          if (activeElement === null || activeElement === document.body) return;
-          event.preventDefault();
-        }}
-      >
-        <Command label={t("label")} shouldFilter={false}>
-          <CommandInput onValueChange={setQuery} placeholder={t("placeholder")} value={query} />
-          {hasQuery ? null : <p className="px-3 py-4 text-sm text-muted-foreground">{t("hint")}</p>}
-          <p className="sr-only" role="status">
-            {hasQuery ? t("found", { count: results.length }) : ""}
-          </p>
-          <CommandList label={t("listLabel")}>
+    <CommandPrimitive
+      className="w-full min-w-0 @3xl/workspace:w-80"
+      label={t("label")}
+      shouldFilter={false}
+    >
+      <Popover onOpenChange={changeOpen} open={open}>
+        <PopoverAnchor asChild>
+          <InputGroup className="h-9 rounded-full bg-card" ref={field}>
+            <InputGroupAddon>
+              <Search aria-hidden />
+            </InputGroupAddon>
+            <CommandPrimitive.Input
+              asChild
+              autoComplete="off"
+              className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+              data-slot="input-group-control"
+              onClick={() => changeOpen(true)}
+              onKeyDown={(event) => {
+                if (SEARCH_FIELD.openKeys.has(event.key)) changeOpen(true);
+              }}
+              onValueChange={(next) => {
+                setQuery(next);
+                changeOpen(true);
+              }}
+              placeholder={t("placeholder")}
+              ref={inputRef}
+              value={query}
+            >
+              <SearchFieldInput listRef={list} open={open} />
+            </CommandPrimitive.Input>
+            {query === "" ? null : (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton aria-label={t("clear")} onClick={clear} size="icon-xs">
+                  <X aria-hidden />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+        </PopoverAnchor>
+        <PopoverContent
+          align="start"
+          className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-content-available-width) min-w-72 p-0"
+          onInteractOutside={(event) => {
+            const { target } = event.detail.originalEvent;
+            if (target instanceof Node && field.current?.contains(target)) event.preventDefault();
+          }}
+          onMouseDown={(event) => event.preventDefault()}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          sideOffset={6}
+        >
+          {hasQuery ? null : <p className="px-3 py-3 text-sm text-muted-foreground">{t("hint")}</p>}
+          <CommandList className="max-h-80" label={t("listLabel")} ref={list}>
             {hasQuery ? (
               <CommandEmpty className="flex flex-col gap-1 px-3 py-4 text-left text-sm">
                 <span className="font-medium">{t("empty")}</span>
@@ -124,28 +151,25 @@ export function GraphNetworkSearch({
             ) : null}
             {groups.length === 0 ? null : (
               <CommandGroup heading={t("groups")}>
-                {groups.map(({ bucket }) => {
-                  const label = labelOf(bucket);
-                  return (
-                    <CommandItem
-                      className="cursor-pointer"
-                      key={bucket.id}
-                      onSelect={() => pick(() => onPickGroup(bucket.id))}
-                      value={bucket.id}
+                {groups.map(({ bucket }) => (
+                  <CommandItem
+                    className="cursor-pointer"
+                    key={bucket.id}
+                    onSelect={() => pick(() => onPickGroup(bucket.id))}
+                    value={bucket.id}
+                  >
+                    <span
+                      aria-hidden
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-icon"
                     >
-                      <span
-                        aria-hidden
-                        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-icon"
-                      >
-                        <Users className="size-3.5" />
-                      </span>
-                      <ResultText
-                        meta={t("groupMeta", { count: bucket.memberIds.length })}
-                        name={label}
-                      />
-                    </CommandItem>
-                  );
-                })}
+                      <UsersRound className="size-3.5" />
+                    </span>
+                    <ResultText
+                      meta={t("groupMeta", { count: bucket.memberIds.length })}
+                      name={labelOf(bucket)}
+                    />
+                  </CommandItem>
+                ))}
               </CommandGroup>
             )}
             {characters.length === 0 ? null : (
@@ -173,6 +197,7 @@ export function GraphNetworkSearch({
             )}
             {blocked.length === 0 ? null : (
               <CommandGroup heading={t("blocked")}>
+                <p className="px-2 pb-1 text-xs text-muted-foreground">{t("blockedHint")}</p>
                 {blocked.map(({ node }) => (
                   <CommandItem
                     className="cursor-pointer"
@@ -188,9 +213,18 @@ export function GraphNetworkSearch({
               </CommandGroup>
             )}
           </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+          {isCut ? (
+            <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+              {t("refine", { count: NETWORK_SEARCH.limit })}
+            </p>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+      <p className="sr-only" role="status">
+        {open && hasQuery ? t("found", { count: results.length }) : ""}
+        {isCut ? ` ${t("refine", { count: NETWORK_SEARCH.limit })}` : ""}
+      </p>
+    </CommandPrimitive>
   );
 }
 
@@ -212,4 +246,23 @@ function ResultText({ meta, name }: { meta: string; name: string }) {
       <TruncatedText className="text-xs text-muted-foreground" text={meta} />
     </span>
   );
+}
+
+function SearchFieldInput({
+  listRef,
+  open,
+  ...props
+}: ComponentProps<"input"> & { listRef: RefObject<Nullable<HTMLDivElement>>; open: boolean }) {
+  const highlightedValue = useCommandState((state) => state.value);
+  const [highlightedOptionId, setHighlightedOptionId] = useState<string | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    setHighlightedOptionId(listRef.current?.querySelector(SEARCH_FIELD.selectedOption)?.id);
+  }, [highlightedValue, listRef, open]);
+
+  const combobox = open
+    ? { ...SEARCH_FIELD.combobox.expanded, "aria-activedescendant": highlightedOptionId }
+    : SEARCH_FIELD.combobox.collapsed;
+
+  return <input {...props} {...combobox} />;
 }

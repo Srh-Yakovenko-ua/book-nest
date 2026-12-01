@@ -70,10 +70,9 @@ function renderMembers(overrides: Partial<ComponentProps<typeof GraphNetworkGrou
 }
 
 describe("GraphNetworkGroupMembers", () => {
-  it("lists the first 40 of 45 members and counts every one of them", () => {
+  it("lists the first 40 of 45 members and offers the remaining 5", () => {
     renderMembers({ members: GARRISON });
 
-    expect(screen.getByText(translate("members.count", { count: 45 }))).toBeInTheDocument();
     expect(screen.getByText("Soldier 40")).toBeInTheDocument();
     expect(screen.queryByText("Soldier 41")).not.toBeInTheDocument();
     expect(
@@ -108,6 +107,19 @@ describe("GraphNetworkGroupMembers", () => {
     expect(screen.getByRole("status")).toHaveTextContent(translate("members.found", { count: 2 }));
   });
 
+  it("lists every member again once Escape clears the filter", async () => {
+    renderMembers();
+    const filter = screen.getByRole("combobox", {
+      name: translate("members.label", { name: GROUP }),
+    });
+
+    await userEvent.type(filter, "stark");
+    await userEvent.keyboard("{Escape}");
+
+    expect(filter).toHaveValue("");
+    expect(screen.getByText(STARKS.jon.displayName)).toBeInTheDocument();
+  });
+
   it("says nobody was found when no member name matches", async () => {
     renderMembers();
 
@@ -129,6 +141,28 @@ describe("GraphNetworkGroupMembers", () => {
     expect(
       within(memberOption(STARKS.jon.displayName)).queryByText(copy.members.onMap),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows each member's initial where the member has no portrait", () => {
+    renderMembers();
+
+    expect(within(memberOption(STARKS.jon.displayName)).getByText("J")).toBeInTheDocument();
+    expect(within(memberOption(STARKS.sansa.displayName)).getByText("S")).toBeInTheDocument();
+  });
+
+  it("shows each member's pair count", () => {
+    renderMembers();
+
+    expect(
+      within(memberOption(STARKS.arya.displayName)).getByText(
+        translate("members.pairs", { count: 3 }),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(memberOption(STARKS.jon.displayName)).getByText(
+        translate("members.pairs", { count: 1 }),
+      ),
+    ).toBeInTheDocument();
   });
 
   it("selects the clicked member by its id", async () => {

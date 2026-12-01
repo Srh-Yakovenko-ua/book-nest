@@ -27,6 +27,7 @@ type GraphDetailsPanelProps = {
   focusKey?: string;
   focusMemoryRef?: RefObject<Nullable<string>>;
   footer?: ReactNode;
+  header?: ReactNode;
   heading?: string;
   headingVariant?: "display" | "label";
   id?: string;
@@ -68,6 +69,7 @@ export function GraphDetailsPanel({
   focusKey,
   focusMemoryRef,
   footer,
+  header,
   heading,
   headingVariant = "label",
   id,
@@ -132,9 +134,15 @@ export function GraphDetailsPanel({
           side="bottom"
         >
           <div className={PANEL_STYLES.personHeader}>
-            <p aria-hidden className={PANEL_STYLES.personHeading[headingVariant]}>
-              {heading ?? title}
-            </p>
+            {header === undefined ? (
+              <p aria-hidden className={PANEL_STYLES.personHeading[headingVariant]}>
+                {heading ?? title}
+              </p>
+            ) : (
+              <div aria-hidden className="flex min-w-0 flex-1">
+                {header}
+              </div>
+            )}
             <SheetTitle className="sr-only">{title}</SheetTitle>
             <SheetDescription className="sr-only">{copy.description}</SheetDescription>
             <SheetClose asChild>
@@ -200,7 +208,9 @@ export function GraphDetailsPanel({
         id={id}
       >
         <div className={PANEL_STYLES.personHeader}>
-          <h2 className={PANEL_STYLES.personHeading[headingVariant]}>{heading ?? title}</h2>
+          {header ?? (
+            <h2 className={PANEL_STYLES.personHeading[headingVariant]}>{heading ?? title}</h2>
+          )}
           <Button
             aria-label={copy.close}
             className={PANEL_STYLES.close}

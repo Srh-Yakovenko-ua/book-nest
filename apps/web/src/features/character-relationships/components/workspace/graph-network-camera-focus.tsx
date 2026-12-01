@@ -13,13 +13,12 @@ import { useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
 
 import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
-import type { GraphPersonCover } from "./use-graph-person-camera";
 
 import { useGraphCameraState } from "./graph-camera-state-context";
 import { useGraphNetworkScene } from "./graph-network-scene-context";
 import { withGraphPersonMiniMapCover } from "./graph-person-mini-map";
 import { useGraphScene } from "./graph-scene-context";
-import { useGraphPersonCamera } from "./use-graph-person-camera";
+import { toGraphNetworkArea, useGraphNetworkCamera } from "./use-graph-network-camera";
 
 const NETWORK_FOCUS = {
   durationMs: 350,
@@ -27,12 +26,12 @@ const NETWORK_FOCUS = {
   zoom: 0.9,
 } as const;
 
-export function GraphNetworkCameraFocus() {
-  const { characters, clusters } = useGraphScene();
-  const { cover, focusRequest, miniMap } = useGraphNetworkScene();
+export function GraphNetworkCameraFocus({ sceneKey }: { sceneKey: string }) {
+  const { characters, clusters, selection } = useGraphScene();
+  const { cover, focusRequest, miniMap, onCameraChange } = useGraphNetworkScene();
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
-  const camera = useGraphPersonCamera();
+  const camera = useGraphNetworkCamera();
   const cameraStateRef = useGraphCameraState();
   const initialized = useNodesInitialized();
   const prefersReducedMotion = useReducedMotion();
@@ -40,9 +39,25 @@ export function GraphNetworkCameraFocus() {
   const height = useStore((state) => state.height);
   const handled = useRef<Nullable<number>>(null);
   const settling = useRef<Nullable<{ hasRelaid: boolean; nonce: number }>>(null);
-  const lastFrame = useRef<Nullable<string>>(null);
+  const lastFrame = useRef<Nullable<{ frameKey: string; sceneKey: string }>>(null);
   const focusCover = miniMap?.isOpen ? withGraphPersonMiniMapCover(cover) : cover;
   const frameKey = [cover.top, cover.right, cover.bottom, cover.left, width, height].join(":");
+  const selectedNodeId =
+    selection !== null && (characters.has(selection.id) || clusters.has(selection.id))
+      ? selection.id
+      : null;
+
+  useEffect(() => {
+    if (!initialized) return;
+    const previous = lastFrame.current;
+    lastFrame.current = { frameKey, sceneKey };
+    if (previous === null || previous.sceneKey !== sceneKey || previous.frameKey === frameKey) {
+      return;
+    }
+    if (selectedNodeId === null) return;
+    const revealed = camera.reveal({ cover, id: selectedNodeId });
+    if (revealed !== null) onCameraChange(revealed);
+  }, [camera, cover, frameKey, initialized, onCameraChange, sceneKey, selectedNodeId]);
 
   useEffect(() => {
     if (focusRequest === null || handled.current === focusRequest.nonce) return;
@@ -64,7 +79,7 @@ export function GraphNetworkCameraFocus() {
       });
       if (center === null) return;
       const { height: paneHeight, width: paneWidth } = store.getState();
-      const area = toArea({ cover: focusCover, height: paneHeight, width: paneWidth });
+      const area = toGraphNetworkArea({ cover: focusCover, height: paneHeight, width: paneWidth });
       const zoom = Math.min(Math.max(flow.getZoom(), NETWORK_FOCUS.zoom), NETWORK_FOCUS.maxZoom);
       void flow.setViewport(
         {
@@ -90,33 +105,7 @@ export function GraphNetworkCameraFocus() {
     store,
   ]);
 
-  useEffect(() => {
-    if (!initialized) return;
-    const previous = lastFrame.current;
-    lastFrame.current = frameKey;
-    if (previous === null || previous === frameKey) return;
-    if (cameraStateRef.current.mode !== "auto") return;
-    camera.fitAll({ cover, duration: 0 });
-  }, [camera, cameraStateRef, cover, frameKey, initialized]);
-
   return null;
-}
-
-function toArea({
-  cover,
-  height,
-  width,
-}: {
-  cover: GraphPersonCover;
-  height: number;
-  width: number;
-}) {
-  return {
-    height: Math.max(height - cover.top - cover.bottom, 1),
-    width: Math.max(width - cover.left - cover.right, 1),
-    x: cover.left,
-    y: cover.top,
-  };
 }
 
 function toMeasuredCenter({

@@ -8,13 +8,14 @@ import type {
   NetworkBucket,
   NetworkIndex,
 } from "../../model/workspace/graph-network-index";
-import type { GraphSceneSelection } from "./graph-scene-context";
+import type { GraphNetworkGroupTab, GraphSceneSelection } from "./graph-scene-context";
 
 export type GraphNetworkPanelTarget =
   | {
       bucket: NetworkBucket;
-      kind: "members";
+      kind: "group";
       label: string;
+      tab: GraphNetworkGroupTab;
     }
   | {
       connection: GraphConnection;
@@ -71,9 +72,10 @@ export function toGraphNetworkPanelTarget({
       if (connection === undefined || first === undefined || second === undefined) return null;
       return { connection, first, kind: "connection", second };
     }
-    case "members": {
+    case "group": {
       const bucket = index.bucketById.get(selection.id);
-      return bucket === undefined ? null : { bucket, kind: "members", label: labelOf(bucket) };
+      if (bucket === undefined) return null;
+      return { bucket, kind: "group", label: labelOf(bucket), tab: selection.tab };
     }
     default:
       return assertNever(selection);
