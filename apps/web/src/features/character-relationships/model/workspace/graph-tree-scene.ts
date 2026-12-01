@@ -46,7 +46,6 @@ export type TreeScene = {
   entryByEdgeId: ReadonlyMap<string, TreeEdgeEntry>;
   generationById: ReadonlyMap<string, number>;
   hasConflicts: boolean;
-  hasMultiLineLinks: boolean;
   lineage: readonly TreeLineageLink[];
   nodes: CharacterGraphNodeView[];
   reach: TreeReach;
@@ -151,7 +150,6 @@ export function buildTreeScene({
     generationById: layering.generationById,
     hasConflicts:
       tree.diagnostics.length > 0 || visibleEntries.some((entry) => entry.kind === "conflict"),
-    hasMultiLineLinks: layering.hasMultiLineLinks,
     lineage,
     nodes: tree.nodes.filter((node) => rowById.has(node.id)),
     reach: {
@@ -162,10 +160,6 @@ export function buildTreeScene({
     rowById,
     sideAnchorById,
   };
-}
-
-export function countEnabledTreeOptions(options: TreeOptions): number {
-  return TREE_OPTION_KEYS.filter((key) => options[key]).length;
 }
 
 export function toTreeEdgeEntries({

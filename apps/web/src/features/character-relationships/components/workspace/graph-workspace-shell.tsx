@@ -43,19 +43,11 @@ import {
 import { EMPTY_GENEALOGY_EXPANSION } from "../../model/workspace/graph-genealogy-scene";
 import { NETWORK_LAYOUT } from "../../model/workspace/graph-network-layout";
 import { toGraphNetworkStats } from "../../model/workspace/graph-network-stats";
-import {
-  EMPTY_PERSON_EXPANSION,
-  withPersonBranch,
-  withPersonMore,
-} from "../../model/workspace/graph-person-scene";
+import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "../../model/workspace/graph-person-scene";
 import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { PERSON_LAYOUT } from "../../model/workspace/graph-workspace-layout";
-import {
-  GRAPH_PERSON_MODES,
-  GRAPH_WORKSPACE_VIEWS,
-  toTreeOptions,
-} from "../../model/workspace/graph-workspace-params";
+import { GRAPH_WORKSPACE_VIEWS, toTreeOptions } from "../../model/workspace/graph-workspace-params";
 import { buildGraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import {
   type GraphWorkspaceSceneData,
@@ -70,7 +62,6 @@ import {
 } from "../../model/workspace/graph-workspace-signature";
 import { useGraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import { useRelationshipAuthoring } from "../use-relationship-authoring";
-import { GraphActiveFilters } from "./graph-active-filters";
 import {
   toGenealogyBranches,
   toGenealogyBranchMembers,
@@ -84,7 +75,10 @@ import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphNetworkStatsRow } from "./graph-network-stats-row";
 import { GraphPathExplorer } from "./graph-path-explorer";
 import { findGraphPathOrigin } from "./graph-path-origin";
+import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
+import { GraphRelationshipActiveFilters } from "./graph-relationship-active-filters";
 import { GraphSceneSection } from "./graph-scene-section";
+import { GraphTreeActiveFilters } from "./graph-tree-active-filters";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
 import { useGraphCounterText } from "./use-graph-counter-text";
@@ -767,6 +761,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
         ),
         value: view,
       }))}
+      size="toolbar"
       tone="accent"
       value={params.view}
     />
@@ -781,29 +776,15 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       viewSwitch
     );
   const sceneSummary = isPersonScene ? (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      {neighborCount === null ? (
-        <p aria-hidden className="text-sm text-muted-foreground">
-          {t("states.loading")}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {t("counters.neighbors", { count: neighborCount })}
-        </p>
-      )}
-      <Segmented
-        label={t("personMode.label")}
-        onValueChange={(next) => {
-          const personMode = GRAPH_PERSON_MODES.find((mode) => mode === next);
-          if (personMode !== undefined) actions.setPersonMode(personMode);
-        }}
-        options={GRAPH_PERSON_MODES.map((mode) => ({
-          label: t(`personMode.${mode}`),
-          value: mode,
-        }))}
-        value={params.personMode}
-      />
-    </div>
+    neighborCount === null ? (
+      <p aria-hidden className="text-sm text-muted-foreground">
+        {t("states.loading")}
+      </p>
+    ) : (
+      <p className="text-sm text-muted-foreground">
+        {t("counters.neighbors", { count: neighborCount })}
+      </p>
+    )
   ) : (
     <p aria-hidden className="text-sm text-muted-foreground">
       {counterText ?? t("states.loading")}
@@ -817,7 +798,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       genealogy={isGenealogyScene ? toolbarGenealogy : null}
       network={networkWorkspace.toolbar}
       onTreeOptionsChange={actions.setTreeOptions}
-      onTreeOptionsReset={actions.resetTreeLinks}
       params={params}
       rootParticipant={toRootParticipant({ presentation, rootId: params.characterId })}
       treeOptions={treeOptions}
@@ -887,8 +867,15 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 {toolbar}
               </>
             )}
-            {isTreeScene || isPersonStart ? null : (
-              <GraphActiveFilters
+            {isGuidedStart ? null : isTreeScene ? (
+              <GraphTreeActiveFilters
+                filtersTriggerId={filtersTriggerId}
+                onChange={actions.setTreeOptions}
+                onReset={actions.resetTreeLinks}
+                options={treeOptions}
+              />
+            ) : (
+              <GraphRelationshipActiveFilters
                 categories={params.categories}
                 filtersTriggerId={filtersTriggerId}
                 onChange={actions.setFilters}
@@ -896,6 +883,9 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 types={params.types}
               />
             )}
+            {isPersonScene && !isPersonStart && sceneWidthClass === "compact" ? (
+              <GraphPersonModeSwitch actions={actions} block params={params} />
+            ) : null}
             {networkStats === null ? null : <GraphNetworkStatsRow stats={networkStats} />}
           </div>
           <div className={cn("flex min-h-0 flex-1 gap-3", isGuidedStart && "mt-4")}>
@@ -946,12 +936,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   onDismissOverwrite={() =>
                     setLocal((current) => ({ ...current, pendingOverwrite: null }))
                   }
-                  onMoreHop={(hop) =>
-                    setLocal((current) => ({
-                      ...current,
-                      person: withPersonMore({ expansion: current.person, hop }),
-                    }))
-                  }
                   onResetFilters={() => {
                     actions.resetFilters();
                     restoreFiltersFocus();
@@ -986,7 +970,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   selection={selection}
                   statusId={statusId}
                   statusInline={isStatusInline}
-                  treeOptions={treeOptions}
                   treePanel={
                     isTreeScene
                       ? {

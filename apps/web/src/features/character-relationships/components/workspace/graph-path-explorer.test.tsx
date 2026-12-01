@@ -628,7 +628,7 @@ describe("GraphPathExplorer active filters", () => {
         name: translate("filters.remove", { label: typeNames.friend_of }),
       }),
     ).toBeInTheDocument();
-    expect(within(active).getByRole("button", { name: copy.filters.reset })).toBeInTheDocument();
+    expect(within(active).getByRole("button", { name: copy.filters.clearAll })).toBeInTheDocument();
   });
 
   it("removes only the chosen filter through the workspace actions", async () => {
@@ -648,7 +648,7 @@ describe("GraphPathExplorer active filters", () => {
     const resetFilters = vi.fn();
     renderExplorer({ actions: { ...makeActions(), resetFilters }, search: SEARCH.filters });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(screen.getByRole("button", { name: copy.filters.clearAll }));
 
     expect(resetFilters).toHaveBeenCalledOnce();
   });

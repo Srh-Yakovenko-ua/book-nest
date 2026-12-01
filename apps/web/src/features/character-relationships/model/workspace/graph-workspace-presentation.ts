@@ -97,8 +97,6 @@ export type GraphPresentationEmpty =
   | "treeFiltered"
   | "treeRootOnly";
 
-export type GraphPresentationMoreHop = { hidden: Nullable<number>; hop: number };
-
 export type GraphPresentationNotice =
   | "fallbackComponents"
   | "genealogyCollapsed"
@@ -115,7 +113,6 @@ export type GraphPresentationNotice =
   | "treeConflicts"
   | "treeFewerAncestors"
   | "treeFewerDescendants"
-  | "treeMultiLine"
   | "treeTruncated"
   | "truncated";
 
@@ -135,7 +132,6 @@ export type GraphWorkspacePresentation = {
   edges: readonly CharacterGraphEdgeView[];
   empty: Nullable<GraphPresentationEmpty>;
   genealogy: Nullable<GraphGenealogyPresentation>;
-  moreHops: readonly GraphPresentationMoreHop[];
   network: Nullable<GraphNetworkPresentation>;
   notices: readonly GraphPresentationNotice[];
   positions: GraphWorkspacePositions;
@@ -216,7 +212,6 @@ function buildGenealogyPresentation({
       rows: layout.rows,
       scene,
     },
-    moreHops: [],
     network: null,
     notices: [
       ...(tree.hiddenContent.truncated ? (["genealogyTruncated"] as const) : []),
@@ -269,7 +264,6 @@ function buildNetworkPresentation({
     ),
     empty: data.graph.nodes.length === 0 ? toEmptyReason({ empty: "networkEmpty", params }) : null,
     genealogy: null,
-    moreHops: [],
     network: {
       focusMissing: focusBucketId !== null && !index.bucketById.has(focusBucketId),
       index,
@@ -353,12 +347,6 @@ function buildPersonPresentation({
     edges: scene.edges,
     empty: graph.edges.length === 0 ? toEmptyReason({ empty: "noRelations", params }) : null,
     genealogy: null,
-    moreHops: [...scene.hiddenByHop]
-      .sort(([left], [right]) => left - right)
-      .map(([hop, hidden]) => ({
-        hidden: data.graph.hiddenContent.truncated ? null : hidden,
-        hop,
-      })),
     network: null,
     notices: [
       ...baseNotices(data.graph.hiddenContent),
@@ -407,7 +395,6 @@ function buildTreePresentation({
     edges: scene.edges,
     empty: toTreeEmpty({ shown: scene.edges.length, total: tree.edges.length }),
     genealogy: null,
-    moreHops: [],
     network: null,
     notices: [
       ...(tree.hiddenContent.truncated ? (["treeTruncated"] as const) : []),
@@ -419,7 +406,6 @@ function buildTreePresentation({
       ...(hasLineage && scene.reach.descendants < tree.descendants
         ? (["treeFewerDescendants"] as const)
         : []),
-      ...(scene.hasMultiLineLinks ? (["treeMultiLine"] as const) : []),
     ],
     positions: layout.positions,
     rootId: scene.rootId,

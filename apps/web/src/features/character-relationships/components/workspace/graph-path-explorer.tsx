@@ -29,13 +29,13 @@ import {
 import { resolveGraphPathPanel } from "../../model/workspace/graph-path-panel";
 import { toGraphPathSearchMode, toGraphPathStatus } from "../../model/workspace/graph-path-status";
 import { toGraphWorkspacePathRequest } from "../../model/workspace/graph-workspace-request";
-import { GraphActiveFilters } from "./graph-active-filters";
 import { GraphPathForm } from "./graph-path-form";
 import { GraphPathHeader } from "./graph-path-header";
 import { GRAPH_PATH_IDS } from "./graph-path-ids";
 import { GraphPathSidePanel } from "./graph-path-panel";
 import { GraphPathRoute } from "./graph-path-route";
 import { GraphPathStatusMessage } from "./graph-path-status";
+import { GraphRelationshipActiveFilters } from "./graph-relationship-active-filters";
 
 type GraphPathExplorerProps = {
   actions: GraphWorkspaceState["actions"];
@@ -274,7 +274,7 @@ export function GraphPathExplorer({
           {hasFilters && !isTooFew ? (
             <div className="flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">{t("filtered")}</p>
-              <GraphActiveFilters
+              <GraphRelationshipActiveFilters
                 categories={params.categories}
                 filtersTriggerId={GRAPH_PATH_IDS.title}
                 onChange={actions.setFilters}

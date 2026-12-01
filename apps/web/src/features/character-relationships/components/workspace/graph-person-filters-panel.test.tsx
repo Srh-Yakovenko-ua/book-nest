@@ -115,6 +115,30 @@ describe("GraphPersonFiltersPanel trigger", () => {
       screen.getByRole("button", { name: translate("triggerCount", { count: 2 }) }),
     ).toBeInTheDocument();
   });
+
+  it("names its trigger by the label alone and shows no count without committed filters", () => {
+    renderPanel({ categories: [], types: [] });
+
+    const trigger = screen.getByRole("button", { name: copy.filters.trigger });
+
+    expect(trigger).toHaveTextContent(new RegExp(`^${copy.filters.trigger}$`));
+  });
+
+  it("shows the committed count in a badge hidden from the accessible name", () => {
+    renderPanel({ categories: ["family"], types: ["friend_of", "enemy_of"] });
+
+    const trigger = screen.getByRole("button", { name: translate("triggerCount", { count: 3 }) });
+
+    expect(within(trigger).getByText("3")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("keeps the visible label beside the count badge", () => {
+    renderPanel({ categories: ["family"], types: ["friend_of", "enemy_of"] });
+
+    const trigger = screen.getByRole("button", { name: translate("triggerCount", { count: 3 }) });
+
+    expect(within(trigger).getByText(copy.filters.trigger)).toBeInTheDocument();
+  });
 });
 
 describe("GraphPersonFiltersPanel draft", () => {

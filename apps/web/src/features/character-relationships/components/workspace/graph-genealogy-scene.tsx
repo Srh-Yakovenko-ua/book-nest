@@ -12,7 +12,6 @@ import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
-import type { TreeOptions } from "../../model/workspace/graph-tree-scene";
 import type {
   GraphGenealogyPresentation,
   GraphWorkspacePresentation,
@@ -30,6 +29,7 @@ import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGraphPairEntries } from "../../model/workspace/graph-person-semantics";
+import { toGraphTreeLegendKeys } from "../../model/workspace/graph-tree-legend-keys";
 import { toTreeRelatives } from "../../model/workspace/graph-tree-relatives";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import { GraphDetailsPanel } from "./graph-details-panel";
@@ -90,7 +90,6 @@ type GraphGenealogySceneProps = {
   sceneKey: string;
   sceneValue: GraphSceneValue;
   selection: GraphSceneSelection;
-  treeOptions: TreeOptions;
   treePanel: GraphTreePanelState;
   widthClass: WorkspaceWidthClass;
 };
@@ -111,7 +110,6 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
     sceneKey,
     sceneValue,
     selection,
-    treeOptions,
     treePanel,
     widthClass,
   } = props;
@@ -275,7 +273,12 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
             </div>
             {widthClass === "medium" ? panel : null}
           </div>
-          {immersive && isShort ? null : <GraphTreeLegend options={treeOptions} />}
+          {immersive && isShort ? null : (
+            <GraphTreeLegend
+              keys={toGraphTreeLegendKeys(genealogy.pairs.values())}
+              showSide={[...canvasTree.sideIds].some((id) => id !== liveFocusId)}
+            />
+          )}
         </div>
         {widthClass === "compact" ? panel : null}
         {widthClass === "wide" && target !== null ? (

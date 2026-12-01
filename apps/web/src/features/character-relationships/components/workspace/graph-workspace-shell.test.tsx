@@ -61,15 +61,17 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
     controls,
     network,
     onPaneClick,
+    person,
     value,
   }: {
     controls: { immersive: boolean; onToggleImmersive: () => void };
     network?: { onResetMap: Nullable<() => void> };
     onPaneClick: () => void;
+    person: Nullable<{ onResetMap: Nullable<() => void> }>;
     value: GraphSceneValue;
   }) {
     const toBucketLabel = useNetworkBucketLabel();
-    const resetMap = network?.onResetMap ?? null;
+    const resetMap = network?.onResetMap ?? person?.onResetMap ?? null;
 
     useEffect(() => {
       canvasMounts.count += 1;
@@ -187,6 +189,7 @@ const SEARCH = {
   personSocial: `?characterId=${GERALT.id}&categories=social`,
   personSocialFriends: `?characterId=${GERALT.id}&categories=social&types=friend_of`,
   tree: `?view=tree&characterId=${CIRI.id}&categories=social`,
+  treeMarriagesOnly: `?view=tree&characterId=${CIRI.id}&treeLinks=marriages`,
   treeNoLinks: `?view=tree&characterId=${CIRI.id}&categories=social&treeLinks=none`,
   treeStart: "?view=tree",
   treeTuned: `?view=tree&characterId=${GERALT.id}&treeUp=1&treeDown=3&treeLinks=siblings,guardians,distant`,
@@ -234,6 +237,7 @@ const EXPECTED_TEXT = {
     copy.help.tree.steps.scope.title,
     copy.help.tree.steps.links.title,
     copy.help.tree.steps.explore.title,
+    copy.help.tree.steps.lines.title,
   ],
   witchersCounter: translate("counters.networkFocus", {
     group: GROUPS.witchers,
@@ -295,6 +299,15 @@ const LABELS = {
     ),
   resetYennefer: translate("network.notices.resetBlockedLabel", { name: YENNEFER.name }),
   socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
+  treeDistantChip: translate("filters.remove", {
+    label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.distant }),
+  }),
+  treeGuardiansChip: translate("filters.remove", {
+    label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.guardians }),
+  }),
+  treeSiblingsChip: translate("filters.remove", {
+    label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.siblings }),
+  }),
   witchersMembersTab: translate("networkGroup.tabs.members", { count: 2 }),
   yenneferFilteredOut: translate("network.notices.blocked", { name: YENNEFER.name }),
 } as const;
@@ -617,9 +630,9 @@ async function openPathFromGeraltDetails(): Promise<HTMLElement> {
   return screen.findByRole("heading", { level: 1, name: copy.path.title });
 }
 
-async function openTreeOptions(enabled: number): Promise<HTMLElement> {
-  await userEvent.click(treeOptionsTrigger(enabled));
-  return screen.findByRole("dialog", { name: copy.treeOptions.trigger });
+async function openTreeOptions(changed: number): Promise<HTMLElement> {
+  await userEvent.click(treeOptionsTrigger(changed));
+  return screen.findByRole("dialog", { name: copy.filters.panel.title });
 }
 
 function pathView(
@@ -761,11 +774,11 @@ function toResponse(body: unknown, status = 200): Response {
   });
 }
 
-function treeOptionsTrigger(enabled: number): HTMLElement {
-  const label = copy.treeOptions.triggerLabel
-    .replace("{enabled}", String(enabled))
-    .replace("{total}", "5");
-  return screen.getByRole("button", { name: (name) => name.startsWith(label) });
+function treeOptionsTrigger(changed: number): HTMLElement {
+  return screen.getByRole("button", {
+    name:
+      changed === 0 ? copy.filters.trigger : translate("filters.triggerCount", { count: changed }),
+  });
 }
 
 function workspace({ book = readingBook(PAGE.current), search = "" }: WorkspaceSetup) {
@@ -937,6 +950,54 @@ describe("GraphWorkspaceShell person view", () => {
     );
   });
 
+  it("keeps the center, depth and filters in the URL after a switch to the list and back", async () => {
+    renderWorkspace({ search: SEARCH.personFiltered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(
+      within(screen.getByRole("radiogroup", { name: copy.personMode.label })).getByRole("radio", {
+        name: copy.personMode.list,
+      }),
+    );
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({
+        categories: "romantic",
+        characterId: GERALT.id,
+        depth: "2",
+        personMode: "list",
+        types: "partner_of",
+      }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("radiogroup", { name: copy.personMode.label })).getByRole("radio", {
+        name: copy.personMode.map,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(Object.fromEntries(urlState.search)).toEqual({
+        categories: "romantic",
+        characterId: GERALT.id,
+        depth: "2",
+        types: "partner_of",
+      }),
+    );
+  });
+
+  it.each<{ mode: string; ready: { name: string; role: "button" | "region" }; search: string }>([
+    { mode: "map", ready: { name: CIRI.name, role: "button" }, search: SEARCH.person },
+    {
+      mode: "list",
+      ready: { name: copy.personList.title, role: "region" },
+      search: SEARCH.personList,
+    },
+  ])("shows a single map or list switch in the $mode mode", async ({ ready, search }) => {
+    renderWorkspace({ search });
+    await screen.findByRole(ready.role, { name: ready.name });
+
+    expect(screen.getAllByRole("radiogroup", { name: copy.personMode.label })).toHaveLength(1);
+  });
+
   it("says the character is unavailable when the book has no such character", async () => {
     serve({ graph: () => json({ message: "Character not found" }, 404) });
     renderWorkspace({ search: SEARCH.person });
@@ -1033,7 +1094,7 @@ describe("GraphWorkspaceShell person view", () => {
     renderWorkspace({ search: SEARCH.personSocial });
     await screen.findByText(copy.states.filteredEmpty.title);
     const activeFilters = screen.getByRole("group", { name: copy.filters.active });
-    const rowReset = within(activeFilters).getByRole("button", { name: copy.filters.reset });
+    const rowReset = within(activeFilters).getByRole("button", { name: copy.filters.clearAll });
     const [noticeReset] = screen
       .getAllByRole("button", { name: copy.filters.reset })
       .filter((button) => button !== rowReset);
@@ -1091,7 +1152,7 @@ describe("GraphWorkspaceShell person view", () => {
 
     await userEvent.click(
       within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
-        name: copy.filters.reset,
+        name: copy.filters.clearAll,
       }),
     );
 
@@ -1127,7 +1188,7 @@ describe("GraphWorkspaceShell person view", () => {
     renderWorkspace({ search: SEARCH.personDeep });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.resetMap }));
 
     expect(
       await screen.findByRole("heading", { name: copy.guided.start.title }),
@@ -1139,7 +1200,7 @@ describe("GraphWorkspaceShell person view", () => {
     renderWorkspace({ search: SEARCH.personDeep });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.resetMap }));
 
     const card = await screen.findByRole("region", { name: copy.guided.start.title });
     const field = within(card).getByRole("combobox", { name: copy.picker.label });
@@ -1155,7 +1216,9 @@ describe("GraphWorkspaceShell person view", () => {
     await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
     await waitFor(() => expect(urlState.search.get("categories")).toBe("romantic"));
 
-    await userEvent.click(await screen.findByRole("button", { name: copy.toolbar.resetMap }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.network.controls.resetMap }),
+    );
 
     await waitFor(() => expect(Object.fromEntries(urlState.search)).toEqual({}));
   });
@@ -1186,7 +1249,7 @@ describe("GraphWorkspaceShell family tree view", () => {
 
     expect(screen.getByRole("button", { name: copy.help.trigger })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: copy.generations.label })).not.toBeInTheDocument();
-    expect(screen.queryByText(copy.treeOptions.trigger)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: LABELS.filtersTrigger })).not.toBeInTheDocument();
   });
 
   it("requests the family tree around the character chosen by keyboard from the start card", async () => {
@@ -1236,8 +1299,14 @@ describe("GraphWorkspaceShell family tree view", () => {
 
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    expect(screen.queryByRole("button", { name: LABELS.filtersTrigger })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    const options = await openTreeOptions(0);
+    expect(
+      within(options).queryByRole("button", { name: copy.filters.panel.categories }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(options).queryByRole("button", { name: copy.filters.panel.types }),
+    ).not.toBeInTheDocument();
   });
 
   it("lists five optional links and keeps parents and children always on", async () => {
@@ -1245,22 +1314,19 @@ describe("GraphWorkspaceShell family tree view", () => {
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    const options = await openTreeOptions(4);
+    const options = await openTreeOptions(0);
 
-    expect(within(options).getByText(copy.treeOptions.lineageTitle)).toBeInTheDocument();
-    expect(
-      within(options).queryByRole("checkbox", { name: copy.treeOptions.lineageTitle }),
-    ).not.toBeInTheDocument();
-    expect(within(options).getAllByRole("checkbox")).toHaveLength(5);
-    for (const name of [
-      copy.treeOptions.marriages,
-      copy.treeOptions.siblings,
-      copy.treeOptions.guardians,
-      copy.treeOptions.distant,
-      copy.treeOptions.exUnions,
-    ]) {
-      expect(within(options).getByRole("checkbox", { name })).toBeInTheDocument();
-    }
+    expect(options).toHaveAccessibleDescription(copy.treeOptions.lineage);
+    expect(within(options).getByText(copy.treeOptions.section)).toBeInTheDocument();
+    expect(within(options).getAllByRole("checkbox")).toEqual(
+      [
+        copy.treeOptions.marriages,
+        copy.treeOptions.siblings,
+        copy.treeOptions.guardians,
+        copy.treeOptions.distant,
+        copy.treeOptions.exUnions,
+      ].map((name) => within(options).getByRole("checkbox", { name })),
+    );
   });
 
   it("starts with every link but former marriages on and nothing to reset", async () => {
@@ -1268,52 +1334,96 @@ describe("GraphWorkspaceShell family tree view", () => {
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    const options = await openTreeOptions(4);
+    const options = await openTreeOptions(0);
 
     expect(within(options).getAllByRole("checkbox", { checked: true })).toHaveLength(4);
     expect(within(options).getByRole("checkbox", { checked: false })).toHaveAccessibleName(
       copy.treeOptions.exUnions,
     );
-    expect(within(options).getByRole("button", { name: copy.treeOptions.reset })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(
+      within(options).queryByRole("button", { name: copy.treeOptions.reset }),
+    ).not.toBeInTheDocument();
   });
 
   it("drops marriages from the link once they are unchecked", async () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
-    const options = await openTreeOptions(4);
+    const options = await openTreeOptions(0);
 
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
+    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
 
     await waitFor(() =>
       expect(urlState.search.get("treeLinks")).toBe("siblings,guardians,distant"),
     );
   });
 
-  it("counts no shown links and offers the reset when the link turns them all off", async () => {
+  it("counts the links changed from the defaults and offers the reset when the link turns them all off", async () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.treeNoLinks });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    expect(treeOptionsTrigger(0)).toHaveTextContent("0/5");
-    expect(treeOptionsTrigger(0)).toHaveAccessibleName(
-      copy.treeOptions.triggerLabelChanged
-        .replace("{enabled}", "0")
-        .replace("{total}", "5")
-        .replace("{changed}", "4"),
+    expect(within(treeOptionsTrigger(4)).getByText("4")).toBeInTheDocument();
+
+    const options = await openTreeOptions(4);
+
+    expect(
+      within(options).getByRole("button", { name: copy.treeOptions.reset }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a chip for each link hidden from the defaults and the same count on the filters button", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.treeMarriagesOnly });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    const activeFilters = screen.getByRole("group", { name: copy.filters.active });
+
+    expect(within(activeFilters).getAllByRole("button")).toEqual(
+      [
+        LABELS.treeSiblingsChip,
+        LABELS.treeGuardiansChip,
+        LABELS.treeDistantChip,
+        copy.filters.clearAll,
+      ].map((name) => within(activeFilters).getByRole("button", { name })),
+    );
+    expect(treeOptionsTrigger(3)).toBeInTheDocument();
+  });
+
+  it("turns a hidden link back on from its chip without applying the filters", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.treeMarriagesOnly });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: LABELS.treeGuardiansChip }));
+
+    await waitFor(() => expect(urlState.search.get("treeLinks")).toBe("marriages,guardians"));
+    const activeFilters = screen.getByRole("group", { name: copy.filters.active });
+    expect(within(activeFilters).getAllByRole("button")).toEqual(
+      [LABELS.treeSiblingsChip, LABELS.treeDistantChip, copy.filters.clearAll].map((name) =>
+        within(activeFilters).getByRole("button", { name }),
+      ),
+    );
+    expect(treeOptionsTrigger(2)).toBeInTheDocument();
+  });
+
+  it("restores the default links from the chips row and moves the focus to the filters button", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.treeMarriagesOnly });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(
+      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
+        name: copy.filters.clearAll,
+      }),
     );
 
-    const options = await openTreeOptions(0);
-
-    expect(within(options).getByRole("button", { name: copy.treeOptions.reset })).toHaveAttribute(
-      "aria-disabled",
-      "false",
-    );
+    await waitFor(() => expect(urlState.search.get("treeLinks")).toBeNull());
+    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    await waitFor(() => expect(treeOptionsTrigger(0)).toHaveFocus());
   });
 
   it("picks one to three generations up and down with switches instead of dropdowns", async () => {
@@ -1391,11 +1501,12 @@ describe("GraphWorkspaceShell family tree view", () => {
     renderWorkspace({ search: SEARCH.tree });
     await userEvent.click(await screen.findByRole("button", { name: GERALT.name }));
     await screen.findByRole("complementary", { name: GERALT.name });
-    const options = await openTreeOptions(4);
+    const options = await openTreeOptions(0);
 
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
+    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
 
     const notice = await screen.findByText(LABELS.geraltFiltered);
     expect(screen.getAllByRole("status").some((region) => region.contains(notice))).toBe(true);
@@ -1685,7 +1796,11 @@ describe("GraphWorkspaceShell network view", () => {
 
     expect(await screen.findByText(LABELS.yenneferFilteredOut)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: LABELS.resetYennefer })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.filters.reset })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
+        name: copy.filters.clearAll,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the filters when a character hidden by them is picked in the search", async () => {
@@ -1800,7 +1915,11 @@ describe("GraphWorkspaceShell network view", () => {
     renderWorkspace({ search: SEARCH.networkFamily });
     await openGeraltOnGroupMap();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(
+      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
+        name: copy.filters.clearAll,
+      }),
+    );
 
     expect(await screen.findByText(EXPECTED_TEXT.witchersCounter)).toBeInTheDocument();
     expect(urlState.search.get("categories")).toBeNull();
@@ -2958,7 +3077,7 @@ describe("GraphWorkspaceShell person help panel at wide width", () => {
     await screen.findByRole("complementary", { name: GERALT.name });
     await openHelpPanel();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.resetMap }));
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.resetMap }));
 
     await screen.findByRole("heading", { name: copy.guided.start.title });
     expect(screen.queryByRole("complementary", { name: copy.help.title })).not.toBeInTheDocument();

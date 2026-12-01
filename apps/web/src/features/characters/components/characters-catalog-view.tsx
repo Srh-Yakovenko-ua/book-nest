@@ -151,7 +151,7 @@ export function CharactersCatalogView() {
               />
 
               <Segmented
-                className="ml-auto h-10 shrink-0 items-stretch sm:ml-0 [&_[data-slot=segmented-item]]:py-0 max-sm:[&_[data-slot=segmented-item]]:px-2.5"
+                className="ml-auto sm:ml-0"
                 label={t("viewLabel")}
                 onValueChange={(next) => setView(toView(next))}
                 options={[
@@ -166,6 +166,7 @@ export function CharactersCatalogView() {
                     value: "list",
                   },
                 ]}
+                size="toolbar"
                 value={state.view}
               />
             </div>

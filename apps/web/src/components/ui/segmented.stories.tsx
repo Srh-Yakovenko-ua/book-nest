@@ -93,6 +93,25 @@ function AccentExample() {
   );
 }
 
+function ToolbarExample() {
+  const [value, setValue] = useState("grid");
+  return (
+    <Segmented
+      onValueChange={setValue}
+      options={[
+        { icon: <UiIcon name="layers" />, label: "Сітка", value: "grid" },
+        { icon: <UiIcon name="list" />, label: "Список", value: "list" },
+      ]}
+      size="toolbar"
+      value={value}
+    />
+  );
+}
+
+export const ToolbarSize: Story = {
+  render: () => <ToolbarExample />,
+};
+
 export const SelectionChanges: Story = {
   render: () => <TwoOption />,
   play: async ({ canvas }) => {

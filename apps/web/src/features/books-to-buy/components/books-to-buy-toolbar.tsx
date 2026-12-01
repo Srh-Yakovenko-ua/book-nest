@@ -123,7 +123,7 @@ export function BooksToBuyToolbar({
           />
 
           <Segmented
-            className="ml-auto h-10 shrink-0 items-stretch [&_[data-slot=segmented-item]]:py-0 max-sm:[&_[data-slot=segmented-item]]:px-2.5"
+            className="ml-auto"
             label={tView("label")}
             onValueChange={(next) => onViewChange(next === "list" ? "list" : "grid")}
             options={[
@@ -138,6 +138,7 @@ export function BooksToBuyToolbar({
                 value: "list",
               },
             ]}
+            size="toolbar"
             value={view}
           />
         </div>

@@ -1,4 +1,3 @@
-import type { RelationshipCategory, RelationshipType } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
@@ -6,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+
+import type { GraphActiveFilterChip } from "./graph-active-filters";
 
 import { GraphActiveFilters } from "./graph-active-filters";
 
@@ -21,12 +22,7 @@ const translate = createTranslator({
   namespace: "relationships.workspace.filters",
 });
 
-const EIGHT_FILTERS: { categories: RelationshipCategory[]; types: RelationshipType[] } = {
-  categories: ["family", "romantic"],
-  types: ["friend_of", "enemy_of", "spouse_of", "mentor_of", "ally_of", "rival_of"],
-};
-
-const CHIP_NAMES = {
+const CHIP_LABELS = {
   first: [
     copy.categories.family,
     copy.categories.romantic,
@@ -34,8 +30,13 @@ const CHIP_NAMES = {
     copy.types.enemy_of,
     copy.types.spouse_of,
     copy.types.mentor_of,
-  ].map((label) => translate("remove", { label })),
-  rest: [copy.types.ally_of, copy.types.rival_of].map((label) => translate("remove", { label })),
+  ],
+  rest: [copy.types.ally_of, copy.types.rival_of],
+};
+
+const CHIP_NAMES = {
+  first: CHIP_LABELS.first.map((label) => translate("remove", { label })),
+  rest: CHIP_LABELS.rest.map((label) => translate("remove", { label })),
 };
 
 function activeFilters(): HTMLElement {
@@ -45,14 +46,19 @@ function activeFilters(): HTMLElement {
 function renderFilters(overrides: Partial<ComponentProps<typeof GraphActiveFilters>> = {}) {
   renderWithProviders(
     <GraphActiveFilters
-      categories={EIGHT_FILTERS.categories}
+      chips={toChips([...CHIP_LABELS.first, ...CHIP_LABELS.rest])}
       filtersTriggerId="graph-network-filters-trigger"
-      onChange={vi.fn()}
-      onReset={vi.fn()}
-      types={EIGHT_FILTERS.types}
+      onClearAll={vi.fn()}
       {...overrides}
     />,
   );
+}
+
+function toChips(
+  labels: readonly string[],
+  onRemove: (label: string) => void = vi.fn(),
+): GraphActiveFilterChip[] {
+  return labels.map((label) => ({ key: label, label, onRemove: () => onRemove(label) }));
 }
 
 describe("GraphActiveFilters", () => {
@@ -112,38 +118,46 @@ describe("GraphActiveFilters", () => {
   });
 
   it("offers no more button for six filters", () => {
-    renderFilters({ categories: [], types: EIGHT_FILTERS.types });
+    renderFilters({ chips: toChips(CHIP_LABELS.first) });
 
     expect(within(activeFilters()).getAllByRole("button")).toHaveLength(7);
   });
 
   it("removes only the chosen filter", async () => {
-    const onChange = vi.fn();
-    renderFilters({ onChange });
+    const onRemove = vi.fn();
+    renderFilters({ chips: toChips([...CHIP_LABELS.first, ...CHIP_LABELS.rest], onRemove) });
 
     await userEvent.click(
       screen.getByRole("button", { name: translate("remove", { label: copy.types.friend_of }) }),
     );
 
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      categories: ["family", "romantic"],
-      types: ["enemy_of", "spouse_of", "mentor_of", "ally_of", "rival_of"],
-    });
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(copy.types.friend_of);
+  });
+
+  it("shows a filter label as plain text, not as a button", () => {
+    renderFilters();
+
+    const label = within(activeFilters()).getByText(copy.types.friend_of);
+
+    expect(
+      within(activeFilters()).queryByRole("button", { name: copy.types.friend_of }),
+    ).not.toBeInTheDocument();
+    expect(within(activeFilters()).getAllByRole("button")).not.toContain(label);
   });
 
   it("resets every filter from its button", async () => {
-    const onReset = vi.fn();
-    renderFilters({ onReset });
+    const onClearAll = vi.fn();
+    renderFilters({ onClearAll });
 
     await userEvent.click(
-      within(activeFilters()).getByRole("button", { name: copy.filters.reset }),
+      within(activeFilters()).getByRole("button", { name: copy.filters.clearAll }),
     );
 
-    expect(onReset).toHaveBeenCalledOnce();
+    expect(onClearAll).toHaveBeenCalledOnce();
   });
 
   it("shows nothing while no filter is active", () => {
-    renderFilters({ categories: [], types: [] });
+    renderFilters({ chips: [] });
 
     expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
   });

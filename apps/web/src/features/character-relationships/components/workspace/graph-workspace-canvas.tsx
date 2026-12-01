@@ -11,6 +11,7 @@ import {
   type NodeChange,
   type NodeOrigin,
   type NodeTypes,
+  type ProOptions,
   ReactFlow,
   type Viewport,
 } from "@xyflow/react";
@@ -84,6 +85,7 @@ const WORKSPACE_CANVAS = {
     [GRAPH_SCENE_FLOW.personNode]: GraphPersonNode,
     [GRAPH_SCENE_FLOW.treeNode]: GraphTreeNode,
   },
+  proOptions: { hideAttribution: true },
   style: { backgroundColor: "transparent" },
 } satisfies {
   edgeTypes: EdgeTypes;
@@ -93,6 +95,7 @@ const WORKSPACE_CANVAS = {
   minZoom: number;
   nodeOrigin: NodeOrigin;
   nodeTypes: NodeTypes;
+  proOptions: ProOptions;
   style: CSSProperties;
 };
 
@@ -265,6 +268,7 @@ export function GraphWorkspaceCanvas({
                 onNodesChange={changeNodes}
                 onPaneClick={onPaneClick}
                 preventScrolling={capturesWheel}
+                proOptions={WORKSPACE_CANVAS.proOptions}
                 selectionKeyCode={null}
                 style={WORKSPACE_CANVAS.style}
                 zoomOnScroll={capturesWheel}

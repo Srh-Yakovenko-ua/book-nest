@@ -98,7 +98,7 @@ export function GraphNetworkSearch({
     >
       <Popover onOpenChange={changeOpen} open={open}>
         <PopoverAnchor asChild>
-          <InputGroup className="h-9 rounded-full bg-card" ref={field}>
+          <InputGroup className="h-10 rounded-full bg-card" ref={field}>
             <InputGroupAddon>
               <Search aria-hidden />
             </InputGroupAddon>

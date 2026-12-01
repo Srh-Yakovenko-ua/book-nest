@@ -9,6 +9,38 @@ import { GraphHelpPanel } from "./graph-help-panel";
 
 const help = messages.relationships.workspace.help;
 
+const categories = messages.relationships.categories;
+
+const lineLegend = messages.relationships.workspace.legend;
+
+const treeLegend = messages.relationships.workspace.tree.legend;
+
+const LINE_KEY_LABELS = [
+  categories.family,
+  categories.romantic,
+  categories.social,
+  categories.conflict,
+  categories.mentorship,
+  categories.hierarchy,
+  categories.supernatural,
+  categories.custom,
+  lineLegend.mixed,
+  lineLegend.masked,
+];
+
+const TREE_LINE_KEY_LABELS = [
+  treeLegend.items.biological,
+  treeLegend.items.adoptive,
+  treeLegend.items.step,
+  treeLegend.items.marriages,
+  treeLegend.items.exUnions,
+  treeLegend.items.siblings,
+  treeLegend.items.guardians,
+  treeLegend.items.distant,
+  treeLegend.items.conflict,
+  treeLegend.side,
+];
+
 const STEPS = [
   help.panel.steps.character,
   help.panel.steps.depth,
@@ -21,6 +53,7 @@ const TREE_STEPS = [
   help.tree.steps.scope,
   help.tree.steps.links,
   help.tree.steps.explore,
+  help.tree.steps.lines,
 ];
 
 function helpRegion(): HTMLElement {
@@ -28,7 +61,7 @@ function helpRegion(): HTMLElement {
 }
 
 function listedSteps() {
-  return within(within(helpRegion()).getByRole("list"))
+  return within(stepsList())
     .getAllByRole("listitem")
     .map((item) => ({
       text: within(item).getByRole("paragraph").textContent,
@@ -50,6 +83,14 @@ function renderHelp(overrides: Partial<ComponentProps<typeof GraphHelpPanel>> = 
       {...overrides}
     />,
   );
+}
+
+function stepsList(): HTMLElement {
+  const list = within(helpRegion())
+    .getAllByRole("list")
+    .find((candidate) => within(candidate).queryAllByRole("heading", { level: 3 }).length > 0);
+  if (list === undefined) throw new Error("the help steps are not shown");
+  return list;
 }
 
 describe("GraphHelpPanel beside the map", () => {
@@ -80,9 +121,27 @@ describe("GraphHelpPanel beside the map", () => {
     renderHelp();
 
     expect(within(helpRegion()).getByText(help.panel.note)).toBeInTheDocument();
+    expect(within(stepsList()).queryByText(help.panel.note)).not.toBeInTheDocument();
+  });
+
+  it("titles the line key with a level 3 heading", () => {
+    renderHelp();
+
     expect(
-      within(within(helpRegion()).getByRole("list")).queryByText(help.panel.note),
-    ).not.toBeInTheDocument();
+      within(helpRegion()).getByRole("heading", { level: 3, name: help.panel.legend.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("keys all ten line kinds in legend order under that heading", () => {
+    renderHelp();
+
+    const lineKey = within(helpRegion()).getByRole("list", { name: help.panel.legend.title });
+
+    expect(
+      within(lineKey)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(LINE_KEY_LABELS);
   });
 
   it("hides every icon from assistive technology", () => {
@@ -169,7 +228,7 @@ describe("GraphHelpPanel in a reserved column", () => {
 });
 
 describe("GraphHelpPanel about the family tree", () => {
-  it("lists the four tree steps in order, each a level 3 title with its text", () => {
+  it("lists the five tree steps in order, each a level 3 title with its text", () => {
     renderHelp({ topic: "tree" });
 
     expect(listedSteps()).toEqual(TREE_STEPS);
@@ -179,9 +238,7 @@ describe("GraphHelpPanel about the family tree", () => {
     renderHelp({ topic: "tree" });
 
     expect(within(helpRegion()).getByText(help.tree.note)).toBeInTheDocument();
-    expect(
-      within(within(helpRegion()).getByRole("list")).queryByText(help.tree.note),
-    ).not.toBeInTheDocument();
+    expect(within(stepsList()).queryByText(help.tree.note)).not.toBeInTheDocument();
   });
 
   it("leaves the person map steps and note out", () => {
@@ -195,6 +252,35 @@ describe("GraphHelpPanel about the family tree", () => {
     ]) {
       expect(within(helpRegion()).queryByText(text)).not.toBeInTheDocument();
     }
+  });
+
+  it("titles the tree line key with a level 3 heading", () => {
+    renderHelp({ topic: "tree" });
+
+    expect(
+      within(helpRegion()).getByRole("heading", { level: 3, name: help.panel.legend.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("keys all nine tree line kinds in legend order and then the side relative frame", () => {
+    renderHelp({ topic: "tree" });
+
+    const lineKey = within(helpRegion()).getByRole("list", { name: help.panel.legend.title });
+
+    expect(
+      within(lineKey)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(TREE_LINE_KEY_LABELS);
+  });
+
+  it("captions the tree line key below its list", () => {
+    renderHelp({ topic: "tree" });
+
+    const lineKey = within(helpRegion()).getByRole("list", { name: help.panel.legend.title });
+    const caption = within(helpRegion()).getByText(treeLegend.caption);
+
+    expect(lineKey.compareDocumentPosition(caption)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("describes the dialog with what the tree help covers on a compact screen", () => {

@@ -159,6 +159,12 @@ const KIN_EDGE = {
     target: KIN.root,
     type: "biological_parent_of",
   }),
+  parentOfChild: makeRelationshipGraphEdge({
+    id: "d2d2d2d2-0000-4000-8000-000000000005",
+    source: KIN.parent,
+    target: KIN.child,
+    type: "biological_parent_of",
+  }),
   spouse: makeRelationshipGraphEdge({
     directionality: "symmetric",
     id: "d2d2d2d2-0000-4000-8000-000000000004",
@@ -180,6 +186,12 @@ const KIN_LINK = {
     kind: "biological",
     parentId: KIN.parent,
     relationshipId: KIN_EDGE.parent.id,
+  },
+  parentOfChild: {
+    childId: KIN.child,
+    kind: "biological",
+    parentId: KIN.parent,
+    relationshipId: KIN_EDGE.parentOfChild.id,
   },
 } satisfies Record<string, FamilyTreeLineageView>;
 
@@ -669,6 +681,14 @@ describe("buildGraphWorkspacePresentation for the family tree", () => {
       tree: makeTree({ ancestors: 3 }),
     },
     {
+      label: "a lineage link that spans two generations",
+      notices: [],
+      tree: makeTree({
+        edges: [KIN_EDGE.parent, KIN_EDGE.child, KIN_EDGE.parentOfChild],
+        lineage: [KIN_LINK.parent, KIN_LINK.child, KIN_LINK.parentOfChild],
+      }),
+    },
+    {
       label: "a tree that reaches as far as requested",
       notices: [],
       tree: makeTree(),
@@ -745,7 +765,7 @@ describe("buildGraphWorkspacePresentation for the whole genealogy", () => {
   });
 });
 
-describe("buildGraphWorkspacePresentation for the hidden person rings", () => {
+describe("buildGraphWorkspacePresentation for a crowded person view", () => {
   const leafIds = numbered("leaf-", 1, 13);
   const childIds = numbered("child-", 1, 11);
   const crowdedGraph = makeRelationshipGraph({
@@ -760,16 +780,25 @@ describe("buildGraphWorkspacePresentation for the hidden person rings", () => {
     ),
   });
 
-  it("offers more of each crowded ring with its exact hidden count, in hop order", () => {
+  it("shows every character the graph returned", () => {
     const presentation = presentationFor({ graph: crowdedGraph, params: PERSON_PARAMS });
 
-    expect(presentation?.moreHops).toEqual([
-      { hidden: 2, hop: 1 },
-      { hidden: 3, hop: 2 },
-    ]);
+    expect(presentation?.characters.size).toBe(26);
   });
 
-  it("offers more of each crowded ring without a count once the graph is truncated", () => {
+  it("counts every character the graph returned", () => {
+    const presentation = presentationFor({ graph: crowdedGraph, params: PERSON_PARAMS });
+
+    expect(presentation?.counters).toMatchObject({ kind: "person", nodes: 26 });
+  });
+
+  it("offers no hidden rings to show more of", () => {
+    const presentation = presentationFor({ graph: crowdedGraph, params: PERSON_PARAMS });
+
+    expect(presentation).not.toHaveProperty("moreHops");
+  });
+
+  it("still notices a truncated graph", () => {
     const presentation = presentationFor({
       graph: {
         ...crowdedGraph,
@@ -778,16 +807,7 @@ describe("buildGraphWorkspacePresentation for the hidden person rings", () => {
       params: PERSON_PARAMS,
     });
 
-    expect(presentation?.moreHops).toEqual([
-      { hidden: null, hop: 1 },
-      { hidden: null, hop: 2 },
-    ]);
-  });
-
-  it("offers no more when every ring fits its budget", () => {
-    const presentation = presentationFor({ graph: PERSON_GRAPH, params: PERSON_PARAMS });
-
-    expect(presentation?.moreHops).toEqual([]);
+    expect(presentation?.notices).toContain("truncated");
   });
 });
 

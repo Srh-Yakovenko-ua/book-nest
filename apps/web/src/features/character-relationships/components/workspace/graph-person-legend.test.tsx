@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, within } from "@/test-utils";
 
 import { GraphPersonLegend } from "./graph-person-legend";
 
@@ -9,85 +9,93 @@ const legend = messages.relationships.workspace.legend;
 
 const categories = messages.relationships.categories;
 
-const LEGEND_LABELS = [
-  categories.family,
-  categories.romantic,
-  categories.social,
-  categories.conflict,
-  categories.mentorship,
-  categories.hierarchy,
-  categories.supernatural,
-  categories.custom,
-  legend.mixed,
-  legend.masked,
-];
-
-const FILTERED_OUT_BY_FAMILY = [false, true, true, true, true, true, true, true, false, false];
-
-function isFilteredOut(item: HTMLElement) {
-  return within(item).queryByText(legend.filteredOut) !== null;
+function legendItem(label: string): HTMLElement {
+  const item = legendItems().find((candidate) => candidate.textContent === label);
+  if (item === undefined) throw new Error(`no legend entry labelled ${label}`);
+  return item;
 }
 
 function legendItems() {
   return within(screen.getByRole("list", { name: legend.title })).getAllByRole("listitem");
 }
 
+function swatchLine(label: string): Element {
+  const line = legendItem(label).querySelector('line[class*="stroke-relation-"]');
+  if (line === null) throw new Error(`no line swatch in the ${label} entry`);
+  return line;
+}
+
 describe("GraphPersonLegend", () => {
-  it("starts collapsed behind the show-all toggle", () => {
-    renderWithProviders(<GraphPersonLegend activeCategories={[]} />);
+  it("renders nothing while no lines are drawn", () => {
+    renderWithProviders(<GraphPersonLegend tones={[]} />);
 
-    expect(screen.getByRole("button", { name: legend.expand })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-  });
-
-  it("keeps the collapsed preview hidden from assistive technology", () => {
-    renderWithProviders(<GraphPersonLegend activeCategories={[]} />);
-
+    expect(screen.queryByText(legend.title)).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
-    expect(screen.getByRole("list", { hidden: true })).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("turns the toggle into a collapse control once expanded", async () => {
-    renderWithProviders(<GraphPersonLegend activeCategories={[]} />);
+  it("lists only the drawn line kinds, in the given order, under its title", () => {
+    renderWithProviders(<GraphPersonLegend tones={["family", "conflict"]} />);
 
-    await userEvent.click(screen.getByRole("button", { name: legend.expand }));
+    expect(legendItems().map((item) => item.textContent)).toEqual([
+      categories.family,
+      categories.conflict,
+    ]);
+  });
 
-    expect(screen.getByRole("button", { name: legend.collapse })).toHaveAttribute(
-      "aria-expanded",
-      "true",
+  it("names mixed and hidden pairs", () => {
+    renderWithProviders(<GraphPersonLegend tones={["mixed", "masked"]} />);
+
+    expect(legendItems().map((item) => item.textContent)).toEqual([legend.mixed, legend.masked]);
+  });
+
+  it("draws the family swatch as a solid line in the family colour", () => {
+    renderWithProviders(<GraphPersonLegend tones={["family", "conflict", "masked"]} />);
+
+    const line = swatchLine(categories.family);
+
+    expect(line).toHaveClass("stroke-relation-family");
+    expect(line).not.toHaveAttribute("stroke-dasharray");
+  });
+
+  it("draws the conflict swatch dashed in the conflict colour", () => {
+    renderWithProviders(<GraphPersonLegend tones={["family", "conflict", "masked"]} />);
+
+    const line = swatchLine(categories.conflict);
+
+    expect(line).toHaveClass("stroke-relation-conflict");
+    expect(line).toHaveAttribute("stroke-dasharray", "7 5");
+  });
+
+  it("draws the hidden pairs swatch dotted in the neutral colour", () => {
+    renderWithProviders(<GraphPersonLegend tones={["family", "conflict", "masked"]} />);
+
+    const line = swatchLine(legend.masked);
+
+    expect(line).toHaveClass("stroke-relation-neutral");
+    expect(line).toHaveAttribute("stroke-dasharray", "3 6");
+  });
+
+  it("draws the mixed types swatch in the neutral colour", () => {
+    renderWithProviders(<GraphPersonLegend tones={["mixed", "masked"]} />);
+
+    expect(swatchLine(legend.mixed)).toHaveClass("stroke-relation-neutral");
+  });
+
+  it("offers no toggle or other control", () => {
+    renderWithProviders(
+      <GraphPersonLegend tones={["family", "romantic", "conflict", "custom", "mixed", "masked"]} />,
     );
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("lists every relationship category plus mixed and hidden pairs once expanded", async () => {
-    renderWithProviders(<GraphPersonLegend activeCategories={[]} />);
-
-    await userEvent.click(screen.getByRole("button", { name: legend.expand }));
-
-    expect(legendItems().map((item) => item.textContent)).toEqual(LEGEND_LABELS);
-  });
-
-  it("marks categories outside the active filter as filtered out", async () => {
-    renderWithProviders(<GraphPersonLegend activeCategories={["family"]} />);
-
-    await userEvent.click(screen.getByRole("button", { name: legend.expand }));
-
-    expect(legendItems().map(isFilteredOut)).toEqual(FILTERED_OUT_BY_FAMILY);
-  });
-
-  it("treats legend entries as a key, not as controls", async () => {
-    renderWithProviders(<GraphPersonLegend activeCategories={["family"]} />);
-
-    await userEvent.click(screen.getByRole("button", { name: legend.expand }));
-    const list = screen.getByRole("list", { name: legend.title });
-    await userEvent.click(within(list).getByText(categories.romantic));
-
-    expect(within(list).queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: legend.collapse })).toHaveAttribute(
-      "aria-expanded",
-      "true",
+  it("strikes through none of its entries", () => {
+    renderWithProviders(
+      <GraphPersonLegend tones={["family", "romantic", "conflict", "custom", "mixed", "masked"]} />,
     );
-    expect(legendItems().map(isFilteredOut)).toEqual(FILTERED_OUT_BY_FAMILY);
+
+    const struck = legendItems().filter((item) => item.querySelector(".line-through") !== null);
+
+    expect(struck).toEqual([]);
   });
 });

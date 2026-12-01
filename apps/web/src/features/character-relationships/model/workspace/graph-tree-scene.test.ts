@@ -12,7 +12,6 @@ import type { TreeLineageLink, TreeOptionKey, TreeOptions } from "./graph-tree-s
 import { makeRelationshipGraphEdge, makeRelationshipGraphNode } from "../relationships.fixtures";
 import {
   buildTreeScene,
-  countEnabledTreeOptions,
   toTreeGenerations,
   toTreeOptionGroup,
   TREE_SCENE,
@@ -390,16 +389,6 @@ describe("buildTreeScene", () => {
     const scene = buildTreeScene({ options: TREE_SCENE.defaultOptions, tree });
 
     expect(scene.hasConflicts).toBe(true);
-  });
-});
-
-describe("countEnabledTreeOptions", () => {
-  it("counts the four relationship groups shown by default", () => {
-    expect(countEnabledTreeOptions(TREE_SCENE.defaultOptions)).toBe(4);
-  });
-
-  it("counts nothing when every group is off", () => {
-    expect(countEnabledTreeOptions(ALL_OPTIONS_OFF)).toBe(0);
   });
 });
 

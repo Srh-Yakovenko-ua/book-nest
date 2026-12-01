@@ -14,9 +14,14 @@ const segmentedVariants = cva(
         surface: "",
         accent: "",
       },
+      size: {
+        default: "",
+        toolbar: "h-10 shrink-0 items-stretch",
+      },
     },
     defaultVariants: {
       tone: "surface",
+      size: "default",
     },
   },
 );
@@ -30,9 +35,14 @@ const segmentedItemVariants = cva(
           "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-soft",
         accent: "data-[state=on]:bg-accent data-[state=on]:text-accent-foreground",
       },
+      size: {
+        default: "",
+        toolbar: "py-0 max-sm:px-2.5",
+      },
     },
     defaultVariants: {
       tone: "surface",
+      size: "default",
     },
   },
 );
@@ -67,6 +77,7 @@ function Segmented({
   onValueChange,
   options,
   ref,
+  size,
   tone,
   value,
 }: SegmentedProps) {
@@ -75,8 +86,9 @@ function Segmented({
       aria-describedby={ariaDescribedBy}
       aria-disabled={ariaDisabled}
       aria-label={label}
-      className={cn(segmentedVariants({ tone }), className)}
+      className={cn(segmentedVariants({ size, tone }), className)}
       data-block={block || undefined}
+      data-size={size ?? "default"}
       data-slot="segmented"
       disabled={disabled}
       onValueChange={(next) => {
@@ -88,7 +100,7 @@ function Segmented({
     >
       {options.map((option) => (
         <ToggleGroupPrimitive.Item
-          className={cn(segmentedItemVariants({ tone }))}
+          className={cn(segmentedItemVariants({ size, tone }))}
           data-slot="segmented-item"
           disabled={option.disabled}
           key={option.value}
