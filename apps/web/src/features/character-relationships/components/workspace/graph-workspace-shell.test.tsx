@@ -232,12 +232,13 @@ const EXPECTED_TEXT = {
   ],
   peopleCounter: "На карті: 3 персонажі · 2 пари · 2 зв’язки",
   summaryHeading: "2 персонажі у книзі",
-  treeHelpSteps: [
+  treeHelpHeadings: [
     copy.help.tree.steps.character.title,
     copy.help.tree.steps.scope.title,
     copy.help.tree.steps.links.title,
     copy.help.tree.steps.explore.title,
     copy.help.tree.steps.lines.title,
+    copy.help.panel.legend.title,
   ],
   witchersCounter: translate("counters.networkFocus", {
     group: GROUPS.witchers,
@@ -1561,7 +1562,7 @@ describe("GraphWorkspaceShell family tree view", () => {
       within(help)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(EXPECTED_TEXT.treeHelpSteps);
+    ).toEqual(EXPECTED_TEXT.treeHelpHeadings);
   });
 
   it("offers the whole genealogy help as a side panel from its single entry in the page header", async () => {
@@ -1578,7 +1579,7 @@ describe("GraphWorkspaceShell family tree view", () => {
       within(help)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(EXPECTED_TEXT.treeHelpSteps);
+    ).toEqual(EXPECTED_TEXT.treeHelpHeadings);
   });
 });
 
@@ -3236,7 +3237,7 @@ describe("GraphWorkspaceShell tree help", () => {
       within(help)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(EXPECTED_TEXT.treeHelpSteps);
+    ).toEqual(EXPECTED_TEXT.treeHelpHeadings);
   });
 
   it.each([
@@ -3253,7 +3254,7 @@ describe("GraphWorkspaceShell tree help", () => {
       within(help)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(EXPECTED_TEXT.treeHelpSteps);
+    ).toEqual(EXPECTED_TEXT.treeHelpHeadings);
     expect(
       screen.queryByRole("complementary", { hidden: true, name: copy.help.title }),
     ).not.toBeInTheDocument();
