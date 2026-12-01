@@ -32,6 +32,7 @@ const PICKER = {
   placeholder: "Find a character by name",
   qualifierSlot: "relationship-participant-qualifier",
   rosterPath: `/api/books/${RELATIONSHIP_FIXTURE.book.id}/characters`,
+  unknownTerm: "Visenya",
 } as const;
 
 const AEGON = {
@@ -284,6 +285,18 @@ describe("RelationshipParticipantPicker narrower search", () => {
     await userEvent.keyboard("{Enter}");
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith(participantOf(AEGON.sonOfRhaegar));
+  });
+});
+
+describe("RelationshipParticipantPicker without matches", () => {
+  it("shows only the empty text when the owner gives no hint", async () => {
+    renderPicker();
+    await userEvent.click(trigger());
+
+    await userEvent.type(searchInput(), PICKER.unknownTerm);
+    await screen.findByText(picker.empty);
+
+    expect(screen.getByRole("status")).toHaveTextContent(new RegExp(`^${picker.empty}$`));
   });
 });
 

@@ -43,7 +43,7 @@ type PanelButtonProps = {
 
 export function GraphNetworkToolbar({ filters, network, onOpenPath }: GraphNetworkToolbarProps) {
   const t = useTranslations("relationships.workspace");
-  const pathLabel = t("path.network.title");
+  const pathLabel = t("pathEntry");
 
   if (network === null) {
     return (

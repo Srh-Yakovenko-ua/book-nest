@@ -164,6 +164,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const {
     element: container,
     guidedStartLayout,
+    pathLayout,
     personWidthClass,
     ref: containerRef,
     widthClass,
@@ -833,7 +834,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       )}
       ref={containerRef}
     >
-      {immersive ? null : (
+      {immersive || params.path ? null : (
         <GraphWorkspaceHeader
           book={book}
           helpPanel={
@@ -857,11 +858,12 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       {params.path ? (
         <GraphPathExplorer
           actions={actions}
-          bookId={bookId}
+          book={book}
+          isSplit={pathLayout === "split"}
+          key={toGraphSceneKey([bookId, params.view])}
           params={params}
           reader={reader}
           relationshipActions={authoring.actions}
-          widthClass={widthClass}
         />
       ) : (
         <>

@@ -7,17 +7,27 @@ import { useLayoutEffect, useState } from "react";
 const WORKSPACE_WIDTH = {
   compactBelow: 640,
   guidedStart: { cardMin: 600 },
+  path: { formMin: 560, gap: 16, panel: 360, scrollbarSlack: 24 },
   person: { gap: 12, graphMin: 820, panel: 360 },
   wideFrom: 1180,
 } as const;
 
 export type GuidedStartLayout = "single" | "split";
 
+export type PathLayout = "single" | "split";
+
 export type WorkspaceWidthClass = "compact" | "medium" | "wide";
 
 export function toGuidedStartLayout(innerWidth: number): GuidedStartLayout {
   const { gap, panel } = WORKSPACE_WIDTH.person;
   return innerWidth >= WORKSPACE_WIDTH.guidedStart.cardMin + gap + panel ? "split" : "single";
+}
+
+export function toPathLayout(innerWidth: number, current: PathLayout = "single"): PathLayout {
+  const { formMin, gap, panel, scrollbarSlack } = WORKSPACE_WIDTH.path;
+  const enterFrom = formMin + gap + panel;
+  const splitFrom = current === "split" ? enterFrom - scrollbarSlack : enterFrom;
+  return innerWidth >= splitFrom ? "split" : "single";
 }
 
 export function toPersonWidthClass(innerWidth: number): WorkspaceWidthClass {
@@ -34,6 +44,7 @@ export function toWorkspaceWidthClass(width: number): WorkspaceWidthClass {
 export function useWorkspaceWidthClass(): {
   element: Nullable<HTMLElement>;
   guidedStartLayout: GuidedStartLayout;
+  pathLayout: PathLayout;
   personWidthClass: WorkspaceWidthClass;
   ref: (element: Nullable<HTMLElement>) => void;
   widthClass: WorkspaceWidthClass;
@@ -42,6 +53,7 @@ export function useWorkspaceWidthClass(): {
   const [widthClass, setWidthClass] = useState<WorkspaceWidthClass>("medium");
   const [personWidthClass, setPersonWidthClass] = useState<WorkspaceWidthClass>("medium");
   const [guidedStartLayout, setGuidedStartLayout] = useState<GuidedStartLayout>("single");
+  const [pathLayout, setPathLayout] = useState<PathLayout>("single");
 
   useLayoutEffect(() => {
     if (element === null) return;
@@ -53,6 +65,7 @@ export function useWorkspaceWidthClass(): {
       setWidthClass(toWorkspaceWidthClass(element.clientWidth));
       setPersonWidthClass(toPersonWidthClass(innerWidth));
       setGuidedStartLayout(toGuidedStartLayout(innerWidth));
+      setPathLayout((current) => toPathLayout(innerWidth, current));
     };
     if (element.clientWidth > 0) measure();
     const observer = new ResizeObserver(measure);
@@ -60,5 +73,12 @@ export function useWorkspaceWidthClass(): {
     return () => observer.disconnect();
   }, [element]);
 
-  return { element, guidedStartLayout, personWidthClass, ref: setElement, widthClass };
+  return {
+    element,
+    guidedStartLayout,
+    pathLayout,
+    personWidthClass,
+    ref: setElement,
+    widthClass,
+  };
 }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   toGuidedStartLayout,
+  toPathLayout,
   toPersonWidthClass,
   toWorkspaceWidthClass,
   useWorkspaceWidthClass,
@@ -65,6 +66,32 @@ describe("toGuidedStartLayout", () => {
   );
 });
 
+describe("toPathLayout", () => {
+  it.each([
+    { innerWidth: 375, layout: "single" },
+    { innerWidth: 900, layout: "single" },
+    { innerWidth: 935, layout: "single" },
+    { innerWidth: 936, layout: "split" },
+    { innerWidth: 1280, layout: "split" },
+  ])(
+    "lays the path search out as $layout at an inner width of $innerWidth px",
+    ({ innerWidth, layout }) => {
+      expect(toPathLayout(innerWidth)).toBe(layout);
+    },
+  );
+
+  it.each([
+    { innerWidth: 911, layout: "single" },
+    { innerWidth: 912, layout: "split" },
+    { innerWidth: 935, layout: "split" },
+  ])(
+    "leaves an open split as $layout when a page scrollbar narrows it to $innerWidth px",
+    ({ innerWidth, layout }) => {
+      expect(toPathLayout(innerWidth, "split")).toBe(layout);
+    },
+  );
+});
+
 describe("useWorkspaceWidthClass", () => {
   beforeEach(() => {
     vi.stubGlobal("ResizeObserver", SilentResizeObserver);
@@ -83,10 +110,28 @@ describe("useWorkspaceWidthClass", () => {
 
     expect(result.current).toMatchObject({
       guidedStartLayout: "split",
+      pathLayout: "split",
       personWidthClass: "wide",
       widthClass: "wide",
     });
   });
+
+  it.each([
+    { clientWidth: 935, guidedStartLayout: "single", pathLayout: "single" },
+    { clientWidth: 936, guidedStartLayout: "single", pathLayout: "split" },
+    { clientWidth: 971, guidedStartLayout: "single", pathLayout: "split" },
+    { clientWidth: 972, guidedStartLayout: "split", pathLayout: "split" },
+  ])(
+    "lays a workspace of $clientWidth px out as $pathLayout for the path and $guidedStartLayout for the guided start",
+    ({ clientWidth, guidedStartLayout, pathLayout }) => {
+      const workspace = mountWorkspace(clientWidth);
+      const { result } = renderHook(() => useWorkspaceWidthClass());
+
+      act(() => result.current.ref(workspace));
+
+      expect(result.current).toMatchObject({ guidedStartLayout, pathLayout });
+    },
+  );
 
   it("keeps the default classes while the workspace has no width yet", () => {
     const workspace = mountWorkspace(0);
@@ -96,6 +141,7 @@ describe("useWorkspaceWidthClass", () => {
 
     expect(result.current).toMatchObject({
       guidedStartLayout: "single",
+      pathLayout: "single",
       personWidthClass: "medium",
       widthClass: "medium",
     });

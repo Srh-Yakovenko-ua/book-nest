@@ -51,6 +51,7 @@ type RelationshipParticipantPickerProps = {
   excludedIds: readonly string[];
   id: string;
   invalid: boolean;
+  noMatchesHint?: string;
   onBlur: () => void;
   onChange: ParticipantPick;
   onOpenChange?: (open: boolean) => void;
@@ -67,6 +68,7 @@ export function RelationshipParticipantPicker({
   excludedIds,
   id,
   invalid,
+  noMatchesHint,
   onBlur,
   onChange,
   onOpenChange,
@@ -162,6 +164,7 @@ export function RelationshipParticipantPicker({
         <ParticipantSearchPanel
           bookId={bookId}
           excludedIds={excludedIds}
+          noMatchesHint={noMatchesHint}
           onPick={pick}
           selectedId={value?.id ?? null}
         />
@@ -219,11 +222,13 @@ function ParticipantResults({
 function ParticipantSearchPanel({
   bookId,
   excludedIds,
+  noMatchesHint,
   onPick,
   selectedId,
 }: {
   bookId: Nullable<string>;
   excludedIds: readonly string[];
+  noMatchesHint: string | undefined;
   onPick: ParticipantPick;
   selectedId: Nullable<string>;
 }) {
@@ -242,7 +247,12 @@ function ParticipantSearchPanel({
       />
       <RelationshipPickerStatus
         loadMoreErrorText={t("loadMoreError")}
-        message={toStatusMessage({ isBrowsing: term === "", state: search.state, t })}
+        message={toStatusMessage({
+          isBrowsing: term === "",
+          noMatchesHint,
+          state: search.state,
+          t,
+        })}
         pagination={search}
       />
       <ParticipantResults
@@ -257,16 +267,19 @@ function ParticipantSearchPanel({
 
 function toStatusMessage({
   isBrowsing,
+  noMatchesHint,
   state,
   t,
 }: {
   isBrowsing: boolean;
+  noMatchesHint: string | undefined;
   state: RelationshipRosterSearchState;
   t: ReturnType<typeof useTranslations<"relationships.editor.picker">>;
 }): Nullable<RelationshipPickerStatusMessage> {
   switch (state.kind) {
     case "empty":
-      return { text: isBrowsing ? t("emptyBook") : t("empty"), tone: "info" };
+      if (isBrowsing) return { text: t("emptyBook"), tone: "info" };
+      return { hint: noMatchesHint, text: t("empty"), tone: "info" };
     case "error":
       return { text: t("error"), tone: "error" };
     case "hint":

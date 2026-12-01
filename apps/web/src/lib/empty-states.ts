@@ -17,6 +17,8 @@ export type EmptyStateEntry = {
 
 export type EmptyStateIllustration =
   | "character-relationships/connection"
+  | "character-relationships/path-not-found"
+  | "character-relationships/path-start"
   | "character-relationships/person-guided-start"
   | "email-sent"
   | "email-verified"

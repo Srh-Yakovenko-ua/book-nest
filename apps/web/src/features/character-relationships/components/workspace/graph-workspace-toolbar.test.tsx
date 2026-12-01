@@ -54,7 +54,7 @@ const networkCopy = copy.networkControls;
 
 const NETWORK_NAMES = {
   filters: copy.filters.trigger,
-  path: copy.path.network.title,
+  path: copy.pathEntry,
   search: copy.networkSearch.label,
   view: translate("networkControls.toolbar.viewCurrent", {
     label: networkCopy.toolbar.view,
@@ -298,6 +298,29 @@ describe("GraphWorkspaceToolbar", () => {
     expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({ from: null });
   });
 
+  it.each([
+    { genealogy: null, scope: "family branch", search: TREE_BRANCH_SEARCH },
+    { genealogy: makeGenealogy(), scope: "whole genealogy", search: GENEALOGY_SEARCH },
+  ])(
+    "starts the path at the central character from the compact $scope menu",
+    async ({ genealogy, search }) => {
+      stubScreenHeight(false);
+      const actions = makeActions();
+      renderToolbar({
+        actions,
+        genealogy,
+        search: { characterId: CHARACTER_ID, ...search },
+        widthClass: "compact",
+      });
+
+      await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
+      const menu = await screen.findByRole("menu");
+      await userEvent.click(within(menu).getByRole("menuitem", { name: copy.pathEntry }));
+
+      expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({ from: CHARACTER_ID });
+    },
+  );
+
   it("marks the link filter changed from the defaults and warns about hidden characters", async () => {
     stubScreenHeight(false);
     const onTreeOptionsReset = vi.fn();
@@ -340,7 +363,7 @@ describe("GraphWorkspaceToolbar", () => {
     expect(within(options).queryByText(copy.treeOptions.changedOff)).not.toBeInTheDocument();
   });
 
-  it("lays the network toolbar out as map view, filters and the link between characters", () => {
+  it("lays the network toolbar out as map view, filters and the path search", () => {
     stubScreenHeight(false);
     renderToolbar({ network: makeNetwork(), search: NETWORK_SEARCH });
 
@@ -445,7 +468,7 @@ describe("GraphWorkspaceToolbar", () => {
     );
   });
 
-  it("opens the link between characters from the network toolbar with no start", async () => {
+  it("opens the path search from the network toolbar with no start", async () => {
     stubScreenHeight(false);
     const actions = makeActions();
     renderToolbar({ actions, network: makeNetwork(), search: NETWORK_SEARCH });
@@ -467,7 +490,7 @@ describe("GraphWorkspaceToolbar", () => {
 
   it.each([
     { label: "map view", name: NETWORK_NAMES.view },
-    { label: "link between characters", name: NETWORK_NAMES.path },
+    { label: "path search", name: NETWORK_NAMES.path },
   ])(
     "shows the $label name as a tooltip once its button takes focus at compact width",
     async ({ name }) => {
@@ -560,7 +583,7 @@ describe("GraphWorkspaceToolbar", () => {
     ).toHaveAccessibleDescription(expect.stringContaining(networkCopy.filters.lead));
   });
 
-  it("offers only the link between characters while the map offers no network", () => {
+  it("offers only the path search while the map offers no network", () => {
     stubScreenHeight(false);
     renderToolbar({ network: null, search: NETWORK_SEARCH });
 
