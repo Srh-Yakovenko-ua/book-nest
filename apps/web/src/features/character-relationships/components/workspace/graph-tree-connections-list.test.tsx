@@ -92,7 +92,14 @@ const CONNECTIONS = toGraphConnections(SCENE.edges);
 const CHARACTERS = new Map(
   SCENE.nodes.map((node): [string, GraphPresentationCharacter] => [
     node.id,
-    { canCollapse: false, canExpand: false, hop: null, isRoot: node.id === ROOT.id, node },
+    {
+      branchSize: 0,
+      canCollapse: false,
+      canExpand: false,
+      hop: null,
+      isRoot: node.id === ROOT.id,
+      node,
+    },
   ]),
 );
 

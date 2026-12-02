@@ -1,5 +1,6 @@
 import type {
   BookDetailsView,
+  BookFamilyTreeView,
   CharacterGraphClusterView,
   CharacterRelationshipPathView,
   FamilyTreeGraphView,
@@ -116,6 +117,7 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
 });
 
 type GraphRoutes = {
+  genealogy: () => Promise<Response>;
   graph: (url: URL) => Promise<Response>;
   path: () => Promise<Response>;
 };
@@ -160,6 +162,7 @@ const IDS = {
 
 const API = {
   character: (characterId: string) => `/api/books/${BOOK.id}/characters/${characterId}`,
+  familyTree: `/api/books/${BOOK.id}/character-graph/family-tree`,
   graph: `/api/books/${BOOK.id}/character-graph`,
   layout: "/api/character-graph-layouts",
   path: "/api/character-relationships/path",
@@ -206,6 +209,7 @@ const EXPECTED_TEXT = {
     shownGroups: 1,
   }),
   filteredEmptyAnnouncement: `${copy.network.states.filtered.title} ${copy.network.states.filtered.description}`,
+  genealogyCounter: translate("counters.genealogy", { generations: 2, nodes: 2, pairs: 1 }),
   groupsCounter: translate("counters.networkOverview", {
     characters: 3,
     groups: 2,
@@ -232,13 +236,19 @@ const EXPECTED_TEXT = {
   ],
   peopleCounter: "На карті: 3 персонажі · 2 пари · 2 зв’язки",
   summaryHeading: "2 персонажі у книзі",
+  treeCounter: translate("counters.tree", { nodes: 2, pairs: 1, relationships: 1 }),
   treeHelpHeadings: [
-    copy.help.tree.steps.character.title,
+    copy.help.tree.steps.generations.title,
     copy.help.tree.steps.scope.title,
     copy.help.tree.steps.links.title,
     copy.help.tree.steps.explore.title,
     copy.help.tree.steps.lines.title,
     copy.help.panel.legend.title,
+  ],
+  treeStats: [
+    `${copy.tree.stats.characters}2`,
+    `${copy.tree.stats.pairs}1`,
+    `${copy.tree.stats.relationships}1`,
   ],
   witchersCounter: translate("counters.networkFocus", {
     group: GROUPS.witchers,
@@ -265,6 +275,7 @@ const LABELS = {
   familyChip: copy.filters.remove.replace("{label}", messages.relationships.categories.family),
   filtersTrigger: new RegExp(`^${copy.filters.trigger}`),
   friendChip: copy.filters.remove.replace("{label}", messages.relationships.types.friend_of),
+  generationsTrigger: translate("generations.trigger", { down: 2, up: 2 }),
   geraltCiriPanel: copy.panel.connection.title
     .replace("{source}", GERALT.name)
     .replace("{target}", CIRI.name),
@@ -479,6 +490,18 @@ const FAMILY_TREE_WITH_SPOUSE: FamilyTreeGraphView = {
   ...FAMILY_TREE,
   edges: [EDGES.yenneferCiri, EDGES.geraltYenneferMarriage],
   nodes: [CIRI, YENNEFER, GERALT].map((character) => makeRelationshipGraphNode(character)),
+};
+
+const GENEALOGY: BookFamilyTreeView = {
+  diagnostics: [],
+  edges: FAMILY_TREE.edges,
+  graphVersion: "genealogy-v1",
+  hiddenContent: FAMILY_TREE.hiddenContent,
+  houses: [],
+  lineage: FAMILY_TREE.lineage,
+  nodes: FAMILY_TREE.nodes,
+  scope: "book",
+  updatedAt: null,
 };
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -708,6 +731,8 @@ function respond({
     return json(makeCharacterDetails({ id: character.id, name: character.name }));
   }
   switch (route) {
+    case `GET ${API.familyTree}`:
+      return routes.genealogy();
     case `GET ${API.graph}`:
       return routes.graph(url);
     case `GET ${API.layout}`:
@@ -748,6 +773,7 @@ async function roundTripPathFromDetails(name: string) {
 
 function serve(overrides: Partial<GraphRoutes> = {}) {
   const routes: GraphRoutes = {
+    genealogy: () => Promise.reject(new Error(`unexpected fetch: GET ${API.familyTree}`)),
     graph: () => json(GRAPHS.person),
     path: () => json(pathView({ searchLimited: false })),
     ...overrides,
@@ -1249,7 +1275,9 @@ describe("GraphWorkspaceShell family tree view", () => {
     await screen.findByRole("region", { name: copy.guided.start.title });
 
     expect(screen.getByRole("button", { name: copy.help.trigger })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: copy.generations.label })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: LABELS.generationsTrigger }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: LABELS.filtersTrigger })).not.toBeInTheDocument();
   });
 
@@ -1432,7 +1460,8 @@ describe("GraphWorkspaceShell family tree view", () => {
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    const generations = screen.getByRole("group", { name: copy.generations.label });
+    await userEvent.click(screen.getByRole("button", { name: LABELS.generationsTrigger }));
+    const generations = await screen.findByRole("dialog", { name: copy.generations.title });
     const ancestors = within(generations).getByRole("radiogroup", {
       name: copy.generations.ancestorsLabel,
     });
@@ -1457,7 +1486,8 @@ describe("GraphWorkspaceShell family tree view", () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
-    const generations = screen.getByRole("group", { name: copy.generations.label });
+    await userEvent.click(screen.getByRole("button", { name: LABELS.generationsTrigger }));
+    const generations = await screen.findByRole("dialog", { name: copy.generations.title });
     const ancestors = within(generations).getByRole("radiogroup", {
       name: copy.generations.ancestorsLabel,
     });
@@ -1474,6 +1504,12 @@ describe("GraphWorkspaceShell family tree view", () => {
         projection: "family_tree",
       }),
     );
+    expect(
+      await screen.findByRole("button", {
+        name: translate("generations.trigger", { down: 2, up: 3 }),
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: copy.generations.title })).toBeInTheDocument();
   });
 
   it("opens a relative's details with the actions to center, profile and path", async () => {
@@ -1580,6 +1616,65 @@ describe("GraphWorkspaceShell family tree view", () => {
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
     ).toEqual(EXPECTED_TEXT.treeHelpHeadings);
+  });
+
+  it("sums up the family branch as characters, linked pairs and relationships", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.tree });
+
+    const stats = await screen.findByRole("list", { name: copy.tree.stats.label });
+
+    expect(
+      within(stats)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(EXPECTED_TEXT.treeStats);
+  });
+
+  it("shows no tree counters before a character is chosen", async () => {
+    renderWorkspace({ search: SEARCH.treeStart });
+    await screen.findByRole("region", { name: copy.guided.start.title });
+
+    expect(screen.queryByRole("list", { name: copy.tree.stats.label })).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.tree.stats.characters)).not.toBeInTheDocument();
+  });
+
+  it("shows no tree counters over the whole genealogy", async () => {
+    serve({ genealogy: () => json(GENEALOGY) });
+    renderWorkspace({ search: SEARCH.genealogy });
+    await screen.findByText(EXPECTED_TEXT.genealogyCounter, ANNOUNCED_ONLY);
+
+    expect(screen.queryByRole("list", { name: copy.tree.stats.label })).not.toBeInTheDocument();
+  });
+
+  it("drops the tree counters while the map is in full screen", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.tree });
+    await screen.findByRole("list", { name: copy.tree.stats.label });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.canvas.enterFullscreen }));
+
+    await screen.findByRole("button", { name: copy.canvas.exitFullscreen });
+    expect(screen.queryByRole("list", { name: copy.tree.stats.label })).not.toBeInTheDocument();
+  });
+
+  it("leaves the branch counter sentence to screen readers once the counter cards show it", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.tree });
+
+    const announcement = await screen.findByText(EXPECTED_TEXT.treeCounter, ANNOUNCED_ONLY);
+
+    expect(screen.getAllByText(EXPECTED_TEXT.treeCounter)).toEqual([announcement]);
+  });
+
+  it("keeps the visible whole genealogy counter sentence beside its announcement", async () => {
+    serve({ genealogy: () => json(GENEALOGY) });
+    renderWorkspace({ search: SEARCH.genealogy });
+
+    const announcement = await screen.findByText(EXPECTED_TEXT.genealogyCounter, ANNOUNCED_ONLY);
+    const sentences = screen.getAllByText(EXPECTED_TEXT.genealogyCounter);
+
+    expect(sentences.filter((sentence) => sentence !== announcement)).toHaveLength(1);
   });
 });
 

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { GraphSceneFlowNode } from "./graph-scene-context";
 
 import { toGraphPersonDetailLevel } from "../../model/workspace/graph-person-camera";
+import { GraphPersonBranchToggle } from "./graph-person-branch-toggle";
 import { useGraphPersonScene } from "./graph-person-scene-context";
 import { useGraphScene } from "./graph-scene-context";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
@@ -19,8 +20,6 @@ import { useRevealOnFocus } from "./use-reveal-on-focus";
 const PERSON_NODE_STYLES = {
   avatar: "size-full border-2 border-card",
   avatarDimmed: "opacity-60",
-  branch:
-    "nodrag nopan absolute -right-1 bottom-0 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-soft outline-none after:absolute after:-inset-2.5 after:rounded-full hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
   button:
     "group/person relative flex cursor-pointer items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
   fallback: { default: "text-lg", root: "font-heading text-3xl" },
@@ -52,7 +51,7 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const presentation = characters.get(id);
   if (presentation === undefined) return null;
 
-  const { canCollapse, canExpand, isRoot, node } = presentation;
+  const { branchSize, canCollapse, canExpand, isRoot, node } = presentation;
   const variant = isRoot ? "root" : "default";
   const isSelected = selection?.kind === "character" && selection.id === id;
   const isEmphasized = emphasis?.characterIds.has(id) ?? false;
@@ -127,17 +126,12 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
         ) : null}
       </button>
       {canExpand || canCollapse ? (
-        <button
-          aria-label={t(canExpand ? "expand" : "collapse", { name })}
-          className={PERSON_NODE_STYLES.branch}
-          onClick={(event) => {
-            event.stopPropagation();
-            onBranchToggle(id);
-          }}
-          type="button"
-        >
-          <UiIcon name={canExpand ? "plus" : "minus"} size={12} />
-        </button>
+        <GraphPersonBranchToggle
+          count={branchSize}
+          expanded={!canExpand}
+          name={name}
+          onToggle={() => onBranchToggle(id)}
+        />
       ) : null}
       <Handle
         className={PERSON_NODE_STYLES.handle}

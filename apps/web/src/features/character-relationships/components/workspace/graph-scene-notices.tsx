@@ -9,29 +9,27 @@ import type { GraphWorkspacePresentation } from "../../model/workspace/graph-wor
 import { GraphSceneStatus } from "./graph-scene-status";
 
 type GraphSceneNoticesProps = {
+  empty: GraphWorkspacePresentation["empty"];
+  notices: GraphWorkspacePresentation["notices"];
   onConfirmOverwrite: () => void;
   onDismissOverwrite: () => void;
   onResetFilters: () => void;
   pendingOverwrite: boolean;
-  presentation: GraphWorkspacePresentation;
 };
 
 export function GraphSceneNotices({
+  empty,
+  notices,
   onConfirmOverwrite,
   onDismissOverwrite,
   onResetFilters,
   pendingOverwrite,
-  presentation,
 }: GraphSceneNoticesProps) {
   const t = useTranslations("relationships.workspace");
 
   return (
     <>
-      <GraphSceneStatus
-        empty={presentation.empty}
-        notices={presentation.notices}
-        onResetFilters={onResetFilters}
-      />
+      <GraphSceneStatus empty={empty} notices={notices} onResetFilters={onResetFilters} />
       {pendingOverwrite ? (
         <div
           className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm"

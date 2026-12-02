@@ -48,10 +48,12 @@ const GROUP = {
 
 const RELATIONSHIP = {
   ciriToGeralt: "e2e2e2e2-0000-4000-8000-000000000002",
+  ciriToStranger: "e6e6e6e6-0000-4000-8000-000000000006",
   ciriToYennefer: "e5e5e5e5-0000-4000-8000-000000000005",
   geraltToCiri: "e1e1e1e1-0000-4000-8000-000000000001",
   geraltToYennefer: "e3e3e3e3-0000-4000-8000-000000000003",
   strangers: "e4e4e4e4-0000-4000-8000-000000000004",
+  yenneferToStranger: "e7e7e7e7-0000-4000-8000-000000000007",
 } as const;
 
 const DEFAULT_PARAMS: GraphWorkspaceParams = {
@@ -318,6 +320,49 @@ describe("buildGraphWorkspacePresentation", () => {
       geralt: characters?.get(CHARACTER.geralt)?.hop,
       yennefer: characters?.get(CHARACTER.yennefer)?.hop,
     }).toEqual({ ciri: 1, geralt: 0, yennefer: 1 });
+  });
+
+  it("offers the branch of a shared neighbour only on the character that owns it", () => {
+    const graph = makeRelationshipGraph({
+      edges: [
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.geraltToCiri,
+          source: CHARACTER.geralt,
+          target: CHARACTER.ciri,
+        }),
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.geraltToYennefer,
+          source: CHARACTER.geralt,
+          target: CHARACTER.yennefer,
+        }),
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.ciriToStranger,
+          source: CHARACTER.ciri,
+          target: CHARACTER.strangerFirst,
+        }),
+        makeRelationshipGraphEdge({
+          id: RELATIONSHIP.yenneferToStranger,
+          source: CHARACTER.yennefer,
+          target: CHARACTER.strangerFirst,
+        }),
+      ],
+      nodes: [
+        makeRelationshipGraphNode({ id: CHARACTER.geralt }),
+        makeRelationshipGraphNode({ id: CHARACTER.ciri, importance: "major" }),
+        makeRelationshipGraphNode({ id: CHARACTER.yennefer, importance: "central" }),
+        makeRelationshipGraphNode({ id: CHARACTER.strangerFirst }),
+      ],
+    });
+
+    const presentation = presentationFor({ graph, params: { ...PERSON_PARAMS, depth: 2 } });
+
+    expect({
+      ciri: presentation?.characters.get(CHARACTER.ciri),
+      yennefer: presentation?.characters.get(CHARACTER.yennefer),
+    }).toMatchObject({
+      ciri: { branchSize: 0, canCollapse: false, canExpand: false },
+      yennefer: { branchSize: 1, canCollapse: true, canExpand: false },
+    });
   });
 
   it("leaves the hop of network characters unset", () => {

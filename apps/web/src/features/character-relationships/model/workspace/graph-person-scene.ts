@@ -6,6 +6,11 @@ export const PERSON_SCENE_BUDGET = {
   softVisibleLimit: 60,
 } as const;
 
+export type PersonBranch = {
+  size: number;
+  state: PersonBranchState;
+};
+
 export type PersonBranchState = "collapsed" | "expanded";
 
 export type PersonExpansion = {
@@ -13,11 +18,12 @@ export type PersonExpansion = {
 };
 
 export type PersonScene = {
+  branchById: ReadonlyMap<string, PersonBranch>;
   edges: CharacterGraphEdgeView[];
-  expandableIds: ReadonlySet<string>;
   hopById: ReadonlyMap<string, number>;
   nodes: CharacterGraphNodeView[];
   overSoftLimit: boolean;
+  ownerById: ReadonlyMap<string, string>;
   rootId: string;
 };
 
@@ -43,41 +49,42 @@ export function buildPersonScene({
   const degreeById = toDegrees(edges);
   const compare = (left: string, right: string) =>
     comparePersonPriority({ degreeById, left, nodeById, right });
+  const ownerById = toOwners({ adjacency, compare, hopById });
+  const childrenById = toOwnedChildren(ownerById);
+  const isCollapsed = (id: string) => expansion.branches.get(id) === "collapsed";
 
-  const visible = new Set<string>([rootId]);
-  const maxHop = Math.max(0, ...hopById.values());
-  const isOpenParent = ({ hop, id }: { hop: number; id: string }) =>
-    visible.has(id) && hopById.get(id) === hop - 1 && expansion.branches.get(id) !== "collapsed";
+  const visible = new Set<string>();
+  const reveal = (id: string) => {
+    visible.add(id);
+    if (isCollapsed(id)) return;
+    for (const childId of childrenById.get(id) ?? []) reveal(childId);
+  };
+  reveal(rootId);
 
-  for (let hop = 1; hop <= maxHop; hop += 1) {
-    const ring = [...hopById]
-      .filter(
-        ([id, distance]) =>
-          distance === hop &&
-          (adjacency.get(id) ?? []).some((neighbor) => isOpenParent({ hop, id: neighbor })),
-      )
-      .map(([id]) => id)
-      .sort(compare);
-    for (const id of ring) visible.add(id);
-  }
-
-  const expandableIds = new Set(
-    [...visible].filter((id) => {
-      const hop = hopById.get(id) ?? 0;
-      return (adjacency.get(id) ?? []).some(
-        (neighbor) => hopById.get(neighbor) === hop + 1 && !visible.has(neighbor),
-      );
-    }),
+  const branchSize = (id: string): number =>
+    (childrenById.get(id) ?? []).reduce(
+      (size, childId) => size + 1 + (isCollapsed(childId) ? 0 : branchSize(childId)),
+      0,
+    );
+  const visibleIds = [...visible].sort(
+    (left, right) => (hopById.get(left) ?? 0) - (hopById.get(right) ?? 0) || compare(left, right),
   );
 
   return {
+    branchById: new Map(
+      visibleIds.flatMap((id): [string, PersonBranch][] =>
+        id === rootId || !childrenById.has(id)
+          ? []
+          : [[id, { size: branchSize(id), state: isCollapsed(id) ? "collapsed" : "expanded" }]],
+      ),
+    ),
     edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
-    expandableIds,
     hopById,
-    nodes: [...visible]
+    nodes: visibleIds
       .map((id) => nodeById.get(id))
       .filter((node): node is CharacterGraphNodeView => node !== undefined),
     overSoftLimit: visible.size > PERSON_SCENE_BUDGET.softVisibleLimit,
+    ownerById,
     rootId,
   };
 }
@@ -171,4 +178,33 @@ function toHopDistances({
     frontier = next;
   }
   return hopById;
+}
+
+function toOwnedChildren(
+  ownerById: ReadonlyMap<string, string>,
+): ReadonlyMap<string, readonly string[]> {
+  const childrenById = new Map<string, string[]>();
+  for (const [childId, ownerId] of ownerById) {
+    childrenById.set(ownerId, [...(childrenById.get(ownerId) ?? []), childId]);
+  }
+  return childrenById;
+}
+
+function toOwners({
+  adjacency,
+  compare,
+  hopById,
+}: {
+  adjacency: ReadonlyMap<string, readonly string[]>;
+  compare: (left: string, right: string) => number;
+  hopById: ReadonlyMap<string, number>;
+}): ReadonlyMap<string, string> {
+  const ownerById = new Map<string, string>();
+  for (const [id, hop] of hopById) {
+    const [ownerId] = (adjacency.get(id) ?? [])
+      .filter((neighbor) => hopById.get(neighbor) === hop - 1)
+      .sort(compare);
+    if (ownerId !== undefined) ownerById.set(id, ownerId);
+  }
+  return ownerById;
 }

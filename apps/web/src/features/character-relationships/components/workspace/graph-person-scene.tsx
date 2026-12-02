@@ -24,6 +24,7 @@ import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGraphPersonLegendTones } from "../../model/workspace/graph-person-legend-tones";
+import { toGraphPersonNotices } from "../../model/workspace/graph-person-notices";
 import {
   toGraphCharacterReach,
   toGraphPairEntries,
@@ -37,6 +38,7 @@ import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphDetailsPanel } from "./graph-details-panel";
 import { GraphPersonCharacterDetails } from "./graph-person-character-details";
 import { GraphPersonConnectionsList } from "./graph-person-connections-list";
+import { GraphPersonDenseNotice } from "./graph-person-dense-notice";
 import { GraphPersonEdgeRow } from "./graph-person-edge-row";
 import { GraphPersonLegend } from "./graph-person-legend";
 import { GraphPersonPairHeader } from "./graph-person-pair-header";
@@ -144,6 +146,10 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     />
   );
   const isListMode = params.personMode === "list";
+  const personNotices = toGraphPersonNotices({
+    notices: presentation.notices,
+    personMode: params.personMode,
+  });
   const fitRef = useCanvasFitHeight(!isListMode && (immersive || !isCompact));
   const canvasSize = PERSON_SCENE.canvas[toCanvasSize({ immersive, isCompact })];
   const listNeedsFrame = entries.length > 0 || (target !== null && !isCompact);
@@ -151,12 +157,14 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <GraphSceneNotices
+        empty={presentation.empty}
+        notices={personNotices.rest}
         onConfirmOverwrite={props.onConfirmOverwrite}
         onDismissOverwrite={props.onDismissOverwrite}
         onResetFilters={props.onResetFilters}
         pendingOverwrite={props.pendingOverwrite}
-        presentation={presentation}
       />
+      <GraphPersonDenseNotice visible={personNotices.dense} />
       <div className="flex gap-3">
         {isListMode ? (
           <div

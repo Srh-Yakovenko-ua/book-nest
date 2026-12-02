@@ -2,12 +2,8 @@
 
 import type { Nullable } from "@app/shared";
 
-import {
-  CHARACTER_GRAPH_DEPTH_MAX,
-  CHARACTER_GRAPH_DEPTH_MIN,
-  FAMILY_TREE_GENERATIONS,
-} from "@app/shared";
-import { Route, UnfoldVertical, UsersRound } from "lucide-react";
+import { CHARACTER_GRAPH_DEPTH_MAX, CHARACTER_GRAPH_DEPTH_MIN } from "@app/shared";
+import { Route, UnfoldVertical } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
@@ -18,7 +14,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Segmented } from "@/components/ui/segmented";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
@@ -36,16 +31,13 @@ import { GraphNetworkToolbar } from "./graph-network-toolbar";
 import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
 import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphTreeFiltersPanel } from "./graph-tree-filters-panel";
+import { GraphTreeGenerationsControl } from "./graph-tree-generations-control";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
 const TOOLBAR = {
   depthOptions: Array.from(
     { length: CHARACTER_GRAPH_DEPTH_MAX - CHARACTER_GRAPH_DEPTH_MIN + 1 },
     (_, index) => CHARACTER_GRAPH_DEPTH_MIN + index,
-  ),
-  generationOptions: Array.from(
-    { length: FAMILY_TREE_GENERATIONS.max - FAMILY_TREE_GENERATIONS.min + 1 },
-    (_, index) => FAMILY_TREE_GENERATIONS.min + index,
   ),
   pickerId: "graph-workspace-root-picker",
 } as const;
@@ -172,7 +164,13 @@ export function GraphWorkspaceToolbar({
       ) : null}
       {isTree && !isGuidedStart ? (
         <>
-          {isGenealogy ? null : <GenerationsControl actions={actions} params={params} />}
+          {isGenealogy ? null : (
+            <GraphTreeGenerationsControl
+              actions={actions}
+              params={params}
+              widthClass={widthClass}
+            />
+          )}
           <GraphTreeFiltersPanel
             onChange={onTreeOptionsChange}
             options={treeOptions}
@@ -241,69 +239,6 @@ function ExpandAllButton({ genealogy }: { genealogy: GraphToolbarGenealogy }) {
       <UnfoldVertical aria-hidden className="size-4" />
       {isInert ? t("expandAll") : t("expandAllCount", { count: collapsedBranches })}
     </Button>
-  );
-}
-
-function GenerationsControl({
-  actions,
-  params,
-}: {
-  actions: GraphWorkspaceState["actions"];
-  params: GraphWorkspaceParams;
-}) {
-  const t = useTranslations("relationships.workspace.generations");
-  const renderGroups = (segmentedClassName?: string) => (
-    <>
-      {(["treeUp", "treeDown"] as const).map((key) => (
-        <div className="flex items-center justify-between gap-2" key={key}>
-          <span aria-hidden className="text-sm text-muted-foreground">
-            {t(key === "treeUp" ? "ancestors" : "descendants")}
-          </span>
-          <Segmented
-            className={segmentedClassName}
-            label={t(key === "treeUp" ? "ancestorsLabel" : "descendantsLabel")}
-            onValueChange={(value) =>
-              actions.setGenerations({
-                treeDown: key === "treeDown" ? Number(value) : params.treeDown,
-                treeUp: key === "treeUp" ? Number(value) : params.treeUp,
-              })
-            }
-            options={TOOLBAR.generationOptions.map((count) => ({
-              label: String(count),
-              value: String(count),
-            }))}
-            value={String(params[key])}
-          />
-        </div>
-      ))}
-    </>
-  );
-
-  return (
-    <>
-      <div
-        aria-label={t("label")}
-        className="hidden h-10 items-center gap-3 rounded-full border border-border bg-card px-3 @7xl/workspace:flex"
-        role="group"
-      >
-        <span className="flex items-center gap-1.5 text-sm font-medium">
-          <UsersRound aria-hidden className="size-4 text-icon" />
-          {t("label")}
-        </span>
-        {renderGroups("h-8 shrink-0 items-stretch [&_[data-slot=segmented-item]]:py-0")}
-      </div>
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button className="h-10 @7xl/workspace:hidden" type="button" variant="outline">
-            <UsersRound aria-hidden className="size-4" />
-            {t("trigger", { down: params.treeDown, up: params.treeUp })}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" aria-label={t("label")} className="flex w-72 flex-col gap-3">
-          {renderGroups()}
-        </PopoverContent>
-      </Popover>
-    </>
   );
 }
 

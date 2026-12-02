@@ -10968,10 +10968,24 @@
       "generations": {
         "ancestors": "Ancestors",
         "descendants": "Descendants",
-        "trigger": "Generations: ↑{up} / ↓{down}",
+        "trigger": "Generations · {up} up, {down} down",
         "ancestorsLabel": "Generations of ancestors to show",
         "descendantsLabel": "Generations of descendants to show",
-        "label": "Generations"
+        "label": "Generations",
+        "title": "How many generations to show?",
+        "hint": "Counted from the chosen character.",
+        "scale": {
+          "ancestors": {
+            "parents": "1 — parents",
+            "grandparents": "2 — up to grandparents",
+            "greatGrandparents": "3 — up to great-grandparents"
+          },
+          "descendants": {
+            "children": "1 — children",
+            "grandchildren": "2 — down to grandchildren",
+            "greatGrandchildren": "3 — down to great-grandchildren"
+          }
+        }
       },
       "treeOptions": {
         "chips": {
@@ -11029,6 +11043,10 @@
               "text": "1 step shows direct connections. 2 and 3 steps add characters you can reach through others.",
               "title": "Choose the circle of connections"
             },
+            "branches": {
+              "text": "The minus next to an avatar collapses its branch, the plus expands it.",
+              "title": "Collapse or expand a branch"
+            },
             "details": {
               "text": "Click a character or a connection line. To change the center of the map, click “Make central” in the character details.",
               "title": "Open details"
@@ -11044,13 +11062,13 @@
           "description": "How to choose a character and the tree scope, set the visible links and look around the canvas.",
           "note": "The tree shows connections available in your reading context.",
           "steps": {
-            "character": {
-              "text": "In “Character branch” mode the tree is built around the chosen character. Their ancestors appear above and their descendants below.",
-              "title": "Choose a character"
-            },
             "explore": {
               "text": "Drag the canvas to see other branches. Use the “Zoom in” and “Zoom out” buttons to change the scale.",
               "title": "Look around the tree"
+            },
+            "generations": {
+              "text": "The chosen character is generation 0. Their ancestors appear above and their descendants below. The “Generations” button lets you choose how many generations to show in each direction separately. For example, 1 up and 2 down means up to the parents and down to the grandchildren, inclusive.",
+              "title": "Generations in a character branch"
             },
             "lines": {
               "text": "Sometimes a line connects characters across several rows. Click the line to see how these characters are related.",
@@ -11132,7 +11150,7 @@
         "fallbackComponents": "Characters are not grouped yet. We show them by their existing connections.",
         "locked": "Some details are hidden.",
         "noAncestry": "No parent and child records are available, so the tree shows close family links without generations.",
-        "overBudget": "The map shows many characters. Collapse some branches or groups to keep it readable.",
+        "overBudget": "The map has many characters. Press “−” next to an avatar to collapse a branch, or choose fewer steps.",
         "truncated": "Only part of the available network is shown.",
         "treeConflicts": "Some parent and child records contradict each other and form a cycle. They are drawn as dashed red lines and are not used to place generations.",
         "treeFewerAncestors": "There are no more ancestors in the available records.",
@@ -11156,8 +11174,10 @@
         "networkFocus": "“{group}” · Group members on the map: {shownMembers} of {members} · {pairs, plural, one {# unique pair} other {# unique pairs}} among them · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
       },
       "node": {
-        "collapse": "Collapse the connections of {name}",
-        "expand": "Expand the connections of {name}",
+        "collapse": "Collapse connections of {name}",
+        "collapseHint": "Collapse connections ({count, plural, one {# character} other {# characters}})",
+        "expand": "Expand connections of {name}",
+        "expandHint": "Expand connections (+{count, plural, one {# character} other {# characters}})",
         "open": "Open details of {name}",
         "openFavorite": "Open details of {name}, in favorites",
         "openRoot": "Open details of the central character {name}"
@@ -11462,6 +11482,12 @@
             "collapsed": "Show"
           },
           "dismiss": "Dismiss the message"
+        },
+        "stats": {
+          "label": "Tree counters",
+          "characters": "Characters",
+          "pairs": "Linked pairs",
+          "relationships": "Relationships"
         }
       },
       "genealogy": {
