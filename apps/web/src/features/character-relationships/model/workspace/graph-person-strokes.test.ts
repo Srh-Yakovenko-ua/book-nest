@@ -2,11 +2,13 @@ import type { CharacterGraphEdgeView } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
+import type { GraphPairTone } from "./graph-person-semantics";
 import type { GraphPairStroke } from "./graph-person-strokes";
 
 import { makeRelationshipGraphEdge, RELATIONSHIP_FIXTURE } from "../relationships.fixtures";
 import { toGraphConnectionId, toGraphConnections } from "./graph-connections";
-import { toGraphPairStrokes, toGraphPairStrokesById } from "./graph-person-strokes";
+import { toGraphPairSemanticsById } from "./graph-person-semantics";
+import { toGraphPairStroke, toGraphPairStrokesById } from "./graph-person-strokes";
 
 const CHARACTER = {
   ciri: RELATIONSHIP_FIXTURE.ciri.id,
@@ -47,13 +49,19 @@ const MASKED_EDGE_CASES: { label: string; overrides: Partial<CharacterGraphEdgeV
   { label: "has no category", overrides: { category: null } },
 ];
 
-describe("toGraphPairStrokes", () => {
-  it("draws one family stroke pointing at ciri for a single directed edge", () => {
+describe("toGraphPairStroke", () => {
+  it("draws one family line pointing at ciri for a single directed edge", () => {
     const edges = [relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri)];
 
-    expect(strokesOf(edges)).toEqual([
-      [{ arrowTowardId: CHARACTER.ciri, key: RELATIONSHIP.first, tone: "family" }],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: CHARACTER.ciri, tone: "family" }]);
+  });
+
+  it("points the line at geralt for a single directed edge from ciri to geralt", () => {
+    const edges = [
+      relationship(RELATIONSHIP.first, CHARACTER.ciri, CHARACTER.geralt, SEMANTICS.ward),
+    ];
+
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: CHARACTER.geralt, tone: "family" }]);
   });
 
   it("draws no arrow for a single symmetric edge", () => {
@@ -61,55 +69,70 @@ describe("toGraphPairStrokes", () => {
       relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.sibling),
     ];
 
-    expect(strokesOf(edges)).toEqual([
-      [{ arrowTowardId: null, key: RELATIONSHIP.first, tone: "family" }],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "family" }]);
   });
 
-  it("orders strokes by category before edge id", () => {
+  it("draws one mixed line without an arrow for two symmetric edges of two categories", () => {
     const edges = [
       relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.enemy),
       relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.sibling),
     ];
 
-    expect(strokesOf(edges)).toEqual([
-      [
-        { arrowTowardId: null, key: RELATIONSHIP.second, tone: "family" },
-        { arrowTowardId: null, key: RELATIONSHIP.first, tone: "conflict" },
-      ],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "mixed" }]);
   });
 
-  it("orders strokes of one category by edge id", () => {
+  it("draws one family line pointing at ciri for two family edges toward ciri", () => {
     const edges = [
       relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.adoptiveParent),
       relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.guardian),
     ];
 
-    expect(strokesOf(edges)).toEqual([
-      [
-        { arrowTowardId: CHARACTER.ciri, key: RELATIONSHIP.first, tone: "family" },
-        { arrowTowardId: CHARACTER.ciri, key: RELATIONSHIP.second, tone: "family" },
-      ],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: CHARACTER.ciri, tone: "family" }]);
   });
 
-  it("points each directed stroke at its own target when the edges run both ways", () => {
+  it("points a mixed line at ciri when edges of two categories all point at ciri", () => {
+    const edges = [
+      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.guardian),
+      relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.mentor),
+    ];
+
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: CHARACTER.ciri, tone: "mixed" }]);
+  });
+
+  it("draws one family line without an arrow when the family edges run both ways", () => {
     const edges = [
       relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.guardian),
       relationship(RELATIONSHIP.second, CHARACTER.ciri, CHARACTER.geralt, SEMANTICS.ward),
     ];
 
-    expect(strokesOf(edges)).toEqual([
-      [
-        { arrowTowardId: CHARACTER.ciri, key: RELATIONSHIP.first, tone: "family" },
-        { arrowTowardId: CHARACTER.geralt, key: RELATIONSHIP.second, tone: "family" },
-      ],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "family" }]);
+  });
+
+  it("draws one family line without an arrow for a symmetric and a directed family edge", () => {
+    const edges = [
+      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.guardian),
+      relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.sibling),
+    ];
+
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "family" }]);
   });
 
   it.each(MASKED_EDGE_CASES)(
-    "draws a directed edge that $label as a masked stroke without an arrow after the visible ones",
+    "draws a single directed edge that $label as a masked line without an arrow",
+    ({ overrides }) => {
+      const edges = [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, {
+          ...SEMANTICS.guardian,
+          ...overrides,
+        }),
+      ];
+
+      expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "masked" }]);
+    },
+  );
+
+  it.each(MASKED_EDGE_CASES)(
+    "draws the whole pair as a masked line when one of its edges $label",
     ({ overrides }) => {
       const edges = [
         relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, {
@@ -119,16 +142,11 @@ describe("toGraphPairStrokes", () => {
         relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.enemy),
       ];
 
-      expect(strokesOf(edges)).toEqual([
-        [
-          { arrowTowardId: null, key: RELATIONSHIP.second, tone: "conflict" },
-          { arrowTowardId: null, key: RELATIONSHIP.first, tone: "masked" },
-        ],
-      ]);
+      expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "masked" }]);
     },
   );
 
-  it("keeps one stroke per edge for four edges, in category order", () => {
+  it("draws one mixed line without an arrow for four symmetric edges of four categories", () => {
     const edges = [
       relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.enemy),
       relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.friend),
@@ -136,9 +154,7 @@ describe("toGraphPairStrokes", () => {
       relationship(RELATIONSHIP.fourth, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.sibling),
     ];
 
-    expect(strokesOf(edges).map((strokes) => strokes.map((stroke) => stroke.key))).toEqual([
-      [RELATIONSHIP.fourth, RELATIONSHIP.third, RELATIONSHIP.second, RELATIONSHIP.first],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "mixed" }]);
   });
 
   it("collapses five edges of mixed categories into one mixed pair stroke without an arrow", () => {
@@ -150,14 +166,12 @@ describe("toGraphPairStrokes", () => {
       relationship(RELATIONSHIP.fifth, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.mentor),
     ];
 
-    expect(strokesOf(edges)).toEqual([
-      [{ arrowTowardId: null, key: PAIR.geraltCiri, tone: "mixed" }],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "mixed" }]);
   });
 
   it("collapses five family edges toward ciri into one family pair stroke pointing at ciri", () => {
     expect(strokesOf(fiveFamilyEdgesTowardCiri())).toEqual([
-      [{ arrowTowardId: CHARACTER.ciri, key: PAIR.geraltCiri, tone: "family" }],
+      { arrowTowardId: CHARACTER.ciri, tone: "family" },
     ]);
   });
 
@@ -166,43 +180,89 @@ describe("toGraphPairStrokes", () => {
       edge.id === RELATIONSHIP.third ? { ...edge, typeHidden: true } : edge,
     );
 
-    expect(strokesOf(edges)).toEqual([
-      [{ arrowTowardId: null, key: PAIR.geraltCiri, tone: "masked" }],
-    ]);
+    expect(strokesOf(edges)).toEqual([{ arrowTowardId: null, tone: "masked" }]);
   });
 
-  it("draws one pair stroke when none of the pair's edges is in the lookup", () => {
+  it("draws one masked line without an arrow when none of the pair's edges is in the lookup", () => {
     const edges = [relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri)];
 
     const strokes = toGraphConnections(edges).map((connection) =>
-      toGraphPairStrokes({ connection, edgeById: new Map<string, CharacterGraphEdgeView>() }),
+      toGraphPairStroke({ connection, edgeById: new Map<string, CharacterGraphEdgeView>() }),
     );
 
-    expect(strokes.map((pairStrokes) => pairStrokes.map((stroke) => stroke.key))).toEqual([
-      [PAIR.geraltCiri],
-    ]);
+    expect(strokes).toEqual([{ arrowTowardId: null, tone: "masked" }]);
   });
 });
 
 describe("toGraphPairStrokesById", () => {
-  it("keys the strokes of every pair by its connection id", () => {
+  it("keys the single line of every pair by its connection id", () => {
     const edges = [
       relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri),
       relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.yennefer, SEMANTICS.partner),
     ];
 
     expect(toGraphPairStrokesById({ connections: toGraphConnections(edges), edges })).toEqual(
-      new Map([
-        [
-          PAIR.geraltCiri,
-          [{ arrowTowardId: CHARACTER.ciri, key: RELATIONSHIP.first, tone: "family" }],
-        ],
-        [
-          PAIR.geraltYennefer,
-          [{ arrowTowardId: null, key: RELATIONSHIP.second, tone: "romantic" }],
-        ],
+      new Map<string, GraphPairStroke>([
+        [PAIR.geraltCiri, { arrowTowardId: CHARACTER.ciri, tone: "family" }],
+        [PAIR.geraltYennefer, { arrowTowardId: null, tone: "romantic" }],
       ]),
     );
+  });
+
+  it("draws a line only for the pairs it is given", () => {
+    const edges = [
+      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri),
+      relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.yennefer, SEMANTICS.partner),
+    ];
+    const connections = toGraphConnections(edges).filter(
+      (connection) => connection.id === PAIR.geraltYennefer,
+    );
+
+    expect([...toGraphPairStrokesById({ connections, edges }).keys()]).toEqual([
+      PAIR.geraltYennefer,
+    ]);
+  });
+});
+
+describe("pair tone on the canvas and in the panel", () => {
+  it.each<{ edges: CharacterGraphEdgeView[]; label: string; tone: GraphPairTone }>([
+    {
+      edges: [relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri)],
+      label: "a single family edge",
+      tone: "family",
+    },
+    {
+      edges: [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.guardian),
+        relationship(RELATIONSHIP.second, CHARACTER.ciri, CHARACTER.geralt, SEMANTICS.ward),
+      ],
+      label: "family edges running both ways",
+      tone: "family",
+    },
+    {
+      edges: [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.guardian),
+        relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.ciri, SEMANTICS.mentor),
+      ],
+      label: "edges of two categories",
+      tone: "mixed",
+    },
+    {
+      edges: [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri, { typeHidden: true }),
+      ],
+      label: "a masked edge",
+      tone: "masked",
+    },
+  ])("tones the line and the panel pair $tone alike for $label", ({ edges, tone }) => {
+    const connections = toGraphConnections(edges);
+    const panelPairs = [...toGraphPairSemanticsById({ connections, edges }).values()];
+    const strokes = [...toGraphPairStrokesById({ connections, edges }).values()];
+
+    expect({
+      panel: panelPairs.map((semantics) => semantics.tone),
+      stroke: strokes.map((stroke) => stroke.tone),
+    }).toEqual({ panel: [tone], stroke: [tone] });
   });
 });
 
@@ -225,9 +285,7 @@ function relationship(
   return makeRelationshipGraphEdge({ ...overrides, id, source, target });
 }
 
-function strokesOf(edges: readonly CharacterGraphEdgeView[]): GraphPairStroke[][] {
+function strokesOf(edges: readonly CharacterGraphEdgeView[]): GraphPairStroke[] {
   const edgeById = new Map(edges.map((edge) => [edge.id, edge] as const));
-  return toGraphConnections(edges).map((connection) =>
-    toGraphPairStrokes({ connection, edgeById }),
-  );
+  return toGraphConnections(edges).map((connection) => toGraphPairStroke({ connection, edgeById }));
 }

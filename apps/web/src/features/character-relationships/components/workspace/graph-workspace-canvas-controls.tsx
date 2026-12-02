@@ -10,6 +10,7 @@ import {
   MapIcon,
   Maximize2,
   Minimize2,
+  RefreshCcw,
   RotateCcw,
   Save,
   Scan,
@@ -17,7 +18,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { use, useEffect, useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
@@ -46,18 +47,29 @@ import { GRAPH_PERSON_CONTROLS_COVER, useGraphPersonCamera } from "./use-graph-p
 import { useGraphTreeCamera } from "./use-graph-tree-camera";
 
 const CANVAS_CONTROLS = {
-  compactBelow: { horizontal: 440, personVertical: 365, vertical: 520 },
+  compactBelow: { horizontal: 440, vertical: 520 },
   durationMs: 250,
   extraControl: 48,
   fitMaxZoom: 1,
   fitPadding: 0.2,
-  personButton:
-    "relative after:absolute after:-inset-1 after:rounded-lg aria-pressed:bg-primary/10 aria-pressed:text-primary",
+  hiddenZoomPercent: 0,
+  personButton: {
+    regular:
+      "relative after:absolute after:-inset-1 after:rounded-lg aria-pressed:bg-primary/10 aria-pressed:text-primary",
+    touch: "size-11 aria-pressed:bg-primary/10 aria-pressed:text-primary",
+  },
   personPanel: {
     horizontal:
       "flex items-center justify-center gap-0.5 rounded-2xl border border-border bg-card/90 p-1 shadow-soft backdrop-blur-sm",
     vertical:
       "flex flex-col items-center gap-1 rounded-2xl border border-border bg-card/90 p-1 shadow-soft backdrop-blur-sm",
+  },
+  personRail: {
+    button: { regular: 36, touch: 44 },
+    frame: 40,
+    gap: { horizontal: 2, vertical: 4 },
+    primaryButtons: 5,
+    separator: { horizontal: 1, vertical: 5 },
   },
   personSeparator: {
     horizontal: "h-6 w-px bg-border",
@@ -87,6 +99,14 @@ export type GraphWorkspaceCanvasLayout = {
   }) => void;
 };
 
+type RailButtonSize = keyof typeof CANVAS_CONTROLS.personButton;
+
+type RailOrientation = keyof typeof CANVAS_CONTROLS.personPanel;
+
+type RailOverflow = "all" | "none" | "secondary";
+
+type RailPlacement = { side: "left" | "top"; size: RailButtonSize };
+
 export function GraphWorkspaceCanvasControls({
   immersive,
   layout,
@@ -98,6 +118,7 @@ export function GraphWorkspaceCanvasControls({
 }: GraphWorkspaceCanvasControlsProps) {
   const t = useTranslations("relationships.workspace.canvas");
   const tNetwork = useTranslations("relationships.workspace.network.controls");
+  const format = useFormatter();
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const initialized = useNodesInitialized();
@@ -112,6 +133,10 @@ export function GraphWorkspaceCanvasControls({
   const cameraStateRef = use(GraphCameraStateContext);
   const paneWidth = useStore((state) => state.width);
   const paneHeight = useStore((state) => state.height);
+  const isPersonOnly = personScene !== null && treeScene === null && networkScene === null;
+  const zoomPercent = useStore((state) =>
+    isPersonOnly ? Math.round(state.transform[2] * 100) : CANVAS_CONTROLS.hiddenZoomPercent,
+  );
   const personCover =
     treeScene?.cover ??
     personScene?.cover ??
@@ -196,7 +221,17 @@ export function GraphWorkspaceCanvasControls({
       setCameraMode("auto");
       return;
     }
+    if (personScene !== null) {
+      camera.fitMap({ cover: personCover, duration, labels: personScene.labels });
+      return;
+    }
     camera.fitAll({ cover: personCover, duration });
+  }
+
+  function resetPersonView() {
+    if (personScene === null) return;
+    setCameraMode("manual");
+    personScene.onResetView();
   }
 
   function zoomBy(direction: "in" | "out") {
@@ -211,12 +246,7 @@ export function GraphWorkspaceCanvasControls({
       treeCamera.center({ cover: personCover, duration, rootId });
       return;
     }
-    camera.center({
-      cover: personCover,
-      duration,
-      id: rootId,
-      zoom: Math.max(flow.getZoom(), CANVAS_CONTROLS.fitMaxZoom),
-    });
+    camera.center({ cover: personCover, duration, id: rootId });
   }
 
   function saveLayout() {
@@ -236,19 +266,32 @@ export function GraphWorkspaceCanvasControls({
   }
 
   const orientation = position === "bottom-center" ? "horizontal" : "vertical";
+  const buttonSize: RailButtonSize =
+    isPersonOnly && orientation === "horizontal" ? "touch" : "regular";
   const tooltipSide = orientation === "horizontal" ? "top" : "left";
-  const isPersonOnly = personScene !== null && treeScene === null && networkScene === null;
-  const compactHeight = isPersonOnly
-    ? CANVAS_CONTROLS.compactBelow.personVertical
-    : CANVAS_CONTROLS.compactBelow.vertical;
-  const canCompact = isPersonOnly
-    ? orientation === "vertical"
-    : treeScene !== null || networkScene !== null;
-  const isCompact =
-    canCompact &&
-    (orientation === "vertical"
-      ? paneHeight < compactHeight + toExtraHeight(resetMap)
-      : paneWidth < CANVAS_CONTROLS.compactBelow.horizontal);
+  const placement: RailPlacement = { side: tooltipSide, size: buttonSize };
+  const resetMapLabel = isPersonOnly ? t("resetAll") : tNetwork("resetMap");
+  const zoomLabel = format.number(zoomPercent / 100, { style: "percent" });
+  const zoomHint = (action: string) =>
+    isPersonOnly ? t("zoomHint", { action, percent: zoomLabel }) : undefined;
+  const overflow = isPersonOnly
+    ? toPersonRailOverflow({
+        buttonSize,
+        hasLayout: layout !== null,
+        orientation,
+        paneSize: orientation === "vertical" ? paneHeight : paneWidth,
+        secondaryButtons:
+          (miniMap === null ? 0 : 1) + (layout === null ? 0 : 2) + 1 + (resetMap === null ? 0 : 1),
+      })
+    : toRailOverflow({
+        canCompact: treeScene !== null || networkScene !== null,
+        extraHeight: toExtraHeight(resetMap),
+        orientation,
+        paneHeight,
+        paneWidth,
+      });
+  const isCompact = overflow === "all";
+  const hasSecondaryOnRail = overflow === "none";
   const focusLabel =
     networkScene === null
       ? t(treeScene !== null && treeScene.genealogy !== null ? "focusSelected" : "center")
@@ -257,13 +300,23 @@ export function GraphWorkspaceCanvasControls({
   const resetLabel = layout === null ? "" : t(layout.hasSaved ? "reset" : "relayout");
   return (
     <Panel className={CANVAS_CONTROLS.personPanel[orientation]} position={position}>
-      <PersonControl label={t("zoomIn")} onClick={() => zoomBy("in")} side={tooltipSide}>
+      <PersonControl
+        hint={zoomHint(t("zoomIn"))}
+        label={t("zoomIn")}
+        onClick={() => zoomBy("in")}
+        placement={placement}
+      >
         <ZoomIn aria-hidden />
       </PersonControl>
-      <PersonControl label={t("zoomOut")} onClick={() => zoomBy("out")} side={tooltipSide}>
+      <PersonControl
+        hint={zoomHint(t("zoomOut"))}
+        label={t("zoomOut")}
+        onClick={() => zoomBy("out")}
+        placement={placement}
+      >
         <ZoomOut aria-hidden />
       </PersonControl>
-      <PersonControl label={t("fit")} onClick={fitAll} side={tooltipSide}>
+      <PersonControl label={t("fit")} onClick={fitAll} placement={placement}>
         <Scan aria-hidden />
       </PersonControl>
       {isCompact ? null : (
@@ -271,7 +324,7 @@ export function GraphWorkspaceCanvasControls({
           disabled={!canFocus}
           label={focusLabel}
           onClick={focusTarget}
-          side={tooltipSide}
+          placement={placement}
         >
           <LocateFixed aria-hidden />
         </PersonControl>
@@ -279,68 +332,18 @@ export function GraphWorkspaceCanvasControls({
       <PersonControl
         label={t(immersive ? "exitFullscreen" : "enterFullscreen")}
         onClick={onToggleImmersive}
-        side={tooltipSide}
+        placement={placement}
       >
         {immersive ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
       </PersonControl>
-      {isCompact ? (
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label={t("more")}
-                  className={CANVAS_CONTROLS.personButton}
-                  size="icon-lg"
-                  type="button"
-                  variant="ghost"
-                >
-                  <UiIcon name="more" size={18} />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side={tooltipSide}>{t("more")}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" className="w-max" side={tooltipSide}>
-            <DropdownMenuItem disabled={!canFocus} onSelect={focusTarget}>
-              <LocateFixed aria-hidden />
-              {focusLabel}
-            </DropdownMenuItem>
-            {miniMap === null ? null : (
-              <DropdownMenuItem onSelect={miniMap.onToggle}>
-                <MapIcon aria-hidden />
-                {t(miniMap.isOpen ? "miniMap.hide" : "miniMap.show")}
-              </DropdownMenuItem>
-            )}
-            {layout === null ? null : (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!layout.canSave || layout.isBusy} onSelect={saveLayout}>
-                  <Save aria-hidden />
-                  {t("save")}
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={layout.isBusy} onSelect={layout.onReset}>
-                  <RotateCcw aria-hidden />
-                  {resetLabel}
-                </DropdownMenuItem>
-              </>
-            )}
-            {resetMap === null ? null : (
-              <DropdownMenuItem onSelect={resetMap}>
-                <ListRestart aria-hidden />
-                {tNetwork("resetMap")}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
+      {hasSecondaryOnRail ? (
         <>
           {miniMap === null ? null : (
             <PersonControl
               label={t("miniMap.toggle")}
               onClick={miniMap.onToggle}
+              placement={placement}
               pressed={miniMap.isOpen}
-              side={tooltipSide}
             >
               <MapIcon aria-hidden />
             </PersonControl>
@@ -352,7 +355,7 @@ export function GraphWorkspaceCanvasControls({
                 disabled={!layout.canSave || layout.isBusy}
                 label={t("save")}
                 onClick={saveLayout}
-                side={tooltipSide}
+                placement={placement}
               >
                 <Save aria-hidden />
               </PersonControl>
@@ -360,18 +363,81 @@ export function GraphWorkspaceCanvasControls({
                 disabled={layout.isBusy}
                 label={resetLabel}
                 onClick={layout.onReset}
-                side={tooltipSide}
+                placement={placement}
               >
                 <RotateCcw aria-hidden />
               </PersonControl>
             </>
           )}
+          {isPersonOnly ? (
+            <PersonControl label={t("resetView")} onClick={resetPersonView} placement={placement}>
+              <RefreshCcw aria-hidden />
+            </PersonControl>
+          ) : null}
           {resetMap === null ? null : (
-            <PersonControl label={tNetwork("resetMap")} onClick={resetMap} side={tooltipSide}>
+            <PersonControl label={resetMapLabel} onClick={resetMap} placement={placement}>
               <ListRestart aria-hidden />
             </PersonControl>
           )}
         </>
+      ) : (
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  aria-label={t("more")}
+                  className={CANVAS_CONTROLS.personButton[buttonSize]}
+                  size="icon-lg"
+                  type="button"
+                  variant="ghost"
+                >
+                  <UiIcon name="more" size={18} />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side={tooltipSide}>{t("more")}</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="w-max" side={tooltipSide}>
+            {isCompact ? (
+              <DropdownMenuItem disabled={!canFocus} onSelect={focusTarget}>
+                <LocateFixed aria-hidden />
+                {focusLabel}
+              </DropdownMenuItem>
+            ) : null}
+            {miniMap === null ? null : (
+              <DropdownMenuItem onSelect={miniMap.onToggle}>
+                <MapIcon aria-hidden />
+                {t(miniMap.isOpen ? "miniMap.hide" : "miniMap.show")}
+              </DropdownMenuItem>
+            )}
+            {layout === null ? null : (
+              <>
+                {isCompact || miniMap !== null ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem disabled={!layout.canSave || layout.isBusy} onSelect={saveLayout}>
+                  <Save aria-hidden />
+                  {t("save")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={layout.isBusy} onSelect={layout.onReset}>
+                  <RotateCcw aria-hidden />
+                  {resetLabel}
+                </DropdownMenuItem>
+              </>
+            )}
+            {isPersonOnly ? (
+              <DropdownMenuItem onSelect={resetPersonView}>
+                <RefreshCcw aria-hidden />
+                {t("resetView")}
+              </DropdownMenuItem>
+            ) : null}
+            {resetMap === null ? null : (
+              <DropdownMenuItem onSelect={resetMap}>
+                <ListRestart aria-hidden />
+                {resetMapLabel}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
     </Panel>
   );
@@ -380,17 +446,19 @@ export function GraphWorkspaceCanvasControls({
 function PersonControl({
   children,
   disabled = false,
+  hint,
   label,
   onClick,
+  placement,
   pressed,
-  side,
 }: {
   children: ReactNode;
   disabled?: boolean;
+  hint?: string;
   label: string;
   onClick: () => void;
+  placement: RailPlacement;
   pressed?: boolean;
-  side: "left" | "top";
 }) {
   return (
     <Tooltip>
@@ -398,7 +466,7 @@ function PersonControl({
         <Button
           aria-label={label}
           aria-pressed={pressed}
-          className={CANVAS_CONTROLS.personButton}
+          className={CANVAS_CONTROLS.personButton[placement.size]}
           disabled={disabled}
           onClick={onClick}
           size="icon-lg"
@@ -408,11 +476,86 @@ function PersonControl({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side={side}>{label}</TooltipContent>
+      <TooltipContent className="tabular-nums" side={placement.side}>
+        {hint ?? label}
+      </TooltipContent>
     </Tooltip>
   );
 }
 
 function toExtraHeight(resetMap: Nullable<() => void>): number {
   return resetMap === null ? 0 : CANVAS_CONTROLS.extraControl;
+}
+
+function toPersonRailLength({
+  buttons,
+  buttonSize,
+  hasSeparator,
+  orientation,
+}: {
+  buttons: number;
+  buttonSize: RailButtonSize;
+  hasSeparator: boolean;
+  orientation: RailOrientation;
+}): number {
+  const { button, frame, gap, separator } = CANVAS_CONTROLS.personRail;
+  const items = buttons + (hasSeparator ? 1 : 0);
+  return (
+    frame +
+    buttons * button[buttonSize] +
+    (items - 1) * gap[orientation] +
+    (hasSeparator ? separator[orientation] : 0)
+  );
+}
+
+function toPersonRailOverflow({
+  buttonSize,
+  hasLayout,
+  orientation,
+  paneSize,
+  secondaryButtons,
+}: {
+  buttonSize: RailButtonSize;
+  hasLayout: boolean;
+  orientation: RailOrientation;
+  paneSize: number;
+  secondaryButtons: number;
+}): RailOverflow {
+  const { primaryButtons } = CANVAS_CONTROLS.personRail;
+  const fullRail = toPersonRailLength({
+    buttons: primaryButtons + secondaryButtons,
+    buttonSize,
+    hasSeparator: hasLayout,
+    orientation,
+  });
+  if (paneSize >= fullRail) return "none";
+  const foldedRail = toPersonRailLength({
+    buttons: primaryButtons + 1,
+    buttonSize,
+    hasSeparator: false,
+    orientation,
+  });
+  return paneSize >= foldedRail ? "secondary" : "all";
+}
+
+function toRailOverflow({
+  canCompact,
+  extraHeight,
+  orientation,
+  paneHeight,
+  paneWidth,
+}: {
+  canCompact: boolean;
+  extraHeight: number;
+  orientation: RailOrientation;
+  paneHeight: number;
+  paneWidth: number;
+}): RailOverflow {
+  if (!canCompact) return "none";
+  const { compactBelow } = CANVAS_CONTROLS;
+  const isTight =
+    orientation === "vertical"
+      ? paneHeight < compactBelow.vertical + extraHeight
+      : paneWidth < compactBelow.horizontal;
+  return isTight ? "all" : "none";
 }

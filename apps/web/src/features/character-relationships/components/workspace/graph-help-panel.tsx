@@ -1,18 +1,20 @@
 "use client";
 
 import {
-  ChevronsDownUp,
-  FileText,
   GitBranch,
   GitFork,
   Info,
+  ListFilter,
+  LocateFixed,
   type LucideIcon,
+  MousePointer2,
   Move,
-  Route,
+  Network,
+  Orbit,
+  ShieldCheck,
   SlidersHorizontal,
   Spline,
-  Target,
-  UserRound,
+  ZoomIn,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
@@ -32,11 +34,18 @@ const HELP_TOPICS = {
   person: {
     copy: "panel",
     steps: [
-      { icon: UserRound, key: "panel.steps.character" },
-      { icon: Target, key: "panel.steps.depth" },
-      { icon: ChevronsDownUp, key: "panel.steps.branches" },
-      { icon: FileText, key: "panel.steps.details" },
-      { icon: Route, key: "panel.steps.path" },
+      { icon: Orbit, key: "panel.steps.rings" },
+      { icon: Network, key: "panel.steps.lines" },
+      {
+        icon: MousePointer2,
+        key: "panel.steps.explore",
+        touchKey: "panel.steps.explore.touchText",
+      },
+      { icon: LocateFixed, key: "panel.steps.center" },
+      { icon: GitFork, key: "panel.steps.branches" },
+      { icon: ZoomIn, key: "panel.steps.zoom" },
+      { icon: ListFilter, key: "panel.steps.filters" },
+      { icon: ShieldCheck, key: "panel.steps.spoilers" },
     ],
   },
   tree: {
@@ -51,10 +60,16 @@ const HELP_TOPICS = {
   },
 } as const satisfies Record<
   GraphHelpTopic,
-  { copy: string; steps: readonly { icon: LucideIcon; key: string }[] }
+  { copy: string; steps: readonly { icon: LucideIcon; key: string; touchKey?: string }[] }
 >;
 
-export type GraphHelpStepView = { icon: LucideIcon; key: string; text: string; title: string };
+export type GraphHelpStepView = {
+  icon: LucideIcon;
+  key: string;
+  text: string;
+  title: string;
+  touchText?: string;
+};
 
 type GraphHelpPanelProps = {
   fitsCanvas: boolean;
@@ -100,11 +115,12 @@ export function GraphHelpPanel({
       widthClass={widthClass}
     >
       <GraphHelpSteps
-        steps={steps.map(({ icon, key }) => ({
-          icon,
-          key,
-          text: t(`${key}.text`),
-          title: t(`${key}.title`),
+        steps={steps.map((step) => ({
+          icon: step.icon,
+          key: step.key,
+          text: t(`${step.key}.text`),
+          title: t(`${step.key}.title`),
+          ...("touchKey" in step ? { touchText: t(step.touchKey) } : {}),
         }))}
       />
       <GraphHelpLineKey topic={topic} />
@@ -127,14 +143,21 @@ export function GraphHelpPanel({
 export function GraphHelpSteps({ steps }: { steps: readonly GraphHelpStepView[] }) {
   return (
     <ul className="flex flex-col divide-y divide-border">
-      {steps.map(({ icon: Icon, key, text, title }) => (
+      {steps.map(({ icon: Icon, key, text, title, touchText }) => (
         <li className="flex gap-3 py-4 first:pt-0" key={key}>
           <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-primary">
             <Icon aria-hidden className="size-5" />
           </span>
           <div className="flex min-w-0 flex-col gap-1">
             <h3 className="font-heading text-base font-semibold text-ink">{title}</h3>
-            <p className="text-sm text-muted-foreground">{text}</p>
+            {touchText === undefined ? (
+              <p className="text-sm text-muted-foreground">{text}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                <span className="pointer-coarse:hidden">{text}</span>
+                <span className="hidden pointer-coarse:inline">{touchText}</span>
+              </p>
+            )}
           </div>
         </li>
       ))}

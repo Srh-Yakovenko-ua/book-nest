@@ -48,7 +48,11 @@ import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { toGraphTreeStats } from "../../model/workspace/graph-tree-stats";
 import { PERSON_LAYOUT } from "../../model/workspace/graph-workspace-layout";
-import { GRAPH_WORKSPACE_VIEWS, toTreeOptions } from "../../model/workspace/graph-workspace-params";
+import {
+  GRAPH_WORKSPACE_RESET,
+  GRAPH_WORKSPACE_VIEWS,
+  toTreeOptions,
+} from "../../model/workspace/graph-workspace-params";
 import { buildGraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import {
   type GraphWorkspaceSceneData,
@@ -76,6 +80,7 @@ import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphNetworkStatsRow } from "./graph-network-stats-row";
 import { GraphPathExplorer } from "./graph-path-explorer";
 import { findGraphPathOrigin } from "./graph-path-origin";
+import { GraphPersonLinesMenu } from "./graph-person-lines-menu";
 import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphRelationshipActiveFilters } from "./graph-relationship-active-filters";
 import { GraphSceneSection } from "./graph-scene-section";
@@ -93,11 +98,13 @@ import {
   useGraphNetworkWorkspace,
 } from "./use-graph-network-workspace";
 import { useGraphPersonCameraCarry } from "./use-graph-person-camera-carry";
+import { useGraphPersonSkeleton } from "./use-graph-person-skeleton";
 import { useWorkspaceWidthClass } from "./use-workspace-width-class";
 
 type CreateLocalStateInput = {
   filterScopeKey: string;
   identityKey: string;
+  person: PersonExpansion;
   returning: Nullable<PathReturn>;
   rootId: Nullable<string>;
   selection: GraphSceneSelection;
@@ -148,6 +155,7 @@ type WorkspaceLocalState = {
   rootId: Nullable<string>;
   selection: GraphSceneSelection;
   view: GraphWorkspaceView;
+  viewReset: number;
 };
 
 export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
@@ -212,12 +220,13 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const hasActiveFilters = params.categories.length > 0 || params.types.length > 0;
   const treeOptions = isTreeScene ? toTreeOptions(params.treeLinks) : TREE_SCENE.defaultOptions;
   const personCamera = useGraphPersonCameraCarry(
-    toGraphSceneKey([bookId, reader, params.characterId, params.categories, params.types]),
+    toGraphSceneKey([bookId, reader, params.characterId]),
   );
   const [local, setLocal] = useState<WorkspaceLocalState>(() =>
     createLocalState({
       filterScopeKey,
       identityKey,
+      person: EMPTY_PERSON_EXPANSION,
       returning: null,
       rootId: params.characterId,
       selection: null,
@@ -240,15 +249,16 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   if (networkAux === "help" && immersive) setNetworkAux(null);
   if (local.identityKey !== identityKey) {
     const keepsTreeSelection = isTreeScene && local.rootId === params.characterId;
-    const keepsPersonSelection = isPersonScene && local.filterScopeKey === filterScopeKey;
+    const keepsPersonContext = isPersonScene && local.filterScopeKey === filterScopeKey;
     setLocal(
       createLocalState({
         filterScopeKey,
         identityKey,
+        person: keepsPersonContext ? local.person : EMPTY_PERSON_EXPANSION,
         returning: landingReturn,
         rootId: params.characterId,
         selection:
-          carriesNetwork || keepsTreeSelection || keepsPersonSelection ? local.selection : null,
+          carriesNetwork || keepsTreeSelection || keepsPersonContext ? local.selection : null,
         view: params.view,
       }),
     );
@@ -311,6 +321,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     },
   };
   const sceneWidthClass = usesStatusFallback ? personWidthClass : widthClass;
+  const hasCompactPersonControls = isPersonScene && !isPersonStart && sceneWidthClass === "compact";
   const [personPanel, setPersonPanel] = useState<PersonPanelIntent>(() => ({
     intent: "auto",
     rootId: params.characterId,
@@ -341,7 +352,11 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const isSceneError = (scene.isError && scene.data === undefined) || isUnavailable;
   const isStatusInline = isPanelScene && sceneRequest !== null;
   const hasStatusSummary = isStatusInline && (isPersonScene || isGenealogyScene);
-  const counterText = useGraphCounterText(presentation);
+  const counterText = useGraphCounterText({ personMode: params.personMode, presentation });
+  const personSkeleton = useGraphPersonSkeleton({
+    contextKey: toGraphSceneKey([bookId, reader, params.characterId]),
+    presentation: isPersonScene ? presentation : null,
+  });
   const counters = presentation?.counters ?? null;
   const neighborCount = counters?.kind === "person" ? counters.neighbors : null;
   const network = isNetworkScene ? (presentation?.network ?? null) : null;
@@ -386,6 +401,16 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       cameraSettled: true,
       selection: reconcileSelection({ network, presentation, selection: current.selection }),
     }));
+  }
+  const isPersonSelectionGone =
+    isPersonScene &&
+    isSceneReady &&
+    local.cameraSettled &&
+    !scene.isPlaceholderData &&
+    local.selection !== null &&
+    selection === null;
+  if (isPersonSelectionGone) {
+    setLocal((current) => ({ ...current, selection: null }));
   }
 
   const returnFocus = local.returnFocus;
@@ -598,6 +623,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     );
   }
 
+  function resetPersonView() {
+    personCamera.drop();
+    setLocal((current) => ({
+      ...current,
+      person: EMPTY_PERSON_EXPANSION,
+      selection: null,
+      viewReset: current.viewReset + 1,
+    }));
+    if (params.lines !== GRAPH_WORKSPACE_RESET.map.lines) {
+      urlActions.setPersonLines(GRAPH_WORKSPACE_RESET.map.lines);
+    }
+  }
+
   function resetLayout() {
     const relayout = () => {
       personCamera.drop();
@@ -739,7 +777,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     ? networkKeys.sceneKey
     : toGraphSceneKey(
         isPersonScene
-          ? [identityKey, local.relayout, local.cameraRestored]
+          ? [identityKey, local.relayout, local.cameraRestored, local.viewReset]
           : [identityKey, restore === null ? null : layoutVersion],
       );
   const hiddenSelection = isTreeScene
@@ -890,8 +928,15 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 types={params.types}
               />
             )}
-            {isPersonScene && !isPersonStart && sceneWidthClass === "compact" ? (
-              <GraphPersonModeSwitch actions={actions} block params={params} />
+            {hasCompactPersonControls ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex-1">
+                  <GraphPersonModeSwitch actions={actions} block params={params} size="touch" />
+                </div>
+                {params.personMode === "map" ? (
+                  <GraphPersonLinesMenu actions={actions} params={params} />
+                ) : null}
+              </div>
             ) : null}
             {networkStats === null ? null : <GraphNetworkStatsRow stats={networkStats} />}
             {treeStats === null ? null : <GraphTreeStatsRow stats={treeStats} />}
@@ -948,6 +993,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                     actions.resetFilters();
                     restoreFiltersFocus();
                   }}
+                  onResetPersonView={resetPersonView}
                   onRestoreFocus={restoreFocus}
                   onRetry={() => void scene.refetch()}
                   onRevealCharacter={findCharacter}
@@ -968,6 +1014,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                         }
                       : null
                   }
+                  personSkeleton={personSkeleton}
                   placementKey={placementKey}
                   presentation={presentation}
                   reader={reader}
@@ -1014,6 +1061,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
 function createLocalState({
   filterScopeKey,
   identityKey,
+  person,
   returning,
   rootId,
   selection,
@@ -1028,12 +1076,13 @@ function createLocalState({
     genealogy: EMPTY_GENEALOGY_EXPANSION,
     identityKey,
     pendingOverwrite: null,
-    person: returning?.scene.kind === "person" ? returning.scene.person : EMPTY_PERSON_EXPANSION,
+    person: returning?.scene.kind === "person" ? returning.scene.person : person,
     relayout: 0,
     returnFocus: returning === null ? null : { origin: returning.origin },
     rootId,
     selection: returning === null ? selection : returning.selection,
     view,
+    viewReset: 0,
   };
 }
 

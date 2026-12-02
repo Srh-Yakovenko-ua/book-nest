@@ -7,6 +7,7 @@ import type { GraphWorkspaceParams } from "./graph-workspace-params";
 
 import {
   canonicalizeGraphWorkspaceParams,
+  countGraphWorkspaceFilters,
   GRAPH_WORKSPACE_RESET,
   graphWorkspaceParsers,
   isGraphWorkspaceMapChanged,
@@ -183,6 +184,39 @@ describe("canonicalizeGraphWorkspaceParams", () => {
 
     expect(canonicalizeGraphWorkspaceParams(params)).toEqual({ ...params, personMode: "map" });
   });
+
+  it("keeps all person lines in the person view", () => {
+    const canonical = canonicalizeGraphWorkspaceParams({
+      ...DEFAULT_PARAMS,
+      lines: "all",
+      view: "person",
+    });
+
+    expect(canonical.lines).toBe("all");
+  });
+
+  it.each(["tree", "network"] as const)(
+    "resets all person lines to the main lines in the %s view",
+    (view) => {
+      const canonical = canonicalizeGraphWorkspaceParams({ ...DEFAULT_PARAMS, lines: "all", view });
+
+      expect(canonical.lines).toBe("primary");
+    },
+  );
+});
+
+describe("lines", () => {
+  it("shows the main lines when the URL names no lines", () => {
+    expect(loadGraphWorkspaceParams(new URLSearchParams()).lines).toBe("primary");
+  });
+
+  it("shows all lines for lines=all", () => {
+    expect(loadGraphWorkspaceParams(new URLSearchParams("lines=all")).lines).toBe("all");
+  });
+
+  it("falls back to the main lines for an unknown value", () => {
+    expect(loadGraphWorkspaceParams(new URLSearchParams("lines=some")).lines).toBe("primary");
+  });
 });
 
 describe("personMode", () => {
@@ -254,6 +288,10 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "personMode=map",
     "personMode=list&view=tree",
     "personMode=list&view=network",
+    "lines=primary",
+    "lines=some",
+    "lines=all&view=tree",
+    "lines=all&view=network",
   ])("asks for a replace when the URL reads '%s'", (query) => {
     expect(needsReplaceFor(query)).toBe(true);
   });
@@ -269,6 +307,7 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "networkFocus=north&view=network",
     "networkFocus=north&path=1&view=network",
     "personMode=list",
+    "lines=all",
   ])("leaves the canonical URL '%s' alone", (query) => {
     expect(needsReplaceFor(query)).toBe(false);
   });
@@ -361,11 +400,12 @@ describe("toTreeLinks", () => {
 });
 
 describe("isGraphWorkspaceMapChanged", () => {
-  it("resets the map to no centre, no filters and one step", () => {
+  it("resets the map to no centre, no filters, one step and the main lines", () => {
     expect(GRAPH_WORKSPACE_RESET.map).toEqual({
       categories: [],
       characterId: null,
       depth: 1,
+      lines: "primary",
       types: [],
     });
   });
@@ -395,6 +435,7 @@ describe("isGraphWorkspaceMapChanged", () => {
     { change: { categories: ["family"] }, label: "a selected category" },
     { change: { types: ["biological_child_of"] }, label: "a selected type" },
     { change: { depth: 2 }, label: "two steps" },
+    { change: { lines: "all" }, label: "all person lines" },
   ])("sees a change with $label", ({ change }) => {
     expect(isGraphWorkspaceMapChanged({ ...DEFAULT_PARAMS, ...change })).toBe(true);
   });
@@ -405,10 +446,30 @@ describe("isGraphWorkspaceMapChanged", () => {
       categories: ["family"],
       characterId: CHARACTER.geralt,
       depth: 3,
+      lines: "all",
       types: ["spouse_of"],
     };
 
     expect(isGraphWorkspaceMapChanged({ ...changed, ...GRAPH_WORKSPACE_RESET.map })).toBe(false);
+  });
+});
+
+describe("countGraphWorkspaceFilters", () => {
+  it("counts the selected categories and types but not the person lines", () => {
+    const params: GraphWorkspaceParams = {
+      ...DEFAULT_PARAMS,
+      categories: ["family"],
+      lines: "all",
+      types: ["spouse_of"],
+    };
+
+    expect(countGraphWorkspaceFilters(params)).toBe(2);
+  });
+
+  it("counts no filter for all person lines alone", () => {
+    const params: GraphWorkspaceParams = { ...DEFAULT_PARAMS, lines: "all" };
+
+    expect(countGraphWorkspaceFilters(params)).toBe(0);
   });
 });
 

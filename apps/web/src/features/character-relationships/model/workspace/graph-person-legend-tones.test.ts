@@ -5,8 +5,8 @@ import type { GraphPairStroke } from "./graph-person-strokes";
 
 import { GRAPH_PERSON_LEGEND_ORDER, toGraphPersonLegendTones } from "./graph-person-legend-tones";
 
-function strokeOf(tone: GraphPairTone, key = "k1"): GraphPairStroke {
-  return { arrowTowardId: null, key, tone };
+function strokeOf(tone: GraphPairTone): GraphPairStroke {
+  return { arrowTowardId: null, tone };
 }
 
 describe("GRAPH_PERSON_LEGEND_ORDER", () => {
@@ -31,52 +31,47 @@ describe("toGraphPersonLegendTones", () => {
     expect(toGraphPersonLegendTones([])).toEqual([]);
   });
 
-  it("returns no tones when every pair has no strokes", () => {
-    expect(toGraphPersonLegendTones([[], []])).toEqual([]);
-  });
-
   it("lists each tone drawn across all pairs once", () => {
     expect(
-      toGraphPersonLegendTones([
-        [strokeOf("family")],
-        [strokeOf("conflict"), strokeOf("family", "k2")],
-      ]),
+      toGraphPersonLegendTones([strokeOf("family"), strokeOf("conflict"), strokeOf("family")]),
     ).toEqual(["family", "conflict"]);
   });
 
-  it("collapses repeated tones within one pair", () => {
+  it("collapses a tone repeated by many pairs into one", () => {
     expect(
-      toGraphPersonLegendTones([
-        [strokeOf("romantic"), strokeOf("romantic", "k2"), strokeOf("romantic", "k3")],
-      ]),
+      toGraphPersonLegendTones([strokeOf("romantic"), strokeOf("romantic"), strokeOf("romantic")]),
     ).toEqual(["romantic"]);
   });
 
   it("orders tones by the legend order, not by where they were drawn", () => {
     expect(
-      toGraphPersonLegendTones([
-        [strokeOf("custom")],
-        [strokeOf("romantic")],
-        [strokeOf("family")],
-      ]),
+      toGraphPersonLegendTones([strokeOf("custom"), strokeOf("romantic"), strokeOf("family")]),
     ).toEqual(["family", "romantic", "custom"]);
   });
 
   it("puts mixed and hidden pairs after every category", () => {
     expect(
       toGraphPersonLegendTones([
-        [strokeOf("masked")],
-        [strokeOf("mixed")],
-        [strokeOf("supernatural")],
-        [strokeOf("social")],
+        strokeOf("masked"),
+        strokeOf("mixed"),
+        strokeOf("supernatural"),
+        strokeOf("social"),
       ]),
     ).toEqual(["social", "supernatural", "mixed", "masked"]);
   });
 
-  it("reads the strokes of a pair map straight from its values", () => {
-    const strokesByPair = new Map<string, GraphPairStroke[]>([
-      ["pair-1", [strokeOf("hierarchy")]],
-      ["pair-2", [strokeOf("mentorship"), strokeOf("hierarchy", "k2")]],
+  it("leaves mixed and hidden pairs out when no pair draws them", () => {
+    expect(toGraphPersonLegendTones([strokeOf("hierarchy"), strokeOf("custom")])).toEqual([
+      "hierarchy",
+      "custom",
+    ]);
+  });
+
+  it("reads the line of every pair straight from the values of a pair map", () => {
+    const strokesByPair = new Map<string, GraphPairStroke>([
+      ["pair-1", strokeOf("hierarchy")],
+      ["pair-2", strokeOf("mentorship")],
+      ["pair-3", strokeOf("hierarchy")],
     ]);
 
     expect(toGraphPersonLegendTones(strokesByPair.values())).toEqual(["mentorship", "hierarchy"]);

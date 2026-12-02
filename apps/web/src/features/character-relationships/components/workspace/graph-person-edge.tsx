@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils";
 
 import type {
   GraphPersonCircle,
-  GraphPersonEdgeGeometry,
   GraphPersonEdgeInput,
 } from "../../model/workspace/graph-person-edge-geometry";
 import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
@@ -23,11 +22,7 @@ import type { GraphPairStroke } from "../../model/workspace/graph-person-strokes
 import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
 
 import { toGraphPersonDetailLevel } from "../../model/workspace/graph-person-camera";
-import {
-  PERSON_EDGE_GEOMETRY,
-  toGraphPersonEdgeGeometry,
-  toGraphPersonStrokeOffsets,
-} from "../../model/workspace/graph-person-edge-geometry";
+import { toGraphPersonEdgeGeometry } from "../../model/workspace/graph-person-edge-geometry";
 import { toGraphPersonEdgeIdleWeight } from "../../model/workspace/graph-person-emphasis";
 import { GraphPersonRelationChip } from "./graph-person-relation-chip";
 import { useGraphPersonScene } from "./graph-person-scene-context";
@@ -54,42 +49,39 @@ export function GraphPersonEdge({ id, source, target }: EdgeProps<GraphSceneFlow
   const { emphasis, labelPairIds, onFocusChange, rootId, semantics, strokes } =
     useGraphPersonScene();
   const toBadgeLabels = useBadgeLabels();
-  const zoomAllowsLabel = useStore(
+  const isDetailZoom = useStore(
     (state) => toGraphPersonDetailLevel(state.transform[2]) === "detail",
   );
   const connection = connections.get(id);
   const pair = semantics.get(id);
-  const pairStrokes = strokes.get(id);
+  const stroke = strokes.get(id);
   const sourceNode = useInternalNode<GraphSceneFlowNode>(source);
   const targetNode = useInternalNode<GraphSceneFlowNode>(target);
-  if (connection === undefined || pair === undefined || pairStrokes === undefined) return null;
+  if (connection === undefined || pair === undefined || stroke === undefined) return null;
   const sourceCircle = toCircle(sourceNode);
   const targetCircle = toCircle(targetNode);
   if (sourceCircle === null || targetCircle === null) return null;
-  const geometry = toGraphPersonEdgeGeometry({
-    isDirected: false,
-    offset: 0,
-    source: sourceCircle,
-    target: targetCircle,
-  });
-  if (geometry === null) return null;
-
-  const offsets = toGraphPersonStrokeOffsets(pairStrokes.length);
-  const lanes = pairStrokes.flatMap((stroke, index) => {
-    const laneGeometry = toGraphPersonEdgeGeometry(
-      toLaneInput({
-        offset: offsets[index] ?? 0,
-        source: { circle: sourceCircle, id: source },
-        stroke,
-        target: { circle: targetCircle, id: target },
-      }),
-    );
-    return laneGeometry === null ? [] : [{ geometry: laneGeometry, stroke }];
-  });
-  const spread = (pairStrokes.length - 1) * PERSON_EDGE_GEOMETRY.strokeSpacing;
   const isSelected = selection?.kind === "connection" && selection.id === id;
   const isEmphasized = isSelected || (emphasis?.connectionIds.has(id) ?? false);
   const isDimmed = emphasis !== null && !emphasis.connectionIds.has(id) && !isSelected;
+  const geometry = toGraphPersonEdgeGeometry({
+    isDirected: false,
+    source: sourceCircle,
+    target: targetCircle,
+  });
+  const line =
+    isDetailZoom && isEmphasized
+      ? toGraphPersonEdgeGeometry(
+          toLineInput({
+            source: { circle: sourceCircle, id: source },
+            stroke,
+            target: { circle: targetCircle, id: target },
+          }),
+        )
+      : geometry;
+  if (geometry === null || line === null) return null;
+
+  const tone = GRAPH_PERSON_TONES[stroke.tone];
   const strokeWidth = isSelected
     ? PERSON_EDGE_STYLES.width.selected
     : isEmphasized
@@ -102,36 +94,34 @@ export function GraphPersonEdge({ id, source, target }: EdgeProps<GraphSceneFlow
     text.length * PERSON_EDGE_STYLES.labelCharWidth + PERSON_EDGE_STYLES.labelPadding <=
     geometry.freeLength;
   const label =
-    zoomAllowsLabel && !isDimmed && labelPairIds.has(id)
-      ? toBadgeLabels(pair).find(fitsEdge)
-      : undefined;
+    isDetailZoom && labelPairIds.has(id) ? toBadgeLabels(pair).find(fitsEdge) : undefined;
 
   return (
     <g
       className={PERSON_EDGE_STYLES.group}
-      onMouseEnter={() => onFocusChange({ id, kind: "connection" })}
-      onMouseLeave={() => onFocusChange(null)}
+      onMouseEnter={() => onFocusChange({ focus: { id, kind: "connection" }, kind: "pointer" })}
+      onMouseLeave={() => onFocusChange({ focus: null, kind: "pointer" })}
       opacity={opacity}
     >
       {isSelected ? (
         <path
           className={PERSON_EDGE_STYLES.halo}
           d={geometry.path}
-          strokeWidth={PERSON_EDGE_STYLES.haloWidth + spread}
+          strokeWidth={PERSON_EDGE_STYLES.haloWidth}
         />
       ) : null}
-      {lanes.map((lane) => (
-        <GraphPersonEdgeLane
-          geometry={lane.geometry}
-          key={lane.stroke.key}
-          stroke={lane.stroke}
-          strokeWidth={strokeWidth}
-        />
-      ))}
+      <path
+        className={cn("fill-none", tone.line)}
+        d={line.path}
+        strokeDasharray={tone.dash}
+        strokeLinecap="round"
+        strokeWidth={strokeWidth}
+      />
+      {line.arrow === null ? null : <polygon className={tone.arrow} points={line.arrow} />}
       <path
         className={PERSON_EDGE_STYLES.hit}
         d={geometry.path}
-        strokeWidth={PERSON_EDGE_STYLES.hitWidth + spread}
+        strokeWidth={PERSON_EDGE_STYLES.hitWidth}
       />
       {label === undefined ? null : (
         <EdgeLabelRenderer>
@@ -150,30 +140,6 @@ export function GraphPersonEdge({ id, source, target }: EdgeProps<GraphSceneFlow
   );
 }
 
-function GraphPersonEdgeLane({
-  geometry,
-  stroke,
-  strokeWidth,
-}: {
-  geometry: GraphPersonEdgeGeometry;
-  stroke: GraphPairStroke;
-  strokeWidth: number;
-}) {
-  const tone = GRAPH_PERSON_TONES[stroke.tone];
-  return (
-    <>
-      <path
-        className={cn("fill-none", tone.line)}
-        d={geometry.path}
-        strokeDasharray={tone.dash}
-        strokeLinecap="round"
-        strokeWidth={strokeWidth}
-      />
-      {geometry.arrow === null ? null : <polygon className={tone.arrow} points={geometry.arrow} />}
-    </>
-  );
-}
-
 function toCircle(node: InternalNode<GraphSceneFlowNode> | undefined): Nullable<GraphPersonCircle> {
   if (node === undefined) return null;
   const { height, width } = node.measured;
@@ -182,24 +148,22 @@ function toCircle(node: InternalNode<GraphSceneFlowNode> | undefined): Nullable<
   return { center: { x: x + width / 2, y: y + height / 2 }, radius: Math.min(width, height) / 2 };
 }
 
-function toLaneInput({
-  offset,
+function toLineInput({
   source,
   stroke,
   target,
 }: {
-  offset: number;
   source: GraphPersonEdgeEnd;
   stroke: GraphPairStroke;
   target: GraphPersonEdgeEnd;
 }): GraphPersonEdgeInput {
   if (stroke.arrowTowardId === target.id) {
-    return { isDirected: true, offset, source: source.circle, target: target.circle };
+    return { isDirected: true, source: source.circle, target: target.circle };
   }
   if (stroke.arrowTowardId === source.id) {
-    return { isDirected: true, offset: -offset, source: target.circle, target: source.circle };
+    return { isDirected: true, source: target.circle, target: source.circle };
   }
-  return { isDirected: false, offset, source: source.circle, target: target.circle };
+  return { isDirected: false, source: source.circle, target: target.circle };
 }
 
 function useBadgeLabels(): (pair: GraphPairSemantics) => string[] {

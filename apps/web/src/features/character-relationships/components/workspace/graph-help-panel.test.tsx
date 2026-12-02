@@ -42,11 +42,14 @@ const TREE_LINE_KEY_LABELS = [
 ];
 
 const STEPS = [
-  help.panel.steps.character,
-  help.panel.steps.depth,
+  help.panel.steps.rings,
+  help.panel.steps.lines,
+  help.panel.steps.explore,
+  help.panel.steps.center,
   help.panel.steps.branches,
-  help.panel.steps.details,
-  help.panel.steps.path,
+  help.panel.steps.zoom,
+  help.panel.steps.filters,
+  help.panel.steps.spoilers,
 ];
 
 const TREE_STEPS = [
@@ -112,10 +115,35 @@ describe("GraphHelpPanel beside the map", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the five steps in order, each a level 3 title with its text", () => {
+  it("lists the eight steps in order, each under a level 3 title", () => {
     renderHelp();
 
-    expect(listedSteps()).toEqual(STEPS);
+    expect(listedSteps().map(({ title }) => title)).toEqual([
+      "Кола зв’язків",
+      "Основні та всі лінії",
+      "Дослідження персонажів",
+      "Зміна центру карти",
+      "Згортання гілок",
+      "Масштабування",
+      "Фільтри",
+      "Захист від спойлерів",
+    ]);
+  });
+
+  it.each(STEPS)("explains the $title step with its text", ({ text, title }) => {
+    renderHelp();
+
+    const step = within(stepsList())
+      .getAllByRole("listitem")
+      .find((item) => within(item).queryByRole("heading", { level: 3, name: title }) !== null);
+
+    expect(step).toHaveTextContent(text);
+  });
+
+  it("words exploring characters for touch screens as well", () => {
+    renderHelp();
+
+    expect(within(stepsList()).getByText(help.panel.steps.explore.touchText)).toBeInTheDocument();
   });
 
   it("shows the reading context note outside the steps list", () => {
@@ -246,10 +274,10 @@ describe("GraphHelpPanel about the family tree", () => {
     renderHelp({ topic: "tree" });
 
     for (const text of [
-      help.panel.steps.depth.title,
+      help.panel.steps.rings.title,
+      help.panel.steps.center.title,
       help.panel.steps.branches.title,
-      help.panel.steps.details.title,
-      help.panel.steps.path.title,
+      help.panel.steps.spoilers.title,
       help.panel.note,
     ]) {
       expect(within(helpRegion()).queryByText(text)).not.toBeInTheDocument();

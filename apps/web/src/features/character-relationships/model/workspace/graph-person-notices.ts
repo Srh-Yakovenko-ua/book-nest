@@ -1,15 +1,21 @@
-import type { GraphWorkspaceParams } from "./graph-workspace-params";
-import type { GraphPresentationNotice } from "./graph-workspace-presentation";
+import type { Nullable } from "@app/shared";
 
-export function toGraphPersonNotices({
-  notices,
+import type { GraphWorkspaceParams } from "./graph-workspace-params";
+
+export type GraphPersonHint = "dense" | "select";
+
+export function toGraphPersonHint({
+  hasSelection,
+  isDense,
+  lines,
   personMode,
 }: {
-  notices: readonly GraphPresentationNotice[];
+  hasSelection: boolean;
+  isDense: boolean;
+  lines: GraphWorkspaceParams["lines"];
   personMode: GraphWorkspaceParams["personMode"];
-}): { dense: boolean; rest: readonly GraphPresentationNotice[] } {
-  return {
-    dense: personMode === "map" && notices.includes("overBudget"),
-    rest: notices.filter((notice) => notice !== "overBudget"),
-  };
+}): Nullable<GraphPersonHint> {
+  if (personMode !== "map") return null;
+  if (lines === "all") return isDense ? "dense" : null;
+  return hasSelection ? null : "select";
 }

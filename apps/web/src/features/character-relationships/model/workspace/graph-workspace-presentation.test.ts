@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import type { GenealogyExpansion } from "./graph-genealogy-scene";
 import type { NetworkExpansion, NetworkScene } from "./graph-network-scene";
+import type { PersonExpansion } from "./graph-person-scene";
 import type { TreeOptions } from "./graph-tree-scene";
 import type {
   GraphWorkspaceParams,
@@ -30,7 +31,7 @@ import {
 } from "../relationships.fixtures";
 import { EMPTY_GENEALOGY_EXPANSION } from "./graph-genealogy-scene";
 import { EMPTY_NETWORK_EXPANSION } from "./graph-network-scene";
-import { EMPTY_PERSON_EXPANSION } from "./graph-person-scene";
+import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "./graph-person-scene";
 import { TREE_SCENE } from "./graph-tree-scene";
 import { buildGraphWorkspacePresentation } from "./graph-workspace-presentation";
 
@@ -61,6 +62,7 @@ const DEFAULT_PARAMS: GraphWorkspaceParams = {
   characterId: null,
   depth: 1,
   from: null,
+  lines: "primary",
   networkFocus: null,
   networkGroup: "group",
   path: false,
@@ -322,7 +324,7 @@ describe("buildGraphWorkspacePresentation", () => {
     }).toEqual({ ciri: 1, geralt: 0, yennefer: 1 });
   });
 
-  it("offers the branch of a shared neighbour only on the character that owns it", () => {
+  it("offers no collapse on either neighbour when the character they share stays reachable through the other", () => {
     const graph = makeRelationshipGraph({
       edges: [
         makeRelationshipGraphEdge({
@@ -361,9 +363,27 @@ describe("buildGraphWorkspacePresentation", () => {
       yennefer: presentation?.characters.get(CHARACTER.yennefer),
     }).toMatchObject({
       ciri: { branchSize: 0, canCollapse: false, canExpand: false },
-      yennefer: { branchSize: 1, canCollapse: true, canExpand: false },
+      yennefer: { branchSize: 0, canCollapse: false, canExpand: false },
     });
   });
+
+  it.each(["primary", "all"] as const)(
+    "counts the same characters, relationships and pairs with %s lines drawn",
+    (lines) => {
+      const presentation = presentationFor({
+        graph: PERSON_GRAPH,
+        params: { ...PERSON_PARAMS, lines },
+      });
+
+      expect(presentation?.counters).toEqual({
+        edges: 3,
+        kind: "person",
+        neighbors: 2,
+        nodes: 3,
+        pairs: 2,
+      });
+    },
+  );
 
   it("leaves the hop of network characters unset", () => {
     const presentation = presentationFor({
@@ -854,6 +874,49 @@ describe("buildGraphWorkspacePresentation for a crowded person view", () => {
 
     expect(presentation?.notices).toContain("truncated");
   });
+
+  it("does not call a map of 26 characters dense", () => {
+    const presentation = presentationFor({ graph: crowdedGraph, params: PERSON_PARAMS });
+
+    expect(presentation?.person).toEqual({ isDense: false });
+  });
+
+  it.each([
+    { characters: 60, isDense: false, leafCount: 59 },
+    { characters: 61, isDense: true, leafCount: 60 },
+  ])("calls a map of $characters visible characters dense: $isDense", ({ isDense, leafCount }) => {
+    const leaves = numbered("leaf-", 1, leafCount);
+    const graph = makeRelationshipGraph({
+      edges: leaves.map((id) =>
+        makeRelationshipGraphEdge({
+          id: `edge:${CHARACTER.geralt}:${id}`,
+          source: CHARACTER.geralt,
+          target: id,
+        }),
+      ),
+      nodes: [CHARACTER.geralt, ...leaves].map((id) => makeRelationshipGraphNode({ id })),
+    });
+
+    const presentation = presentationFor({ graph, params: PERSON_PARAMS });
+
+    expect(presentation?.person).toEqual({ isDense });
+  });
+});
+
+describe("buildGraphWorkspacePresentation person density outside the person view", () => {
+  it("leaves the person density empty in the network view", () => {
+    const presentation = presentationFor({ graph: OVERVIEW_GRAPH, params: NETWORK_PARAMS });
+
+    expect(presentation?.person).toBeNull();
+  });
+
+  it("leaves the person density empty in the family tree", () => {
+    const presentation = treePresentationFor(
+      makeTree({ edges: [KIN_EDGE.parent], lineage: [KIN_LINK.parent] }),
+    );
+
+    expect(presentation?.person).toBeNull();
+  });
 });
 
 describe("buildGraphWorkspacePresentation for the person view filtered by role", () => {
@@ -918,6 +981,76 @@ describe("buildGraphWorkspacePresentation for the person view filtered by role",
     const params: GraphWorkspaceParams = { ...PERSON_PARAMS, types: ["enemy_of"] };
 
     expect(presentationFor({ graph: familyGraph, params })?.empty).toBe("filteredEmpty");
+  });
+});
+
+describe("buildGraphWorkspacePresentation for a person view with collapsed branches", () => {
+  const ciriChildIds = numbered("ciri-child-", 1, 12);
+  const yenneferChildIds = numbered("yennefer-child-", 1, 12);
+  const branchGraph = makeRelationshipGraph({
+    edges: [
+      [CHARACTER.geralt, CHARACTER.ciri] as const,
+      [CHARACTER.geralt, CHARACTER.yennefer] as const,
+      ...ciriChildIds.map((id) => [CHARACTER.ciri, id] as const),
+      ...yenneferChildIds.map((id) => [CHARACTER.yennefer, id] as const),
+    ].map(([source, target]) =>
+      makeRelationshipGraphEdge({ id: `edge:${source}:${target}`, source, target }),
+    ),
+    nodes: [
+      CHARACTER.geralt,
+      CHARACTER.ciri,
+      CHARACTER.yennefer,
+      ...ciriChildIds,
+      ...yenneferChildIds,
+    ].map((id) => makeRelationshipGraphNode({ id })),
+  });
+
+  function collapsed(...nodeIds: string[]): PersonExpansion {
+    return nodeIds.reduce(
+      (expansion, nodeId) => withPersonBranch({ expansion, nodeId, state: "collapsed" }),
+      EMPTY_PERSON_EXPANSION,
+    );
+  }
+
+  function branchPresentation(person: PersonExpansion) {
+    return presentationFor({ graph: branchGraph, params: PERSON_PARAMS, person });
+  }
+
+  function openPositionsWithout(hiddenIds: readonly string[]) {
+    const open = [...(branchPresentation(EMPTY_PERSON_EXPANSION)?.positions ?? [])];
+    return new Map(open.filter(([id]) => !hiddenIds.includes(id)));
+  }
+
+  it("keeps every character left on the map where it stood before the branch collapsed", () => {
+    expect(branchPresentation(collapsed(CHARACTER.ciri))?.positions).toEqual(
+      openPositionsWithout(ciriChildIds),
+    );
+  });
+
+  it("puts a re-expanded branch back where it stood while another branch stays collapsed", () => {
+    const reopened = withPersonBranch({
+      expansion: collapsed(CHARACTER.ciri, CHARACTER.yennefer),
+      nodeId: CHARACTER.ciri,
+      state: "expanded",
+    });
+
+    expect(branchPresentation(reopened)?.positions).toEqual(openPositionsWithout(yenneferChildIds));
+  });
+
+  it("counts only the characters and relationships left on the map once a branch collapses", () => {
+    expect(branchPresentation(collapsed(CHARACTER.ciri))?.counters).toEqual({
+      edges: 14,
+      kind: "person",
+      neighbors: 2,
+      nodes: 15,
+      pairs: 14,
+    });
+  });
+
+  it("offers expanding a collapsed branch with the characters it would add", () => {
+    expect(
+      branchPresentation(collapsed(CHARACTER.ciri))?.characters.get(CHARACTER.ciri),
+    ).toMatchObject({ branchSize: 12, canCollapse: false, canExpand: true });
   });
 });
 
@@ -1005,11 +1138,13 @@ function presentationFor({
   network = EMPTY_NETWORK_EXPANSION,
   networkFocus = null,
   params,
+  person = EMPTY_PERSON_EXPANSION,
 }: {
   graph: CharacterGraphView;
   network?: NetworkExpansion;
   networkFocus?: Nullable<string>;
   params: GraphWorkspaceParams;
+  person?: PersonExpansion;
 }) {
   return buildGraphWorkspacePresentation({
     data: { graph, kind: "graph" },
@@ -1017,7 +1152,7 @@ function presentationFor({
     network,
     networkFocus,
     params,
-    person: EMPTY_PERSON_EXPANSION,
+    person,
     treeOptions: TREE_SCENE.defaultOptions,
   });
 }

@@ -7,11 +7,13 @@ import { TOOLTIP_DELAY_MS } from "@/components/tooltip-hint";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MaintenanceGate } from "@/features/maintenance";
+import { env } from "@/lib/env";
 import { installGlobalErrorHandlers } from "@/lib/error-handlers";
 import { getQueryClient } from "@/lib/query-client";
 import { reportWebVitals } from "@/lib/vitals";
 
 const isDev = process.env.NODE_ENV !== "production";
+const isReactScanEnabled = isDev && env.NEXT_PUBLIC_REACT_SCAN;
 
 const ReactQueryDevtools = isDev
   ? lazy(() =>
@@ -28,7 +30,7 @@ export function Providers({ children }: { children: ReactNode }) {
     installGlobalErrorHandlers();
     reportWebVitals();
 
-    if (isDev) {
+    if (isReactScanEnabled) {
       void import("react-scan").then(({ scan }) => {
         scan({ enabled: true, log: false });
       });

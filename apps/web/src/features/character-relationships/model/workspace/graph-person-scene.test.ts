@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 import type { PersonExpansion } from "./graph-person-scene";
 
 import { makeRelationshipGraphEdge, makeRelationshipGraphNode } from "../relationships.fixtures";
-import { buildPersonScene, EMPTY_PERSON_EXPANSION, withPersonBranch } from "./graph-person-scene";
+import {
+  buildPersonLayoutScene,
+  buildPersonScene,
+  EMPTY_PERSON_EXPANSION,
+  withPersonBranch,
+} from "./graph-person-scene";
 
 const CHARACTER = {
   child: "a0a0a0a0-0000-4000-8000-000000000005",
@@ -119,27 +124,61 @@ describe("buildPersonScene", () => {
     expect(hubScene(20, expansion)?.nodes).toHaveLength(22);
   });
 
-  it("gives a character reached from two neighbours to the more important one", () => {
-    expect(diamondScene(EMPTY_PERSON_EXPANSION)?.ownerById.get(CHARACTER.hub)).toBe(
-      CHARACTER.right,
+  it("keeps a character shown while another neighbour on the ring before it is open", () => {
+    const scene = diamondScene(collapse(CHARACTER.right));
+
+    expect(new Set(scene?.nodes.map((node) => node.id))).toEqual(
+      new Set([CHARACTER.hub, CHARACTER.left, CHARACTER.right, CHARACTER.root]),
     );
   });
 
-  it("picks the owner by name when both neighbours rank the same", () => {
-    const scene = diamondScene(EMPTY_PERSON_EXPANSION, {
-      left: { displayName: "Boris", importance: "major" },
-      right: { displayName: "Anna", importance: "major" },
-    });
-
-    expect(scene?.ownerById.get(CHARACTER.hub)).toBe(CHARACTER.right);
-  });
-
-  it("hides a character whose owner is collapsed even though another neighbour is open", () => {
-    const scene = diamondScene(collapse(CHARACTER.right));
+  it("hides a character once every neighbour on the ring before it is collapsed", () => {
+    const scene = diamondScene(collapse(CHARACTER.left, collapse(CHARACTER.right)));
 
     expect(new Set(scene?.nodes.map((node) => node.id))).toEqual(
       new Set([CHARACTER.left, CHARACTER.right, CHARACTER.root]),
     );
+  });
+
+  it("lists a character reached from two neighbours only once", () => {
+    expect(
+      diamondScene(EMPTY_PERSON_EXPANSION)
+        ?.nodes.map((node) => node.id)
+        .sort(),
+    ).toEqual([CHARACTER.hub, CHARACTER.left, CHARACTER.right, CHARACTER.root].sort());
+  });
+
+  it("hides a character whose only open link runs along its own ring", () => {
+    const scene = buildPersonScene({
+      edges: toEdges([
+        [CHARACTER.root, CHARACTER.left],
+        [CHARACTER.root, CHARACTER.right],
+        [CHARACTER.left, CHARACTER.hub],
+        [CHARACTER.right, CHARACTER.child],
+        [CHARACTER.hub, CHARACTER.child],
+      ]),
+      expansion: collapse(CHARACTER.left),
+      nodes: toNodes([
+        CHARACTER.root,
+        CHARACTER.left,
+        CHARACTER.right,
+        CHARACTER.hub,
+        CHARACTER.child,
+      ]),
+      rootId: CHARACTER.root,
+    });
+
+    expect(new Set(scene?.nodes.map((node) => node.id))).toEqual(
+      new Set([CHARACTER.child, CHARACTER.left, CHARACTER.right, CHARACTER.root]),
+    );
+  });
+
+  it("never collapses the root", () => {
+    expect(hubScene(2, collapse(CHARACTER.root))?.nodes).toHaveLength(4);
+  });
+
+  it("offers no branch on the root even when asked to collapse it", () => {
+    expect(hubScene(2, collapse(CHARACTER.root))?.branchById.has(CHARACTER.root)).toBe(false);
   });
 
   it("keeps every character shown when a neighbour that owns none is collapsed", () => {
@@ -150,15 +189,54 @@ describe("buildPersonScene", () => {
     );
   });
 
-  it("offers no branch on a neighbour that owns no character", () => {
-    expect(diamondScene(collapse(CHARACTER.left))?.branchById.has(CHARACTER.left)).toBe(false);
+  it("keeps offering to expand a collapsed neighbour whose characters stay shown, with nothing to add", () => {
+    expect(diamondScene(collapse(CHARACTER.left))?.branchById.get(CHARACTER.left)).toEqual({
+      size: 0,
+      state: "collapsed",
+    });
   });
 
   it.each([
-    { expansion: EMPTY_PERSON_EXPANSION, state: "expanded" },
-    { expansion: collapse(CHARACTER.right), state: "collapsed" },
-  ])("reports a one-character branch on the owner while $state", ({ expansion, state }) => {
-    expect(diamondScene(expansion)?.branchById.get(CHARACTER.right)).toEqual({ size: 1, state });
+    { id: CHARACTER.left, side: "left" },
+    { id: CHARACTER.right, side: "right" },
+  ])(
+    "offers no collapse on the $side neighbour while its character stays reachable through the other",
+    ({ id }) => {
+      expect(diamondScene(EMPTY_PERSON_EXPANSION)?.branchById.has(id)).toBe(false);
+    },
+  );
+
+  it("offers to collapse the last open neighbour leading to a shared character", () => {
+    expect(diamondScene(collapse(CHARACTER.right))?.branchById.get(CHARACTER.left)).toEqual({
+      size: 1,
+      state: "expanded",
+    });
+  });
+
+  it("counts a character behind two collapsed neighbours in the expand of each, not twice in total", () => {
+    const scene = diamondScene(collapse(CHARACTER.left, collapse(CHARACTER.right)));
+
+    expect({
+      left: scene?.branchById.get(CHARACTER.left),
+      right: scene?.branchById.get(CHARACTER.right),
+    }).toEqual({
+      left: { size: 1, state: "collapsed" },
+      right: { size: 1, state: "collapsed" },
+    });
+  });
+
+  it("leaves the characters behind a collapsed sub-branch out of what an expand adds", () => {
+    expect(
+      chainScene(collapse(CHARACTER.hub, collapse(CHARACTER.child)))?.branchById.get(CHARACTER.hub),
+    ).toEqual({ size: 2, state: "collapsed" });
+  });
+
+  it("offers no branch on a character hidden behind a collapsed branch", () => {
+    expect(
+      chainScene(collapse(CHARACTER.hub, collapse(CHARACTER.child)))?.branchById.has(
+        CHARACTER.child,
+      ),
+    ).toBe(false);
   });
 
   it("counts every character a branch reaches in its size", () => {
@@ -227,15 +305,51 @@ describe("buildPersonScene", () => {
   });
 });
 
-function chainScene(expansion: PersonExpansion) {
-  return buildPersonScene({
+describe("buildPersonLayoutScene", () => {
+  it.each([
+    { fixture: "chain", input: chainInput() },
+    { fixture: "diamond", input: diamondInput() },
+  ])("lays out the $fixture like a scene with every branch open", ({ input }) => {
+    const scene = buildPersonScene({ ...input, expansion: EMPTY_PERSON_EXPANSION });
+
+    expect(buildPersonLayoutScene(input)).toEqual({
+      edges: scene?.edges,
+      hopById: scene?.hopById,
+      nodes: scene?.nodes,
+      rootId: scene?.rootId,
+    });
+  });
+
+  it("rings the far corner of the diamond two steps from the root", () => {
+    expect(buildPersonLayoutScene(diamondInput())?.hopById).toEqual(
+      new Map([
+        [CHARACTER.hub, 2],
+        [CHARACTER.left, 1],
+        [CHARACTER.right, 1],
+        [CHARACTER.root, 0],
+      ]),
+    );
+  });
+
+  it("lays out nothing when the root is not in the graph", () => {
+    const layout = buildPersonLayoutScene({
+      edges: [],
+      nodes: toNodes([CHARACTER.hub]),
+      rootId: CHARACTER.root,
+    });
+
+    expect(layout).toBeNull();
+  });
+});
+
+function chainInput() {
+  return {
     edges: toEdges([
       [CHARACTER.root, CHARACTER.hub],
       [CHARACTER.hub, CHARACTER.child],
       [CHARACTER.child, CHARACTER.grandchild],
       [CHARACTER.hub, CHARACTER.sibling],
     ]),
-    expansion,
     nodes: toNodes([
       CHARACTER.root,
       CHARACTER.hub,
@@ -244,7 +358,11 @@ function chainScene(expansion: PersonExpansion) {
       CHARACTER.sibling,
     ]),
     rootId: CHARACTER.root,
-  });
+  };
+}
+
+function chainScene(expansion: PersonExpansion) {
+  return buildPersonScene({ ...chainInput(), expansion });
 }
 
 function characterIds(count: number): string[] {
@@ -261,28 +379,25 @@ function collapse(
   return withPersonBranch({ expansion, nodeId, state: "collapsed" });
 }
 
-function diamondScene(
-  expansion: PersonExpansion,
-  parents: Record<"left" | "right", Partial<CharacterGraphNodeView>> = {
-    left: { importance: "major" },
-    right: { importance: "central" },
-  },
-) {
-  return buildPersonScene({
+function diamondInput() {
+  return {
     edges: toEdges([
       [CHARACTER.root, CHARACTER.left],
       [CHARACTER.root, CHARACTER.right],
       [CHARACTER.left, CHARACTER.hub],
       [CHARACTER.right, CHARACTER.hub],
     ]),
-    expansion,
     nodes: [
       ...toNodes([CHARACTER.root, CHARACTER.hub]),
-      makeRelationshipGraphNode({ ...parents.left, id: CHARACTER.left }),
-      makeRelationshipGraphNode({ ...parents.right, id: CHARACTER.right }),
+      makeRelationshipGraphNode({ id: CHARACTER.left, importance: "major" }),
+      makeRelationshipGraphNode({ id: CHARACTER.right, importance: "central" }),
     ],
     rootId: CHARACTER.root,
-  });
+  };
+}
+
+function diamondScene(expansion: PersonExpansion) {
+  return buildPersonScene({ ...diamondInput(), expansion });
 }
 
 function hubScene(childCount: number, expansion: PersonExpansion) {

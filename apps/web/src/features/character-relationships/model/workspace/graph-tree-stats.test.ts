@@ -91,6 +91,7 @@ const TREE_PARAMS: GraphWorkspaceParams = {
   characterId: KIN.root,
   depth: 1,
   from: null,
+  lines: "primary",
   networkFocus: null,
   networkGroup: "group",
   path: false,

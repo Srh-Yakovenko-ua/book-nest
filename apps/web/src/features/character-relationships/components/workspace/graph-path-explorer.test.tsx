@@ -236,6 +236,7 @@ function makeActions(): GraphWorkspaceState["actions"] {
     setGenerations: vi.fn(),
     setNetworkGroup: vi.fn(),
     setPathEndpoints: vi.fn(),
+    setPersonLines: vi.fn(),
     setPersonMode: vi.fn(),
     setTreeOptions: vi.fn(),
     setTreeScope: vi.fn(),

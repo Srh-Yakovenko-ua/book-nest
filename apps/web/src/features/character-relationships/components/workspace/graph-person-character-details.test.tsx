@@ -21,12 +21,20 @@ vi.mock("@/i18n/navigation", () => ({
 
 const person = messages.relationships.workspace.panel.person;
 
+const character = messages.relationships.workspace.panel.character;
+
 const importance = messages.characters.importance;
 
 const translatePerson = createTranslator({
   locale: "uk",
   messages,
   namespace: "relationships.workspace.panel.person",
+});
+
+const translateCharacter = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.workspace.panel.character",
 });
 
 const NODE = makeRelationshipGraphNode({ importance: "central" });
@@ -48,17 +56,14 @@ const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => 
   },
 }));
 
-function nearestRows() {
-  return screen.getAllByRole("button", { name: /Neighbor/ });
-}
-
-function renderDetails(
+function detailsElement(
   overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
 ) {
-  renderWithProviders(
+  return (
     <GraphPersonCharacterDetails
       bookId={RELATIONSHIP_FIXTURE.book.id}
       branch={null}
+      hop={2}
       isPartial={false}
       isRoot={false}
       mapCharacters={6}
@@ -69,8 +74,18 @@ function renderDetails(
       onOpenConnection={vi.fn()}
       reach={{ neighbors: 5, relationships: 7 }}
       {...overrides}
-    />,
+    />
   );
+}
+
+function nearestRows() {
+  return screen.getAllByRole("button", { name: /Neighbor/ });
+}
+
+function renderDetails(
+  overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
+) {
+  return renderWithProviders(detailsElement(overrides));
 }
 
 describe("GraphPersonCharacterDetails", () => {
@@ -157,7 +172,7 @@ describe("GraphPersonCharacterDetails", () => {
   });
 
   it("badges the map center and hides the make-center action", () => {
-    renderDetails({ isRoot: true, onMakeCenter: null });
+    renderDetails({ hop: 0, isRoot: true, onMakeCenter: null });
 
     expect(screen.getByText(person.root)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: person.makeCenter })).not.toBeInTheDocument();
@@ -187,5 +202,124 @@ describe("GraphPersonCharacterDetails", () => {
     expect(
       screen.queryByText(translatePerson("importance", { label: importance.not_specified })),
     ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { hop: 1, text: "1 крок від центру" },
+    { hop: 2, text: "2 кроки від центру" },
+    { hop: 5, text: "5 кроків від центру" },
+  ])("says a non-center character is $text", ({ hop, text }) => {
+    renderDetails({ hop });
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("shows no distance from the center on the map center", () => {
+    renderDetails({ hop: 0, isRoot: true, onMakeCenter: null });
+
+    expect(screen.queryByText(/від центру/)).not.toBeInTheDocument();
+  });
+
+  it("finds the path from a non-center character", async () => {
+    const onFindPath = vi.fn();
+    renderDetails({ onFindPath });
+
+    await userEvent.click(screen.getByRole("button", { name: person.findPath }));
+
+    expect(onFindPath).toHaveBeenCalledOnce();
+  });
+
+  it("counts the characters a collapsed branch hides", () => {
+    renderDetails({ branch: { count: 4, expanded: false, onToggle: vi.fn() } });
+
+    expect(
+      within(screen.getByRole("region", { name: character.collapsedTitle })).getByText(
+        translateCharacter("collapsedHidden", { count: 4 }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("explains that characters reached through other open branches stay on the map", () => {
+    renderDetails({ branch: { count: 4, expanded: false, onToggle: vi.fn() } });
+
+    expect(
+      within(screen.getByRole("region", { name: character.collapsedTitle })).getByText(
+        character.branchNote,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("expands a collapsed branch from the panel", async () => {
+    const onToggle = vi.fn();
+    renderDetails({ branch: { count: 4, expanded: false, onToggle } });
+
+    await userEvent.click(screen.getByRole("button", { name: character.expand }));
+
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the hidden count out of a collapsed branch whose characters stay on the map", () => {
+    renderDetails({ branch: { count: 0, expanded: false, onToggle: vi.fn() } });
+
+    expect(
+      screen.queryByText(translateCharacter("collapsedHidden", { count: 0 })),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still expands a collapsed branch whose characters stay on the map", async () => {
+    const onToggle = vi.fn();
+    renderDetails({ branch: { count: 0, expanded: false, onToggle } });
+
+    await userEvent.click(screen.getByRole("button", { name: character.expand }));
+
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("offers no collapse action on a collapsed branch", () => {
+    renderDetails({ branch: { count: 4, expanded: false, onToggle: vi.fn() } });
+
+    expect(screen.queryByRole("button", { name: character.collapse })).not.toBeInTheDocument();
+  });
+
+  it("collapses an expanded branch from the panel", async () => {
+    const onToggle = vi.fn();
+    renderDetails({ branch: { count: 3, expanded: true, onToggle } });
+
+    await userEvent.click(screen.getByRole("button", { name: character.collapse }));
+
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("shows no collapsed branch block on an expanded branch", () => {
+    renderDetails({ branch: { count: 3, expanded: true, onToggle: vi.fn() } });
+
+    expect(
+      screen.queryByRole("region", { name: character.collapsedTitle }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { after: character.expand, before: character.collapse, expanded: true },
+    { after: character.collapse, before: character.expand, expanded: false },
+  ])(
+    "keeps focus on the branch action when its label flips from $before to $after",
+    async ({ after, before, expanded }) => {
+      const branch = { count: 3, expanded, onToggle: vi.fn() };
+      const view = renderDetails({ branch });
+      const action = screen.getByRole("button", { name: before });
+
+      await userEvent.click(action);
+      view.rerender(detailsElement({ branch: { ...branch, expanded: !expanded } }));
+
+      expect(screen.getByRole("button", { name: after })).toBe(action);
+      expect(action).toHaveFocus();
+    },
+  );
+
+  it("offers no branch action on a character without a branch", () => {
+    renderDetails({ branch: null });
+
+    expect(screen.queryByRole("button", { name: character.expand })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: character.collapse })).not.toBeInTheDocument();
   });
 });

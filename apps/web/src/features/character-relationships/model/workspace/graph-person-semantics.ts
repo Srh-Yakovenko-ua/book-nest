@@ -7,8 +7,8 @@ import type {
 
 import type { GraphConnection, GraphConnectionDirection } from "./graph-connections";
 
-export const GRAPH_PERSON_LABELS = {
-  maxRootPairs: 8,
+const GRAPH_PERSON_PAIR_LABELS = {
+  maxFocusPairs: 8,
 } as const;
 
 export type GraphCharacterReach = {
@@ -33,6 +33,11 @@ export type GraphPairSemantics = {
 };
 
 export type GraphPairTone = "masked" | "mixed" | RelationshipCategory;
+
+type GraphPairSemanticsInput = {
+  connection: GraphConnection;
+  edgeById: ReadonlyMap<string, CharacterGraphEdgeView>;
+};
 
 export function filterGraphPairEntries({
   entries,
@@ -104,28 +109,10 @@ export function toGraphPairEntries({
     );
 }
 
-export function toGraphPairSemantics({
-  connection,
-  edgeById,
-}: {
-  connection: GraphConnection;
-  edgeById: ReadonlyMap<string, CharacterGraphEdgeView>;
-}): GraphPairSemantics {
-  const edges = connection.edgeIds.flatMap((id) => {
-    const edge = edgeById.get(id);
-    return edge === undefined ? [] : [edge];
-  });
-  const isMasked =
-    connection.hasMaskedSemantics || edges.length === 0 || edges.some(isMaskedGraphEdge);
-  const [first] = edges;
-  return {
-    direction: connection.direction,
-    maskedCount: edges.filter(isMaskedGraphEdge).length,
-    relationshipCount: edges.length,
-    singleEdge: !isMasked && edges.length === 1 && first !== undefined ? first : null,
-    tone: isMasked ? "masked" : toVisibleTone({ direction: connection.direction, edges }),
-    visibleTypes: [...new Set(edges.flatMap(toVisibleTypes))],
-  };
+export function toGraphPairSemantics(input: GraphPairSemanticsInput): GraphPairSemantics {
+  const edges = toPairEdges(input);
+  const { connection } = input;
+  return toSemantics({ connection, edges, tone: toSharedPairTone({ connection, edges }) });
 }
 
 export function toGraphPairSemanticsById({
@@ -138,29 +125,36 @@ export function toGraphPairSemanticsById({
   const edgeById = new Map(edges.map((edge) => [edge.id, edge] as const));
   return new Map(
     connections.map(
-      (connection) => [connection.id, toGraphPairSemantics({ connection, edgeById })] as const,
+      (connection) => [connection.id, toPersonPairSemantics({ connection, edgeById })] as const,
     ),
   );
 }
 
 export function toGraphPersonLabelPairIds({
-  connections,
-  rootId,
+  pairIds,
   semantics,
 }: {
-  connections: readonly GraphConnection[];
-  rootId: string;
+  pairIds: ReadonlySet<string>;
   semantics: ReadonlyMap<string, GraphPairSemantics>;
 }): ReadonlySet<string> {
-  const rootPairs = connections.filter(
-    (connection) => connection.sourceId === rootId || connection.targetId === rootId,
-  );
-  if (rootPairs.length > GRAPH_PERSON_LABELS.maxRootPairs) return new Set();
-  return new Set(
-    rootPairs
-      .filter((connection) => semantics.get(connection.id)?.tone !== "masked")
-      .map((connection) => connection.id),
-  );
+  if (pairIds.size > GRAPH_PERSON_PAIR_LABELS.maxFocusPairs) return new Set();
+  return new Set([...pairIds].filter((id) => semantics.get(id)?.tone !== "masked"));
+}
+
+export function toGraphPersonPairTone({
+  connection,
+  edges,
+}: {
+  connection: Pick<GraphConnection, "hasMaskedSemantics">;
+  edges: readonly CharacterGraphEdgeView[];
+}): GraphPairTone {
+  const isMasked =
+    connection.hasMaskedSemantics || edges.length === 0 || edges.some(isMaskedGraphEdge);
+  if (isMasked) return "masked";
+  const categories = new Set(edges.map((edge) => edge.category));
+  const [category] = categories;
+  if (categories.size !== 1 || category === undefined || category === null) return "mixed";
+  return category;
 }
 
 function compareNames(left: string, right: string): number {
@@ -179,17 +173,49 @@ function otherEndOf({
   return null;
 }
 
-function toVisibleTone({
-  direction,
+function toPairEdges({ connection, edgeById }: GraphPairSemanticsInput): CharacterGraphEdgeView[] {
+  return connection.edgeIds.flatMap((id) => {
+    const edge = edgeById.get(id);
+    return edge === undefined ? [] : [edge];
+  });
+}
+
+function toPersonPairSemantics(input: GraphPairSemanticsInput): GraphPairSemantics {
+  const edges = toPairEdges(input);
+  const { connection } = input;
+  return toSemantics({ connection, edges, tone: toGraphPersonPairTone({ connection, edges }) });
+}
+
+function toSemantics({
+  connection,
+  edges,
+  tone,
+}: {
+  connection: GraphConnection;
+  edges: readonly CharacterGraphEdgeView[];
+  tone: GraphPairTone;
+}): GraphPairSemantics {
+  const [first] = edges;
+  return {
+    direction: connection.direction,
+    maskedCount: edges.filter(isMaskedGraphEdge).length,
+    relationshipCount: edges.length,
+    singleEdge: tone !== "masked" && edges.length === 1 && first !== undefined ? first : null,
+    tone,
+    visibleTypes: [...new Set(edges.flatMap(toVisibleTypes))],
+  };
+}
+
+function toSharedPairTone({
+  connection,
   edges,
 }: {
-  direction: GraphConnectionDirection;
+  connection: Pick<GraphConnection, "direction" | "hasMaskedSemantics">;
   edges: readonly CharacterGraphEdgeView[];
 }): GraphPairTone {
-  const categories = new Set(edges.map((edge) => edge.category));
-  const [category] = categories;
-  if (categories.size !== 1 || category === undefined || category === null) return "mixed";
-  return edges.length > 1 && direction.kind === "mixed" ? "mixed" : category;
+  const tone = toGraphPersonPairTone({ connection, edges });
+  if (tone === "masked" || tone === "mixed") return tone;
+  return edges.length > 1 && connection.direction.kind === "mixed" ? "mixed" : tone;
 }
 
 function toVisibleTypes(edge: CharacterGraphEdgeView): RelationshipType[] {

@@ -6,13 +6,18 @@ import { useTranslations } from "next-intl";
 
 import { assertNever } from "@/lib/assert-never";
 
+import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 
 import { useNetworkBucketLabel } from "./use-network-bucket-label";
 
-export function useGraphCounterText(
-  presentation: Nullable<GraphWorkspacePresentation>,
-): Nullable<string> {
+export function useGraphCounterText({
+  personMode,
+  presentation,
+}: {
+  personMode: GraphWorkspaceParams["personMode"];
+  presentation: Nullable<GraphWorkspacePresentation>;
+}): Nullable<string> {
   const t = useTranslations("relationships.workspace.counters");
   const toBucketLabel = useNetworkBucketLabel();
   if (presentation === null) return null;
@@ -42,7 +47,7 @@ export function useGraphCounterText(
         shownGroups: counters.shownGroups,
       });
     case "person":
-      return t("person", {
+      return t(personMode === "list" ? "personList" : "person", {
         nodes: counters.nodes,
         pairs: counters.pairs,
         relationships: counters.edges,

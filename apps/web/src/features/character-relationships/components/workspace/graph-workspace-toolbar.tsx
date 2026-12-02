@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Segmented } from "@/components/ui/segmented";
+import { cn } from "@/lib/utils";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { TreeOptions } from "../../model/workspace/graph-tree-scene";
@@ -29,6 +30,7 @@ import { RelationshipParticipantPicker } from "../relationship-participant-picke
 import { GraphGenealogyBar } from "./graph-genealogy-bar";
 import { GraphNetworkToolbar } from "./graph-network-toolbar";
 import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
+import { GraphPersonLinesSwitch } from "./graph-person-lines-switch";
 import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphTreeFiltersPanel } from "./graph-tree-filters-panel";
 import { GraphTreeGenerationsControl } from "./graph-tree-generations-control";
@@ -104,8 +106,12 @@ export function GraphWorkspaceToolbar({
   const isGenealogy = isTree && params.treeScope === "full";
   const usesRoot = params.view !== "network" && !isGenealogy;
   const isGuidedStart = usesRoot && params.characterId === null;
-  const grouped = isTree && (isShort || widthClass === "compact");
+  const isPersonScene = params.view === "person" && !isGuidedStart;
+  const isPersonCompact = isPersonScene && widthClass === "compact";
+  const grouped = (isTree && (isShort || widthClass === "compact")) || isPersonCompact;
   const pathFrom = params.view === "network" ? null : params.characterId;
+  const isPersonControls = isPersonScene && !isPersonCompact;
+  const controlSize = isPersonCompact ? "touch" : "toolbar";
 
   if (params.view === "network") {
     return (
@@ -145,19 +151,20 @@ export function GraphWorkspaceToolbar({
           />
         </div>
       ) : null}
-      {params.view === "person" && !isGuidedStart ? (
-        <div className="flex items-center gap-2">
+      {isPersonScene ? (
+        <div className={cn("flex items-center gap-2", isPersonCompact && "flex-1")}>
           <span aria-hidden className="hidden text-sm text-muted-foreground @3xl/workspace:inline">
             {t("depth.label")}
           </span>
           <Segmented
+            block={isPersonCompact}
             label={t("depth.label")}
             onValueChange={(value) => actions.setDepth(Number(value))}
             options={TOOLBAR.depthOptions.map((depth) => ({
               label: t("depth.short", { depth }),
               value: String(depth),
             }))}
-            size="toolbar"
+            size={controlSize}
             value={String(params.depth)}
           />
         </div>
@@ -178,19 +185,25 @@ export function GraphWorkspaceToolbar({
           />
         </>
       ) : null}
-      {params.view === "person" && !isGuidedStart ? (
+      {isPersonScene ? (
         <GraphPersonFiltersPanel
           categories={params.categories}
           onChange={actions.setFilters}
           onReset={actions.resetFilters}
           triggerId={filtersTriggerId}
+          triggerSize={isPersonCompact ? "touch" : "regular"}
           types={params.types}
         />
       ) : null}
       {grouped ? (
         <MoreActions
           genealogy={genealogy}
-          onOpenPath={() => actions.openPath({ from: pathFrom })}
+          onOpenPath={() =>
+            actions.openPath(
+              isPersonCompact ? { from: pathFrom, origin: "toolbar" } : { from: pathFrom },
+            )
+          }
+          triggerClassName={isPersonCompact ? "size-11" : "size-10"}
         />
       ) : (
         <>
@@ -207,9 +220,12 @@ export function GraphWorkspaceToolbar({
           </Button>
         </>
       )}
-      {params.view === "person" && !isGuidedStart && widthClass !== "compact" ? (
+      {isPersonControls && params.personMode === "map" ? (
+        <GraphPersonLinesSwitch actions={actions} params={params} />
+      ) : null}
+      {isPersonControls ? (
         <div className="ml-auto">
-          <GraphPersonModeSwitch actions={actions} block={false} params={params} />
+          <GraphPersonModeSwitch actions={actions} block={false} params={params} size="toolbar" />
         </div>
       ) : null}
     </div>
@@ -245,9 +261,11 @@ function ExpandAllButton({ genealogy }: { genealogy: GraphToolbarGenealogy }) {
 function MoreActions({
   genealogy,
   onOpenPath,
+  triggerClassName,
 }: {
   genealogy: Nullable<GraphToolbarGenealogy>;
   onOpenPath: () => void;
+  triggerClassName: "size-10" | "size-11";
 }) {
   const t = useTranslations("relationships.workspace");
 
@@ -256,7 +274,8 @@ function MoreActions({
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={t("toolbar.more")}
-          className="size-10"
+          className={triggerClassName}
+          data-graph-path-origin="toolbar"
           size="icon"
           type="button"
           variant="outline"

@@ -28,9 +28,13 @@ export const GRAPH_WORKSPACE_VIEWS = ["person", "tree", "network"] as const;
 
 export const GRAPH_PERSON_MODES = ["map", "list"] as const;
 
+export const GRAPH_PERSON_LINES = ["primary", "all"] as const;
+
 export const GRAPH_TREE_SCOPES = ["branch", "full"] as const;
 
 export const NETWORK_GROUPINGS = ["group", "components", "importance"] as const;
+
+export type GraphPersonLines = (typeof GRAPH_PERSON_LINES)[number];
 
 export type GraphPersonMode = (typeof GRAPH_PERSON_MODES)[number];
 
@@ -116,6 +120,7 @@ export const graphWorkspaceParsers = {
     min: CHARACTER_GRAPH_DEPTH_MIN,
   }).withDefault(CHARACTER_GRAPH_DEPTH_DEFAULT),
   from: parseAsUuid,
+  lines: parseAsStringLiteral(GRAPH_PERSON_LINES).withDefault("primary"),
   networkFocus: parseAsNetworkFocus,
   networkGroup: parseAsStringLiteral(NETWORK_GROUPINGS).withDefault("group"),
   path: parseAsPathFlag.withDefault(false),
@@ -140,7 +145,12 @@ const FILTERS_RESET = {
 
 export const GRAPH_WORKSPACE_RESET = {
   filters: FILTERS_RESET,
-  map: { ...FILTERS_RESET, characterId: null, depth: CHARACTER_GRAPH_DEPTH_DEFAULT },
+  map: {
+    ...FILTERS_RESET,
+    characterId: null,
+    depth: CHARACTER_GRAPH_DEPTH_DEFAULT,
+    lines: "primary",
+  },
   network: {
     ...FILTERS_RESET,
     from: null,
@@ -151,7 +161,7 @@ export const GRAPH_WORKSPACE_RESET = {
   },
 } satisfies {
   filters: Pick<GraphWorkspaceParams, "categories" | "types">;
-  map: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "types">;
+  map: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "lines" | "types">;
   network: Pick<
     GraphWorkspaceParams,
     "categories" | "from" | "networkFocus" | "networkGroup" | "path" | "to" | "types"
@@ -169,6 +179,7 @@ export function canonicalizeGraphWorkspaceParams(
     ...params,
     ...filters,
     from: params.path ? params.from : null,
+    lines: params.view === "person" ? params.lines : "primary",
     networkFocus: params.view === "network" ? params.networkFocus : null,
     personMode: params.view === "person" ? params.personMode : "map",
     to: params.path ? params.to : null,
@@ -182,12 +193,13 @@ export function countGraphWorkspaceFilters(
 }
 
 export function isGraphWorkspaceMapChanged(
-  params: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "types">,
+  params: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "lines" | "types">,
 ): boolean {
   return (
     params.characterId !== null ||
     countGraphWorkspaceFilters(params) > 0 ||
-    params.depth !== CHARACTER_GRAPH_DEPTH_DEFAULT
+    params.depth !== CHARACTER_GRAPH_DEPTH_DEFAULT ||
+    params.lines !== GRAPH_WORKSPACE_RESET.map.lines
   );
 }
 

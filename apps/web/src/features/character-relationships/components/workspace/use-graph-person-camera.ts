@@ -4,12 +4,15 @@ import type { Nullable } from "@app/shared";
 
 import { useReactFlow, useStoreApi } from "@xyflow/react";
 
+import type { RelationshipGraphPoint } from "../../model/relationship-graph-layout";
 import type {
   GraphPersonArea,
   GraphPersonBox,
   GraphPersonOuterRing,
+  GraphPersonPaneFrame,
   GraphPersonViewport,
 } from "../../model/workspace/graph-person-camera";
+import type { GraphPersonLabels } from "../../model/workspace/graph-person-labels";
 import type {
   GraphSceneFlowEdge,
   GraphSceneFlowNode,
@@ -19,10 +22,17 @@ import type {
 
 import {
   fitGraphPersonBounds,
+  fitGraphPersonMap,
+  keepGraphPersonScreenAnchor,
   toGraphPersonBounds,
+  toGraphPersonDetailLevel,
   toGraphPersonInitialViewport,
   toGraphPersonRevealViewport,
 } from "../../model/workspace/graph-person-camera";
+import {
+  toGraphPersonLabelZoom,
+  toGraphPersonReadableBoxes,
+} from "../../model/workspace/graph-person-labels";
 import { toGraphPersonRings } from "../../model/workspace/graph-person-rings";
 import { useGraphScene } from "./graph-scene-context";
 
@@ -60,6 +70,18 @@ export function useGraphPersonCamera() {
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const { characters, connections, selection } = useGraphScene();
+
+  function toAnchorPoint(ids: ReadonlySet<string>): Nullable<RelationshipGraphPoint> {
+    const points = [...ids].flatMap((id) => {
+      const node = flow.getNode(id);
+      return node === undefined ? [] : [node.position];
+    });
+    if (points.length === 0) return null;
+    return {
+      x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+      y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+    };
+  }
 
   function toBoxes(ids: Nullable<ReadonlySet<string>>): GraphPersonBox[] {
     return [...store.getState().nodeLookup.values()].flatMap((node) => {
@@ -127,6 +149,54 @@ export function useGraphPersonCamera() {
     );
   }
 
+  function fitMap({
+    cover,
+    duration,
+    labels,
+  }: {
+    cover: GraphPersonCover;
+    duration: number;
+    labels: GraphPersonLabels;
+  }) {
+    const bounds = toGraphPersonBounds({ boxes: toBoxes(null), ring: toOuterRing() });
+    if (bounds === null) return;
+    void flow.setViewport(
+      fitGraphPersonMap({
+        area: toArea(cover),
+        bounds,
+        labelBoxesAt: (zoom) =>
+          toGraphPersonReadableBoxes(
+            labels({ level: toGraphPersonDetailLevel(zoom), zoom: toGraphPersonLabelZoom(zoom) }),
+          ),
+        padding: PERSON_CAMERA_VIEW.fitPadding,
+        zoom: toZoomRange(),
+      }),
+      { duration },
+    );
+  }
+
+  function keepAnchor({
+    cover,
+    ids,
+    next,
+    previous,
+    viewport,
+  }: {
+    cover: GraphPersonCover;
+    ids: ReadonlySet<string>;
+    next: GraphPersonPaneFrame;
+    previous: GraphPersonPaneFrame;
+    viewport: GraphPersonViewport;
+  }): GraphPersonViewport {
+    return keepGraphPersonScreenAnchor({
+      anchor: toAnchorPoint(ids),
+      area: toArea(cover),
+      next,
+      previous,
+      viewport,
+    });
+  }
+
   function toReveal({
     cover,
     ids,
@@ -168,16 +238,15 @@ export function useGraphPersonCamera() {
     cover,
     duration,
     id,
-    zoom,
   }: {
     cover: GraphPersonCover;
     duration: number;
     id: string;
-    zoom: number;
   }) {
     const node = flow.getNode(id);
     if (node === undefined) return;
     const area = toArea(cover);
+    const zoom = flow.getZoom();
     void flow.setViewport(
       {
         x: area.x + area.width / 2 - node.position.x * zoom,
@@ -188,5 +257,5 @@ export function useGraphPersonCamera() {
     );
   }
 
-  return { center, fitAll, initialize, resume, toReveal };
+  return { center, fitAll, fitMap, initialize, keepAnchor, resume, toReveal };
 }

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleAlert,
   Crown,
+  GitFork,
   Info,
   Route,
   UserRound,
@@ -14,7 +15,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { TruncatedText } from "@/components/truncated-text";
@@ -44,9 +45,13 @@ export type GraphPersonNearestItem = {
   semantics: GraphPairSemantics;
 };
 
+type GraphPersonBranchAction = { count: number; expanded: boolean; onToggle: () => void };
+
 type GraphPersonCharacterDetailsProps = {
   bookId: string;
-  branch: Nullable<{ expanded: boolean; onToggle: () => void }>;
+  branch: Nullable<GraphPersonBranchAction>;
+  children?: ReactNode;
+  hop: Nullable<number>;
   isPartial: boolean;
   isRoot: boolean;
   mapCharacters: number;
@@ -61,6 +66,8 @@ type GraphPersonCharacterDetailsProps = {
 export function GraphPersonCharacterDetails({
   bookId,
   branch,
+  children,
+  hop,
   isPartial,
   isRoot,
   mapCharacters,
@@ -76,6 +83,7 @@ export function GraphPersonCharacterDetails({
   const tImportance = useTranslations("characters.importance");
   const nearestId = useId();
   const listId = useId();
+  const collapsedId = useId();
   const [showAll, setShowAll] = useState(false);
   const toLabel = useGraphPairLabel();
   const visible = showAll ? nearest : nearest.slice(0, PERSON_DETAILS.nearestPreview);
@@ -105,6 +113,9 @@ export function GraphPersonCharacterDetails({
               text={node.displayName}
             />
           </h3>
+          {isRoot || hop === null ? null : (
+            <p className="text-sm text-muted-foreground">{tPerson("hops", { count: hop })}</p>
+          )}
           <div className="flex flex-wrap gap-1">
             {isRoot ? (
               <Badge variant="primary">
@@ -170,6 +181,23 @@ export function GraphPersonCharacterDetails({
           </PopoverContent>
         </Popover>
       </section>
+      {branch === null || branch.expanded ? null : (
+        <section
+          aria-labelledby={collapsedId}
+          className="flex gap-2.5 rounded-xl border border-border bg-muted/40 p-3"
+        >
+          <GitFork aria-hidden className="mt-0.5 size-4 shrink-0 text-icon" />
+          <div className="flex min-w-0 flex-col gap-1 text-sm">
+            <h4 className="font-semibold text-ink" id={collapsedId}>
+              {t("collapsedTitle")}
+            </h4>
+            {branch.count === 0 ? null : (
+              <p className="text-foreground">{t("collapsedHidden", { count: branch.count })}</p>
+            )}
+            <p className="text-muted-foreground">{t("branchNote")}</p>
+          </div>
+        </section>
+      )}
       <div className="flex flex-col gap-2">
         {onMakeCenter === null ? null : (
           <Button className="w-full" onClick={onMakeCenter} type="button">
@@ -196,12 +224,18 @@ export function GraphPersonCharacterDetails({
           </Button>
         </div>
         {branch === null ? null : (
-          <Button className="w-full" onClick={branch.onToggle} type="button" variant="ghost">
+          <Button
+            className="w-full"
+            onClick={branch.onToggle}
+            type="button"
+            variant={branch.expanded ? "ghost" : "secondary"}
+          >
             <UiIcon name={branch.expanded ? "minus" : "plus"} size={14} />
             {t(branch.expanded ? "collapse" : "expand")}
           </Button>
         )}
       </div>
+      {children}
       <section aria-labelledby={nearestId} className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-heading text-base font-semibold text-ink" id={nearestId}>

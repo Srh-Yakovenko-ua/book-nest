@@ -212,15 +212,53 @@ describe("toGraphPairSemantics", () => {
   });
 });
 
-describe("toGraphPersonLabelPairIds", () => {
-  it("labels only the visible pairs that touch the root", () => {
-    const edges = [
-      relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri),
-      relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.yennefer, { typeHidden: true }),
-      relationship(RELATIONSHIP.third, CHARACTER.ciri, CHARACTER.yennefer),
-    ];
+describe("toGraphPairSemanticsById", () => {
+  it.each<{ edges: CharacterGraphEdgeView[]; label: string; tone: GraphPairTone }>([
+    {
+      edges: [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri),
+        relationship(RELATIONSHIP.second, CHARACTER.ciri, CHARACTER.geralt),
+      ],
+      label: "its edges share a category but run in opposite directions",
+      tone: "family",
+    },
+    {
+      edges: [
+        relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri),
+        relationship(RELATIONSHIP.second, CHARACTER.ciri, CHARACTER.geralt, SEMANTICS.mentor),
+      ],
+      label: "its edges have different categories",
+      tone: "mixed",
+    },
+  ])("tones a person pair as $tone when $label", ({ edges, tone }) => {
+    const semantics = toGraphPairSemanticsById({ connections: toGraphConnections(edges), edges });
 
-    expect(labelledPairIdsAroundGeralt(edges)).toEqual(
+    expect([...semantics.values()].map((pair) => pair.tone)).toEqual([tone]);
+  });
+});
+
+describe("toGraphPersonLabelPairIds", () => {
+  const edges = [
+    relationship(RELATIONSHIP.first, CHARACTER.geralt, CHARACTER.ciri),
+    relationship(RELATIONSHIP.second, CHARACTER.geralt, CHARACTER.yennefer, { typeHidden: true }),
+    relationship(RELATIONSHIP.third, CHARACTER.ciri, CHARACTER.yennefer),
+  ];
+
+  it("labels only the pairs in focus", () => {
+    const pairIds = new Set([toGraphConnectionId(CHARACTER.ciri, CHARACTER.yennefer)]);
+
+    expect(labelledPairIds({ edges, pairIds })).toEqual(
+      new Set([toGraphConnectionId(CHARACTER.ciri, CHARACTER.yennefer)]),
+    );
+  });
+
+  it("never labels a masked pair in focus", () => {
+    const pairIds = new Set([
+      toGraphConnectionId(CHARACTER.geralt, CHARACTER.ciri),
+      toGraphConnectionId(CHARACTER.geralt, CHARACTER.yennefer),
+    ]);
+
+    expect(labelledPairIds({ edges, pairIds })).toEqual(
       new Set([toGraphConnectionId(CHARACTER.geralt, CHARACTER.ciri)]),
     );
   });
@@ -228,12 +266,14 @@ describe("toGraphPersonLabelPairIds", () => {
   it.each([
     { labelled: 8, pairs: 8 },
     { labelled: 0, pairs: 9 },
-  ])("labels $labelled pairs when the root has $pairs pairs", ({ labelled, pairs }) => {
-    const edges = Array.from({ length: pairs }, (_, index) =>
+  ])("labels $labelled pairs when $pairs pairs are in focus", ({ labelled, pairs }) => {
+    const crowd = Array.from({ length: pairs }, (_, index) =>
       relationship(`edge-${index}`, CHARACTER.geralt, `neighbour-${index}`),
     );
 
-    expect(labelledPairIdsAroundGeralt(edges).size).toBe(labelled);
+    const pairIds = new Set(toGraphConnections(crowd).map((connection) => connection.id));
+
+    expect(labelledPairIds({ edges: crowd, pairIds }).size).toBe(labelled);
   });
 });
 
@@ -331,14 +371,16 @@ describe("filterGraphPairEntries", () => {
   });
 });
 
-function labelledPairIdsAroundGeralt(
-  edges: readonly CharacterGraphEdgeView[],
-): ReadonlySet<string> {
-  const connections = toGraphConnections(edges);
+function labelledPairIds({
+  edges,
+  pairIds,
+}: {
+  edges: readonly CharacterGraphEdgeView[];
+  pairIds: ReadonlySet<string>;
+}): ReadonlySet<string> {
   return toGraphPersonLabelPairIds({
-    connections,
-    rootId: CHARACTER.geralt,
-    semantics: toGraphPairSemanticsById({ connections, edges }),
+    pairIds,
+    semantics: toGraphPairSemanticsById({ connections: toGraphConnections(edges), edges }),
   });
 }
 
