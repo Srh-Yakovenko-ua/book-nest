@@ -43,6 +43,8 @@ const ROOT_PARTICIPANT: RelationshipParticipant = {
 
 const GENEALOGY_SEARCH = { treeScope: "full", view: "tree" };
 
+const GENERATIONS_TRIGGER = translate("generations.trigger", { down: 2, up: 2 });
+
 const NETWORK_SEARCH = { view: "network" };
 
 const NETWORK_TRIGGER_IDS = {
@@ -141,6 +143,11 @@ function makeNetworkPanels(overrides: Partial<GraphNetworkPanels> = {}): GraphNe
   };
 }
 
+async function openGenerations(triggerName: string): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole("button", { name: triggerName }));
+  return screen.findByRole("dialog", { name: copy.generations.title });
+}
+
 async function openTreeFilters(triggerName: string): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole("button", { name: triggerName }));
   return screen.findByRole("dialog", { name: copy.filters.panel.title });
@@ -225,7 +232,7 @@ describe("GraphWorkspaceToolbar", () => {
     renderToolbar({ search: { characterId: CHARACTER_ID, ...GENEALOGY_SEARCH } });
 
     expect(screen.queryByRole("combobox", { name: copy.picker.label })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: copy.generations.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: GENERATIONS_TRIGGER })).not.toBeInTheDocument();
   });
 
   it("shows the central character picker, the generations and the tree options for a character branch", () => {
@@ -233,8 +240,121 @@ describe("GraphWorkspaceToolbar", () => {
     renderToolbar({ search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH } });
 
     expect(screen.getByRole("combobox", { name: copy.picker.label })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: copy.generations.label })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: GENERATIONS_TRIGGER })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: TREE_OPTIONS_LABEL })).toBeInTheDocument();
+  });
+
+  it("names the generations button by the generations shown up and down", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      search: { characterId: CHARACTER_ID, treeDown: "3", treeUp: "1", ...TREE_BRANCH_SEARCH },
+    });
+
+    const trigger = translate("generations.trigger", { down: 3, up: 1 });
+    expect(screen.getByRole("button", { name: trigger })).toBeInTheDocument();
+  });
+
+  it("shows only the short generations label at compact width and keeps the full name", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH },
+      widthClass: "compact",
+    });
+
+    const trigger = screen.getByRole("button", { name: GENERATIONS_TRIGGER });
+    expect(trigger).toHaveTextContent(copy.generations.label);
+    expect(trigger).not.toHaveTextContent(GENERATIONS_TRIGGER);
+  });
+
+  it("opens the generations dialog described by its hint", async () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH } });
+
+    const dialog = await openGenerations(GENERATIONS_TRIGGER);
+
+    expect(dialog).toHaveAccessibleDescription(copy.generations.hint);
+  });
+
+  it("checks the generations shown in each direction", async () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      search: { characterId: CHARACTER_ID, treeDown: "3", treeUp: "1", ...TREE_BRANCH_SEARCH },
+    });
+
+    const dialog = await openGenerations(translate("generations.trigger", { down: 3, up: 1 }));
+
+    const ancestors = within(dialog).getByRole("radiogroup", {
+      name: copy.generations.ancestorsLabel,
+    });
+    const descendants = within(dialog).getByRole("radiogroup", {
+      name: copy.generations.descendantsLabel,
+    });
+    expect(within(ancestors).getByRole("radio", { checked: true })).toHaveAccessibleName("1");
+    expect(within(descendants).getByRole("radio", { checked: true })).toHaveAccessibleName("3");
+  });
+
+  it.each([
+    {
+      direction: "ancestors",
+      label: copy.generations.ancestorsLabel,
+      scale: [
+        copy.generations.scale.ancestors.parents,
+        copy.generations.scale.ancestors.grandparents,
+        copy.generations.scale.ancestors.greatGrandparents,
+      ],
+    },
+    {
+      direction: "descendants",
+      label: copy.generations.descendantsLabel,
+      scale: [
+        copy.generations.scale.descendants.children,
+        copy.generations.scale.descendants.grandchildren,
+        copy.generations.scale.descendants.greatGrandchildren,
+      ],
+    },
+  ])("describes the $direction choice by its generation scale", async ({ label, scale }) => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID, ...TREE_BRANCH_SEARCH } });
+
+    const dialog = await openGenerations(GENERATIONS_TRIGGER);
+
+    const choice = within(dialog).getByRole("radiogroup", { name: label });
+    expect(choice).toHaveAccessibleDescription(scale.join(" · "));
+  });
+
+  it("changes only the ancestors when one generation up is chosen and keeps the dialog open", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({
+      actions,
+      search: { characterId: CHARACTER_ID, treeDown: "3", treeUp: "2", ...TREE_BRANCH_SEARCH },
+    });
+
+    const dialog = await openGenerations(translate("generations.trigger", { down: 3, up: 2 }));
+    const ancestors = within(dialog).getByRole("radiogroup", {
+      name: copy.generations.ancestorsLabel,
+    });
+    await userEvent.click(within(ancestors).getByRole("radio", { name: "1" }));
+
+    expect(actions.setGenerations).toHaveBeenCalledExactlyOnceWith({ treeDown: 3, treeUp: 1 });
+    expect(screen.getByRole("dialog", { name: copy.generations.title })).toBeInTheDocument();
+  });
+
+  it("changes only the descendants when three generations down are chosen", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({
+      actions,
+      search: { characterId: CHARACTER_ID, treeDown: "2", treeUp: "1", ...TREE_BRANCH_SEARCH },
+    });
+
+    const dialog = await openGenerations(translate("generations.trigger", { down: 2, up: 1 }));
+    const descendants = within(dialog).getByRole("radiogroup", {
+      name: copy.generations.descendantsLabel,
+    });
+    await userEvent.click(within(descendants).getByRole("radio", { name: "3" }));
+
+    expect(actions.setGenerations).toHaveBeenCalledExactlyOnceWith({ treeDown: 3, treeUp: 1 });
   });
 
   it.each<{ entry: string; isShort: boolean; screenHeight: string }>([
@@ -249,7 +369,7 @@ describe("GraphWorkspaceToolbar", () => {
       expect(screen.getByRole("button", { name: entry })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: copy.help.trigger })).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: copy.picker.label })).not.toBeInTheDocument();
-      expect(screen.queryByRole("group", { name: copy.generations.label })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: GENERATIONS_TRIGGER })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: TREE_OPTIONS_LABEL })).not.toBeInTheDocument();
     },
   );

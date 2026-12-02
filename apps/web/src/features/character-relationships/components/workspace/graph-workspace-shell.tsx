@@ -46,6 +46,7 @@ import { toGraphNetworkStats } from "../../model/workspace/graph-network-stats";
 import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "../../model/workspace/graph-person-scene";
 import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
+import { toGraphTreeStats } from "../../model/workspace/graph-tree-stats";
 import { PERSON_LAYOUT } from "../../model/workspace/graph-workspace-layout";
 import { GRAPH_WORKSPACE_VIEWS, toTreeOptions } from "../../model/workspace/graph-workspace-params";
 import { buildGraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
@@ -79,6 +80,7 @@ import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphRelationshipActiveFilters } from "./graph-relationship-active-filters";
 import { GraphSceneSection } from "./graph-scene-section";
 import { GraphTreeActiveFilters } from "./graph-tree-active-filters";
+import { GraphTreeStatsRow } from "./graph-tree-stats-row";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
 import { useGraphCounterText } from "./use-graph-counter-text";
@@ -338,6 +340,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     (scene.isSuccess && presentation === null && !params.path);
   const isSceneError = (scene.isError && scene.data === undefined) || isUnavailable;
   const isStatusInline = isPanelScene && sceneRequest !== null;
+  const hasStatusSummary = isStatusInline && (isPersonScene || isGenealogyScene);
   const counterText = useGraphCounterText(presentation);
   const counters = presentation?.counters ?? null;
   const neighborCount = counters?.kind === "person" ? counters.neighbors : null;
@@ -346,6 +349,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const networkStats =
     isNetworkScene && !immersive
       ? toGraphNetworkStats({ hasActiveFilters, isError: isSceneError, presentation })
+      : null;
+  const treeStats =
+    isTreeScene && !isGenealogyScene && !isGuidedStart && !immersive
+      ? toGraphTreeStats({ isError: isSceneError, presentation })
       : null;
 
   const storageKey: RelationshipGraphLayoutKey = {
@@ -856,7 +863,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               </div>
             ) : (
               <>
-                {immersive && isTreeScene ? null : isStatusInline ? (
+                {immersive && isTreeScene ? null : hasStatusSummary ? (
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     {modeSwitch}
                     {isSceneError ? null : sceneSummary}
@@ -887,6 +894,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
               <GraphPersonModeSwitch actions={actions} block params={params} />
             ) : null}
             {networkStats === null ? null : <GraphNetworkStatsRow stats={networkStats} />}
+            {treeStats === null ? null : <GraphTreeStatsRow stats={treeStats} />}
           </div>
           <div className={cn("flex min-h-0 flex-1 gap-3", isGuidedStart && "mt-4")}>
             <div className="flex min-w-0 flex-1 flex-col">

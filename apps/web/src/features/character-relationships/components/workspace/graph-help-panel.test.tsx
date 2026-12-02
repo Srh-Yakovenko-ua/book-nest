@@ -44,12 +44,13 @@ const TREE_LINE_KEY_LABELS = [
 const STEPS = [
   help.panel.steps.character,
   help.panel.steps.depth,
+  help.panel.steps.branches,
   help.panel.steps.details,
   help.panel.steps.path,
 ];
 
 const TREE_STEPS = [
-  help.tree.steps.character,
+  help.tree.steps.generations,
   help.tree.steps.scope,
   help.tree.steps.links,
   help.tree.steps.explore,
@@ -111,7 +112,7 @@ describe("GraphHelpPanel beside the map", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the four steps in order, each a level 3 title with its text", () => {
+  it("lists the five steps in order, each a level 3 title with its text", () => {
     renderHelp();
 
     expect(listedSteps()).toEqual(STEPS);
@@ -246,6 +247,7 @@ describe("GraphHelpPanel about the family tree", () => {
 
     for (const text of [
       help.panel.steps.depth.title,
+      help.panel.steps.branches.title,
       help.panel.steps.details.title,
       help.panel.steps.path.title,
       help.panel.note,

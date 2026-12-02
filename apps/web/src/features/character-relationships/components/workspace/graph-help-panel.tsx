@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  ChevronsDownUp,
   FileText,
   GitBranch,
+  GitFork,
   Info,
   type LucideIcon,
   Move,
@@ -32,6 +34,7 @@ const HELP_TOPICS = {
     steps: [
       { icon: UserRound, key: "panel.steps.character" },
       { icon: Target, key: "panel.steps.depth" },
+      { icon: ChevronsDownUp, key: "panel.steps.branches" },
       { icon: FileText, key: "panel.steps.details" },
       { icon: Route, key: "panel.steps.path" },
     ],
@@ -39,7 +42,7 @@ const HELP_TOPICS = {
   tree: {
     copy: "tree",
     steps: [
-      { icon: UserRound, key: "tree.steps.character" },
+      { icon: GitFork, key: "tree.steps.generations" },
       { icon: GitBranch, key: "tree.steps.scope" },
       { icon: SlidersHorizontal, key: "tree.steps.links" },
       { icon: Move, key: "tree.steps.explore" },

@@ -60,7 +60,14 @@ const ENTRIES = OTHERS.map((other, index): GraphPairEntry => ({
 const CHARACTERS = new Map(
   [ROOT, ...OTHERS].map((node): [string, GraphPresentationCharacter] => [
     node.id,
-    { canCollapse: false, canExpand: false, hop: null, isRoot: node.id === ROOT.id, node },
+    {
+      branchSize: 0,
+      canCollapse: false,
+      canExpand: false,
+      hop: null,
+      isRoot: node.id === ROOT.id,
+      node,
+    },
   ]),
 );
 
@@ -109,7 +116,14 @@ const AEGON_PAIR: GraphPairEntry = {
 const AEGON_CHARACTERS = new Map(
   [AEGON, AERION].map((node): [string, GraphPresentationCharacter] => [
     node.id,
-    { canCollapse: false, canExpand: false, hop: null, isRoot: node.id === AEGON.id, node },
+    {
+      branchSize: 0,
+      canCollapse: false,
+      canExpand: false,
+      hop: null,
+      isRoot: node.id === AEGON.id,
+      node,
+    },
   ]),
 );
 

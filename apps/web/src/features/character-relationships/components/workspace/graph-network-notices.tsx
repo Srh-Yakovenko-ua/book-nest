@@ -14,11 +14,12 @@ import type { GraphWorkspacePresentation } from "../../model/workspace/graph-wor
 import type { GraphSceneSelectionKind } from "./graph-scene-context";
 
 import { getBookCharactersListPath } from "../../model/workspace/graph-workspace-routes";
+import { GRAPH_NOTICE_ROW } from "./graph-notice-row";
 import { GraphSceneStatus } from "./graph-scene-status";
 
 const NETWORK_NOTICES = {
   actionable: ["importanceUnknown", "networkUnlinked"],
-  row: "flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm",
+  row: GRAPH_NOTICE_ROW,
 } as const;
 
 export type GraphNetworkNotice =

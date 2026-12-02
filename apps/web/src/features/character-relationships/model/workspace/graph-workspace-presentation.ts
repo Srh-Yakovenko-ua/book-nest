@@ -54,6 +54,7 @@ export type GraphNetworkPresentation = {
 };
 
 export type GraphPresentationCharacter = {
+  branchSize: number;
   canCollapse: boolean;
   canExpand: boolean;
   hop: Nullable<number>;
@@ -184,7 +185,7 @@ function buildGenealogyPresentation({
     characters: new Map(
       scene.nodes.map((node): [string, GraphPresentationCharacter] => [
         node.id,
-        { canCollapse: false, canExpand: false, hop: null, isRoot: false, node },
+        { branchSize: 0, canCollapse: false, canExpand: false, hop: null, isRoot: false, node },
       ]),
     ),
     clusters: new Map(),
@@ -249,7 +250,17 @@ function buildNetworkPresentation({
         const node = index.nodeById.get(memberId);
         if (node === undefined) return [];
         return [
-          [memberId, { canCollapse: false, canExpand: false, hop: null, isRoot: false, node }],
+          [
+            memberId,
+            {
+              branchSize: 0,
+              canCollapse: false,
+              canExpand: false,
+              hop: null,
+              isRoot: false,
+              node,
+            },
+          ],
         ];
       }),
     ),
@@ -308,26 +319,18 @@ function buildPersonPresentation({
     rootId,
   });
   if (scene === null) return null;
-  const visibleIds = new Set(scene.nodes.map((node) => node.id));
-  const hasVisibleChildren = (id: string) => {
-    const hop = scene.hopById.get(id) ?? 0;
-    return scene.edges.some((edge) => {
-      if (edge.source !== id && edge.target !== id) return false;
-      const other = edge.source === id ? edge.target : edge.source;
-      return visibleIds.has(other) && scene.hopById.get(other) === hop + 1;
-    });
-  };
   const connections = toGraphConnections(scene.edges);
   return {
     aggregates: [],
     characters: new Map(
       scene.nodes.map((node): [string, GraphPresentationCharacter] => {
-        const canExpand = scene.expandableIds.has(node.id);
+        const branch = scene.branchById.get(node.id);
         return [
           node.id,
           {
-            canCollapse: !canExpand && node.id !== rootId && hasVisibleChildren(node.id),
-            canExpand: canExpand && node.id !== rootId,
+            branchSize: branch?.size ?? 0,
+            canCollapse: branch?.state === "expanded",
+            canExpand: branch?.state === "collapsed",
             hop: scene.hopById.get(node.id) ?? null,
             isRoot: node.id === rootId,
             node,
@@ -376,6 +379,7 @@ function buildTreePresentation({
       scene.nodes.map((node): [string, GraphPresentationCharacter] => [
         node.id,
         {
+          branchSize: 0,
           canCollapse: false,
           canExpand: false,
           hop: null,
