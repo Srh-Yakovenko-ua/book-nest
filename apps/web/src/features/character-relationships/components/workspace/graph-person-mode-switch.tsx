@@ -13,9 +13,15 @@ type GraphPersonModeSwitchProps = {
   actions: Pick<GraphWorkspaceState["actions"], "setPersonMode">;
   block: boolean;
   params: Pick<GraphWorkspaceParams, "personMode">;
+  size: "toolbar" | "touch";
 };
 
-export function GraphPersonModeSwitch({ actions, block, params }: GraphPersonModeSwitchProps) {
+export function GraphPersonModeSwitch({
+  actions,
+  block,
+  params,
+  size,
+}: GraphPersonModeSwitchProps) {
   const t = useTranslations("relationships.workspace.personMode");
 
   return (
@@ -27,7 +33,7 @@ export function GraphPersonModeSwitch({ actions, block, params }: GraphPersonMod
         if (personMode !== undefined) actions.setPersonMode(personMode);
       }}
       options={GRAPH_PERSON_MODES.map((mode) => ({ label: t(mode), value: mode }))}
-      size="toolbar"
+      size={size}
       value={params.personMode}
     />
   );

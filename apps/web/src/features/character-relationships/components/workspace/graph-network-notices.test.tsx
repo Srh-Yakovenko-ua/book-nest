@@ -41,6 +41,7 @@ function presentationWith(notices: readonly GraphPresentationNotice[]): GraphWor
     genealogy: null,
     network: null,
     notices,
+    person: null,
     positions: new Map(),
     rootId: null,
     tree: null,

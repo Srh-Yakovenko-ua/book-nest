@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { GraphFilters } from "./graph-filters-body";
+import type { GraphFiltersTriggerSize } from "./graph-filters-sheet";
 
 import { countGraphWorkspaceFilters } from "../../model/workspace/graph-workspace-params";
 import { GraphFiltersBody } from "./graph-filters-body";
@@ -17,6 +18,7 @@ export type GraphPersonFiltersPanelProps = GraphFilters & {
   onOpenChange?: (open: boolean) => void;
   onReset: () => void;
   triggerId: string;
+  triggerSize?: GraphFiltersTriggerSize;
   typesHint?: string;
 };
 
@@ -29,6 +31,7 @@ export function GraphPersonFiltersPanel({
   onOpenChange,
   onReset,
   triggerId,
+  triggerSize,
   types,
   typesHint,
 }: GraphPersonFiltersPanelProps) {
@@ -55,6 +58,7 @@ export function GraphPersonFiltersPanel({
         },
       }}
       triggerId={triggerId}
+      triggerSize={triggerSize}
     >
       <GraphFiltersBody
         categories={draft.categories}

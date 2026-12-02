@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 
 import type { TreeOptions } from "./graph-tree-scene";
 import type {
+  GraphPersonLines,
   GraphPersonMode,
   GraphTreeScope,
   GraphWorkspaceParams,
@@ -61,6 +62,7 @@ type GraphWorkspaceActions = {
   setGenerations: (generations: { treeDown: number; treeUp: number }) => void;
   setNetworkGroup: (grouping: NetworkGrouping) => void;
   setPathEndpoints: (endpoints: { from: Nullable<string>; to: Nullable<string> }) => void;
+  setPersonLines: (lines: GraphPersonLines) => void;
   setPersonMode: (personMode: GraphPersonMode) => void;
   setTreeOptions: (options: TreeOptions) => void;
   setTreeScope: (scope: { characterId: Nullable<string>; treeScope: GraphTreeScope }) => void;
@@ -120,6 +122,7 @@ export function useGraphWorkspaceState(): GraphWorkspaceState {
     setNetworkGroup: (networkGroup) =>
       void setParams({ networkFocus: null, networkGroup }, HISTORY.replace),
     setPathEndpoints: (endpoints) => void setParams(endpoints, HISTORY.replace),
+    setPersonLines: (lines) => void setParams({ lines }, HISTORY.replace),
     setPersonMode: (personMode) => void setParams({ personMode }, HISTORY.replace),
     setTreeOptions: (options) =>
       void setParams({ treeLinks: toTreeLinks(options) }, HISTORY.replace),

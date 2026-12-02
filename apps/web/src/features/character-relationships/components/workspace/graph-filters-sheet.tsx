@@ -22,6 +22,13 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+const FILTERS_TRIGGER = {
+  regular: { base: "h-10", counted: "max-sm:px-2.5", plain: "max-sm:w-10 max-sm:px-0" },
+  touch: { base: "h-11", counted: "max-sm:px-2.5", plain: "max-sm:w-11 max-sm:px-0" },
+} as const;
+
+export type GraphFiltersTriggerSize = keyof typeof FILTERS_TRIGGER;
+
 type GraphFiltersSheetProps = {
   children: ReactNode;
   count: number;
@@ -30,6 +37,7 @@ type GraphFiltersSheetProps = {
   onOpenChange: (open: boolean) => void;
   reset: Nullable<GraphFiltersSheetReset>;
   triggerId: string;
+  triggerSize?: GraphFiltersTriggerSize;
 };
 
 type GraphFiltersSheetReset = {
@@ -46,9 +54,11 @@ export function GraphFiltersSheet({
   onOpenChange,
   reset,
   triggerId,
+  triggerSize = "regular",
 }: GraphFiltersSheetProps) {
   const t = useTranslations("relationships.workspace.filters");
   const [open, setOpen] = useState(false);
+  const trigger = FILTERS_TRIGGER[triggerSize];
 
   function changeOpen(next: boolean) {
     setOpen(next);
@@ -60,7 +70,7 @@ export function GraphFiltersSheet({
       <SheetTrigger asChild>
         <Button
           aria-label={count > 0 ? t("triggerCount", { count }) : undefined}
-          className={cn("h-10", count > 0 ? "max-sm:px-2.5" : "max-sm:w-10 max-sm:px-0")}
+          className={cn(trigger.base, count > 0 ? trigger.counted : trigger.plain)}
           id={triggerId}
           type="button"
           variant="secondary"

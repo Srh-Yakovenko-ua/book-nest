@@ -12,6 +12,7 @@ import type {
   GraphPairEntry,
   GraphPairSemantics,
 } from "../../model/workspace/graph-person-semantics";
+import type { PersonSkeleton } from "../../model/workspace/graph-person-skeleton";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
@@ -20,27 +21,32 @@ import type { GraphWorkspaceState } from "../../model/workspace/use-graph-worksp
 import type { GraphPersonCameraCarry } from "./graph-person-scene-context";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
-import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
+import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphPersonCenterRoute } from "../../model/workspace/graph-person-center-route";
+import { toGraphPersonFocusView } from "../../model/workspace/graph-person-focus";
 import { toGraphPersonLegendTones } from "../../model/workspace/graph-person-legend-tones";
-import { toGraphPersonNotices } from "../../model/workspace/graph-person-notices";
+import { toGraphPersonLineConnections } from "../../model/workspace/graph-person-line-visibility";
+import { toGraphPersonHint } from "../../model/workspace/graph-person-notices";
 import {
   toGraphCharacterReach,
   toGraphPairEntries,
   toGraphPairSemanticsById,
-  toGraphPersonLabelPairIds,
 } from "../../model/workspace/graph-person-semantics";
+import { EMPTY_PERSON_PREDECESSORS } from "../../model/workspace/graph-person-skeleton";
 import { toGraphPairStrokesById } from "../../model/workspace/graph-person-strokes";
 import { isGraphWorkspaceMapChanged } from "../../model/workspace/graph-workspace-params";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphDetailsPanel } from "./graph-details-panel";
+import { GraphPersonCanvasHint } from "./graph-person-canvas-hint";
+import { GraphPersonCenterRoute } from "./graph-person-center-route";
 import { GraphPersonCharacterDetails } from "./graph-person-character-details";
 import { GraphPersonConnectionsList } from "./graph-person-connections-list";
-import { GraphPersonDenseNotice } from "./graph-person-dense-notice";
 import { GraphPersonEdgeRow } from "./graph-person-edge-row";
 import { GraphPersonLegend } from "./graph-person-legend";
+import { focusGraphPersonLinesControl } from "./graph-person-lines-focus";
 import { GraphPersonPairHeader } from "./graph-person-pair-header";
 import { GraphSceneNotices } from "./graph-scene-notices";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
@@ -55,6 +61,7 @@ const PERSON_SCENE = {
   },
   miniMapFrom: 12,
   partialNotices: ["truncated"],
+  touchRailCover: { ...GRAPH_PERSON_CONTROLS_COVER["bottom-center"], bottom: 72 },
 } as const;
 
 export type GraphPersonPanelState = {
@@ -73,12 +80,14 @@ type GraphPersonSceneProps = {
   onConfirmOverwrite: () => void;
   onDismissOverwrite: () => void;
   onResetFilters: () => void;
+  onResetPersonView: () => void;
   onRestoreFocus: () => void;
   onToggleImmersive: () => void;
   params: GraphWorkspaceParams;
   pendingOverwrite: boolean;
   personCamera: GraphPersonCameraCarry;
   personPanel: GraphPersonPanelState;
+  personSkeleton: Nullable<PersonSkeleton>;
   placementKey: string;
   presentation: GraphWorkspacePresentation;
   reader: GraphReaderKey;
@@ -105,6 +114,7 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     params,
     personCamera,
     personPanel,
+    personSkeleton,
     placementKey,
     presentation,
     restore,
@@ -120,9 +130,30 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     connections: presentation.connections,
     edges: presentation.edges,
   });
+  const lineConnections = toGraphPersonLineConnections({
+    connections: presentation.connections,
+    lines: params.lines,
+    skeletonPairIds: personSkeleton?.pairIds ?? new Set<string>(),
+  });
+  const lineIds = new Set(lineConnections.map((connection) => connection.id));
   const strokes = toGraphPairStrokesById({
     connections: presentation.connections,
     edges: presentation.edges,
+  });
+  const predecessorById = personSkeleton?.predecessorById ?? EMPTY_PERSON_PREDECESSORS;
+  const selectionFocus =
+    selection?.kind === "character" || selection?.kind === "connection" ? selection : null;
+  const drawnLineIds = toGraphPersonFocusView({
+    baseLineIds: lineIds,
+    connections: presentation.connections,
+    focus: selectionFocus,
+    predecessorById,
+    rootId,
+    semantics,
+  }).lineIds;
+  const drawnStrokes = [...drawnLineIds].flatMap((id) => {
+    const stroke = strokes.get(id);
+    return stroke === undefined ? [] : [stroke];
   });
   const nameOf = (id: string) => presentation.characters.get(id)?.node.displayName ?? "";
   const entries = toGraphPairEntries({ connections: presentation.connections, nameOf, rootId });
@@ -146,8 +177,10 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     />
   );
   const isListMode = params.personMode === "list";
-  const personNotices = toGraphPersonNotices({
-    notices: presentation.notices,
+  const personHint = toGraphPersonHint({
+    hasSelection: selectionFocus !== null,
+    isDense: presentation.person?.isDense ?? false,
+    lines: params.lines,
     personMode: params.personMode,
   });
   const fitRef = useCanvasFitHeight(!isListMode && (immersive || !isCompact));
@@ -158,13 +191,12 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <GraphSceneNotices
         empty={presentation.empty}
-        notices={personNotices.rest}
+        notices={presentation.notices}
         onConfirmOverwrite={props.onConfirmOverwrite}
         onDismissOverwrite={props.onDismissOverwrite}
         onResetFilters={props.onResetFilters}
         pendingOverwrite={props.pendingOverwrite}
       />
-      <GraphPersonDenseNotice visible={personNotices.dense} />
       <div className="flex gap-3">
         {isListMode ? (
           <div
@@ -207,12 +239,8 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                 onPaneClick={onClearSelection}
                 person={{
                   camera: personCamera,
-                  cover: GRAPH_PERSON_CONTROLS_COVER[controlsPosition],
-                  labelPairIds: toGraphPersonLabelPairIds({
-                    connections: presentation.connections,
-                    rootId,
-                    semantics,
-                  }),
+                  cover: toControlsCover(controlsPosition),
+                  lineIds,
                   miniMap: hasMiniMap
                     ? {
                         isOpen: isMiniMapOpen,
@@ -220,6 +248,8 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                       }
                     : null,
                   onResetMap: isGraphWorkspaceMapChanged(params) ? actions.resetMap : null,
+                  onResetView: props.onResetPersonView,
+                  predecessorById,
                   rootId,
                   semantics,
                   strokes,
@@ -230,8 +260,16 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                 value={sceneValue}
                 viewport={restore?.viewport ?? null}
               />
+              <GraphPersonCanvasHint
+                hint={personHint}
+                onShowPrimaryLines={() => {
+                  focusGraphPersonLinesControl("primary");
+                  actions.setPersonLines("primary");
+                }}
+                railPosition={controlsPosition}
+              />
             </div>
-            <GraphPersonLegend tones={toGraphPersonLegendTones(strokes.values())} />
+            <GraphPersonLegend tones={toGraphPersonLegendTones(drawnStrokes)} />
           </div>
         )}
         {isCompact ? panel : null}
@@ -248,6 +286,7 @@ function CharacterPanelContent({
   bookId,
   characterId,
   entries,
+  personSkeleton,
   presentation,
   rootId,
   sceneValue,
@@ -257,6 +296,7 @@ function CharacterPanelContent({
   bookId: string;
   characterId: string;
   entries: readonly GraphPairEntry[];
+  personSkeleton: Nullable<PersonSkeleton>;
   presentation: GraphWorkspacePresentation;
   rootId: string;
   sceneValue: GraphSceneValue;
@@ -264,6 +304,14 @@ function CharacterPanelContent({
 }) {
   const character = presentation.characters.get(characterId);
   if (character === undefined) return null;
+  const route = character.isRoot
+    ? []
+    : toGraphPersonCenterRoute({
+        characterId,
+        connections: presentation.connections,
+        predecessorById: personSkeleton?.predecessorById ?? EMPTY_PERSON_PREDECESSORS,
+        rootId,
+      });
   const own = entries.filter(
     (entry) => entry.firstId === characterId || entry.secondId === characterId,
   );
@@ -282,11 +330,13 @@ function CharacterPanelContent({
       branch={
         character.canExpand || character.canCollapse
           ? {
+              count: character.branchSize,
               expanded: character.canCollapse,
               onToggle: () => sceneValue.onBranchToggle(characterId),
             }
           : null
       }
+      hop={character.hop}
       isPartial={presentation.notices.some((notice) =>
         PERSON_SCENE.partialNotices.some((partial) => partial === notice),
       )}
@@ -305,7 +355,17 @@ function CharacterPanelContent({
       onMakeCenter={character.isRoot ? null : () => actions.makeCenter(characterId)}
       onOpenConnection={sceneValue.onConnectionOpen}
       reach={toGraphCharacterReach({ characterId, connections: presentation.connections })}
-    />
+    >
+      {route.length === 0 ? null : (
+        <GraphPersonCenterRoute
+          characters={presentation.characters}
+          links={route}
+          onOpenCharacter={sceneValue.onCharacterOpen}
+          onOpenConnection={sceneValue.onConnectionOpen}
+          semantics={semantics}
+        />
+      )}
+    </GraphPersonCharacterDetails>
   );
 }
 
@@ -364,6 +424,7 @@ function PersonPanel({
   nameOf,
   onRestoreFocus,
   personPanel,
+  personSkeleton,
   presentation,
   reader,
   relationshipActions,
@@ -412,6 +473,7 @@ function PersonPanel({
           bookId={bookId}
           characterId={character.node.id}
           entries={entries}
+          personSkeleton={personSkeleton}
           presentation={presentation}
           rootId={rootId}
           sceneValue={sceneValue}
@@ -442,6 +504,12 @@ function toCanvasSize({
 }): keyof typeof PERSON_SCENE.canvas {
   if (isCompact) return "compact";
   return immersive ? "immersive" : "regular";
+}
+
+function toControlsCover(position: GraphPersonControlsPosition): GraphPersonCover {
+  return position === "bottom-center"
+    ? PERSON_SCENE.touchRailCover
+    : GRAPH_PERSON_CONTROLS_COVER[position];
 }
 
 function toControlsPosition(widthClass: WorkspaceWidthClass): GraphPersonControlsPosition {

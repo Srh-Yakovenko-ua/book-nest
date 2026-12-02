@@ -1,47 +1,86 @@
+import type { Nullable } from "@app/shared";
+
 import { describe, expect, it } from "vitest";
 
-import { toGraphPersonNotices } from "./graph-person-notices";
+import type { GraphPersonHint } from "./graph-person-notices";
+import type { GraphWorkspaceParams } from "./graph-workspace-params";
 
-describe("toGraphPersonNotices", () => {
-  it("shows the dense map hint in map mode and keeps the other notices apart from it", () => {
-    expect(
-      toGraphPersonNotices({ notices: ["locked", "overBudget", "truncated"], personMode: "map" }),
-    ).toEqual({ dense: true, rest: ["locked", "truncated"] });
-  });
+import { toGraphPersonHint } from "./graph-person-notices";
 
-  it("hides only the dense map hint in list mode", () => {
-    expect(
-      toGraphPersonNotices({ notices: ["locked", "overBudget", "truncated"], personMode: "list" }),
-    ).toEqual({ dense: false, rest: ["locked", "truncated"] });
-  });
-
-  it("shows no dense map hint in map mode when the graph is not over budget", () => {
-    expect(toGraphPersonNotices({ notices: ["locked"], personMode: "map" })).toEqual({
-      dense: false,
-      rest: ["locked"],
-    });
-  });
-
-  it("shows nothing in map mode when there are no notices", () => {
-    expect(toGraphPersonNotices({ notices: [], personMode: "map" })).toEqual({
-      dense: false,
-      rest: [],
-    });
-  });
-
-  it("shows nothing in list mode when the dense map hint is the only notice", () => {
-    expect(toGraphPersonNotices({ notices: ["overBudget"], personMode: "list" })).toEqual({
-      dense: false,
-      rest: [],
-    });
-  });
-
-  it("keeps the remaining notices in their original order", () => {
-    expect(
-      toGraphPersonNotices({
-        notices: ["truncated", "overBudget", "fallbackComponents"],
-        personMode: "map",
-      }).rest,
-    ).toEqual(["truncated", "fallbackComponents"]);
+describe("toGraphPersonHint", () => {
+  it.each<{
+    hasSelection: boolean;
+    hint: Nullable<GraphPersonHint>;
+    isDense: boolean;
+    label: string;
+    lines: GraphWorkspaceParams["lines"];
+    personMode: GraphWorkspaceParams["personMode"];
+  }>([
+    {
+      hasSelection: false,
+      hint: "dense",
+      isDense: true,
+      label: "shows the dense hint on a crowded map with all lines",
+      lines: "all",
+      personMode: "map",
+    },
+    {
+      hasSelection: true,
+      hint: "dense",
+      isDense: true,
+      label: "keeps the dense hint on a crowded map with all lines while a character is selected",
+      lines: "all",
+      personMode: "map",
+    },
+    {
+      hasSelection: false,
+      hint: null,
+      isDense: false,
+      label: "shows no hint with all lines when the map is not crowded",
+      lines: "all",
+      personMode: "map",
+    },
+    {
+      hasSelection: false,
+      hint: "select",
+      isDense: false,
+      label: "asks to select a character on the main lines while nothing is selected",
+      lines: "primary",
+      personMode: "map",
+    },
+    {
+      hasSelection: false,
+      hint: "select",
+      isDense: true,
+      label: "asks to select a character on the main lines even on a crowded map",
+      lines: "primary",
+      personMode: "map",
+    },
+    {
+      hasSelection: true,
+      hint: null,
+      isDense: true,
+      label: "shows no hint on the main lines once a character is selected",
+      lines: "primary",
+      personMode: "map",
+    },
+    {
+      hasSelection: false,
+      hint: null,
+      isDense: true,
+      label: "shows no dense hint in list mode",
+      lines: "all",
+      personMode: "list",
+    },
+    {
+      hasSelection: false,
+      hint: null,
+      isDense: false,
+      label: "shows no select hint in list mode",
+      lines: "primary",
+      personMode: "list",
+    },
+  ])("$label", ({ hasSelection, hint, isDense, lines, personMode }) => {
+    expect(toGraphPersonHint({ hasSelection, isDense, lines, personMode })).toBe(hint);
   });
 });

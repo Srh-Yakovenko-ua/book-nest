@@ -20,6 +20,7 @@ const DEFAULT_PARAMS: GraphWorkspaceParams = {
   characterId: null,
   depth: 1,
   from: null,
+  lines: "primary",
   networkFocus: null,
   networkGroup: "group",
   path: false,

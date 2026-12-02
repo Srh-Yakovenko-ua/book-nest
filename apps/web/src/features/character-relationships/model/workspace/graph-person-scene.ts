@@ -17,74 +17,68 @@ export type PersonExpansion = {
   branches: ReadonlyMap<string, PersonBranchState>;
 };
 
-export type PersonScene = {
-  branchById: ReadonlyMap<string, PersonBranch>;
+export type PersonLayoutScene = {
   edges: CharacterGraphEdgeView[];
   hopById: ReadonlyMap<string, number>;
   nodes: CharacterGraphNodeView[];
-  overSoftLimit: boolean;
-  ownerById: ReadonlyMap<string, string>;
   rootId: string;
+};
+
+export type PersonScene = PersonLayoutScene & {
+  branchById: ReadonlyMap<string, PersonBranch>;
+  overSoftLimit: boolean;
+};
+
+type PersonSceneInput = {
+  edges: readonly CharacterGraphEdgeView[];
+  nodes: readonly CharacterGraphNodeView[];
+  rootId: string;
+};
+
+type PersonVisibleFrame = PersonLayoutScene & {
+  successorsById: ReadonlyMap<string, readonly string[]>;
+  visible: ReadonlySet<string>;
+  visibleIds: readonly string[];
 };
 
 export const EMPTY_PERSON_EXPANSION: PersonExpansion = {
   branches: new Map(),
 };
 
+export function buildPersonLayoutScene(input: PersonSceneInput): Nullable<PersonLayoutScene> {
+  const frame = toPersonVisibleFrame({ ...input, collapsedIds: new Set<string>() });
+  if (frame === null) return null;
+  return { edges: frame.edges, hopById: frame.hopById, nodes: frame.nodes, rootId: frame.rootId };
+}
+
 export function buildPersonScene({
-  edges,
   expansion,
-  nodes,
-  rootId,
-}: {
-  edges: readonly CharacterGraphEdgeView[];
-  expansion: PersonExpansion;
-  nodes: readonly CharacterGraphNodeView[];
-  rootId: string;
-}): Nullable<PersonScene> {
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  if (!nodeById.has(rootId)) return null;
-  const adjacency = toAdjacency(edges);
-  const hopById = toHopDistances({ adjacency, rootId });
-  const degreeById = toDegrees(edges);
-  const compare = (left: string, right: string) =>
-    comparePersonPriority({ degreeById, left, nodeById, right });
-  const ownerById = toOwners({ adjacency, compare, hopById });
-  const childrenById = toOwnedChildren(ownerById);
-  const isCollapsed = (id: string) => expansion.branches.get(id) === "collapsed";
-
-  const visible = new Set<string>();
-  const reveal = (id: string) => {
-    visible.add(id);
-    if (isCollapsed(id)) return;
-    for (const childId of childrenById.get(id) ?? []) reveal(childId);
-  };
-  reveal(rootId);
-
-  const branchSize = (id: string): number =>
-    (childrenById.get(id) ?? []).reduce(
-      (size, childId) => size + 1 + (isCollapsed(childId) ? 0 : branchSize(childId)),
-      0,
-    );
-  const visibleIds = [...visible].sort(
-    (left, right) => (hopById.get(left) ?? 0) - (hopById.get(right) ?? 0) || compare(left, right),
-  );
+  ...input
+}: PersonSceneInput & { expansion: PersonExpansion }): Nullable<PersonScene> {
+  const collapsedIds = toCollapsedIds(expansion);
+  const frame = toPersonVisibleFrame({ ...input, collapsedIds });
+  if (frame === null) return null;
+  const { rootId, successorsById, visible } = frame;
 
   return {
     branchById: new Map(
-      visibleIds.flatMap((id): [string, PersonBranch][] =>
-        id === rootId || !childrenById.has(id)
-          ? []
-          : [[id, { size: branchSize(id), state: isCollapsed(id) ? "collapsed" : "expanded" }]],
-      ),
+      frame.visibleIds.flatMap((id): [string, PersonBranch][] => {
+        if (id === rootId || (successorsById.get(id) ?? []).length === 0) return [];
+        const state = collapsedIds.has(id) ? "collapsed" : "expanded";
+        const size = toPersonBranchDelta({
+          collapsedIds,
+          nodeId: id,
+          rootId,
+          successorsById,
+          visibleIds: visible,
+        });
+        return state === "expanded" && size === 0 ? [] : [[id, { size, state }]];
+      }),
     ),
-    edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
-    hopById,
-    nodes: visibleIds
-      .map((id) => nodeById.get(id))
-      .filter((node): node is CharacterGraphNodeView => node !== undefined),
+    edges: frame.edges,
+    hopById: frame.hopById,
+    nodes: frame.nodes,
     overSoftLimit: visible.size > PERSON_SCENE_BUDGET.softVisibleLimit,
-    ownerById,
     rootId,
   };
 }
@@ -138,6 +132,50 @@ export function toDegrees(edges: readonly CharacterGraphEdgeView[]): ReadonlyMap
   return degrees;
 }
 
+export function toPersonBranchDelta({
+  collapsedIds,
+  nodeId,
+  rootId,
+  successorsById,
+  visibleIds,
+}: {
+  collapsedIds: ReadonlySet<string>;
+  nodeId: string;
+  rootId: string;
+  successorsById: ReadonlyMap<string, readonly string[]>;
+  visibleIds: ReadonlySet<string>;
+}): number {
+  const isCollapsed = collapsedIds.has(nodeId);
+  const toggled = new Set(collapsedIds);
+  if (isCollapsed) toggled.delete(nodeId);
+  else toggled.add(nodeId);
+  const next = toPersonVisibleIds({ collapsedIds: toggled, rootId, successorsById });
+  const [wider, narrower] = isCollapsed ? [next, visibleIds] : [visibleIds, next];
+  return [...wider].filter((id) => !narrower.has(id)).length;
+}
+
+export function toPersonVisibleIds({
+  collapsedIds,
+  rootId,
+  successorsById,
+}: {
+  collapsedIds: ReadonlySet<string>;
+  rootId: string;
+  successorsById: ReadonlyMap<string, readonly string[]>;
+}): ReadonlySet<string> {
+  const visible = new Set([rootId]);
+  const queue = [rootId];
+  for (const id of queue) {
+    if (id !== rootId && collapsedIds.has(id)) continue;
+    for (const successorId of successorsById.get(id) ?? []) {
+      if (visible.has(successorId)) continue;
+      visible.add(successorId);
+      queue.push(successorId);
+    }
+  }
+  return visible;
+}
+
 export function withPersonBranch({
   expansion,
   nodeId,
@@ -154,6 +192,12 @@ function importanceRank(node: CharacterGraphNodeView | undefined): number {
   const options = BookCharacterImportanceSchema.options;
   if (node?.importance === undefined || node.importance === null) return options.length;
   return options.indexOf(node.importance);
+}
+
+function toCollapsedIds(expansion: PersonExpansion): ReadonlySet<string> {
+  return new Set(
+    [...expansion.branches].flatMap(([id, state]) => (state === "collapsed" ? [id] : [])),
+  );
 }
 
 function toHopDistances({
@@ -180,31 +224,48 @@ function toHopDistances({
   return hopById;
 }
 
-function toOwnedChildren(
-  ownerById: ReadonlyMap<string, string>,
-): ReadonlyMap<string, readonly string[]> {
-  const childrenById = new Map<string, string[]>();
-  for (const [childId, ownerId] of ownerById) {
-    childrenById.set(ownerId, [...(childrenById.get(ownerId) ?? []), childId]);
-  }
-  return childrenById;
+function toPersonVisibleFrame({
+  collapsedIds,
+  edges,
+  nodes,
+  rootId,
+}: PersonSceneInput & { collapsedIds: ReadonlySet<string> }): Nullable<PersonVisibleFrame> {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  if (!nodeById.has(rootId)) return null;
+  const adjacency = toAdjacency(edges);
+  const hopById = toHopDistances({ adjacency, rootId });
+  const degreeById = toDegrees(edges);
+  const compare = (left: string, right: string) =>
+    comparePersonPriority({ degreeById, left, nodeById, right });
+  const successorsById = toRingSuccessors({ adjacency, hopById });
+  const visible = toPersonVisibleIds({ collapsedIds, rootId, successorsById });
+  const visibleIds = [...visible].sort(
+    (left, right) => (hopById.get(left) ?? 0) - (hopById.get(right) ?? 0) || compare(left, right),
+  );
+  return {
+    edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
+    hopById,
+    nodes: visibleIds
+      .map((id) => nodeById.get(id))
+      .filter((node): node is CharacterGraphNodeView => node !== undefined),
+    rootId,
+    successorsById,
+    visible,
+    visibleIds,
+  };
 }
 
-function toOwners({
+function toRingSuccessors({
   adjacency,
-  compare,
   hopById,
 }: {
   adjacency: ReadonlyMap<string, readonly string[]>;
-  compare: (left: string, right: string) => number;
   hopById: ReadonlyMap<string, number>;
-}): ReadonlyMap<string, string> {
-  const ownerById = new Map<string, string>();
-  for (const [id, hop] of hopById) {
-    const [ownerId] = (adjacency.get(id) ?? [])
-      .filter((neighbor) => hopById.get(neighbor) === hop - 1)
-      .sort(compare);
-    if (ownerId !== undefined) ownerById.set(id, ownerId);
-  }
-  return ownerById;
+}): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...hopById].map(([id, hop]) => [
+      id,
+      (adjacency.get(id) ?? []).filter((neighbor) => hopById.get(neighbor) === hop + 1),
+    ]),
+  );
 }

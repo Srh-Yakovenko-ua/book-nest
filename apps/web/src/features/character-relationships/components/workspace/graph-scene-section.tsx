@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
+import type { PersonSkeleton } from "../../model/workspace/graph-person-skeleton";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
@@ -57,6 +58,7 @@ type GraphSceneSectionProps = {
   onDismissHiddenSelection: () => void;
   onDismissOverwrite: () => void;
   onResetFilters: () => void;
+  onResetPersonView: () => void;
   onRestoreFocus: () => void;
   onRetry: () => void;
   onRevealCharacter: (characterId: string) => void;
@@ -66,6 +68,7 @@ type GraphSceneSectionProps = {
   pendingOverwrite: boolean;
   personCamera: GraphPersonCameraCarry;
   personPanel: Nullable<GraphPersonPanelState>;
+  personSkeleton: Nullable<PersonSkeleton>;
   placementKey: string;
   presentation: Nullable<GraphWorkspacePresentation>;
   reader: GraphReaderKey;
@@ -85,7 +88,10 @@ const NETWORK_STATUS_OVERLAY =
 
 export function GraphSceneSection(props: GraphSceneSectionProps) {
   const t = useTranslations("relationships.workspace");
-  const counterText = useGraphCounterText(props.presentation);
+  const counterText = useGraphCounterText({
+    personMode: props.params.personMode,
+    presentation: props.presentation,
+  });
   const announcement = props.isError ? "" : (counterText ?? t("states.loading"));
   const isHidden = announcement === "" || props.statusInline;
   const isNetwork = props.params.view === "network";

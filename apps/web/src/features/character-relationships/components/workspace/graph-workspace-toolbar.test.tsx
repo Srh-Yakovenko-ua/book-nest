@@ -88,6 +88,7 @@ function makeActions(): GraphWorkspaceState["actions"] {
     setGenerations: vi.fn(),
     setNetworkGroup: vi.fn(),
     setPathEndpoints: vi.fn(),
+    setPersonLines: vi.fn(),
     setPersonMode: vi.fn(),
     setTreeOptions: vi.fn(),
     setTreeScope: vi.fn(),
@@ -1040,5 +1041,114 @@ describe("GraphWorkspaceToolbar", () => {
     expect(
       screen.queryByRole("button", { name: copy.network.controls.resetMap }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers the main and all lines switch on the person map", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
+
+    const lines = screen.getByRole("radiogroup", { name: copy.personLines.label });
+    expect(within(lines).getByRole("radio", { name: copy.personLines.primary })).toBeChecked();
+    expect(within(lines).getByRole("radio", { name: copy.personLines.all })).not.toBeChecked();
+  });
+
+  it("leaves the lines switch out of the person list", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID, personMode: "list" } });
+
+    expect(screen.getByRole("radiogroup", { name: copy.personMode.label })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("radiogroup", { name: copy.personLines.label }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the lines switch out of the toolbar at compact width", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    expect(
+      screen.queryByRole("radiogroup", { name: copy.personLines.label }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("switches the person map to all lines from the toolbar", async () => {
+    stubScreenHeight(false);
+    const setPersonLines = vi.fn();
+    renderToolbar({
+      actions: { ...makeActions(), setPersonLines },
+      search: { characterId: CHARACTER_ID },
+    });
+
+    await userEvent.click(screen.getByRole("radio", { name: copy.personLines.all }));
+
+    expect(setPersonLines).toHaveBeenCalledExactlyOnceWith("all");
+  });
+
+  it("leaves the path search button out of the compact person toolbar", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    expect(screen.queryByRole("button", { name: copy.pathEntry })).not.toBeInTheDocument();
+  });
+
+  it("starts the path at the central character from the compact person menu", async () => {
+    stubScreenHeight(false);
+    const actions = makeActions();
+    renderToolbar({ actions, search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: copy.pathEntry }));
+
+    expect(actions.openPath).toHaveBeenCalledExactlyOnceWith({
+      from: CHARACTER_ID,
+      origin: "toolbar",
+    });
+  });
+
+  it("marks the compact person menu trigger as where the path search opened from", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    expect(screen.getByRole("button", { name: copy.toolbar.more })).toHaveAttribute(
+      "data-graph-path-origin",
+      "toolbar",
+    );
+  });
+
+  it("keeps the depth and the filters on the compact person toolbar", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.filters.trigger })).toBeInTheDocument();
+  });
+
+  it("gives the compact person depth the touch size", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toHaveAttribute(
+      "data-size",
+      "touch",
+    );
+  });
+
+  it("gives the compact person filters and menu triggers the touch size", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+
+    expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveClass("h-11");
+    expect(screen.getByRole("button", { name: copy.toolbar.more })).toHaveClass("size-11");
+  });
+
+  it("keeps the toolbar size for the person depth at wide width", () => {
+    stubScreenHeight(false);
+    renderToolbar({ search: { characterId: CHARACTER_ID } });
+
+    expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toHaveAttribute(
+      "data-size",
+      "toolbar",
+    );
   });
 });

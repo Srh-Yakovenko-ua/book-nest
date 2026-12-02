@@ -1,5 +1,5 @@
 import type { RelationshipGraphPoint } from "../relationship-graph-layout";
-import type { PersonScene } from "./graph-person-scene";
+import type { PersonLayoutScene } from "./graph-person-scene";
 
 export const GRAPH_NODE_BOX = {
   character: { height: 112, width: 144 },
@@ -17,7 +17,7 @@ export const PERSON_LAYOUT = {
 
 export type GraphWorkspacePositions = ReadonlyMap<string, RelationshipGraphPoint>;
 
-export function layoutPersonScene(scene: PersonScene): GraphWorkspacePositions {
+export function layoutPersonScene(scene: PersonLayoutScene): GraphWorkspacePositions {
   const positions = new Map<string, RelationshipGraphPoint>([[scene.rootId, { x: 0, y: 0 }]]);
   const angleById = new Map<string, number>([[scene.rootId, 0]]);
   const neighborsById = new Map<string, string[]>();
@@ -70,7 +70,7 @@ function desiredAngle({
   hop: number;
   id: string;
   neighborsById: ReadonlyMap<string, readonly string[]>;
-  scene: PersonScene;
+  scene: PersonLayoutScene;
 }): number {
   const parentAngles = (neighborsById.get(id) ?? []).flatMap((neighbor) => {
     if (scene.hopById.get(neighbor) !== hop - 1) return [];

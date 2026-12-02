@@ -7,12 +7,14 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import type { GraphNetworkCanvasScene } from "./graph-network-scene-context";
-import type { GraphPersonSceneValue } from "./graph-person-scene-context";
+import type { GraphPersonMiniMapState, GraphPersonSceneValue } from "./graph-person-scene-context";
 import type { GraphSceneValue } from "./graph-scene-context";
+import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 
 import { makeRelationshipGraph } from "../../model/relationships.fixtures";
 import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
+import { createGraphPersonLabels } from "../../model/workspace/graph-person-labels";
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
 import { GraphPersonSceneContext } from "./graph-person-scene-context";
 import { GraphSceneContext } from "./graph-scene-context";
@@ -22,10 +24,14 @@ import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 const copy = messages.relationships.workspace;
 
 const PANES = {
-  cramped: { height: 350, width: 800 },
+  cramped: { height: 260, width: 800 },
+  low: { height: 341, width: 800 },
   medium: { height: 465, width: 800 },
-  narrow: { height: 300, width: 360 },
-  short: { height: 400, width: 800 },
+  person: { height: 365, width: 800 },
+  phone: { height: 300, width: 341 },
+  phoneTight: { height: 300, width: 300 },
+  phoneWide: { height: 300, width: 412 },
+  short: { height: 300, width: 800 },
   tall: { height: 900, width: 1200 },
 } as const;
 
@@ -47,15 +53,25 @@ function makeNetworkScene(onResetMap: Nullable<() => void>): GraphNetworkCanvasS
   };
 }
 
-function makePersonScene(onResetMap: Nullable<() => void>): GraphPersonSceneValue {
+function makePersonScene({
+  miniMap,
+  onResetMap,
+  onResetView,
+}: {
+  miniMap: Nullable<GraphPersonMiniMapState>;
+  onResetMap: Nullable<() => void>;
+  onResetView: () => void;
+}): GraphPersonSceneValue {
   return {
     camera: { onChange: vi.fn(), readCarried: () => null },
     cover: GRAPH_PERSON_CONTROLS_COVER["top-right"],
     emphasis: null,
     labelPairIds: new Set(),
-    miniMap: null,
+    labels: createGraphPersonLabels(() => []),
+    miniMap,
     onFocusChange: vi.fn(),
     onResetMap,
+    onResetView,
     rootId: ROOT_ID,
     semantics: new Map(),
     strokes: new Map(),
@@ -68,12 +84,18 @@ async function openCanvasMenu() {
 }
 
 function renderControls({
+  layout = null,
+  miniMap = null,
   onResetMap,
+  onResetView = vi.fn(),
   pane,
   position = "top-right",
   scene = "network",
 }: {
+  layout?: Nullable<GraphWorkspaceCanvasLayout>;
+  miniMap?: Nullable<GraphPersonMiniMapState>;
   onResetMap: Nullable<() => void>;
+  onResetView?: () => void;
   pane: Pane;
   position?: GraphPersonControlsPosition;
   scene?: "network" | "person";
@@ -81,7 +103,7 @@ function renderControls({
   const controls = (
     <GraphWorkspaceCanvasControls
       immersive={false}
-      layout={null}
+      layout={layout}
       onToggleImmersive={vi.fn()}
       position={position}
       rootId={scene === "person" ? ROOT_ID : null}
@@ -108,7 +130,7 @@ function renderControls({
             {controls}
           </GraphNetworkSceneContext>
         ) : (
-          <GraphPersonSceneContext value={makePersonScene(onResetMap)}>
+          <GraphPersonSceneContext value={makePersonScene({ miniMap, onResetMap, onResetView })}>
             {controls}
           </GraphPersonSceneContext>
         )}
@@ -161,7 +183,7 @@ describe("GraphWorkspaceCanvasControls on the person map", () => {
     const onResetMap = vi.fn();
     renderControls({ onResetMap, pane: PANES.tall, scene: "person" });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.resetMap }));
+    await userEvent.click(screen.getByRole("button", { name: copy.canvas.resetAll }));
 
     expect(onResetMap).toHaveBeenCalledOnce();
   });
@@ -169,31 +191,37 @@ describe("GraphWorkspaceCanvasControls on the person map", () => {
   it("shows no reset map control when there is nothing to reset", () => {
     renderControls({ onResetMap: null, pane: PANES.tall, scene: "person" });
 
-    expect(
-      screen.queryByRole("button", { name: copy.network.controls.resetMap }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.canvas.resetAll })).not.toBeInTheDocument();
   });
 
   it("moves reset map into the canvas menu of a canvas too short to hold it", async () => {
     const onResetMap = vi.fn();
     renderControls({ onResetMap, pane: PANES.short, scene: "person" });
 
-    expect(
-      screen.queryByRole("button", { name: copy.network.controls.resetMap }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.canvas.resetAll })).not.toBeInTheDocument();
     await openCanvasMenu();
-    await userEvent.click(screen.getByRole("menuitem", { name: copy.network.controls.resetMap }));
+    await userEvent.click(screen.getByRole("menuitem", { name: copy.canvas.resetAll }));
 
     expect(onResetMap).toHaveBeenCalledOnce();
+  });
+
+  it("offers resetting the map view in the canvas menu apart from the full reset", async () => {
+    const onResetMap = vi.fn();
+    const onResetView = vi.fn();
+    renderControls({ onResetMap, onResetView, pane: PANES.short, scene: "person" });
+
+    await openCanvasMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: copy.canvas.resetView }));
+
+    expect(onResetView).toHaveBeenCalledOnce();
+    expect(onResetMap).not.toHaveBeenCalled();
   });
 
   it("keeps reset map as its own control on a canvas tall enough to hold it", () => {
     renderControls({ onResetMap: vi.fn(), pane: PANES.medium, scene: "person" });
 
     expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: copy.network.controls.resetMap }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.canvas.resetAll })).toBeInTheDocument();
   });
 
   it("folds the controls into the canvas menu on a cramped canvas with nothing to reset", () => {
@@ -208,17 +236,204 @@ describe("GraphWorkspaceCanvasControls on the person map", () => {
     expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
   });
 
-  it("never folds the horizontal controls, even on a small canvas", () => {
+  it("keeps every horizontal control on a phone-wide canvas that fits them", () => {
     renderControls({
       onResetMap: vi.fn(),
-      pane: PANES.narrow,
+      pane: PANES.phoneWide,
       position: "bottom-center",
       scene: "person",
     });
 
     expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: copy.network.controls.resetMap }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.canvas.resetAll })).toBeInTheDocument();
   });
+
+  it("folds the resets of a 341 px wide horizontal rail into the canvas menu", () => {
+    renderControls({
+      onResetMap: vi.fn(),
+      pane: PANES.phone,
+      position: "bottom-center",
+      scene: "person",
+    });
+
+    expect(screen.getByRole("button", { name: copy.canvas.more })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.canvas.resetAll })).not.toBeInTheDocument();
+  });
+
+  it("keeps every vertical control on a canvas 341 px tall", () => {
+    renderControls({ onResetMap: vi.fn(), pane: PANES.low, scene: "person" });
+
+    expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.canvas.resetView })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.canvas.resetAll })).toBeInTheDocument();
+  });
+});
+
+describe("GraphWorkspaceCanvasControls on a phone person rail with layout controls", () => {
+  function renderPhoneRail(pane: Pane, onResetView: () => void = vi.fn()) {
+    renderControls({
+      layout: { canSave: true, hasSaved: false, isBusy: false, onReset: vi.fn(), onSave: vi.fn() },
+      onResetMap: vi.fn(),
+      onResetView,
+      pane,
+      position: "bottom-center",
+      scene: "person",
+    });
+  }
+
+  function railLabels() {
+    return screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+  }
+
+  function menuLabels() {
+    return screen.getAllByRole("menuitem").map((item) => item.textContent);
+  }
+
+  it("keeps zoom, fit, center, fullscreen and the canvas menu on a 341 px rail", () => {
+    renderPhoneRail(PANES.phone);
+
+    expect(railLabels()).toEqual([
+      copy.canvas.zoomIn,
+      copy.canvas.zoomOut,
+      copy.canvas.fit,
+      copy.canvas.center,
+      copy.canvas.enterFullscreen,
+      copy.canvas.more,
+    ]);
+  });
+
+  it("moves save, relayout and both resets into the canvas menu of a 341 px rail", async () => {
+    renderPhoneRail(PANES.phone);
+
+    await openCanvasMenu();
+
+    expect(menuLabels()).toEqual([
+      copy.canvas.save,
+      copy.canvas.relayout,
+      copy.canvas.resetView,
+      copy.canvas.resetAll,
+    ]);
+  });
+
+  it("takes the center control off a 300 px rail", () => {
+    renderPhoneRail(PANES.phoneTight);
+
+    expect(railLabels()).toEqual([
+      copy.canvas.zoomIn,
+      copy.canvas.zoomOut,
+      copy.canvas.fit,
+      copy.canvas.enterFullscreen,
+      copy.canvas.more,
+    ]);
+  });
+
+  it("offers the center control first in the canvas menu of a 300 px rail", async () => {
+    renderPhoneRail(PANES.phoneTight);
+
+    await openCanvasMenu();
+
+    expect(menuLabels()).toEqual([
+      copy.canvas.center,
+      copy.canvas.save,
+      copy.canvas.relayout,
+      copy.canvas.resetView,
+      copy.canvas.resetAll,
+    ]);
+  });
+
+  it("resets the map view from the canvas menu of a 300 px rail", async () => {
+    const onResetView = vi.fn();
+    renderPhoneRail(PANES.phoneTight, onResetView);
+
+    await openCanvasMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: copy.canvas.resetView }));
+
+    expect(onResetView).toHaveBeenCalledOnce();
+  });
+});
+
+describe("GraphWorkspaceCanvasControls on a person map with layout controls and a mini map", () => {
+  const PRIMARY_LABELS = [
+    copy.canvas.zoomIn,
+    copy.canvas.zoomOut,
+    copy.canvas.fit,
+    copy.canvas.center,
+    copy.canvas.enterFullscreen,
+  ];
+
+  const SECONDARY_LABELS = [
+    copy.canvas.miniMap.toggle,
+    copy.canvas.save,
+    copy.canvas.relayout,
+    copy.canvas.resetView,
+    copy.canvas.resetAll,
+  ];
+
+  function renderFullControls(pane: Pane) {
+    renderControls({
+      layout: { canSave: true, hasSaved: false, isBusy: false, onReset: vi.fn(), onSave: vi.fn() },
+      miniMap: { isOpen: false, onToggle: vi.fn() },
+      onResetMap: vi.fn(),
+      pane,
+      scene: "person",
+    });
+  }
+
+  it.each(SECONDARY_LABELS)("keeps %s on the rail of a tall canvas", (label) => {
+    renderFullControls(PANES.tall);
+
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+  });
+
+  it("needs no canvas menu on a tall canvas", () => {
+    renderFullControls(PANES.tall);
+
+    expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
+  });
+
+  it.each(PRIMARY_LABELS)("keeps %s on the rail of a 365 px canvas", (label) => {
+    renderFullControls(PANES.person);
+
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+  });
+
+  it.each(SECONDARY_LABELS)("takes %s off the rail of a 365 px canvas", (label) => {
+    renderFullControls(PANES.person);
+
+    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+  });
+
+  it("moves the mini map, layout and reset actions into the canvas menu of a 365 px canvas", async () => {
+    renderFullControls(PANES.person);
+
+    await openCanvasMenu();
+
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      copy.canvas.miniMap.show,
+      copy.canvas.save,
+      copy.canvas.relayout,
+      copy.canvas.resetView,
+      copy.canvas.resetAll,
+    ]);
+  });
+
+  it("folds the center control into the canvas menu of a very short canvas", async () => {
+    renderFullControls(PANES.cramped);
+
+    expect(screen.queryByRole("button", { name: copy.canvas.center })).not.toBeInTheDocument();
+    await openCanvasMenu();
+
+    expect(screen.getByRole("menuitem", { name: copy.canvas.center })).toBeInTheDocument();
+  });
+
+  it.each([copy.canvas.resetView, copy.canvas.resetAll])(
+    "keeps %s in the canvas menu of a very short canvas",
+    async (label) => {
+      renderFullControls(PANES.cramped);
+
+      await openCanvasMenu();
+
+      expect(screen.getByRole("menuitem", { name: label })).toBeInTheDocument();
+    },
+  );
 });

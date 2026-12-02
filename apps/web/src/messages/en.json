@@ -11029,31 +11029,44 @@
         "filters": "Filters narrow the connections, not the book’s character list.",
         "panel": {
           "close": "Close help",
-          "description": "How to choose the center, the circle of connections, details and a path on the map.",
+          "description": "How to read the rings and lines, explore characters, change the center, collapse branches, zoom and filter the map without spoilers.",
           "legend": {
             "title": "Line key"
           },
           "note": "The map shows connections available in your reading context.",
           "steps": {
-            "character": {
-              "text": "They become the center of the map.",
-              "title": "Choose a character"
+            "rings": {
+              "text": "The first circle shows the character’s immediate surroundings. The second and third show characters linked to them through others.",
+              "title": "Circles of connections"
             },
-            "depth": {
-              "text": "1 step shows direct connections. 2 and 3 steps add characters you can reach through others.",
-              "title": "Choose the circle of connections"
+            "lines": {
+              "text": "Main lines help you see how characters are linked to the center. All lines show the full network of available connections.",
+              "title": "Main and all lines"
+            },
+            "explore": {
+              "text": "Hover over or select a character to highlight their connections. Selecting opens the details and the path to the center.",
+              "title": "Exploring characters",
+              "touchText": "Tap a character to highlight their connections. Selecting opens the details and the path to the center."
+            },
+            "center": {
+              "text": "Select a character and press “Make map center” to explore their surroundings.",
+              "title": "Changing the map center"
             },
             "branches": {
-              "text": "The minus next to an avatar collapses its branch, the plus expands it.",
-              "title": "Collapse or expand a branch"
+              "text": "Collapse the parts of the map you do not need right now. Shared characters stay visible when other open paths lead to them.",
+              "title": "Collapsing branches"
             },
-            "details": {
-              "text": "Click a character or a connection line. To change the center of the map, click “Make central” in the character details.",
-              "title": "Open details"
+            "zoom": {
+              "text": "Zoom in on the map for details or fit all of it on screen. Going back to the central character keeps the zoom.",
+              "title": "Zoom"
             },
-            "path": {
-              "text": "Pick two characters to see the shortest available chain of connections between them.",
-              "title": "Find a path"
+            "filters": {
+              "text": "Choose the categories and types of connections you want to explore.",
+              "title": "Filters"
+            },
+            "spoilers": {
+              "text": "The map takes into account the information available at your point in the book.",
+              "title": "Spoiler protection"
             }
           }
         },
@@ -11150,7 +11163,6 @@
         "fallbackComponents": "Characters are not grouped yet. We show them by their existing connections.",
         "locked": "Some details are hidden.",
         "noAncestry": "No parent and child records are available, so the tree shows close family links without generations.",
-        "overBudget": "The map has many characters. Press “−” next to an avatar to collapse a branch, or choose fewer steps.",
         "truncated": "Only part of the available network is shown.",
         "treeConflicts": "Some parent and child records contradict each other and form a cycle. They are drawn as dashed red lines and are not used to place generations.",
         "treeFewerAncestors": "There are no more ancestors in the available records.",
@@ -11165,8 +11177,14 @@
         "networkUnlinked": "No connections between the characters have been added yet. Add some to bring the map to life.",
         "singleComponent": "All characters in the network are connected, so grouping by connectivity gives a single group."
       },
+      "hints": {
+        "dense": "The map has many connections. For an easier view, you can keep only the main lines.",
+        "select": "Select a character to see their connections.",
+        "showPrimary": "Show main lines"
+      },
       "counters": {
         "person": "On the map: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# connection} other {# connections}}",
+        "personList": "In the list: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# connection} other {# connections}}",
         "neighbors": "{count, plural, one {# direct neighbor} other {# direct neighbors}}",
         "tree": "In the tree: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# relationship} other {# relationships}}",
         "genealogy": "Genealogy: {generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}}",
@@ -11174,10 +11192,11 @@
         "networkFocus": "“{group}” · Group members on the map: {shownMembers} of {members} · {pairs, plural, one {# unique pair} other {# unique pairs}} among them · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
       },
       "node": {
-        "collapse": "Collapse connections of {name}",
-        "collapseHint": "Collapse connections ({count, plural, one {# character} other {# characters}})",
-        "expand": "Expand connections of {name}",
-        "expandHint": "Expand connections (+{count, plural, one {# character} other {# characters}})",
+        "badge": "+{count}",
+        "collapse": "Collapse the branch of {name} ({count, plural, one {# character in the branch} other {# characters in the branch}})",
+        "collapseHint": "Collapse branch ({count, plural, one {# character} other {# characters}})",
+        "expand": "{count, plural, =0 {Expand the branch of {name}} one {Expand the branch of {name} (+# character)} other {Expand the branch of {name} (+# characters)}}",
+        "expandHint": "{count, plural, =0 {Expand branch} one {Expand branch (+# character)} other {Expand branch (+# characters)}}",
         "open": "Open details of {name}",
         "openFavorite": "Open details of {name}, in favorites",
         "openRoot": "Open details of the central character {name}"
@@ -11218,16 +11237,22 @@
           "hide": "Hide the mini map"
         },
         "focusSelected": "Focus the selected character",
-        "more": "More canvas actions"
+        "more": "More canvas actions",
+        "resetAll": "Reset everything: center, steps and filters",
+        "resetView": "Reset map view",
+        "zoomHint": "{action} · zoom {percent}"
       },
       "list": {
         "title": "Connections on the map ({count})"
       },
       "panel": {
         "character": {
-          "collapse": "Collapse connections",
+          "branchNote": "Characters linked to the center through other open branches stay on the map.",
+          "collapse": "Collapse branch",
+          "collapsedHidden": "Hidden characters in the branch: {count}",
+          "collapsedTitle": "Branch collapsed",
           "connections": "{count, plural, =0 {Connections on the map} one {# connection on the map} other {# connections on the map}}",
-          "expand": "Expand connections",
+          "expand": "Expand branch",
           "explore": "Explore around",
           "favorite": "In favorites",
           "makeCenter": "Make center",
@@ -11255,6 +11280,13 @@
           "nearest": "Closest connections",
           "nearestAll": "All ({count})",
           "openPair": "Open the connection with {name}: {label}",
+          "route": {
+            "openPair": "Open the connection between {source} and {target}: {label}",
+            "selectCharacter": "Select {name}",
+            "selectRoot": "Select the map center {name}",
+            "steps": "{count, plural, one {# step} other {# steps}}",
+            "title": "Path to the center"
+          },
           "profile": "Profile",
           "stats": {
             "caption": "Counted from the current map.",
@@ -11271,8 +11303,9 @@
             "connection": "Relationship details"
           },
           "root": "Map center",
+          "hops": "{count, plural, one {# step from the center} other {# steps from the center}}",
           "importance": "Importance: {label}",
-          "makeCenter": "Make central",
+          "makeCenter": "Make map center",
           "nearestLess": "Show fewer"
         }
       },
@@ -11362,7 +11395,7 @@
       },
       "legend": {
         "masked": "Hidden",
-        "mixed": "Mixed types",
+        "mixed": "Several connection types",
         "title": "Connection legend"
       },
       "pair": {
@@ -11546,6 +11579,12 @@
         "branch": "Character branch",
         "full": "Whole genealogy",
         "label": "Family tree scope"
+      },
+      "personLines": {
+        "all": "All lines",
+        "label": "Lines on the map",
+        "primary": "Main lines",
+        "trigger": "Lines on the map: {lines}"
       },
       "personMode": {
         "label": "Display",

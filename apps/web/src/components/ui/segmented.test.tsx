@@ -50,12 +50,45 @@ describe("Segmented", () => {
     }
   });
 
+  it("gives every option a touch target height when the size is touch", () => {
+    renderSegmented({ size: "touch" });
+
+    const group = screen.getByRole("radiogroup", { name: "View" });
+    expect(group).toHaveAttribute("data-size", "touch");
+    expect(group).not.toHaveClass("h-10");
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(3);
+    for (const radio of radios) {
+      expect(radio).toHaveClass("min-h-11", "py-0");
+      expect(radio).not.toHaveClass("py-2");
+    }
+  });
+
+  it.each(["default", "toolbar"] as const)(
+    "leaves the options without the touch height when the size is %s",
+    (size) => {
+      renderSegmented({ size });
+
+      for (const radio of screen.getAllByRole("radio")) expect(radio).not.toHaveClass("min-h-11");
+    },
+  );
+
   it("names every option and checks only the selected one", () => {
     renderSegmented({ value: "list" });
 
     expect(screen.getByRole("radio", { name: "Grid" })).not.toBeChecked();
     expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Table" })).not.toBeChecked();
+  });
+
+  it.each([
+    { name: "Grid", value: "grid" },
+    { name: "List", value: "list" },
+    { name: "Table", value: "table" },
+  ])("marks the $name option with its value $value", ({ name, value }) => {
+    renderSegmented();
+
+    expect(screen.getByRole("radio", { name })).toHaveAttribute("data-value", value);
   });
 
   it("reports the value of an unselected option the user clicks", async () => {

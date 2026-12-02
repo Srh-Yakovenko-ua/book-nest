@@ -20,14 +20,23 @@ const realtimeUrl = z
       "NEXT_PUBLIC_REALTIME_URL must be empty for same origin or an absolute URL, and a non-localhost origin in production",
   });
 
+const REACT_SCAN_OPT_IN = "true";
+
+const reactScanFlag = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim().toLowerCase() === REACT_SCAN_OPT_IN);
+
 const envSchema = z.object({
   NEXT_PUBLIC_API_BASE_URL: z.string().default(""),
+  NEXT_PUBLIC_REACT_SCAN: reactScanFlag,
   NEXT_PUBLIC_REALTIME_URL: realtimeUrl,
   NEXT_PUBLIC_SITE_URL: siteUrl,
 });
 
 export const env = envSchema.parse({
   NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+  NEXT_PUBLIC_REACT_SCAN: process.env.NEXT_PUBLIC_REACT_SCAN,
   NEXT_PUBLIC_REALTIME_URL: process.env.NEXT_PUBLIC_REALTIME_URL,
   NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
 });

@@ -14,9 +14,9 @@ const translateNode = createTranslator({
 
 const NAME = "Daemon Targaryen";
 
-const COLLAPSE_LABEL = translateNode("collapse", { name: NAME });
+const COLLAPSE_LABEL = translateNode("collapse", { count: 3, name: NAME });
 
-const EXPAND_LABEL = translateNode("expand", { name: NAME });
+const EXPAND_LABEL = translateNode("expand", { count: 1, name: NAME });
 
 const STATES = [
   {
@@ -37,7 +37,7 @@ const STATES = [
 
 describe("GraphPersonBranchToggle", () => {
   it.each(STATES)(
-    "names the button after the character and the action, without the count, while the branch is $state",
+    "names the button after the action, the character and the $count characters while the branch is $state",
     ({ count, expanded, label }) => {
       renderWithProviders(
         <GraphPersonBranchToggle
@@ -45,12 +45,88 @@ describe("GraphPersonBranchToggle", () => {
           expanded={expanded}
           name={NAME}
           onToggle={vi.fn()}
+          revealed={false}
         />,
       );
 
       expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
     },
   );
+
+  it.each([1, 2, 5])("names the %i characters an expand would add in the label", (count) => {
+    renderWithProviders(
+      <GraphPersonBranchToggle
+        count={count}
+        expanded={false}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: translateNode("expand", { count, name: NAME }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("badges a collapsed branch with the number of characters an expand would add", () => {
+    renderWithProviders(
+      <GraphPersonBranchToggle
+        count={4}
+        expanded={false}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: translateNode("expand", { count: 4, name: NAME }) }),
+    ).toHaveTextContent(translateNode("badge", { count: 4 }));
+  });
+
+  it("shows no +0 badge on a collapsed branch whose characters stay on the map", () => {
+    renderWithProviders(
+      <GraphPersonBranchToggle
+        count={0}
+        expanded={false}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: translateNode("expand", { count: 0, name: NAME }) }),
+    ).not.toHaveTextContent(/\S/);
+  });
+
+  it("still expands a collapsed branch whose characters stay on the map", async () => {
+    const onToggle = vi.fn();
+    renderWithProviders(
+      <GraphPersonBranchToggle
+        count={0}
+        expanded={false}
+        name={NAME}
+        onToggle={onToggle}
+        revealed={false}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: translateNode("expand", { count: 0, name: NAME }) }),
+    );
+
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("shows no count badge on an expanded branch", () => {
+    renderWithProviders(
+      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} revealed />,
+    );
+
+    expect(screen.getByRole("button", { name: COLLAPSE_LABEL })).not.toHaveTextContent(/\S/);
+  });
 
   it.each(STATES)(
     "shows the action hint with $count characters on hover while the branch is $state",
@@ -61,6 +137,7 @@ describe("GraphPersonBranchToggle", () => {
           expanded={expanded}
           name={NAME}
           onToggle={vi.fn()}
+          revealed={false}
         />,
       );
 
@@ -79,6 +156,7 @@ describe("GraphPersonBranchToggle", () => {
           expanded={expanded}
           name={NAME}
           onToggle={vi.fn()}
+          revealed={false}
         />,
       );
 
@@ -91,7 +169,13 @@ describe("GraphPersonBranchToggle", () => {
   it("toggles the branch once per click", async () => {
     const onToggle = vi.fn();
     renderWithProviders(
-      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={onToggle} />,
+      <GraphPersonBranchToggle
+        count={3}
+        expanded
+        name={NAME}
+        onToggle={onToggle}
+        revealed={false}
+      />,
     );
 
     await userEvent.click(screen.getByRole("button", { name: COLLAPSE_LABEL }));
@@ -103,7 +187,13 @@ describe("GraphPersonBranchToggle", () => {
     const onNodeClick = vi.fn();
     renderWithProviders(
       <div onClick={onNodeClick} role="presentation">
-        <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} />
+        <GraphPersonBranchToggle
+          count={3}
+          expanded
+          name={NAME}
+          onToggle={vi.fn()}
+          revealed={false}
+        />
       </div>,
     );
 
@@ -112,16 +202,64 @@ describe("GraphPersonBranchToggle", () => {
     expect(onNodeClick).not.toHaveBeenCalled();
   });
 
+  it("lets pointer events pass through a hidden expanded toggle", () => {
+    renderWithProviders(
+      <GraphPersonBranchToggle
+        count={3}
+        expanded
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed={false}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: COLLAPSE_LABEL })).toHaveClass("pointer-events-none");
+  });
+
+  it("takes pointer events on an expanded toggle once it is revealed", () => {
+    renderWithProviders(
+      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} revealed />,
+    );
+
+    const toggle = screen.getByRole("button", { name: COLLAPSE_LABEL });
+    expect(toggle).toHaveClass("pointer-events-auto");
+    expect(toggle).not.toHaveClass("pointer-events-none");
+  });
+
+  it("takes pointer events on a collapsed toggle that is not revealed", () => {
+    renderWithProviders(
+      <GraphPersonBranchToggle
+        count={1}
+        expanded={false}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed={false}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: EXPAND_LABEL })).not.toHaveClass(
+      "pointer-events-none",
+    );
+  });
+
   it("renames the button from collapse to expand once the branch folds", () => {
     const view = renderWithProviders(
-      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} />,
+      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} revealed />,
     );
 
     view.rerender(
-      <GraphPersonBranchToggle count={3} expanded={false} name={NAME} onToggle={vi.fn()} />,
+      <GraphPersonBranchToggle
+        count={3}
+        expanded={false}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed={false}
+      />,
     );
 
-    expect(screen.getByRole("button", { name: EXPAND_LABEL })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: translateNode("expand", { count: 3, name: NAME }) }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: COLLAPSE_LABEL })).not.toBeInTheDocument();
   });
 });

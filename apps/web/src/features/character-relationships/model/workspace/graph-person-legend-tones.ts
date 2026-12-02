@@ -9,9 +9,7 @@ export const GRAPH_PERSON_LEGEND_ORDER: readonly GraphPairTone[] = [
   "masked",
 ];
 
-export function toGraphPersonLegendTones(
-  strokes: Iterable<readonly GraphPairStroke[]>,
-): GraphPairTone[] {
-  const drawn = new Set(Array.from(strokes).flatMap((pair) => pair.map(({ tone }) => tone)));
+export function toGraphPersonLegendTones(strokes: Iterable<GraphPairStroke>): GraphPairTone[] {
+  const drawn = new Set(Array.from(strokes, ({ tone }) => tone));
   return GRAPH_PERSON_LEGEND_ORDER.filter((tone) => drawn.has(tone));
 }

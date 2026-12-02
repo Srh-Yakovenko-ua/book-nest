@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { GraphPersonArea, GraphPersonBox } from "./graph-person-camera";
+import type { GraphPersonArea, GraphPersonBox, GraphPersonViewport } from "./graph-person-camera";
 
 import {
   anchorGraphPersonViewport,
   fitGraphPersonBounds,
+  fitGraphPersonMap,
+  keepGraphPersonScreenAnchor,
   toGraphPersonBounds,
   toGraphPersonDetailLevel,
   toGraphPersonInitialViewport,
@@ -19,6 +21,27 @@ const NEAR_BOXES: readonly GraphPersonBox[] = [
   { height: 24, hop: 0, width: 40, x: 0, y: 0 },
   { height: 24, hop: 1, width: 40, x: 96, y: 24 },
 ];
+
+const NO_OVERFLOW = { bottom: 0, left: 0, right: 0, top: 0 } as const;
+
+function overflowOf({
+  area,
+  box,
+  viewport,
+}: {
+  area: GraphPersonArea;
+  box: GraphPersonArea;
+  viewport: GraphPersonViewport;
+}) {
+  const left = viewport.x + box.x * viewport.zoom;
+  const top = viewport.y + box.y * viewport.zoom;
+  return {
+    bottom: Math.max(0, top + box.height * viewport.zoom - (area.y + area.height)),
+    left: Math.max(0, area.x - left),
+    right: Math.max(0, left + box.width * viewport.zoom - (area.x + area.width)),
+    top: Math.max(0, area.y - top),
+  };
+}
 
 describe("anchorGraphPersonViewport", () => {
   it("keeps the flow point under the pane centre when an inline panel narrows the pane", () => {
@@ -323,5 +346,147 @@ describe("toGraphPersonRevealViewport", () => {
     expect(
       toGraphPersonRevealViewport({ area, boxes, viewport: { x: 100, y: 0, zoom: 2 } }),
     ).toEqual({ x: 0, y: 0, zoom: 2 });
+  });
+});
+
+describe("fitGraphPersonMap", () => {
+  const area: GraphPersonArea = { height: 600, width: 800, x: 0, y: 0 };
+  const bounds: GraphPersonArea = { height: 120, width: 320, x: 40, y: -20 };
+  const cutOffLabel: GraphPersonArea = { height: 60, width: 440, x: 400, y: 160 };
+
+  it("fits the visible nodes alone when there are no priority labels", () => {
+    const fitted = fitGraphPersonMap({
+      area,
+      bounds,
+      labelBoxesAt: () => [],
+      padding: 0.25,
+      zoom: ZOOM,
+    });
+
+    expect(fitted).toEqual({ x: 150, y: 250, zoom: 1.25 });
+  });
+
+  it("zooms out further than the node fit for a priority label that sticks out", () => {
+    const fitted = fitGraphPersonMap({
+      area,
+      bounds,
+      labelBoxesAt: () => [cutOffLabel],
+      padding: 0.25,
+      zoom: ZOOM,
+    });
+
+    expect(fitted.zoom).toBeLessThan(1.25);
+  });
+
+  it("brings a priority label cut off by the node fit inside the area with the nodes", () => {
+    const fitted = fitGraphPersonMap({
+      area,
+      bounds,
+      labelBoxesAt: () => [cutOffLabel],
+      padding: 0.25,
+      zoom: ZOOM,
+    });
+
+    expect({
+      label: overflowOf({ area, box: cutOffLabel, viewport: fitted }),
+      nodes: overflowOf({ area, box: bounds, viewport: fitted }),
+    }).toEqual({ label: NO_OVERFLOW, nodes: NO_OVERFLOW });
+  });
+
+  it("keeps a priority label that grows as the map zooms out inside the area", () => {
+    const labelAt = (zoom: number): GraphPersonArea => {
+      const scale = Math.max(1, 0.9 / zoom);
+      return { height: 30 * scale, width: 220 * scale, x: 400, y: 160 };
+    };
+    const fitted = fitGraphPersonMap({
+      area,
+      bounds,
+      labelBoxesAt: (zoom) => [labelAt(zoom)],
+      padding: 0.25,
+      zoom: ZOOM,
+    });
+
+    expect(overflowOf({ area, box: labelAt(fitted.zoom), viewport: fitted })).toEqual(NO_OVERFLOW);
+  });
+});
+
+describe("keepGraphPersonScreenAnchor", () => {
+  const anchor = { x: 400, y: 300 };
+  const viewport = { x: 10, y: 20, zoom: 0.5 };
+
+  it("keeps the anchor on the same page spot when a banner above the pane disappears", () => {
+    const previous = { height: 500, left: 0, top: 200, width: 800 };
+    const next = { height: 550, left: 0, top: 150, width: 800 };
+
+    const kept = keepGraphPersonScreenAnchor({
+      anchor,
+      area: { height: 550, width: 800, x: 0, y: 0 },
+      next,
+      previous,
+      viewport,
+    });
+
+    expect(kept).toEqual({ x: 10, y: 70, zoom: 0.5 });
+    expect(next.top + anchor.y * kept.zoom + kept.y).toBe(370);
+  });
+
+  it("leaves the view alone when the pane narrows from the right", () => {
+    const kept = keepGraphPersonScreenAnchor({
+      anchor,
+      area: { height: 600, width: 600, x: 0, y: 0 },
+      next: { height: 600, left: 0, top: 0, width: 600 },
+      previous: { height: 600, left: 0, top: 0, width: 800 },
+      viewport,
+    });
+
+    expect(kept).toEqual({ x: 10, y: 20, zoom: 0.5 });
+  });
+
+  it("pulls an anchor that was on screen back to the edge of the narrower area", () => {
+    const kept = keepGraphPersonScreenAnchor({
+      anchor: { x: 600, y: 300 },
+      area: { height: 600, width: 420, x: 0, y: 0 },
+      next: { height: 600, left: 0, top: 0, width: 500 },
+      previous: { height: 600, left: 0, top: 0, width: 800 },
+      viewport: { x: 100, y: 0, zoom: 1 },
+    });
+
+    expect(kept).toEqual({ x: -180, y: 0, zoom: 1 });
+  });
+
+  it("leaves an anchor the reader panned off screen where it is", () => {
+    const kept = keepGraphPersonScreenAnchor({
+      anchor: { x: 600, y: 300 },
+      area: { height: 600, width: 420, x: 0, y: 0 },
+      next: { height: 600, left: 0, top: 0, width: 500 },
+      previous: { height: 600, left: 0, top: 0, width: 800 },
+      viewport: { x: 300, y: 0, zoom: 1 },
+    });
+
+    expect(kept).toEqual({ x: 300, y: 0, zoom: 1 });
+  });
+
+  it("ignores a pane that moves without changing its size", () => {
+    const kept = keepGraphPersonScreenAnchor({
+      anchor,
+      area: { height: 500, width: 800, x: 0, y: 0 },
+      next: { height: 500, left: 40, top: 150, width: 800 },
+      previous: { height: 500, left: 0, top: 200, width: 800 },
+      viewport,
+    });
+
+    expect(kept).toEqual({ x: 10, y: 20, zoom: 0.5 });
+  });
+
+  it("only follows the pane shift when there is no anchor", () => {
+    const kept = keepGraphPersonScreenAnchor({
+      anchor: null,
+      area: { height: 600, width: 420, x: 0, y: 0 },
+      next: { height: 600, left: 200, top: 0, width: 600 },
+      previous: { height: 600, left: 0, top: 0, width: 800 },
+      viewport: { x: 100, y: 0, zoom: 1 },
+    });
+
+    expect(kept).toEqual({ x: -100, y: 0, zoom: 1 });
   });
 });

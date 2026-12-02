@@ -151,6 +151,7 @@ const CAST = [GERALT, CIRI, YENNEFER, JASKIER];
 
 const IDS = {
   bookCharacter: "f1f1f1f1-0000-4000-8000-000000000031",
+  ciriJaskier: "a6a6a6a6-0000-4000-8000-000000000016",
   geraltCiri: "a1a1a1a1-0000-4000-8000-000000000011",
   geraltJaskier: "a2a2a2a2-0000-4000-8000-000000000012",
   geraltYennefer: "a3a3a3a3-0000-4000-8000-000000000013",
@@ -184,9 +185,11 @@ const SEARCH = {
   pathStart: "?path=1",
   pathTree: `?path=1&from=${GERALT.id}&to=${CIRI.id}&view=tree&characterId=${YENNEFER.id}`,
   person: `?characterId=${GERALT.id}`,
+  personBranch: `?characterId=${GERALT.id}&depth=3`,
   personDeep: `?characterId=${GERALT.id}&depth=3&types=partner_of`,
   personFiltered: `?characterId=${GERALT.id}&depth=2&categories=romantic&types=partner_of`,
   personFriends: `?characterId=${GERALT.id}&types=friend_of`,
+  personLinesAll: `?characterId=${GERALT.id}&lines=all`,
   personList: `?characterId=${GERALT.id}&personMode=list`,
   personPartners: `?characterId=${GERALT.id}&types=partner_of`,
   personSocial: `?characterId=${GERALT.id}&categories=social`,
@@ -280,6 +283,8 @@ const LABELS = {
     .replace("{source}", GERALT.name)
     .replace("{target}", CIRI.name),
   geraltFiltered: copy.tree.hiddenSelection.filtered.replace("{name}", GERALT.name),
+  linesMenuAll: translate("personLines.trigger", { lines: copy.personLines.all }),
+  linesMenuPrimary: translate("personLines.trigger", { lines: copy.personLines.primary }),
   lodgeWitchersLink: translate("network.list.aggregate", {
     pairs: 1,
     relations: 2,
@@ -357,6 +362,12 @@ const CONTAINER_WIDTH = { medium: 900, phone: 375, wide: 1280 } as const;
 const ANNOUNCED_ONLY = { ignore: "[aria-hidden='true'], script, style" } as const;
 
 const EDGES = {
+  ciriJaskier: makeRelationshipGraphEdge({
+    id: IDS.ciriJaskier,
+    source: CIRI.id,
+    target: JASKIER.id,
+    type: "guardian_of",
+  }),
   geraltCiri: makeRelationshipGraphEdge({ id: IDS.geraltCiri, type: "guardian_of" }),
   geraltJaskier: makeRelationshipGraphEdge({
     category: "social",
@@ -464,6 +475,14 @@ const GRAPHS = {
     ),
   }),
   personAlone: makeRelationshipGraph({ edges: [], nodes: [makeRelationshipGraphNode(GERALT)] }),
+  personBranch: makeRelationshipGraph({
+    edges: [EDGES.geraltCiri, EDGES.ciriJaskier, EDGES.geraltYennefer],
+    nodes: CAST.map((character) => makeRelationshipGraphNode(character)),
+  }),
+  personBranchFamily: makeRelationshipGraph({
+    edges: [EDGES.geraltCiri, EDGES.ciriJaskier],
+    nodes: [GERALT, CIRI, JASKIER].map((character) => makeRelationshipGraphNode(character)),
+  }),
   personRomantic: makeRelationshipGraph({
     edges: [EDGES.geraltYennefer],
     nodes: [GERALT, YENNEFER].map((character) => makeRelationshipGraphNode(character)),
@@ -566,6 +585,22 @@ async function chooseGeraltFromStartField() {
   await userEvent.keyboard("{Enter}");
 }
 
+async function collapseCiriBranch() {
+  await screen.findByRole("button", { name: JASKIER.name });
+  await userEvent.click(screen.getByRole("button", { name: CIRI.name }));
+  const details = await screen.findByRole("complementary", { name: CIRI.name });
+  await userEvent.click(
+    within(details).getByRole("button", { name: copy.panel.character.collapse }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: JASKIER.name })).not.toBeInTheDocument(),
+  );
+  await userEvent.click(within(details).getByRole("button", { name: copy.panel.close }));
+  await waitFor(() =>
+    expect(screen.queryByRole("complementary", { name: CIRI.name })).not.toBeInTheDocument(),
+  );
+}
+
 function endingWith(text: string): (accessibleName: string) => boolean {
   return (accessibleName) => accessibleName.endsWith(text);
 }
@@ -663,6 +698,10 @@ function pathView(
   overrides: Partial<CharacterRelationshipPathView> = {},
 ): CharacterRelationshipPathView {
   return { edges: [], found: false, fromId: GERALT.id, nodes: [], toId: CIRI.id, ...overrides };
+}
+
+function personBranchByFilters(url: URL): Promise<Response> {
+  return json(url.searchParams.has("categories") ? GRAPHS.personBranchFamily : GRAPHS.personBranch);
 }
 
 async function pickFilteredOutCharacter(name: string) {
@@ -1025,6 +1064,22 @@ describe("GraphWorkspaceShell person view", () => {
     expect(screen.getAllByRole("radiogroup", { name: copy.personMode.label })).toHaveLength(1);
   });
 
+  it("shows a single lines switch on the person map", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("button", { name: CIRI.name });
+
+    expect(screen.getAllByRole("radiogroup", { name: copy.personLines.label })).toHaveLength(1);
+  });
+
+  it("leaves the lines switch out of the person list", async () => {
+    renderWorkspace({ search: SEARCH.personList });
+    await screen.findByRole("region", { name: copy.personList.title });
+
+    expect(
+      screen.queryByRole("radiogroup", { name: copy.personLines.label }),
+    ).not.toBeInTheDocument();
+  });
+
   it("says the character is unavailable when the book has no such character", async () => {
     serve({ graph: () => json({ message: "Character not found" }, 404) });
     renderWorkspace({ search: SEARCH.person });
@@ -1248,6 +1303,119 @@ describe("GraphWorkspaceShell person view", () => {
     );
 
     await waitFor(() => expect(Object.fromEntries(urlState.search)).toEqual({}));
+  });
+
+  it("keeps a collapsed branch collapsed after filters are applied", async () => {
+    serve({ graph: personBranchByFilters });
+    renderWorkspace({ search: SEARCH.personBranch });
+    await collapseCiriBranch();
+
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.family);
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { hidden: true, name: YENNEFER.name }),
+      ).not.toBeInTheDocument(),
+    );
+
+    expect(await screen.findByRole("button", { name: CIRI.name })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: JASKIER.name })).not.toBeInTheDocument();
+  });
+
+  it("keeps the chosen character open after filters are applied", async () => {
+    serve({ graph: personBranchByFilters });
+    renderWorkspace({ search: SEARCH.personBranch });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    await screen.findByRole("complementary", { name: CIRI.name });
+
+    const panel = await openFiltersPanel();
+    await checkFilter(panel, FILTER_OPTIONS.family);
+    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { hidden: true, name: YENNEFER.name }),
+      ).not.toBeInTheDocument(),
+    );
+
+    expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
+  });
+
+  it("expands every branch again around a new central character", async () => {
+    serve({ graph: () => json(GRAPHS.personBranch) });
+    renderWorkspace({ search: SEARCH.personBranch });
+    await collapseCiriBranch();
+
+    await userEvent.click(screen.getByRole("button", { name: YENNEFER.name }));
+    const details = await screen.findByRole("complementary", { name: YENNEFER.name });
+    await userEvent.click(
+      within(details).getByRole("button", { name: copy.panel.person.makeCenter }),
+    );
+    await waitFor(() => expect(urlState.search.get("characterId")).toBe(YENNEFER.id));
+
+    expect(await screen.findByRole("button", { name: JASKIER.name })).toBeInTheDocument();
+  });
+
+  it("keeps all lines after a new central character is chosen", async () => {
+    renderWorkspace({ search: SEARCH.personLinesAll });
+    await userEvent.click(await screen.findByRole("button", { name: YENNEFER.name }));
+    const details = await screen.findByRole("complementary", { name: YENNEFER.name });
+
+    await userEvent.click(
+      within(details).getByRole("button", { name: copy.panel.person.makeCenter }),
+    );
+    await waitFor(() => expect(urlState.search.get("characterId")).toBe(YENNEFER.id));
+
+    expect(urlState.search.get("lines")).toBe("all");
+  });
+});
+
+describe("GraphWorkspaceShell person view at phone width", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", PhoneWidthResizeObserver);
+  });
+
+  it("shows a single map or list switch on the person map", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("button", { name: LABELS.linesMenuPrimary });
+
+    expect(screen.getAllByRole("radiogroup", { name: copy.personMode.label })).toHaveLength(1);
+  });
+
+  it("names the lines menu after the main lines on the person map", async () => {
+    renderWorkspace({ search: SEARCH.person });
+
+    expect(
+      await screen.findByRole("button", { name: LABELS.linesMenuPrimary }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the lines as a menu instead of a segmented switch", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("button", { name: LABELS.linesMenuPrimary });
+
+    expect(
+      screen.queryByRole("radiogroup", { name: copy.personLines.label }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the lines menu out of the person list", async () => {
+    renderWorkspace({ search: SEARCH.personList });
+    await screen.findByRole("region", { name: copy.personList.title });
+
+    expect(screen.getByRole("radiogroup", { name: copy.personMode.label })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: LABELS.linesMenuPrimary })).not.toBeInTheDocument();
+  });
+
+  it("switches the map to all lines from the lines menu", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: LABELS.linesMenuPrimary }));
+
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: copy.personLines.all }));
+
+    await waitFor(() => expect(urlState.search.get("lines")).toBe("all"));
+    expect(await screen.findByRole("button", { name: LABELS.linesMenuAll })).toBeInTheDocument();
   });
 });
 

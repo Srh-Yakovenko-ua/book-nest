@@ -13,7 +13,6 @@ export type GraphPersonEdgeGeometry = {
 
 export type GraphPersonEdgeInput = {
   isDirected: boolean;
-  offset: number;
   source: GraphPersonCircle;
   target: GraphPersonCircle;
 };
@@ -22,12 +21,10 @@ export const PERSON_EDGE_GEOMETRY = {
   arrowHalfWidth: 5,
   arrowLength: 10,
   gap: 4,
-  strokeSpacing: 6,
 } as const;
 
 export function toGraphPersonEdgeGeometry({
   isDirected,
-  offset,
   source,
   target,
 }: GraphPersonEdgeInput): Nullable<GraphPersonEdgeGeometry> {
@@ -39,12 +36,10 @@ export function toGraphPersonEdgeGeometry({
 
   const direction = { x: delta.x / distance, y: delta.y / distance };
   const normal = { x: -direction.y, y: direction.x };
-  const startReach = toLaneReach({ offset, radius: startOffset });
-  const endReach = toLaneReach({ offset, radius: endOffset });
-  const start = along(along(source.center, direction, startReach), normal, offset);
-  const end = along(along(target.center, direction, -endReach), normal, offset);
+  const start = along(source.center, direction, startOffset);
+  const end = along(target.center, direction, -endOffset);
   const label = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-  const freeLength = distance - startReach - endReach;
+  const freeLength = distance - startOffset - endOffset;
 
   if (!isDirected) return { arrow: null, freeLength, label, path: toLinePath(start, end) };
 
@@ -67,24 +62,12 @@ export function toGraphPersonEdgeGeometry({
   };
 }
 
-export function toGraphPersonStrokeOffsets(count: number): number[] {
-  const middle = (count - 1) / 2;
-  return Array.from(
-    { length: count },
-    (_, index) => (index - middle) * PERSON_EDGE_GEOMETRY.strokeSpacing,
-  );
-}
-
 function along(
   point: RelationshipGraphPoint,
   direction: RelationshipGraphPoint,
   length: number,
 ): RelationshipGraphPoint {
   return { x: point.x + direction.x * length, y: point.y + direction.y * length };
-}
-
-function toLaneReach({ offset, radius }: { offset: number; radius: number }): number {
-  return Math.sqrt(Math.max(0, radius * radius - offset * offset));
 }
 
 function toLinePath(start: RelationshipGraphPoint, end: RelationshipGraphPoint): string {

@@ -17,6 +17,7 @@ const segmentedVariants = cva(
       size: {
         default: "",
         toolbar: "h-10 shrink-0 items-stretch",
+        touch: "shrink-0 items-stretch p-0.5",
       },
     },
     defaultVariants: {
@@ -38,6 +39,7 @@ const segmentedItemVariants = cva(
       size: {
         default: "",
         toolbar: "py-0 max-sm:px-2.5",
+        touch: "min-h-11 py-0 max-sm:px-2.5",
       },
     },
     defaultVariants: {
@@ -102,6 +104,7 @@ function Segmented({
         <ToggleGroupPrimitive.Item
           className={cn(segmentedItemVariants({ size, tone }))}
           data-slot="segmented-item"
+          data-value={option.value}
           disabled={option.disabled}
           key={option.value}
           value={option.value}

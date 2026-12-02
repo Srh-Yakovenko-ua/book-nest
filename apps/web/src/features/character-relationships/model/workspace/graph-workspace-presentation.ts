@@ -30,7 +30,7 @@ import { buildNetworkIndex, toNetworkBucketId } from "./graph-network-index";
 import { layoutNetworkScene } from "./graph-network-layout";
 import { buildNetworkScene } from "./graph-network-scene";
 import { filterPersonGraphByRole } from "./graph-person-role-filter";
-import { buildPersonScene } from "./graph-person-scene";
+import { buildPersonLayoutScene, buildPersonScene } from "./graph-person-scene";
 import { toGraphCharacterReach } from "./graph-person-semantics";
 import { layoutTreeScene } from "./graph-tree-layout";
 import { toTreePairSemanticsById } from "./graph-tree-pairs";
@@ -109,7 +109,6 @@ export type GraphPresentationNotice =
   | "networkTruncated"
   | "networkUnlinked"
   | "noAncestry"
-  | "overBudget"
   | "singleComponent"
   | "treeConflicts"
   | "treeFewerAncestors"
@@ -135,6 +134,7 @@ export type GraphWorkspacePresentation = {
   genealogy: Nullable<GraphGenealogyPresentation>;
   network: Nullable<GraphNetworkPresentation>;
   notices: readonly GraphPresentationNotice[];
+  person: Nullable<GraphPersonPresentation>;
   positions: GraphWorkspacePositions;
   rootId: Nullable<string>;
   tree: Nullable<GraphTreePresentation>;
@@ -148,6 +148,10 @@ type BuildPresentationInput = {
   params: GraphWorkspaceParams;
   person: PersonExpansion;
   treeOptions: TreeOptions;
+};
+
+type GraphPersonPresentation = {
+  isDense: boolean;
 };
 
 export function buildGraphWorkspacePresentation(
@@ -221,6 +225,7 @@ function buildGenealogyPresentation({
       ...(scene.hiddenCount > 0 ? (["genealogyCollapsed"] as const) : []),
       ...(scene.hasMultiLineLinks ? (["genealogyMultiLine"] as const) : []),
     ],
+    person: null,
     positions: layout.positions,
     rootId: null,
     tree: null,
@@ -292,6 +297,7 @@ function buildNetworkPresentation({
       ...(index.isImportanceUnknown ? (["importanceUnknown"] as const) : []),
       ...(index.isSingleComponent ? (["singleComponent"] as const) : []),
     ],
+    person: null,
     positions: layoutNetworkScene(scene),
     rootId: null,
     tree: null,
@@ -320,6 +326,11 @@ function buildPersonPresentation({
   });
   if (scene === null) return null;
   const connections = toGraphConnections(scene.edges);
+  const hasCollapsedBranch = [...person.branches.values()].includes("collapsed");
+  const openScene = hasCollapsedBranch
+    ? (buildPersonLayoutScene({ edges: graph.edges, nodes: graph.nodes, rootId }) ?? scene)
+    : scene;
+  const visibleIds = new Set(scene.nodes.map((node) => node.id));
   return {
     aggregates: [],
     characters: new Map(
@@ -351,11 +362,9 @@ function buildPersonPresentation({
     empty: graph.edges.length === 0 ? toEmptyReason({ empty: "noRelations", params }) : null,
     genealogy: null,
     network: null,
-    notices: [
-      ...baseNotices(data.graph.hiddenContent),
-      ...(scene.overSoftLimit ? (["overBudget"] as const) : []),
-    ],
-    positions: layoutPersonScene(scene),
+    notices: baseNotices(data.graph.hiddenContent),
+    person: { isDense: scene.overSoftLimit },
+    positions: new Map([...layoutPersonScene(openScene)].filter(([id]) => visibleIds.has(id))),
     rootId,
     tree: null,
   };
@@ -411,6 +420,7 @@ function buildTreePresentation({
         ? (["treeFewerDescendants"] as const)
         : []),
     ],
+    person: null,
     positions: layout.positions,
     rootId: scene.rootId,
     tree: { arcPairIds: layout.arcPairIds, pairs, rows: layout.rows, scene },
