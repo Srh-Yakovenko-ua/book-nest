@@ -31,6 +31,12 @@ const translateTree = createTranslator({
   namespace: "relationships.workspace.tree",
 });
 
+const translateKinRole = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.kinRoles",
+});
+
 const NED = makeRelationshipGraphNode({
   id: "e1e1e1e1-0000-4000-8000-000000000001",
   name: "Eddard Stark",
@@ -279,6 +285,31 @@ describe("GraphGenealogyCharacterDetails relatives", () => {
       expect(role).not.toBe("");
       expect(within(button).getByText(role)).toBeInTheDocument();
     }
+  });
+
+  it("names each relative's role by that relative's gender", () => {
+    renderDetails({
+      nodeOf: (id) => {
+        const relative = NODES.get(id);
+        if (relative === undefined) return undefined;
+        if (id === CATELYN.id) return { ...relative, gender: "female" };
+        return id === RICKARD.id ? { ...relative, gender: "male" } : relative;
+      },
+    });
+
+    expect(
+      within(relativeButton(CATELYN.name)).getByText(
+        translateKinRole("spouse", { gender: "female" }),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(relativeButton(RICKARD.name)).getByText(
+        translateKinRole("parent", { gender: "male" }),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(relativeButton(ROBB.name)).getByText(translateKinRole("child", { gender: "other" })),
+    ).toBeInTheDocument();
   });
 
   it("marks a relative hidden in a collapsed branch", () => {
