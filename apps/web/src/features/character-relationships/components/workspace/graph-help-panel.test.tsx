@@ -61,6 +61,14 @@ const TREE_STEPS = [
   help.tree.steps.lines,
 ];
 
+const GENEALOGY_STEPS = [
+  help.genealogy.steps.modes,
+  help.genealogy.steps.search,
+  help.genealogy.steps.highlight,
+  help.genealogy.steps.collapse,
+  help.genealogy.steps.lines,
+];
+
 function helpRegion(): HTMLElement {
   return screen.getByRole("complementary", { name: help.title });
 }
@@ -320,6 +328,65 @@ describe("GraphHelpPanel about the family tree", () => {
 
     expect(screen.getByRole("dialog", { name: help.title })).toHaveAccessibleDescription(
       help.tree.description,
+    );
+  });
+
+  it("leaves the whole genealogy steps out of the character branch help", () => {
+    renderHelp({ topic: "tree" });
+
+    for (const step of GENEALOGY_STEPS) {
+      expect(within(helpRegion()).queryByText(step.title)).not.toBeInTheDocument();
+    }
+  });
+});
+
+describe("GraphHelpPanel about the whole genealogy", () => {
+  it("lists the five genealogy steps in order, each a level 3 title with its text", () => {
+    renderHelp({ topic: "genealogy" });
+
+    expect(listedSteps()).toEqual(GENEALOGY_STEPS);
+  });
+
+  it("shows the genealogy reading context note outside the steps list", () => {
+    renderHelp({ topic: "genealogy" });
+
+    expect(within(helpRegion()).getByText(help.genealogy.note)).toBeInTheDocument();
+    expect(within(stepsList()).queryByText(help.genealogy.note)).not.toBeInTheDocument();
+  });
+
+  it("leaves the character branch steps out", () => {
+    renderHelp({ topic: "genealogy" });
+
+    for (const step of TREE_STEPS) {
+      expect(within(helpRegion()).queryByText(step.title)).not.toBeInTheDocument();
+    }
+  });
+
+  it("keys the unknown generation frame in the genealogy wording", () => {
+    renderHelp({ topic: "genealogy" });
+
+    const lineKey = within(helpRegion()).getByRole("list", { name: help.panel.legend.title });
+
+    expect(within(lineKey).getByText(treeLegend.genealogy.side)).toBeInTheDocument();
+    expect(within(lineKey).queryByText(treeLegend.side)).not.toBeInTheDocument();
+  });
+
+  it("closes from its close button and hands the focus back", async () => {
+    const onClose = vi.fn();
+    const onRestoreFocus = vi.fn();
+    renderHelp({ onClose, onRestoreFocus, topic: "genealogy" });
+
+    await userEvent.click(screen.getByRole("button", { name: help.panel.close }));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onRestoreFocus).toHaveBeenCalledOnce();
+  });
+
+  it("describes the dialog with what the genealogy help covers on a compact screen", () => {
+    renderHelp({ topic: "genealogy", widthClass: "compact" });
+
+    expect(screen.getByRole("dialog", { name: help.title })).toHaveAccessibleDescription(
+      help.genealogy.description,
     );
   });
 });

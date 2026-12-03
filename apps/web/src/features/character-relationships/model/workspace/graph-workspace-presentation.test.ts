@@ -764,14 +764,20 @@ describe("buildGraphWorkspacePresentation for the family tree", () => {
 });
 
 describe("buildGraphWorkspacePresentation for the whole genealogy", () => {
-  it("counts characters, generations, character pairs and individual relationships", () => {
+  it("counts only the shown characters and their generations", () => {
     expect(genealogyPresentationFor(makeGenealogy())?.counters).toEqual({
-      edges: 4,
       generations: 3,
       kind: "genealogy",
       nodes: 4,
-      pairs: 3,
     });
+  });
+
+  it("counts the characters and generations still on the map after a collapse", () => {
+    const presentation = genealogyPresentationFor(makeGenealogy(), {
+      collapsedIds: new Set([LINE.child]),
+    });
+
+    expect(presentation?.counters).toEqual({ generations: 2, kind: "genealogy", nodes: 3 });
   });
 
   it("carries the genealogy scene with no root and no branch tree", () => {
@@ -816,8 +822,8 @@ describe("buildGraphWorkspacePresentation for the whole genealogy", () => {
     {
       expansion: { collapsedIds: new Set([LINE.child]) },
       genealogy: makeGenealogy(),
-      label: "a collapsed branch",
-      notices: ["genealogyCollapsed"],
+      label: "a collapsed branch, whose state the toolbar and the node show",
+      notices: [],
     },
     {
       expansion: EMPTY_GENEALOGY_EXPANSION,

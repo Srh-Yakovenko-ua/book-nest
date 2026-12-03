@@ -1,37 +1,30 @@
 "use client";
 
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
-import { ChevronsUpDown, GitBranch, Search } from "lucide-react";
+import { ChevronDown, Eye, House, Scan } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UiIcon } from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 import type { GraphGenealogyBranch } from "./graph-genealogy-branches";
 
-import { searchGenealogyCharacters } from "../../model/workspace/graph-genealogy-navigation";
-import { toGraphGenealogyHouseTone } from "./graph-genealogy-tones";
+import { GraphGenealogyBranchDot } from "./graph-genealogy-branch-dot";
+import { GraphGenealogySearch } from "./graph-genealogy-search";
 
 export type GraphGenealogyBarProps = {
   activeBranchId: Nullable<string>;
@@ -39,9 +32,15 @@ export type GraphGenealogyBarProps = {
   branchesTriggerId: string;
   characters: readonly CharacterGraphNodeView[];
   compact: boolean;
+  hiddenCount: number;
   hiddenIds: ReadonlySet<string>;
+  linkTypes: ReactNode;
+  more: ReactNode;
   onBranch: (branchId: Nullable<string>) => void;
+  onClearBranch: () => void;
   onFind: (characterId: string) => void;
+  onFrameBranch: (branchId: string) => void;
+  onShowHidden: () => void;
 };
 
 export function GraphGenealogyBar({
@@ -50,18 +49,25 @@ export function GraphGenealogyBar({
   branchesTriggerId,
   characters,
   compact,
+  hiddenCount,
   hiddenIds,
+  linkTypes,
+  more,
   onBranch,
+  onClearBranch,
   onFind,
+  onFrameBranch,
+  onShowHidden,
 }: GraphGenealogyBarProps) {
   const t = useTranslations("relationships.workspace.genealogy.bar");
   const houses = branches.filter((branch) => branch.kind === "house");
   const families = branches.filter((branch) => branch.kind === "family");
-  const active = branches.find((branch) => branch.id === activeBranchId);
+  const active = branches.find((branch) => branch.id === activeBranchId) ?? null;
+  const highlightLabel = t(families.length === 0 ? "highlight" : "highlightWithFamilies");
 
   return (
     <>
-      <CharacterSearch
+      <GraphGenealogySearch
         characters={characters}
         compact={compact}
         hiddenIds={hiddenIds}
@@ -71,190 +77,117 @@ export function GraphGenealogyBar({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              className={cn("h-10 min-w-0", compact ? "max-w-40" : "max-w-60")}
+              aria-label={compact ? highlightLabel : undefined}
+              className={cn("h-10 min-w-0", compact ? "max-w-40" : "max-w-72")}
               id={branchesTriggerId}
               type="button"
               variant="outline"
             >
-              <GitBranch aria-hidden className="size-4" />
-              <span className="truncate">
-                {active === undefined
-                  ? t(compact ? "branchesShort" : "branches")
-                  : t("branchActive", { name: active.label })}
-              </span>
-              <ChevronsUpDown aria-hidden className="size-4 text-muted-foreground" />
+              <House aria-hidden className="size-4" />
+              <span className="truncate">{compact ? t("highlightShort") : highlightLabel}</span>
+              <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-72">
             {houses.length === 0 ? null : (
-              <DropdownMenuGroup>
+              <DropdownMenuRadioGroup onValueChange={onBranch} value={activeBranchId ?? ""}>
                 <DropdownMenuLabel>{t("houses")}</DropdownMenuLabel>
                 {houses.map((branch) => (
-                  <BranchItem branch={branch} key={branch.id} onBranch={onBranch} />
+                  <BranchItem branch={branch} key={branch.id} />
                 ))}
-              </DropdownMenuGroup>
+              </DropdownMenuRadioGroup>
             )}
-            {families.length < 2 ? null : (
+            {families.length === 0 ? null : (
               <>
                 {houses.length === 0 ? null : <DropdownMenuSeparator />}
-                <DropdownMenuGroup>
+                <DropdownMenuRadioGroup onValueChange={onBranch} value={activeBranchId ?? ""}>
                   <DropdownMenuLabel>{t("families")}</DropdownMenuLabel>
                   {families.map((branch) => (
-                    <BranchItem branch={branch} key={branch.id} onBranch={onBranch} />
+                    <BranchItem branch={branch} key={branch.id} />
                   ))}
-                </DropdownMenuGroup>
+                </DropdownMenuRadioGroup>
               </>
             )}
-            {active === undefined ? null : (
+            {active === null ? null : (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => onBranch(null)}>
-                  {t("clearBranch")}
+                  {t("clearHighlight")}
                 </DropdownMenuItem>
               </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <p className="sr-only" role="status">
+        {active === null
+          ? ""
+          : t("activeStatus", { count: active.memberIds.length, name: active.label })}
+      </p>
+      {linkTypes}
+      {more}
+      {active === null && hiddenCount === 0 ? null : (
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+          {active === null ? null : (
+            <div className="flex h-10 max-w-full min-w-0 items-center gap-2 rounded-full border border-border bg-card pr-1 pl-3 text-sm">
+              <GraphGenealogyBranchDot tone={active.tone} />
+              <span className="truncate">
+                {t("activeChip", { count: active.memberIds.length, name: active.label })}
+              </span>
+              <Button
+                aria-label={t("clearActive", { name: active.label })}
+                className="shrink-0"
+                onClick={onClearBranch}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <UiIcon name="x" size={14} />
+              </Button>
+            </div>
+          )}
+          {hiddenCount === 0 ? null : (
+            <Button
+              aria-label={t("showHiddenLabel", { count: hiddenCount })}
+              className="h-10"
+              onClick={onShowHidden}
+              type="button"
+              variant="outline"
+            >
+              <Eye aria-hidden className="size-4" />
+              {t("showHidden")}
+              <Badge aria-hidden className="ml-0.5">
+                {hiddenCount}
+              </Badge>
+            </Button>
+          )}
+          {active === null || active.memberIds.length === 0 ? null : (
+            <Button
+              className="h-10 max-sm:w-10 max-sm:px-0"
+              onClick={() => onFrameBranch(active.id)}
+              type="button"
+              variant="outline"
+            >
+              <Scan aria-hidden className="size-4" />
+              <span className="max-sm:sr-only">{t("frame")}</span>
+            </Button>
+          )}
+        </div>
+      )}
     </>
   );
 }
 
-function BranchItem({
-  branch,
-  onBranch,
-}: {
-  branch: GraphGenealogyBranch;
-  onBranch: (branchId: Nullable<string>) => void;
-}) {
+function BranchItem({ branch }: { branch: GraphGenealogyBranch }) {
   const t = useTranslations("relationships.workspace.genealogy.bar");
 
   return (
-    <DropdownMenuItem onSelect={() => onBranch(branch.id)}>
-      <span
-        aria-hidden
-        className={cn(
-          "size-2.5 shrink-0 rounded-full",
-          branch.tone === null
-            ? "bg-muted-foreground/50"
-            : toGraphGenealogyHouseTone(branch.tone).dot,
-        )}
-      />
+    <DropdownMenuRadioItem value={branch.id}>
+      <GraphGenealogyBranchDot tone={branch.tone} />
       <span className="min-w-0 flex-1 truncate">{branch.label}</span>
       <span className="text-xs text-muted-foreground tabular-nums">
-        {t("members", { count: branch.count })}
+        {t("members", { count: branch.memberIds.length })}
       </span>
-    </DropdownMenuItem>
-  );
-}
-
-function CharacterSearch({
-  characters,
-  compact,
-  hiddenIds,
-  onFind,
-}: {
-  characters: readonly CharacterGraphNodeView[];
-  compact: boolean;
-  hiddenIds: ReadonlySet<string>;
-  onFind: (characterId: string) => void;
-}) {
-  const t = useTranslations("relationships.workspace.genealogy.search");
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const picked = useRef(false);
-  const matches = searchGenealogyCharacters({ nodes: characters, query });
-
-  return (
-    <Popover
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery("");
-      }}
-      open={open}
-    >
-      <PopoverTrigger asChild>
-        {compact ? (
-          <Button
-            aria-label={t("trigger")}
-            className="size-10"
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Search aria-hidden className="size-4" />
-          </Button>
-        ) : (
-          <Button className="h-10 w-full justify-start sm:w-52" type="button" variant="outline">
-            <Search aria-hidden className="size-4" />
-            <span className="truncate text-muted-foreground">{t("trigger")}</span>
-          </Button>
-        )}
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-80 p-0"
-        onCloseAutoFocus={(event) => {
-          if (!picked.current) return;
-          picked.current = false;
-          event.preventDefault();
-        }}
-      >
-        <Command label={t("label")} shouldFilter={false}>
-          <CommandInput onValueChange={setQuery} placeholder={t("placeholder")} value={query} />
-          {query.trim().length === 0 ? (
-            <p className="px-3 py-4 text-sm text-muted-foreground">
-              {t("hint", { count: characters.length })}
-            </p>
-          ) : null}
-          <p className="sr-only" role="status">
-            {query.trim().length === 0 ? "" : t("found", { count: matches.length })}
-          </p>
-          <CommandList label={t("listLabel")}>
-            {query.trim().length === 0 ? null : (
-              <CommandEmpty className="flex flex-col gap-1 px-3 py-4 text-left text-sm">
-                <span className="font-medium">{t("empty")}</span>
-                <span className="text-muted-foreground">{t("emptyHint")}</span>
-              </CommandEmpty>
-            )}
-            {matches.length === 0 ? null : (
-              <CommandGroup heading={t("results")}>
-                {matches.map((node) => {
-                  const isHidden = hiddenIds.has(node.id);
-                  return (
-                    <CommandItem
-                      className="cursor-pointer"
-                      key={node.id}
-                      onSelect={() => {
-                        picked.current = true;
-                        onFind(node.id);
-                        setOpen(false);
-                        setQuery("");
-                      }}
-                      value={node.id}
-                    >
-                      <Avatar size="sm">
-                        {node.displayMedia === null ? null : (
-                          <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
-                        )}
-                        <AvatarFallback>
-                          {node.displayName.trim().charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="line-clamp-2">{node.displayName}</span>
-                        {isHidden ? (
-                          <span className="text-xs text-muted-foreground">{t("collapsed")}</span>
-                        ) : null}
-                      </span>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    </DropdownMenuRadioItem>
   );
 }

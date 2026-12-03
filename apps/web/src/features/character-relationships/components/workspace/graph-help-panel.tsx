@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  ChevronsDown,
   GitBranch,
   GitFork,
+  Highlighter,
   Info,
   Keyboard,
   ListFilter,
@@ -12,6 +14,8 @@ import {
   Move,
   Network,
   Orbit,
+  Route,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Spline,
@@ -29,9 +33,19 @@ import { GraphPersonLegendList } from "./graph-person-legend";
 import { GraphTreeLegendList } from "./graph-tree-legend";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
 
-type GraphHelpTopic = "person" | "tree";
+export type GraphHelpTopic = "genealogy" | "person" | "tree";
 
 const HELP_TOPICS = {
+  genealogy: {
+    copy: "genealogy",
+    steps: [
+      { icon: GitFork, key: "genealogy.steps.modes" },
+      { icon: Search, key: "genealogy.steps.search" },
+      { icon: Highlighter, key: "genealogy.steps.highlight" },
+      { icon: ChevronsDown, key: "genealogy.steps.collapse" },
+      { icon: Route, key: "genealogy.steps.lines" },
+    ],
+  },
   person: {
     copy: "panel",
     steps: [
@@ -189,6 +203,7 @@ function GraphHelpLineKey({ topic }: { topic: GraphHelpTopic }) {
             className="flex flex-col gap-2"
             keys={GRAPH_TREE_LEGEND_ORDER}
             labelledBy={titleId}
+            scope={topic === "genealogy" ? "genealogy" : "branch"}
             showSide
           />
           <p className="text-xs text-muted-foreground">{tTree("caption")}</p>

@@ -24,6 +24,7 @@ import type {
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphPathOrigin } from "../../model/workspace/use-graph-workspace-state";
+import type { GraphHelpTopic } from "./graph-help-panel";
 import type { GraphNetworkAuxPanel } from "./graph-network-panel";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
@@ -69,7 +70,6 @@ import { useGraphWorkspaceState } from "../../model/workspace/use-graph-workspac
 import { useRelationshipAuthoring } from "../use-relationship-authoring";
 import {
   toGenealogyBranches,
-  toGenealogyBranchMembers,
   toGenealogyHiddenIds,
   toGenealogyHouseMarks,
 } from "./graph-genealogy-branches";
@@ -154,6 +154,7 @@ type WorkspaceLocalState = {
   returnFocus: Nullable<PathReturnFocus>;
   rootId: Nullable<string>;
   selection: GraphSceneSelection;
+  toggledId: Nullable<string>;
   view: GraphWorkspaceView;
   viewReset: number;
 };
@@ -413,6 +414,26 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     setLocal((current) => ({ ...current, selection: null }));
   }
 
+  const genealogyPresentation = presentation?.genealogy ?? null;
+  const genealogyBranches =
+    genealogyPresentation === null
+      ? []
+      : toGenealogyBranches({
+          genealogy: genealogyPresentation,
+          houseMarks: toGenealogyHouseMarks(genealogyPresentation),
+          t,
+        });
+  const activeBranch = genealogyBranches.find((branch) => branch.id === local.branchId) ?? null;
+  const activeBranchId = activeBranch?.id ?? null;
+  const isBranchGone =
+    genealogyPresentation !== null &&
+    !scene.isPlaceholderData &&
+    local.branchId !== null &&
+    activeBranch === null;
+  if (isBranchGone) {
+    setLocal((current) => ({ ...current, branchId: null }));
+  }
+
   const returnFocus = local.returnFocus;
   useEffect(() => {
     if (!isSceneReady) return;
@@ -540,24 +561,8 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     setFocusRequest({ ids, nonce: nextFocusNonce() });
   }
 
-  function revealCharacter(characterId: string) {
-    setLocal((current) => ({
-      ...current,
-      genealogy: revealGenealogyCharacter({
-        expansion: current.genealogy,
-        id: characterId,
-        lineage: presentation?.genealogy?.allLineage ?? [],
-      }),
-    }));
-    select({ id: characterId, kind: "character" });
-  }
-
   function chooseBranch(branchId: Nullable<string>) {
     setLocal((current) => ({ ...current, branchId }));
-    const genealogy = presentation?.genealogy ?? null;
-    if (branchId !== null && genealogy !== null) {
-      requestCameraFocus(toGenealogyBranchMembers({ branchId, genealogy }));
-    }
   }
 
   function clearBranch() {
@@ -565,9 +570,26 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     focusTrigger(document.getElementById(branchesTriggerId));
   }
 
-  function findCharacter(characterId: string) {
-    setLocal((current) => ({ ...current, branchId: null }));
-    revealCharacter(characterId);
+  function frameBranch(branchId: string) {
+    chooseBranch(branchId);
+    requestCameraFocus(genealogyBranches.find((branch) => branch.id === branchId)?.memberIds ?? []);
+  }
+
+  function goToCharacter(characterId: string) {
+    if (presentation === null || genealogyPresentation === null) return;
+    if (!genealogyPresentation.allNodes.some((node) => node.id === characterId)) return;
+    if (!presentation.characters.has(characterId)) {
+      setLocal((current) => ({
+        ...current,
+        genealogy: revealGenealogyCharacter({
+          expansion: current.genealogy,
+          id: characterId,
+          lineage: genealogyPresentation.allLineage,
+        }),
+        toggledId: null,
+      }));
+    }
+    select({ id: characterId, kind: "character" });
     requestCameraFocus([characterId]);
   }
 
@@ -575,8 +597,13 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     setLocal((current) => ({
       ...current,
       genealogy: toggleGenealogyBranch({ expansion: current.genealogy, id: characterId }),
+      toggledId: characterId,
     }));
-    requestCameraFocus([characterId]);
+  }
+
+  function showAllHidden() {
+    setLocal((current) => ({ ...current, genealogy: EMPTY_GENEALOGY_EXPANSION, toggledId: null }));
+    restoreFiltersFocus();
   }
 
   function closePersonPanel() {
@@ -713,19 +740,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
           selection,
         };
 
-  const genealogyPresentation = presentation?.genealogy ?? null;
-  const genealogyBranches =
-    presentation === null || genealogyPresentation === null
-      ? []
-      : toGenealogyBranches({
-          genealogy: genealogyPresentation,
-          houseMarks: toGenealogyHouseMarks(genealogyPresentation),
-          nameOf: (id) => presentation.characters.get(id)?.node.displayName ?? "",
-          t,
-        });
-  const activeBranchId = genealogyBranches.some((branch) => branch.id === local.branchId)
-    ? local.branchId
-    : null;
   const toolbarGenealogy: Nullable<GraphToolbarGenealogy> =
     presentation === null || genealogyPresentation === null
       ? null
@@ -734,16 +748,16 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
           branches: genealogyBranches,
           branchesTriggerId,
           characters: genealogyPresentation.allNodes,
-          collapsedBranches: genealogyPresentation.scene.collapsedIds.size,
           hiddenCount: genealogyPresentation.scene.hiddenCount,
           hiddenIds: toGenealogyHiddenIds({
             genealogy: genealogyPresentation,
             isVisible: (id) => presentation.characters.has(id),
           }),
           onBranch: chooseBranch,
-          onExpandAll: () =>
-            setLocal((current) => ({ ...current, genealogy: EMPTY_GENEALOGY_EXPANSION })),
-          onFind: findCharacter,
+          onClearBranch: clearBranch,
+          onFind: goToCharacter,
+          onFrameBranch: frameBranch,
+          onShowHidden: showAllHidden,
         };
   const restoreVersion = restore === null ? null : layoutVersion;
   const networkKeys = toNetworkSceneKeys({
@@ -971,8 +985,9 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                     activeBranchId,
                     branches: genealogyBranches,
                     focusRequest: local.focusRequest,
-                    onBranch: chooseBranch,
-                    onClearBranch: clearBranch,
+                    onFrameBranch: frameBranch,
+                    onGoToRelative: goToCharacter,
+                    toggledId: local.toggledId,
                   }}
                   hiddenSelection={hiddenSelection}
                   immersive={immersive}
@@ -1005,7 +1020,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   onResetPersonView={resetPersonView}
                   onRestoreFocus={restoreFocus}
                   onRetry={() => void scene.refetch()}
-                  onRevealCharacter={findCharacter}
+                  onRevealCharacter={goToCharacter}
                   onToggleBranch={toggleBranch}
                   onToggleImmersive={() => setImmersive((current) => !current)}
                   params={params}
@@ -1055,7 +1070,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 onRestoreFocus={restoreHelpFocus}
                 open={isHelpOpen}
                 reserveColumn={isStartSplit}
-                topic={isTreeScene ? "tree" : "person"}
+                topic={toHelpTopic({ isGenealogyScene, isTreeScene })}
                 widthClass={isGuidedStart && !isStartSplit ? "compact" : sceneWidthClass}
               />
             ) : null}
@@ -1090,6 +1105,7 @@ function createLocalState({
     returnFocus: returning === null ? null : { origin: returning.origin },
     rootId,
     selection: returning === null ? selection : returning.selection,
+    toggledId: null,
     view,
     viewReset: 0,
   };
@@ -1171,6 +1187,17 @@ function toHelpRestoreTarget({
     trigger: document.getElementById(helpTriggerId),
     useFallback: true,
   });
+}
+
+function toHelpTopic({
+  isGenealogyScene,
+  isTreeScene,
+}: {
+  isGenealogyScene: boolean;
+  isTreeScene: boolean;
+}): GraphHelpTopic {
+  if (isGenealogyScene) return "genealogy";
+  return isTreeScene ? "tree" : "person";
 }
 
 function toHiddenSelection({

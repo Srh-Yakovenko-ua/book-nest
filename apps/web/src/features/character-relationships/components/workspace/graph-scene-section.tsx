@@ -37,8 +37,9 @@ export type GraphGenealogyNavigation = {
   activeBranchId: Nullable<string>;
   branches: readonly GraphGenealogyBranch[];
   focusRequest: Nullable<GraphGenealogyFocusRequest>;
-  onBranch: (branchId: Nullable<string>) => void;
-  onClearBranch: () => void;
+  onFrameBranch: (branchId: string) => void;
+  onGoToRelative: (characterId: string) => void;
+  toggledId: Nullable<string>;
 };
 
 type GraphSceneSectionProps = {

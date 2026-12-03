@@ -22,16 +22,20 @@ const TREE_DETAILS = {
   relativesPreview: 3,
 } as const;
 
-type GraphTreeCharacterDetailsProps = {
+type GraphTreeCharacterDetailsProps = GraphTreeCharacterHeaderProps & {
+  nodeOf: (id: string) => CharacterGraphNodeView | undefined;
+  onOpenConnection: (connectionId: string) => void;
+  relatives: readonly TreeRelative[];
+  treeCharacters: number;
+};
+
+type GraphTreeCharacterHeaderProps = {
   anchorName: Nullable<string>;
   generation: Nullable<number>;
   isRoot: boolean;
   node: CharacterGraphNodeView;
-  nodeOf: (id: string) => CharacterGraphNodeView | undefined;
-  onOpenConnection: (connectionId: string) => void;
   ordinal?: boolean;
-  relatives: readonly TreeRelative[];
-  treeCharacters: number;
+  unknownGenerationLabel?: string;
 };
 
 export function GraphTreeCharacterDetails({
@@ -56,57 +60,13 @@ export function GraphTreeCharacterDetails({
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        <Avatar
-          className={cn(
-            "size-14 shrink-0 border-2 border-card",
-            isRoot ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : "ring-1 ring-border",
-          )}
-        >
-          {node.displayMedia === null ? null : (
-            <AvatarImage alt="" className="object-cover" src={node.displayMedia.urls.card} />
-          )}
-          <AvatarFallback className="font-heading text-2xl">
-            {node.displayName.trim().charAt(0).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h3 className="flex min-w-0">
-            <TruncatedText
-              className="font-heading text-xl leading-tight font-semibold break-words text-ink"
-              lines={2}
-              text={node.displayName}
-            />
-          </h3>
-          <div className="flex flex-wrap gap-1">
-            {isRoot ? (
-              <Badge variant="primary">
-                <Crown aria-hidden className="size-3" />
-                {t("root")}
-              </Badge>
-            ) : null}
-            <Badge variant="outline">
-              {toGenerationText({
-                generation,
-                labels,
-                ordinal,
-                unconfirmed: t("generationUnconfirmed"),
-              })}
-            </Badge>
-            {node.isFavorite ? (
-              <Badge variant="outline">
-                <UiIcon className="text-favorite" name="heart-fill" size={12} />
-                {t("favorite")}
-              </Badge>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      {generation === null && anchorName !== null ? (
-        <p className="rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-          {t("sideHint", { name: anchorName })}
-        </p>
-      ) : null}
+      <GraphTreeCharacterHeader
+        anchorName={anchorName}
+        generation={generation}
+        isRoot={isRoot}
+        node={node}
+        ordinal={ordinal}
+      />
       <dl
         aria-label={t("stats.label")}
         className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2"
@@ -183,6 +143,74 @@ export function GraphTreeCharacterDetails({
           </ul>
         )}
       </section>
+    </>
+  );
+}
+
+export function GraphTreeCharacterHeader({
+  anchorName,
+  generation,
+  isRoot,
+  node,
+  ordinal = false,
+  unknownGenerationLabel,
+}: GraphTreeCharacterHeaderProps) {
+  const t = useTranslations("relationships.workspace.tree.panel");
+  const labels = useGraphTreeLabels();
+
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <Avatar
+          className={cn(
+            "size-14 shrink-0 border-2 border-card",
+            isRoot ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : "ring-1 ring-border",
+          )}
+        >
+          {node.displayMedia === null ? null : (
+            <AvatarImage alt="" className="object-cover" src={node.displayMedia.urls.card} />
+          )}
+          <AvatarFallback className="font-heading text-2xl">
+            {node.displayName.trim().charAt(0).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h3 className="flex min-w-0">
+            <TruncatedText
+              className="font-heading text-xl leading-tight font-semibold break-words text-ink"
+              lines={2}
+              text={node.displayName}
+            />
+          </h3>
+          <div className="flex flex-wrap gap-1">
+            {isRoot ? (
+              <Badge variant="primary">
+                <Crown aria-hidden className="size-3" />
+                {t("root")}
+              </Badge>
+            ) : null}
+            <Badge variant="outline">
+              {toGenerationText({
+                generation,
+                labels,
+                ordinal,
+                unconfirmed: unknownGenerationLabel ?? t("generationUnconfirmed"),
+              })}
+            </Badge>
+            {node.isFavorite ? (
+              <Badge variant="outline">
+                <UiIcon className="text-favorite" name="heart-fill" size={12} />
+                {t("favorite")}
+              </Badge>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {generation === null && anchorName !== null ? (
+        <p className="rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+          {t("sideHint", { name: anchorName })}
+        </p>
+      ) : null}
     </>
   );
 }

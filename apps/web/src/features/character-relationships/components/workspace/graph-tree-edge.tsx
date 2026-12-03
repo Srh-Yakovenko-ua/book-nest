@@ -12,10 +12,17 @@ import {
 
 import { cn } from "@/lib/utils";
 
+import type { GenealogyZoomLevel } from "../../model/workspace/graph-genealogy-camera";
 import type { TreeEdgeBox, TreeEdgeGeometry } from "../../model/workspace/graph-tree-edge-geometry";
 import type { TreePairSemantics } from "../../model/workspace/graph-tree-pairs";
-import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
+import type {
+  GraphSceneFlowEdge,
+  GraphSceneFlowNode,
+  GraphSceneSelection,
+  GraphSceneValue,
+} from "./graph-scene-context";
 
+import { toGenealogyZoomLevel } from "../../model/workspace/graph-genealogy-camera";
 import {
   toTreeArcGeometry,
   toTreeLineageGeometry,
@@ -30,17 +37,53 @@ const TREE_EDGE_STYLES = {
   badge:
     "pointer-events-none absolute flex items-center gap-0.5 rounded-full border px-1 py-0.5 text-xs leading-none font-semibold text-foreground shadow-soft",
   badgeFrom: 0.5,
+  genealogy: {
+    opacity: {
+      lineage: {
+        dimmed: "opacity-25",
+        direct: "opacity-100",
+        normal: "opacity-100",
+        outside: "opacity-40",
+      },
+      other: {
+        dimmed: "opacity-20",
+        direct: "opacity-100",
+        normal: "opacity-100",
+        outside: "opacity-30",
+      },
+    },
+    scale: {
+      details: { lineage: 1.5, other: 1 },
+      exploration: { lineage: 1.75, other: 1 },
+      overview: { lineage: 3, other: 1.5 },
+    },
+    transition: "transition-opacity duration-200 ease-out motion-reduce:transition-none",
+  },
   halo: "fill-none stroke-ring/30",
+  haloWidth: 10,
   hit: "cursor-pointer fill-none stroke-transparent outline-none",
   hitWidth: 18,
   kindLabelFrom: 0.75,
   width: { idle: 2, selected: 3.5 },
 } as const;
 
+type GenealogyEdgeEmphasis = "dimmed" | "direct" | "normal" | "outside";
+
+type GenealogyLineKind = "lineage" | "other";
+
+type TreeEdgeLook = {
+  className: string | undefined;
+  dash: string | undefined;
+  haloWidth: number;
+  isFaded: boolean;
+  width: number;
+};
+
 export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
-  const { selection } = useGraphScene();
-  const { arcPairIds, pairs } = useGraphTreeScene();
+  const { characters, selection } = useGraphScene();
+  const { arcPairIds, genealogy, pairs } = useGraphTreeScene();
   const labels = useGraphTreeLabels();
+  const level = useStore((state) => toGenealogyZoomLevel(state.transform[2]));
   const zoomAllowsBadge = useStore((state) => state.transform[2] >= TREE_EDGE_STYLES.badgeFrom);
   const zoomAllowsKind = useStore((state) => state.transform[2] >= TREE_EDGE_STYLES.kindLabelFrom);
   const pair = pairs.get(id);
@@ -66,25 +109,42 @@ export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEd
     pair.style === "lineage" && pair.lineage !== null
       ? GRAPH_TREE_LINEAGE_DASH[pair.lineage.kind]
       : tone.dash;
-  const showBadge = zoomAllowsBadge && (pair.style !== "lineage" || pair.relationshipCount > 1);
+  const look =
+    genealogy === null
+      ? toBranchLook({ dash, isSelected })
+      : toGenealogyLook({
+          dash,
+          emphasis: toGenealogyEmphasis({
+            characters,
+            ends: [fromId, toId],
+            highlightIds: genealogy.highlightIds,
+            selection,
+          }),
+          isSelected,
+          kind: pair.style === "lineage" ? "lineage" : "other",
+          level,
+        });
+  const showBadge =
+    !look.isFaded && zoomAllowsBadge && (pair.style !== "lineage" || pair.relationshipCount > 1);
   const showKind =
+    !look.isFaded &&
     zoomAllowsKind &&
     pair.style === "lineage" &&
     pair.lineage !== null &&
     pair.lineage.kind !== "biological";
 
   return (
-    <g>
+    <g className={look.className}>
       {isSelected ? (
-        <path className={TREE_EDGE_STYLES.halo} d={geometry.path} strokeWidth={10} />
+        <path className={TREE_EDGE_STYLES.halo} d={geometry.path} strokeWidth={look.haloWidth} />
       ) : null}
       <path
         className={cn("fill-none", tone.line)}
         d={geometry.path}
-        strokeDasharray={dash}
+        strokeDasharray={look.dash}
         strokeLinecap="round"
         strokeLinejoin="round"
-        strokeWidth={isSelected ? TREE_EDGE_STYLES.width.selected : TREE_EDGE_STYLES.width.idle}
+        strokeWidth={look.width}
       />
       <path
         className={TREE_EDGE_STYLES.hit}
@@ -122,6 +182,68 @@ function toBox(node: InternalNode<GraphSceneFlowNode> | undefined): Nullable<Tre
   return { height, width, x, y };
 }
 
+function toBranchLook({
+  dash,
+  isSelected,
+}: {
+  dash: string | undefined;
+  isSelected: boolean;
+}): TreeEdgeLook {
+  const { haloWidth, width } = TREE_EDGE_STYLES;
+  return {
+    className: undefined,
+    dash,
+    haloWidth,
+    isFaded: false,
+    width: isSelected ? width.selected : width.idle,
+  };
+}
+
+function toGenealogyEmphasis({
+  characters,
+  ends,
+  highlightIds,
+  selection,
+}: {
+  characters: GraphSceneValue["characters"];
+  ends: readonly [string, string];
+  highlightIds: Nullable<ReadonlySet<string>>;
+  selection: GraphSceneSelection;
+}): GenealogyEdgeEmphasis {
+  if (selection?.kind === "character" && characters.has(selection.id)) {
+    return ends.includes(selection.id) ? "direct" : "dimmed";
+  }
+  if (highlightIds === null) return "normal";
+  return ends.every((id) => highlightIds.has(id)) ? "normal" : "outside";
+}
+
+function toGenealogyLook({
+  dash,
+  emphasis,
+  isSelected,
+  kind,
+  level,
+}: {
+  dash: string | undefined;
+  emphasis: GenealogyEdgeEmphasis;
+  isSelected: boolean;
+  kind: GenealogyLineKind;
+  level: GenealogyZoomLevel;
+}): TreeEdgeLook {
+  const { genealogy, haloWidth, width } = TREE_EDGE_STYLES;
+  const levelScale = genealogy.scale[level][kind];
+  const isStrong = isSelected || emphasis === "direct";
+  const scale = isStrong ? (levelScale * width.selected) / width.idle : levelScale;
+  const opacityKey = isSelected ? "direct" : emphasis;
+  return {
+    className: cn(genealogy.transition, genealogy.opacity[kind][opacityKey]),
+    dash: toScaledDash({ dash, scale }),
+    haloWidth: haloWidth * levelScale,
+    isFaded: opacityKey === "dimmed" || opacityKey === "outside",
+    width: width.idle * scale,
+  };
+}
+
 function toGeometry({
   from,
   isArc,
@@ -136,4 +258,18 @@ function toGeometry({
   if (pair.lineage !== null) return toTreeLineageGeometry({ child: to, parent: from });
   if (isArc) return toTreeArcGeometry({ source: from, target: to });
   return toTreeStraightGeometry({ source: from, target: to });
+}
+
+function toScaledDash({
+  dash,
+  scale,
+}: {
+  dash: string | undefined;
+  scale: number;
+}): string | undefined {
+  if (dash === undefined || scale === 1) return dash;
+  return dash
+    .split(" ")
+    .map((part) => Number(part) * scale)
+    .join(" ");
 }

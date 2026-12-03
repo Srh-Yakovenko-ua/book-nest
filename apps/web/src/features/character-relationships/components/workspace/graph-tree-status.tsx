@@ -24,13 +24,7 @@ export type GraphHiddenSelection = {
   reason: "collapsed" | "filtered";
 };
 
-export type GraphTreeCollapsedCounts = {
-  branches: number;
-  hidden: number;
-};
-
 type GraphTreeStatusProps = {
-  collapsed: Nullable<GraphTreeCollapsedCounts>;
   hiddenSelection: Nullable<GraphHiddenSelection>;
   immersive: boolean;
   notices: readonly GraphPresentationNotice[];
@@ -43,7 +37,6 @@ type GraphTreeStatusProps = {
 };
 
 export function GraphTreeStatus({
-  collapsed,
   hiddenSelection,
   immersive,
   notices,
@@ -57,11 +50,7 @@ export function GraphTreeStatus({
   const t = useTranslations("relationships.workspace");
   const warnings = notices.filter((notice) => isWarning(notice));
   const infos = immersive ? [] : notices.filter((notice) => !isWarning(notice));
-  const values = {
-    branches: collapsed?.branches ?? 0,
-    hidden: collapsed?.hidden ?? 0,
-    limit: BOOK_FAMILY_TREE.nodeLimit,
-  };
+  const values = { limit: BOOK_FAMILY_TREE.nodeLimit };
 
   return (
     <>

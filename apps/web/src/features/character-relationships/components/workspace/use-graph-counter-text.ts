@@ -27,7 +27,6 @@ export function useGraphCounterText({
       return t("genealogy", {
         generations: counters.generations,
         nodes: counters.nodes,
-        pairs: counters.pairs,
       });
     case "networkFocus": {
       const scene = presentation.network?.scene ?? null;

@@ -45,6 +45,10 @@ import { GraphCameraStateContext } from "./graph-camera-state-context";
 import { GraphCharacterNode } from "./graph-character-node";
 import { GraphClusterNode } from "./graph-cluster-node";
 import { GraphAggregateEdge, GraphConnectionEdge } from "./graph-connection-edge";
+import {
+  GraphGenealogyCameraAnchor,
+  toGenealogyAnchorShift,
+} from "./graph-genealogy-camera-anchor";
 import { GraphGenealogyCameraFocus } from "./graph-genealogy-camera-focus";
 import { GraphGenealogyFrames } from "./graph-genealogy-frames";
 import { GraphGenealogyLandmarks } from "./graph-genealogy-landmarks";
@@ -135,6 +139,7 @@ const CANVAS_NODE_TYPES = {
 } as const satisfies Record<CanvasMode, GraphSceneFlowNode["type"]>;
 
 type SyncedNodes = {
+  anchorShift: Nullable<RelationshipGraphPoint>;
   layoutKey: string;
   nodes: GraphSceneFlowNode[];
   placementKey: string;
@@ -162,19 +167,28 @@ export function GraphWorkspaceCanvas({
   const mode = toCanvasMode({ person, tree });
   const capturesWheel = mode === "network";
   const [synced, setSynced] = useState<SyncedNodes>(() => ({
+    anchorShift: null,
     layoutKey,
     nodes: reconcileNodes({ current: [], keepPlaced: false, mode, positions }),
     placementKey,
   }));
   if (synced.layoutKey !== layoutKey || synced.placementKey !== placementKey) {
+    const keepPlaced = synced.placementKey === placementKey;
+    const nodes = reconcileNodes({ current: synced.nodes, keepPlaced, mode, positions });
     setSynced({
+      anchorShift:
+        mode === "genealogy" && !keepPlaced
+          ? toGenealogyAnchorShift({
+              anchorIds: [
+                value.selection?.kind === "character" ? value.selection.id : null,
+                tree?.genealogy?.toggledId ?? null,
+              ],
+              next: nodes,
+              previous: synced.nodes,
+            })
+          : null,
       layoutKey,
-      nodes: reconcileNodes({
-        current: synced.nodes,
-        keepPlaced: synced.placementKey === placementKey,
-        mode,
-        positions,
-      }),
+      nodes,
       placementKey,
     });
   }
@@ -328,6 +342,7 @@ export function GraphWorkspaceCanvas({
                     {tree.genealogy === null ? null : (
                       <>
                         <GraphGenealogyFrames />
+                        <GraphGenealogyCameraAnchor shift={synced.anchorShift} />
                         <GraphGenealogyCameraFocus />
                         <GraphGenealogyLandmarks />
                       </>

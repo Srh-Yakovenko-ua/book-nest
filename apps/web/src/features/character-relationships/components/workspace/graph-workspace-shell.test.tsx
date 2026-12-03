@@ -234,7 +234,15 @@ const EXPECTED_TEXT = {
     shownGroups: 1,
   }),
   filteredEmptyAnnouncement: `${copy.network.states.filtered.title} ${copy.network.states.filtered.description}`,
-  genealogyCounter: translate("counters.genealogy", { generations: 2, nodes: 2, pairs: 1 }),
+  genealogyCounter: translate("counters.genealogy", { generations: 2, nodes: 2 }),
+  genealogyHelpHeadings: [
+    copy.help.genealogy.steps.modes.title,
+    copy.help.genealogy.steps.search.title,
+    copy.help.genealogy.steps.highlight.title,
+    copy.help.genealogy.steps.collapse.title,
+    copy.help.genealogy.steps.lines.title,
+    copy.help.panel.legend.title,
+  ],
   groupsCounter: translate("counters.networkOverview", {
     characters: 3,
     groups: 2,
@@ -349,6 +357,10 @@ const LABELS = {
   }),
   witchersMembersTab: translate("networkGroup.tabs.members", { count: 2 }),
   yenneferFilteredOut: translate("network.notices.blocked", { name: YENNEFER.name }),
+  yenneferRelative: copy.genealogy.panel.openRelative
+    .replace("{name}", YENNEFER.name)
+    .replace("{role}", "")
+    .trimEnd(),
 } as const;
 
 const FILTER_OPTIONS = {
@@ -1811,7 +1823,7 @@ describe("GraphWorkspaceShell family tree view", () => {
       within(help)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(EXPECTED_TEXT.treeHelpHeadings);
+    ).toEqual(EXPECTED_TEXT.genealogyHelpHeadings);
   });
 
   it("sums up the family branch as characters, linked pairs and relationships", async () => {
@@ -1871,6 +1883,44 @@ describe("GraphWorkspaceShell family tree view", () => {
     const sentences = screen.getAllByText(EXPECTED_TEXT.genealogyCounter);
 
     expect(sentences.filter((sentence) => sentence !== announcement)).toHaveLength(1);
+  });
+
+  it("selects a relative picked in the whole genealogy details without leaving the whole genealogy", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ genealogy: () => json(GENEALOGY) });
+    renderWorkspace({ search: SEARCH.genealogy });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    const details = await screen.findByRole("complementary", { name: CIRI.name });
+
+    await userEvent.click(
+      within(details).getByRole("button", { name: startingWith(LABELS.yenneferRelative) }),
+    );
+
+    expect(await screen.findByRole("complementary", { name: YENNEFER.name })).toBeInTheDocument();
+    expect(urlState.search.get("treeScope")).toBe("full");
+  });
+
+  it("opens the branch of a character chosen in the whole genealogy as a new history entry", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ genealogy: () => json(GENEALOGY), graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.genealogy });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    const details = await screen.findByRole("complementary", { name: CIRI.name });
+
+    await userEvent.click(
+      within(details).getByRole("button", { name: copy.genealogy.panel.openBranch }),
+    );
+
+    await waitFor(() =>
+      expect(
+        urlState.updates.map(({ options, searchParams }) => ({
+          characterId: searchParams.get("characterId"),
+          history: options.history,
+          treeScope: searchParams.get("treeScope"),
+          view: searchParams.get("view"),
+        })),
+      ).toContainEqual({ characterId: CIRI.id, history: "push", treeScope: null, view: "tree" }),
+    );
   });
 });
 
@@ -2746,8 +2796,21 @@ describe("GraphWorkspaceShell network panels at different widths", () => {
 
 describe("GraphWorkspaceShell path view", () => {
   const TREE_SCENES = [
-    { scene: "family branch", search: SEARCH.treeTuned },
-    { scene: "whole genealogy", search: SEARCH.genealogyTuned },
+    {
+      openPath: async () => {
+        await userEvent.click(await screen.findByRole("button", { name: copy.pathEntry }));
+      },
+      scene: "family branch",
+      search: SEARCH.treeTuned,
+    },
+    {
+      openPath: async () => {
+        await userEvent.click(await screen.findByRole("button", { name: copy.toolbar.more }));
+        await userEvent.click(await screen.findByRole("menuitem", { name: copy.pathEntry }));
+      },
+      scene: "whole genealogy",
+      search: SEARCH.genealogyTuned,
+    },
   ] as const;
 
   it("validates both characters before it searches the path, and loads no graph", async () => {
@@ -2839,12 +2902,12 @@ describe("GraphWorkspaceShell path view", () => {
 
   it.each(TREE_SCENES)(
     "starts the path opened from the $scene toolbar at its central character",
-    async ({ search }) => {
+    async ({ openPath, search }) => {
       stubTallScreen();
       serve({ graph: () => json({ ...FAMILY_TREE_WITH_SPOUSE, focusCharacterId: GERALT.id }) });
       renderWorkspace({ search });
 
-      await userEvent.click(await screen.findByRole("button", { name: copy.pathEntry }));
+      await openPath();
 
       const from = await screen.findByRole("combobox", { name: copy.path.from });
       await waitFor(() => expect(from).toHaveTextContent(GERALT.name));
@@ -2863,11 +2926,11 @@ describe("GraphWorkspaceShell path view", () => {
 
   it.each(TREE_SCENES)(
     "leaves only the $scene settings in the address once the path opened from it closes",
-    async ({ search }) => {
+    async ({ openPath, search }) => {
       stubTallScreen();
       serve({ graph: () => json({ ...FAMILY_TREE_WITH_SPOUSE, focusCharacterId: GERALT.id }) });
       renderWorkspace({ search });
-      await userEvent.click(await screen.findByRole("button", { name: copy.pathEntry }));
+      await openPath();
       const back = await screen.findByRole("button", { name: copy.path.back });
       await waitFor(() => expect(urlState.search.get("path")).toBe("1"));
 

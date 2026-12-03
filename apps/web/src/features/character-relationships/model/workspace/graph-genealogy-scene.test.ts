@@ -74,6 +74,18 @@ const LOOP = {
   second: "c8c8c8c8-0000-4000-8000-000000000002",
 } as const;
 
+const SEALED = {
+  ancestor: "a9a9a9a9-0000-4000-8000-000000000001",
+  grandheir: "a9a9a9a9-0000-4000-8000-000000000003",
+  heir: "a9a9a9a9-0000-4000-8000-000000000002",
+  house: "f9f9f9f9-0000-4000-8000-000000000001",
+} as const;
+
+const MARRIAGE_EDGE = {
+  parent: "e0e0e0e0-0000-4000-8000-000000000001",
+  spouse: "e1e1e1e1-0000-4000-8000-000000000001",
+} as const;
+
 const BRANCH_TREE = makeGenealogy({
   nodes: Object.values(BRANCH).map((id) => makeRelationshipGraphNode({ id })),
   parentOf: [
@@ -108,6 +120,19 @@ const HOUSE_TREE = makeGenealogy({
     [HOUSEHOLD.matriarch, HOUSEHOLD.firstSon],
     [HOUSEHOLD.matriarch, HOUSEHOLD.secondSon],
     [HOUSEHOLD.matriarch, HOUSEHOLD.thirdSon],
+  ],
+});
+
+const SEALED_TREE = makeGenealogy({
+  houses: [{ groupType: "house", id: SEALED.house, kind: "group", name: "House Arryn", size: 2 }],
+  nodes: [
+    makeRelationshipGraphNode({ id: SEALED.ancestor }),
+    makeRelationshipGraphNode({ clusterId: SEALED.house, id: SEALED.heir }),
+    makeRelationshipGraphNode({ clusterId: SEALED.house, id: SEALED.grandheir }),
+  ],
+  parentOf: [
+    [SEALED.ancestor, SEALED.heir],
+    [SEALED.heir, SEALED.grandheir],
   ],
 });
 
@@ -259,6 +284,58 @@ describe("buildGenealogyScene", () => {
     );
 
     expect(shownIds(scene)).toEqual([LOOP.first, LOOP.second]);
+  });
+
+  it("counts a child hidden by two collapsed co-parents once in the hidden total", () => {
+    const scene = sceneFor(BRANCH_TREE, {
+      expansion: collapsing(BRANCH.parent, BRANCH.coParent),
+    });
+
+    expect(scene.hiddenCount).toBe(2);
+  });
+
+  it("gives each collapsed co-parent every shared child it hides", () => {
+    const scene = sceneFor(BRANCH_TREE, {
+      expansion: collapsing(BRANCH.parent, BRANCH.coParent),
+    });
+
+    expect(Object.fromEntries(scene.hiddenDescendantsById)).toEqual({
+      [BRANCH.coParent]: 2,
+      [BRANCH.parent]: 2,
+    });
+  });
+
+  it("keeps a house in the group catalog when a collapse hides all its members", () => {
+    const scene = sceneFor(SEALED_TREE, { expansion: collapsing(SEALED.ancestor) });
+
+    expect(scene.groups.houses.map((house) => [house.id, house.memberIds])).toEqual([
+      [SEALED.house, [SEALED.heir, SEALED.grandheir]],
+    ]);
+  });
+
+  it("keeps every member of a family in the group catalog when a collapse hides some", () => {
+    const scene = sceneFor(SEALED_TREE, { expansion: collapsing(SEALED.ancestor) });
+
+    expect(scene.groups.families.map((family) => family.memberIds)).toEqual([
+      [SEALED.ancestor, SEALED.heir, SEALED.grandheir],
+    ]);
+  });
+
+  it("keeps links to a collapsed child reachable while the map drops them", () => {
+    const scene = sceneFor(marriageTree(), { expansion: collapsing(MARRIAGE.parent) });
+
+    expect({
+      drawn: scene.edges.map((edge) => edge.id),
+      reachable: scene.reachableEntries.map((entry) => entry.edge.id).sort(),
+    }).toEqual({ drawn: [], reachable: [MARRIAGE_EDGE.parent, MARRIAGE_EDGE.spouse] });
+  });
+
+  it("leaves a switched-off kind of relation out of the reachable entries", () => {
+    const scene = sceneFor(marriageTree(), {
+      options: { ...TREE_SCENE.defaultOptions, marriages: false },
+    });
+
+    expect(scene.reachableEntries.map((entry) => entry.edge.id)).toEqual([MARRIAGE_EDGE.parent]);
   });
 });
 

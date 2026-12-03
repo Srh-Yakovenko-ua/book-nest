@@ -78,9 +78,9 @@ export type GraphPresentationCounters =
       relations: number;
       shownGroups: number;
     }
-  | { edges: number; generations: number; kind: "genealogy"; nodes: number; pairs: number }
   | { edges: number; kind: "person"; neighbors: number; nodes: number; pairs: number }
   | { edges: number; kind: "tree"; nodes: number; pairs: number }
+  | { generations: number; kind: "genealogy"; nodes: number }
   | {
       kind: "networkFocus";
       members: number;
@@ -100,9 +100,7 @@ export type GraphPresentationEmpty =
 
 export type GraphPresentationNotice =
   | "fallbackComponents"
-  | "genealogyCollapsed"
   | "genealogyComponents"
-  | "genealogyMultiLine"
   | "genealogyTruncated"
   | "importanceUnknown"
   | "locked"
@@ -194,13 +192,7 @@ function buildGenealogyPresentation({
     ),
     clusters: new Map(),
     connections,
-    counters: {
-      edges: scene.edges.length,
-      generations,
-      kind: "genealogy",
-      nodes: scene.nodes.length,
-      pairs: connections.length,
-    },
+    counters: { generations, kind: "genealogy", nodes: scene.nodes.length },
     edges: scene.edges,
     empty: toGenealogyEmpty({ shown: scene.nodes.length, total: tree.edges.length }),
     genealogy: {
@@ -222,8 +214,6 @@ function buildGenealogyPresentation({
       ...(tree.hiddenContent.truncated ? (["genealogyTruncated"] as const) : []),
       ...(scene.hasConflicts ? (["treeConflicts"] as const) : []),
       ...(scene.components.length > 1 ? (["genealogyComponents"] as const) : []),
-      ...(scene.hiddenCount > 0 ? (["genealogyCollapsed"] as const) : []),
-      ...(scene.hasMultiLineLinks ? (["genealogyMultiLine"] as const) : []),
     ],
     person: null,
     positions: layout.positions,

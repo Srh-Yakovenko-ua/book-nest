@@ -18,9 +18,9 @@ export type GraphGenealogyCanvas = {
   highlightIds: Nullable<ReadonlySet<string>>;
   houseById: ReadonlyMap<string, GraphGenealogyHouseMark>;
   landmarks: readonly GraphGenealogyBranch[];
-  onBranch: (branchId: Nullable<string>) => void;
-  onClearBranch: () => void;
   onExpand: (characterId: string) => void;
+  onFrameBranch: (branchId: string) => void;
+  toggledId: Nullable<string>;
 };
 
 export type GraphGenealogyFocusRequest = {

@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import type { TreeOptionKey, TreeOptions } from "../../model/workspace/graph-tree-scene";
+import type { GraphFiltersLabels } from "./graph-filters-sheet";
 
 import { toTreeFilterChanges } from "../../model/workspace/graph-tree-filter-changes";
 import { TREE_OPTION_KEYS, TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { GraphFiltersSheet } from "./graph-filters-sheet";
 
 type GraphTreeFiltersPanelProps = {
+  labels?: GraphFiltersLabels;
   onChange: (options: TreeOptions) => void;
   options: TreeOptions;
   triggerId: string;
@@ -30,6 +32,7 @@ const TREE_OPTION_HINT = {
 } as const satisfies Record<TreeOptionKey, Nullable<TreeOptionKey>>;
 
 export function GraphTreeFiltersPanel({
+  labels,
   onChange,
   options,
   triggerId,
@@ -44,6 +47,7 @@ export function GraphTreeFiltersPanel({
     <GraphFiltersSheet
       count={toTreeFilterChanges(options).length}
       description={t("lineage")}
+      labels={labels}
       onApply={() => onChange(draft)}
       onOpenChange={(open) => {
         if (open) setDraft(options);

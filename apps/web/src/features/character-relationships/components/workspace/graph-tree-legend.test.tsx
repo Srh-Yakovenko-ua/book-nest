@@ -76,4 +76,44 @@ describe("GraphTreeLegend", () => {
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  it("keeps the side relative wording in the character branch", () => {
+    renderWithProviders(<GraphTreeLegend keys={["biological"]} scope="branch" showSide />);
+
+    expect(legendLabels()).toEqual([treeLegend.items.biological, treeLegend.side]);
+  });
+});
+
+describe("GraphTreeLegend in the whole genealogy", () => {
+  it("keys the parent lines, the dashed relationship line and the dashed unknown generation frame as separate entries", () => {
+    renderWithProviders(
+      <GraphTreeLegend keys={["biological", "distant"]} scope="genealogy" showSide />,
+    );
+
+    expect(legendLabels()).toEqual([
+      treeLegend.genealogy.items.biological,
+      treeLegend.genealogy.items.distant,
+      treeLegend.genealogy.side,
+    ]);
+  });
+
+  it("leaves the relationship line out while no such line is drawn", () => {
+    renderWithProviders(<GraphTreeLegend keys={["biological"]} scope="genealogy" showSide />);
+
+    expect(legendLabels()).toEqual([
+      treeLegend.genealogy.items.biological,
+      treeLegend.genealogy.side,
+    ]);
+  });
+
+  it("leaves the unknown generation frame out while no such character is shown", () => {
+    renderWithProviders(
+      <GraphTreeLegend keys={["biological", "distant"]} scope="genealogy" showSide={false} />,
+    );
+
+    expect(legendLabels()).toEqual([
+      treeLegend.genealogy.items.biological,
+      treeLegend.genealogy.items.distant,
+    ]);
+  });
 });
