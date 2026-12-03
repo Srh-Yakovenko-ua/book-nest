@@ -11,6 +11,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import type { RelationshipRoleLabel } from "../../model/use-relationship-role-label";
+import type { GraphPairTone } from "../../model/workspace/graph-person-semantics";
 import type { TreePairStyle } from "../../model/workspace/graph-tree-pairs";
 import type { TreeEdgeEntry } from "../../model/workspace/graph-tree-scene";
 
@@ -45,6 +46,8 @@ const GENERATION_CAPTIONS: ReadonlyMap<
   [2, "grandchildren"],
   [3, "greatGrandchildren"],
 ] as const);
+
+type GraphTreeRoleChip = RelationshipRoleLabel & { tone: GraphPairTone };
 
 type TreeRoleInput = {
   entry: TreeEdgeEntry;
@@ -91,10 +94,11 @@ export function useGraphTreeLabels() {
     return toRoleLabel({ gender, type });
   }
 
-  function role(input: TreeRoleInput): RelationshipRoleLabel {
+  function role(input: TreeRoleInput): GraphTreeRoleChip {
     const resolved = otherRole(input);
-    if (input.entry.kind !== "conflict") return resolved;
-    return { hint: resolved.hint, label: t("conflictRole", { label: resolved.label }) };
+    const tone = toTreeRoleTone(input.entry);
+    if (input.entry.kind !== "conflict") return { ...resolved, tone };
+    return { hint: resolved.hint, label: t("conflictRole", { label: resolved.label }), tone };
   }
 
   function lineageShort(kind: FamilyTreeLineageKind): string {
@@ -133,4 +137,9 @@ function formatGeneration(value: number): string {
   if (value > 0) return `+${value}`;
   if (value < 0) return `−${Math.abs(value)}`;
   return "0";
+}
+
+function toTreeRoleTone(entry: TreeEdgeEntry): GraphPairTone {
+  if (entry.kind === "lineage") return "family";
+  return entry.edge.category ?? "masked";
 }

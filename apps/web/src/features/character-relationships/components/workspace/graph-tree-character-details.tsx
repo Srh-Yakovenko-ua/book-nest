@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import type { TreeRelative } from "../../model/workspace/graph-tree-relatives";
 
 import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
+import { GraphPersonToneChip } from "./graph-person-relation-chip";
 import { useGraphTreeLabels } from "./use-graph-tree-labels";
 
 const TREE_DETAILS = {
@@ -154,11 +155,13 @@ export function GraphTreeCharacterDetails({
             {visible.map((relative) => {
               const other = nodeOf(relative.otherId);
               if (other === undefined) return null;
-              const roles = relative.entries.map((entry) =>
+              const chips = relative.entries.map((entry) =>
                 labels.role({ entry, gender: other.gender, perspectiveId: node.id }),
               );
-              const role = roles.map((roleLabel) => roleLabel.label).join(" · ");
-              const hint = roles.find((roleLabel) => roleLabel.hint !== null)?.hint ?? null;
+              const roles = chips.filter(
+                (chip, index) => chips.findIndex((first) => first.label === chip.label) === index,
+              );
+              const hint = roles.find((role) => role.hint !== null)?.hint ?? null;
               return (
                 <li key={relative.connectionId}>
                   <button
@@ -178,9 +181,17 @@ export function GraphTreeCharacterDetails({
                         {other.displayName.trim().charAt(0).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
-                    <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium">{other.displayName}</span>
-                      <span className="truncate text-xs text-muted-foreground">{role}</span>
+                      <span className="flex min-w-0 flex-wrap gap-1">
+                        {roles.map((role) => (
+                          <GraphPersonToneChip
+                            key={role.label}
+                            label={role.label}
+                            tone={role.tone}
+                          />
+                        ))}
+                      </span>
                       {hint === null ? null : (
                         <span className="text-xs break-words text-muted-foreground">{hint}</span>
                       )}
