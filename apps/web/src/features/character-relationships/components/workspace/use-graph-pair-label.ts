@@ -7,7 +7,7 @@ import type { GraphPairSemantics } from "../../model/workspace/graph-person-sema
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
 import { useGraphEdgeLabel } from "./use-graph-edge-label";
 
-export const PAIR_LABEL = {
+const PAIR_LABEL = {
   typeSeparator: " · ",
 } as const;
 

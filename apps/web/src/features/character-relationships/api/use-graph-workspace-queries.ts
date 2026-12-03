@@ -220,6 +220,7 @@ function toEndpointParticipant({
   const media = appearance?.portrait ?? details.avatar;
   return {
     avatarUrl: media?.urls.thumb ?? null,
+    gender: details.gender,
     id: details.id,
     name: displayName.length > 0 ? displayName : details.name,
   };

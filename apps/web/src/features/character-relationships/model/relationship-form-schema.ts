@@ -2,6 +2,7 @@ import type { Control, FieldErrors, FieldPath } from "react-hook-form";
 
 import {
   CHARACTER_INT4_MAX,
+  CharacterGenderSchema,
   CreateCharacterRelationshipSchema,
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
@@ -30,6 +31,7 @@ export const RELATIONSHIP_FORM_LIMITS = {
 
 export const RelationshipParticipantSchema = z.object({
   avatarUrl: z.string().nullable(),
+  gender: CharacterGenderSchema.optional(),
   id: z.string(),
   name: z.string(),
 });

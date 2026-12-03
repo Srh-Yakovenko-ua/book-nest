@@ -11,6 +11,7 @@ import messages from "@/messages/uk.json";
 import { screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
+import type { OrientationType } from "./relationship-create-form.fixtures";
 
 import { makeCharacterPage, makeEditableRelationship } from "../model/relationships.fixtures";
 import {
@@ -150,8 +151,12 @@ function listOptions(): HTMLElement[] {
   return within(screen.getByRole("listbox")).getAllByRole("option");
 }
 
-function orientationRadio(source: RelationshipParticipant, target: RelationshipParticipant) {
-  return screen.getByRole("radio", { name: orientationOption(source, target) });
+function orientationRadio(
+  source: RelationshipParticipant,
+  target: RelationshipParticipant,
+  type: OrientationType,
+) {
+  return screen.getByRole("radio", { name: orientationOption(source, target, type) });
 }
 
 function ownTypeName(): HTMLElement {
@@ -493,7 +498,7 @@ describe("RelationshipEditorDialog create: participants", () => {
     await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
     await pickType(copy.types.guardian_of);
 
-    expect(orientationRadio(GERALT, CIRI)).toBeChecked();
+    expect(orientationRadio(GERALT, CIRI, "guardian_of")).toBeChecked();
     expect(
       screen.queryByRole("button", { name: editor.participants.swap }),
     ).not.toBeInTheDocument();
@@ -507,7 +512,7 @@ describe("RelationshipEditorDialog create: participants", () => {
 
     expect(combobox(editor.participants.source)).toHaveTextContent(CIRI.name);
     expect(combobox(editor.participants.target)).toHaveTextContent(GERALT.name);
-    expect(orientationRadio(GERALT, CIRI)).toBeChecked();
+    expect(orientationRadio(GERALT, CIRI, "guardian_of")).toBeChecked();
     expect(preview()).toHaveTextContent(
       directedSentence({ source: GERALT, target: CIRI, type: copy.types.guardian_of }),
     );
@@ -706,7 +711,9 @@ describe("RelationshipEditorDialog create: own type", () => {
     expect(ownTypeName()).toHaveValue(SAVED_CUSTOM_TYPES.directed.name);
     expect(ownTypeName()).toHaveFocus();
     expect(customDirection(editor.customType.directed)).toBeChecked();
-    expect(orientationRadio(GERALT, CIRI)).toBeChecked();
+    expect(
+      orientationRadio(GERALT, CIRI, { customName: SAVED_CUSTOM_TYPES.directed.name }),
+    ).toBeChecked();
     await userEvent.click(customDirection(editor.customType.symmetric));
     expect(
       screen.queryByRole("radiogroup", { name: editor.orientation.legend }),
@@ -735,7 +742,9 @@ describe("RelationshipEditorDialog create: own type", () => {
     expect(await screen.findByText(editor.customType.error)).toHaveRole("status");
     await userEvent.type(ownTypeName(), SAVED_CUSTOM_TYPES.symmetric.name);
     await userEvent.click(customDirection(editor.customType.directed));
-    expect(orientationRadio(GERALT, CIRI)).toBeChecked();
+    expect(
+      orientationRadio(GERALT, CIRI, { customName: SAVED_CUSTOM_TYPES.symmetric.name }),
+    ).toBeChecked();
     await goToBookStep();
     await submitAndWaitForClose(onClose);
 
@@ -860,10 +869,14 @@ describe("RelationshipEditorDialog create: direction and preview", () => {
     const direction = screen.getByRole("radiogroup", { name: editor.orientation.legend });
     expect(direction).toHaveAccessibleDescription(editor.orientation.hint);
     expect(
-      within(direction).getByRole("radio", { name: orientationOption(GERALT, CIRI) }),
+      within(direction).getByRole("radio", {
+        name: orientationOption(GERALT, CIRI, "guardian_of"),
+      }),
     ).toBeChecked();
     expect(
-      within(direction).getByRole("radio", { name: orientationOption(CIRI, GERALT) }),
+      within(direction).getByRole("radio", {
+        name: orientationOption(CIRI, GERALT, "guardian_of"),
+      }),
     ).not.toBeChecked();
     expect(preview()).toHaveTextContent(
       directedSentence({ source: GERALT, target: CIRI, type: copy.types.guardian_of }),
@@ -874,7 +887,7 @@ describe("RelationshipEditorDialog create: direction and preview", () => {
     const { onClose } = renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(orientationRadio(CIRI, GERALT));
+    await userEvent.click(orientationRadio(CIRI, GERALT, "guardian_of"));
     expect(preview()).toHaveTextContent(
       directedSentence({ source: CIRI, target: GERALT, type: copy.types.guardian_of }),
     );
@@ -915,10 +928,10 @@ describe("RelationshipEditorDialog create: direction and preview", () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(orientationRadio(CIRI, GERALT));
+    await userEvent.click(orientationRadio(CIRI, GERALT, "guardian_of"));
     await pickType(copy.types.ward_of);
 
-    expect(orientationRadio(GERALT, CIRI)).toBeChecked();
+    expect(orientationRadio(GERALT, CIRI, "ward_of")).toBeChecked();
   });
 
   it("P07 R08 lets the page character become the target while it stays fixed", async () => {
@@ -926,7 +939,7 @@ describe("RelationshipEditorDialog create: direction and preview", () => {
 
     await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
     await pickType(copy.types.guardian_of);
-    await userEvent.click(orientationRadio(CIRI, GERALT));
+    await userEvent.click(orientationRadio(CIRI, GERALT, "guardian_of"));
     expect(screen.getByText(editor.participants.focus)).toBeInTheDocument();
     await goToBookStep();
     await submitAndWaitForClose(onClose);
@@ -989,7 +1002,7 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     renderCreate(CREATE_CONTEXTS.series);
 
     await chooseGuardianship();
-    await userEvent.click(orientationRadio(CIRI, GERALT));
+    await userEvent.click(orientationRadio(CIRI, GERALT, "guardian_of"));
     await enterDetailsAndReturn();
     await chooseBook(BOOK.title);
     await userEvent.click(
@@ -1002,7 +1015,7 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     expect(combobox(editor.type.label)).toHaveTextContent(copy.types.guardian_of);
     expect(preview()).toHaveTextContent(editor.preview.placeholder);
     await chooseBothParticipants();
-    expect(orientationRadio(GERALT, CIRI)).toBeChecked();
+    expect(orientationRadio(GERALT, CIRI, "guardian_of")).toBeChecked();
     expect(rosterPaths()).toEqual([
       `/api/books/${SECOND_BOOK.id}/characters`,
       `/api/books/${BOOK.id}/characters`,
@@ -1172,7 +1185,7 @@ describe("RelationshipEditorDialog create: save errors", () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(orientationRadio(CIRI, GERALT));
+    await userEvent.click(orientationRadio(CIRI, GERALT, "guardian_of"));
     await goToBookStep();
     await userEvent.click(createButton());
 
@@ -1276,8 +1289,8 @@ describe("RelationshipEditorDialog create: save errors", () => {
     await userEvent.click(createButton());
     await screen.findByRole("button", { name: editor.familyCycle.confirm });
     await goBackToEdgeStep();
-    await userEvent.click(orientationRadio(CIRI, GERALT));
-    await userEvent.click(orientationRadio(GERALT, CIRI));
+    await userEvent.click(orientationRadio(CIRI, GERALT, "guardian_of"));
+    await userEvent.click(orientationRadio(GERALT, CIRI, "guardian_of"));
     await goToBookStep();
 
     expect(

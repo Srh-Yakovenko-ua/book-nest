@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 import type { TreeRelative } from "../../model/workspace/graph-tree-relatives";
 
+import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
 import { useGraphTreeLabels } from "./use-graph-tree-labels";
 
 const TREE_DETAILS = {
@@ -46,6 +47,7 @@ export function GraphTreeCharacterDetails({
   treeCharacters,
 }: GraphTreeCharacterDetailsProps) {
   const t = useTranslations("relationships.workspace.tree.panel");
+  const toSpokenRoles = useSpokenRelationshipRoles();
   const labels = useGraphTreeLabels();
   const relativesId = useId();
   const listId = useId();
@@ -152,13 +154,18 @@ export function GraphTreeCharacterDetails({
             {visible.map((relative) => {
               const other = nodeOf(relative.otherId);
               if (other === undefined) return null;
-              const role = relative.entries
-                .map((entry) => labels.role({ entry, perspectiveId: node.id }))
-                .join(" · ");
+              const roles = relative.entries.map((entry) =>
+                labels.role({ entry, gender: other.gender, perspectiveId: node.id }),
+              );
+              const role = roles.map((roleLabel) => roleLabel.label).join(" · ");
+              const hint = roles.find((roleLabel) => roleLabel.hint !== null)?.hint ?? null;
               return (
                 <li key={relative.connectionId}>
                   <button
-                    aria-label={t("openRelative", { label: role, name: other.displayName })}
+                    aria-label={t("openRelative", {
+                      label: toSpokenRoles(roles),
+                      name: other.displayName,
+                    })}
                     className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
                     onClick={() => onOpenConnection(relative.connectionId)}
                     type="button"
@@ -174,6 +181,9 @@ export function GraphTreeCharacterDetails({
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm font-medium">{other.displayName}</span>
                       <span className="truncate text-xs text-muted-foreground">{role}</span>
+                      {hint === null ? null : (
+                        <span className="text-xs break-words text-muted-foreground">{hint}</span>
+                      )}
                     </span>
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   </button>

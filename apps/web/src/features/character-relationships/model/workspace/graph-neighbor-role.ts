@@ -2,13 +2,29 @@ import {
   type CharacterGraphEdgeView,
   getInverseRelationshipType,
   isCatalogRelationshipType,
+  type Nullable,
+  type RelationshipCategory,
   type RelationshipType,
 } from "@app/shared";
 
 import { isMaskedGraphEdge } from "./graph-person-semantics";
 
 export type GraphNeighborRole =
-  { kind: "hidden" } | { kind: "label"; text: string } | { kind: "type"; type: RelationshipType };
+  | { category: RelationshipCategory; kind: "label"; text: string }
+  | { category: RelationshipCategory; kind: "type"; type: RelationshipType }
+  | { kind: "hidden" };
+
+export function toGraphNeighborManualLabel({
+  edge,
+  selectedId,
+}: {
+  edge: CharacterGraphEdgeView;
+  selectedId: string;
+}): Nullable<string> {
+  if (isMaskedGraphEdge(edge)) return null;
+  const text = (edge.target === selectedId ? edge.sourceLabel : edge.targetLabel)?.trim() ?? "";
+  return text === "" ? null : text;
+}
 
 export function toGraphNeighborRoles({
   edges,
@@ -27,11 +43,11 @@ function toGraphNeighborRole({
   edge: CharacterGraphEdgeView;
   selectedId: string;
 }): GraphNeighborRole {
-  const { type } = edge;
-  if (isMaskedGraphEdge(edge) || type === null) return { kind: "hidden" };
+  const { category, type } = edge;
+  if (isMaskedGraphEdge(edge) || type === null || category === null) return { kind: "hidden" };
+  const text = toGraphNeighborManualLabel({ edge, selectedId });
+  if (text !== null) return { category, kind: "label", text };
   const neighborIsSource = edge.target === selectedId;
-  const text = (neighborIsSource ? edge.sourceLabel : edge.targetLabel)?.trim() ?? "";
-  if (text !== "") return { kind: "label", text };
-  if (neighborIsSource || !isCatalogRelationshipType(type)) return { kind: "type", type };
-  return { kind: "type", type: getInverseRelationshipType(type) ?? type };
+  if (neighborIsSource || !isCatalogRelationshipType(type)) return { category, kind: "type", type };
+  return { category, kind: "type", type: getInverseRelationshipType(type) ?? type };
 }

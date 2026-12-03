@@ -2,7 +2,10 @@
 
 import { cn } from "@/lib/utils";
 
-import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
+import type {
+  GraphPairSemantics,
+  GraphPairTone,
+} from "../../model/workspace/graph-person-semantics";
 
 import { GRAPH_PERSON_TONES } from "./graph-person-tones";
 import { useGraphPairLabel } from "./use-graph-pair-label";
@@ -19,7 +22,16 @@ type GraphPersonRelationChipProps = {
   className?: string;
   label?: string;
   semantics: GraphPairSemantics;
-  size?: keyof typeof RELATION_CHIP_STYLES.size;
+  size?: GraphPersonRelationChipSize;
+};
+
+type GraphPersonRelationChipSize = keyof typeof RELATION_CHIP_STYLES.size;
+
+type GraphPersonToneChipProps = {
+  className?: string;
+  label: string;
+  size?: GraphPersonRelationChipSize;
+  tone: GraphPairTone;
 };
 
 export function GraphPersonRelationChip({
@@ -29,14 +41,31 @@ export function GraphPersonRelationChip({
   size = "default",
 }: GraphPersonRelationChipProps) {
   const toLabel = useGraphPairLabel();
-  const tone = GRAPH_PERSON_TONES[semantics.tone];
-  const Icon = tone.icon;
+
+  return (
+    <GraphPersonToneChip
+      className={className}
+      label={label ?? toLabel(semantics)}
+      size={size}
+      tone={semantics.tone}
+    />
+  );
+}
+
+export function GraphPersonToneChip({
+  className,
+  label,
+  size = "default",
+  tone,
+}: GraphPersonToneChipProps) {
+  const style = GRAPH_PERSON_TONES[tone];
+  const Icon = style.icon;
 
   return (
     <span className={cn(RELATION_CHIP_STYLES.base, RELATION_CHIP_STYLES.size[size], className)}>
-      <span aria-hidden className={cn("absolute inset-0 -z-10 rounded-full border", tone.chip)} />
-      <Icon aria-hidden className={cn("size-3.5 shrink-0", tone.iconColor)} />
-      <span className="min-w-0 truncate">{label ?? toLabel(semantics)}</span>
+      <span aria-hidden className={cn("absolute inset-0 -z-10 rounded-full border", style.chip)} />
+      <Icon aria-hidden className={cn("size-3.5 shrink-0", style.iconColor)} />
+      <span className="min-w-0 truncate">{label}</span>
     </span>
   );
 }

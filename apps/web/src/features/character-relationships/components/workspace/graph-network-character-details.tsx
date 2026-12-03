@@ -30,7 +30,7 @@ import type { GraphPairSemantics } from "../../model/workspace/graph-person-sema
 
 import { GraphNetworkPanelList } from "./graph-network-panel-list";
 import { GraphNetworkStatTile } from "./graph-network-stat-tile";
-import { GraphPersonRelationChip } from "./graph-person-relation-chip";
+import { GraphPersonToneChip } from "./graph-person-relation-chip";
 import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
 
 export type GraphNetworkCharacterConnection = {
@@ -189,7 +189,7 @@ export function GraphNetworkCharacterDetails({
           return (
             <button
               aria-label={t(item.isOnMap ? "pairs.open" : "pairs.openOffMap", {
-                label: neighborLabel,
+                label: neighborLabel.spokenLabel,
                 name:
                   item.otherGroupLabel === null
                     ? item.other.displayName
@@ -218,7 +218,11 @@ export function GraphNetworkCharacterDetails({
                   </span>
                 )}
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <GraphPersonRelationChip label={neighborLabel} semantics={item.semantics} />
+                  <span className="flex min-w-0 flex-wrap gap-1">
+                    {neighborLabel.chips.map((chip) => (
+                      <GraphPersonToneChip key={chip.label} label={chip.label} tone={chip.tone} />
+                    ))}
+                  </span>
                   {item.isOnMap ? null : (
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                       <MapPinOff aria-hidden className="size-3.5 shrink-0" />
@@ -226,6 +230,11 @@ export function GraphNetworkCharacterDetails({
                     </span>
                   )}
                 </span>
+                {neighborLabel.hint === null ? null : (
+                  <span className="text-xs break-words text-muted-foreground">
+                    {neighborLabel.hint}
+                  </span>
+                )}
               </span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </button>

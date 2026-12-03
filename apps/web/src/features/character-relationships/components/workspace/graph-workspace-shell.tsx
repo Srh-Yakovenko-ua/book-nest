@@ -1238,6 +1238,7 @@ function toRootParticipant({
   if (root === undefined) return null;
   return {
     avatarUrl: root.displayMedia?.urls.thumb ?? null,
+    gender: root.gender,
     id: root.id,
     name: root.displayName,
   };

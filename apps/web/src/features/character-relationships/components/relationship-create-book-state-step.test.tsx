@@ -157,7 +157,9 @@ describe("RelationshipEditorDialog create: book details", () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: orientationOption(CIRI, GERALT) }));
+    await userEvent.click(
+      screen.getByRole("radio", { name: orientationOption(CIRI, GERALT, "guardian_of") }),
+    );
     await goToBookStep();
     await userEvent.click(spoilersTrigger());
     await userEvent.click(spoilerSwitch(editor.spoilers.type));
@@ -463,12 +465,16 @@ describe("RelationshipEditorDialog create: moving between steps", () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: orientationOption(CIRI, GERALT) }));
+    await userEvent.click(
+      screen.getByRole("radio", { name: orientationOption(CIRI, GERALT, "guardian_of") }),
+    );
     await goToBookStep();
     await userEvent.type(descriptionField(), CREATE_DESCRIPTION);
     await userEvent.click(spoilersTrigger());
     await goBackToEdgeStep();
-    expect(screen.getByRole("radio", { name: orientationOption(CIRI, GERALT) })).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: orientationOption(CIRI, GERALT, "guardian_of") }),
+    ).toBeChecked();
     await goToBookStep();
 
     expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);

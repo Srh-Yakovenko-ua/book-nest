@@ -33,7 +33,7 @@ import type {
   GraphPairSemantics,
 } from "../../model/workspace/graph-person-semantics";
 
-import { GraphPersonRelationChip } from "./graph-person-relation-chip";
+import { GraphPersonToneChip } from "./graph-person-relation-chip";
 import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
 
 const PERSON_DETAILS = {
@@ -291,7 +291,7 @@ export function GraphPersonCharacterDetails({
                 <li key={item.connectionId}>
                   <button
                     aria-label={tPerson("openPair", {
-                      label: neighborLabel,
+                      label: neighborLabel.spokenLabel,
                       name: item.other.displayName,
                     })}
                     className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
@@ -308,11 +308,20 @@ export function GraphPersonCharacterDetails({
                     </Avatar>
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium">{item.other.displayName}</span>
-                      <GraphPersonRelationChip
-                        className="self-start"
-                        label={neighborLabel}
-                        semantics={item.semantics}
-                      />
+                      <span className="flex min-w-0 flex-wrap gap-1">
+                        {neighborLabel.chips.map((chip) => (
+                          <GraphPersonToneChip
+                            key={chip.label}
+                            label={chip.label}
+                            tone={chip.tone}
+                          />
+                        ))}
+                      </span>
+                      {neighborLabel.hint === null ? null : (
+                        <span className="text-xs break-words text-muted-foreground">
+                          {neighborLabel.hint}
+                        </span>
+                      )}
                     </span>
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   </button>

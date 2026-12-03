@@ -6015,6 +6015,9 @@ export const BookCharactersControllerListResponse = zod.object({
         ])
         .nullable(),
       descriptionPreview: zod.string().nullable(),
+      gender: zod
+        .enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"])
+        .optional(),
       roles: zod.array(
         zod.object({
           customRole: zod.string().nullable(),

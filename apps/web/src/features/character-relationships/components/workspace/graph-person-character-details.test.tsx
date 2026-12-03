@@ -1,3 +1,4 @@
+import type { CharacterGraphNodeView, RelationshipType } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
@@ -25,8 +26,6 @@ const character = messages.relationships.workspace.panel.character;
 
 const importance = messages.characters.importance;
 
-const typeNames = messages.relationships.types;
-
 const translatePerson = createTranslator({
   locale: "uk",
   messages,
@@ -46,7 +45,7 @@ const COUNTER_TEXT = "На карті: 72 персонажі · 130 пар · 13
 const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => ({
   connectionId: `connection-${index}`,
   other: makeRelationshipGraphNode({ id: `neighbor-${index}`, name: `Neighbor ${index + 1}` }),
-  roles: [{ kind: "type", type: "ward_of" }],
+  roles: [{ category: "family", kind: "type", type: "ward_of" }],
   semantics: {
     direction: { kind: "symmetric" },
     maskedCount: 0,
@@ -62,6 +61,26 @@ const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => 
 }));
 
 const CHILD = makeRelationshipGraphNode({ id: "child-aegon", name: "Aegon III" });
+
+const MOTHER = makeRelationshipGraphNode({
+  gender: "female",
+  id: "mother-aemma",
+  name: "Aemma Arryn",
+});
+
+const SON = makeRelationshipGraphNode({ gender: "male", id: "son-jacaerys", name: "Jacaerys" });
+
+const HALF_BROTHER = makeRelationshipGraphNode({
+  gender: "male",
+  id: "half-brother-aegon",
+  name: "Aegon II Targaryen",
+});
+
+const GODMOTHER = makeRelationshipGraphNode({
+  gender: "female",
+  id: "godmother-rhaenys",
+  name: "Rhaenys Targaryen",
+});
 
 function detailsElement(
   overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
@@ -88,6 +107,26 @@ function detailsElement(
 
 function nearestRows() {
   return screen.getAllByRole("button", { name: /Neighbor/ });
+}
+
+function neighborNearest(
+  other: CharacterGraphNodeView,
+  roles: GraphPersonNearestItem["roles"],
+  visibleTypes: RelationshipType[],
+): GraphPersonNearestItem {
+  return {
+    connectionId: `connection-${other.id}`,
+    other,
+    roles,
+    semantics: {
+      direction: { kind: "symmetric" },
+      maskedCount: 0,
+      relationshipCount: visibleTypes.length,
+      singleEdge: null,
+      tone: "family",
+      visibleTypes,
+    },
+  };
 }
 
 async function openCountingNote(name: string) {
@@ -167,26 +206,121 @@ describe("GraphPersonCharacterDetails", () => {
 
   it("names a nearest child by the child role instead of the stored parent type", () => {
     renderDetails({
-      nearest: [parentEdgeNearest([{ kind: "type", type: "biological_child_of" }])],
+      nearest: [
+        parentEdgeNearest([{ category: "family", kind: "type", type: "biological_child_of" }]),
+      ],
     });
 
     const row = screen.getByRole("button", {
-      name: translatePerson("openPair", {
-        label: typeNames.biological_child_of,
-        name: CHILD.displayName,
-      }),
+      name: translatePerson("openPair", { label: "Дитина", name: CHILD.displayName }),
     });
-    expect(within(row).getByText(typeNames.biological_child_of)).toBeInTheDocument();
-    expect(within(row).queryByText(typeNames.biological_parent_of)).not.toBeInTheDocument();
+    expect(within(row).getByText("Дитина")).toBeInTheDocument();
+    expect(within(row).queryByText("Батько чи мати")).not.toBeInTheDocument();
   });
 
   it("names a nearest character by the manual label of their side", () => {
-    renderDetails({ nearest: [parentEdgeNearest([{ kind: "label", text: "Син" }])] });
+    renderDetails({
+      nearest: [parentEdgeNearest([{ category: "family", kind: "label", text: "Син" }])],
+    });
 
     const row = screen.getByRole("button", {
       name: translatePerson("openPair", { label: "Син", name: CHILD.displayName }),
     });
     expect(within(row).getByText("Син")).toBeInTheDocument();
+  });
+
+  it("names a female nearest parent as mother", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          MOTHER,
+          [{ category: "family", kind: "type", type: "biological_parent_of" }],
+          ["biological_parent_of"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", { label: "Мати", name: MOTHER.displayName }),
+    });
+    expect(within(row).getByText("Мати")).toBeInTheDocument();
+  });
+
+  it("names a male nearest child as son", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          SON,
+          [{ category: "family", kind: "type", type: "biological_child_of" }],
+          ["biological_parent_of"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", { label: "Син", name: SON.displayName }),
+    });
+    expect(within(row).getByText("Син")).toBeInTheDocument();
+  });
+
+  it("shows a half brother who is also an enemy as two chips and the shared parent hint", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          HALF_BROTHER,
+          [
+            { category: "family", kind: "type", type: "half_sibling_of" },
+            { category: "conflict", kind: "type", type: "enemy_of" },
+          ],
+          ["half_sibling_of", "enemy_of"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", {
+        label: "Брат. Один спільний із батьків, Ворог",
+        name: HALF_BROTHER.displayName,
+      }),
+    });
+    expect(within(row).getByText("Брат")).toBeInTheDocument();
+    expect(within(row).getByText("Ворог")).toBeInTheDocument();
+    expect(within(row).getByText("Один спільний із батьків")).toBeInTheDocument();
+  });
+
+  it("keeps the manual label of a female neighbour instead of her gendered role", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          GODMOTHER,
+          [{ category: "family", kind: "label", text: "Хрещена" }],
+          ["biological_parent_of"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", { label: "Хрещена", name: GODMOTHER.displayName }),
+    });
+    expect(within(row).getByText("Хрещена")).toBeInTheDocument();
+    expect(within(row).queryByText("Мати")).not.toBeInTheDocument();
+  });
+
+  it("lists a hidden role after the visible ones as masked", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          MOTHER,
+          [{ kind: "hidden" }, { category: "family", kind: "type", type: "biological_parent_of" }],
+          ["biological_parent_of"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", { label: "Мати, Приховано", name: MOTHER.displayName }),
+    });
+    expect(within(row).getByText("Приховано")).toBeInTheDocument();
   });
 
   it("pairs each map counter with its pluralized term", () => {

@@ -7,6 +7,7 @@
  */
 import type { CharacterRelationshipPathViewDtoNodesItemDisplayMedia } from "./characterRelationshipPathViewDtoNodesItemDisplayMedia";
 import type { CharacterRelationshipPathViewDtoNodesItemEntityKind } from "./characterRelationshipPathViewDtoNodesItemEntityKind";
+import type { CharacterRelationshipPathViewDtoNodesItemGender } from "./characterRelationshipPathViewDtoNodesItemGender";
 import type { CharacterRelationshipPathViewDtoNodesItemImportance } from "./characterRelationshipPathViewDtoNodesItemImportance";
 
 export type CharacterRelationshipPathViewDtoNodesItem = {
@@ -21,6 +22,7 @@ export type CharacterRelationshipPathViewDtoNodesItem = {
   displayMedia: CharacterRelationshipPathViewDtoNodesItemDisplayMedia;
   displayName: string;
   entityKind: CharacterRelationshipPathViewDtoNodesItemEntityKind;
+  gender?: CharacterRelationshipPathViewDtoNodesItemGender;
   id: string;
   /** @nullable */
   importance: CharacterRelationshipPathViewDtoNodesItemImportance;

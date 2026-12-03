@@ -7,6 +7,7 @@
  */
 import type { CharacterGraphViewDtoNodesItemDisplayMedia } from "./characterGraphViewDtoNodesItemDisplayMedia";
 import type { CharacterGraphViewDtoNodesItemEntityKind } from "./characterGraphViewDtoNodesItemEntityKind";
+import type { CharacterGraphViewDtoNodesItemGender } from "./characterGraphViewDtoNodesItemGender";
 import type { CharacterGraphViewDtoNodesItemImportance } from "./characterGraphViewDtoNodesItemImportance";
 
 export type CharacterGraphViewDtoNodesItem = {
@@ -21,6 +22,7 @@ export type CharacterGraphViewDtoNodesItem = {
   displayMedia: CharacterGraphViewDtoNodesItemDisplayMedia;
   displayName: string;
   entityKind: CharacterGraphViewDtoNodesItemEntityKind;
+  gender?: CharacterGraphViewDtoNodesItemGender;
   id: string;
   /** @nullable */
   importance: CharacterGraphViewDtoNodesItemImportance;

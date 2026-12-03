@@ -1,17 +1,22 @@
 "use client";
 
 import {
+  type CharacterGraphNodeView,
   type FamilyTreeLineageKind,
   getInverseRelationshipType,
   isCatalogRelationshipType,
+  type Nullable,
   type RelationshipType,
 } from "@app/shared";
 import { useTranslations } from "next-intl";
 
+import type { RelationshipRoleLabel } from "../../model/use-relationship-role-label";
 import type { TreePairStyle } from "../../model/workspace/graph-tree-pairs";
 import type { TreeEdgeEntry } from "../../model/workspace/graph-tree-scene";
 
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
+import { useRelationshipRoleLabel } from "../../model/use-relationship-role-label";
+import { toGraphNeighborManualLabel } from "../../model/workspace/graph-neighbor-role";
 
 const LINEAGE_ROLE_TYPES = {
   adoptive: { child: "adoptive_child_of", parent: "adoptive_parent_of" },
@@ -41,30 +46,55 @@ const GENERATION_CAPTIONS: ReadonlyMap<
   [3, "greatGrandchildren"],
 ] as const);
 
+type TreeRoleInput = {
+  entry: TreeEdgeEntry;
+  gender: CharacterGraphNodeView["gender"];
+  perspectiveId: string;
+};
+
 export function useGraphTreeLabels() {
   const t = useTranslations("relationships.workspace.tree");
   const labels = useRelationshipLabels();
-
-  function typeLabel(type: RelationshipType): string {
-    return labels.type(type);
-  }
+  const toRoleLabel = useRelationshipRoleLabel();
 
   function entry(value: TreeEdgeEntry): string {
     if (value.kind === "lineage") return t(`lineageKinds.${value.lineageKind}`);
     if (value.edge.type === null) return t("styles.distant");
-    return typeLabel(value.edge.type);
+    return labels.type(value.edge.type);
   }
 
-  function role({ entry: value, perspectiveId }: { entry: TreeEdgeEntry; perspectiveId: string }) {
+  function otherRoleType({
+    entry: value,
+    perspectiveId,
+  }: {
+    entry: TreeEdgeEntry;
+    perspectiveId: string;
+  }): Nullable<RelationshipType> {
     if (value.kind === "lineage") {
       const otherIsParent = value.childId === perspectiveId;
-      return typeLabel(LINEAGE_ROLE_TYPES[value.lineageKind][otherIsParent ? "parent" : "child"]);
+      return LINEAGE_ROLE_TYPES[value.lineageKind][otherIsParent ? "parent" : "child"];
     }
     const { source, type } = value.edge;
-    if (type === null) return t("styles.distant");
-    if (value.kind === "conflict") return t("conflictRole", { label: typeLabel(type) });
-    if (source !== perspectiveId || !isCatalogRelationshipType(type)) return typeLabel(type);
-    return typeLabel(getInverseRelationshipType(type) ?? type);
+    if (type === null || source !== perspectiveId || !isCatalogRelationshipType(type)) return type;
+    return getInverseRelationshipType(type) ?? type;
+  }
+
+  function otherRole({
+    entry: value,
+    gender,
+    perspectiveId,
+  }: TreeRoleInput): RelationshipRoleLabel {
+    const manualLabel = toGraphNeighborManualLabel({ edge: value.edge, selectedId: perspectiveId });
+    if (manualLabel !== null) return { hint: null, label: manualLabel };
+    const type = otherRoleType({ entry: value, perspectiveId });
+    if (type === null) return { hint: null, label: t("styles.distant") };
+    return toRoleLabel({ gender, type });
+  }
+
+  function role(input: TreeRoleInput): RelationshipRoleLabel {
+    const resolved = otherRole(input);
+    if (input.entry.kind !== "conflict") return resolved;
+    return { hint: resolved.hint, label: t("conflictRole", { label: resolved.label }) };
   }
 
   function lineageShort(kind: FamilyTreeLineageKind): string {

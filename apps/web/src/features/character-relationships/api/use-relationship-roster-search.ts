@@ -130,6 +130,7 @@ function toRosterParticipants({
     .filter((item) => !excluded.has(item.characterId))
     .map((item) => ({
       avatarUrl: (item.portrait ?? item.avatar)?.urls.thumb ?? null,
+      gender: item.gender,
       id: item.characterId,
       name: item.displayName ?? item.name,
     }));

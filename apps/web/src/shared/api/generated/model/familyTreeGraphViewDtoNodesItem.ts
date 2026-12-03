@@ -7,6 +7,7 @@
  */
 import type { FamilyTreeGraphViewDtoNodesItemDisplayMedia } from "./familyTreeGraphViewDtoNodesItemDisplayMedia";
 import type { FamilyTreeGraphViewDtoNodesItemEntityKind } from "./familyTreeGraphViewDtoNodesItemEntityKind";
+import type { FamilyTreeGraphViewDtoNodesItemGender } from "./familyTreeGraphViewDtoNodesItemGender";
 import type { FamilyTreeGraphViewDtoNodesItemImportance } from "./familyTreeGraphViewDtoNodesItemImportance";
 
 export type FamilyTreeGraphViewDtoNodesItem = {
@@ -21,6 +22,7 @@ export type FamilyTreeGraphViewDtoNodesItem = {
   displayMedia: FamilyTreeGraphViewDtoNodesItemDisplayMedia;
   displayName: string;
   entityKind: FamilyTreeGraphViewDtoNodesItemEntityKind;
+  gender?: FamilyTreeGraphViewDtoNodesItemGender;
   id: string;
   /** @nullable */
   importance: FamilyTreeGraphViewDtoNodesItemImportance;

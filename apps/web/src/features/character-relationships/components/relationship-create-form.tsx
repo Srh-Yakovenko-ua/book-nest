@@ -137,7 +137,7 @@ export function RelationshipCreateForm({
     source !== null &&
     target !== null &&
     source.id !== target.id
-      ? { participantA: source, participantB: target }
+      ? { customType, participantA: source, participantB: target, type }
       : null;
   const isBookBlocked = bookContext.kind === "blocked";
   const isDraftDirty = isDirty || orientation !== "forward";
