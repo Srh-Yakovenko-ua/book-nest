@@ -84,7 +84,7 @@ export function GraphPanelStatsAbout({ definitions, example, partial }: GraphPan
             {example.relationships.map(({ gender, type }) => (
               <GraphPersonToneChip
                 key={type}
-                label={toRoleLabel({ gender, type }).label}
+                label={toRoleLabel({ gender, kind: "type", type }).label}
                 tone={getRelationshipTypeCategory(type)}
               />
             ))}

@@ -10832,6 +10832,15 @@
         "title": "Показати тип зв’язку?"
       }
     },
+    "reverseTypes": {
+      "clone_of": "Оригінал",
+      "distrusts": "Під недовірою",
+      "opposes": "Ціль протистояння",
+      "reincarnation_of": "Попереднє втілення",
+      "romantic_interest_of": "Симпатизує",
+      "trusted_by": "Довіряє",
+      "unrequited_love_for": "Об’єкт нерозділеного кохання"
+    },
     "sort": {
       "label": "Сортування",
       "mobile": {

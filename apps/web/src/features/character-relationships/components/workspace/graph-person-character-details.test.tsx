@@ -40,6 +40,7 @@ const copy = {
   kin: messages.relationships.kinRoles,
   pair: messages.relationships.workspace.pair,
   person: messages.relationships.workspace.panel.person,
+  reverse: messages.relationships.reverseTypes,
   statsAbout: messages.relationships.workspace.panel.statsAbout,
   types: messages.relationships.types,
 };
@@ -56,10 +57,23 @@ const CAST = {
   mother: makeRelationshipGraphNode({ gender: "female", id: "mother", name: "Aemma" }),
   selected: makeRelationshipGraphNode({ importance: "central" }),
   son: makeRelationshipGraphNode({ gender: "male", id: "son", name: "Jacaerys" }),
+  suspect: makeRelationshipGraphNode({ id: "suspect", name: "Larys" }),
 };
 
 const ROLES = {
+  ally: roleOf({
+    category: "social",
+    direction: "symmetric",
+    edgeId: "edge-ally",
+    type: "ally_of",
+  }),
   child: roleOf({ edgeId: "edge-child", type: "biological_child_of" }),
+  distrusted: roleOf({
+    category: "social",
+    direction: "selectedToOther",
+    edgeId: "edge-distrust",
+    type: "distrusts",
+  }),
   enemy: roleOf({
     category: "conflict",
     direction: "symmetric",
@@ -439,6 +453,23 @@ describe("GraphPersonCharacterDetails", () => {
     const row = rowIn("parents", CAST.mother.displayName);
     expect(row).toHaveAccessibleName(openPair(spoken, CAST.mother));
     expect(within(row).getByText(copy.pair.masked)).toBeInTheDocument();
+  });
+
+  it("names a character the selected one distrusts by the reverse role of the type", () => {
+    renderDetails({ nearest: [nearestOf(CAST.suspect, [ROLES.distrusted])] });
+
+    const row = rowIn("social", CAST.suspect.displayName);
+    expect(row).toHaveAccessibleName(openPair(copy.reverse.distrusts, CAST.suspect));
+    expect(within(row).getByText(copy.reverse.distrusts)).toBeInTheDocument();
+  });
+
+  it("shows a distrusted ally as a reverse role chip and an ally chip", () => {
+    renderDetails({ nearest: [nearestOf(CAST.suspect, [ROLES.distrusted, ROLES.ally])] });
+
+    const spoken = [copy.reverse.distrusts, copy.types.ally_of].join(copy.kin.listSeparator);
+    const row = rowIn("social", CAST.suspect.displayName);
+    expect(row).toHaveAccessibleName(openPair(spoken, CAST.suspect));
+    expect(within(row).getByText(copy.types.ally_of)).toBeInTheDocument();
   });
 
   it.each([

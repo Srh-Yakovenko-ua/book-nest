@@ -10832,6 +10832,15 @@
         "title": "Show the relationship type?"
       }
     },
+    "reverseTypes": {
+      "clone_of": "Original of",
+      "distrusts": "Distrusted by",
+      "opposes": "Opposed by",
+      "reincarnation_of": "Earlier life of",
+      "romantic_interest_of": "Romantically drawn to",
+      "trusted_by": "Trusts",
+      "unrequited_love_for": "Unrequited love of"
+    },
     "sort": {
       "label": "Sort",
       "mobile": {
