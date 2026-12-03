@@ -1,17 +1,13 @@
-import {
-  type CharacterGraphEdgeView,
-  getInverseRelationshipType,
-  isCatalogRelationshipType,
-  type Nullable,
-  type RelationshipCategory,
-  type RelationshipType,
-} from "@app/shared";
+import type { CharacterGraphEdgeView, Nullable, RelationshipCategory } from "@app/shared";
 
+import type { RelationshipSideRole } from "../relationship-side-role";
+
+import { toTargetSideRole } from "../relationship-side-role";
 import { isMaskedGraphEdge } from "./graph-person-semantics";
 
 export type GraphNeighborRole =
+  | (RelationshipSideRole & { category: RelationshipCategory })
   | { category: RelationshipCategory; kind: "label"; text: string }
-  | { category: RelationshipCategory; kind: "type"; type: RelationshipType }
   | { kind: "hidden" };
 
 export function toGraphNeighborManualLabel({
@@ -48,6 +44,6 @@ function toGraphNeighborRole({
   const text = toGraphNeighborManualLabel({ edge, selectedId });
   if (text !== null) return { category, kind: "label", text };
   const neighborIsSource = edge.target === selectedId;
-  if (neighborIsSource || !isCatalogRelationshipType(type)) return { category, kind: "type", type };
-  return { category, kind: "type", type: getInverseRelationshipType(type) ?? type };
+  if (neighborIsSource) return { category, kind: "type", type };
+  return { category, ...toTargetSideRole(type) };
 }

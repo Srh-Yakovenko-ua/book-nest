@@ -1,20 +1,21 @@
 "use client";
 
-import {
-  type CharacterGraphNodeView,
-  type FamilyTreeLineageKind,
-  getInverseRelationshipType,
-  isCatalogRelationshipType,
-  type Nullable,
-  type RelationshipType,
+import type {
+  CharacterGraphNodeView,
+  FamilyTreeLineageKind,
+  Nullable,
+  RelationshipType,
 } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
+import type { RelationshipSideRole } from "../../model/relationship-side-role";
 import type { RelationshipRoleLabel } from "../../model/use-relationship-role-label";
 import type { GraphPairTone } from "../../model/workspace/graph-person-semantics";
 import type { TreePairStyle } from "../../model/workspace/graph-tree-pairs";
 import type { TreeEdgeEntry } from "../../model/workspace/graph-tree-scene";
 
+import { toTargetSideRole } from "../../model/relationship-side-role";
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
 import { useRelationshipRoleLabel } from "../../model/use-relationship-role-label";
 import { toGraphNeighborManualLabel } from "../../model/workspace/graph-neighbor-role";
@@ -66,20 +67,22 @@ export function useGraphTreeLabels() {
     return labels.type(value.edge.type);
   }
 
-  function otherRoleType({
+  function otherSideRole({
     entry: value,
     perspectiveId,
   }: {
     entry: TreeEdgeEntry;
     perspectiveId: string;
-  }): Nullable<RelationshipType> {
+  }): Nullable<RelationshipSideRole> {
     if (value.kind === "lineage") {
       const otherIsParent = value.childId === perspectiveId;
-      return LINEAGE_ROLE_TYPES[value.lineageKind][otherIsParent ? "parent" : "child"];
+      const type = LINEAGE_ROLE_TYPES[value.lineageKind][otherIsParent ? "parent" : "child"];
+      return { kind: "type", type };
     }
     const { source, type } = value.edge;
-    if (type === null || source !== perspectiveId || !isCatalogRelationshipType(type)) return type;
-    return getInverseRelationshipType(type) ?? type;
+    if (type === null) return null;
+    if (source !== perspectiveId) return { kind: "type", type };
+    return toTargetSideRole(type);
   }
 
   function otherRole({
@@ -89,9 +92,9 @@ export function useGraphTreeLabels() {
   }: TreeRoleInput): RelationshipRoleLabel {
     const manualLabel = toGraphNeighborManualLabel({ edge: value.edge, selectedId: perspectiveId });
     if (manualLabel !== null) return { hint: null, label: manualLabel };
-    const type = otherRoleType({ entry: value, perspectiveId });
-    if (type === null) return { hint: null, label: t("styles.distant") };
-    return toRoleLabel({ gender, type });
+    const sideRole = otherSideRole({ entry: value, perspectiveId });
+    if (sideRole === null) return { hint: null, label: t("styles.distant") };
+    return toRoleLabel(sideRole.kind === "type" ? { ...sideRole, gender } : sideRole);
   }
 
   function role(input: TreeRoleInput): GraphTreeRoleChip {

@@ -26,6 +26,8 @@ const character = messages.relationships.workspace.panel.character;
 
 const importance = messages.characters.importance;
 
+const typeNames = messages.relationships.types;
+
 const translatePerson = createTranslator({
   locale: "uk",
   messages,
@@ -36,6 +38,12 @@ const translateCharacter = createTranslator({
   locale: "uk",
   messages,
   namespace: "relationships.workspace.panel.character",
+});
+
+const translateReverse = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.reverseTypes",
 });
 
 const NODE = makeRelationshipGraphNode({ importance: "central" });
@@ -81,6 +89,8 @@ const GODMOTHER = makeRelationshipGraphNode({
   id: "godmother-rhaenys",
   name: "Rhaenys Targaryen",
 });
+
+const SUSPECT = makeRelationshipGraphNode({ id: "suspect-larys", name: "Larys Strong" });
 
 function detailsElement(
   overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
@@ -321,6 +331,50 @@ describe("GraphPersonCharacterDetails", () => {
       name: translatePerson("openPair", { label: "Мати, Приховано", name: MOTHER.displayName }),
     });
     expect(within(row).getByText("Приховано")).toBeInTheDocument();
+  });
+
+  it("names a neighbour the character distrusts by the reverse role of the type", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          SUSPECT,
+          [{ category: "social", kind: "targetSide", type: "distrusts" }],
+          ["distrusts"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", {
+        label: translateReverse("distrusts"),
+        name: SUSPECT.displayName,
+      }),
+    });
+    expect(within(row).getByText(translateReverse("distrusts"))).toBeInTheDocument();
+  });
+
+  it("shows a distrusted ally as a reverse role chip and an ally chip", () => {
+    renderDetails({
+      nearest: [
+        neighborNearest(
+          SUSPECT,
+          [
+            { category: "social", kind: "targetSide", type: "distrusts" },
+            { category: "social", kind: "type", type: "ally_of" },
+          ],
+          ["distrusts", "ally_of"],
+        ),
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", {
+        label: `${translateReverse("distrusts")}, ${typeNames.ally_of}`,
+        name: SUSPECT.displayName,
+      }),
+    });
+    expect(within(row).getByText(translateReverse("distrusts"))).toBeInTheDocument();
+    expect(within(row).getByText(typeNames.ally_of)).toBeInTheDocument();
   });
 
   it("pairs each map counter with its pluralized term", () => {

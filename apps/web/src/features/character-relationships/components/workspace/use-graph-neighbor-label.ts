@@ -49,8 +49,10 @@ export function useGraphNeighborLabel(): (item: {
         return { hint: null, label: t("masked"), tone: "masked" };
       case "label":
         return { hint: null, label: role.text, tone: role.category };
+      case "targetSide":
+        return { ...toRoleLabel({ kind: "targetSide", type: role.type }), tone: role.category };
       case "type":
-        return { ...toRoleLabel({ gender, type: role.type }), tone: role.category };
+        return { ...toRoleLabel({ gender, kind: "type", type: role.type }), tone: role.category };
       default:
         return assertNever(role);
     }
