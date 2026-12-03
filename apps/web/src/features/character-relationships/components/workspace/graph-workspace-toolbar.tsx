@@ -3,7 +3,7 @@
 import type { Nullable } from "@app/shared";
 
 import { CHARACTER_GRAPH_DEPTH_MAX, CHARACTER_GRAPH_DEPTH_MIN } from "@app/shared";
-import { Route, Search, UnfoldVertical } from "lucide-react";
+import { Route, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
@@ -47,11 +47,7 @@ const TOOLBAR = {
   pickerId: "graph-workspace-root-picker",
 } as const;
 
-export type GraphToolbarGenealogy = Omit<GraphGenealogyBarProps, "compact"> & {
-  collapsedBranches: number;
-  hiddenCount: number;
-  onExpandAll: () => void;
-};
+export type GraphToolbarGenealogy = Omit<GraphGenealogyBarProps, "compact" | "linkTypes" | "more">;
 
 export type GraphToolbarMapSearch = {
   characters: GraphWorkspacePresentation["characters"];
@@ -111,6 +107,7 @@ export function GraphWorkspaceToolbar({
   widthClass,
 }: GraphWorkspaceToolbarProps) {
   const t = useTranslations("relationships.workspace");
+  const tBar = useTranslations("relationships.workspace.genealogy.bar");
   const isShort = useIsShortViewport();
   const isTree = params.view === "tree";
   const isGenealogy = isTree && params.treeScope === "full";
@@ -139,11 +136,47 @@ export function GraphWorkspaceToolbar({
     );
   }
 
+  if (isGenealogy) {
+    const linkTypes = (
+      <GraphTreeFiltersPanel
+        labels={{
+          counted: (count) => tBar("linkTypesCount", { count }),
+          plain: tBar("linkTypes"),
+          title: tBar("linkTypes"),
+        }}
+        onChange={onTreeOptionsChange}
+        options={treeOptions}
+        triggerId={filtersTriggerId}
+      />
+    );
+    const more = (
+      <MoreActions
+        mapSearch={null}
+        onOpenPath={() => actions.openPath({ from: pathFrom })}
+        triggerClassName="size-10"
+      />
+    );
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {genealogy === null ? (
+          <>
+            {linkTypes}
+            {more}
+          </>
+        ) : (
+          <GraphGenealogyBar
+            {...genealogy}
+            compact={widthClass === "compact"}
+            linkTypes={linkTypes}
+            more={more}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {genealogy === null ? null : (
-        <GraphGenealogyBar {...genealogy} compact={grouped && widthClass === "compact"} />
-      )}
       {usesRoot && !isGuidedStart ? (
         <div className="w-full min-w-0 sm:w-72">
           <label className="sr-only" htmlFor={TOOLBAR.pickerId}>
@@ -181,13 +214,7 @@ export function GraphWorkspaceToolbar({
       ) : null}
       {isTree && !isGuidedStart ? (
         <>
-          {isGenealogy ? null : (
-            <GraphTreeGenerationsControl
-              actions={actions}
-              params={params}
-              widthClass={widthClass}
-            />
-          )}
+          <GraphTreeGenerationsControl actions={actions} params={params} widthClass={widthClass} />
           <GraphTreeFiltersPanel
             onChange={onTreeOptionsChange}
             options={treeOptions}
@@ -207,7 +234,6 @@ export function GraphWorkspaceToolbar({
       ) : null}
       {grouped ? (
         <MoreActions
-          genealogy={genealogy}
           mapSearch={isPersonCompact && params.personMode === "map" ? mapSearch : null}
           onOpenPath={() =>
             actions.openPath(
@@ -217,19 +243,16 @@ export function GraphWorkspaceToolbar({
           triggerClassName={isPersonCompact ? "size-11" : "size-10"}
         />
       ) : (
-        <>
-          {genealogy === null ? null : <ExpandAllButton genealogy={genealogy} />}
-          <Button
-            className="h-10"
-            data-graph-path-origin="toolbar"
-            onClick={() => actions.openPath({ from: pathFrom, origin: "toolbar" })}
-            type="button"
-            variant="secondary"
-          >
-            <Route aria-hidden className="size-4" />
-            {t("pathEntry")}
-          </Button>
-        </>
+        <Button
+          className="h-10"
+          data-graph-path-origin="toolbar"
+          onClick={() => actions.openPath({ from: pathFrom, origin: "toolbar" })}
+          type="button"
+          variant="secondary"
+        >
+          <Route aria-hidden className="size-4" />
+          {t("pathEntry")}
+        </Button>
       )}
       {isPersonControls && params.personMode === "map" ? (
         <GraphPersonLinesSwitch actions={actions} params={params} />
@@ -249,39 +272,11 @@ export function GraphWorkspaceToolbar({
   );
 }
 
-function ExpandAllButton({ genealogy }: { genealogy: GraphToolbarGenealogy }) {
-  const t = useTranslations("relationships.workspace.genealogy.bar");
-  const { collapsedBranches, hiddenCount, onExpandAll } = genealogy;
-  const isInert = collapsedBranches === 0;
-
-  return (
-    <Button
-      aria-disabled={isInert}
-      aria-label={
-        isInert
-          ? t("expandAll")
-          : t("expandAllLabel", { branches: collapsedBranches, hidden: hiddenCount })
-      }
-      className="h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      onClick={() => {
-        if (!isInert) onExpandAll();
-      }}
-      type="button"
-      variant="outline"
-    >
-      <UnfoldVertical aria-hidden className="size-4" />
-      {isInert ? t("expandAll") : t("expandAllCount", { count: collapsedBranches })}
-    </Button>
-  );
-}
-
 function MoreActions({
-  genealogy,
   mapSearch,
   onOpenPath,
   triggerClassName,
 }: {
-  genealogy: Nullable<GraphToolbarGenealogy>;
   mapSearch: Nullable<GraphToolbarMapSearch>;
   onOpenPath: () => void;
   triggerClassName: "size-10" | "size-11";
@@ -317,26 +312,6 @@ function MoreActions({
             setIsSearchOpen(true);
           }}
         >
-          {genealogy === null ? null : (
-            <DropdownMenuItem
-              disabled={genealogy.collapsedBranches === 0}
-              onSelect={genealogy.onExpandAll}
-            >
-              <UnfoldVertical aria-hidden />
-              <span className="flex min-w-0 flex-col">
-                <span>
-                  {genealogy.collapsedBranches === 0
-                    ? t("genealogy.bar.expandAll")
-                    : t("genealogy.bar.expandAllCount", { count: genealogy.collapsedBranches })}
-                </span>
-                {genealogy.collapsedBranches === 0 ? null : (
-                  <span className="text-xs text-muted-foreground">
-                    {t("genealogy.bar.hiddenCharacters", { count: genealogy.hiddenCount })}
-                  </span>
-                )}
-              </span>
-            </DropdownMenuItem>
-          )}
           {mapSearch === null ? null : (
             <DropdownMenuItem
               onSelect={() => {

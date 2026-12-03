@@ -27,12 +27,19 @@ const FILTERS_TRIGGER = {
   touch: { base: "h-11", counted: "max-sm:px-2.5", plain: "max-sm:w-11 max-sm:px-0" },
 } as const;
 
+export type GraphFiltersLabels = {
+  counted: (count: number) => string;
+  plain: string;
+  title: string;
+};
+
 export type GraphFiltersTriggerSize = keyof typeof FILTERS_TRIGGER;
 
 type GraphFiltersSheetProps = {
   children: ReactNode;
   count: number;
   description: ReactNode;
+  labels?: GraphFiltersLabels;
   onApply: () => void;
   onOpenChange: (open: boolean) => void;
   reset: Nullable<GraphFiltersSheetReset>;
@@ -50,6 +57,7 @@ export function GraphFiltersSheet({
   children,
   count,
   description,
+  labels: customLabels,
   onApply,
   onOpenChange,
   reset,
@@ -59,6 +67,11 @@ export function GraphFiltersSheet({
   const t = useTranslations("relationships.workspace.filters");
   const [open, setOpen] = useState(false);
   const trigger = FILTERS_TRIGGER[triggerSize];
+  const labels = customLabels ?? {
+    counted: (value: number) => t("triggerCount", { count: value }),
+    plain: t("trigger"),
+    title: t("panel.title"),
+  };
 
   function changeOpen(next: boolean) {
     setOpen(next);
@@ -69,14 +82,14 @@ export function GraphFiltersSheet({
     <Sheet onOpenChange={changeOpen} open={open}>
       <SheetTrigger asChild>
         <Button
-          aria-label={count > 0 ? t("triggerCount", { count }) : undefined}
+          aria-label={count > 0 ? labels.counted(count) : undefined}
           className={cn(trigger.base, count > 0 ? trigger.counted : trigger.plain)}
           id={triggerId}
           type="button"
           variant="secondary"
         >
           <UiIcon name="funnel" size={16} />
-          <span className="max-sm:sr-only">{t("trigger")}</span>
+          <span className="max-sm:sr-only">{labels.plain}</span>
           {count > 0 ? (
             <Badge aria-hidden className="ml-0.5" variant="secondary">
               {count}
@@ -91,7 +104,7 @@ export function GraphFiltersSheet({
       >
         <SheetHeader className="flex-row items-start justify-between gap-3 py-3 pr-2">
           <div className="flex min-w-0 flex-col gap-1 pt-1">
-            <SheetTitle>{t("panel.title")}</SheetTitle>
+            <SheetTitle>{labels.title}</SheetTitle>
             <SheetDescription>{description}</SheetDescription>
           </div>
           <SheetClose asChild>

@@ -31,7 +31,8 @@ const TREE_CAMERA_FOLLOW = {
 
 export function GraphTreeCameraFollow() {
   const { connections, selection } = useGraphScene();
-  const { cover } = useGraphTreeScene();
+  const { cover, genealogy } = useGraphTreeScene();
+  const refitsOnResize = genealogy === null;
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const camera = useGraphTreeCamera();
   const cameraStateRef = useGraphCameraState();
@@ -75,10 +76,11 @@ export function GraphTreeCameraFollow() {
       if (resized) camera.move(anchored, remaining);
       return;
     }
-    if (cameraStateRef.current.mode !== "auto") camera.move(anchored, remaining);
+    const keepsFit = () => refitsOnResize && cameraStateRef.current.mode === "auto";
+    if (!keepsFit()) camera.move(anchored, remaining);
     settleTimer.current = setTimeout(() => {
       settleTimer.current = null;
-      if (cameraStateRef.current.mode === "auto") {
+      if (keepsFit()) {
         camera.fitAll({ cover, duration: 0 });
         return;
       }
@@ -97,6 +99,7 @@ export function GraphTreeCameraFollow() {
     height,
     initialized,
     prefersReducedMotion,
+    refitsOnResize,
     selection,
     selectionKey,
     width,

@@ -22,6 +22,12 @@ const LEGEND_LOOKS = {
   step: { dash: GRAPH_TREE_LINEAGE_DASH.step, style: "lineage" },
 } as const satisfies Record<TreeLegendKey, { dash: string | undefined; style: TreePairStyle }>;
 
+const LEGEND_SIDE_FRAME = {
+  branch: "h-4 w-7 rounded-full border border-dashed border-muted-foreground/60",
+  genealogy:
+    "h-4 w-8 rounded-full border-2 border-dashed border-muted-foreground bg-card shadow-soft",
+} as const satisfies Record<GraphTreeLegendScope, string>;
+
 type GraphTreeLegendListProps = GraphTreeLegendProps & {
   className: string;
   labelledBy: string;
@@ -29,10 +35,13 @@ type GraphTreeLegendListProps = GraphTreeLegendProps & {
 
 type GraphTreeLegendProps = {
   keys: readonly TreeLegendKey[];
+  scope?: GraphTreeLegendScope;
   showSide: boolean;
 };
 
-export function GraphTreeLegend({ keys, showSide }: GraphTreeLegendProps) {
+type GraphTreeLegendScope = "branch" | "genealogy";
+
+export function GraphTreeLegend({ keys, scope = "branch", showSide }: GraphTreeLegendProps) {
   const t = useTranslations("relationships.workspace.tree.legend");
   const titleId = useId();
   if (keys.length === 0 && !showSide) return null;
@@ -46,6 +55,7 @@ export function GraphTreeLegend({ keys, showSide }: GraphTreeLegendProps) {
         className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1.5"
         keys={keys}
         labelledBy={titleId}
+        scope={scope}
         showSide={showSide}
       />
     </div>
@@ -56,22 +66,25 @@ export function GraphTreeLegendList({
   className,
   keys,
   labelledBy,
+  scope = "branch",
   showSide,
 }: GraphTreeLegendListProps) {
   const t = useTranslations("relationships.workspace.tree.legend");
+  const isGenealogy = scope === "genealogy";
+  const labelOf = (key: TreeLegendKey) =>
+    isGenealogy && (key === "biological" || key === "distant")
+      ? t(`genealogy.items.${key}`)
+      : t(`items.${key}`);
 
   return (
     <ul aria-labelledby={labelledBy} className={className}>
       {keys.map((key) => (
-        <LegendItem key={key} label={t(`items.${key}`)} legendKey={key} />
+        <LegendItem key={key} label={labelOf(key)} legendKey={key} />
       ))}
       {showSide ? (
         <li className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
-          <span
-            aria-hidden
-            className="h-4 w-7 shrink-0 rounded-full border border-dashed border-muted-foreground/60"
-          />
-          <span>{t("side")}</span>
+          <span aria-hidden className={cn("shrink-0", LEGEND_SIDE_FRAME[scope])} />
+          <span>{t(isGenealogy ? "genealogy.side" : "side")}</span>
         </li>
       ) : null}
     </ul>

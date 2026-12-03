@@ -2,7 +2,7 @@
 
 import type { Nullable } from "@app/shared";
 
-import { ChevronsDownUp, ChevronsUpDown, Network, Route, UserRound } from "lucide-react";
+import { Network, Route, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
@@ -28,17 +28,13 @@ import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-contro
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGenealogyRelativeGroups } from "../../model/workspace/graph-genealogy-relatives";
 import { toGraphPairEntries } from "../../model/workspace/graph-person-semantics";
 import { toGraphTreeLegendKeys } from "../../model/workspace/graph-tree-legend-keys";
-import { toTreeRelatives } from "../../model/workspace/graph-tree-relatives";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import { GraphDetailsPanel } from "./graph-details-panel";
-import {
-  toGenealogyBranchMembers,
-  toGenealogyFamilyLabel,
-  toGenealogyHouseMarks,
-} from "./graph-genealogy-branches";
-import { GraphTreeCharacterDetails } from "./graph-tree-character-details";
+import { toGenealogyFamilyLabel, toGenealogyHouseMarks } from "./graph-genealogy-branches";
+import { GraphGenealogyCharacterDetails } from "./graph-genealogy-character-details";
 import { GraphTreeConnectionsList } from "./graph-tree-connections-list";
 import { GraphTreeLegend } from "./graph-tree-legend";
 import { withGraphTreeMiniMapCover } from "./graph-tree-mini-map";
@@ -124,10 +120,7 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
   const houseMarks = toGenealogyHouseMarks(genealogy);
   const activeBranch =
     genealogyNav.branches.find((branch) => branch.id === genealogyNav.activeBranchId) ?? null;
-  const highlightIds =
-    activeBranch === null
-      ? null
-      : new Set(toGenealogyBranchMembers({ branchId: activeBranch.id, genealogy }));
+  const highlightIds = activeBranch === null ? null : new Set(activeBranch.memberIds);
   const holdsHelp = treePanel.content === "help";
   const target = holdsHelp
     ? null
@@ -182,12 +175,12 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
       landmarks: isCompact
         ? []
         : genealogyNav.branches
-            .filter((branch) => branch.kind === "house")
-            .sort((left, right) => right.count - left.count)
+            .filter((branch) => branch.kind === "house" && branch.memberIds.length > 0)
+            .sort((left, right) => right.memberIds.length - left.memberIds.length)
             .slice(0, GENEALOGY_SCENE_VIEW.landmarks),
-      onBranch: genealogyNav.onBranch,
-      onClearBranch: genealogyNav.onClearBranch,
       onExpand: props.onToggleBranch,
+      onFrameBranch: genealogyNav.onFrameBranch,
+      toggledId: genealogyNav.toggledId,
     },
     generationById: scene.generationById,
     miniMap: hasMiniMap
@@ -210,12 +203,15 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-2">
+      <p aria-live="polite" className="sr-only" role="status">
+        {scene.hiddenCount === 0
+          ? ""
+          : t("notices.genealogyCollapsed", {
+              branches: scene.collapsedIds.size,
+              hidden: scene.hiddenCount,
+            })}
+      </p>
       <GraphTreeStatus
-        collapsed={
-          scene.collapsedIds.size === 0
-            ? null
-            : { branches: scene.collapsedIds.size, hidden: scene.hiddenCount }
-        }
         hiddenSelection={props.hiddenSelection}
         immersive={immersive}
         notices={presentation.notices}
@@ -276,6 +272,7 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
           {immersive && isShort ? null : (
             <GraphTreeLegend
               keys={toGraphTreeLegendKeys(genealogy.pairs.values())}
+              scope="genealogy"
               showSide={[...canvasTree.sideIds].some((id) => id !== liveFocusId)}
             />
           )}
@@ -307,18 +304,10 @@ function CharacterActions({
   actions,
   bookId,
   characterId,
-  descendants,
-  hidden,
-  isCollapsed,
-  onToggle,
 }: {
   actions: GraphWorkspaceState["actions"];
   bookId: string;
   characterId: string;
-  descendants: number;
-  hidden: number;
-  isCollapsed: boolean;
-  onToggle: (characterId: string) => void;
 }) {
   const t = useTranslations("relationships.workspace.genealogy.panel");
 
@@ -326,19 +315,8 @@ function CharacterActions({
     <>
       <Button className="w-full" onClick={() => actions.makeCenter(characterId)} type="button">
         <Network aria-hidden />
-        {t("showBranch")}
+        {t("openBranch")}
       </Button>
-      {descendants === 0 ? null : (
-        <Button
-          className="w-full"
-          onClick={() => onToggle(characterId)}
-          type="button"
-          variant="outline"
-        >
-          {isCollapsed ? <ChevronsUpDown aria-hidden /> : <ChevronsDownUp aria-hidden />}
-          {isCollapsed ? t("expand", { count: hidden }) : t("collapse")}
-        </Button>
-      )}
       <div className="grid grid-cols-2 gap-2">
         <Button
           className="w-full"
@@ -365,13 +343,13 @@ function GenealogyPanel({
   bookId,
   focusMemoryRef,
   genealogy,
+  genealogyNav,
   nameOf,
   onRestoreFocus,
   onToggle,
   presentation,
   reader,
   relationshipActions,
-  sceneValue,
   selection,
   target,
   treePanel,
@@ -405,6 +383,8 @@ function GenealogyPanel({
       : (character?.node.displayName ?? t("panel.title"));
   const characterId = character?.node.id;
   const anchorId = characterId === undefined ? undefined : scene.sideAnchorById.get(characterId);
+  const nodeById = new Map(genealogy.allNodes.map((node) => [node.id, node] as const));
+  const fullNameOf = (id: string) => nodeById.get(id)?.displayName ?? "";
 
   return (
     <GraphDetailsPanel
@@ -414,15 +394,7 @@ function GenealogyPanel({
       focusMemoryRef={focusMemoryRef}
       footer={
         characterId === undefined ? undefined : (
-          <CharacterActions
-            actions={actions}
-            bookId={bookId}
-            characterId={characterId}
-            descendants={scene.childCountById.get(characterId) ?? 0}
-            hidden={scene.hiddenDescendantsById.get(characterId) ?? 0}
-            isCollapsed={scene.collapsedIds.has(characterId)}
-            onToggle={onToggle}
-          />
+          <CharacterActions actions={actions} bookId={bookId} characterId={characterId} />
         )
       }
       heading={t(`tree.panel.heading.${isPair ? "connection" : "character"}`)}
@@ -433,22 +405,28 @@ function GenealogyPanel({
       widthClass={widthClass}
     >
       {character === undefined ? null : (
-        <GraphTreeCharacterDetails
-          anchorName={anchorId === undefined ? null : nameOf(anchorId)}
+        <GraphGenealogyCharacterDetails
+          anchorName={anchorId === undefined ? null : fullNameOf(anchorId)}
+          collapse={
+            (scene.childCountById.get(character.node.id) ?? 0) === 0
+              ? null
+              : {
+                  hidden: scene.hiddenDescendantsById.get(character.node.id) ?? 0,
+                  isCollapsed: scene.collapsedIds.has(character.node.id),
+                  onToggle: () => onToggle(character.node.id),
+                }
+          }
           generation={scene.generationById.get(character.node.id) ?? null}
-          isRoot={false}
+          groups={toGenealogyRelativeGroups({
+            characterId: character.node.id,
+            entries: scene.reachableEntries,
+            nameOf: fullNameOf,
+          })}
+          isHidden={(id) => !presentation.characters.has(id)}
           key={character.node.id}
           node={character.node}
-          nodeOf={(id) => presentation.characters.get(id)?.node}
-          onOpenConnection={sceneValue.onConnectionOpen}
-          ordinal
-          relatives={toTreeRelatives({
-            characterId: character.node.id,
-            connections: presentation.connections,
-            nameOf,
-            pairs: genealogy.pairs,
-          })}
-          treeCharacters={presentation.characters.size}
+          nodeOf={(id) => nodeById.get(id)}
+          onGoToRelative={genealogyNav.onGoToRelative}
         />
       )}
       {isPair ? (

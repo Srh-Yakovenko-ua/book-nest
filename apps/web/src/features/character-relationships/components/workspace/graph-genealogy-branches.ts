@@ -5,10 +5,10 @@ import type { GraphGenealogyPresentation } from "../../model/workspace/graph-wor
 import type { GraphGenealogyHouseMark } from "./graph-tree-scene-context";
 
 export type GraphGenealogyBranch = {
-  count: number;
   id: string;
   kind: "family" | "house";
   label: string;
+  memberIds: readonly string[];
   tone: Nullable<number>;
 };
 
@@ -17,57 +17,42 @@ type WorkspaceTranslator = ReturnType<typeof useTranslations<"relationships.work
 export function toGenealogyBranches({
   genealogy,
   houseMarks,
-  nameOf,
   t,
 }: {
   genealogy: GraphGenealogyPresentation;
   houseMarks: ReadonlyMap<string, GraphGenealogyHouseMark>;
-  nameOf: (id: string) => string;
   t: WorkspaceTranslator;
 }): GraphGenealogyBranch[] {
-  const houses = genealogy.scene.houses.flatMap((house): GraphGenealogyBranch[] => {
+  const { groups, nodes } = genealogy.scene;
+  const shownIds = new Set(nodes.map((node) => node.id));
+  const toShown = (memberIds: readonly string[]) => memberIds.filter((id) => shownIds.has(id));
+  const houses = groups.houses.flatMap((house): GraphGenealogyBranch[] => {
     const mark = houseMarks.get(house.id);
     if (mark === undefined || house.memberIds.length === 0) return [];
     return [
       {
-        count: house.memberIds.length,
         id: house.id,
         kind: "house",
         label: mark.name,
+        memberIds: toShown(house.memberIds),
         tone: mark.tone,
       },
     ];
   });
   const families =
-    genealogy.scene.components.length < 2
+    groups.families.length < 2
       ? []
-      : genealogy.scene.components.map((component): GraphGenealogyBranch => ({
-          count: component.memberIds.length,
-          id: component.id,
-          kind: "family",
-          label: toGenealogyFamilyLabel({
-            componentId: component.id,
-            genealogy,
-            houseMarks,
-            nameOf,
-            t,
-          }),
-          tone:
-            component.houseId === null ? null : (houseMarks.get(component.houseId)?.tone ?? null),
-        }));
+      : groups.families.map((family): GraphGenealogyBranch => {
+          const house = family.houseId === null ? undefined : houseMarks.get(family.houseId);
+          return {
+            id: family.id,
+            kind: "family",
+            label: t("genealogy.bar.family", { name: house?.name ?? family.titleName }),
+            memberIds: toShown(family.memberIds),
+            tone: house?.tone ?? null,
+          };
+        });
   return [...houses, ...families];
-}
-
-export function toGenealogyBranchMembers({
-  branchId,
-  genealogy,
-}: {
-  branchId: string;
-  genealogy: GraphGenealogyPresentation;
-}): readonly string[] {
-  const house = genealogy.scene.houses.find((entry) => entry.id === branchId);
-  if (house !== undefined) return house.memberIds;
-  return genealogy.scene.components.find((entry) => entry.id === branchId)?.memberIds ?? [];
 }
 
 export function toGenealogyFamilyLabel({

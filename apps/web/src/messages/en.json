@@ -11074,6 +11074,32 @@
             }
           }
         },
+        "genealogy": {
+          "description": "How to find a person, highlight a house or family, collapse descendants and read the genealogy lines.",
+          "note": "The genealogy shows the ties available in your reading context.",
+          "steps": {
+            "modes": {
+              "text": "“Whole genealogy” shows the family ties available in the book. “Character branch” shows the family around the chosen person.",
+              "title": "Two tree modes"
+            },
+            "search": {
+              "text": "Pick a name in search to go to that character. If they are in a collapsed branch, the map opens it.",
+              "title": "Find a person in the tree"
+            },
+            "highlight": {
+              "text": "The chosen group stands out. Everyone else stays on the map.",
+              "title": "Highlight a house or family"
+            },
+            "collapse": {
+              "text": "Press “+N descendants” next to a character to open their branch. “Show all hidden” restores every collapsed branch.",
+              "title": "Collapse descendants"
+            },
+            "lines": {
+              "text": "A direct line between parents and a child can pass through several rows. A dashed frame means the character’s generation is unknown.",
+              "title": "Read ties along the lines"
+            }
+          }
+        },
         "title": "How the map works",
         "tree": {
           "description": "How to choose a character and the tree scope, set the visible links and look around the canvas.",
@@ -11175,7 +11201,6 @@
         "genealogyCollapsed": "{branches, plural, one {# branch} other {# branches}} collapsed, {hidden, plural, one {# character hidden} other {# characters hidden}}. Characters that another visible branch needs are never hidden.",
         "genealogyComponents": "This genealogy holds several unrelated families. They are shown side by side, with no invented common ancestors.",
         "genealogyTruncated": "The genealogy exceeds the limit of {limit} characters. The largest families are shown until the limit is reached; smaller families or parts of them are left out.",
-        "genealogyMultiLine": "Some marriages join people of different generations, so a few lines from parents to children cross more than one generation.",
         "importanceUnknown": "The characters’ roles in the story are not set yet. Choose another map view.",
         "networkTruncated": "The map shows only part of the character network. Some connections may be unavailable.",
         "networkUnlinked": "No connections between the characters have been added yet. Add some to bring the map to life.",
@@ -11191,7 +11216,7 @@
         "personList": "In the list: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# connection} other {# connections}}",
         "neighbors": "{count, plural, one {# direct neighbor} other {# direct neighbors}}",
         "tree": "In the tree: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# relationship} other {# relationships}}",
-        "genealogy": "Genealogy: {generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}}",
+        "genealogy": "{generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}}",
         "networkOverview": "{shownGroups} of {groups, plural, one {# group} other {# groups}} on the map · {characters, plural, one {# character} other {# characters}} · {pairs, plural, one {# linked pair} other {# linked pairs}}",
         "networkFocus": "“{group}” · Group members on the map: {shownMembers} of {members} · {pairs, plural, one {# unique pair} other {# unique pairs}} among them · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
       },
@@ -11455,6 +11480,13 @@
         },
         "legend": {
           "caption": "Line style, icon and label always tell the type apart, not colour alone.",
+          "genealogy": {
+            "items": {
+              "biological": "Parents and children",
+              "distant": "Other family ties"
+            },
+            "side": "Unknown generation"
+          },
           "items": {
             "adoptive": "Adoptive parent and child",
             "biological": "Parent and child",
@@ -11546,17 +11578,22 @@
       },
       "genealogy": {
         "bar": {
-          "branchActive": "Branch: {name}",
-          "branches": "Family branches",
-          "clearBranch": "Clear the branch highlight",
-          "expandAll": "Expand all branches",
-          "expandAllCount": "Expand all branches ({count})",
+          "activeChip": "{name} · {count} in the tree",
+          "activeStatus": "Highlighted: {name}, {count} in the tree",
+          "clearActive": "Clear highlight: {name}",
+          "clearHighlight": "Clear highlight",
           "families": "Unrelated families",
+          "family": "{name} family",
+          "frame": "Fit group in view",
+          "highlight": "Highlight house",
+          "highlightShort": "Highlight",
+          "highlightWithFamilies": "Highlight house or family",
           "houses": "Houses",
+          "linkTypes": "Relationship types",
+          "linkTypesCount": "Relationship types · {count}",
           "members": "{count, plural, one {# person} other {# people}}",
-          "expandAllLabel": "Expand all branches ({branches}): {hidden, plural, one {# character hidden} other {# characters hidden}}",
-          "hiddenCharacters": "{count, plural, one {# character hidden} other {# characters hidden}}",
-          "branchesShort": "Branches"
+          "showHidden": "Show all hidden",
+          "showHiddenLabel": "Show all hidden: {count, plural, one {# character} other {# characters}}"
         },
         "family": "{name} family · {count, plural, one {# person} other {# people}}",
         "familyHouse": "{name} · {count, plural, one {# person} other {# people}}",
@@ -11566,14 +11603,23 @@
           "hidden": "+{count, plural, one {# descendant} other {# descendants}}",
           "open": "Open details of {name}",
           "openFavorite": "Open details of {name}, a favourite character",
-          "side": "Extra relative"
+          "side": "generation unknown"
         },
         "panel": {
           "collapse": "Collapse the descendants",
           "expand": "Show {count, plural, one {# hidden descendant} other {# hidden descendants}}",
           "findPath": "Find path",
-          "profile": "Profile",
-          "showBranch": "Show this character’s branch"
+          "generationUnknown": "Generation unknown",
+          "groups": {
+            "children": "Children ({count})",
+            "other": "Other family ties ({count})",
+            "parents": "Parents ({count})",
+            "partners": "Partners ({count})",
+            "siblings": "Brothers and sisters ({count})"
+          },
+          "openBranch": "Open character branch",
+          "openRelative": "Go to {name}: {role}",
+          "profile": "Profile"
         },
         "search": {
           "empty": "No one found",
@@ -11589,11 +11635,7 @@
         },
         "landmarks": {
           "label": "Go to a branch",
-          "jump": "Go to the branch {name}",
-          "active": "In focus: {name}",
-          "activeHouseHint": "{count, plural, one {# house member highlighted} other {# house members highlighted}}, the rest dimmed",
-          "activeFamilyHint": "{count, plural, one {# family member highlighted} other {# family members highlighted}}, the rest dimmed",
-          "clear": "Clear the focus on the branch {name}"
+          "jump": "Go to the branch {name}"
         }
       },
       "treeScope": {

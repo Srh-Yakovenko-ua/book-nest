@@ -204,19 +204,40 @@ function useRailLabelWidths(): {
   widths: ReadonlyMap<number, number>;
 } {
   const elementsRef = useRef(new Map<number, HTMLDivElement>());
-  const observerRef = useRef<Nullable<ResizeObserver>>(null);
+  const observerRef = useRef<Nullable<Pick<ResizeObserver, "observe" | "unobserve">>>(null);
   const [widths, setWidths] = useState<ReadonlyMap<number, number>>(() => new Map());
 
   useEffect(() => {
+    const pending = new Set<Element>();
+    let frame: Nullable<number> = null;
     const observer = new ResizeObserver(() => {
       const next = new Map(
         [...elementsRef.current].map(([row, element]) => [row, element.offsetWidth] as const),
       );
       setWidths((current) => (sameWidths(current, next) ? current : next));
     });
-    observerRef.current = observer;
     for (const element of elementsRef.current.values()) observer.observe(element);
+    observerRef.current = {
+      observe: (element: Element) => {
+        pending.add(element);
+        if (frame !== null) return;
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          const registered = new Set<Element>(elementsRef.current.values());
+          for (const queued of pending) {
+            if (registered.has(queued)) observer.observe(queued);
+          }
+          pending.clear();
+        });
+      },
+      unobserve: (element: Element) => {
+        pending.delete(element);
+        observer.unobserve(element);
+      },
+    };
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      pending.clear();
       observer.disconnect();
       observerRef.current = null;
     };

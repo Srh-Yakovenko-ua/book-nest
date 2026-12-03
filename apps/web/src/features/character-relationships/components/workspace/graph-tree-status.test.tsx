@@ -23,13 +23,8 @@ const HIDDEN_CHARACTER = {
 } as const;
 
 const EXPECTED_TEXT = {
-  collapsed: translate("notices.genealogyCollapsed", {
-    branches: 2,
-    hidden: 14,
-    limit: BOOK_FAMILY_TREE.nodeLimit,
-  }),
+  components: translate("notices.genealogyComponents"),
   filtered: translate("tree.hiddenSelection.filtered", { name: HIDDEN_CHARACTER.name }),
-  multiLine: translate("notices.genealogyMultiLine"),
   truncated: translate("notices.genealogyTruncated", { limit: BOOK_FAMILY_TREE.nodeLimit }),
 } as const;
 
@@ -37,7 +32,6 @@ function statusProps(
   overrides: Partial<ComponentProps<typeof GraphTreeStatus>> = {},
 ): ComponentProps<typeof GraphTreeStatus> {
   return {
-    collapsed: null,
     hiddenSelection: null,
     immersive: false,
     notices: [],
@@ -55,40 +49,28 @@ describe("GraphTreeStatus notices", () => {
   it("shows a warning and an info notice inside the status region", () => {
     renderWithProviders(
       <GraphTreeStatus
-        {...statusProps({ notices: ["genealogyTruncated", "genealogyMultiLine"] })}
+        {...statusProps({ notices: ["genealogyTruncated", "genealogyComponents"] })}
       />,
     );
 
     const status = screen.getByRole("status");
     expect(within(status).getByText(EXPECTED_TEXT.truncated)).toBeInTheDocument();
-    expect(within(status).getByText(EXPECTED_TEXT.multiLine)).toBeInTheDocument();
+    expect(within(status).getByText(EXPECTED_TEXT.components)).toBeInTheDocument();
   });
 
   it("drops the info notice in full screen but keeps the warning", () => {
     renderWithProviders(
       <GraphTreeStatus
-        {...statusProps({ immersive: true, notices: ["genealogyTruncated", "genealogyMultiLine"] })}
+        {...statusProps({
+          immersive: true,
+          notices: ["genealogyTruncated", "genealogyComponents"],
+        })}
       />,
     );
 
     const status = screen.getByRole("status");
     expect(within(status).getByText(EXPECTED_TEXT.truncated)).toBeInTheDocument();
-    expect(within(status).queryByText(EXPECTED_TEXT.multiLine)).not.toBeInTheDocument();
-  });
-
-  it("counts the collapsed branches and the characters they hide", () => {
-    renderWithProviders(
-      <GraphTreeStatus
-        {...statusProps({
-          collapsed: { branches: 2, hidden: 14 },
-          notices: ["genealogyCollapsed"],
-        })}
-      />,
-    );
-
-    expect(
-      within(screen.getByRole("status")).getByText(EXPECTED_TEXT.collapsed),
-    ).toBeInTheDocument();
+    expect(within(status).queryByText(EXPECTED_TEXT.components)).not.toBeInTheDocument();
   });
 });
 

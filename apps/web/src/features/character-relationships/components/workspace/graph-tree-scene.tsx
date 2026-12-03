@@ -155,7 +155,6 @@ export function GraphTreeScene(props: GraphTreeSceneProps) {
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-2">
       <GraphTreeStatus
-        collapsed={null}
         hiddenSelection={props.hiddenSelection}
         immersive={immersive}
         notices={presentation.notices}

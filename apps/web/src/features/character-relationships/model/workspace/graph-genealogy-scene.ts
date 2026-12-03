@@ -7,7 +7,7 @@ import type {
 
 import type { TreeEdgeEntry, TreeLineageLink, TreeOptions } from "./graph-tree-scene";
 
-import { anchorTreeSideRelatives, toTreeEdgeEntries } from "./graph-tree-scene";
+import { anchorTreeSideRelatives, toTreeEdgeEntries, TREE_SCENE } from "./graph-tree-scene";
 
 export const GENEALOGY_SCENE = {
   balancePasses: 8,
@@ -25,6 +25,15 @@ export type GenealogyExpansion = {
   collapsedIds: ReadonlySet<string>;
 };
 
+export type GenealogyFamily = GenealogyComponent & {
+  titleName: string;
+};
+
+export type GenealogyGroups = {
+  families: readonly GenealogyFamily[];
+  houses: readonly GenealogyHouse[];
+};
+
 export type GenealogyHouse = {
   id: string;
   memberIds: readonly string[];
@@ -40,14 +49,15 @@ export type GenealogyScene = {
   edges: CharacterGraphEdgeView[];
   entryByEdgeId: ReadonlyMap<string, TreeEdgeEntry>;
   generationById: ReadonlyMap<string, number>;
+  groups: GenealogyGroups;
   hasConflicts: boolean;
-  hasMultiLineLinks: boolean;
   hiddenCount: number;
   hiddenDescendantsById: ReadonlyMap<string, number>;
   houseIdById: ReadonlyMap<string, string>;
   houses: readonly GenealogyHouse[];
   lineage: readonly TreeLineageLink[];
   nodes: CharacterGraphNodeView[];
+  reachableEntries: readonly TreeEdgeEntry[];
   reachableIds: ReadonlySet<string>;
   rootId: null;
   rowById: ReadonlyMap<string, number>;
@@ -86,16 +96,13 @@ export function buildGenealogyScene({
   const hiddenIds = toCollapsedHiddenIds({ collapsedIds, index });
   const isShown = (id: string) => !hiddenIds.has(id);
   const lineage = allLineage.filter((link) => isShown(link.parentId) && isShown(link.childId));
-  const enabled = toTreeEdgeEntries({ edges: tree.edges, lineage: allLineage }).filter(
-    (entry) => entry.kind !== "auxiliary" || options[entry.group],
-  );
+  const allEntries = toTreeEdgeEntries({ edges: tree.edges, lineage: allLineage });
+  const enabled = allEntries.filter((entry) => entry.kind !== "auxiliary" || options[entry.group]);
   const entries = enabled.filter(
     (entry) => isShown(entry.edge.source) && isShown(entry.edge.target),
   );
-  const aligned = alignLineageComponents({
-    entries: enabled,
-    generationById: toGenealogyGenerations(allLineage),
-  });
+  const lineageGenerations = toGenealogyGenerations(allLineage);
+  const aligned = alignLineageComponents({ entries: enabled, generationById: lineageGenerations });
   const full = anchorWithSeeds({ entries: enabled, rows: aligned });
   const fullComponentIdById = toComponentIds({ entries: enabled, ids: [...full.rowById.keys()] });
   const fullRows = normalizeRows({ componentIdById: fullComponentIdById, rowById: full.rowById });
@@ -141,12 +148,18 @@ export function buildGenealogyScene({
     edges: visibleEntries.map((entry) => entry.edge),
     entryByEdgeId: new Map(visibleEntries.map((entry) => [entry.edge.id, entry] as const)),
     generationById,
+    groups: toGenealogyGroups({
+      entries: allEntries.filter(
+        (entry) => entry.kind !== "auxiliary" || TREE_SCENE.defaultOptions[entry.group],
+      ),
+      generationById: lineageGenerations,
+      houses: tree.houses,
+      index,
+      lineage: allLineage,
+      nodeById,
+    }),
     hasConflicts:
       tree.diagnostics.length > 0 || visibleEntries.some((entry) => entry.kind === "conflict"),
-    hasMultiLineLinks: lineage.some(
-      (link) =>
-        (normalizedRows.get(link.childId) ?? 0) - (normalizedRows.get(link.parentId) ?? 0) > 1,
-    ),
     hiddenCount: Math.max(0, fullRows.size - normalizedRows.size),
     hiddenDescendantsById: new Map(
       [...collapsedIds].flatMap((id) =>
@@ -164,6 +177,9 @@ export function buildGenealogyScene({
     })),
     lineage,
     nodes,
+    reachableEntries: enabled.filter(
+      (entry) => fullRows.has(entry.edge.source) && fullRows.has(entry.edge.target),
+    ),
     reachableIds: new Set(fullRows.keys()),
     rootId: null,
     rowById: normalizedRows,
@@ -571,6 +587,57 @@ function toDominantHouse({
   );
   if (best === undefined) return null;
   return best[1] >= memberIds.length * GENEALOGY_SCENE.dominantHouseShare ? best[0] : null;
+}
+
+function toGenealogyGroups({
+  entries,
+  generationById,
+  houses,
+  index,
+  lineage,
+  nodeById,
+}: {
+  entries: readonly TreeEdgeEntry[];
+  generationById: ReadonlyMap<string, number>;
+  houses: BookFamilyTreeView["houses"];
+  index: LineageIndex;
+  lineage: readonly TreeLineageLink[];
+  nodeById: ReadonlyMap<string, CharacterGraphNodeView>;
+}): GenealogyGroups {
+  const ids = [
+    ...new Set([
+      ...lineage.flatMap((link) => [link.parentId, link.childId]),
+      ...entries.flatMap((entry) => [entry.edge.source, entry.edge.target]),
+    ]),
+  ]
+    .filter((id) => nodeById.has(id))
+    .sort();
+  const houseIds = new Set(houses.map((house) => house.id));
+  const houseIdById = new Map(
+    ids.flatMap((id) => {
+      const clusterId = nodeById.get(id)?.clusterId ?? null;
+      return clusterId !== null && houseIds.has(clusterId) ? [[id, clusterId] as const] : [];
+    }),
+  );
+  const families = toComponents({
+    componentIdById: toComponentIds({ entries, ids }),
+    generationById,
+    houseIdById,
+    index,
+    nodeById,
+  });
+  return {
+    families: families.map((family) => ({
+      ...family,
+      titleName: nodeById.get(family.titleId)?.displayName ?? "",
+    })),
+    houses: houses.map((house) => ({
+      id: house.id,
+      memberIds: ids.filter((id) => houseIdById.get(id) === house.id),
+      name: house.name,
+      size: house.size,
+    })),
+  };
 }
 
 function toTitleMember({

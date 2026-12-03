@@ -12,6 +12,7 @@ import { makeRelationshipGraphNode } from "../../model/relationships.fixtures";
 import { GraphGenealogyBar } from "./graph-genealogy-bar";
 
 const copy = messages.relationships.workspace.genealogy;
+const toolbarCopy = messages.relationships.workspace.toolbar;
 
 const translateGenealogy = createTranslator({
   locale: "uk",
@@ -40,46 +41,46 @@ const CERSEI = makeRelationshipGraphNode({
 });
 
 const STARK: GraphGenealogyBranch = {
-  count: 12,
   id: "house-stark",
   kind: "house",
   label: "House Stark",
+  memberIds: [ARYA.id, SANSA.id, JON.id],
   tone: 0,
 };
 
 const LANNISTER: GraphGenealogyBranch = {
-  count: 7,
   id: "house-lannister",
   kind: "house",
   label: "House Lannister",
+  memberIds: [CERSEI.id],
   tone: 1,
 };
 
 const SNOW: GraphGenealogyBranch = {
-  count: 3,
   id: "family-snow",
   kind: "family",
   label: "Snow",
+  memberIds: [JON.id],
   tone: null,
 };
 
 const CLEGANE: GraphGenealogyBranch = {
-  count: 2,
   id: "family-clegane",
   kind: "family",
   label: "Clegane",
+  memberIds: [],
   tone: null,
 };
 
 function branchItem(label: string) {
-  return screen.getByRole("menuitem", { name: new RegExp(`^${label}`) });
+  return screen.getByRole("menuitemradio", { name: new RegExp(`^${label}`) });
 }
 
 function characterOption(name: string) {
   return screen.getByRole("option", { name: new RegExp(`${name}$`) });
 }
 
-async function openBranches(trigger = copy.bar.branches) {
+async function openBranches(trigger = copy.bar.highlightWithFamilies) {
   await userEvent.click(screen.getByRole("button", { name: trigger }));
   await screen.findByRole("menu");
 }
@@ -97,9 +98,15 @@ function renderBar(overrides: Partial<ComponentProps<typeof GraphGenealogyBar>> 
       branchesTriggerId="genealogy-branches"
       characters={[CERSEI, SANSA, JON, ARYA]}
       compact={false}
+      hiddenCount={0}
       hiddenIds={new Set()}
+      linkTypes={null}
+      more={null}
       onBranch={vi.fn()}
+      onClearBranch={vi.fn()}
       onFind={vi.fn()}
+      onFrameBranch={vi.fn()}
+      onShowHidden={vi.fn()}
       {...overrides}
     />,
   );
@@ -140,6 +147,20 @@ describe("GraphGenealogyBar", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
+  it("lines up the search, the highlight, the link types and the more slot in that order", () => {
+    renderBar({
+      linkTypes: <button type="button">{copy.bar.linkTypes}</button>,
+      more: <button aria-label={toolbarCopy.more} type="button" />,
+    });
+
+    expect(screen.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: copy.search.trigger }),
+      screen.getByRole("button", { name: copy.bar.highlightWithFamilies }),
+      screen.getByRole("button", { name: copy.bar.linkTypes }),
+      screen.getByRole("button", { name: toolbarCopy.more }),
+    ]);
+  });
+
   it("lists every house with its own member count", async () => {
     renderBar();
 
@@ -147,11 +168,11 @@ describe("GraphGenealogyBar", () => {
 
     expect(screen.getByText(copy.bar.houses)).toBeInTheDocument();
     expect(
-      within(branchItem(STARK.label)).getByText(translateGenealogy("bar.members", { count: 12 })),
+      within(branchItem(STARK.label)).getByText(translateGenealogy("bar.members", { count: 3 })),
     ).toBeInTheDocument();
     expect(
       within(branchItem(LANNISTER.label)).getByText(
-        translateGenealogy("bar.members", { count: 7 }),
+        translateGenealogy("bar.members", { count: 1 }),
       ),
     ).toBeInTheDocument();
   });
@@ -166,43 +187,165 @@ describe("GraphGenealogyBar", () => {
     expect(onBranch).toHaveBeenCalledExactlyOnceWith(LANNISTER.id);
   });
 
-  it("leaves out the separate families group while only one family exists", async () => {
-    renderBar({ branches: [STARK, LANNISTER, SNOW] });
+  it("marks the active group as the checked item of the highlight menu", async () => {
+    renderBar({ activeBranchId: STARK.id });
 
     await openBranches();
 
-    expect(screen.queryByText(copy.bar.families)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("menuitem", { name: new RegExp(`^${SNOW.label}`) }),
-    ).not.toBeInTheDocument();
+    expect(branchItem(STARK.label)).toHaveAttribute("aria-checked", "true");
+    expect(branchItem(LANNISTER.label)).toHaveAttribute("aria-checked", "false");
   });
 
-  it("groups the separate families once there are two of them", async () => {
+  it("offers to highlight only a house while no separate family exists", async () => {
+    renderBar({ branches: [STARK, LANNISTER] });
+
+    await openBranches(copy.bar.highlight);
+
+    expect(screen.getByText(copy.bar.houses)).toBeInTheDocument();
+    expect(screen.queryByText(copy.bar.families)).not.toBeInTheDocument();
+  });
+
+  it("offers a house or a family and lists the separate families in their own section", async () => {
     renderBar({ branches: [STARK, LANNISTER, SNOW, CLEGANE] });
 
-    await openBranches();
+    await openBranches(copy.bar.highlightWithFamilies);
 
     expect(screen.getByText(copy.bar.families)).toBeInTheDocument();
     expect(branchItem(SNOW.label)).toBeInTheDocument();
     expect(branchItem(CLEGANE.label)).toBeInTheDocument();
   });
 
-  it("clears the active branch from the menu named after it", async () => {
+  it("leaves out the houses section when only separate families exist", async () => {
+    renderBar({ branches: [SNOW, CLEGANE] });
+
+    await openBranches(copy.bar.highlightWithFamilies);
+
+    expect(screen.getByText(copy.bar.families)).toBeInTheDocument();
+    expect(screen.queryByText(copy.bar.houses)).not.toBeInTheDocument();
+  });
+
+  it("offers no highlight while the tree has no house or family", () => {
+    renderBar({ branches: [] });
+
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${copy.bar.highlight}`) }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows one chip naming the active group with its members in the tree", () => {
+    renderBar({ activeBranchId: STARK.id });
+
+    expect(
+      screen.getAllByText(translateGenealogy("bar.activeChip", { count: 3, name: STARK.label })),
+    ).toHaveLength(1);
+  });
+
+  it("announces the active group with its members in the tree", () => {
+    renderBar({ activeBranchId: STARK.id });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      translateGenealogy("bar.activeStatus", { count: 3, name: STARK.label }),
+    );
+  });
+
+  it("announces nothing while no group is active", () => {
+    renderBar();
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("clears the active group from its chip", async () => {
+    const onBranch = vi.fn();
+    const onClearBranch = vi.fn();
+    renderBar({ activeBranchId: STARK.id, onBranch, onClearBranch });
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: translateGenealogy("bar.clearActive", { name: STARK.label }),
+      }),
+    );
+
+    expect(onClearBranch).toHaveBeenCalledOnce();
+    expect(onBranch).not.toHaveBeenCalled();
+  });
+
+  it("shows no chip while no group is active", () => {
+    renderBar();
+
+    expect(screen.queryByText(new RegExp(STARK.label))).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${copy.bar.clearHighlight}`) }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("frames the active group that has members in the tree", async () => {
+    const onFrameBranch = vi.fn();
+    renderBar({ activeBranchId: LANNISTER.id, onFrameBranch });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.bar.frame }));
+
+    expect(onFrameBranch).toHaveBeenCalledExactlyOnceWith(LANNISTER.id);
+  });
+
+  it("keeps the chip but offers no framing when the active group has no member in the tree", () => {
+    renderBar({ activeBranchId: CLEGANE.id, branches: [STARK, SNOW, CLEGANE] });
+
+    expect(
+      screen.getByText(translateGenealogy("bar.activeChip", { count: 0, name: CLEGANE.label })),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: translateGenealogy("bar.clearActive", { name: CLEGANE.label }),
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.bar.frame })).not.toBeInTheDocument();
+  });
+
+  it("offers no framing while no group is active", () => {
+    renderBar();
+
+    expect(screen.queryByRole("button", { name: copy.bar.frame })).not.toBeInTheDocument();
+  });
+
+  it("clears the active group from the highlight menu", async () => {
     const onBranch = vi.fn();
     renderBar({ activeBranchId: STARK.id, onBranch });
 
-    await openBranches(translateGenealogy("bar.branchActive", { name: STARK.label }));
-    await userEvent.click(screen.getByRole("menuitem", { name: copy.bar.clearBranch }));
+    await openBranches();
+    await userEvent.click(screen.getByRole("menuitem", { name: copy.bar.clearHighlight }));
 
     expect(onBranch).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it("offers no clearing while no branch is active", async () => {
+  it("offers no clearing in the menu while no group is active", async () => {
     renderBar();
 
     await openBranches();
 
-    expect(screen.queryByRole("menuitem", { name: copy.bar.clearBranch })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: copy.bar.clearHighlight }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows every hidden character with their count", async () => {
+    const onShowHidden = vi.fn();
+    renderBar({ hiddenCount: 4, onShowHidden });
+
+    const button = screen.getByRole("button", {
+      name: translateGenealogy("bar.showHiddenLabel", { count: 4 }),
+    });
+    expect(button).toHaveTextContent(`${copy.bar.showHidden}4`);
+    await userEvent.click(button);
+
+    expect(onShowHidden).toHaveBeenCalledOnce();
+  });
+
+  it("offers nothing to show while no character is hidden", () => {
+    renderBar({ hiddenCount: 0 });
+
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${copy.bar.showHidden}`) }),
+    ).not.toBeInTheDocument();
   });
 
   it("names the results list in the reader language", async () => {
@@ -238,13 +381,16 @@ describe("GraphGenealogyBar", () => {
     expect(onFind).toHaveBeenCalledExactlyOnceWith(SANSA.id);
   });
 
-  it("shrinks to an icon search and a short branches label when compact", async () => {
+  it("shrinks to an icon search and a short highlight label when compact", async () => {
     renderBar({ compact: true });
 
     expect(screen.getByRole("button", { name: copy.search.trigger })).not.toHaveTextContent(
       copy.search.trigger,
     );
-    await openBranches(copy.bar.branchesShort);
+    expect(screen.getByRole("button", { name: copy.bar.highlightWithFamilies })).toHaveTextContent(
+      new RegExp(`^${copy.bar.highlightShort}$`),
+    );
+    await openBranches(copy.bar.highlightWithFamilies);
 
     expect(branchItem(STARK.label)).toBeInTheDocument();
   });

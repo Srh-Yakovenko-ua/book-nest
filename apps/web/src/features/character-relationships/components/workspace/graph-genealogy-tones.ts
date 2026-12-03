@@ -1,9 +1,9 @@
 export const GRAPH_GENEALOGY_HOUSE_TONES = [
-  { chip: "bg-chart-1/15", dot: "bg-chart-1", miniMap: "var(--chart-1)", stripe: "bg-chart-1" },
-  { chip: "bg-chart-4/15", dot: "bg-chart-4", miniMap: "var(--chart-4)", stripe: "bg-chart-4" },
-  { chip: "bg-chart-3/15", dot: "bg-chart-3", miniMap: "var(--chart-3)", stripe: "bg-chart-3" },
-  { chip: "bg-chart-2/15", dot: "bg-chart-2", miniMap: "var(--chart-2)", stripe: "bg-chart-2" },
-  { chip: "bg-chart-5/15", dot: "bg-chart-5", miniMap: "var(--chart-5)", stripe: "bg-chart-5" },
+  { dot: "bg-chart-1", fill: "bg-chart-1/20", miniMap: "var(--chart-1)", stripe: "bg-chart-1" },
+  { dot: "bg-chart-4", fill: "bg-chart-4/20", miniMap: "var(--chart-4)", stripe: "bg-chart-4" },
+  { dot: "bg-chart-3", fill: "bg-chart-3/20", miniMap: "var(--chart-3)", stripe: "bg-chart-3" },
+  { dot: "bg-chart-2", fill: "bg-chart-2/20", miniMap: "var(--chart-2)", stripe: "bg-chart-2" },
+  { dot: "bg-chart-5", fill: "bg-chart-5/20", miniMap: "var(--chart-5)", stripe: "bg-chart-5" },
 ] as const;
 
 export function toGraphGenealogyHouseTone(index: number) {
