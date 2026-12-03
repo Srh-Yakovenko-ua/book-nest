@@ -552,6 +552,7 @@ export const PaginatedCharacterSummarySchema = createPaginatedSchema(CharacterSu
 
 export const BookCharacterRosterItemSchema = CharacterSummaryViewSchema.extend({
   descriptionPreview: z.string().nullable(),
+  gender: CharacterGenderSchema.optional(),
   roles: z.array(BookCharacterRoleViewSchema),
   species: SpeciesRefViewSchema.nullable(),
   statusCustomText: z.string().nullable(),

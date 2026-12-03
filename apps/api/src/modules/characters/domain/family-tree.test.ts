@@ -152,6 +152,7 @@ function nodeSource(id: string): GraphNodeSource {
     appearances: [appearanceSource()],
     avatar: null,
     entityKind: "individual",
+    gender: "unknown",
     id,
     isFavorite: false,
     name: id,

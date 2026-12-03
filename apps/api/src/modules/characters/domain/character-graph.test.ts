@@ -208,6 +208,7 @@ function nodeSource(overrides: Partial<GraphNodeSource> & { id: string }): Graph
     appearances: [appearanceSource({})],
     avatar: null,
     entityKind: "individual",
+    gender: "unknown",
     isFavorite: false,
     name: overrides.id,
     updatedAt: new Date("2024-01-02T00:00:00.000Z"),
@@ -875,6 +876,16 @@ describe("buildCharacterGraph", () => {
       });
 
       expect(graph.nodes.find((node) => node.id === ALICE)?.displayName).toBe("Arya");
+    });
+
+    it("carries each character's gender onto its node", () => {
+      const graph = build({
+        edges: [edgeSource({})],
+        nodes: [nodeSource({ gender: "female", id: ALICE }), nodeSource({ id: BOB })],
+      });
+
+      expect(graph.nodes.find((node) => node.id === ALICE)?.gender).toBe("female");
+      expect(graph.nodes.find((node) => node.id === BOB)?.gender).toBe("unknown");
     });
 
     it("falls back to the global name and avatar when the node has no appearance in the reading context", () => {

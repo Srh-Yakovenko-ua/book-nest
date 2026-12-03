@@ -149,6 +149,7 @@ function nodeSource(overrides: Partial<GraphNodeSource> & { id: string }): Graph
     ],
     avatar: null,
     entityKind: "individual",
+    gender: "unknown",
     isFavorite: false,
     name: overrides.id,
     updatedAt: new Date("2024-01-02T00:00:00.000Z"),

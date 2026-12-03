@@ -582,6 +582,33 @@ describe("book character graph display fields", () => {
     expect(res.body.nodes.find((node: { id: string }) => node.id === jon).displayName).toBe("Jon");
     expect(JSON.stringify(res.body)).not.toContain("Lord Snow");
   });
+
+  it("returns every node with its character's gender", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const catelyn = await createCharacter(accessToken, "Catelyn");
+    const robb = await createCharacter(accessToken, "Robb");
+    const patched = await authed("patch", `/api/characters/${catelyn}`, accessToken).send({
+      gender: "female",
+    });
+    expect(patched.status).toBe(HttpStatus.OK);
+    await linkToBook(accessToken, bookId, [catelyn, robb]);
+    await createRelationship(accessToken, {
+      category: "family",
+      directionality: "directed",
+      initialBookStates: [{ bookId, status: "active" }],
+      sourceCharacterId: catelyn,
+      targetCharacterId: robb,
+      type: "biological_parent_of",
+    });
+
+    const res = await authed("get", `/api/books/${bookId}/character-graph`, accessToken);
+    expect(res.status).toBe(HttpStatus.OK);
+    const genderById = Object.fromEntries(
+      res.body.nodes.map((node: { gender: string; id: string }) => [node.id, node.gender]),
+    );
+    expect(genderById).toEqual({ [catelyn]: "female", [robb]: "unknown" });
+  });
 });
 
 describe("book character graph focus character", () => {
@@ -701,6 +728,7 @@ describe("book family tree projection", () => {
       focusCharacterId: ned,
       projection: "family_tree",
     });
+    expect(res.body.nodes.find((node: { id: string }) => node.id === ned).gender).toBe("unknown");
   });
 
   it("echoes the requested ancestor and descendant generations", async () => {

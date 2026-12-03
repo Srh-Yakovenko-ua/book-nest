@@ -20,6 +20,7 @@ import {
   BookCharacterImportanceSchema,
   CHARACTER_RELATIONSHIP_ERROR_CODES,
   CharacterEntityKindSchema,
+  CharacterGenderSchema,
   CharacterGroupTypeSchema,
   getFamilyAncestryRole,
 } from "@app/shared";
@@ -107,6 +108,7 @@ export type GraphNodeSource = {
   appearances: GraphNodeAppearance[];
   avatar: Nullable<MediaView>;
   entityKind: string;
+  gender: string;
   id: string;
   isFavorite: boolean;
   name: string;
@@ -493,6 +495,7 @@ export function toGraphNodeView({
     displayMedia: resolveDisplayMedia({ appearance: representative, avatar: node.avatar }),
     displayName: resolveDisplayName({ appearance: representative, globalName: node.name }),
     entityKind: CharacterEntityKindSchema.parse(node.entityKind),
+    gender: CharacterGenderSchema.parse(node.gender),
     id: node.id,
     importance,
     isFavorite: node.isFavorite,

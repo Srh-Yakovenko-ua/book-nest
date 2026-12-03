@@ -22,6 +22,7 @@ const IMPORT_SETTINGS = {
   },
   expectedCounts: { characters: 176, relationships: 335 },
   forbiddenCharacterNames: ["jon snow"],
+  genders: ["female", "male", "non_binary", "agender_or_na", "unknown"],
   houses: {
     groupType: "house",
     membersPerCreate: 100,
@@ -200,7 +201,11 @@ function buildCharacterBody(character) {
   const description = characterDescription(character);
   return {
     bookProfile: description === null ? {} : { description },
-    character: { entityKind: "individual", name: character.name.trim() },
+    character: {
+      entityKind: "individual",
+      gender: character.gender ?? "unknown",
+      name: character.name.trim(),
+    },
     mode: "new",
   };
 }
@@ -778,6 +783,9 @@ function validateCharacters(characters, problems) {
     }
     if (characterByKey.has(character.key)) {
       problems.push(`duplicate character key: ${character.key}`);
+    }
+    if (character.gender !== undefined && !IMPORT_SETTINGS.genders.includes(character.gender)) {
+      problems.push(`unsupported gender for ${character.key}: ${character.gender}`);
     }
     const normalizedName = normalizeText(character.name);
     if (seenNames.has(normalizedName)) {

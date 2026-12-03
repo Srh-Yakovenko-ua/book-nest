@@ -77,6 +77,7 @@ export function toGraphNodeSource({
     })),
     avatar: mediaViewOf(node.avatarMedia),
     entityKind: node.entityKind,
+    gender: node.gender,
     id: node.id,
     isFavorite: node.isFavorite,
     name: node.name,

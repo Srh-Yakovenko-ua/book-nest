@@ -96,6 +96,7 @@ const rosterPageSelect = {
   character: {
     select: {
       ...rosterSummarySelect.character.select,
+      gender: true,
       neutralDescription: true,
       species: SPECIES_REF_ARGS,
     },
@@ -154,6 +155,7 @@ const purgeSelect = {
 const graphNodeSelect = {
   avatarMedia: true,
   entityKind: true,
+  gender: true,
   id: true,
   isFavorite: true,
   name: true,
@@ -357,6 +359,7 @@ export type GraphNodeRow = {
     portraitMediaId: Nullable<string>;
   }[];
   entityKind: string;
+  gender: string;
   id: string;
   isFavorite: boolean;
   name: string;

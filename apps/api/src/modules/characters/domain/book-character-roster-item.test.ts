@@ -46,6 +46,7 @@ const neutralAppearance: RosterItemAppearanceSource = {
 
 const neutralCharacter: RosterItemCharacterSource = {
   entityKind: "individual",
+  gender: "unknown",
   id: "character-1",
   isFavorite: false,
   name: "Paul Atreides",
@@ -270,5 +271,13 @@ describe("toBookCharacterRosterItem hidden groups", () => {
       species: null,
       status: null,
     });
+  });
+});
+
+describe("toBookCharacterRosterItem gender", () => {
+  it("carries the character's gender onto the roster item", () => {
+    const item = rosterItem({ character: { gender: "male" } });
+
+    expect(item.gender).toBe("male");
   });
 });

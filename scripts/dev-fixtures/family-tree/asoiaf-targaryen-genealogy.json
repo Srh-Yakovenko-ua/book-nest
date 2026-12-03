@@ -77,6 +77,7 @@
     {
       "key": "aenar_exile",
       "name": "Aenar Targaryen (the Exile)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -88,6 +89,7 @@
     {
       "key": "gaemon_glorious",
       "name": "Gaemon Targaryen (the Glorious)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -99,6 +101,7 @@
     {
       "key": "daenys_dreamer",
       "name": "Daenys Targaryen (the Dreamer)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -110,6 +113,7 @@
     {
       "key": "aegon_dragonstone_early",
       "name": "Aegon Targaryen (lord of Dragonstone)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -121,6 +125,7 @@
     {
       "key": "elaena_early",
       "name": "Elaena Targaryen (of Dragonstone)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -132,6 +137,7 @@
     {
       "key": "maegon_dragonstone",
       "name": "Maegon Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -143,6 +149,7 @@
     {
       "key": "aerys_dragonstone",
       "name": "Aerys Targaryen (lord of Dragonstone)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -154,6 +161,7 @@
     {
       "key": "aelyx_dragonstone",
       "name": "Aelyx Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -165,6 +173,7 @@
     {
       "key": "baelon_dragonstone",
       "name": "Baelon Targaryen (son of Aerys of Dragonstone)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -176,6 +185,7 @@
     {
       "key": "daemion_dragonstone",
       "name": "Daemion Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -187,6 +197,7 @@
     {
       "key": "aerion_dragonstone",
       "name": "Aerion Targaryen (lord of Dragonstone)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -198,6 +209,7 @@
     {
       "key": "valaena_velaryon",
       "name": "Valaena Velaryon",
+      "gender": "female",
       "house": "Velaryon",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -209,6 +221,7 @@
     {
       "key": "visenya_conquest",
       "name": "Visenya Targaryen (the Conquest)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -220,6 +233,7 @@
     {
       "key": "aegon_i",
       "name": "Aegon I Targaryen (the Conqueror)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -231,6 +245,7 @@
     {
       "key": "rhaenys_conquest",
       "name": "Rhaenys Targaryen (the Conquest)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "I. Драконів Камінь",
       "aliases": [],
@@ -242,6 +257,7 @@
     {
       "key": "maegor_i",
       "name": "Maegor I Targaryen (the Cruel)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -253,6 +269,7 @@
     {
       "key": "aenys_i",
       "name": "Aenys I Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -264,6 +281,7 @@
     {
       "key": "alyssa_velaryon",
       "name": "Alyssa Velaryon",
+      "gender": "female",
       "house": "Velaryon",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -275,6 +293,7 @@
     {
       "key": "rhaena_aenys",
       "name": "Rhaena Targaryen (daughter of Aenys I)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -286,6 +305,7 @@
     {
       "key": "aegon_uncrowned",
       "name": "Aegon Targaryen (the Uncrowned)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -297,6 +317,7 @@
     {
       "key": "viserys_aenys",
       "name": "Viserys Targaryen (son of Aenys I)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -308,6 +329,7 @@
     {
       "key": "jaehaerys_i",
       "name": "Jaehaerys I Targaryen (the Conciliator)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -319,6 +341,7 @@
     {
       "key": "alysanne",
       "name": "Alysanne Targaryen (the Good Queen)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -330,6 +353,7 @@
     {
       "key": "vaella_aenys",
       "name": "Vaella Targaryen (daughter of Aenys I)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -341,6 +365,7 @@
     {
       "key": "aerea_twin",
       "name": "Aerea Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -352,6 +377,7 @@
     {
       "key": "rhaella_twin",
       "name": "Rhaella Targaryen (twin of Aerea)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -363,6 +389,7 @@
     {
       "key": "ceryse_hightower",
       "name": "Ceryse Hightower",
+      "gender": "female",
       "house": "Hightower",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -374,6 +401,7 @@
     {
       "key": "alys_harroway",
       "name": "Alys Harroway",
+      "gender": "female",
       "house": "Harroway",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -385,6 +413,7 @@
     {
       "key": "tyanna_tower",
       "name": "Tyanna of the Tower",
+      "gender": "female",
       "house": "Unknown",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -396,6 +425,7 @@
     {
       "key": "elinor_costayne",
       "name": "Elinor Costayne",
+      "gender": "female",
       "house": "Costayne",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -407,6 +437,7 @@
     {
       "key": "jeyne_westerling",
       "name": "Jeyne Westerling",
+      "gender": "female",
       "house": "Westerling",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -418,6 +449,7 @@
     {
       "key": "rogar_baratheon",
       "name": "Rogar Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -429,6 +461,7 @@
     {
       "key": "boremund_baratheon",
       "name": "Boremund Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -440,6 +473,7 @@
     {
       "key": "jocelyn_baratheon",
       "name": "Jocelyn Baratheon",
+      "gender": "female",
       "house": "Baratheon",
       "era": "II. Завоювання і перші королі",
       "aliases": [],
@@ -451,6 +485,7 @@
     {
       "key": "aegon_jae_infant",
       "name": "Aegon Targaryen (infant son of Jaehaerys I)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -462,6 +497,7 @@
     {
       "key": "daenerys_jae_child",
       "name": "Daenerys Targaryen (daughter of Jaehaerys I)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -473,6 +509,7 @@
     {
       "key": "aemon_jae",
       "name": "Aemon Targaryen (son of Jaehaerys I)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -484,6 +521,7 @@
     {
       "key": "baelon_brave",
       "name": "Baelon Targaryen (the Brave)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -495,6 +533,7 @@
     {
       "key": "alyssa_jae",
       "name": "Alyssa Targaryen (daughter of Jaehaerys I)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -506,6 +545,7 @@
     {
       "key": "maegelle",
       "name": "Maegelle Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -517,6 +557,7 @@
     {
       "key": "vaegon",
       "name": "Vaegon Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -528,6 +569,7 @@
     {
       "key": "daella_jae",
       "name": "Daella Targaryen (daughter of Jaehaerys I)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -539,6 +581,7 @@
     {
       "key": "saera",
       "name": "Saera Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -550,6 +593,7 @@
     {
       "key": "viserra",
       "name": "Viserra Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -561,6 +605,7 @@
     {
       "key": "gaemon_jae_infant",
       "name": "Gaemon Targaryen (infant son of Jaehaerys I)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -572,6 +617,7 @@
     {
       "key": "valerion_jae_infant",
       "name": "Valerion Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -583,6 +629,7 @@
     {
       "key": "gael",
       "name": "Gael Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -594,6 +641,7 @@
     {
       "key": "rhaenys_queen_never",
       "name": "Rhaenys Targaryen (the Queen Who Never Was)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -605,6 +653,7 @@
     {
       "key": "corlys_velaryon",
       "name": "Corlys Velaryon (the Sea Snake)",
+      "gender": "male",
       "house": "Velaryon",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -616,6 +665,7 @@
     {
       "key": "laena_velaryon",
       "name": "Laena Velaryon",
+      "gender": "female",
       "house": "Velaryon",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -627,6 +677,7 @@
     {
       "key": "laenor_velaryon",
       "name": "Laenor Velaryon",
+      "gender": "male",
       "house": "Velaryon",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -638,6 +689,7 @@
     {
       "key": "viserys_i",
       "name": "Viserys I Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -649,6 +701,7 @@
     {
       "key": "daemon_prince",
       "name": "Daemon Targaryen (the Rogue Prince)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -660,6 +713,7 @@
     {
       "key": "aegon_baelon_infant",
       "name": "Aegon Targaryen (infant son of Baelon)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -671,6 +725,7 @@
     {
       "key": "rodrik_arryn",
       "name": "Rodrik Arryn",
+      "gender": "male",
       "house": "Arryn",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -682,6 +737,7 @@
     {
       "key": "aemma_arryn",
       "name": "Aemma Arryn",
+      "gender": "female",
       "house": "Arryn",
       "era": "III. Яехейріс I та його нащадки",
       "aliases": [],
@@ -693,6 +749,7 @@
     {
       "key": "alicent_hightower",
       "name": "Alicent Hightower",
+      "gender": "female",
       "house": "Hightower",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -704,6 +761,7 @@
     {
       "key": "rhaenyra",
       "name": "Rhaenyra Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -715,6 +773,7 @@
     {
       "key": "baelon_heir_day",
       "name": "Baelon Targaryen (the Heir for a Day)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -726,6 +785,7 @@
     {
       "key": "aegon_ii",
       "name": "Aegon II Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -737,6 +797,7 @@
     {
       "key": "helaena",
       "name": "Helaena Targaryen",
+      "gender": "unknown",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -748,6 +809,7 @@
     {
       "key": "aemond_one_eye",
       "name": "Aemond Targaryen (One-Eye)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -759,6 +821,7 @@
     {
       "key": "daeron_daring",
       "name": "Daeron Targaryen (the Daring)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -770,6 +833,7 @@
     {
       "key": "jaehaerys_aegon_ii",
       "name": "Jaehaerys Targaryen (son of Aegon II)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -781,6 +845,7 @@
     {
       "key": "jaehaera",
       "name": "Jaehaera Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -792,6 +857,7 @@
     {
       "key": "maelor_aegon_ii",
       "name": "Maelor Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -803,6 +869,7 @@
     {
       "key": "rhea_royce",
       "name": "Rhea Royce",
+      "gender": "female",
       "house": "Royce",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -814,6 +881,7 @@
     {
       "key": "baela_daemon",
       "name": "Baela Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -825,6 +893,7 @@
     {
       "key": "rhaena_daemon",
       "name": "Rhaena Targaryen (daughter of Daemon)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -836,6 +905,7 @@
     {
       "key": "jacaerys_velaryon",
       "name": "Jacaerys Velaryon",
+      "gender": "male",
       "house": "Velaryon",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -847,6 +917,7 @@
     {
       "key": "lucerys_velaryon",
       "name": "Lucerys Velaryon",
+      "gender": "male",
       "house": "Velaryon",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -858,6 +929,7 @@
     {
       "key": "joffrey_velaryon",
       "name": "Joffrey Velaryon",
+      "gender": "unknown",
       "house": "Velaryon",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -869,6 +941,7 @@
     {
       "key": "aegon_iii",
       "name": "Aegon III Targaryen (the Dragonbane)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -880,6 +953,7 @@
     {
       "key": "viserys_ii",
       "name": "Viserys II Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -891,6 +965,7 @@
     {
       "key": "visenya_rhaenyra",
       "name": "Visenya Targaryen (daughter of Rhaenyra)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -902,6 +977,7 @@
     {
       "key": "alyn_velaryon",
       "name": "Alyn Velaryon (Oakenfist)",
+      "gender": "male",
       "house": "Velaryon",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -913,6 +989,7 @@
     {
       "key": "corwyn_corbray",
       "name": "Corwyn Corbray",
+      "gender": "male",
       "house": "Corbray",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -924,6 +1001,7 @@
     {
       "key": "garmund_hightower",
       "name": "Garmund Hightower",
+      "gender": "male",
       "house": "Hightower",
       "era": "IV. Танець драконів",
       "aliases": [],
@@ -935,6 +1013,7 @@
     {
       "key": "daenaera_velaryon",
       "name": "Daenaera Velaryon",
+      "gender": "female",
       "house": "Velaryon",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -946,6 +1025,7 @@
     {
       "key": "daeron_i",
       "name": "Daeron I Targaryen (the Young Dragon)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -957,6 +1037,7 @@
     {
       "key": "baelor_i",
       "name": "Baelor I Targaryen (the Blessed)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -968,6 +1049,7 @@
     {
       "key": "daena_defiant",
       "name": "Daena Targaryen (the Defiant)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -979,6 +1061,7 @@
     {
       "key": "rhaena_aegon_iii",
       "name": "Rhaena Targaryen (daughter of Aegon III)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -990,6 +1073,7 @@
     {
       "key": "elaena_aegon_iii",
       "name": "Elaena Targaryen (daughter of Aegon III)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1001,6 +1085,7 @@
     {
       "key": "larra_rogare",
       "name": "Larra Rogare",
+      "gender": "female",
       "house": "Rogare",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1012,6 +1097,7 @@
     {
       "key": "aegon_iv",
       "name": "Aegon IV Targaryen (the Unworthy)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1023,6 +1109,7 @@
     {
       "key": "aemon_dragonknight",
       "name": "Aemon Targaryen (the Dragonknight)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1034,6 +1121,7 @@
     {
       "key": "naerys",
       "name": "Naerys Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1045,6 +1133,7 @@
     {
       "key": "jon_waters",
       "name": "Jon Waters",
+      "gender": "male",
       "house": "Waters",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1056,6 +1145,7 @@
     {
       "key": "jeyne_waters",
       "name": "Jeyne Waters",
+      "gender": "female",
       "house": "Waters",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1067,6 +1157,7 @@
     {
       "key": "ossifer_plumm",
       "name": "Ossifer Plumm",
+      "gender": "male",
       "house": "Plumm",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1078,6 +1169,7 @@
     {
       "key": "viserys_plumm",
       "name": "Viserys Plumm",
+      "gender": "male",
       "house": "Plumm",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1089,6 +1181,7 @@
     {
       "key": "ronnel_penrose",
       "name": "Ronnel Penrose",
+      "gender": "male",
       "house": "Penrose",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1100,6 +1193,7 @@
     {
       "key": "robin_penrose",
       "name": "Robin Penrose",
+      "gender": "male",
       "house": "Penrose",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1111,6 +1205,7 @@
     {
       "key": "laena_penrose",
       "name": "Laena Penrose",
+      "gender": "female",
       "house": "Penrose",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1122,6 +1217,7 @@
     {
       "key": "jocelyn_penrose",
       "name": "Jocelyn Penrose",
+      "gender": "female",
       "house": "Penrose",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1133,6 +1229,7 @@
     {
       "key": "joy_penrose",
       "name": "Joy Penrose",
+      "gender": "female",
       "house": "Penrose",
       "era": "V. Після Танцю драконів",
       "aliases": [],
@@ -1144,6 +1241,7 @@
     {
       "key": "daeron_ii",
       "name": "Daeron II Targaryen (the Good)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1155,6 +1253,7 @@
     {
       "key": "daenerys_aegon_iv",
       "name": "Daenerys Targaryen (daughter of Aegon IV)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1166,6 +1265,7 @@
     {
       "key": "maron_martell",
       "name": "Maron Martell",
+      "gender": "male",
       "house": "Martell",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1177,6 +1277,7 @@
     {
       "key": "daena_blackfyre_spouse",
       "name": "Rohanne of Tyrosh",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1188,6 +1289,7 @@
     {
       "key": "daemon_i_blackfyre",
       "name": "Daemon I Blackfyre",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1199,6 +1301,7 @@
     {
       "key": "aegon_blackfyre",
       "name": "Aegon Blackfyre (son of Daemon I)",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1210,6 +1313,7 @@
     {
       "key": "aemon_blackfyre",
       "name": "Aemon Blackfyre (son of Daemon I)",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1221,6 +1325,7 @@
     {
       "key": "daemon_ii_blackfyre",
       "name": "Daemon II Blackfyre",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1232,6 +1337,7 @@
     {
       "key": "haegon_i_blackfyre",
       "name": "Haegon I Blackfyre",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1243,6 +1349,7 @@
     {
       "key": "aenys_blackfyre",
       "name": "Aenys Blackfyre",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1254,6 +1361,7 @@
     {
       "key": "calla_blackfyre",
       "name": "Calla Blackfyre",
+      "gender": "female",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1265,6 +1373,7 @@
     {
       "key": "daemon_iii_blackfyre",
       "name": "Daemon III Blackfyre",
+      "gender": "male",
       "house": "Blackfyre",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1276,6 +1385,7 @@
     {
       "key": "barba_bracken",
       "name": "Barba Bracken",
+      "gender": "female",
       "house": "Bracken",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1287,6 +1397,7 @@
     {
       "key": "aegor_rivers",
       "name": "Aegor Rivers (Bittersteel)",
+      "gender": "male",
       "house": "Rivers",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1298,6 +1409,7 @@
     {
       "key": "melissa_blackwood",
       "name": "Melissa Blackwood",
+      "gender": "female",
       "house": "Blackwood",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1309,6 +1421,7 @@
     {
       "key": "mya_rivers",
       "name": "Mya Rivers",
+      "gender": "female",
       "house": "Rivers",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1320,6 +1433,7 @@
     {
       "key": "gwenys_rivers",
       "name": "Gwenys Rivers",
+      "gender": "female",
       "house": "Rivers",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1331,6 +1445,7 @@
     {
       "key": "brynden_rivers",
       "name": "Brynden Rivers (Bloodraven)",
+      "gender": "male",
       "house": "Rivers",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1342,6 +1457,7 @@
     {
       "key": "serenei_lys",
       "name": "Serenei of Lys",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1353,6 +1469,7 @@
     {
       "key": "shiera_seastar",
       "name": "Shiera Seastar",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1364,6 +1481,7 @@
     {
       "key": "megette",
       "name": "Megette",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1375,6 +1493,7 @@
     {
       "key": "alysanne_megette",
       "name": "Alysanne (daughter of Aegon IV)",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1386,6 +1505,7 @@
     {
       "key": "lily_megette",
       "name": "Lily (daughter of Aegon IV)",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1397,6 +1517,7 @@
     {
       "key": "willow_megette",
       "name": "Willow (daughter of Aegon IV)",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1408,6 +1529,7 @@
     {
       "key": "rosey_megette",
       "name": "Rosey (daughter of Aegon IV)",
+      "gender": "female",
       "house": "Unknown",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1419,6 +1541,7 @@
     {
       "key": "bellegere_otherys",
       "name": "Bellegere Otherys",
+      "gender": "female",
       "house": "Otherys",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1430,6 +1553,7 @@
     {
       "key": "bellenora_otherys",
       "name": "Bellenora Otherys",
+      "gender": "female",
       "house": "Otherys",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1441,6 +1565,7 @@
     {
       "key": "narha_otherys",
       "name": "Narha Otherys",
+      "gender": "female",
       "house": "Otherys",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1452,6 +1577,7 @@
     {
       "key": "balerion_otherys",
       "name": "Balerion Otherys",
+      "gender": "male",
       "house": "Otherys",
       "era": "VI. Ейгон IV і Блекфайри",
       "aliases": [],
@@ -1463,6 +1589,7 @@
     {
       "key": "myriah_martell",
       "name": "Myriah Martell",
+      "gender": "female",
       "house": "Martell",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1474,6 +1601,7 @@
     {
       "key": "baelor_breakspear",
       "name": "Baelor Targaryen (Breakspear)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1485,6 +1613,7 @@
     {
       "key": "aerys_i",
       "name": "Aerys I Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1496,6 +1625,7 @@
     {
       "key": "rhaegel",
       "name": "Rhaegel Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1507,6 +1637,7 @@
     {
       "key": "maekar_i",
       "name": "Maekar I Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1518,6 +1649,7 @@
     {
       "key": "jena_dondarrion",
       "name": "Jena Dondarrion",
+      "gender": "female",
       "house": "Dondarrion",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1529,6 +1661,7 @@
     {
       "key": "valarr",
       "name": "Valarr Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1540,6 +1673,7 @@
     {
       "key": "matarys",
       "name": "Matarys Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1551,6 +1685,7 @@
     {
       "key": "kiera_tyrosh",
       "name": "Kiera of Tyrosh",
+      "gender": "female",
       "house": "Unknown",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1562,6 +1697,7 @@
     {
       "key": "aelinor_penrose",
       "name": "Aelinor Penrose",
+      "gender": "female",
       "house": "Penrose",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1573,6 +1709,7 @@
     {
       "key": "alys_arryn",
       "name": "Alys Arryn",
+      "gender": "female",
       "house": "Arryn",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1584,6 +1721,7 @@
     {
       "key": "aelor",
       "name": "Aelor Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1595,6 +1733,7 @@
     {
       "key": "aelora",
       "name": "Aelora Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1606,6 +1745,7 @@
     {
       "key": "daenora",
       "name": "Daenora Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1617,6 +1757,7 @@
     {
       "key": "dyanna_dayne",
       "name": "Dyanna Dayne",
+      "gender": "female",
       "house": "Dayne",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1628,6 +1769,7 @@
     {
       "key": "daeron_drunken",
       "name": "Daeron Targaryen (the Drunken)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1639,6 +1781,7 @@
     {
       "key": "aerion_brightflame",
       "name": "Aerion Targaryen (Brightflame)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1650,6 +1793,7 @@
     {
       "key": "aemon_maester",
       "name": "Aemon Targaryen (Maester Aemon)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1661,6 +1805,7 @@
     {
       "key": "daella_maekar",
       "name": "Daella Targaryen (daughter of Maekar I)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1672,6 +1817,7 @@
     {
       "key": "aegon_v",
       "name": "Aegon V Targaryen (the Unlikely)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1683,6 +1829,7 @@
     {
       "key": "rhae_maekar",
       "name": "Rhae Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1694,6 +1841,7 @@
     {
       "key": "maegor_aerion",
       "name": "Maegor Targaryen (son of Aerion)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1705,6 +1853,7 @@
     {
       "key": "vaella_daeron",
       "name": "Vaella Targaryen (daughter of Daeron the Drunken)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VII. Дейрон II — Мейкар I",
       "aliases": [],
@@ -1716,6 +1865,7 @@
     {
       "key": "betha_blackwood",
       "name": "Betha Blackwood",
+      "gender": "female",
       "house": "Blackwood",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1727,6 +1877,7 @@
     {
       "key": "duncan_small",
       "name": "Duncan Targaryen (the Small)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1738,6 +1889,7 @@
     {
       "key": "jaehaerys_ii",
       "name": "Jaehaerys II Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1749,6 +1901,7 @@
     {
       "key": "shaera",
       "name": "Shaera Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1760,6 +1913,7 @@
     {
       "key": "daeron_aegon_v",
       "name": "Daeron Targaryen (son of Aegon V)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1771,6 +1925,7 @@
     {
       "key": "rhaelle",
       "name": "Rhaelle Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1782,6 +1937,7 @@
     {
       "key": "jenny_oldstones",
       "name": "Jenny of Oldstones",
+      "gender": "female",
       "house": "Unknown",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1793,6 +1949,7 @@
     {
       "key": "aerys_ii",
       "name": "Aerys II Targaryen (the Mad King)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1804,6 +1961,7 @@
     {
       "key": "rhaella_queen",
       "name": "Rhaella Targaryen (queen of Aerys II)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1815,6 +1973,7 @@
     {
       "key": "ormund_baratheon",
       "name": "Ormund Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1826,6 +1985,7 @@
     {
       "key": "steffon_baratheon",
       "name": "Steffon Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1837,6 +1997,7 @@
     {
       "key": "cassana_estermont",
       "name": "Cassana Estermont",
+      "gender": "female",
       "house": "Estermont",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1848,6 +2009,7 @@
     {
       "key": "robert_baratheon",
       "name": "Robert Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1859,6 +2021,7 @@
     {
       "key": "stannis_baratheon",
       "name": "Stannis Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1870,6 +2033,7 @@
     {
       "key": "renly_baratheon",
       "name": "Renly Baratheon",
+      "gender": "male",
       "house": "Baratheon",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1881,6 +2045,7 @@
     {
       "key": "rhaegar",
       "name": "Rhaegar Targaryen",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1892,6 +2057,7 @@
     {
       "key": "shaena_aerys",
       "name": "Shaena Targaryen",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1903,6 +2069,7 @@
     {
       "key": "daeron_aerys_infant",
       "name": "Daeron Targaryen (infant son of Aerys II)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1914,6 +2081,7 @@
     {
       "key": "aegon_aerys_infant",
       "name": "Aegon Targaryen (infant son of Aerys II)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1925,6 +2093,7 @@
     {
       "key": "jaehaerys_aerys_infant",
       "name": "Jaehaerys Targaryen (infant son of Aerys II)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1936,6 +2105,7 @@
     {
       "key": "viserys_iii",
       "name": "Viserys Targaryen (Viserys III)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1947,6 +2117,7 @@
     {
       "key": "daenerys_stormborn",
       "name": "Daenerys Targaryen (Stormborn)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1958,6 +2129,7 @@
     {
       "key": "elia_martell",
       "name": "Elia Martell",
+      "gender": "female",
       "house": "Martell",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1969,6 +2141,7 @@
     {
       "key": "rhaenys_rhaegar",
       "name": "Rhaenys Targaryen (daughter of Rhaegar)",
+      "gender": "female",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1980,6 +2153,7 @@
     {
       "key": "aegon_rhaegar",
       "name": "Aegon Targaryen (son of Rhaegar)",
+      "gender": "male",
       "house": "Targaryen",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -1991,6 +2165,7 @@
     {
       "key": "drogo",
       "name": "Khal Drogo",
+      "gender": "male",
       "house": "Dothraki",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
@@ -2002,6 +2177,7 @@
     {
       "key": "rhaego",
       "name": "Rhaego",
+      "gender": "male",
       "house": "Dothraki",
       "era": "VIII. Ейгон V — Дейнеріс",
       "aliases": [],
