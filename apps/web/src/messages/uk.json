@@ -10508,6 +10508,7 @@
       },
       "loading": "Завантаження зв’язку",
       "orientation": {
+        "endpoint": "<nameText>{name}</nameText> <roleText>— {role}</roleText>",
         "hint": "Назва типу стосується персонажа, від якого спрямована стрілка.",
         "legend": "Напрям зв’язку",
         "option": "Від {source} до {target}"
@@ -10758,6 +10759,21 @@
       "high": "Сильна",
       "low": "Слабка",
       "medium": "Помірна"
+    },
+    "kinRoles": {
+      "adoptiveChild": "{gender, select, female {Прийомна донька} male {Прийомний син} other {Прийомна дитина}}",
+      "adoptiveParent": "{gender, select, female {Прийомна мати} male {Прийомний батько} other {Прийомний батько чи мати}}",
+      "child": "{gender, select, female {Донька} male {Син} other {Дитина}}",
+      "halfSibling": "{gender, select, female {Сестра} male {Брат} other {Брат чи сестра}}",
+      "halfSiblingHint": "Один спільний із батьків",
+      "labelWithHint": "{label}. {hint}",
+      "listSeparator": ", ",
+      "parent": "{gender, select, female {Мати} male {Батько} other {Батько чи мати}}",
+      "sibling": "{gender, select, female {Сестра} male {Брат} other {Брат чи сестра}}",
+      "spouse": "{gender, select, female {Дружина} male {Чоловік} other {Чоловік чи дружина}}",
+      "stepChild": "{gender, select, female {Падчерка} male {Пасинок} other {Пасинок чи падчерка}}",
+      "stepParent": "{gender, select, female {Мачуха} male {Вітчим} other {Вітчим чи мачуха}}",
+      "stepSibling": "{gender, select, female {Зведена сестра} male {Зведений брат} other {Зведений брат чи сестра}}"
     },
     "list": {
       "allShown": "Усі зв’язки показано",

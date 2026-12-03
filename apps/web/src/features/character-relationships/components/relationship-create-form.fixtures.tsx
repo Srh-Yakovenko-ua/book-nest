@@ -18,6 +18,19 @@ type CreateReply = Promise<Response> | Response;
 
 const editor = messages.relationships.editor;
 
+const ORIENTATION_ROLES = {
+  guardian_of: {
+    source: messages.relationships.types.guardian_of,
+    target: messages.relationships.types.ward_of,
+  },
+  ward_of: {
+    source: messages.relationships.types.ward_of,
+    target: messages.relationships.types.guardian_of,
+  },
+} as const;
+
+export type OrientationType = keyof typeof ORIENTATION_ROLES | { customName: string };
+
 const SERIES_ID = "5a5a5a5a-0000-4000-8000-000000000003";
 
 export const CREATE_API = {
@@ -189,10 +202,12 @@ export function jsonResponse(body: unknown, status = 200): Response {
 export function orientationOption(
   source: RelationshipParticipant,
   target: RelationshipParticipant,
+  type: OrientationType,
 ): string {
+  const endpoints = orientationEndpoints({ source, target, type });
   return editor.orientation.option
-    .replace("{source}", source.name)
-    .replace("{target}", target.name);
+    .replace("{source}", endpoints.source)
+    .replace("{target}", endpoints.target);
 }
 
 export async function pickParticipant({ name, slot }: { name: string; slot: string }) {
@@ -249,6 +264,25 @@ export function writeRequests(): string[] {
 
 function isRosterPath(pathname: string): boolean {
   return /^\/api\/books\/[^/]+\/characters$/.test(pathname);
+}
+
+function orientationEndpoints({
+  source,
+  target,
+  type,
+}: {
+  source: RelationshipParticipant;
+  target: RelationshipParticipant;
+  type: OrientationType;
+}): { source: string; target: string } {
+  if (typeof type !== "string") {
+    return { source: `${source.name} — ${type.customName}`, target: target.name };
+  }
+  const roles = ORIENTATION_ROLES[type];
+  return {
+    source: `${source.name} — ${roles.source.toLocaleLowerCase("uk")}`,
+    target: `${target.name} — ${roles.target.toLocaleLowerCase("uk")}`,
+  };
 }
 
 function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

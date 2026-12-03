@@ -1,6 +1,6 @@
 import type { BookCharacterRosterItem, MediaView, Nullable } from "@app/shared";
 
-import { BookCharacterStatusSchema } from "@app/shared";
+import { BookCharacterStatusSchema, CharacterGenderSchema } from "@app/shared";
 
 import type { SpeciesRefSource } from "../../species/index.js";
 import type {
@@ -25,6 +25,7 @@ export type RosterItemAppearanceSource = SummaryAppearanceSource & {
 };
 
 export type RosterItemCharacterSource = SummaryCharacterSource & {
+  gender: string;
   neutralDescription: Nullable<string>;
   species: Nullable<SpeciesRefSource>;
 };
@@ -55,6 +56,7 @@ export function toBookCharacterRosterItem({
     descriptionPreview:
       (hiddenGroups.description ? null : emptyToNull(appearance.description)) ??
       emptyToNull(character.neutralDescription),
+    gender: CharacterGenderSchema.parse(character.gender),
     hiddenFields: Object.entries(hiddenGroups)
       .filter(([, isHidden]) => isHidden)
       .map(([group]) => group),

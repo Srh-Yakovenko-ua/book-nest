@@ -7,6 +7,7 @@
  */
 import type { PaginatedBookCharacterRosterDtoItemsItemAvatar } from "./paginatedBookCharacterRosterDtoItemsItemAvatar";
 import type { PaginatedBookCharacterRosterDtoItemsItemEntityKind } from "./paginatedBookCharacterRosterDtoItemsItemEntityKind";
+import type { PaginatedBookCharacterRosterDtoItemsItemGender } from "./paginatedBookCharacterRosterDtoItemsItemGender";
 import type { PaginatedBookCharacterRosterDtoItemsItemImportance } from "./paginatedBookCharacterRosterDtoItemsItemImportance";
 import type { PaginatedBookCharacterRosterDtoItemsItemPortrait } from "./paginatedBookCharacterRosterDtoItemsItemPortrait";
 import type { PaginatedBookCharacterRosterDtoItemsItemRolesItem } from "./paginatedBookCharacterRosterDtoItemsItemRolesItem";
@@ -32,6 +33,7 @@ export type PaginatedBookCharacterRosterDtoItemsItem = {
   status: PaginatedBookCharacterRosterDtoItemsItemStatus;
   /** @nullable */
   descriptionPreview: string | null;
+  gender?: PaginatedBookCharacterRosterDtoItemsItemGender;
   roles: PaginatedBookCharacterRosterDtoItemsItemRolesItem[];
   /** @nullable */
   species: PaginatedBookCharacterRosterDtoItemsItemSpecies;

@@ -37,8 +37,6 @@ const NODE = makeRelationshipGraphNode({
 
 const GROUPS = { home: "House Stark", outside: "Brotherhood" } as const;
 
-const typeNames = messages.relationships.types;
-
 const SEMANTICS: GraphPairSemantics = {
   direction: { kind: "symmetric" },
   maskedCount: 0,
@@ -48,7 +46,7 @@ const SEMANTICS: GraphPairSemantics = {
   visibleTypes: ["sibling_of", "ally_of"],
 };
 
-const PAIR_LABEL = `${typeNames.sibling_of} · ${typeNames.ally_of}`;
+const PAIR_LABEL = "Брат чи сестра, Союзник";
 
 const CONNECTIONS = Array.from({ length: 6 }, (_, index): GraphNetworkCharacterConnection => ({
   connectionId: `connection-${index + 1}`,
@@ -59,8 +57,8 @@ const CONNECTIONS = Array.from({ length: 6 }, (_, index): GraphNetworkCharacterC
   }),
   otherGroupLabel: index < 5 ? null : GROUPS.outside,
   roles: [
-    { kind: "type", type: "sibling_of" },
-    { kind: "type", type: "ally_of" },
+    { category: "family", kind: "type", type: "sibling_of" },
+    { category: "social", kind: "type", type: "ally_of" },
   ],
   semantics: SEMANTICS,
 }));
@@ -248,7 +246,7 @@ describe("GraphNetworkCharacterDetails", () => {
           isOnMap: true,
           other: child,
           otherGroupLabel: null,
-          roles: [{ kind: "type", type: "biological_child_of" }],
+          roles: [{ category: "family", kind: "type", type: "biological_child_of" }],
           semantics: {
             direction: { kind: "directed", sourceId: NODE.id, targetId: child.id },
             maskedCount: 0,
@@ -267,11 +265,51 @@ describe("GraphNetworkCharacterDetails", () => {
 
     const row = screen.getByRole("button", {
       name: translate("networkPanel.character.pairs.open", {
-        label: typeNames.biological_child_of,
+        label: "Дитина",
         name: child.displayName,
       }),
     });
-    expect(within(row).getByText(typeNames.biological_child_of)).toBeInTheDocument();
-    expect(within(row).queryByText(typeNames.biological_parent_of)).not.toBeInTheDocument();
+    expect(within(row).getByText("Дитина")).toBeInTheDocument();
+    expect(within(row).queryByText("Батько чи мати")).not.toBeInTheDocument();
+  });
+
+  it("shows a half brother who is also an enemy as two chips and the shared parent hint", () => {
+    const halfBrother = makeRelationshipGraphNode({
+      gender: "male",
+      id: "0d0d0d0d-0000-4000-8000-000000000021",
+      name: "Aegon II Targaryen",
+    });
+    renderDetails({
+      connections: [
+        {
+          connectionId: "connection-half-brother",
+          isOnMap: true,
+          other: halfBrother,
+          otherGroupLabel: null,
+          roles: [
+            { category: "family", kind: "type", type: "half_sibling_of" },
+            { category: "conflict", kind: "type", type: "enemy_of" },
+          ],
+          semantics: {
+            direction: { kind: "symmetric" },
+            maskedCount: 0,
+            relationshipCount: 2,
+            singleEdge: null,
+            tone: "mixed",
+            visibleTypes: ["half_sibling_of", "enemy_of"],
+          },
+        },
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translate("networkPanel.character.pairs.open", {
+        label: "Брат. Один спільний із батьків, Ворог",
+        name: halfBrother.displayName,
+      }),
+    });
+    expect(within(row).getByText("Брат")).toBeInTheDocument();
+    expect(within(row).getByText("Ворог")).toBeInTheDocument();
+    expect(within(row).getByText("Один спільний із батьків")).toBeInTheDocument();
   });
 });

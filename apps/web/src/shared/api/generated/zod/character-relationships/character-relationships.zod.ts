@@ -1268,6 +1268,9 @@ export const CharacterRelationshipsControllerFindPathResponse = zod.object({
         .nullable(),
       displayName: zod.string(),
       entityKind: zod.enum(["individual", "collective", "unknown"]),
+      gender: zod
+        .enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"])
+        .optional(),
       id: zod.string(),
       importance: zod
         .union([
@@ -3233,6 +3236,9 @@ export const BookCharacterGraphControllerGetResponse = zod.union([
           .nullable(),
         displayName: zod.string(),
         entityKind: zod.enum(["individual", "collective", "unknown"]),
+        gender: zod
+          .enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"])
+          .optional(),
         id: zod.string(),
         importance: zod
           .union([
@@ -3434,6 +3440,9 @@ export const BookCharacterGraphControllerGetResponse = zod.union([
           .nullable(),
         displayName: zod.string(),
         entityKind: zod.enum(["individual", "collective", "unknown"]),
+        gender: zod
+          .enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"])
+          .optional(),
         id: zod.string(),
         importance: zod
           .union([
@@ -3706,6 +3715,9 @@ export const BookCharacterGraphControllerGetFamilyTreeResponse = zod.object({
         .nullable(),
       displayName: zod.string(),
       entityKind: zod.enum(["individual", "collective", "unknown"]),
+      gender: zod
+        .enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"])
+        .optional(),
       id: zod.string(),
       importance: zod
         .union([
@@ -4111,6 +4123,9 @@ export const SeriesCharacterGraphControllerGetResponse = zod.object({
         .nullable(),
       displayName: zod.string(),
       entityKind: zod.enum(["individual", "collective", "unknown"]),
+      gender: zod
+        .enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"])
+        .optional(),
       id: zod.string(),
       importance: zod
         .union([

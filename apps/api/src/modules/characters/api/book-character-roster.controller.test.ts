@@ -559,6 +559,24 @@ describe("book roster card payload", () => {
     });
   });
 
+  it("carries each character's gender", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, "Dune");
+    await addCharacter({
+      bookId,
+      character: { gender: "male", name: "Paul" },
+      token: accessToken,
+    });
+    await addCharacter({ bookId, character: { name: "Shai-Hulud" }, token: accessToken });
+
+    const { items } = await roster(accessToken, bookId);
+
+    expect(Object.fromEntries(items.map((item) => [item.name, item.gender]))).toEqual({
+      Paul: "male",
+      "Shai-Hulud": "unknown",
+    });
+  });
+
   it("keeps the book summary top list on the base summary shape", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createBook(accessToken, "Dune");

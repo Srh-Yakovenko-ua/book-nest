@@ -10508,6 +10508,7 @@
       },
       "loading": "Loading relationship",
       "orientation": {
+        "endpoint": "<nameText>{name}</nameText> <roleText>— {role}</roleText>",
         "hint": "The type name describes the character the arrow starts from.",
         "legend": "Relationship direction",
         "option": "From {source} to {target}"
@@ -10758,6 +10759,21 @@
       "high": "High",
       "low": "Low",
       "medium": "Medium"
+    },
+    "kinRoles": {
+      "adoptiveChild": "{gender, select, female {Adoptive daughter} male {Adoptive son} other {Adoptive child}}",
+      "adoptiveParent": "{gender, select, female {Adoptive mother} male {Adoptive father} other {Adoptive parent}}",
+      "child": "{gender, select, female {Daughter} male {Son} other {Child}}",
+      "halfSibling": "{gender, select, female {Sister} male {Brother} other {Sibling}}",
+      "halfSiblingHint": "One parent in common",
+      "labelWithHint": "{label}. {hint}",
+      "listSeparator": ", ",
+      "parent": "{gender, select, female {Mother} male {Father} other {Parent}}",
+      "sibling": "{gender, select, female {Sister} male {Brother} other {Sibling}}",
+      "spouse": "{gender, select, female {Wife} male {Husband} other {Spouse}}",
+      "stepChild": "{gender, select, female {Stepdaughter} male {Stepson} other {Stepchild}}",
+      "stepParent": "{gender, select, female {Stepmother} male {Stepfather} other {Step-parent}}",
+      "stepSibling": "{gender, select, female {Stepsister} male {Stepbrother} other {Stepsibling}}"
     },
     "list": {
       "allShown": "All relationships are shown",

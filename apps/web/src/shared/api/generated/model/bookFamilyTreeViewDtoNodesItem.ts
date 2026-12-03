@@ -7,6 +7,7 @@
  */
 import type { BookFamilyTreeViewDtoNodesItemDisplayMedia } from "./bookFamilyTreeViewDtoNodesItemDisplayMedia";
 import type { BookFamilyTreeViewDtoNodesItemEntityKind } from "./bookFamilyTreeViewDtoNodesItemEntityKind";
+import type { BookFamilyTreeViewDtoNodesItemGender } from "./bookFamilyTreeViewDtoNodesItemGender";
 import type { BookFamilyTreeViewDtoNodesItemImportance } from "./bookFamilyTreeViewDtoNodesItemImportance";
 
 export type BookFamilyTreeViewDtoNodesItem = {
@@ -21,6 +22,7 @@ export type BookFamilyTreeViewDtoNodesItem = {
   displayMedia: BookFamilyTreeViewDtoNodesItemDisplayMedia;
   displayName: string;
   entityKind: BookFamilyTreeViewDtoNodesItemEntityKind;
+  gender?: BookFamilyTreeViewDtoNodesItemGender;
   id: string;
   /** @nullable */
   importance: BookFamilyTreeViewDtoNodesItemImportance;

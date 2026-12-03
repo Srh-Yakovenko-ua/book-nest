@@ -34,13 +34,13 @@ describe("toGraphNeighborRoles", () => {
   it("names the target of a parent edge as the selected parent's child", () => {
     expect(
       toGraphNeighborRoles({ edges: [RHAENYRA_PARENT_OF_AEGON3], selectedId: CHARACTER.rhaenyra }),
-    ).toEqual([{ kind: "type", type: "biological_child_of" }]);
+    ).toEqual([{ category: "family", kind: "type", type: "biological_child_of" }]);
   });
 
   it("names the source of a parent edge as the selected child's parent", () => {
     expect(
       toGraphNeighborRoles({ edges: [RHAENYRA_PARENT_OF_AEGON3], selectedId: CHARACTER.aegon3 }),
-    ).toEqual([{ kind: "type", type: "biological_parent_of" }]);
+    ).toEqual([{ category: "family", kind: "type", type: "biological_parent_of" }]);
   });
 
   it("names a parent pointing at the selected character as a parent", () => {
@@ -51,7 +51,7 @@ describe("toGraphNeighborRoles", () => {
     });
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { kind: "type", type: "biological_parent_of" },
+      { category: "family", kind: "type", type: "biological_parent_of" },
     ]);
   });
 
@@ -59,7 +59,7 @@ describe("toGraphNeighborRoles", () => {
     const edge = { ...RHAENYRA_PARENT_OF_AEGON3, sourceLabel: "Мати", targetLabel: "Син" };
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { kind: "label", text: "Син" },
+      { category: "family", kind: "label", text: "Син" },
     ]);
   });
 
@@ -67,7 +67,7 @@ describe("toGraphNeighborRoles", () => {
     const edge = { ...RHAENYRA_PARENT_OF_AEGON3, sourceLabel: "Мати", targetLabel: "Син" };
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.aegon3 })).toEqual([
-      { kind: "label", text: "Мати" },
+      { category: "family", kind: "label", text: "Мати" },
     ]);
   });
 
@@ -75,7 +75,7 @@ describe("toGraphNeighborRoles", () => {
     const edge = { ...RHAENYRA_PARENT_OF_AEGON3, sourceLabel: "Мати", targetLabel: "   " };
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { kind: "type", type: "biological_child_of" },
+      { category: "family", kind: "type", type: "biological_child_of" },
     ]);
   });
 
@@ -83,7 +83,7 @@ describe("toGraphNeighborRoles", () => {
     const edge = { ...RHAENYRA_HALF_SIBLING_OF_AEGON2, sourceLabel: "Сестра" };
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { kind: "type", type: "half_sibling_of" },
+      { category: "family", kind: "type", type: "half_sibling_of" },
     ]);
   });
 
@@ -91,7 +91,7 @@ describe("toGraphNeighborRoles", () => {
     const edge = { ...RHAENYRA_HALF_SIBLING_OF_AEGON2, sourceLabel: "Сестра", targetLabel: "Брат" };
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { kind: "label", text: "Брат" },
+      { category: "family", kind: "label", text: "Брат" },
     ]);
   });
 
@@ -108,6 +108,14 @@ describe("toGraphNeighborRoles", () => {
     ]);
   });
 
+  it("hides a typed role whose category is missing", () => {
+    const edge = { ...RHAENYRA_PARENT_OF_AEGON3, category: null };
+
+    expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
+      { kind: "hidden" },
+    ]);
+  });
+
   it("keeps a directed type without an inverse as stored when the neighbour is the target", () => {
     const edge = makeRelationshipGraphEdge({
       category: "social",
@@ -117,7 +125,7 @@ describe("toGraphNeighborRoles", () => {
     });
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { kind: "type", type: "distrusts" },
+      { category: "social", kind: "type", type: "distrusts" },
     ]);
   });
 
@@ -136,8 +144,8 @@ describe("toGraphNeighborRoles", () => {
         selectedId: CHARACTER.rhaenyra,
       }),
     ).toEqual([
-      { kind: "type", type: "distrusts" },
-      { kind: "type", type: "biological_child_of" },
+      { category: "social", kind: "type", type: "distrusts" },
+      { category: "family", kind: "type", type: "biological_child_of" },
     ]);
   });
 });

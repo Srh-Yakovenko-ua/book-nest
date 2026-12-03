@@ -31,6 +31,7 @@ export function CharacterRelationshipsTab({
     bookOptions,
     focusCharacter: {
       avatarUrl: (appearance?.portrait ?? character.avatar)?.urls.thumb ?? null,
+      gender: character.gender,
       id: character.id,
       name: appearance?.displayName ?? character.name,
     },

@@ -9,7 +9,11 @@ import {
   RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "./character-relationships.js";
-import { BookCharacterImportanceSchema, CharacterEntityKindSchema } from "./characters.js";
+import {
+  BookCharacterImportanceSchema,
+  CharacterEntityKindSchema,
+  CharacterGenderSchema,
+} from "./characters.js";
 import { readingPositionQueryFields } from "./common.js";
 import { queryStringArray } from "./internal.js";
 import { MediaViewSchema } from "./media.js";
@@ -117,6 +121,7 @@ export const CharacterGraphNodeViewSchema = z.object({
   displayMedia: MediaViewSchema.nullable(),
   displayName: z.string(),
   entityKind: CharacterEntityKindSchema,
+  gender: CharacterGenderSchema.optional(),
   id: z.string(),
   importance: BookCharacterImportanceSchema.nullable(),
   isFavorite: z.boolean(),

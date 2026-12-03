@@ -23,6 +23,13 @@ const SECOND_BOOK_ID = RELATIONSHIP_FIXTURE.secondBook.id;
 const GERALT = makeRosterCharacter(RELATIONSHIP_FIXTURE.geralt);
 const CIRI = makeRosterCharacter(RELATIONSHIP_FIXTURE.ciri);
 const YENNEFER = makeRosterCharacter(RELATIONSHIP_FIXTURE.yennefer);
+const RHAENYRA: BookCharacterRosterItem = {
+  ...makeRosterCharacter({
+    id: "e1e1e1e1-0000-4000-8000-000000000004",
+    name: "Rhaenyra Targaryen",
+  }),
+  gender: "female",
+};
 const BROWSE: RosterProps = { bookId: BOOK_ID, excludedIds: [], search: "" };
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -47,7 +54,7 @@ function lastRequest(): URL {
 }
 
 function participantOf(item: BookCharacterRosterItem): RelationshipParticipant {
-  return { avatarUrl: null, id: item.characterId, name: item.name };
+  return { avatarUrl: null, gender: item.gender, id: item.characterId, name: item.name };
 }
 
 function renderRosterSearch(props: Partial<RosterProps> = {}) {
@@ -128,6 +135,26 @@ describe("useRelationshipRosterSearch browse", () => {
         isStale: false,
         kind: "results",
         participants: [participantOf(GERALT)],
+      }),
+    );
+  });
+
+  it("carries the roster gender of a browsed character into its participant", async () => {
+    serveRoster(() => json(rosterPage([RHAENYRA])));
+    const { result } = renderRosterSearch();
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        isStale: false,
+        kind: "results",
+        participants: [
+          {
+            avatarUrl: null,
+            gender: "female",
+            id: "e1e1e1e1-0000-4000-8000-000000000004",
+            name: "Rhaenyra Targaryen",
+          },
+        ],
       }),
     );
   });
