@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import type { GraphNetworkGroupLinkItem } from "./graph-network-group-links";
@@ -13,7 +14,7 @@ import type { GraphNetworkGroupTab } from "./graph-scene-context";
 
 import { GraphNetworkGroupLinkRow, GraphNetworkGroupLinks } from "./graph-network-group-links";
 import { GraphNetworkGroupMembers } from "./graph-network-group-members";
-import { GraphNetworkStatTile } from "./graph-network-stat-tile";
+import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
 import { GRAPH_NETWORK_GROUP_TABS } from "./graph-scene-context";
 
 const GROUP_DETAILS = {
@@ -73,24 +74,36 @@ export function GraphNetworkGroupDetails({
         </TabsTrigger>
       </TabsList>
       <TabsContent className="flex flex-col gap-3.5" value="overview">
-        <section aria-label={t("stats.label")}>
-          <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2">
-            <GraphNetworkStatTile
-              count={members.length}
-              icon={UsersRound}
-              label={t("stats.members", { count: members.length })}
-            />
-            <GraphNetworkStatTile
-              count={links.length}
-              icon={Network}
-              label={t("stats.linkedGroups", { count: links.length })}
-            />
-            <GraphNetworkStatTile
-              count={internalPairCount}
-              icon={Link2}
-              label={t("stats.internalPairs", { count: internalPairCount })}
-            />
-          </dl>
+        <section aria-label={t("stats.label")} className={GRAPH_PANEL_STATS.section}>
+          <ul className={GRAPH_PANEL_STATS.list.trio}>
+            <li>
+              <StatCard
+                {...GRAPH_PANEL_STATS.card}
+                icon="users-round"
+                iconSlot={<UsersRound aria-hidden />}
+                label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.members")}</span>}
+                value={members.length}
+              />
+            </li>
+            <li>
+              <StatCard
+                {...GRAPH_PANEL_STATS.card}
+                icon="layers"
+                iconSlot={<Network aria-hidden />}
+                label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.linkedGroups")}</span>}
+                value={links.length}
+              />
+            </li>
+            <li>
+              <StatCard
+                {...GRAPH_PANEL_STATS.card}
+                icon="link"
+                iconSlot={<Link2 aria-hidden />}
+                label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.internalPairs")}</span>}
+                value={internalPairCount}
+              />
+            </li>
+          </ul>
         </section>
         {canOpenMap ? (
           <Button className="w-full" onClick={onOpenMap} type="button">

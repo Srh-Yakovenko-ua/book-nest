@@ -846,7 +846,9 @@ function respond({
 async function roundTripPathFromDetails(name: string) {
   await userEvent.click(await screen.findByRole("button", { name }));
   const details = await screen.findByRole("complementary", { name });
-  await userEvent.click(within(details).getByRole("button", { name: copy.panel.person.findPath }));
+  await userEvent.click(
+    within(details).getByRole("button", { name: copy.panel.person.route.openPathSearch }),
+  );
   await userEvent.click(await screen.findByRole("button", { name: copy.path.back }));
 }
 
@@ -1158,7 +1160,7 @@ describe("GraphWorkspaceShell person view", () => {
       screen.queryByRole("heading", { name: copy.guided.start.title }),
     ).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clearCenter }));
 
     expect(
       await screen.findByRole("heading", { name: copy.guided.start.title }),
@@ -1190,10 +1192,43 @@ describe("GraphWorkspaceShell person view", () => {
     await waitFor(() =>
       expect(
         within(screen.getByRole("complementary", { name: CIRI.name })).getByRole("button", {
-          name: copy.panel.person.findPath,
+          name: copy.panel.person.route.openPathSearch,
         }),
       ).toHaveFocus(),
     );
+  });
+
+  it("opens the path from the central character to the chosen one", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
+    const details = await screen.findByRole("complementary", { name: CIRI.name });
+
+    await userEvent.click(
+      within(details).getByRole("button", { name: copy.panel.person.route.openPathSearch }),
+    );
+
+    await waitFor(() =>
+      expect([urlState.search.get("from"), urlState.search.get("to")]).toEqual([
+        GERALT.id,
+        CIRI.id,
+      ]),
+    );
+  });
+
+  it("offers no path from the central character's details", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: GERALT.name }));
+    const details = await screen.findByRole("complementary", { name: GERALT.name });
+
+    expect(
+      within(details).queryByRole("button", { name: copy.panel.person.pathTo }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(details).queryByRole("button", { name: copy.panel.person.route.openPathSearch }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(details).queryByRole("button", { name: copy.panel.person.findPath }),
+    ).not.toBeInTheDocument();
   });
 
   it("brings back the same character details and depth once the path closes", async () => {
@@ -1242,7 +1277,7 @@ describe("GraphWorkspaceShell person view", () => {
     renderWorkspace({ search: SEARCH.personFiltered });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clearCenter }));
 
     expect(
       await screen.findByRole("heading", { name: copy.guided.start.title }),
@@ -1260,7 +1295,7 @@ describe("GraphWorkspaceShell person view", () => {
     renderWorkspace({ search: SEARCH.personPartners });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clearCenter }));
 
     const card = await screen.findByRole("region", { name: copy.guided.start.title });
     const field = within(card).getByRole("combobox", { name: copy.picker.label });
@@ -2104,17 +2139,12 @@ describe("GraphWorkspaceShell network view", () => {
     });
     expect(
       within(stats)
-        .getAllByRole("term")
-        .map((term) => term.textContent),
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
     ).toEqual([
-      translate("networkPanel.aggregate.stats.relations", { count: 2 }),
-      translate("networkPanel.aggregate.stats.pairs", { count: 1 }),
+      `${copy.networkPanel.aggregate.stats.relations}2`,
+      `${copy.networkPanel.aggregate.stats.pairs}1`,
     ]);
-    expect(
-      within(stats)
-        .getAllByRole("definition")
-        .map((definition) => definition.textContent),
-    ).toEqual(["2", "1"]);
   });
 
   it("keeps both groups collapsed on the overview while their link is open", async () => {

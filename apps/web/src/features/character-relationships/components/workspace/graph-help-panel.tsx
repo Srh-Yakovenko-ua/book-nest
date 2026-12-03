@@ -4,6 +4,7 @@ import {
   ChevronsDown,
   GitBranch,
   GitFork,
+  Hash,
   Highlighter,
   Info,
   Keyboard,
@@ -51,6 +52,7 @@ const HELP_TOPICS = {
     steps: [
       { icon: Orbit, key: "panel.steps.rings" },
       { icon: Network, key: "panel.steps.lines" },
+      { icon: Hash, key: "panel.steps.counts" },
       {
         icon: MousePointer2,
         key: "panel.steps.explore",

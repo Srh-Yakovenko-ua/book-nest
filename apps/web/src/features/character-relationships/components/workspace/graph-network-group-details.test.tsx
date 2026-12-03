@@ -167,18 +167,13 @@ describe("GraphNetworkGroupDetails", () => {
     const stats = screen.getByRole("region", { name: copy.networkGroup.stats.label });
     expect(
       within(stats)
-        .getAllByRole("term")
-        .map((term) => term.textContent),
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
     ).toEqual([
-      translate("networkGroup.stats.members", { count: 3 }),
-      translate("networkGroup.stats.linkedGroups", { count: 6 }),
-      translate("networkGroup.stats.internalPairs", { count: INTERNAL_PAIRS }),
+      `${copy.networkGroup.stats.members}3`,
+      `${copy.networkGroup.stats.linkedGroups}6`,
+      `${copy.networkGroup.stats.internalPairs}2`,
     ]);
-    expect(
-      within(stats)
-        .getAllByRole("definition")
-        .map((definition) => definition.textContent),
-    ).toEqual(["3", "6", "2"]);
   });
 
   it("puts the open map button before the related groups", () => {

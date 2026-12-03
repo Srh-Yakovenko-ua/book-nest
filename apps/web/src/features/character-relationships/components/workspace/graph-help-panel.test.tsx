@@ -44,6 +44,7 @@ const TREE_LINE_KEY_LABELS = [
 const STEPS = [
   help.panel.steps.rings,
   help.panel.steps.lines,
+  help.panel.steps.counts,
   help.panel.steps.explore,
   help.panel.steps.keyboard,
   help.panel.steps.center,
@@ -124,12 +125,13 @@ describe("GraphHelpPanel beside the map", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the nine steps in order, each under a level 3 title", () => {
+  it("lists the ten steps in order, each under a level 3 title", () => {
     renderHelp();
 
     expect(listedSteps().map(({ title }) => title)).toEqual([
       "Кола зв’язків",
       "Основні та всі лінії",
+      "Лічильники карти",
       "Дослідження персонажів",
       "Керування з клавіатури",
       "Зміна центру карти",

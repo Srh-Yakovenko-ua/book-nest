@@ -44,6 +44,7 @@ import {
 import { EMPTY_GENEALOGY_EXPANSION } from "../../model/workspace/graph-genealogy-scene";
 import { NETWORK_LAYOUT } from "../../model/workspace/graph-network-layout";
 import { toGraphNetworkStats } from "../../model/workspace/graph-network-stats";
+import { NO_DISMISSED_PERSON_HINTS } from "../../model/workspace/graph-person-hint-view";
 import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "../../model/workspace/graph-person-scene";
 import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
@@ -80,8 +81,6 @@ import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphNetworkStatsRow } from "./graph-network-stats-row";
 import { GraphPathExplorer } from "./graph-path-explorer";
 import { findGraphPathOrigin } from "./graph-path-origin";
-import { GraphPersonLinesMenu } from "./graph-person-lines-menu";
-import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphRelationshipActiveFilters } from "./graph-relationship-active-filters";
 import { GraphSceneSection } from "./graph-scene-section";
 import { GraphTreeActiveFilters } from "./graph-tree-active-filters";
@@ -322,7 +321,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     },
   };
   const sceneWidthClass = usesStatusFallback ? personWidthClass : widthClass;
-  const hasCompactPersonControls = isPersonScene && !isPersonStart && sceneWidthClass === "compact";
   const [personPanel, setPersonPanel] = useState<PersonPanelIntent>(() => ({
     intent: "auto",
     rootId: params.characterId,
@@ -330,6 +328,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   if (personPanel.rootId !== params.characterId) {
     setPersonPanel({ intent: "auto", rootId: params.characterId });
   }
+  const [dismissedPersonHints, setDismissedPersonHints] = useState(NO_DISMISSED_PERSON_HINTS);
   const isPersonPanelOpen =
     personPanel.intent === "open" || (personPanel.intent === "auto" && sceneWidthClass === "wide");
 
@@ -359,7 +358,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     presentation: isPersonScene ? presentation : null,
   });
   const counters = presentation?.counters ?? null;
-  const neighborCount = counters?.kind === "person" ? counters.neighbors : null;
+  const personCounters = counters?.kind === "person" ? counters : null;
   const network = isNetworkScene ? (presentation?.network ?? null) : null;
   const networkFocusBucketId = toNetworkFocusBucketId(network);
   const networkStats =
@@ -838,14 +837,16 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     ) : (
       viewSwitch
     );
+  const personSummaryKey =
+    params.personMode === "list" ? "counters.personListSummary" : "counters.personSummary";
   const sceneSummary = isPersonScene ? (
-    neighborCount === null ? (
+    personCounters === null ? (
       <p aria-hidden className="text-sm text-muted-foreground">
         {t("states.loading")}
       </p>
     ) : (
       <p className="text-sm text-muted-foreground">
-        {t("counters.neighbors", { count: neighborCount })}
+        {t(personSummaryKey, { nodes: personCounters.nodes })}
       </p>
     )
   ) : (
@@ -854,8 +855,18 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     </p>
   );
   const mapSearch =
-    isPersonScene && presentation !== null
-      ? { characters: presentation.characters, onSelect: openCharacter }
+    isPersonScene && presentation !== null && presentation.rootId !== null
+      ? {
+          map: {
+            characters: presentation.characters,
+            connections: presentation.connections,
+            edges: presentation.edges,
+            rootId: presentation.rootId,
+            selectedId: selection?.kind === "character" ? selection.id : null,
+          },
+          onClear: () => select(null),
+          onSelect: openCharacter,
+        }
       : null;
   const toolbar = (
     <GraphWorkspaceToolbar
@@ -951,16 +962,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 types={params.types}
               />
             )}
-            {hasCompactPersonControls ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex-1">
-                  <GraphPersonModeSwitch actions={actions} block params={params} size="touch" />
-                </div>
-                {params.personMode === "map" ? (
-                  <GraphPersonLinesMenu actions={actions} params={params} />
-                ) : null}
-              </div>
-            ) : null}
             {networkStats === null ? null : <GraphNetworkStatsRow stats={networkStats} />}
             {treeStats === null ? null : <GraphTreeStatsRow stats={treeStats} />}
           </div>
@@ -1029,6 +1030,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                     hasSavedViewport: restore !== null,
                     sceneKey,
                   })}
+                  personHints={{
+                    dismissed: dismissedPersonHints,
+                    onChange: setDismissedPersonHints,
+                  }}
                   personPanel={
                     isPersonScene
                       ? {

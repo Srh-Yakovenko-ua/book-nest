@@ -33,12 +33,18 @@ type GraphPersonFocusInput = {
 export function toGraphPersonActiveFocus({
   hover,
   isLive,
+  panel = null,
   selection,
 }: {
   hover: Pick<GraphPersonHover, "focus" | "lineAnchorId">;
   isLive: (focus: ActiveGraphPersonFocus) => boolean;
+  panel?: GraphPersonFocus;
   selection: GraphPersonFocus;
 }): GraphPersonActiveFocus {
+  if (panel !== null && isLive(panel)) {
+    const anchorId = selection?.kind === "character" && isLive(selection) ? selection.id : null;
+    return { focus: panel, lineAnchorId: anchorId };
+  }
   if (selection !== null && isLive(selection)) return { focus: selection, lineAnchorId: null };
   if (hover.focus === null || !isLive(hover.focus)) return { focus: null, lineAnchorId: null };
   const isAnchorLive =

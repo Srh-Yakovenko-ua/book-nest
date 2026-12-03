@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { GraphPersonRouteLink } from "./graph-person-center-route";
 import type { PersonPredecessors, PersonSkeletonCharacter } from "./graph-person-skeleton";
+import type { GraphPresentationCharacter } from "./graph-workspace-presentation";
 
-import { toGraphPersonCenterRoute } from "./graph-person-center-route";
+import { makeRelationshipGraphEdge, makeRelationshipGraphNode } from "../relationships.fixtures";
+import { toGraphConnectionId, toGraphConnections } from "./graph-connections";
+import { toGraphPersonCenterRoute, toGraphPersonRouteSteps } from "./graph-person-center-route";
+import { toGraphPairSemanticsById } from "./graph-person-semantics";
 import { buildPersonSkeleton, EMPTY_PERSON_PREDECESSORS } from "./graph-person-skeleton";
 
 type RouteConnection = { id: string; sourceId: string; targetId: string };
@@ -45,6 +49,71 @@ const LAYERED_CONNECTIONS: RouteConnection[] = [
   { id: "layered-olena-clara", sourceId: "olena", targetId: "clara" },
   { id: "layered-dmytro-olena", sourceId: "dmytro", targetId: "olena" },
 ];
+
+type RouteStepsInput = Parameters<typeof toGraphPersonRouteSteps>[0];
+
+const STEP_NODE = {
+  anna: makeRelationshipGraphNode({ id: "anna", name: "Anna" }),
+  clara: makeRelationshipGraphNode({ id: "clara", name: "Clara" }),
+  dmytro: makeRelationshipGraphNode({ id: "dmytro", name: "Dmytro" }),
+  root: makeRelationshipGraphNode({ id: ROOT, name: "Rhaenyra" }),
+} as const;
+
+const STEP_PAIR = {
+  annaRoot: toGraphConnectionId("anna", ROOT),
+  claraAnna: toGraphConnectionId("clara", "anna"),
+  dmytroClara: toGraphConnectionId("dmytro", "clara"),
+} as const;
+
+const STEP_EDGES = [
+  makeRelationshipGraphEdge({
+    category: "family",
+    id: "edge-dmytro-clara",
+    source: "dmytro",
+    target: "clara",
+    type: "ward_of",
+  }),
+  makeRelationshipGraphEdge({
+    category: "mentorship",
+    id: "edge-anna-clara",
+    source: "anna",
+    target: "clara",
+    type: "mentor_of",
+  }),
+  makeRelationshipGraphEdge({
+    category: "family",
+    id: "edge-root-anna",
+    source: ROOT,
+    target: "anna",
+    type: "guardian_of",
+  }),
+];
+
+const STEP_CONNECTIONS = toGraphConnections(STEP_EDGES);
+
+const STEP_INPUT: RouteStepsInput = {
+  characters: new Map(
+    Object.values(STEP_NODE).map((node): [string, GraphPresentationCharacter] => [
+      node.id,
+      {
+        branchSize: 0,
+        canCollapse: false,
+        canExpand: false,
+        hop: null,
+        isRoot: node.id === ROOT,
+        node,
+      },
+    ]),
+  ),
+  connections: STEP_CONNECTIONS,
+  edges: STEP_EDGES,
+  links: [
+    { connectionId: STEP_PAIR.dmytroClara, fromId: "dmytro", toId: "clara" },
+    { connectionId: STEP_PAIR.claraAnna, fromId: "clara", toId: "anna" },
+    { connectionId: STEP_PAIR.annaRoot, fromId: "anna", toId: ROOT },
+  ],
+  semantics: toGraphPairSemanticsById({ connections: STEP_CONNECTIONS, edges: STEP_EDGES }),
+};
 
 describe("toGraphPersonCenterRoute", () => {
   it.each<{ characterId: string; hop: number; route: GraphPersonRouteLink[] }>([
@@ -160,6 +229,75 @@ describe("toGraphPersonCenterRoute", () => {
   });
 });
 
+describe("toGraphPersonRouteSteps", () => {
+  it("builds no steps for an empty route", () => {
+    expect(stepsOf({ links: [] })).toBeNull();
+  });
+
+  it.each<{ label: string; overrides: Partial<RouteStepsInput> }>([
+    {
+      label: "a character",
+      overrides: {
+        characters: new Map([...STEP_INPUT.characters].filter(([id]) => id !== STEP_NODE.clara.id)),
+      },
+    },
+    {
+      label: "a pair",
+      overrides: {
+        connections: STEP_CONNECTIONS.filter((connection) => connection.id !== STEP_PAIR.claraAnna),
+      },
+    },
+    {
+      label: "the semantics of a pair",
+      overrides: {
+        semantics: new Map([...STEP_INPUT.semantics].filter(([id]) => id !== STEP_PAIR.claraAnna)),
+      },
+    },
+  ])("builds no steps when the route misses $label", ({ overrides }) => {
+    expect(stepsOf(overrides)).toBeNull();
+  });
+
+  it("lists the characters from the selected one to the root", () => {
+    expect(stepsOf()?.map((step) => step.node.displayName)).toEqual([
+      "Dmytro",
+      "Clara",
+      "Anna",
+      "Rhaenyra",
+    ]);
+  });
+
+  it("links every step before the root to the next character through their pair", () => {
+    const links = stepsOf()?.flatMap((step) => (step.link === null ? [] : [step.link]));
+
+    expect(links?.map((link) => [link.connectionId, link.target.displayName])).toEqual([
+      [STEP_PAIR.dmytroClara, "Clara"],
+      [STEP_PAIR.claraAnna, "Anna"],
+      [STEP_PAIR.annaRoot, "Rhaenyra"],
+    ]);
+  });
+
+  it("gives a link the role of the next character towards the previous one", () => {
+    expect(stepsOf()?.[0]?.link?.roles).toEqual([
+      {
+        category: "family",
+        direction: "otherToSelected",
+        edgeId: "edge-dmytro-clara",
+        kind: "visible",
+        manualLabel: null,
+        type: "guardian_of",
+      },
+    ]);
+  });
+
+  it("leaves the root step without a link", () => {
+    expect(stepsOf()?.at(-1)?.link).toBeNull();
+  });
+
+  it("marks only the last step as the root", () => {
+    expect(stepsOf()?.map((step) => step.isRoot)).toEqual([false, false, false, true]);
+  });
+});
+
 function layeredSkeletonRoutes() {
   const skeleton = buildPersonSkeleton({
     characters: new Map(
@@ -195,4 +333,8 @@ function routeOf({
   predecessorById?: PersonPredecessors;
 }): readonly GraphPersonRouteLink[] {
   return toGraphPersonCenterRoute({ characterId, connections, predecessorById, rootId: ROOT });
+}
+
+function stepsOf(overrides: Partial<RouteStepsInput> = {}) {
+  return toGraphPersonRouteSteps({ ...STEP_INPUT, ...overrides });
 }

@@ -4,6 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 import * as React from "react";
 
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 const segmentedVariants = cva(
@@ -51,6 +52,7 @@ const segmentedItemVariants = cva(
 
 type SegmentedOption = {
   disabled?: boolean;
+  hint?: string;
   icon?: React.ReactNode;
   label: React.ReactNode;
   value: string;
@@ -83,6 +85,8 @@ function Segmented({
   tone,
   value,
 }: SegmentedProps) {
+  const hintId = React.useId();
+
   return (
     <ToggleGroupPrimitive.Root
       aria-describedby={ariaDescribedBy}
@@ -100,19 +104,37 @@ function Segmented({
       type="single"
       value={value}
     >
-      {options.map((option) => (
-        <ToggleGroupPrimitive.Item
-          className={cn(segmentedItemVariants({ size, tone }))}
-          data-slot="segmented-item"
-          data-value={option.value}
-          disabled={option.disabled}
-          key={option.value}
-          value={option.value}
-        >
-          {option.icon}
-          {option.label}
-        </ToggleGroupPrimitive.Item>
-      ))}
+      {options.map((option) => {
+        const describedBy = option.hint === undefined ? undefined : `${hintId}-${option.value}`;
+        const item = (
+          <ToggleGroupPrimitive.Item
+            aria-describedby={describedBy}
+            className={cn(segmentedItemVariants({ size, tone }))}
+            data-slot="segmented-item"
+            data-value={option.value}
+            disabled={option.disabled}
+            key={option.value}
+            value={option.value}
+          >
+            {option.icon}
+            {option.label}
+          </ToggleGroupPrimitive.Item>
+        );
+        if (option.hint === undefined) return item;
+        return (
+          <Tooltip key={option.value}>
+            <TooltipTrigger asChild>
+              <span className="flex flex-1" data-slot="segmented-hint">
+                {item}
+                <span hidden id={describedBy}>
+                  {option.hint}
+                </span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{option.hint}</TooltipContent>
+          </Tooltip>
+        );
+      })}
     </ToggleGroupPrimitive.Root>
   );
 }

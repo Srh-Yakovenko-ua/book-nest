@@ -4,7 +4,6 @@ import type { CharacterGraphNodeView, Nullable } from "@app/shared";
 
 import { BOOK_CHARACTER_UNSPECIFIED } from "@app/shared";
 import {
-  ChevronRight,
   Crosshair,
   GitFork,
   MapPinned,
@@ -22,16 +21,33 @@ import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
 import { getCharacterDetailsPath } from "@/features/characters";
 import { Link } from "@/i18n/navigation";
 
 import type { GraphNeighborRole } from "../../model/workspace/graph-neighbor-role";
 import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
+import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
+import type { GraphNeighborRowView } from "./graph-neighbor-row";
 
-import { GraphNetworkPanelList } from "./graph-network-panel-list";
-import { GraphNetworkStatTile } from "./graph-network-stat-tile";
-import { GraphPersonToneChip } from "./graph-person-relation-chip";
+import {
+  type GraphNeighborGroupMember,
+  toGraphNeighborGroups,
+} from "../../model/workspace/graph-neighbor-groups";
+import { GraphGroupedConnections } from "./graph-grouped-connections";
+import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
+import { GraphPanelStatsAbout } from "./graph-panel-stats-about";
 import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
+
+const NETWORK_STATS = {
+  cards: {
+    pairsAvailable: { glyph: Users, icon: "users-round" },
+    pairsOnMap: { glyph: MapPinned, icon: "map-pin" },
+    relationsAvailable: { glyph: Waypoints, icon: "link" },
+  },
+  example: [{ gender: "male", type: "sibling_of" }, { type: "enemy_of" }],
+  terms: ["pairsOnMap", "pairsAvailable", "relationsAvailable"],
+} as const;
 
 export type GraphNetworkCharacterConnection = {
   connectionId: string;
@@ -53,6 +69,7 @@ type GraphNetworkCharacterDetailsProps = {
   connections: readonly GraphNetworkCharacterConnection[];
   counts: GraphNetworkCharacterCounts;
   groupLabel: Nullable<string>;
+  listMemory?: GraphGroupedConnectionsMemory;
   node: CharacterGraphNodeView;
   onExploreAround: () => void;
   onFindPath: () => void;
@@ -66,6 +83,7 @@ export function GraphNetworkCharacterDetails({
   connections,
   counts,
   groupLabel,
+  listMemory,
   node,
   onExploreAround,
   onFindPath,
@@ -77,6 +95,42 @@ export function GraphNetworkCharacterDetails({
   const tPanel = useTranslations("relationships.workspace.panel");
   const tImportance = useTranslations("characters.importance");
   const toNeighborLabel = useGraphNeighborLabel();
+  const nameById = new Map(
+    connections.map((item) => [item.other.id, item.other.displayName] as const),
+  );
+  const groups = toGraphNeighborGroups({
+    items: connections,
+    nameOf: (id) => nameById.get(id) ?? id,
+    otherIdOf: (item) => item.other.id,
+    rolesOf: (item) => item.roles,
+  });
+  const importance =
+    node.importance === BOOK_CHARACTER_UNSPECIFIED.importance ? null : node.importance;
+  const hasBadges = groupLabel !== null || importance !== null || node.isFavorite;
+
+  function toRow({
+    item,
+    roles,
+  }: GraphNeighborGroupMember<GraphNetworkCharacterConnection>): GraphNeighborRowView {
+    const neighborLabel = toNeighborLabel({ other: item.other, roles, semantics: item.semantics });
+    return {
+      avatarUrl: item.other.displayMedia?.urls.thumb ?? null,
+      chips: neighborLabel.chips,
+      disambiguation: item.otherGroupLabel,
+      isSelected: false,
+      label: t("pairs.open", {
+        label: neighborLabel.spokenLabel,
+        name:
+          item.otherGroupLabel === null
+            ? item.other.displayName
+            : t("pairs.nameInGroup", { group: item.otherGroupLabel, name: item.other.displayName }),
+      }),
+      meta: item.isOnMap ? null : { icon: MapPinOff, text: t("pairs.offMap") },
+      name: item.other.displayName,
+      onSelect: () => onOpenConnection(item.connectionId),
+      searchNames: [item.other.displayName, item.other.name],
+    };
+  }
 
   return (
     <>
@@ -97,60 +151,89 @@ export function GraphNetworkCharacterDetails({
               text={node.displayName}
             />
           </h3>
-          <div className="flex min-w-0 flex-wrap gap-1">
-            {groupLabel === null ? null : (
-              <Badge className="max-w-full" variant="primary">
-                <Users aria-hidden className="size-3" />
-                <span aria-hidden className="flex min-w-0">
-                  <TruncatedText text={groupLabel} />
-                </span>
-                <span className="sr-only">{t("group", { name: groupLabel })}</span>
-              </Badge>
-            )}
-            {node.importance === null ||
-            node.importance === BOOK_CHARACTER_UNSPECIFIED.importance ? null : (
-              <Badge variant="outline">
-                {tPanel("person.importance", { label: tImportance(node.importance) })}
-              </Badge>
-            )}
-            {node.isFavorite ? (
-              <Badge variant="outline">
-                <UiIcon className="text-favorite" name="heart-fill" size={12} />
-                {tPanel("character.favorite")}
-              </Badge>
-            ) : null}
-          </div>
+          {hasBadges ? (
+            <div className="flex min-w-0 flex-wrap gap-1">
+              {groupLabel === null ? null : (
+                <Badge className="max-w-full" variant="primary">
+                  <Users aria-hidden className="size-3" />
+                  <span aria-hidden className="flex min-w-0">
+                    <TruncatedText text={groupLabel} />
+                  </span>
+                  <span className="sr-only">{t("group", { name: groupLabel })}</span>
+                </Badge>
+              )}
+              {importance === null ? null : (
+                <Badge variant="outline">
+                  {tPanel("person.importance", { label: tImportance(importance) })}
+                </Badge>
+              )}
+              {node.isFavorite ? (
+                <Badge variant="outline">
+                  <UiIcon className="text-favorite" name="heart-fill" size={12} />
+                  {tPanel("character.favorite")}
+                </Badge>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
-      <section aria-label={t("stats.label")} className="flex flex-col gap-1.5">
-        <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2">
-          <GraphNetworkStatTile
-            count={counts.pairsOnMap}
-            icon={MapPinned}
-            label={t("stats.pairsOnMap", { count: counts.pairsOnMap })}
-          />
-          <GraphNetworkStatTile
-            count={counts.pairsAvailable}
-            icon={Users}
-            label={t("stats.pairsAvailable", { count: counts.pairsAvailable })}
-          />
-          <GraphNetworkStatTile
-            count={counts.relationsAvailable}
-            icon={Waypoints}
-            label={t("stats.relationsAvailable", { count: counts.relationsAvailable })}
-          />
-        </dl>
-        <p className="text-xs text-muted-foreground">{t("stats.caption")}</p>
+      <section aria-label={t("stats.label")} className={GRAPH_PANEL_STATS.section}>
+        <ul className={GRAPH_PANEL_STATS.list.trio}>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={NETWORK_STATS.cards.pairsOnMap.icon}
+              iconSlot={<NETWORK_STATS.cards.pairsOnMap.glyph aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.pairsOnMap")}</span>}
+              value={counts.pairsOnMap}
+            />
+          </li>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={NETWORK_STATS.cards.pairsAvailable.icon}
+              iconSlot={<NETWORK_STATS.cards.pairsAvailable.glyph aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.pairsAvailable")}</span>}
+              value={counts.pairsAvailable}
+            />
+          </li>
+          <li className={GRAPH_PANEL_STATS.aboutItem}>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={NETWORK_STATS.cards.relationsAvailable.icon}
+              iconSlot={<NETWORK_STATS.cards.relationsAvailable.glyph aria-hidden />}
+              label={
+                <span className={GRAPH_PANEL_STATS.label}>{t("stats.relationsAvailable")}</span>
+              }
+              value={counts.relationsAvailable}
+            />
+            <GraphPanelStatsAbout
+              definitions={NETWORK_STATS.terms.map((term) => ({
+                icon: NETWORK_STATS.cards[term].glyph,
+                term: t(`stats.${term}`),
+                text: t(`stats.explain.${term}`),
+              }))}
+              example={{
+                relationships: NETWORK_STATS.example,
+                text: t("stats.explain.example"),
+              }}
+            />
+          </li>
+        </ul>
       </section>
       <div className="flex flex-wrap gap-2">
         {onFocusOnMap === null ? null : (
-          <Button className="w-full" onClick={onFocusOnMap} type="button">
+          <Button
+            className="w-full group-data-compact/panel:h-11"
+            onClick={onFocusOnMap}
+            type="button"
+          >
             <Crosshair aria-hidden />
             {t("actions.focus")}
           </Button>
         )}
         <Button
-          className="min-w-0 grow"
+          className="min-w-0 grow group-data-compact/panel:h-11"
           onClick={onExploreAround}
           type="button"
           variant={onFocusOnMap === null ? "default" : "outline"}
@@ -158,12 +241,17 @@ export function GraphNetworkCharacterDetails({
           <Orbit aria-hidden />
           {t("actions.around")}
         </Button>
-        <Button className="min-w-0 grow" onClick={onOpenTree} type="button" variant="outline">
+        <Button
+          className="min-w-0 grow group-data-compact/panel:h-11"
+          onClick={onOpenTree}
+          type="button"
+          variant="outline"
+        >
           <GitFork aria-hidden />
           {t("actions.tree")}
         </Button>
         <Button
-          className="min-w-0 grow"
+          className="min-w-0 grow group-data-compact/panel:h-11"
           data-graph-path-origin="details"
           onClick={onFindPath}
           type="button"
@@ -172,75 +260,20 @@ export function GraphNetworkCharacterDetails({
           <Route aria-hidden />
           {t("actions.path")}
         </Button>
-        <Button asChild className="min-w-0 grow" variant="outline">
+        <Button asChild className="min-w-0 grow group-data-compact/panel:h-11" variant="outline">
           <Link href={getCharacterDetailsPath({ bookId, characterId: node.id })}>
             <UserRound aria-hidden />
             {t("actions.profile")}
           </Link>
         </Button>
       </div>
-      <GraphNetworkPanelList
-        emptyText={t("pairs.empty")}
-        items={connections}
-        keyOf={(item) => item.connectionId}
-        namesOf={(item) => [item.other.displayName, item.other.name]}
-        renderItem={(item) => {
-          const neighborLabel = toNeighborLabel(item);
-          return (
-            <button
-              aria-label={t(item.isOnMap ? "pairs.open" : "pairs.openOffMap", {
-                label: neighborLabel.spokenLabel,
-                name:
-                  item.otherGroupLabel === null
-                    ? item.other.displayName
-                    : t("pairs.nameInGroup", {
-                        group: item.otherGroupLabel,
-                        name: item.other.displayName,
-                      }),
-              })}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-              onClick={() => onOpenConnection(item.connectionId)}
-              type="button"
-            >
-              <Avatar size="sm">
-                {item.other.displayMedia === null ? null : (
-                  <AvatarImage alt="" src={item.other.displayMedia.urls.thumb} />
-                )}
-                <AvatarFallback>
-                  {item.other.displayName.trim().charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <TruncatedText className="text-sm font-medium" text={item.other.displayName} />
-                {item.otherGroupLabel === null ? null : (
-                  <span className="truncate text-xs text-muted-foreground">
-                    {item.otherGroupLabel}
-                  </span>
-                )}
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="flex min-w-0 flex-wrap gap-1">
-                    {neighborLabel.chips.map((chip) => (
-                      <GraphPersonToneChip key={chip.label} label={chip.label} tone={chip.tone} />
-                    ))}
-                  </span>
-                  {item.isOnMap ? null : (
-                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                      <MapPinOff aria-hidden className="size-3.5 shrink-0" />
-                      {t("pairs.offMap")}
-                    </span>
-                  )}
-                </span>
-                {neighborLabel.hint === null ? null : (
-                  <span className="text-xs break-words text-muted-foreground">
-                    {neighborLabel.hint}
-                  </span>
-                )}
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-          );
-        }}
-        title={t("pairs.title")}
+      <GraphGroupedConnections
+        {...listMemory}
+        characterCount={null}
+        emptyReason="unavailable"
+        groups={groups}
+        rowOf={toRow}
+        scope="direct"
       />
     </>
   );

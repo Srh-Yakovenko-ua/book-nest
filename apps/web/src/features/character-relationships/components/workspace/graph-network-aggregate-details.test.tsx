@@ -127,17 +127,9 @@ describe("GraphNetworkAggregateDetails", () => {
     const stats = screen.getByRole("region", { name: copy.aggregate.stats.label });
     expect(
       within(stats)
-        .getAllByRole("term")
-        .map((term) => term.textContent),
-    ).toEqual([
-      translate("networkPanel.aggregate.stats.relations", { count: LINK.edgeCount }),
-      translate("networkPanel.aggregate.stats.pairs", { count: LINK.pairCount }),
-    ]);
-    expect(
-      within(stats)
-        .getAllByRole("definition")
-        .map((definition) => definition.textContent),
-    ).toEqual(["14", "7"]);
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([`${copy.aggregate.stats.relations}14`, `${copy.aggregate.stats.pairs}7`]);
   });
 
   it("says the map shows 4 of the 7 pairs when only some of them are on it", () => {

@@ -5,12 +5,22 @@ import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import {
+  mockIntersectionObserver,
+  renderWithProviders,
+  screen,
+  userEvent,
+  within,
+} from "@/test-utils";
 
+import type { GraphNeighborGroupId } from "../../model/workspace/graph-neighbor-group-config";
+import type {
+  GraphNeighborRole,
+  GraphNeighborTypedRole,
+} from "../../model/workspace/graph-neighbor-role";
 import type { GraphPersonNearestItem } from "./graph-person-character-details";
 
 import {
-  makeRelationshipGraphEdge,
   makeRelationshipGraphNode,
   RELATIONSHIP_FIXTURE,
 } from "../../model/relationships.fixtures";
@@ -20,99 +30,101 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
 
-const person = messages.relationships.workspace.panel.person;
+type DetailsProps = Partial<ComponentProps<typeof GraphPersonCharacterDetails>>;
 
-const character = messages.relationships.workspace.panel.character;
+const copy = {
+  character: messages.relationships.workspace.panel.character,
+  common: messages.common,
+  groups: messages.relationships.workspace.neighborGroups,
+  importance: messages.characters.importance,
+  kin: messages.relationships.kinRoles,
+  pair: messages.relationships.workspace.pair,
+  person: messages.relationships.workspace.panel.person,
+  statsAbout: messages.relationships.workspace.panel.statsAbout,
+  types: messages.relationships.types,
+};
 
-const importance = messages.characters.importance;
+const translate = {
+  kin: createTranslator({ locale: "uk", messages, namespace: "relationships.kinRoles" }),
+  panel: createTranslator({ locale: "uk", messages, namespace: "relationships.workspace.panel" }),
+};
 
-const translatePerson = createTranslator({
-  locale: "uk",
-  messages,
-  namespace: "relationships.workspace.panel.person",
-});
+const CAST = {
+  child: makeRelationshipGraphNode({ id: "child", name: "Viserys" }),
+  godmother: makeRelationshipGraphNode({ gender: "female", id: "godmother", name: "Rhaenys" }),
+  halfBrother: makeRelationshipGraphNode({ gender: "male", id: "half-brother", name: "Aegon" }),
+  mother: makeRelationshipGraphNode({ gender: "female", id: "mother", name: "Aemma" }),
+  selected: makeRelationshipGraphNode({ importance: "central" }),
+  son: makeRelationshipGraphNode({ gender: "male", id: "son", name: "Jacaerys" }),
+};
 
-const translateCharacter = createTranslator({
-  locale: "uk",
-  messages,
-  namespace: "relationships.workspace.panel.character",
-});
+const ROLES = {
+  child: roleOf({ edgeId: "edge-child", type: "biological_child_of" }),
+  enemy: roleOf({
+    category: "conflict",
+    direction: "symmetric",
+    edgeId: "edge-enemy",
+    type: "enemy_of",
+  }),
+  halfSibling: roleOf({ direction: "symmetric", edgeId: "edge-half", type: "half_sibling_of" }),
+  hidden: { edgeId: "edge-hidden", kind: "hidden" },
+  parent: roleOf({ edgeId: "edge-parent", type: "biological_parent_of" }),
+} satisfies Record<string, GraphNeighborRole>;
 
-const NODE = makeRelationshipGraphNode({ importance: "central" });
+const NEAREST = [
+  nearestOf(CAST.halfBrother, [ROLES.halfSibling, ROLES.enemy]),
+  nearestOf(CAST.mother, [ROLES.parent]),
+];
 
-const COUNTER_TEXT = "На карті: 72 персонажі · 130 пар · 136 зв’язків";
+const ROOT: DetailsProps = { hop: 0, isRoot: true, onFindPath: null, onMakeCenter: null };
 
-const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => ({
-  connectionId: `connection-${index}`,
-  other: makeRelationshipGraphNode({ id: `neighbor-${index}`, name: `Neighbor ${index + 1}` }),
-  roles: [{ category: "family", kind: "type", type: "ward_of" }],
-  semantics: {
-    direction: { kind: "symmetric" },
-    maskedCount: 0,
-    relationshipCount: 1,
-    singleEdge: makeRelationshipGraphEdge({
-      id: `edge-${index}`,
-      source: NODE.id,
-      target: `neighbor-${index}`,
-    }),
-    tone: "family",
-    visibleTypes: ["guardian_of"],
-  },
-}));
+const IDENTITY_BAR = {
+  hidden: "[data-graph-person-identity-bar].invisible span",
+  shown: "[data-graph-person-identity-bar]:not(.invisible) span",
+} as const;
 
-const CHILD = makeRelationshipGraphNode({ id: "child-aegon", name: "Aegon III" });
+const viewport = mockIntersectionObserver();
 
-const MOTHER = makeRelationshipGraphNode({
-  gender: "female",
-  id: "mother-aemma",
-  name: "Aemma Arryn",
-});
+function actionsBetweenStatsAndList() {
+  const stats = statsRegion();
+  const list = screen.getByRole("heading", { level: 3, name: copy.groups.titles.direct });
+  return screen
+    .getAllByRole("button")
+    .filter(
+      (button) =>
+        stats.compareDocumentPosition(button) === Node.DOCUMENT_POSITION_FOLLOWING &&
+        list.compareDocumentPosition(button) === Node.DOCUMENT_POSITION_PRECEDING,
+    )
+    .map((button) => button.textContent);
+}
 
-const SON = makeRelationshipGraphNode({ gender: "male", id: "son-jacaerys", name: "Jacaerys" });
+function collapsedBranch() {
+  return screen.getByRole("region", { name: copy.character.collapsedTitle });
+}
 
-const HALF_BROTHER = makeRelationshipGraphNode({
-  gender: "male",
-  id: "half-brother-aegon",
-  name: "Aegon II Targaryen",
-});
-
-const GODMOTHER = makeRelationshipGraphNode({
-  gender: "female",
-  id: "godmother-rhaenys",
-  name: "Rhaenys Targaryen",
-});
-
-function detailsElement(
-  overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
-) {
+function detailsElement(overrides: DetailsProps = {}) {
   return (
     <GraphPersonCharacterDetails
       bookId={RELATIONSHIP_FIXTURE.book.id}
       branch={null}
-      counterText={COUNTER_TEXT}
+      emptyReason="noConnections"
       hop={2}
       isPartial={false}
       isRoot={false}
-      mapCharacters={6}
       nearest={NEAREST}
-      node={NODE}
+      node={CAST.selected}
       onFindPath={vi.fn()}
       onMakeCenter={vi.fn()}
       onOpenConnection={vi.fn()}
-      reach={{ neighbors: 5, relationships: 7 }}
       {...overrides}
     />
   );
 }
 
-function nearestRows() {
-  return screen.getAllByRole("button", { name: /Neighbor/ });
-}
-
-function neighborNearest(
+function nearestOf(
   other: CharacterGraphNodeView,
-  roles: GraphPersonNearestItem["roles"],
-  visibleTypes: RelationshipType[],
+  roles: readonly GraphNeighborRole[],
+  visibleTypes: RelationshipType[] = [],
 ): GraphPersonNearestItem {
   return {
     connectionId: `connection-${other.id}`,
@@ -121,7 +133,7 @@ function neighborNearest(
     semantics: {
       direction: { kind: "symmetric" },
       maskedCount: 0,
-      relationshipCount: visibleTypes.length,
+      relationshipCount: roles.length,
       singleEdge: null,
       tone: "family",
       visibleTypes,
@@ -129,394 +141,331 @@ function neighborNearest(
   };
 }
 
-async function openCountingNote(name: string) {
-  await userEvent.click(screen.getByRole("button", { name }));
+function openPair(label: string, other: CharacterGraphNodeView) {
+  return translate.panel("person.openPair", { label, name: other.displayName });
+}
+
+async function openStatsAbout(name: string) {
+  await userEvent.click(within(statsRegion()).getByRole("button", { name }));
   return screen.findByRole("dialog", { name });
 }
 
-function parentEdgeNearest(roles: GraphPersonNearestItem["roles"]): GraphPersonNearestItem {
-  return {
-    connectionId: "connection-child",
-    other: CHILD,
-    roles,
-    semantics: {
-      direction: { kind: "directed", sourceId: NODE.id, targetId: CHILD.id },
-      maskedCount: 0,
-      relationshipCount: 1,
-      singleEdge: makeRelationshipGraphEdge({
-        id: "edge-child",
-        source: NODE.id,
-        target: CHILD.id,
-        type: "biological_parent_of",
-      }),
-      tone: "family",
-      visibleTypes: ["biological_parent_of"],
-    },
-  };
-}
-
-function renderDetails(
-  overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
-) {
+function renderDetails(overrides: DetailsProps = {}) {
   return renderWithProviders(detailsElement(overrides));
 }
 
+function renderDetailsInPanel(overrides: DetailsProps = {}) {
+  return renderWithProviders(<div data-graph-panel-body>{detailsElement(overrides)}</div>);
+}
+
+function roleOf(
+  role: Partial<GraphNeighborTypedRole> & Pick<GraphNeighborTypedRole, "edgeId" | "type">,
+): GraphNeighborTypedRole {
+  return {
+    category: "family",
+    direction: "otherToSelected",
+    kind: "visible",
+    manualLabel: null,
+    ...role,
+  };
+}
+
+function rowIn(groupId: GraphNeighborGroupId, name: string) {
+  const group = screen.getByRole("list", { name: copy.groups.groups[groupId] });
+  return within(group).getByRole("button", { name: (label) => label.includes(name) });
+}
+
+function statsRegion() {
+  return screen.getByRole("region", { name: copy.person.stats.label });
+}
+
 describe("GraphPersonCharacterDetails", () => {
-  it("previews 3 of 5 nearest connections behind a collapsed show-all toggle", () => {
-    renderDetails();
-
-    expect(nearestRows()).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: /Neighbor 4/ })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: translatePerson("nearestAll", { count: 5 }) }),
-    ).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("lists all 5 nearest connections after the toggle and offers to collapse them", async () => {
-    renderDetails();
-
-    await userEvent.click(
-      screen.getByRole("button", { name: translatePerson("nearestAll", { count: 5 }) }),
-    );
-
-    expect(nearestRows()).toHaveLength(5);
-    expect(screen.getByRole("button", { name: person.nearestLess })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-  });
-
-  it("shows 3 nearest connections without a toggle when there are no more", () => {
-    renderDetails({ nearest: NEAREST.slice(0, 3) });
-
-    const section = screen.getByRole("region", { name: person.nearest });
-    expect(nearestRows()).toHaveLength(3);
-    expect(within(section).queryByRole("button", { expanded: false })).not.toBeInTheDocument();
-    expect(within(section).queryByRole("button", { expanded: true })).not.toBeInTheDocument();
-  });
-
-  it("opens the clicked nearest connection by its id", async () => {
-    const onOpenConnection = vi.fn();
-    renderDetails({ onOpenConnection });
-
-    await userEvent.click(screen.getByRole("button", { name: /Neighbor 2/ }));
-
-    expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith("connection-1");
-  });
-
-  it("names a nearest child by the child role instead of the stored parent type", () => {
-    renderDetails({
-      nearest: [
-        parentEdgeNearest([{ category: "family", kind: "type", type: "biological_child_of" }]),
-      ],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", { label: "Дитина", name: CHILD.displayName }),
-    });
-    expect(within(row).getByText("Дитина")).toBeInTheDocument();
-    expect(within(row).queryByText("Батько чи мати")).not.toBeInTheDocument();
-  });
-
-  it("names a nearest character by the manual label of their side", () => {
-    renderDetails({
-      nearest: [parentEdgeNearest([{ category: "family", kind: "label", text: "Син" }])],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", { label: "Син", name: CHILD.displayName }),
-    });
-    expect(within(row).getByText("Син")).toBeInTheDocument();
-  });
-
-  it("names a female nearest parent as mother", () => {
-    renderDetails({
-      nearest: [
-        neighborNearest(
-          MOTHER,
-          [{ category: "family", kind: "type", type: "biological_parent_of" }],
-          ["biological_parent_of"],
-        ),
-      ],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", { label: "Мати", name: MOTHER.displayName }),
-    });
-    expect(within(row).getByText("Мати")).toBeInTheDocument();
-  });
-
-  it("names a male nearest child as son", () => {
-    renderDetails({
-      nearest: [
-        neighborNearest(
-          SON,
-          [{ category: "family", kind: "type", type: "biological_child_of" }],
-          ["biological_parent_of"],
-        ),
-      ],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", { label: "Син", name: SON.displayName }),
-    });
-    expect(within(row).getByText("Син")).toBeInTheDocument();
-  });
-
-  it("shows a half brother who is also an enemy as two chips and the shared parent hint", () => {
-    renderDetails({
-      nearest: [
-        neighborNearest(
-          HALF_BROTHER,
-          [
-            { category: "family", kind: "type", type: "half_sibling_of" },
-            { category: "conflict", kind: "type", type: "enemy_of" },
-          ],
-          ["half_sibling_of", "enemy_of"],
-        ),
-      ],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", {
-        label: "Брат. Один спільний із батьків, Ворог",
-        name: HALF_BROTHER.displayName,
-      }),
-    });
-    expect(within(row).getByText("Брат")).toBeInTheDocument();
-    expect(within(row).getByText("Ворог")).toBeInTheDocument();
-    expect(within(row).getByText("Один спільний із батьків")).toBeInTheDocument();
-  });
-
-  it("keeps the manual label of a female neighbour instead of her gendered role", () => {
-    renderDetails({
-      nearest: [
-        neighborNearest(
-          GODMOTHER,
-          [{ category: "family", kind: "label", text: "Хрещена" }],
-          ["biological_parent_of"],
-        ),
-      ],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", { label: "Хрещена", name: GODMOTHER.displayName }),
-    });
-    expect(within(row).getByText("Хрещена")).toBeInTheDocument();
-    expect(within(row).queryByText("Мати")).not.toBeInTheDocument();
-  });
-
-  it("lists a hidden role after the visible ones as masked", () => {
-    renderDetails({
-      nearest: [
-        neighborNearest(
-          MOTHER,
-          [{ kind: "hidden" }, { category: "family", kind: "type", type: "biological_parent_of" }],
-          ["biological_parent_of"],
-        ),
-      ],
-    });
-
-    const row = screen.getByRole("button", {
-      name: translatePerson("openPair", { label: "Мати, Приховано", name: MOTHER.displayName }),
-    });
-    expect(within(row).getByText("Приховано")).toBeInTheDocument();
-  });
-
-  it("pairs each map counter with its pluralized term", () => {
-    renderDetails();
-
-    const stats = screen.getByRole("region", { name: person.stats.label });
-    const terms = within(stats).getAllByRole("term");
-    const definitions = within(stats).getAllByRole("definition");
-    expect(terms.map((term) => term.textContent)).toEqual([
-      translatePerson("stats.neighbors", { count: 5 }),
-      translatePerson("stats.relationships", { count: 7 }),
-      translatePerson("stats.characters", { count: 6 }),
-    ]);
-    expect(definitions.map((definition) => definition.textContent)).toEqual(["5", "7", "6"]);
-  });
-
-  it("keeps the counting note behind an info toggle instead of under the counters", async () => {
-    renderDetails();
-
-    expect(screen.queryByText(person.stats.explain.multiple)).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: person.stats.about }));
-
-    expect(await screen.findByText(person.stats.explain.multiple)).toBeVisible();
-  });
-
-  it("heads the counting note with its title and the map counters", async () => {
-    renderDetails();
-
-    const note = await openCountingNote(person.stats.about);
-
-    const lines = within(note).getAllByRole("paragraph");
-    expect(lines.map((line) => line.textContent)).toEqual([person.stats.about, COUNTER_TEXT]);
-  });
-
-  it("leaves the counter line out of the counting note when no counters are known", async () => {
-    renderDetails({ counterText: null });
-
-    const note = await openCountingNote(person.stats.about);
-
-    const lines = within(note).getAllByRole("paragraph");
-    expect(lines.map((line) => line.textContent)).toEqual([person.stats.about]);
-  });
-
-  it("defines characters, pairs and relationships in the counting note", async () => {
-    renderDetails();
-
-    const note = await openCountingNote(person.stats.about);
-
-    const terms = within(note).getAllByRole("term");
-    const definitions = within(note).getAllByRole("definition");
-    expect(terms.map((term) => term.textContent)).toEqual([
-      person.stats.explain.characters.term,
-      person.stats.explain.pairs.term,
-      person.stats.explain.relationships.term,
-    ]);
-    expect(definitions.map((definition) => definition.textContent)).toEqual([
-      person.stats.explain.characters.text,
-      person.stats.explain.pairs.text,
-      person.stats.explain.relationships.text,
-    ]);
-  });
-
-  it("ends the counting note with notes on multiple, primary and focused lines", async () => {
-    renderDetails();
-
-    const note = await openCountingNote(person.stats.about);
-
-    const notes = within(note).getAllByRole("listitem");
-    expect(notes.map((item) => item.textContent)).toEqual([
-      person.stats.explain.multiple,
-      person.stats.explain.primary,
-      person.stats.explain.focus,
-    ]);
-  });
-
-  it("warns behind a renamed info toggle that a partial map undercounts", async () => {
-    renderDetails({ isPartial: true });
-
-    expect(screen.queryByRole("button", { name: person.stats.about })).not.toBeInTheDocument();
-    const note = await openCountingNote(person.stats.aboutPartial);
-
-    const lines = within(note).getAllByRole("paragraph");
-    expect(lines.map((line) => line.textContent)).toEqual([
-      person.stats.about,
-      COUNTER_TEXT,
-      person.stats.partial,
-    ]);
-  });
-
   it("titles the panel with the character name", () => {
     renderDetails();
 
-    expect(screen.getByRole("heading", { name: NODE.displayName })).toBeInTheDocument();
-  });
-
-  it("badges the map center and hides the make-center action", () => {
-    renderDetails({ hop: 0, isRoot: true, onMakeCenter: null });
-
-    expect(screen.getByText(person.root)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: person.makeCenter })).not.toBeInTheDocument();
-  });
-
-  it("offers a non-center character the make-center action instead of the badge", async () => {
-    const onMakeCenter = vi.fn();
-    renderDetails({ onMakeCenter });
-
-    await userEvent.click(screen.getByRole("button", { name: person.makeCenter }));
-
-    expect(onMakeCenter).toHaveBeenCalledOnce();
-    expect(screen.queryByText(person.root)).not.toBeInTheDocument();
-  });
-
-  it("shows the importance of a central character", () => {
-    renderDetails();
-
     expect(
-      screen.getByText(translatePerson("importance", { label: importance.central })),
+      screen.getByRole("heading", { level: 3, name: CAST.selected.displayName }),
     ).toBeInTheDocument();
   });
 
-  it("shows no importance badge when importance is not specified", () => {
-    renderDetails({ node: makeRelationshipGraphNode({ importance: "not_specified" }) });
+  it("badges the map center instead of telling how it links to the center", () => {
+    renderDetails(ROOT);
 
-    expect(
-      screen.queryByText(translatePerson("importance", { label: importance.not_specified })),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(copy.person.root)).toBeInTheDocument();
+    expect(screen.queryByText(copy.person.centerLink.direct)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.person.centerLink.indirect)).not.toBeInTheDocument();
   });
 
   it.each([
-    { hop: 1, text: "1 крок від центру" },
-    { hop: 2, text: "2 кроки від центру" },
-    { hop: 5, text: "5 кроків від центру" },
-  ])("says a non-center character is $text", ({ hop, text }) => {
-    renderDetails({ hop });
+    { hop: 1, line: copy.person.centerLink.direct },
+    { hop: 2, line: copy.person.centerLink.indirect },
+    { hop: 3, line: copy.person.centerLink.indirect },
+  ])(
+    "tells a character at hop $hop how it links to the center instead of the center badge",
+    ({ hop, line }) => {
+      renderDetails({ hop });
 
-    expect(screen.getByText(text)).toBeInTheDocument();
-  });
+      expect(screen.getByText(line)).toBeInTheDocument();
+      expect(screen.queryByText(copy.person.root)).not.toBeInTheDocument();
+    },
+  );
 
-  it("shows no distance from the center on the map center", () => {
-    renderDetails({ hop: 0, isRoot: true, onMakeCenter: null });
-
-    expect(screen.queryByText(/від центру/)).not.toBeInTheDocument();
-  });
-
-  it("finds the path from a non-center character", async () => {
-    const onFindPath = vi.fn();
-    renderDetails({ onFindPath });
-
-    await userEvent.click(screen.getByRole("button", { name: person.findPath }));
-
-    expect(onFindPath).toHaveBeenCalledOnce();
-  });
-
-  it("counts the characters a collapsed branch hides", () => {
-    renderDetails({ branch: { count: 4, expanded: false, onToggle: vi.fn() } });
+  it("shows the compact name bar once the header scrolls out of the panel", () => {
+    renderDetailsInPanel();
 
     expect(
-      within(screen.getByRole("region", { name: character.collapsedTitle })).getByText(
-        translateCharacter("collapsedHidden", { count: 4 }),
-      ),
+      screen.getByText(CAST.selected.displayName, { selector: IDENTITY_BAR.shown }),
     ).toBeInTheDocument();
+  });
+
+  it("hides the compact name bar again once the header is back in the panel", () => {
+    renderDetailsInPanel();
+
+    viewport.enterViewport();
+
+    expect(
+      screen.getByText(CAST.selected.displayName, { selector: IDENTITY_BAR.hidden }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the compact name bar hidden outside a scrolling panel", () => {
+    renderDetails();
+
+    expect(
+      screen.getByText(CAST.selected.displayName, { selector: IDENTITY_BAR.hidden }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    { badges: 1, importance: "central" },
+    { badges: 0, importance: "not_specified" },
+  ] as const)("shows $badges importance badge for $importance", ({ badges, importance }) => {
+    renderDetails({ node: makeRelationshipGraphNode({ importance }) });
+
+    const label = translate.panel("person.importance", { label: copy.importance[importance] });
+    expect(screen.queryAllByText(label)).toHaveLength(badges);
+  });
+
+  it.each([
+    { badges: 1, isFavorite: true },
+    { badges: 0, isFavorite: false },
+  ])("shows $badges favorite badge when the favorite flag is $isFavorite", (example) => {
+    renderDetails({ node: makeRelationshipGraphNode({ isFavorite: example.isFavorite }) });
+
+    expect(screen.queryAllByText(copy.character.favorite)).toHaveLength(example.badges);
+  });
+
+  it("links to the character profile in a new tab", () => {
+    renderDetails();
+
+    const link = screen.getByRole("link", {
+      name: (name) =>
+        name.includes(copy.person.viewProfile) && name.includes(copy.common.opensInNewTab),
+    });
+    const href = `/characters/${CAST.selected.id}?bookId=${RELATIONSHIP_FIXTURE.book.id}`;
+    expect(link).toHaveAttribute("href", href);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("counts distinct connected characters and their distinct relationships", () => {
+    renderDetails();
+
+    const cards = within(statsRegion()).getAllByRole("listitem");
+    expect(cards.map((card) => card.textContent)).toEqual([
+      `${copy.person.stats.connected}2`,
+      `${copy.person.stats.relationships}3`,
+    ]);
+  });
+
+  it.each([
+    { isPartial: false, name: copy.statsAbout.title },
+    { isPartial: true, name: copy.statsAbout.partialTitle },
+  ])("gives the counters one info button named $name", ({ isPartial, name }) => {
+    renderDetails({ isPartial });
+
+    expect(within(statsRegion()).getByRole("button")).toHaveAccessibleName(name);
+  });
+
+  it("defines both counters in the info popover", async () => {
+    renderDetails();
+
+    const dialog = await openStatsAbout(copy.statsAbout.title);
+
+    expect(
+      within(dialog)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual([copy.person.stats.connected, copy.person.stats.relationships]);
+    expect(
+      within(dialog)
+        .getAllByRole("definition")
+        .map((text) => text.textContent),
+    ).toEqual([copy.person.stats.explain.connected, copy.person.stats.explain.relationships]);
+  });
+
+  it("illustrates the counters with a brother who is also an enemy", async () => {
+    renderDetails();
+
+    const dialog = await openStatsAbout(copy.statsAbout.title);
+
+    const brother = translate.kin("sibling", { gender: "male" });
+    expect(within(dialog).getByText(brother)).toBeInTheDocument();
+    expect(within(dialog).getByText(copy.types.enemy_of)).toBeInTheDocument();
+    expect(within(dialog).getByText(copy.person.stats.explain.example)).toBeInTheDocument();
+  });
+
+  it("warns under the plain popover title that a partial map counts what it shows", async () => {
+    renderDetails({ isPartial: true });
+
+    const dialog = await openStatsAbout(copy.statsAbout.partialTitle);
+
+    expect(within(dialog).getByText(copy.statsAbout.title)).toBeInTheDocument();
+    expect(within(dialog).getByText(copy.person.stats.partial)).toBeInTheDocument();
+  });
+
+  it("leaves the partial warning out of the info popover on a complete map", async () => {
+    renderDetails();
+
+    await openStatsAbout(copy.statsAbout.title);
+
+    expect(screen.queryByText(copy.person.stats.partial)).not.toBeInTheDocument();
+  });
+
+  it("offers the map center no action and no button between the counters and the list", () => {
+    renderDetails(ROOT);
+
+    expect(screen.queryByRole("button", { name: copy.person.makeCenter })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.person.pathTo })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.person.findPath })).not.toBeInTheDocument();
+    expect(actionsBetweenStatsAndList()).toEqual([]);
+  });
+
+  it("offers a non-center character the center action followed by the path action", () => {
+    renderDetails();
+
+    expect(actionsBetweenStatsAndList()).toEqual([copy.person.makeCenter, copy.person.pathTo]);
+  });
+
+  it.each([
+    { action: copy.person.makeCenter, callback: "onMakeCenter" },
+    { action: copy.person.pathTo, callback: "onFindPath" },
+  ] as const)("calls $callback from the $action button", async ({ action, callback }) => {
+    const callbacks = { onFindPath: vi.fn(), onMakeCenter: vi.fn() };
+    renderDetails(callbacks);
+
+    await userEvent.click(screen.getByRole("button", { name: action }));
+
+    expect(callbacks[callback]).toHaveBeenCalledOnce();
+  });
+
+  it("files a row under the open group trigger of the direct connections list", () => {
+    renderDetails({ nearest: [nearestOf(CAST.mother, [ROLES.parent])] });
+
+    const title = copy.groups.titles.direct;
+    expect(screen.getByRole("heading", { level: 3, name: title })).toBeInTheDocument();
+    const trigger = screen.getByRole("button", {
+      name: (name) => name.startsWith(copy.groups.groups.parents),
+    });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(rowIn("parents", CAST.mother.displayName)).toBeInTheDocument();
+  });
+
+  it("opens the clicked connection by its id", async () => {
+    const onOpenConnection = vi.fn();
+    renderDetails({ onOpenConnection });
+
+    await userEvent.click(rowIn("parents", CAST.mother.displayName));
+
+    expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith("connection-mother");
+  });
+
+  it("names a child by the child role instead of the stored parent type", () => {
+    renderDetails({ nearest: [nearestOf(CAST.child, [ROLES.child], ["biological_parent_of"])] });
+
+    const child = translate.kin("child", { gender: "other" });
+    const row = rowIn("children", CAST.child.displayName);
+    expect(row).toHaveAccessibleName(openPair(child, CAST.child));
+    expect(within(row).getByText(child)).toBeInTheDocument();
+  });
+
+  it.each([
+    { group: "children", label: "Firstborn", other: CAST.child, role: ROLES.child },
+    { group: "parents", label: "Godmother", other: CAST.godmother, role: ROLES.parent },
+  ] as const)("keeps the manual label $label instead of the role name", (example) => {
+    const { group, label, other, role } = example;
+    renderDetails({ nearest: [nearestOf(other, [{ ...role, manualLabel: label }])] });
+
+    const row = rowIn(group, other.displayName);
+    expect(row).toHaveAccessibleName(openPair(label, other));
+    expect(within(row).getByText(label)).toBeInTheDocument();
+  });
+
+  it.each([
+    { gender: "female", group: "parents", kin: "parent", other: CAST.mother, role: ROLES.parent },
+    { gender: "male", group: "children", kin: "child", other: CAST.son, role: ROLES.child },
+  ] as const)("names a $gender $kin by the gendered kin role", (example) => {
+    const { gender, group, kin, other, role } = example;
+    renderDetails({ nearest: [nearestOf(other, [role])] });
+
+    const label = translate.kin(kin, { gender });
+    const row = rowIn(group, other.displayName);
+    expect(row).toHaveAccessibleName(openPair(label, other));
+    expect(within(row).getByText(label)).toBeInTheDocument();
+  });
+
+  it("shows a half brother who is also an enemy as two chips and the shared parent hint", () => {
+    renderDetails({ nearest: [nearestOf(CAST.halfBrother, [ROLES.halfSibling, ROLES.enemy])] });
+
+    const brother = translate.kin("halfSibling", { gender: "male" });
+    const row = rowIn("siblings", CAST.halfBrother.displayName);
+    expect(within(row).getByText(brother)).toBeInTheDocument();
+    expect(within(row).getByText(copy.types.enemy_of)).toBeInTheDocument();
+    expect(within(row).getByText(copy.kin.halfSiblingHint)).toBeInTheDocument();
+  });
+
+  it("lists a half brother who is also an enemy under both siblings and conflicts", () => {
+    renderDetails({ nearest: [nearestOf(CAST.halfBrother, [ROLES.halfSibling, ROLES.enemy])] });
+
+    expect(rowIn("siblings", CAST.halfBrother.displayName)).toBeInTheDocument();
+    expect(rowIn("conflict", CAST.halfBrother.displayName)).toBeInTheDocument();
+  });
+
+  it("lists a hidden role after the visible ones as masked", () => {
+    renderDetails({ nearest: [nearestOf(CAST.mother, [ROLES.hidden, ROLES.parent])] });
+
+    const mother = translate.kin("parent", { gender: "female" });
+    const spoken = [mother, copy.pair.masked].join(copy.kin.listSeparator);
+    const row = rowIn("parents", CAST.mother.displayName);
+    expect(row).toHaveAccessibleName(openPair(spoken, CAST.mother));
+    expect(within(row).getByText(copy.pair.masked)).toBeInTheDocument();
+  });
+
+  it.each([
+    { count: 4, lines: 1 },
+    { count: 0, lines: 0 },
+  ])("shows $lines hidden count line on a collapsed branch hiding $count", ({ count, lines }) => {
+    renderDetails({ branch: { count, expanded: false, onToggle: vi.fn() } });
+
+    const hidden = translate.panel("character.collapsedHidden", { count });
+    expect(within(collapsedBranch()).queryAllByText(hidden)).toHaveLength(lines);
   });
 
   it("explains that characters reached through other open branches stay on the map", () => {
     renderDetails({ branch: { count: 4, expanded: false, onToggle: vi.fn() } });
 
-    expect(
-      within(screen.getByRole("region", { name: character.collapsedTitle })).getByText(
-        character.branchNote,
-      ),
-    ).toBeInTheDocument();
+    expect(within(collapsedBranch()).getByText(copy.character.branchNote)).toBeInTheDocument();
   });
 
-  it("expands a collapsed branch from the panel", async () => {
+  it.each([
+    { action: copy.character.expand, count: 4, expanded: false },
+    { action: copy.character.expand, count: 0, expanded: false },
+    { action: copy.character.collapse, count: 3, expanded: true },
+  ])("toggles the branch with $action at expanded $expanded, count $count", async (branch) => {
     const onToggle = vi.fn();
-    renderDetails({ branch: { count: 4, expanded: false, onToggle } });
+    renderDetails({ branch: { count: branch.count, expanded: branch.expanded, onToggle } });
 
-    await userEvent.click(screen.getByRole("button", { name: character.expand }));
-
-    expect(onToggle).toHaveBeenCalledOnce();
-  });
-
-  it("leaves the hidden count out of a collapsed branch whose characters stay on the map", () => {
-    renderDetails({ branch: { count: 0, expanded: false, onToggle: vi.fn() } });
-
-    expect(
-      screen.queryByText(translateCharacter("collapsedHidden", { count: 0 })),
-    ).not.toBeInTheDocument();
-  });
-
-  it("still expands a collapsed branch whose characters stay on the map", async () => {
-    const onToggle = vi.fn();
-    renderDetails({ branch: { count: 0, expanded: false, onToggle } });
-
-    await userEvent.click(screen.getByRole("button", { name: character.expand }));
+    await userEvent.click(screen.getByRole("button", { name: branch.action }));
 
     expect(onToggle).toHaveBeenCalledOnce();
   });
@@ -524,29 +473,21 @@ describe("GraphPersonCharacterDetails", () => {
   it("offers no collapse action on a collapsed branch", () => {
     renderDetails({ branch: { count: 4, expanded: false, onToggle: vi.fn() } });
 
-    expect(screen.queryByRole("button", { name: character.collapse })).not.toBeInTheDocument();
-  });
-
-  it("collapses an expanded branch from the panel", async () => {
-    const onToggle = vi.fn();
-    renderDetails({ branch: { count: 3, expanded: true, onToggle } });
-
-    await userEvent.click(screen.getByRole("button", { name: character.collapse }));
-
-    expect(onToggle).toHaveBeenCalledOnce();
+    const { collapse } = copy.character;
+    expect(screen.queryByRole("button", { name: collapse })).not.toBeInTheDocument();
   });
 
   it("shows no collapsed branch block on an expanded branch", () => {
     renderDetails({ branch: { count: 3, expanded: true, onToggle: vi.fn() } });
 
     expect(
-      screen.queryByRole("region", { name: character.collapsedTitle }),
+      screen.queryByRole("region", { name: copy.character.collapsedTitle }),
     ).not.toBeInTheDocument();
   });
 
   it.each([
-    { after: character.expand, before: character.collapse, expanded: true },
-    { after: character.collapse, before: character.expand, expanded: false },
+    { after: copy.character.expand, before: copy.character.collapse, expanded: true },
+    { after: copy.character.collapse, before: copy.character.expand, expanded: false },
   ])(
     "keeps focus on the branch action when its label flips from $before to $after",
     async ({ after, before, expanded }) => {
@@ -565,7 +506,8 @@ describe("GraphPersonCharacterDetails", () => {
   it("offers no branch action on a character without a branch", () => {
     renderDetails({ branch: null });
 
-    expect(screen.queryByRole("button", { name: character.expand })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: character.collapse })).not.toBeInTheDocument();
+    const { collapse, expand } = copy.character;
+    expect(screen.queryByRole("button", { name: expand })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: collapse })).not.toBeInTheDocument();
   });
 });

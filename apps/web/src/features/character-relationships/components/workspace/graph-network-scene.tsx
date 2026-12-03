@@ -166,6 +166,7 @@ export function GraphNetworkScene({
       onFocusOnMap={(characterId) => networkNav.onRequestFocus([characterId])}
       onGroupTab={networkNav.onGroupTab}
       onOpenAggregate={sceneValue.onAggregateOpen}
+      onOpenCharacter={sceneValue.onCharacterOpen}
       onOpenConnection={sceneValue.onConnectionOpen}
       onOpenGroup={networkNav.onOpenGroup}
       onOpenGroupMap={(bucketId) => {

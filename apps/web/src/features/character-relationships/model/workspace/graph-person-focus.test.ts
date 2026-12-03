@@ -153,6 +153,77 @@ describe("toGraphPersonActiveFocus", () => {
 
     expect(active).toEqual(expected);
   });
+
+  it.each<{
+    expected: GraphPersonActiveFocus;
+    hover: GraphPersonActiveFocus;
+    label: string;
+    panel: GraphPersonFocus;
+    selection: GraphPersonFocus;
+  }>([
+    {
+      expected: { focus: FOCUS.pair, lineAnchorId: "anna" },
+      hover: { focus: null, lineAnchorId: null },
+      label: "a live panel pair wins over the selection and anchors the selected character's lines",
+      panel: FOCUS.pair,
+      selection: FOCUS.anna,
+    },
+    {
+      expected: { focus: FOCUS.pair, lineAnchorId: null },
+      hover: { focus: FOCUS.boris, lineAnchorId: null },
+      label: "a live panel pair wins over a map hover",
+      panel: FOCUS.pair,
+      selection: null,
+    },
+    {
+      expected: { focus: FOCUS.pair, lineAnchorId: null },
+      hover: { focus: null, lineAnchorId: null },
+      label: "a live panel pair anchors no lines for a selection gone from the scene",
+      panel: FOCUS.pair,
+      selection: FOCUS.ghost,
+    },
+    {
+      expected: { focus: FOCUS.anna, lineAnchorId: null },
+      hover: { focus: FOCUS.boris, lineAnchorId: null },
+      label: "a panel pair gone from the scene leaves the selection in charge",
+      panel: FOCUS.ghostPair,
+      selection: FOCUS.anna,
+    },
+    {
+      expected: { focus: FOCUS.pair, lineAnchorId: "anna" },
+      hover: { focus: FOCUS.pair, lineAnchorId: "anna" },
+      label: "a panel pair gone from the scene leaves a hovered pair with its anchor",
+      panel: FOCUS.ghostPair,
+      selection: null,
+    },
+  ])("$label", ({ expected, hover, panel, selection }) => {
+    const active = toGraphPersonActiveFocus({
+      hover,
+      isLive: (entry) => LIVE_IDS.has(entry.id),
+      panel,
+      selection,
+    });
+
+    expect(active).toEqual(expected);
+  });
+});
+
+describe("a panel row pair over a selected character", () => {
+  it("keeps the selected character's lines drawn with the panel pair", () => {
+    const view = panelFocusViewOf({ connectionId: PAIR.claraDmytro, selectedId: "clara" });
+    const claraLines = [PAIR.annaClara, PAIR.borisClara, PAIR.claraDmytro, PAIR.rootAnna];
+
+    expect(view.lineIds).toEqual(new Set(claraLines));
+  });
+
+  it("emphasises only the panel pair and its two ends instead of the selection", () => {
+    const view = panelFocusViewOf({ connectionId: PAIR.claraDmytro, selectedId: "clara" });
+
+    expect(view.emphasis).toEqual({
+      characterIds: new Set(["clara", "dmytro"]),
+      connectionIds: new Set([PAIR.claraDmytro]),
+    });
+  });
 });
 
 describe("toGraphPersonFocusView", () => {
@@ -321,6 +392,22 @@ function focusViewOf({
     rootId: ROOT,
     semantics: toGraphPairSemanticsById({ connections, edges }),
   });
+}
+
+function panelFocusViewOf({
+  connectionId,
+  selectedId,
+}: {
+  connectionId: string;
+  selectedId: string;
+}) {
+  const active = toGraphPersonActiveFocus({
+    hover: { focus: null, lineAnchorId: null },
+    isLive: () => true,
+    panel: { id: connectionId, kind: "connection" },
+    selection: { id: selectedId, kind: "character" },
+  });
+  return focusViewOf({ focus: active.focus, lineAnchorId: active.lineAnchorId });
 }
 
 function relationship(

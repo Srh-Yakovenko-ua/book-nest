@@ -26,7 +26,6 @@ type GraphDetailsPanelProps = {
   children: ReactNode;
   focusKey?: string;
   focusMemoryRef?: RefObject<Nullable<string>>;
-  footer?: ReactNode;
   header?: ReactNode;
   heading?: string;
   headingVariant?: "display" | "label";
@@ -49,7 +48,6 @@ const PANEL_STYLES = {
       "absolute inset-y-2 right-2 z-10 w-full max-w-sm rounded-2xl border border-border bg-card shadow-lg",
     wide: "w-full rounded-2xl border border-border bg-card",
   },
-  footer: "flex shrink-0 flex-col gap-2 border-t border-border bg-card p-3",
   person: {
     column: "absolute inset-0 rounded-2xl border border-border bg-card shadow-card",
     overlay:
@@ -69,7 +67,6 @@ export function GraphDetailsPanel({
   children,
   focusKey,
   focusMemoryRef,
-  footer,
   header,
   heading,
   headingVariant = "label",
@@ -85,6 +82,7 @@ export function GraphDetailsPanel({
   const t = useTranslations("relationships.workspace.panel");
   const copy = labels ?? { close: t("close"), description: t("description") };
   const closeButton = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const isInline = open && widthClass !== "compact";
   const shouldFocus = isInline && autoFocus;
   const isPersonSheet = widthClass === "compact" && appearance === "person";
@@ -102,6 +100,10 @@ export function GraphDetailsPanel({
     }
     closeButton.current?.focus();
   }, [focusMemoryRef, memoryKey, shouldFocus]);
+
+  useEffect(() => {
+    if (body.current !== null) body.current.scrollTop = 0;
+  }, [memoryKey]);
 
   useEffect(() => {
     const button = closeButton.current;
@@ -124,7 +126,8 @@ export function GraphDetailsPanel({
         open={open}
       >
         <SheetContent
-          className="max-h-4/5 gap-0 safe-bottom"
+          className="group/panel max-h-4/5 gap-0 safe-bottom"
+          data-compact
           id={id}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -159,8 +162,9 @@ export function GraphDetailsPanel({
               </Button>
             </SheetClose>
           </div>
-          <div className={PANEL_STYLES.body}>{children}</div>
-          {footer === undefined ? null : <div className={PANEL_STYLES.footer}>{footer}</div>}
+          <div className={PANEL_STYLES.body} data-graph-panel-body ref={body}>
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     );
@@ -175,7 +179,9 @@ export function GraphDetailsPanel({
         open={open}
       >
         <SheetContent
-          className="max-h-4/5 scroll-pb-20 overflow-y-auto safe-bottom"
+          className="group/panel max-h-4/5 scroll-pb-20 overflow-y-auto safe-bottom"
+          data-compact
+          data-graph-panel-body
           id={id}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -239,8 +245,9 @@ export function GraphDetailsPanel({
             <UiIcon name="x" size={18} />
           </Button>
         </div>
-        <div className={PANEL_STYLES.body}>{children}</div>
-        {footer === undefined ? null : <div className={PANEL_STYLES.footer}>{footer}</div>}
+        <div className={PANEL_STYLES.body} data-graph-panel-body ref={body}>
+          {children}
+        </div>
       </aside>
     );
   }
@@ -267,7 +274,9 @@ export function GraphDetailsPanel({
           <UiIcon name="x" size={16} />
         </Button>
       </div>
-      <div className={PANEL_STYLES.default.body}>{children}</div>
+      <div className={PANEL_STYLES.default.body} data-graph-panel-body ref={body}>
+        {children}
+      </div>
     </aside>
   );
 }

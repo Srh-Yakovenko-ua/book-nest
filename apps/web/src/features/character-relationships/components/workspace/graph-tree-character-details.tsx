@@ -1,30 +1,49 @@
 "use client";
 
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
-import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { ChevronRight, Crown, GitMerge, UserRound, Users } from "lucide-react";
+import { Crown, GitMerge, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
 import { cn } from "@/lib/utils";
 
 import type { TreeRelative } from "../../model/workspace/graph-tree-relatives";
+import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
+import type { GraphNeighborRowView } from "./graph-neighbor-row";
 
 import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
-import { GraphPersonToneChip } from "./graph-person-relation-chip";
+import {
+  type GraphNeighborGroupMember,
+  toGraphNeighborGroups,
+  toGraphNeighborStats,
+} from "../../model/workspace/graph-neighbor-groups";
+import { GraphGroupedConnections } from "./graph-grouped-connections";
+import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
+import { GraphPanelStatsAbout } from "./graph-panel-stats-about";
 import { useGraphTreeLabels } from "./use-graph-tree-labels";
 
-const TREE_DETAILS = {
-  relativesPreview: 3,
+const TREE_STATS = {
+  cards: {
+    characters: { glyph: UserRound, icon: "user-round" },
+    relationships: { glyph: GitMerge, icon: "share" },
+    relatives: { glyph: Users, icon: "users-round" },
+  },
+  example: [
+    { gender: "male", type: "sibling_of" },
+    { gender: "male", type: "spouse_of" },
+  ],
+  terms: ["relatives", "relationships", "characters"],
 } as const;
 
 type GraphTreeCharacterDetailsProps = GraphTreeCharacterHeaderProps & {
+  actions?: ReactNode;
+  listMemory?: GraphGroupedConnectionsMemory;
   nodeOf: (id: string) => CharacterGraphNodeView | undefined;
   onOpenConnection: (connectionId: string) => void;
   relatives: readonly TreeRelative[];
@@ -40,10 +59,17 @@ type GraphTreeCharacterHeaderProps = {
   unknownGenerationLabel?: string;
 };
 
+type ShownTreeRelative = {
+  other: CharacterGraphNodeView;
+  relative: TreeRelative;
+};
+
 export function GraphTreeCharacterDetails({
+  actions,
   anchorName,
   generation,
   isRoot,
+  listMemory,
   node,
   nodeOf,
   onOpenConnection,
@@ -54,12 +80,38 @@ export function GraphTreeCharacterDetails({
   const t = useTranslations("relationships.workspace.tree.panel");
   const toSpokenRoles = useSpokenRelationshipRoles();
   const labels = useGraphTreeLabels();
-  const relativesId = useId();
-  const listId = useId();
-  const [showAll, setShowAll] = useState(false);
-  const visible = showAll ? relatives : relatives.slice(0, TREE_DETAILS.relativesPreview);
-  const canExpand = relatives.length > TREE_DETAILS.relativesPreview;
-  const relationships = relatives.reduce((sum, relative) => sum + relative.entries.length, 0);
+  const shown = relatives.flatMap((relative): ShownTreeRelative[] => {
+    const other = nodeOf(relative.otherId);
+    return other === undefined ? [] : [{ other, relative }];
+  });
+  const neighbors = {
+    items: shown,
+    otherIdOf: (item: ShownTreeRelative) => item.relative.otherId,
+    rolesOf: (item: ShownTreeRelative) => item.relative.roles,
+  };
+  const groups = toGraphNeighborGroups({
+    ...neighbors,
+    nameOf: (id) => nodeOf(id)?.displayName ?? id,
+  });
+  const stats = toGraphNeighborStats(neighbors);
+
+  function toRow({
+    item,
+    roles,
+  }: GraphNeighborGroupMember<ShownTreeRelative>): GraphNeighborRowView {
+    const chips = labels.roleChips({ gender: item.other.gender, roles });
+    return {
+      avatarUrl: item.other.displayMedia?.urls.thumb ?? null,
+      chips,
+      disambiguation: null,
+      isSelected: false,
+      label: t("openRelative", { label: toSpokenRoles(chips), name: item.other.displayName }),
+      meta: null,
+      name: item.other.displayName,
+      onSelect: () => onOpenConnection(item.relative.connectionId),
+      searchNames: [item.other.displayName, item.other.name],
+    };
+  }
 
   return (
     <>
@@ -70,100 +122,57 @@ export function GraphTreeCharacterDetails({
         node={node}
         ordinal={ordinal}
       />
-      <dl
-        aria-label={t("stats.label")}
-        className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2"
-      >
-        <StatTile
-          count={relatives.length}
-          icon={Users}
-          label={t("stats.relatives", { count: relatives.length })}
-        />
-        <StatTile
-          count={relationships}
-          icon={GitMerge}
-          label={t("stats.relationships", { count: relationships })}
-        />
-        <StatTile
-          count={treeCharacters}
-          icon={UserRound}
-          label={t("stats.characters", { count: treeCharacters })}
-        />
-      </dl>
-      <section aria-labelledby={relativesId} className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-heading text-base font-semibold text-ink" id={relativesId}>
-            {t("relatives")}
-          </h3>
-          {canExpand ? (
-            <Button
-              aria-controls={listId}
-              aria-expanded={showAll}
-              onClick={() => setShowAll((current) => !current)}
-              size="sm"
-              type="button"
-              variant="link"
-            >
-              {showAll ? t("relativesLess") : t("relativesAll", { count: relatives.length })}
-            </Button>
-          ) : null}
-        </div>
-        {relatives.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("noRelatives")}</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5" id={listId}>
-            {visible.map((relative) => {
-              const other = nodeOf(relative.otherId);
-              if (other === undefined) return null;
-              const chips = relative.entries.map((entry) =>
-                labels.role({ entry, gender: other.gender, perspectiveId: node.id }),
-              );
-              const roles = chips.filter(
-                (chip, index) => chips.findIndex((first) => first.label === chip.label) === index,
-              );
-              const hint = roles.find((role) => role.hint !== null)?.hint ?? null;
-              return (
-                <li key={relative.connectionId}>
-                  <button
-                    aria-label={t("openRelative", {
-                      label: toSpokenRoles(roles),
-                      name: other.displayName,
-                    })}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-                    onClick={() => onOpenConnection(relative.connectionId)}
-                    type="button"
-                  >
-                    <Avatar size="sm">
-                      {other.displayMedia === null ? null : (
-                        <AvatarImage alt="" src={other.displayMedia.urls.thumb} />
-                      )}
-                      <AvatarFallback>
-                        {other.displayName.trim().charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="truncate text-sm font-medium">{other.displayName}</span>
-                      <span className="flex min-w-0 flex-wrap gap-1">
-                        {roles.map((role) => (
-                          <GraphPersonToneChip
-                            key={role.label}
-                            label={role.label}
-                            tone={role.tone}
-                          />
-                        ))}
-                      </span>
-                      {hint === null ? null : (
-                        <span className="text-xs break-words text-muted-foreground">{hint}</span>
-                      )}
-                    </span>
-                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      <section aria-label={t("stats.label")} className={GRAPH_PANEL_STATS.section}>
+        <ul className={GRAPH_PANEL_STATS.list.trio}>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={TREE_STATS.cards.relatives.icon}
+              iconSlot={<TREE_STATS.cards.relatives.glyph aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.relatives")}</span>}
+              value={stats.characterCount}
+            />
+          </li>
+          <li className={GRAPH_PANEL_STATS.aboutItem}>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={TREE_STATS.cards.relationships.icon}
+              iconSlot={<TREE_STATS.cards.relationships.glyph aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.relationships")}</span>}
+              value={stats.relationshipCount}
+            />
+            <GraphPanelStatsAbout
+              definitions={TREE_STATS.terms.map((term) => ({
+                icon: TREE_STATS.cards[term].glyph,
+                term: t(`stats.${term}`),
+                text: t(`stats.explain.${term}`),
+              }))}
+              example={{
+                relationships: TREE_STATS.example,
+                text: t("stats.explain.example"),
+              }}
+            />
+          </li>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={TREE_STATS.cards.characters.icon}
+              iconSlot={<TREE_STATS.cards.characters.glyph aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.characters")}</span>}
+              value={treeCharacters}
+            />
+          </li>
+        </ul>
       </section>
+      {actions}
+      <GraphGroupedConnections
+        {...listMemory}
+        characterCount={null}
+        emptyReason="unavailable"
+        groups={groups}
+        rowOf={toRow}
+        scope="family"
+      />
     </>
   );
 }
@@ -233,28 +242,6 @@ export function GraphTreeCharacterHeader({
         </p>
       ) : null}
     </>
-  );
-}
-
-function StatTile({
-  count,
-  icon: Icon,
-  label,
-}: {
-  count: number;
-  icon: LucideIcon;
-  label: string;
-}) {
-  return (
-    <div className="flex flex-col items-center px-1 text-center">
-      <dt className="order-last mt-1 text-xs leading-tight text-muted-foreground">{label}</dt>
-      <dd className="flex flex-col items-center font-heading text-lg leading-none font-semibold text-ink tabular-nums">
-        <span aria-hidden className="flex h-5 items-center">
-          <Icon className="size-4 text-icon" />
-        </span>
-        <span className="mt-1">{count}</span>
-      </dd>
-    </div>
   );
 }
 

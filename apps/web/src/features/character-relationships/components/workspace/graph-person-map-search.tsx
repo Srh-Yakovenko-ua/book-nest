@@ -1,54 +1,72 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-import type { RefObject } from "react";
+import type { CharacterGraphNodeView, Nullable } from "@app/shared";
+import type { ComponentProps, RefObject } from "react";
 
-import { Search } from "lucide-react";
+import { ChevronDown, LocateFixed, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UiIcon } from "@/components/icons";
+import { TruncatedText } from "@/components/truncated-text";
 import { Button } from "@/components/ui/button";
 import {
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
-import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
+import type { GraphPersonMapSearchMap } from "./graph-person-map-search-panel";
 
-import { GENEALOGY_SEARCH } from "../../model/workspace/graph-genealogy-navigation";
-import { toGraphPersonMapSearchResults } from "../../model/workspace/graph-person-map-search";
+import { GraphPersonMapSearchPanel } from "./graph-person-map-search-panel";
+import { GraphToolbarPickedValue, GraphToolbarPickIcon } from "./graph-toolbar-picked-value";
 
 const MAP_SEARCH = {
+  clear:
+    "absolute inset-y-0 right-0.5 my-auto size-11 text-muted-foreground sm:right-1.5 sm:size-7",
+  collisionPadding: 16,
   dialog: "top-24 translate-y-0 gap-0 overflow-hidden p-0",
-  list: "max-h-80",
-  popover: "w-80 p-0",
-  trigger: "h-10 shrink-0",
+  field: {
+    block: "relative min-w-0 flex-1",
+    inline: "relative w-60 max-w-85 min-w-0 grow basis-60",
+  },
+  header: "gap-1 px-3 pt-3",
+  popover: "w-90 max-w-(--radix-popover-content-available-width) gap-0 p-0",
+  trigger: "h-11 w-full justify-between gap-2 px-3 py-0 font-normal sm:h-10",
+  triggerWithClear: "pr-12 sm:pr-10",
 } as const;
 
-type GraphPersonMapSearchSource = {
-  characters: GraphWorkspacePresentation["characters"];
+export type GraphPersonMapSearchSource = {
+  map: GraphPersonMapSearchMap;
+  onClear: () => void;
   onSelect: (characterId: string) => void;
 };
 
-type MapSearchPick = GraphPersonMapSearchSource & {
+type MapSearchPick = Pick<GraphPersonMapSearchSource, "map" | "onSelect"> & {
   event: Event;
   picked: RefObject<Nullable<string>>;
   returnFocus: RefObject<Nullable<HTMLElement>>;
 };
 
 export function GraphPersonMapSearchDialog({
-  characters,
+  map,
   onOpenChange,
   onSelect,
   open,
   returnFocus,
-}: GraphPersonMapSearchSource & {
+}: Pick<GraphPersonMapSearchSource, "map" | "onSelect"> & {
   onOpenChange: (open: boolean) => void;
   open: boolean;
   returnFocus: RefObject<Nullable<HTMLElement>>;
@@ -61,17 +79,20 @@ export function GraphPersonMapSearchDialog({
       <DialogContent
         className={MAP_SEARCH.dialog}
         onCloseAutoFocus={(event) => {
-          if (settlePick({ characters, event, onSelect, picked, returnFocus })) return;
+          if (settlePick({ event, map, onSelect, picked, returnFocus })) return;
           event.preventDefault();
           returnFocus.current?.focus();
         }}
         onOpenAutoFocus={() => undefined}
         showCloseButton={false}
       >
-        <DialogTitle className="sr-only">{t("trigger")}</DialogTitle>
-        <DialogDescription className="sr-only">{t("description")}</DialogDescription>
-        <MapSearchPanel
-          characters={characters}
+        <DialogHeader className={MAP_SEARCH.header}>
+          <DialogTitle className="text-lg">{t("title")}</DialogTitle>
+          <DialogDescription>{t("description")}</DialogDescription>
+        </DialogHeader>
+        <GraphPersonMapSearchPanel
+          label={t("label")}
+          map={map}
           onPick={(characterId) => {
             picked.current = characterId;
             onOpenChange(false);
@@ -82,29 +103,78 @@ export function GraphPersonMapSearchDialog({
   );
 }
 
-export function GraphPersonMapSearchPopover({ characters, onSelect }: GraphPersonMapSearchSource) {
+export function GraphPersonMapSearchPopover({
+  compact = false,
+  map,
+  onClear,
+  onSelect,
+}: GraphPersonMapSearchSource & { compact?: boolean }) {
   const t = useTranslations("relationships.workspace.mapSearch");
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const picked = useRef<Nullable<string>>(null);
+  const descriptionId = useId();
+  const selected =
+    map.selectedId === null ? null : (map.characters.get(map.selectedId)?.node ?? null);
+  const field = MAP_SEARCH.field[compact ? "block" : "inline"];
+  const clear =
+    selected === null ? null : (
+      <MapSearchClear
+        onClear={() => {
+          trigger.current?.focus({ preventScroll: true });
+          onClear();
+        }}
+      />
+    );
+
+  if (compact) {
+    return (
+      <>
+        <div className={field}>
+          <MapSearchTrigger
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+            ref={trigger}
+            selected={selected}
+          />
+          {clear}
+        </div>
+        <GraphPersonMapSearchDialog
+          map={map}
+          onOpenChange={setOpen}
+          onSelect={onSelect}
+          open={open}
+          returnFocus={trigger}
+        />
+      </>
+    );
+  }
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        <Button className={MAP_SEARCH.trigger} ref={trigger} type="button" variant="secondary">
-          <Search aria-hidden className="size-4" />
-          {t("trigger")}
-        </Button>
-      </PopoverTrigger>
+      <div className={field}>
+        <PopoverTrigger asChild>
+          <MapSearchTrigger ref={trigger} selected={selected} />
+        </PopoverTrigger>
+        {clear}
+      </div>
       <PopoverContent
         align="start"
+        aria-label={t("title")}
         className={MAP_SEARCH.popover}
+        collisionPadding={MAP_SEARCH.collisionPadding}
         onCloseAutoFocus={(event) => {
-          settlePick({ characters, event, onSelect, picked, returnFocus: trigger });
+          settlePick({ event, map, onSelect, picked, returnFocus: trigger });
         }}
       >
-        <MapSearchPanel
-          characters={characters}
+        <PopoverHeader aria-hidden className={MAP_SEARCH.header}>
+          <PopoverTitle className="text-base">{t("title")}</PopoverTitle>
+          <PopoverDescription id={descriptionId}>{t("description")}</PopoverDescription>
+        </PopoverHeader>
+        <GraphPersonMapSearchPanel
+          describedBy={descriptionId}
+          label={t("title")}
+          map={map}
           onPick={(characterId) => {
             picked.current = characterId;
             setOpen(false);
@@ -115,75 +185,72 @@ export function GraphPersonMapSearchPopover({ characters, onSelect }: GraphPerso
   );
 }
 
-function MapSearchPanel({
-  characters,
-  onPick,
-}: {
-  characters: GraphWorkspacePresentation["characters"];
-  onPick: (characterId: string) => void;
-}) {
+function MapSearchClear({ onClear }: { onClear: () => void }) {
   const t = useTranslations("relationships.workspace.mapSearch");
-  const tPerson = useTranslations("relationships.workspace.panel.person");
-  const [query, setQuery] = useState("");
-  const results = toGraphPersonMapSearchResults({
-    candidates: [...characters.values()].map((character) => ({
-      hop: character.hop,
-      id: character.node.id,
-      isRoot: character.isRoot,
-      name: character.node.displayName,
-      node: character.node,
-    })),
-    query,
-  });
-
-  function toPlace({ hop, isRoot }: { hop: Nullable<number>; isRoot: boolean }) {
-    if (isRoot) return tPerson("root");
-    return hop === null ? null : tPerson("hops", { count: hop });
-  }
 
   return (
-    <Command label={t("label")} shouldFilter={false}>
-      <CommandInput
-        maxLength={GENEALOGY_SEARCH.maxQueryLength}
-        onValueChange={setQuery}
-        placeholder={t("placeholder")}
-        value={query}
-      />
-      <CommandList className={MAP_SEARCH.list} label={t("results")}>
-        <CommandEmpty>{t("empty")}</CommandEmpty>
-        {results.map(({ hop, id, isRoot, name, node }) => (
-          <CommandItem
-            className="min-h-11 cursor-pointer gap-3"
-            key={id}
-            onSelect={() => onPick(id)}
-            value={id}
-          >
-            <Avatar className="size-8 shrink-0">
-              {node.displayMedia === null ? null : (
-                <AvatarImage alt="" className="object-cover" src={node.displayMedia.urls.thumb} />
-              )}
-              <AvatarFallback className="font-heading text-sm">
-                {name.trim().charAt(0).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <span className="flex min-w-0 flex-col">
-              <span className="font-medium break-words text-foreground">{name}</span>
-              <span className="text-xs text-muted-foreground">{toPlace({ hop, isRoot })}</span>
-            </span>
-          </CommandItem>
-        ))}
-      </CommandList>
-      <p className="sr-only" role="status">
-        {results.length === 0 ? t("empty") : ""}
-      </p>
-    </Command>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          aria-label={t("clear")}
+          className={MAP_SEARCH.clear}
+          onClick={onClear}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
+          <UiIcon name="x" size={16} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{t("clearHint")}</TooltipContent>
+    </Tooltip>
   );
 }
 
-function settlePick({ characters, event, onSelect, picked, returnFocus }: MapSearchPick): boolean {
+function MapSearchTrigger({
+  selected,
+  ...props
+}: ComponentProps<typeof Button> & { selected: Nullable<CharacterGraphNodeView> }) {
+  const t = useTranslations("relationships.workspace.mapSearch");
+
+  return (
+    <Button
+      {...props}
+      aria-label={
+        selected === null ? undefined : t("selectedTrigger", { name: selected.displayName })
+      }
+      className={cn(MAP_SEARCH.trigger, selected !== null && MAP_SEARCH.triggerWithClear)}
+      type="button"
+      variant="outline"
+    >
+      {selected === null ? (
+        <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+          <GraphToolbarPickIcon icon={Search} tone="neutral" />
+          <span className="truncate">{t("trigger")}</span>
+        </span>
+      ) : (
+        <GraphToolbarPickedValue
+          caption={t("selectedCaption")}
+          icon={LocateFixed}
+          name={selected.displayName}
+          nameSlot={
+            <TruncatedText
+              className="max-w-full text-sm leading-5 text-foreground"
+              text={selected.displayName}
+            />
+          }
+          tone="neutral"
+        />
+      )}
+      <ChevronDown aria-hidden className="text-muted-foreground" />
+    </Button>
+  );
+}
+
+function settlePick({ event, map, onSelect, picked, returnFocus }: MapSearchPick): boolean {
   const characterId = picked.current;
   picked.current = null;
-  if (characterId === null || !characters.has(characterId)) return false;
+  if (characterId === null || !map.characters.has(characterId)) return false;
   event.preventDefault();
   returnFocus.current?.focus();
   onSelect(characterId);

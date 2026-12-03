@@ -2,57 +2,38 @@
 
 import type { Nullable } from "@app/shared";
 
-import { CHARACTER_GRAPH_DEPTH_MAX, CHARACTER_GRAPH_DEPTH_MIN } from "@app/shared";
-import { Route, Search } from "lucide-react";
+import { Route } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
 
-import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Segmented } from "@/components/ui/segmented";
-import { cn } from "@/lib/utils";
 
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { TreeOptions } from "../../model/workspace/graph-tree-scene";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
-import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphGenealogyBarProps } from "./graph-genealogy-bar";
 import type { GraphToolbarNetwork } from "./graph-network-toolbar";
+import type { GraphPersonMapSearchSource } from "./graph-person-map-search";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { GRAPH_TREE_SCOPES } from "../../model/workspace/graph-workspace-params";
 import { RelationshipParticipantPicker } from "../relationship-participant-picker";
 import { GraphGenealogyBar } from "./graph-genealogy-bar";
 import { GraphNetworkToolbar } from "./graph-network-toolbar";
-import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
-import { GraphPersonLinesSwitch } from "./graph-person-lines-switch";
-import { GraphPersonMapSearchDialog, GraphPersonMapSearchPopover } from "./graph-person-map-search";
-import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
+import { GraphPersonToolbar } from "./graph-person-toolbar";
+import { GraphToolbarMoreActions } from "./graph-toolbar-more-actions";
 import { GraphTreeFiltersPanel } from "./graph-tree-filters-panel";
 import { GraphTreeGenerationsControl } from "./graph-tree-generations-control";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
 const TOOLBAR = {
-  depthOptions: Array.from(
-    { length: CHARACTER_GRAPH_DEPTH_MAX - CHARACTER_GRAPH_DEPTH_MIN + 1 },
-    (_, index) => CHARACTER_GRAPH_DEPTH_MIN + index,
-  ),
   pickerId: "graph-workspace-root-picker",
 } as const;
 
 export type GraphToolbarGenealogy = Omit<GraphGenealogyBarProps, "compact" | "linkTypes" | "more">;
 
-export type GraphToolbarMapSearch = {
-  characters: GraphWorkspacePresentation["characters"];
-  onSelect: (characterId: string) => void;
-};
+export type GraphToolbarMapSearch = GraphPersonMapSearchSource;
 
 type GraphWorkspaceToolbarProps = {
   actions: GraphWorkspaceState["actions"];
@@ -114,11 +95,8 @@ export function GraphWorkspaceToolbar({
   const usesRoot = params.view !== "network" && !isGenealogy;
   const isGuidedStart = usesRoot && params.characterId === null;
   const isPersonScene = params.view === "person" && !isGuidedStart;
-  const isPersonCompact = isPersonScene && widthClass === "compact";
-  const grouped = (isTree && (isShort || widthClass === "compact")) || isPersonCompact;
+  const grouped = isTree && (isShort || widthClass === "compact");
   const pathFrom = params.view === "network" ? null : params.characterId;
-  const isPersonControls = isPersonScene && !isPersonCompact;
-  const controlSize = isPersonCompact ? "touch" : "toolbar";
 
   if (params.view === "network") {
     return (
@@ -132,6 +110,20 @@ export function GraphWorkspaceToolbar({
         }}
         network={network}
         onOpenPath={() => actions.openPath({ from: null, origin: "toolbar" })}
+      />
+    );
+  }
+
+  if (isPersonScene) {
+    return (
+      <GraphPersonToolbar
+        actions={actions}
+        bookId={bookId}
+        compact={widthClass === "compact"}
+        filtersTriggerId={filtersTriggerId}
+        mapSearch={mapSearch}
+        params={params}
+        rootParticipant={rootParticipant}
       />
     );
   }
@@ -150,8 +142,7 @@ export function GraphWorkspaceToolbar({
       />
     );
     const more = (
-      <MoreActions
-        mapSearch={null}
+      <GraphToolbarMoreActions
         onOpenPath={() => actions.openPath({ from: pathFrom })}
         triggerClassName="size-10"
       />
@@ -194,24 +185,6 @@ export function GraphWorkspaceToolbar({
           />
         </div>
       ) : null}
-      {isPersonScene ? (
-        <div className={cn("flex items-center gap-2", isPersonCompact && "flex-1")}>
-          <span aria-hidden className="hidden text-sm text-muted-foreground @3xl/workspace:inline">
-            {t("depth.label")}
-          </span>
-          <Segmented
-            block={isPersonCompact}
-            label={t("depth.label")}
-            onValueChange={(value) => actions.setDepth(Number(value))}
-            options={TOOLBAR.depthOptions.map((depth) => ({
-              label: t("depth.short", { depth }),
-              value: String(depth),
-            }))}
-            size={controlSize}
-            value={String(params.depth)}
-          />
-        </div>
-      ) : null}
       {isTree && !isGuidedStart ? (
         <>
           <GraphTreeGenerationsControl actions={actions} params={params} widthClass={widthClass} />
@@ -222,25 +195,10 @@ export function GraphWorkspaceToolbar({
           />
         </>
       ) : null}
-      {isPersonScene ? (
-        <GraphPersonFiltersPanel
-          categories={params.categories}
-          onChange={actions.setFilters}
-          onReset={actions.resetFilters}
-          triggerId={filtersTriggerId}
-          triggerSize={isPersonCompact ? "touch" : "regular"}
-          types={params.types}
-        />
-      ) : null}
       {grouped ? (
-        <MoreActions
-          mapSearch={isPersonCompact && params.personMode === "map" ? mapSearch : null}
-          onOpenPath={() =>
-            actions.openPath(
-              isPersonCompact ? { from: pathFrom, origin: "toolbar" } : { from: pathFrom },
-            )
-          }
-          triggerClassName={isPersonCompact ? "size-11" : "size-10"}
+        <GraphToolbarMoreActions
+          onOpenPath={() => actions.openPath({ from: pathFrom })}
+          triggerClassName="size-10"
         />
       ) : (
         <Button
@@ -254,89 +212,6 @@ export function GraphWorkspaceToolbar({
           {t("pathEntry")}
         </Button>
       )}
-      {isPersonControls && params.personMode === "map" ? (
-        <GraphPersonLinesSwitch actions={actions} params={params} />
-      ) : null}
-      {isPersonControls && params.personMode === "map" && mapSearch !== null ? (
-        <GraphPersonMapSearchPopover
-          characters={mapSearch.characters}
-          onSelect={mapSearch.onSelect}
-        />
-      ) : null}
-      {isPersonControls ? (
-        <div className="ml-auto">
-          <GraphPersonModeSwitch actions={actions} block={false} params={params} size="toolbar" />
-        </div>
-      ) : null}
     </div>
-  );
-}
-
-function MoreActions({
-  mapSearch,
-  onOpenPath,
-  triggerClassName,
-}: {
-  mapSearch: Nullable<GraphToolbarMapSearch>;
-  onOpenPath: () => void;
-  triggerClassName: "size-10" | "size-11";
-}) {
-  const t = useTranslations("relationships.workspace");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const isSearchRequested = useRef(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            aria-label={t("toolbar.more")}
-            className={triggerClassName}
-            data-graph-path-origin="toolbar"
-            ref={trigger}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <UiIcon name="more" size={18} />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-72"
-          onCloseAutoFocus={(event) => {
-            if (!isSearchRequested.current) return;
-            isSearchRequested.current = false;
-            event.preventDefault();
-            setIsSearchOpen(true);
-          }}
-        >
-          {mapSearch === null ? null : (
-            <DropdownMenuItem
-              onSelect={() => {
-                isSearchRequested.current = true;
-              }}
-            >
-              <Search aria-hidden />
-              {t("mapSearch.trigger")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={onOpenPath}>
-            <Route aria-hidden />
-            {t("pathEntry")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {mapSearch === null ? null : (
-        <GraphPersonMapSearchDialog
-          characters={mapSearch.characters}
-          onOpenChange={setIsSearchOpen}
-          onSelect={mapSearch.onSelect}
-          open={isSearchOpen}
-          returnFocus={trigger}
-        />
-      )}
-    </>
   );
 }

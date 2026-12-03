@@ -7,6 +7,7 @@ import { assertNever } from "@/lib/assert-never";
 import type { RelationshipActions } from "../../model/relationship-adapter";
 import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
+import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
 import type {
   GraphNetworkAggregateExplore,
   GraphNetworkAggregatePair,
@@ -43,6 +44,7 @@ export type GraphNetworkPanelContentProps = {
   isCharacterOnMap: (characterId: string) => boolean;
   isConnectionOnMap: (connectionId: string) => boolean;
   labelOf: (bucket: NetworkBucket) => string;
+  listMemory?: GraphGroupedConnectionsMemory;
   onExplore: (target: { aggregateId: string; bucketId: string }) => void;
   onExploreAround: (characterId: string) => void;
   onFindPath: (characterId: string) => void;
@@ -146,6 +148,7 @@ function CharacterContent({
   isCharacterOnMap,
   isConnectionOnMap,
   labelOf,
+  listMemory,
   onExploreAround,
   onFindPath,
   onFocusOnMap,
@@ -205,6 +208,7 @@ function CharacterContent({
         ),
       }}
       groupLabel={groupLabelOf(node.id)}
+      listMemory={listMemory}
       node={node}
       onExploreAround={() => onExploreAround(node.id)}
       onFindPath={() => onFindPath(node.id)}
