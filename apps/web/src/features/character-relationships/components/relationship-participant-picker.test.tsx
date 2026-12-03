@@ -6,6 +6,7 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
+import type { RelationshipPickerValueViewProps } from "./relationship-participant-picker";
 
 import {
   makeCharacterPage,
@@ -25,6 +26,7 @@ type RosterPerson = Pick<RelationshipParticipant, "id" | "name">;
 const picker = messages.relationships.editor.picker;
 
 const PICKER = {
+  clearHint: "Clear the center of the map",
   clearLabel: "Clear the chosen character",
   hintId: "relationship-participant-hint",
   id: "relationship-participant",
@@ -85,6 +87,10 @@ async function narrowTheOpenSearch() {
   await waitFor(() =>
     expect(screen.getAllByRole("option")).toHaveLength(NARROWER_SEARCH.results.length),
   );
+}
+
+function OwnerValue({ participant }: RelationshipPickerValueViewProps) {
+  return <span>{participant.id}</span>;
 }
 
 function participantOf({ id, name }: RosterPerson): RelationshipParticipant {
@@ -409,6 +415,28 @@ describe("RelationshipParticipantPicker clear button", () => {
 
     expect(onClear).toHaveBeenCalledOnce();
   });
+
+  it("explains the clear button in a tooltip on hover when the owner gives a hint", async () => {
+    renderPicker({
+      clear: { hint: PICKER.clearHint, label: PICKER.clearLabel, onClear: vi.fn() },
+      value: participantOf(AEGON.conqueror),
+    });
+
+    await userEvent.hover(screen.getByRole("button", { name: PICKER.clearLabel }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(PICKER.clearHint);
+  });
+
+  it("shows no tooltip over the clear button when the owner gives no hint", async () => {
+    renderPicker({
+      clear: { label: PICKER.clearLabel, onClear: vi.fn() },
+      value: participantOf(AEGON.conqueror),
+    });
+
+    await userEvent.hover(screen.getByRole("button", { name: PICKER.clearLabel }));
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
 });
 
 describe("RelationshipParticipantPicker empty trigger", () => {
@@ -430,5 +458,17 @@ describe("RelationshipParticipantPicker empty trigger", () => {
 
     expect(within(trigger()).getByText(AEGON.conqueror.name)).toBeInTheDocument();
     expect(within(trigger()).queryByText(PICKER.placeholder)).not.toBeInTheDocument();
+  });
+});
+
+describe("RelationshipParticipantPicker owner's value", () => {
+  it("shows the owner's value in place of the chosen character chip", () => {
+    renderPicker({
+      value: participantOf(AEGON.conqueror),
+      valueView: OwnerValue,
+    });
+
+    expect(within(trigger()).getByText(AEGON.conqueror.id)).toBeInTheDocument();
+    expect(within(trigger()).queryByText(AEGON.conqueror.qualifier)).not.toBeInTheDocument();
   });
 });

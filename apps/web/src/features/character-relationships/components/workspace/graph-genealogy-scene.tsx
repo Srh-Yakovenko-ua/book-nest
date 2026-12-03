@@ -312,14 +312,18 @@ function CharacterActions({
   const t = useTranslations("relationships.workspace.genealogy.panel");
 
   return (
-    <>
-      <Button className="w-full" onClick={() => actions.makeCenter(characterId)} type="button">
+    <div className="flex flex-col gap-2">
+      <Button
+        className="w-full group-data-compact/panel:h-11"
+        onClick={() => actions.makeCenter(characterId)}
+        type="button"
+      >
         <Network aria-hidden />
         {t("openBranch")}
       </Button>
       <div className="grid grid-cols-2 gap-2">
         <Button
-          className="w-full"
+          className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.openPath({ from: characterId })}
           type="button"
           variant="outline"
@@ -327,14 +331,14 @@ function CharacterActions({
           <Route aria-hidden />
           {t("findPath")}
         </Button>
-        <Button asChild className="w-full" variant="outline">
+        <Button asChild className="w-full group-data-compact/panel:h-11" variant="outline">
           <Link href={getCharacterDetailsPath({ bookId, characterId })}>
             <UserRound aria-hidden />
             {t("profile")}
           </Link>
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -392,11 +396,6 @@ function GenealogyPanel({
       autoFocus={selection !== null}
       focusKey={toTargetKey(target)}
       focusMemoryRef={focusMemoryRef}
-      footer={
-        characterId === undefined ? undefined : (
-          <CharacterActions actions={actions} bookId={bookId} characterId={characterId} />
-        )
-      }
       heading={t(`tree.panel.heading.${isPair ? "connection" : "character"}`)}
       onClose={treePanel.onClose}
       onRestoreFocus={onRestoreFocus}
@@ -406,6 +405,9 @@ function GenealogyPanel({
     >
       {character === undefined ? null : (
         <GraphGenealogyCharacterDetails
+          actions={
+            <CharacterActions actions={actions} bookId={bookId} characterId={character.node.id} />
+          }
           anchorName={anchorId === undefined ? null : fullNameOf(anchorId)}
           collapse={
             (scene.childCountById.get(character.node.id) ?? 0) === 0

@@ -121,7 +121,17 @@ function makeGenealogy(overrides: Partial<GraphToolbarGenealogy> = {}): GraphToo
 function makeMapSearch(): GraphToolbarMapSearch {
   const node = makeRelationshipGraphNode({ id: CHARACTER_ID, name: ROOT_PARTICIPANT.name });
   const root = { branchSize: 0, canCollapse: false, canExpand: false, hop: 0, isRoot: true, node };
-  return { characters: new Map([[node.id, root]]), onSelect: vi.fn() };
+  return {
+    map: {
+      characters: new Map([[node.id, root]]),
+      connections: [],
+      edges: [],
+      rootId: node.id,
+      selectedId: null,
+    },
+    onClear: vi.fn(),
+    onSelect: vi.fn(),
+  };
 }
 
 function makeNetwork(overrides: Partial<GraphToolbarNetwork> = {}): GraphToolbarNetwork {
@@ -917,7 +927,7 @@ describe("GraphWorkspaceToolbar", () => {
       search: { characterId: CHARACTER_ID },
     });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clearCenter }));
 
     expect(actions.clearCharacter).toHaveBeenCalledOnce();
   });
@@ -946,10 +956,10 @@ describe("GraphWorkspaceToolbar", () => {
       search: { characterId: CHARACTER_ID },
     });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.picker.clear }));
+    await userEvent.click(screen.getByRole("button", { name: copy.picker.clearCenter }));
 
     expect(actions.clearCharacter).toHaveBeenCalledOnce();
-    expect(screen.getByRole("combobox", { name: copy.picker.label })).not.toHaveFocus();
+    expect(screen.getByRole("combobox", { name: copy.picker.caption })).not.toHaveFocus();
   });
 
   it("offers only the path search among the person controls before a central character is chosen", () => {
@@ -957,7 +967,7 @@ describe("GraphWorkspaceToolbar", () => {
     renderToolbar({ search: {} });
 
     expect(screen.getByRole("button", { name: copy.pathEntry })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: copy.picker.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: copy.picker.caption })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: copy.depth.label })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.filters.trigger })).not.toBeInTheDocument();
   });
@@ -966,7 +976,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
 
-    expect(screen.getByRole("combobox", { name: copy.picker.label })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: copy.picker.caption })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.filters.trigger })).toBeInTheDocument();
   });
@@ -975,7 +985,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
 
-    expect(screen.queryByRole("button", { name: copy.picker.clear })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.picker.clearCenter })).not.toBeInTheDocument();
   });
 
   it("marks the person filters trigger as opening a dialog", () => {
@@ -1101,9 +1111,13 @@ describe("GraphWorkspaceToolbar", () => {
     expect(setPersonLines).toHaveBeenCalledExactlyOnceWith("all");
   });
 
-  it("leaves the path search button out of the compact person toolbar", () => {
+  it("leaves the path search button out of the compact person map", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+    renderToolbar({
+      mapSearch: makeMapSearch(),
+      search: { characterId: CHARACTER_ID },
+      widthClass: "compact",
+    });
 
     expect(screen.queryByRole("button", { name: copy.pathEntry })).not.toBeInTheDocument();
   });
@@ -1111,7 +1125,12 @@ describe("GraphWorkspaceToolbar", () => {
   it("starts the path at the central character from the compact person menu", async () => {
     stubScreenHeight(false);
     const actions = makeActions();
-    renderToolbar({ actions, search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+    renderToolbar({
+      actions,
+      mapSearch: makeMapSearch(),
+      search: { characterId: CHARACTER_ID },
+      widthClass: "compact",
+    });
 
     await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
     const menu = await screen.findByRole("menu");
@@ -1125,7 +1144,11 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("marks the compact person menu trigger as where the path search opened from", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+    renderToolbar({
+      mapSearch: makeMapSearch(),
+      search: { characterId: CHARACTER_ID },
+      widthClass: "compact",
+    });
 
     expect(screen.getByRole("button", { name: copy.toolbar.more })).toHaveAttribute(
       "data-graph-path-origin",
@@ -1153,7 +1176,11 @@ describe("GraphWorkspaceToolbar", () => {
 
   it("gives the compact person filters and menu triggers the touch size", () => {
     stubScreenHeight(false);
-    renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
+    renderToolbar({
+      mapSearch: makeMapSearch(),
+      search: { characterId: CHARACTER_ID },
+      widthClass: "compact",
+    });
 
     expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveClass("h-11");
     expect(screen.getByRole("button", { name: copy.toolbar.more })).toHaveClass("size-11");
@@ -1167,15 +1194,6 @@ describe("GraphWorkspaceToolbar", () => {
       "data-size",
       "toolbar",
     );
-  });
-
-  it("offers the map search after the lines switch on the wide person map", () => {
-    stubScreenHeight(false);
-    renderToolbar({ mapSearch: makeMapSearch(), search: { characterId: CHARACTER_ID } });
-
-    const lines = screen.getByRole("radiogroup", { name: copy.personLines.label });
-    const mapSearch = screen.getByRole("button", { name: copy.mapSearch.trigger });
-    expect(lines.compareDocumentPosition(mapSearch)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("leaves the map search out of the wide person list", () => {
@@ -1195,57 +1213,5 @@ describe("GraphWorkspaceToolbar", () => {
 
     expect(screen.getByRole("radiogroup", { name: copy.personLines.label })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.mapSearch.trigger })).not.toBeInTheDocument();
-  });
-
-  it("opens the map search over the map characters from the compact person menu", async () => {
-    stubScreenHeight(false);
-    renderToolbar({
-      mapSearch: makeMapSearch(),
-      search: { characterId: CHARACTER_ID },
-      widthClass: "compact",
-    });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
-    const menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: copy.mapSearch.trigger }));
-
-    const dialog = await screen.findByRole("dialog", { name: copy.mapSearch.trigger });
-    expect(within(dialog).getByRole("option", { name: /Geralt/ })).toBeInTheDocument();
-  });
-
-  it("returns the focus to the compact person menu trigger once the map search is dismissed", async () => {
-    stubScreenHeight(false);
-    renderToolbar({
-      mapSearch: makeMapSearch(),
-      search: { characterId: CHARACTER_ID },
-      widthClass: "compact",
-    });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
-    const menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: copy.mapSearch.trigger }));
-    await screen.findByRole("dialog", { name: copy.mapSearch.trigger });
-    await userEvent.keyboard("{Escape}");
-
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: copy.toolbar.more })).toHaveFocus(),
-    );
-  });
-
-  it("leaves the map search out of the compact person menu in the list", async () => {
-    stubScreenHeight(false);
-    renderToolbar({
-      mapSearch: makeMapSearch(),
-      search: { characterId: CHARACTER_ID, personMode: "list" },
-      widthClass: "compact",
-    });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.more }));
-    const menu = await screen.findByRole("menu");
-
-    expect(within(menu).getByRole("menuitem", { name: copy.pathEntry })).toBeInTheDocument();
-    expect(
-      within(menu).queryByRole("menuitem", { name: copy.mapSearch.trigger }),
-    ).not.toBeInTheDocument();
   });
 });

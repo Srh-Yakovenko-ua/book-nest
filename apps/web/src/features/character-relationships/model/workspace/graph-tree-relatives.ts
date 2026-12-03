@@ -1,6 +1,9 @@
 import type { GraphConnection } from "./graph-connections";
+import type { GraphNeighborRole } from "./graph-neighbor-role";
 import type { TreePairSemantics } from "./graph-tree-pairs";
 import type { TreeEdgeEntry } from "./graph-tree-scene";
+
+import { toGraphNeighborTreeRole } from "./graph-neighbor-role";
 
 const RELATIVE_RANK = {
   child: 4,
@@ -18,6 +21,7 @@ export type TreeRelative = {
   entries: readonly TreeEdgeEntry[];
   otherId: string;
   rank: number;
+  roles: readonly GraphNeighborRole[];
 };
 
 export function toTreeRelatives({
@@ -42,6 +46,9 @@ export function toTreeRelatives({
           entries: pair.entries,
           otherId: connection.sourceId === characterId ? connection.targetId : connection.sourceId,
           rank: Math.min(...pair.entries.map((entry) => toEntryRank({ characterId, entry }))),
+          roles: pair.entries.map((entry) =>
+            toGraphNeighborTreeRole({ entry, selectedId: characterId }),
+          ),
         },
       ];
     })

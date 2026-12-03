@@ -9,13 +9,14 @@ import { useId } from "react";
 import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
 import { cn } from "@/lib/utils";
 
 import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
 import { GraphNetworkPanelList } from "./graph-network-panel-list";
-import { GraphNetworkStatTile } from "./graph-network-stat-tile";
+import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
 import { GraphPersonRelationChip } from "./graph-person-relation-chip";
 import { GRAPH_PERSON_TONES } from "./graph-person-tones";
 import { useGraphPairLabel } from "./use-graph-pair-label";
@@ -78,19 +79,27 @@ export function GraphNetworkAggregateDetails({
           <TruncatedText lines={2} text={targetLabel} />
         </span>
       </h3>
-      <section aria-label={t("stats.label")}>
-        <dl className="grid grid-cols-2 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2">
-          <GraphNetworkStatTile
-            count={edgeCount}
-            icon={Waypoints}
-            label={t("stats.relations", { count: edgeCount })}
-          />
-          <GraphNetworkStatTile
-            count={pairCount}
-            icon={Users}
-            label={t("stats.pairs", { count: pairCount })}
-          />
-        </dl>
+      <section aria-label={t("stats.label")} className={GRAPH_PANEL_STATS.section}>
+        <ul className={GRAPH_PANEL_STATS.list.pair}>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.card}
+              icon="link"
+              iconSlot={<Waypoints aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.relations")}</span>}
+              value={edgeCount}
+            />
+          </li>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.card}
+              icon="users-round"
+              iconSlot={<Users aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.pairs")}</span>}
+              value={pairCount}
+            />
+          </li>
+        </ul>
         {visiblePairCount < pairCount ? (
           <p className="mt-1.5 text-xs text-muted-foreground">
             {t("partial", { shown: visiblePairCount, total: pairCount })}

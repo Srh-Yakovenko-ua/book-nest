@@ -26,11 +26,13 @@ import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-contro
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import { toGraphPairEntries } from "../../model/workspace/graph-person-semantics";
 import { toGraphTreeLegendKeys } from "../../model/workspace/graph-tree-legend-keys";
 import { toTreeRelatives } from "../../model/workspace/graph-tree-relatives";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import { GraphDetailsPanel } from "./graph-details-panel";
+import { GraphPanelBackButton } from "./graph-panel-back-button";
 import { GraphTreeCharacterDetails } from "./graph-tree-character-details";
 import { GraphTreeConnectionsList } from "./graph-tree-connections-list";
 import { GraphTreeLegend } from "./graph-tree-legend";
@@ -39,6 +41,7 @@ import { GraphTreePairDetails } from "./graph-tree-pair-details";
 import { GraphTreeStatus } from "./graph-tree-status";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
+import { useGraphPanelListMemory } from "./use-graph-panel-list-memory";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
@@ -252,16 +255,20 @@ function CharacterActions({
   const t = useTranslations("relationships.workspace.tree.panel");
 
   return (
-    <>
+    <div className="flex flex-col gap-2">
       {isRoot ? null : (
-        <Button className="w-full" onClick={() => actions.makeCenter(characterId)} type="button">
+        <Button
+          className="w-full group-data-compact/panel:h-11"
+          onClick={() => actions.makeCenter(characterId)}
+          type="button"
+        >
           <Crown aria-hidden />
           {t("makeCenter")}
         </Button>
       )}
       <div className="grid grid-cols-2 gap-2">
         <Button
-          className="w-full"
+          className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.openPath({ from: characterId })}
           type="button"
           variant={isRoot ? "default" : "outline"}
@@ -269,14 +276,14 @@ function CharacterActions({
           <Route aria-hidden />
           {t("findPath")}
         </Button>
-        <Button asChild className="w-full" variant="outline">
+        <Button asChild className="w-full group-data-compact/panel:h-11" variant="outline">
           <Link href={getCharacterDetailsPath({ bookId, characterId })}>
             <UserRound aria-hidden />
             {t("profile")}
           </Link>
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -383,6 +390,16 @@ function TreePanel({
       : (character?.node.displayName ?? t("panel.title"));
   const anchorId =
     character === undefined ? undefined : tree.scene.sideAnchorById.get(character.node.id);
+  const listMemory = useGraphPanelListMemory({
+    onOpenCharacter: sceneValue.onCharacterOpen,
+    scope: JSON.stringify(["tree", reader]),
+    target: toGraphPanelListTarget({
+      characterId: character?.node.id,
+      connectionId: isPair ? pair.connectionId : undefined,
+    }),
+  });
+  const backCharacter =
+    listMemory.backId === null ? undefined : presentation.characters.get(listMemory.backId);
 
   return (
     <GraphDetailsPanel
@@ -390,16 +407,6 @@ function TreePanel({
       autoFocus={selection !== null}
       focusKey={toTargetKey(target)}
       focusMemoryRef={focusMemoryRef}
-      footer={
-        character === undefined ? undefined : (
-          <CharacterActions
-            actions={actions}
-            bookId={bookId}
-            characterId={character.node.id}
-            isRoot={character.isRoot}
-          />
-        )
-      }
       heading={t(`tree.panel.heading.${isPair ? "connection" : "character"}`)}
       onClose={treePanel.onClose}
       onRestoreFocus={onRestoreFocus}
@@ -409,10 +416,19 @@ function TreePanel({
     >
       {character === undefined ? null : (
         <GraphTreeCharacterDetails
+          actions={
+            <CharacterActions
+              actions={actions}
+              bookId={bookId}
+              characterId={character.node.id}
+              isRoot={character.isRoot}
+            />
+          }
           anchorName={anchorId === undefined ? null : nameOf(anchorId)}
           generation={tree.scene.generationById.get(character.node.id) ?? null}
           isRoot={character.isRoot}
           key={character.node.id}
+          listMemory={listMemory.list}
           node={character.node}
           nodeOf={(id) => presentation.characters.get(id)?.node}
           onOpenConnection={sceneValue.onConnectionOpen}
@@ -425,6 +441,9 @@ function TreePanel({
           treeCharacters={presentation.characters.size}
         />
       )}
+      {isPair && backCharacter !== undefined ? (
+        <GraphPanelBackButton name={backCharacter.node.displayName} onBack={listMemory.goBack} />
+      ) : null}
       {isPair ? (
         <GraphTreePairDetails
           actions={relationshipActions}

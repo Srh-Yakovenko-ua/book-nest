@@ -2,185 +2,291 @@
 
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
 
-import { ArrowDown, ChevronRight, Crown } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, Crown, Route } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useId, useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import type { GraphPersonRouteLink } from "../../model/workspace/graph-person-center-route";
-import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
-import type { GraphPresentationCharacter } from "../../model/workspace/graph-workspace-presentation";
+import type {
+  GraphPersonRouteStep,
+  GraphPersonRouteStepLink,
+} from "../../model/workspace/graph-person-center-route";
+import type { GraphPairTone } from "../../model/workspace/graph-person-semantics";
+import type { GraphNeighborChip } from "./use-graph-neighbor-label";
 
-import { GraphPersonRelationChip } from "./graph-person-relation-chip";
-import { useGraphPairLabel } from "./use-graph-pair-label";
+import { toGraphNeighborRoleKey } from "../../model/workspace/graph-neighbor-role";
+import { GraphPersonToneChip } from "./graph-person-relation-chip";
+import { GRAPH_PERSON_TONES } from "./graph-person-tones";
+import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
 
-const CENTER_ROUTE_STYLES = {
-  current: "border-primary/40 bg-primary/5",
+const CENTER_ROUTE = {
+  arrow: "absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2",
+  arrowStroke: 2.5,
+  avatarRail: "flex w-8 shrink-0 flex-col items-center",
+  card: "overflow-hidden rounded-xl border border-border bg-card",
+  character: "flex w-full gap-2.5 rounded-lg px-1.5 text-left",
+  content: "flex flex-col gap-1 border-t border-border p-1.5 pb-2.5",
   interactive:
-    "cursor-pointer transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
-  link: "ml-4 flex max-w-full cursor-pointer items-center gap-1.5 self-start rounded-full py-1 pr-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-  row: "flex w-full items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left",
-  title: "font-heading text-base font-semibold text-ink",
+    "min-h-11 cursor-pointer transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
+  lineWidth: 2,
+  link: "flex min-w-0 flex-col gap-1 py-1",
+  pathSearch:
+    "relative ml-1.5 h-auto self-start px-0 after:absolute after:inset-x-0 after:-inset-y-1 group-data-compact/panel:h-11 group-data-compact/panel:after:inset-y-0",
+  trigger:
+    "flex min-h-11 w-full cursor-pointer items-center gap-2 px-3 py-2 text-left font-sans tracking-normal transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=closed]:hover:bg-muted/60 data-[state=open]:bg-muted motion-reduce:transition-none",
 } as const;
 
-type CenterRouteStep = {
-  isRoot: boolean;
-  link: Nullable<CenterRouteStepLink>;
-  node: CharacterGraphNodeView;
-};
-
-type CenterRouteStepLink = {
-  connectionId: string;
-  semantics: GraphPairSemantics;
-  target: CharacterGraphNodeView;
-};
-
 type GraphPersonCenterRouteProps = {
-  characters: ReadonlyMap<string, GraphPresentationCharacter>;
-  links: readonly GraphPersonRouteLink[];
+  onFindPath: () => void;
+  onHoverCharacter?: (characterId: Nullable<string>) => void;
   onOpenCharacter: (characterId: string) => void;
-  onOpenConnection: (connectionId: string) => void;
-  semantics: ReadonlyMap<string, GraphPairSemantics>;
+  steps: readonly GraphPersonRouteStep[];
 };
 
 export function GraphPersonCenterRoute({
-  characters,
-  links,
+  onFindPath,
+  onHoverCharacter,
   onOpenCharacter,
-  onOpenConnection,
-  semantics,
+  steps,
 }: GraphPersonCenterRouteProps) {
-  const t = useTranslations("relationships.workspace.panel.person");
+  const t = useTranslations("relationships.workspace.panel.person.route");
   const titleId = useId();
-  const steps = toCenterRouteSteps({ characters, links, semantics });
-  if (steps === null) return null;
+  const [isOpen, setOpen] = useState(steps.length <= 2);
+  const Chevron = isOpen ? ChevronUp : ChevronDown;
+  const center = steps.find((step) => step.isRoot)?.node ?? null;
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className={CENTER_ROUTE_STYLES.title} id={titleId}>
-          {t("route.title")}
+    <section aria-labelledby={titleId}>
+      <Collapsible className={CENTER_ROUTE.card} onOpenChange={setOpen} open={isOpen}>
+        <h3 className="flex">
+          <CollapsibleTrigger
+            className={CENTER_ROUTE.trigger}
+            data-graph-path-origin={isOpen ? undefined : "details"}
+          >
+            <Route aria-hidden className="size-4.5 shrink-0 text-primary" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-sm font-semibold break-words text-ink" id={titleId}>
+                {t("title")}
+              </span>
+              {center === null ? null : (
+                <span className="text-xs break-words text-muted-foreground">
+                  {t("center", { name: center.displayName })}
+                </span>
+              )}
+            </span>
+            <Chevron aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </CollapsibleTrigger>
         </h3>
-        <Badge variant="outline">{t("route.steps", { count: links.length })}</Badge>
-      </div>
-      <ol className="flex flex-col gap-1">
-        {steps.map((step, index) => (
-          <CenterRouteItem
-            isCurrent={index === 0}
-            key={step.node.id}
-            onOpenCharacter={onOpenCharacter}
-            onOpenConnection={onOpenConnection}
-            step={step}
-          />
-        ))}
-      </ol>
+        <CollapsibleContent className={CENTER_ROUTE.content}>
+          <ol aria-labelledby={titleId} className="flex flex-col">
+            {steps.map((step, index) => (
+              <CenterRouteStep
+                incoming={steps[index - 1]?.link?.semantics.tone ?? null}
+                isSelected={index === 0}
+                key={step.node.id}
+                onHoverCharacter={onHoverCharacter}
+                onOpenCharacter={onOpenCharacter}
+                step={step}
+              />
+            ))}
+          </ol>
+          <Button
+            className={CENTER_ROUTE.pathSearch}
+            data-graph-path-origin="details"
+            onClick={onFindPath}
+            size="xs"
+            type="button"
+            variant="link"
+          >
+            <Route aria-hidden />
+            {t("openPathSearch")}
+          </Button>
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }
 
-function CenterRouteCharacter({ isRoot, node }: { isRoot: boolean; node: CharacterGraphNodeView }) {
+function CenterRouteCaption({ isRoot, isSelected }: { isRoot: boolean; isSelected: boolean }) {
   const t = useTranslations("relationships.workspace.panel.person");
+  if (isRoot) {
+    return (
+      <span className="flex items-center gap-1 text-xs font-medium text-primary">
+        <Crown aria-hidden className="size-3 shrink-0" />
+        {t("root")}
+      </span>
+    );
+  }
+  if (!isSelected) return null;
+  return <span className="text-xs text-muted-foreground">{t("route.selected")}</span>;
+}
+
+function CenterRouteLine({ tone }: { tone: GraphPairTone }) {
+  const style = GRAPH_PERSON_TONES[tone];
 
   return (
+    <svg aria-hidden className="absolute inset-0 size-full overflow-visible" focusable="false">
+      <line
+        className={style.line}
+        strokeDasharray={style.dash}
+        strokeWidth={CENTER_ROUTE.lineWidth}
+        x1="50%"
+        x2="50%"
+        y1="0"
+        y2="100%"
+      />
+    </svg>
+  );
+}
+
+function CenterRouteLink({
+  link,
+  source,
+}: {
+  link: GraphPersonRouteStepLink;
+  source: CharacterGraphNodeView;
+}) {
+  const t = useTranslations("relationships.workspace.panel.person.route.role");
+  const locale = useLocale();
+  const toNeighborLabel = useGraphNeighborLabel();
+  const label = toNeighborLabel({
+    other: link.target,
+    roles: link.roles,
+    semantics: link.semantics,
+  });
+  const roleByKey = new Map(
+    link.roles.map((role) => [toGraphNeighborRoleKey(role), role] as const),
+  );
+  const names = { source: source.displayName, target: link.target.displayName };
+  const hints = [
+    ...new Set(label.chips.flatMap((chip) => (chip.hint === null ? [] : [chip.hint]))),
+  ];
+
+  function toRoleSentence(chip: GraphNeighborChip): string {
+    const role = roleByKey.get(chip.key);
+    if (chip.tone === "masked" || role?.kind === "hidden") return t("hidden", names);
+    if (role === undefined || (role.direction === "selectedToOther" && role.manualLabel === null)) {
+      return t("pair", { ...names, label: chip.label });
+    }
+    const roleText = chip.label.charAt(0).toLocaleLowerCase(locale) + chip.label.slice(1);
+    return t("typed", { ...names, role: roleText });
+  }
+
+  return (
+    <div className="flex gap-2.5 px-1.5">
+      <span aria-hidden className="relative w-8 shrink-0">
+        <CenterRouteLine tone={link.semantics.tone} />
+        <ChevronDown
+          className={cn(CENTER_ROUTE.arrow, GRAPH_PERSON_TONES[link.semantics.tone].iconColor)}
+          strokeWidth={CENTER_ROUTE.arrowStroke}
+        />
+      </span>
+      <div className={CENTER_ROUTE.link}>
+        <span className="flex min-w-0 flex-wrap gap-1">
+          {label.chips.map((chip) => {
+            const sentence = toRoleSentence(chip);
+            return (
+              <Tooltip key={chip.key}>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex max-w-full min-w-0">
+                    <span aria-hidden className="inline-flex max-w-full min-w-0">
+                      <GraphPersonToneChip label={chip.label} tone={chip.tone} />
+                    </span>
+                    <span className="sr-only">{sentence}</span>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{sentence}</TooltipContent>
+              </Tooltip>
+            );
+          })}
+        </span>
+        {hints.map((hint) => (
+          <span className="text-xs break-words text-muted-foreground" key={hint}>
+            {hint}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CenterRouteStep({
+  incoming,
+  isSelected,
+  onHoverCharacter,
+  onOpenCharacter,
+  step,
+}: {
+  incoming: Nullable<GraphPairTone>;
+  isSelected: boolean;
+  onHoverCharacter?: (characterId: Nullable<string>) => void;
+  onOpenCharacter: (characterId: string) => void;
+  step: GraphPersonRouteStep;
+}) {
+  const t = useTranslations("relationships.workspace.panel.person.route");
+  const { isRoot, link, node } = step;
+  const character = (
     <>
-      <Avatar size="sm">
-        {node.displayMedia === null ? null : (
-          <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
-        )}
-        <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
-      </Avatar>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        {isRoot ? <Crown aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
-        <span className="truncate text-sm font-medium">{node.displayName}</span>
-        {isRoot ? <span className="sr-only">{t("root")}</span> : null}
+      <span className={CENTER_ROUTE.avatarRail}>
+        <span className="relative h-1 w-full">
+          {incoming === null ? null : <CenterRouteLine tone={incoming} />}
+        </span>
+        <Avatar className={cn(isRoot && "ring-2 ring-primary")}>
+          {node.displayMedia === null ? null : (
+            <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
+          )}
+          <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
+        </Avatar>
+        <span className="relative w-full flex-1">
+          {link === null ? null : <CenterRouteLine tone={link.semantics.tone} />}
+        </span>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col justify-center py-1">
+        <span className="text-sm font-medium break-words text-foreground">{node.displayName}</span>
+        <CenterRouteCaption isRoot={isRoot} isSelected={isSelected} />
       </span>
     </>
   );
-}
-
-function CenterRouteItem({
-  isCurrent,
-  onOpenCharacter,
-  onOpenConnection,
-  step,
-}: {
-  isCurrent: boolean;
-  onOpenCharacter: (characterId: string) => void;
-  onOpenConnection: (connectionId: string) => void;
-  step: CenterRouteStep;
-}) {
-  const t = useTranslations("relationships.workspace.panel.person");
-  const toLabel = useGraphPairLabel();
-  const { isRoot, link, node } = step;
 
   return (
-    <li className="flex flex-col gap-1">
-      {isCurrent ? (
-        <div className={cn(CENTER_ROUTE_STYLES.row, CENTER_ROUTE_STYLES.current)}>
-          <CenterRouteCharacter isRoot={isRoot} node={node} />
-        </div>
+    <li className="flex flex-col">
+      {isSelected ? (
+        <div className={CENTER_ROUTE.character}>{character}</div>
       ) : (
-        <button
-          aria-label={t(isRoot ? "route.selectRoot" : "route.selectCharacter", {
-            name: node.displayName,
-          })}
-          className={cn(CENTER_ROUTE_STYLES.row, CENTER_ROUTE_STYLES.interactive)}
-          onClick={() => onOpenCharacter(node.id)}
-          type="button"
-        >
-          <CenterRouteCharacter isRoot={isRoot} node={node} />
-          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              aria-label={t(isRoot ? "selectRoot" : "selectCharacter", { name: node.displayName })}
+              className={cn(CENTER_ROUTE.character, CENTER_ROUTE.interactive)}
+              onBlur={() => onHoverCharacter?.(null)}
+              onClick={() => onOpenCharacter(node.id)}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(":focus-visible")) onHoverCharacter?.(node.id);
+              }}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") onHoverCharacter?.(node.id);
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === "mouse") onHoverCharacter?.(null);
+              }}
+              type="button"
+            >
+              {character}
+              <ChevronRight
+                aria-hidden
+                className="size-4 shrink-0 self-center text-muted-foreground"
+              />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t(isRoot ? "action.root" : "action.character")}</TooltipContent>
+        </Tooltip>
       )}
-      {link === null ? null : (
-        <button
-          aria-label={t("route.openPair", {
-            label: toLabel(link.semantics),
-            source: node.displayName,
-            target: link.target.displayName,
-          })}
-          className={CENTER_ROUTE_STYLES.link}
-          onClick={() => onOpenConnection(link.connectionId)}
-          type="button"
-        >
-          <ArrowDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <GraphPersonRelationChip semantics={link.semantics} />
-        </button>
-      )}
+      {link === null ? null : <CenterRouteLink link={link} source={node} />}
     </li>
   );
-}
-
-function toCenterRouteSteps({
-  characters,
-  links,
-  semantics,
-}: Pick<GraphPersonCenterRouteProps, "characters" | "links" | "semantics">): Nullable<
-  CenterRouteStep[]
-> {
-  const [first] = links;
-  if (first === undefined) return null;
-  const ids = [first.fromId, ...links.map((link) => link.toId)];
-  const steps: CenterRouteStep[] = [];
-  for (const [index, id] of ids.entries()) {
-    const character = characters.get(id);
-    if (character === undefined) return null;
-    const link = links[index];
-    if (link === undefined) {
-      steps.push({ isRoot: character.isRoot, link: null, node: character.node });
-      continue;
-    }
-    const pair = semantics.get(link.connectionId);
-    const target = characters.get(link.toId)?.node;
-    if (pair === undefined || target === undefined) return null;
-    steps.push({
-      isRoot: character.isRoot,
-      link: { connectionId: link.connectionId, semantics: pair, target },
-      node: character.node,
-    });
-  }
-  return steps;
 }

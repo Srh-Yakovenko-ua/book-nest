@@ -13,13 +13,12 @@ import type {
   GraphPairTone,
 } from "../../model/workspace/graph-person-semantics";
 
-import {
-  useRelationshipRoleLabel,
-  useSpokenRelationshipRoles,
-} from "../../model/use-relationship-role-label";
+import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
+import { toGraphNeighborRoleKey } from "../../model/workspace/graph-neighbor-role";
+import { useGraphNeighborRoleLabel } from "./use-graph-neighbor-role-label";
 import { useGraphPairLabel } from "./use-graph-pair-label";
 
-export type GraphNeighborChip = RelationshipRoleLabel & { tone: GraphPairTone };
+export type GraphNeighborChip = RelationshipRoleLabel & { key: string; tone: GraphPairTone };
 
 export type GraphNeighborLabel = {
   chips: readonly GraphNeighborChip[];
@@ -33,7 +32,7 @@ export function useGraphNeighborLabel(): (item: {
   semantics: GraphPairSemantics;
 }) => GraphNeighborLabel {
   const t = useTranslations("relationships.workspace.pair");
-  const toRoleLabel = useRelationshipRoleLabel();
+  const toTypedRoleLabel = useGraphNeighborRoleLabel();
   const toSpokenRoles = useSpokenRelationshipRoles();
   const toPairLabel = useGraphPairLabel();
 
@@ -44,15 +43,13 @@ export function useGraphNeighborLabel(): (item: {
     gender: CharacterGraphNodeView["gender"];
     role: GraphNeighborRole;
   }): GraphNeighborChip {
+    const key = toGraphNeighborRoleKey(role);
     switch (role.kind) {
+      case "diagnostic":
+      case "visible":
+        return { ...toTypedRoleLabel({ gender, role }), key, tone: role.category };
       case "hidden":
-        return { hint: null, label: t("masked"), tone: "masked" };
-      case "label":
-        return { hint: null, label: role.text, tone: role.category };
-      case "targetSide":
-        return { ...toRoleLabel({ kind: "targetSide", type: role.type }), tone: role.category };
-      case "type":
-        return { ...toRoleLabel({ gender, kind: "type", type: role.type }), tone: role.category };
+        return { hint: null, key, label: t("masked"), tone: "masked" };
       default:
         return assertNever(role);
     }
@@ -68,14 +65,14 @@ export function useGraphNeighborLabel(): (item: {
     semantics: GraphPairSemantics;
   }): GraphNeighborChip[] {
     if (roles.length === 0) {
-      return [{ hint: null, label: toPairLabel(semantics), tone: semantics.tone }];
+      return [{ hint: null, key: "pair", label: toPairLabel(semantics), tone: semantics.tone }];
     }
     const chips = [
       ...roles.filter((role) => role.kind !== "hidden"),
       ...roles.filter((role) => role.kind === "hidden"),
     ].map((role) => toChip({ gender: other.gender, role }));
     return chips.filter(
-      (chip, index) => chips.findIndex((first) => first.label === chip.label) === index,
+      (chip, index) => chips.findIndex((first) => first.key === chip.key) === index,
     );
   }
 

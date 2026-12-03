@@ -8,6 +8,8 @@ import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
+import type { GraphPersonFocus } from "../../model/workspace/graph-person-emphasis";
+import type { GraphPersonHintDismissals } from "../../model/workspace/graph-person-hint-view";
 import type {
   GraphPairEntry,
   GraphPairSemantics,
@@ -18,6 +20,7 @@ import type { GraphWorkspacePresentation } from "../../model/workspace/graph-wor
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceLayoutRestore } from "../../model/workspace/graph-workspace-signature";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
+import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
 import type { GraphPersonNearestItem } from "./graph-person-character-details";
 import type { GraphPersonCameraCarry } from "./graph-person-scene-context";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
@@ -26,16 +29,24 @@ import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGraphNeighborRoles } from "../../model/workspace/graph-neighbor-role";
-import { toGraphPersonCenterRoute } from "../../model/workspace/graph-person-center-route";
+import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
+import {
+  toGraphPersonCenterRoute,
+  toGraphPersonRouteSteps,
+} from "../../model/workspace/graph-person-center-route";
 import {
   toGraphPersonActiveFocus,
   toGraphPersonFocusView,
 } from "../../model/workspace/graph-person-focus";
+import {
+  dismissGraphPersonHint,
+  toGraphPersonHintScope,
+  toGraphPersonHintView,
+} from "../../model/workspace/graph-person-hint-view";
 import { toGraphPersonLegendTones } from "../../model/workspace/graph-person-legend-tones";
 import { toGraphPersonLineConnections } from "../../model/workspace/graph-person-line-visibility";
 import { toGraphPersonHint } from "../../model/workspace/graph-person-notices";
 import {
-  toGraphCharacterReach,
   toGraphPairEdges,
   toGraphPairEntries,
   toGraphPairSemanticsById,
@@ -46,6 +57,7 @@ import { isGraphWorkspaceMapChanged } from "../../model/workspace/graph-workspac
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphDetailsPanel } from "./graph-details-panel";
+import { GraphPanelBackButton } from "./graph-panel-back-button";
 import { GraphPersonCanvasHint } from "./graph-person-canvas-hint";
 import { GraphPersonCenterRoute } from "./graph-person-center-route";
 import { GraphPersonCharacterDetails } from "./graph-person-character-details";
@@ -57,7 +69,7 @@ import { GraphPersonPairHeader } from "./graph-person-pair-header";
 import { GraphSceneNotices } from "./graph-scene-notices";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
-import { useGraphCounterText } from "./use-graph-counter-text";
+import { useGraphPanelListMemory } from "./use-graph-panel-list-memory";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 import { useGraphPersonHover } from "./use-graph-person-hover";
 
@@ -67,6 +79,7 @@ const PERSON_SCENE = {
     immersive: "graph-person-canvas-immersive",
     regular: "graph-person-canvas",
   },
+  incompleteNotices: ["locked", "truncated"],
   miniMapFrom: 12,
   partialNotices: ["truncated"],
   touchRailCover: { ...GRAPH_PERSON_CONTROLS_COVER["bottom-center"], bottom: 72 },
@@ -94,6 +107,7 @@ type GraphPersonSceneProps = {
   params: GraphWorkspaceParams;
   pendingOverwrite: boolean;
   personCamera: GraphPersonCameraCarry;
+  personHints: GraphPersonHintDismissals;
   personPanel: GraphPersonPanelState;
   personSkeleton: Nullable<PersonSkeleton>;
   placementKey: string;
@@ -106,6 +120,11 @@ type GraphPersonSceneProps = {
   sceneValue: GraphSceneValue;
   selection: GraphSceneSelection;
   widthClass: WorkspaceWidthClass;
+};
+
+type PersonPanelHover = {
+  focus: NonNullable<GraphPersonFocus>;
+  ownerId: string;
 };
 
 type PersonPanelTarget =
@@ -135,6 +154,15 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   const listId = useId();
   const [isMiniMapOpen, setMiniMapOpen] = useState(true);
   const { hover, onFocusChange } = useGraphPersonHover(sceneValue.selection);
+  const [panelHover, setPanelHover] = useState<Nullable<PersonPanelHover>>(null);
+  const holdsHelp = personPanel.content === "help";
+  const target = holdsHelp
+    ? null
+    : toPanelTarget({ isOpen: personPanel.isOpen, rootId, selection });
+  const listOwnerId = target?.kind === "character" ? target.id : null;
+  if (panelHover !== null && panelHover.ownerId !== listOwnerId) setPanelHover(null);
+  const panelFocus: GraphPersonFocus =
+    panelHover === null || panelHover.ownerId !== listOwnerId ? null : panelHover.focus;
   const semantics = toGraphPairSemanticsById({
     connections: presentation.connections,
     edges: presentation.edges,
@@ -158,6 +186,7 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
       focus.kind === "character"
         ? sceneValue.characters.has(focus.id)
         : sceneValue.connections.has(focus.id),
+    panel: panelFocus,
     selection: selectionFocus,
   });
   const focusView = toGraphPersonFocusView({
@@ -175,21 +204,23 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   });
   const nameOf = (id: string) => presentation.characters.get(id)?.node.displayName ?? "";
   const entries = toGraphPairEntries({ connections: presentation.connections, nameOf, rootId });
-  const holdsHelp = personPanel.content === "help";
-  const target = holdsHelp
-    ? null
-    : toPanelTarget({ isOpen: personPanel.isOpen, rootId, selection });
   const isCompact = widthClass === "compact";
   const controlsPosition = toControlsPosition(widthClass);
   const isMediumPanelOpen = widthClass === "medium" && (target !== null || holdsHelp);
   const hasMiniMap =
     !isCompact && !isMediumPanelOpen && presentation.characters.size >= PERSON_SCENE.miniMapFrom;
 
+  function hoverPanel(focus: GraphPersonFocus) {
+    setPanelHover(focus === null || listOwnerId === null ? null : { focus, ownerId: listOwnerId });
+  }
+
   const panel = (
     <PersonPanel
       {...props}
       entries={entries}
       nameOf={nameOf}
+      onHoverCharacter={(id) => hoverPanel(id === null ? null : { id, kind: "character" })}
+      onHoverConnection={(id) => hoverPanel(id === null ? null : { id, kind: "connection" })}
       semantics={semantics}
       target={target}
     />
@@ -200,6 +231,14 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
     isDense: presentation.person?.isDense ?? false,
     lines: params.lines,
     personMode: params.personMode,
+  });
+  const hintScope = toGraphPersonHintScope({ bookId: props.bookId, rootId });
+  const hintView = toGraphPersonHintView({
+    dismissed: props.personHints.dismissed,
+    hint: personHint,
+    lineConnections,
+    rootId,
+    scope: hintScope,
   });
   const fitRef = useCanvasFitHeight(!isListMode && (immersive || !isCompact));
   const canvasSize = PERSON_SCENE.canvas[toCanvasSize({ immersive, isCompact })];
@@ -287,7 +326,17 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                 viewport={restore?.viewport ?? null}
               />
               <GraphPersonCanvasHint
-                hint={personHint}
+                hint={hintView}
+                onDismiss={(hint) => {
+                  focusGraphPersonLinesControl(params.lines);
+                  props.personHints.onChange(
+                    dismissGraphPersonHint({
+                      dismissed: props.personHints.dismissed,
+                      hint,
+                      scope: hintScope,
+                    }),
+                  );
+                }}
                 onShowPrimaryLines={() => {
                   focusGraphPersonLinesControl("primary");
                   actions.setPersonLines("primary");
@@ -311,8 +360,10 @@ function CharacterPanelContent({
   actions,
   bookId,
   characterId,
-  counterText,
   entries,
+  listMemory,
+  onHoverCharacter,
+  onHoverConnection,
   personSkeleton,
   presentation,
   rootId,
@@ -322,8 +373,10 @@ function CharacterPanelContent({
   actions: GraphWorkspaceState["actions"];
   bookId: string;
   characterId: string;
-  counterText: Nullable<string>;
   entries: readonly GraphPairEntry[];
+  listMemory: GraphGroupedConnectionsMemory;
+  onHoverCharacter: (characterId: Nullable<string>) => void;
+  onHoverConnection: (connectionId: Nullable<string>) => void;
   personSkeleton: Nullable<PersonSkeleton>;
   presentation: GraphWorkspacePresentation;
   rootId: string;
@@ -332,14 +385,21 @@ function CharacterPanelContent({
 }) {
   const character = presentation.characters.get(characterId);
   if (character === undefined) return null;
-  const route = character.isRoot
-    ? []
-    : toGraphPersonCenterRoute({
-        characterId,
+  const routeSteps = character.isRoot
+    ? null
+    : toGraphPersonRouteSteps({
+        characters: presentation.characters,
         connections: presentation.connections,
-        predecessorById: personSkeleton?.predecessorById ?? EMPTY_PERSON_PREDECESSORS,
-        rootId,
+        edges: presentation.edges,
+        links: toGraphPersonCenterRoute({
+          characterId,
+          connections: presentation.connections,
+          predecessorById: personSkeleton?.predecessorById ?? EMPTY_PERSON_PREDECESSORS,
+          rootId,
+        }),
+        semantics,
       });
+  const openPath = () => actions.openPath({ from: rootId, origin: "details", to: characterId });
   const own = entries.filter(
     (entry) => entry.firstId === characterId || entry.secondId === characterId,
   );
@@ -359,6 +419,11 @@ function CharacterPanelContent({
       },
     ];
   });
+  const hasNoRelationships =
+    presentation.empty === "noRelations" &&
+    !presentation.notices.some((notice) =>
+      PERSON_SCENE.incompleteNotices.some((incomplete) => incomplete === notice),
+    );
 
   return (
     <GraphPersonCharacterDetails
@@ -372,34 +437,27 @@ function CharacterPanelContent({
             }
           : null
       }
-      counterText={counterText}
+      emptyReason={hasNoRelationships ? "noConnections" : "unavailable"}
       hop={character.hop}
       isPartial={presentation.notices.some((notice) =>
         PERSON_SCENE.partialNotices.some((partial) => partial === notice),
       )}
       isRoot={character.isRoot}
       key={characterId}
-      mapCharacters={presentation.characters.size}
+      listMemory={listMemory}
       nearest={nearest}
       node={character.node}
-      onFindPath={() =>
-        actions.openPath({
-          from: rootId,
-          origin: "details",
-          to: character.isRoot ? null : characterId,
-        })
-      }
+      onFindPath={character.isRoot || routeSteps !== null ? null : openPath}
+      onHoverConnection={onHoverConnection}
       onMakeCenter={character.isRoot ? null : () => actions.makeCenter(characterId)}
       onOpenConnection={sceneValue.onConnectionOpen}
-      reach={toGraphCharacterReach({ characterId, connections: presentation.connections })}
     >
-      {route.length === 0 ? null : (
+      {routeSteps === null ? null : (
         <GraphPersonCenterRoute
-          characters={presentation.characters}
-          links={route}
+          onFindPath={openPath}
+          onHoverCharacter={onHoverCharacter}
           onOpenCharacter={sceneValue.onCharacterOpen}
-          onOpenConnection={sceneValue.onConnectionOpen}
-          semantics={semantics}
+          steps={routeSteps}
         />
       )}
     </GraphPersonCharacterDetails>
@@ -456,8 +514,9 @@ function PersonPanel({
   bookId,
   entries,
   nameOf,
+  onHoverCharacter,
+  onHoverConnection,
   onRestoreFocus,
-  params,
   personPanel,
   personSkeleton,
   presentation,
@@ -472,17 +531,28 @@ function PersonPanel({
 }: GraphPersonSceneProps & {
   entries: readonly GraphPairEntry[];
   nameOf: (id: string) => string;
+  onHoverCharacter: (characterId: Nullable<string>) => void;
+  onHoverConnection: (connectionId: Nullable<string>) => void;
   semantics: ReadonlyMap<string, GraphPairSemantics>;
   target: PersonPanelTarget;
 }) {
   const t = useTranslations("relationships.workspace");
-  const counterText = useGraphCounterText({ personMode: params.personMode, presentation });
   const character =
     target?.kind === "character" ? presentation.characters.get(target.id) : undefined;
   const pairEntry =
     target?.kind === "connection"
       ? entries.find((entry) => entry.connection.id === target.connectionId)
       : undefined;
+  const listMemory = useGraphPanelListMemory({
+    onOpenCharacter: sceneValue.onCharacterOpen,
+    scope: JSON.stringify(["person", reader]),
+    target: toGraphPanelListTarget({
+      characterId: character?.node.id,
+      connectionId: pairEntry?.connection.id,
+    }),
+  });
+  const backCharacter =
+    listMemory.backId === null ? undefined : presentation.characters.get(listMemory.backId);
   const title =
     pairEntry === undefined
       ? (character?.node.displayName ?? t("panel.title"))
@@ -508,14 +578,19 @@ function PersonPanel({
           actions={actions}
           bookId={bookId}
           characterId={character.node.id}
-          counterText={counterText}
           entries={entries}
+          listMemory={listMemory.list}
+          onHoverCharacter={onHoverCharacter}
+          onHoverConnection={onHoverConnection}
           personSkeleton={personSkeleton}
           presentation={presentation}
           rootId={rootId}
           sceneValue={sceneValue}
           semantics={semantics}
         />
+      )}
+      {pairEntry === undefined || backCharacter === undefined ? null : (
+        <GraphPanelBackButton name={backCharacter.node.displayName} onBack={listMemory.goBack} />
       )}
       {pairEntry === undefined ? null : (
         <PairPanelContent

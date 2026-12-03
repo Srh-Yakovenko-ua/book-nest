@@ -91,6 +91,7 @@ type StatCardLabelOverflow = "truncate" | "wrap";
 type StatCardProps = Omit<React.ComponentProps<typeof Card>, "children" | "size"> &
   Pick<VariantProps<typeof statCardVariants>, "size"> & {
     caption?: React.ReactNode;
+    contentClassName?: string;
     footer?: React.ReactNode;
     footerClassName?: string;
     icon: UiIconName;
@@ -133,6 +134,7 @@ function StatCard({
   value,
   iconTone = "primary",
   caption,
+  contentClassName,
   microfact,
   footer,
   footerClassName,
@@ -146,7 +148,11 @@ function StatCard({
 
   const header = (
     <div
-      className={cn("flex w-full items-center", size === "compact" ? "gap-2.5 sm:gap-3" : "gap-4")}
+      className={cn(
+        "flex w-full items-center",
+        size === "compact" ? "gap-2.5 sm:gap-3" : "gap-4",
+        contentClassName,
+      )}
     >
       <span
         className={statCardIconBadge({ size: iconBadgeSize, tone: iconTone })}

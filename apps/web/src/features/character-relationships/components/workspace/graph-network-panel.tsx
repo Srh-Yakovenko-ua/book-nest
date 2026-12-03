@@ -13,11 +13,14 @@ import type { GraphNetworkPanelContentProps } from "./graph-network-panel-conten
 import type { GraphNetworkPanelTarget } from "./graph-network-panel-target";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import { GraphDetailsPanel } from "./graph-details-panel";
 import { GraphNetworkGroupHeader } from "./graph-network-group-header";
 import { GraphNetworkHelp } from "./graph-network-help";
 import { GraphNetworkPanelContent } from "./graph-network-panel-content";
 import { GraphNetworkViewPanel } from "./graph-network-view-panel";
+import { GraphPanelBackButton } from "./graph-panel-back-button";
+import { useGraphPanelListMemory } from "./use-graph-panel-list-memory";
 
 export const GRAPH_NETWORK_PANEL = { id: "graph-network-panel" } as const;
 
@@ -38,6 +41,7 @@ export type GraphNetworkPanelView =
 type GraphNetworkPanelProps = GraphNetworkPanelContentProps & {
   hasSelection: boolean;
   onClose: () => void;
+  onOpenCharacter?: (characterId: string) => void;
   onRestoreFocus: () => void;
   panels: GraphNetworkPanels;
   view: Nullable<GraphNetworkPanelView>;
@@ -56,6 +60,7 @@ type WorkspaceTranslator = ReturnType<typeof useTranslations<"relationships.work
 export function GraphNetworkPanel({
   hasSelection,
   onClose,
+  onOpenCharacter,
   onRestoreFocus,
   panels,
   view,
@@ -71,6 +76,19 @@ export function GraphNetworkPanel({
   const isDetails = view === null || view.kind === "details";
   const text =
     view === null ? null : toPanelText({ grouping: content.index.effectiveGrouping, t, view });
+  const details = view?.kind === "details" ? view.target : null;
+  const listMemory = useGraphPanelListMemory({
+    onOpenCharacter: (characterId) => onOpenCharacter?.(characterId),
+    scope: JSON.stringify(["network", content.reader]),
+    target: toGraphPanelListTarget({
+      characterId: details?.kind === "character" ? details.node.id : undefined,
+      connectionId: details?.kind === "connection" ? details.connection.id : undefined,
+    }),
+  });
+  const backNode =
+    listMemory.backId === null || onOpenCharacter === undefined
+      ? undefined
+      : content.index.nodeById.get(listMemory.backId);
 
   return (
     <GraphDetailsPanel
@@ -93,7 +111,12 @@ export function GraphNetworkPanel({
       title={text?.title ?? t("panel.title")}
       widthClass={widthClass}
     >
-      {view === null ? null : <PanelBody {...content} panels={panels} view={view} />}
+      {backNode === undefined ? null : (
+        <GraphPanelBackButton name={backNode.displayName} onBack={listMemory.goBack} />
+      )}
+      {view === null ? null : (
+        <PanelBody {...content} listMemory={listMemory.list} panels={panels} view={view} />
+      )}
     </GraphDetailsPanel>
   );
 }

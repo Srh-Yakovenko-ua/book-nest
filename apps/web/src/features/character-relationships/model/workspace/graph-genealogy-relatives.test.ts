@@ -85,13 +85,13 @@ describe("toGenealogyRelativeGroups", () => {
     expect(idsByGroup(groupsOf([childOf]))).toEqual([["parents", [CHARACTER.father]]]);
   });
 
-  it("lists marriages and former unions together as partners", () => {
+  it("lists marriages and former unions together as spouses", () => {
     const groups = groupsOf([
       auxiliary({ group: "marriages", otherId: CHARACTER.wife, type: "spouse_of" }),
       auxiliary({ group: "exUnions", otherId: CHARACTER.formerWife, type: "ex_spouse_of" }),
     ]);
 
-    expect(idsByGroup(groups)).toEqual([["partners", [CHARACTER.formerWife, CHARACTER.wife]]]);
+    expect(idsByGroup(groups)).toEqual([["spouses", [CHARACTER.formerWife, CHARACTER.wife]]]);
   });
 
   it("lists siblings as brothers and sisters", () => {
@@ -102,7 +102,7 @@ describe("toGenealogyRelativeGroups", () => {
     expect(idsByGroup(groups)).toEqual([["siblings", [CHARACTER.sister]]]);
   });
 
-  it("lists guardians, distant relatives and conflicting links as other", () => {
+  it("lists distant and conflicting links as relatives, and wards under guardianship", () => {
     const groups = groupsOf([
       auxiliary({ group: "guardians", otherId: CHARACTER.guardian, type: "guardian_of" }),
       auxiliary({ group: "distant", otherId: CHARACTER.cousin, type: "relative_of" }),
@@ -110,12 +110,31 @@ describe("toGenealogyRelativeGroups", () => {
     ]);
 
     expect(idsByGroup(groups)).toEqual([
-      ["other", [CHARACTER.cousin, CHARACTER.guardian, CHARACTER.rival]],
+      ["relatives", [CHARACTER.cousin, CHARACTER.rival]],
+      ["guardianship", [CHARACTER.guardian]],
     ]);
   });
 
-  it("orders the groups parents, children, partners, siblings, other", () => {
+  it("marks a conflicting link as a diagnostic role", () => {
+    const groups = groupsOf([conflict(CHARACTER.rival)]);
+
+    expect(groups.flatMap((group) => group.members.map((member) => member.roles))).toEqual([
+      [
+        {
+          category: "family",
+          direction: "otherToSelected",
+          edgeId: `conflict:${CHARACTER.subject}:${CHARACTER.rival}`,
+          kind: "diagnostic",
+          manualLabel: null,
+          type: "biological_parent_of",
+        },
+      ],
+    ]);
+  });
+
+  it("orders the groups parents, children, siblings, spouses, relatives, guardianship", () => {
     const groups = groupsOf([
+      auxiliary({ group: "guardians", otherId: CHARACTER.guardian, type: "guardian_of" }),
       conflict(CHARACTER.rival),
       auxiliary({ group: "siblings", otherId: CHARACTER.sister, type: "sibling_of" }),
       auxiliary({ group: "marriages", otherId: CHARACTER.wife, type: "spouse_of" }),
@@ -123,12 +142,13 @@ describe("toGenealogyRelativeGroups", () => {
       lineage({ childId: CHARACTER.subject, parentId: CHARACTER.father }),
     ]);
 
-    expect(groups.map((group) => group.key)).toEqual([
+    expect(groups.map((group) => group.id)).toEqual([
       "parents",
       "children",
-      "partners",
       "siblings",
-      "other",
+      "spouses",
+      "relatives",
+      "guardianship",
     ]);
   });
 
@@ -138,28 +158,36 @@ describe("toGenealogyRelativeGroups", () => {
       lineage({ childId: CHARACTER.subject, parentId: CHARACTER.father }),
     ]);
 
-    expect(groups.map((group) => group.key)).toEqual(["parents", "siblings"]);
+    expect(groups.map((group) => group.id)).toEqual(["parents", "siblings"]);
   });
 
-  it("lists a relative linked several ways once, in the earliest group, with every link", () => {
+  it("lists a father who is also a guardian in parents and guardianship with both links", () => {
+    const guardianOf: TreeEdgeEntry = {
+      edge: makeRelationshipGraphEdge({
+        id: `guardian_of:${CHARACTER.father}:${CHARACTER.subject}`,
+        source: CHARACTER.father,
+        target: CHARACTER.subject,
+        type: "guardian_of",
+      }),
+      group: "guardians",
+      kind: "auxiliary",
+    };
     const groups = groupsOf([
-      auxiliary({ group: "guardians", otherId: CHARACTER.father, type: "guardian_of" }),
+      guardianOf,
       lineage({ childId: CHARACTER.subject, parentId: CHARACTER.father }),
     ]);
 
-    const linksByGroup = groups.map((group) => ({
-      key: group.key,
-      relatives: group.relatives.map((relative) => ({
-        kinds: relative.entries.map((entry) => entry.kind).sort(),
-        otherId: relative.otherId,
-      })),
-    }));
+    const rolesByGroup = groups.map((group) => [
+      group.id,
+      group.members.map((member) => [
+        member.otherId,
+        member.roles.map((role) => (role.kind === "hidden" ? role.kind : role.type)),
+      ]),
+    ]);
 
-    expect(linksByGroup).toEqual([
-      {
-        key: "parents",
-        relatives: [{ kinds: ["auxiliary", "lineage"], otherId: CHARACTER.father }],
-      },
+    expect(rolesByGroup).toEqual([
+      ["parents", [[CHARACTER.father, ["biological_parent_of", "guardian_of"]]]],
+      ["guardianship", [[CHARACTER.father, ["guardian_of", "biological_parent_of"]]]],
     ]);
   });
 
@@ -190,7 +218,7 @@ describe("toGenealogyRelativeGroups", () => {
       auxiliary({ group: "marriages", otherId: CHARACTER.wife, type: "spouse_of" }),
     ]);
 
-    expect(idsByGroup(groups)).toEqual([["partners", [CHARACTER.wife]]]);
+    expect(idsByGroup(groups)).toEqual([["spouses", [CHARACTER.wife]]]);
   });
 
   it("still lists the children a collapse hides from the map", () => {
@@ -287,7 +315,7 @@ function groupsOf(entries: readonly TreeEdgeEntry[]): GenealogyRelativeGroup[] {
 }
 
 function idsByGroup(groups: readonly GenealogyRelativeGroup[]) {
-  return groups.map((group) => [group.key, group.relatives.map((relative) => relative.otherId)]);
+  return groups.map((group) => [group.id, group.members.map((member) => member.otherId)]);
 }
 
 function lineage({ childId, parentId }: { childId: string; parentId: string }): TreeEdgeEntry {

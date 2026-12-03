@@ -12,6 +12,12 @@ const VIEW_OPTIONS = [
   { label: "Table", value: "table" },
 ];
 
+const HINTED_OPTIONS = [
+  { hint: "Shows the books as cards", label: "Grid", value: "grid" },
+  { hint: "Shows the books as rows", label: "List", value: "list" },
+  { label: "Table", value: "table" },
+];
+
 function renderSegmented(overrides: Partial<ComponentProps<typeof Segmented>> = {}) {
   renderWithProviders(
     <Segmented
@@ -109,5 +115,40 @@ describe("Segmented", () => {
 
     expect(onValueChange).not.toHaveBeenCalled();
     expect(screen.getByRole("radio", { name: "Grid" })).toBeChecked();
+  });
+});
+
+describe("Segmented hints", () => {
+  it("describes an option by its hint", () => {
+    renderSegmented({ options: HINTED_OPTIONS });
+
+    expect(screen.getByRole("radio", { name: "List" })).toHaveAccessibleDescription(
+      "Shows the books as rows",
+    );
+  });
+
+  it("leaves an option without a hint undescribed", () => {
+    renderSegmented({ options: HINTED_OPTIONS });
+
+    expect(screen.getByRole("radio", { name: "Table" })).not.toHaveAccessibleDescription();
+  });
+
+  it("shows the hint of an option in a tooltip on hover", async () => {
+    renderSegmented({ options: HINTED_OPTIONS });
+
+    await userEvent.hover(screen.getByRole("radio", { name: "List" }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Shows the books as rows");
+  });
+
+  it("keeps the selected option with a hint switched on while its hint shows", async () => {
+    renderSegmented({ options: HINTED_OPTIONS, value: "grid" });
+    const selected = screen.getByRole("radio", { name: "Grid" });
+
+    await userEvent.hover(selected);
+    await screen.findByRole("tooltip");
+
+    expect(selected).toHaveAttribute("data-state", "on");
+    expect(selected).toBeChecked();
   });
 });

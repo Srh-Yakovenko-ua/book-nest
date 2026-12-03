@@ -1,19 +1,8 @@
 "use client";
 
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
-import type { LucideIcon } from "lucide-react";
 
-import {
-  ChevronRight,
-  CircleAlert,
-  Crown,
-  GitFork,
-  Info,
-  Route,
-  UserRound,
-  Users,
-  Waypoints,
-} from "lucide-react";
+import { Crown, GitFork, Route, UserRound, Users, Waypoints } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 
@@ -22,24 +11,44 @@ import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { StatCard } from "@/components/ui/stat-card";
 import { getCharacterDetailsPath } from "@/features/characters";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import type { GraphNeighborRole } from "../../model/workspace/graph-neighbor-role";
+import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 import type {
-  GraphCharacterReach,
-  GraphPairSemantics,
-} from "../../model/workspace/graph-person-semantics";
+  GraphGroupedConnectionsEmpty,
+  GraphGroupedConnectionsMemory,
+} from "./graph-grouped-connections";
+import type { GraphNeighborRowView } from "./graph-neighbor-row";
 
-import { GraphPersonToneChip } from "./graph-person-relation-chip";
+import {
+  type GraphNeighborGroupMember,
+  toGraphNeighborGroups,
+  toGraphNeighborStats,
+} from "../../model/workspace/graph-neighbor-groups";
+import { GraphGroupedConnections } from "./graph-grouped-connections";
+import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
+import { GraphPanelStatsAbout } from "./graph-panel-stats-about";
 import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
+import { useIsScrolledPastPanelTop } from "./use-is-scrolled-past-panel-top";
 
-const PERSON_DETAILS = {
-  countNotes: ["multiple", "primary", "focus"],
-  countTerms: ["characters", "pairs", "relationships"],
-  nearestPreview: 3,
+const PERSON_IDENTITY = {
+  anchor: "sticky -top-4 z-10 -mx-4 -mb-3.5 h-0",
+  bar: "absolute inset-x-0 top-0 flex items-center gap-2 border-b border-border bg-card px-4 py-2 transition-opacity motion-reduce:transition-none",
+  barHeight: 40,
+  hidden: "invisible opacity-0",
+  shown: "visible opacity-100",
+} as const;
+
+const PERSON_STATS = {
+  cards: {
+    connected: { glyph: Users, icon: "users-round" },
+    relationships: { glyph: Waypoints, icon: "link" },
+  },
+  example: [{ gender: "male", type: "sibling_of" }, { type: "enemy_of" }],
 } as const;
 
 export type GraphPersonNearestItem = {
@@ -55,49 +64,104 @@ type GraphPersonCharacterDetailsProps = {
   bookId: string;
   branch: Nullable<GraphPersonBranchAction>;
   children?: ReactNode;
-  counterText: Nullable<string>;
+  emptyReason: GraphGroupedConnectionsEmpty;
   hop: Nullable<number>;
   isPartial: boolean;
   isRoot: boolean;
-  mapCharacters: number;
+  listMemory?: GraphGroupedConnectionsMemory;
   nearest: readonly GraphPersonNearestItem[];
   node: CharacterGraphNodeView;
-  onFindPath: () => void;
+  onFindPath: Nullable<() => void>;
+  onHoverConnection?: (connectionId: Nullable<string>) => void;
   onMakeCenter: Nullable<() => void>;
   onOpenConnection: (connectionId: string) => void;
-  reach: GraphCharacterReach;
 };
 
 export function GraphPersonCharacterDetails({
   bookId,
   branch,
   children,
-  counterText,
+  emptyReason,
   hop,
   isPartial,
   isRoot,
-  mapCharacters,
+  listMemory,
   nearest,
   node,
   onFindPath,
+  onHoverConnection,
   onMakeCenter,
   onOpenConnection,
-  reach,
 }: GraphPersonCharacterDetailsProps) {
   const t = useTranslations("relationships.workspace.panel.character");
   const tPerson = useTranslations("relationships.workspace.panel.person");
   const tImportance = useTranslations("characters.importance");
-  const nearestId = useId();
-  const listId = useId();
+  const tCommon = useTranslations("common");
   const collapsedId = useId();
-  const [showAll, setShowAll] = useState(false);
+  const [identity, setIdentity] = useState<Nullable<HTMLElement>>(null);
+  const isIdentityScrolledAway = useIsScrolledPastPanelTop({
+    element: identity,
+    offset: PERSON_IDENTITY.barHeight,
+  });
   const toNeighborLabel = useGraphNeighborLabel();
-  const visible = showAll ? nearest : nearest.slice(0, PERSON_DETAILS.nearestPreview);
-  const canExpand = nearest.length > PERSON_DETAILS.nearestPreview;
+  const nameById = new Map(nearest.map((item) => [item.other.id, item.other.displayName] as const));
+  const neighbors = {
+    items: nearest,
+    otherIdOf: (item: GraphPersonNearestItem) => item.other.id,
+    rolesOf: (item: GraphPersonNearestItem) => item.roles,
+  };
+  const groups = toGraphNeighborGroups({ ...neighbors, nameOf: (id) => nameById.get(id) ?? id });
+  const stats = toGraphNeighborStats(neighbors);
+  const importance = node.importance === "not_specified" ? null : node.importance;
+  const hasBadges = isRoot || importance !== null || node.isFavorite;
+
+  function toRow({
+    item,
+    roles,
+  }: GraphNeighborGroupMember<GraphPersonNearestItem>): GraphNeighborRowView {
+    const neighborLabel = toNeighborLabel({ other: item.other, roles, semantics: item.semantics });
+    return {
+      avatarUrl: item.other.displayMedia?.urls.thumb ?? null,
+      chips: neighborLabel.chips,
+      disambiguation: null,
+      isSelected: false,
+      label: tPerson("openPair", {
+        label: neighborLabel.spokenLabel,
+        name: item.other.displayName,
+      }),
+      meta: null,
+      name: item.other.displayName,
+      onHoverChange:
+        onHoverConnection === undefined
+          ? undefined
+          : (isActive) => onHoverConnection(isActive ? item.connectionId : null),
+      onSelect: () => onOpenConnection(item.connectionId),
+      searchNames: [item.other.displayName, item.other.name],
+    };
+  }
 
   return (
     <>
-      <div className="flex items-center gap-3">
+      <div aria-hidden className={PERSON_IDENTITY.anchor}>
+        <div
+          className={cn(
+            PERSON_IDENTITY.bar,
+            isIdentityScrolledAway ? PERSON_IDENTITY.shown : PERSON_IDENTITY.hidden,
+          )}
+          data-graph-person-identity-bar
+        >
+          <Avatar size="sm">
+            {node.displayMedia === null ? null : (
+              <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
+            )}
+            <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 truncate font-heading text-base font-semibold text-ink">
+            {node.displayName}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3" ref={setIdentity}>
         <Avatar
           className={cn(
             "size-14 shrink-0 border-2 border-card",
@@ -120,93 +184,91 @@ export function GraphPersonCharacterDetails({
             />
           </h3>
           {isRoot || hop === null ? null : (
-            <p className="text-sm text-muted-foreground">{tPerson("hops", { count: hop })}</p>
+            <p className="text-sm text-muted-foreground">
+              {tPerson(hop === 1 ? "centerLink.direct" : "centerLink.indirect")}
+            </p>
           )}
-          <div className="flex flex-wrap gap-1">
-            {isRoot ? (
-              <Badge variant="primary">
-                <Crown aria-hidden className="size-3" />
-                {tPerson("root")}
-              </Badge>
-            ) : null}
-            {node.importance === null || node.importance === "not_specified" ? null : (
-              <Badge variant="outline">
-                {tPerson("importance", { label: tImportance(node.importance) })}
-              </Badge>
-            )}
-            {node.isFavorite ? (
-              <Badge variant="outline">
-                <UiIcon className="text-favorite" name="heart-fill" size={12} />
-                {t("favorite")}
-              </Badge>
-            ) : null}
-          </div>
+          {hasBadges ? (
+            <div className="flex flex-wrap gap-1">
+              {isRoot ? (
+                <Badge variant="primary">
+                  <Crown aria-hidden className="size-3" />
+                  {tPerson("root")}
+                </Badge>
+              ) : null}
+              {importance === null ? null : (
+                <Badge variant="outline">
+                  {tPerson("importance", { label: tImportance(importance) })}
+                </Badge>
+              )}
+              {node.isFavorite ? (
+                <Badge variant="outline">
+                  <UiIcon className="text-favorite" name="heart-fill" size={12} />
+                  {t("favorite")}
+                </Badge>
+              ) : null}
+            </div>
+          ) : null}
+          <Button
+            asChild
+            className="relative h-auto self-start px-0 after:absolute after:inset-x-0 after:-inset-y-1 group-data-compact/panel:after:-inset-y-3.5"
+            size="xs"
+            variant="link"
+          >
+            <Link
+              href={getCharacterDetailsPath({ bookId, characterId: node.id })}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <UserRound aria-hidden />
+              {tPerson("viewProfile")}
+              <span className="sr-only">{tCommon("opensInNewTab")}</span>
+            </Link>
+          </Button>
         </div>
       </div>
-      <section aria-label={tPerson("stats.label")} className="relative">
-        <dl className="grid grid-cols-3 gap-y-1 divide-x divide-border rounded-xl border border-border bg-muted/40 py-2">
-          <StatTile
-            count={reach.neighbors}
-            icon={Users}
-            label={tPerson("stats.neighbors", { count: reach.neighbors })}
-          />
-          <StatTile
-            count={reach.relationships}
-            icon={Waypoints}
-            label={tPerson("stats.relationships", { count: reach.relationships })}
-          />
-          <StatTile
-            count={mapCharacters}
-            icon={UserRound}
-            label={tPerson("stats.characters", { count: mapCharacters })}
-          />
-        </dl>
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              aria-label={tPerson(isPartial ? "stats.aboutPartial" : "stats.about")}
-              className={cn(
-                "absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-full outline-none after:absolute after:-inset-2.5 after:rounded-full hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-                isPartial ? "text-warning" : "text-muted-foreground",
-              )}
-              type="button"
-            >
-              {isPartial ? (
-                <CircleAlert aria-hidden className="size-3.5" />
-              ) : (
-                <Info aria-hidden className="size-3.5" />
-              )}
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            aria-label={tPerson(isPartial ? "stats.aboutPartial" : "stats.about")}
-            className="flex w-72 flex-col gap-3 text-sm text-muted-foreground"
-          >
-            <div className="flex flex-col gap-1">
-              <p className="font-semibold text-ink">{tPerson("stats.about")}</p>
-              {counterText === null ? null : (
-                <p className="font-medium text-primary">{counterText}</p>
-              )}
-              {isPartial ? <p className="text-foreground">{tPerson("stats.partial")}</p> : null}
-            </div>
-            <dl className="flex flex-col gap-2">
-              {PERSON_DETAILS.countTerms.map((term) => (
-                <div key={term}>
-                  <dt className="font-medium text-foreground">
-                    {tPerson(`stats.explain.${term}.term`)}
-                  </dt>
-                  <dd>{tPerson(`stats.explain.${term}.text`)}</dd>
-                </div>
-              ))}
-            </dl>
-            <ul className="flex flex-col gap-1 border-t border-border pt-2">
-              {PERSON_DETAILS.countNotes.map((note) => (
-                <li key={note}>{tPerson(`stats.explain.${note}`)}</li>
-              ))}
-            </ul>
-          </PopoverContent>
-        </Popover>
+      <section aria-label={tPerson("stats.label")} className={GRAPH_PANEL_STATS.section}>
+        <ul className={GRAPH_PANEL_STATS.list.pair}>
+          <li>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={PERSON_STATS.cards.connected.icon}
+              iconSlot={<PERSON_STATS.cards.connected.glyph aria-hidden />}
+              label={<span className={GRAPH_PANEL_STATS.label}>{tPerson("stats.connected")}</span>}
+              value={stats.characterCount}
+            />
+          </li>
+          <li className={GRAPH_PANEL_STATS.aboutItem}>
+            <StatCard
+              {...GRAPH_PANEL_STATS.cardWithAbout}
+              icon={PERSON_STATS.cards.relationships.icon}
+              iconSlot={<PERSON_STATS.cards.relationships.glyph aria-hidden />}
+              label={
+                <span className={GRAPH_PANEL_STATS.label}>{tPerson("stats.relationships")}</span>
+              }
+              value={stats.relationshipCount}
+            />
+            <GraphPanelStatsAbout
+              definitions={[
+                {
+                  icon: PERSON_STATS.cards.connected.glyph,
+                  term: tPerson("stats.connected"),
+                  text: tPerson("stats.explain.connected"),
+                },
+                {
+                  icon: PERSON_STATS.cards.relationships.glyph,
+                  term: tPerson("stats.relationships"),
+                  text: tPerson("stats.explain.relationships"),
+                },
+              ]}
+              example={{
+                relationships: PERSON_STATS.example,
+                text: tPerson("stats.explain.example"),
+              }}
+              partial={isPartial ? tPerson("stats.partial") : undefined}
+            />
+          </li>
+        </ul>
       </section>
       {branch === null || branch.expanded ? null : (
         <section
@@ -225,134 +287,52 @@ export function GraphPersonCharacterDetails({
           </div>
         </section>
       )}
-      <div className="flex flex-col gap-2">
-        {onMakeCenter === null ? null : (
-          <Button className="w-full" onClick={onMakeCenter} type="button">
-            <Crown aria-hidden />
-            {tPerson("makeCenter")}
-          </Button>
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            className="w-full"
-            data-graph-path-origin="details"
-            onClick={onFindPath}
-            type="button"
-            variant={onMakeCenter === null ? "default" : "outline"}
-          >
-            <Route aria-hidden />
-            {tPerson("findPath")}
-          </Button>
-          <Button asChild className="w-full" variant="outline">
-            <Link href={getCharacterDetailsPath({ bookId, characterId: node.id })}>
-              <UserRound aria-hidden />
-              {tPerson("profile")}
-            </Link>
-          </Button>
-        </div>
-        {branch === null ? null : (
-          <Button
-            className="w-full"
-            onClick={branch.onToggle}
-            type="button"
-            variant={branch.expanded ? "ghost" : "secondary"}
-          >
-            <UiIcon name={branch.expanded ? "minus" : "plus"} size={14} />
-            {t(branch.expanded ? "collapse" : "expand")}
-          </Button>
-        )}
-      </div>
-      {children}
-      <section aria-labelledby={nearestId} className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-heading text-base font-semibold text-ink" id={nearestId}>
-            {tPerson("nearest")}
-          </h3>
-          {canExpand ? (
+      {onMakeCenter === null && onFindPath === null && branch === null ? null : (
+        <div className="flex flex-col gap-2">
+          {onMakeCenter === null ? null : (
             <Button
-              aria-controls={listId}
-              aria-expanded={showAll}
-              onClick={() => setShowAll((current) => !current)}
-              size="sm"
+              className="w-full group-data-compact/panel:h-11"
+              onClick={onMakeCenter}
               type="button"
-              variant="link"
             >
-              {showAll ? tPerson("nearestLess") : tPerson("nearestAll", { count: nearest.length })}
+              <Crown aria-hidden />
+              {tPerson("makeCenter")}
             </Button>
-          ) : null}
+          )}
+          {onFindPath === null ? null : (
+            <Button
+              className="w-full group-data-compact/panel:h-11"
+              data-graph-path-origin="details"
+              onClick={onFindPath}
+              type="button"
+              variant="outline"
+            >
+              <Route aria-hidden />
+              {tPerson("pathTo")}
+            </Button>
+          )}
+          {branch === null ? null : (
+            <Button
+              className="w-full group-data-compact/panel:h-11"
+              onClick={branch.onToggle}
+              type="button"
+              variant={branch.expanded ? "ghost" : "secondary"}
+            >
+              <UiIcon name={branch.expanded ? "minus" : "plus"} size={14} />
+              {t(branch.expanded ? "collapse" : "expand")}
+            </Button>
+          )}
         </div>
-        {nearest.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("noConnections")}</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5" id={listId}>
-            {visible.map((item) => {
-              const neighborLabel = toNeighborLabel(item);
-              return (
-                <li key={item.connectionId}>
-                  <button
-                    aria-label={tPerson("openPair", {
-                      label: neighborLabel.spokenLabel,
-                      name: item.other.displayName,
-                    })}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-                    onClick={() => onOpenConnection(item.connectionId)}
-                    type="button"
-                  >
-                    <Avatar size="sm">
-                      {item.other.displayMedia === null ? null : (
-                        <AvatarImage alt="" src={item.other.displayMedia.urls.thumb} />
-                      )}
-                      <AvatarFallback>
-                        {item.other.displayName.trim().charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="truncate text-sm font-medium">{item.other.displayName}</span>
-                      <span className="flex min-w-0 flex-wrap gap-1">
-                        {neighborLabel.chips.map((chip) => (
-                          <GraphPersonToneChip
-                            key={chip.label}
-                            label={chip.label}
-                            tone={chip.tone}
-                          />
-                        ))}
-                      </span>
-                      {neighborLabel.hint === null ? null : (
-                        <span className="text-xs break-words text-muted-foreground">
-                          {neighborLabel.hint}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      )}
+      {children}
+      <GraphGroupedConnections
+        {...listMemory}
+        characterCount={null}
+        emptyReason={emptyReason}
+        groups={groups}
+        rowOf={toRow}
+        scope="direct"
+      />
     </>
-  );
-}
-
-function StatTile({
-  count,
-  icon: Icon,
-  label,
-}: {
-  count: number;
-  icon: LucideIcon;
-  label: string;
-}) {
-  return (
-    <div className="row-span-3 grid grid-rows-subgrid justify-items-center px-1 text-center">
-      <dt className="row-start-3 self-start text-xs leading-tight text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="row-span-2 row-start-1 grid grid-rows-subgrid justify-items-center font-heading text-lg leading-none font-semibold text-ink tabular-nums">
-        <Icon aria-hidden className="size-4 text-icon" />
-        <span>{count}</span>
-      </dd>
-    </div>
   );
 }

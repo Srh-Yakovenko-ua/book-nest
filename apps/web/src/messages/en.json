@@ -10983,10 +10983,13 @@
       },
       "pathEntry": "Find path",
       "picker": {
+        "caption": "Map center",
         "clear": "Clear character selection",
+        "clearCenter": "Clear the map center",
         "label": "Central character"
       },
       "depth": {
+        "hint": "{depth, select, 1 {Show characters directly connected to the map center} 2 {Also show characters connected through one other character} other {Also show characters connected through two other characters}}",
         "label": "Circle of connections",
         "short": "{depth, plural, one {# step} other {# steps}}"
       },
@@ -11067,6 +11070,10 @@
             "lines": {
               "text": "Main lines help you see how characters are linked to the center. All lines show the full network of available connections.",
               "title": "Main and all lines"
+            },
+            "counts": {
+              "text": "A pair is two characters with at least one relationship between them. One pair can have several relationships.",
+              "title": "Map counters"
             },
             "explore": {
               "text": "Hover over or select a character to highlight their connections. Selecting opens the details and the path to the center.",
@@ -11232,14 +11239,22 @@
         "singleComponent": "All characters in the network are connected, so grouping by connectivity gives a single group."
       },
       "hints": {
-        "dense": "The map has many connections. For an easier view, you can keep only the main lines.",
-        "select": "Select a character to see their connections.",
+        "dense": {
+          "description": "Keep only the main lines for an easier view",
+          "title": "This map has many connections"
+        },
+        "dismiss": "Dismiss hint",
+        "select": {
+          "another": "Choose another character to see their connections",
+          "any": "Select a character to see their connections."
+        },
         "showPrimary": "Show main lines"
       },
       "counters": {
         "person": "On the map: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# connection} other {# connections}}",
         "personList": "In the list: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# connection} other {# connections}}",
-        "neighbors": "{count, plural, one {# direct neighbor} other {# direct neighbors}}",
+        "personSummary": "On the map: {nodes, plural, one {# character} other {# characters}}",
+        "personListSummary": "In the list: {nodes, plural, one {# character} other {# characters}}",
         "tree": "In the tree: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# relationship} other {# relationships}}",
         "genealogy": "{generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}}",
         "networkOverview": "{shownGroups} of {groups, plural, one {# group} other {# groups}} on the map · {characters, plural, one {# character} other {# characters}} · {pairs, plural, one {# linked pair} other {# linked pairs}}",
@@ -11301,6 +11316,7 @@
         "title": "Connections on the map ({count})"
       },
       "panel": {
+        "backTo": "Back to {name}",
         "character": {
           "branchNote": "Characters linked to the center through other open branches stay on the map.",
           "collapse": "Collapse branch",
@@ -11325,6 +11341,10 @@
         "description": "Details of the selected map element.",
         "title": "Details",
         "person": {
+          "centerLink": {
+            "direct": "Direct connection",
+            "indirect": "Indirect connection"
+          },
           "direction": {
             "directed": "{source} → {target}",
             "mixed": "Mixed directions",
@@ -11332,52 +11352,49 @@
             "unknown": "Direction not revealed"
           },
           "findPath": "Find path",
-          "nearest": "Closest connections",
-          "nearestAll": "All ({count})",
-          "openPair": "Open the connection with {name}: {label}",
-          "route": {
-            "openPair": "Open the connection between {source} and {target}: {label}",
-            "selectCharacter": "Select {name}",
-            "selectRoot": "Select the map center {name}",
-            "steps": "{count, plural, one {# step} other {# steps}}",
-            "title": "Path to the center"
-          },
-          "profile": "Profile",
-          "stats": {
-            "characters": "{count, plural, one {character on the map} other {characters on the map}}",
-            "label": "Counts on the map",
-            "neighbors": "{count, plural, one {direct neighbor} other {direct neighbors}}",
-            "partial": "The map shows only part of the connections, so the counts cover only what is shown.",
-            "relationships": "{count, plural, one {direct connection} other {direct connections}}",
-            "about": "How these counts are calculated",
-            "aboutPartial": "These counts are partial: how they are calculated",
-            "explain": {
-              "characters": {
-                "term": "Characters",
-                "text": "Every character on the current map."
-              },
-              "pairs": {
-                "term": "Pairs",
-                "text": "Unique pairs of characters that share a connection."
-              },
-              "relationships": {
-                "term": "Connections",
-                "text": "Every available relationship between them."
-              },
-              "multiple": "One pair can have several connections.",
-              "primary": "“Main lines” show only some of the pairs and do not change the counts.",
-              "focus": "Focus shows the connections of the selected character or pair."
-            }
-          },
           "heading": {
             "character": "Character",
             "connection": "Relationship details"
           },
-          "root": "Map center",
-          "hops": "{count, plural, one {# step from the center} other {# steps from the center}}",
           "importance": "Importance: {label}",
           "makeCenter": "Make map center",
-          "nearestLess": "Show fewer"
+          "openPair": "Open the connection with {name}: {label}",
+          "pathTo": "Path to character",
+          "root": "Map center",
+          "route": {
+            "action": {
+              "character": "View the character’s connections",
+              "root": "Back to the central character"
+            },
+            "center": "With {name}",
+            "openPathSearch": "Open path search",
+            "role": {
+              "hidden": "The connection type between {source} and {target} is hidden to avoid spoilers",
+              "pair": "{source} and {target}: {label}",
+              "typed": "{target} — {role} of {source}"
+            },
+            "selectCharacter": "View the connections of {name}",
+            "selectRoot": "Back to the central character {name}",
+            "selected": "Selected character",
+            "title": "How the characters are connected"
+          },
+          "stats": {
+            "connected": "Connected characters",
+            "label": "Direct connection counts",
+            "partial": "The map shows only part of the connections, so the counts cover only what is shown.",
+            "relationships": "Direct relationships",
+            "explain": {
+              "connected": "How many different characters are directly connected to the selected character.",
+              "relationships": "The total number of relationships between the selected character and other characters.",
+              "example": "If a character is both a brother and an enemy, that is 1 connected character but 2 relationships."
+            }
+          },
+          "viewProfile": "View profile"
+        },
+        "statsAbout": {
+          "example": "Example",
+          "partialTitle": "These counts are partial. What do these numbers mean?",
+          "title": "What do these numbers mean?"
         }
       },
       "path": {
@@ -11560,20 +11577,22 @@
           },
           "lineageDirection": "{parent} is a parent of {child}",
           "makeCenter": "Show as centre",
-          "noRelatives": "None of this character’s links are shown in the tree.",
           "openRelative": "Open the link with {name}: {label}",
           "pairCount": "{count, plural, one {# relationship between them} other {# relationships between them}}",
           "profile": "Profile",
-          "relatives": "Close relatives",
-          "relativesAll": "All ({count})",
-          "relativesLess": "Collapse",
           "root": "Central character",
           "sideHint": "Shown next to {name}, but no parent and child record places this character in a generation.",
           "stats": {
-            "characters": "{count, plural, one {character in the tree} other {characters in the tree}}",
+            "characters": "Characters in the tree",
             "label": "Counters in the tree",
-            "relationships": "{count, plural, one {family link} other {family links}}",
-            "relatives": "{count, plural, one {relative in the tree} other {relatives in the tree}}"
+            "relationships": "Family links",
+            "relatives": "Relatives in the tree",
+            "explain": {
+              "relatives": "How many different relatives in the tree have a direct family link to the selected character.",
+              "relationships": "The total number of family links between the selected character and their relatives.",
+              "characters": "How many characters the tree shows in total right now.",
+              "example": "If a relative is both a brother and a husband, that is 1 relative but 2 family links."
+            }
           }
         },
         "styles": {
@@ -11635,13 +11654,6 @@
           "expand": "Show {count, plural, one {# hidden descendant} other {# hidden descendants}}",
           "findPath": "Find path",
           "generationUnknown": "Generation unknown",
-          "groups": {
-            "children": "Children ({count})",
-            "other": "Other family ties ({count})",
-            "parents": "Parents ({count})",
-            "partners": "Partners ({count})",
-            "siblings": "Brothers and sisters ({count})"
-          },
           "openBranch": "Open character branch",
           "openRelative": "Go to {name}: {role}",
           "profile": "Profile"
@@ -11681,7 +11693,12 @@
         "map": "Map"
       },
       "toolbar": {
-        "more": "More actions"
+        "more": "More actions",
+        "sections": {
+          "search": "Search",
+          "surroundings": "Character connections",
+          "view": "Map view"
+        }
       },
       "networkPanel": {
         "list": {
@@ -11697,10 +11714,15 @@
           "group": "Group: {name}",
           "stats": {
             "label": "Character counts",
-            "pairsOnMap": "{count, plural, one {pair on the map} other {pairs on the map}}",
-            "pairsAvailable": "{count, plural, one {available pair} other {available pairs}}",
-            "relationsAvailable": "{count, plural, one {relation record} other {relation records}}",
-            "caption": "Available means this character’s safe pairs and relation records under the current filters, including those not on the map right now."
+            "pairsOnMap": "Pairs on the map",
+            "pairsAvailable": "Available pairs",
+            "relationsAvailable": "Relation records",
+            "explain": {
+              "pairsOnMap": "How many of this character’s pairs the map shows right now.",
+              "pairsAvailable": "All of this character’s safe pairs under the current filters, including those not on the map right now.",
+              "relationsAvailable": "All of this character’s safe relation records under the current filters, including those not on the map right now.",
+              "example": "If a character is both a brother and an enemy, that is 1 pair but 2 relation records."
+            }
           },
           "actions": {
             "focus": "Focus on the map",
@@ -11710,10 +11732,7 @@
             "tree": "Family tree"
           },
           "pairs": {
-            "title": "Character pairs",
-            "empty": "This character has no safe pairs under the current filters.",
             "open": "Open the pair with {name}: {label}",
-            "openOffMap": "Open the pair with {name}: {label}. This pair is not on the map",
             "nameInGroup": "{name} ({group})",
             "offMap": "not on the map"
           }
@@ -11722,8 +11741,8 @@
           "title": "Links between {source} and {target}",
           "stats": {
             "label": "Group link counts",
-            "relations": "{count, plural, one {relation record} other {relation records}}",
-            "pairs": "{count, plural, one {unique character pair} other {unique character pairs}}"
+            "relations": "Relation records",
+            "pairs": "Unique pairs"
           },
           "explore": "Explore from the {group} side",
           "partial": "The map shows {shown} of {total, plural, one {# pair} other {# pairs}}. All available pairs are listed below.",
@@ -11770,10 +11789,10 @@
           "viewAll": "View all connections ({count})"
         },
         "stats": {
-          "internalPairs": "{count, plural, one {pair within} other {pairs within}}",
+          "internalPairs": "Pairs within",
           "label": "Group counts",
-          "linkedGroups": "{count, plural, one {related group} other {related groups}}",
-          "members": "{count, plural, one {character} other {characters}}"
+          "linkedGroups": "Related groups",
+          "members": "Characters"
         },
         "tabs": {
           "label": "Group sections",
@@ -11981,14 +12000,70 @@
           }
         }
       },
+      "neighborGroups": {
+        "byType": "By relationship type",
+        "characterCount": "{count, plural, one {# character} other {# characters}}",
+        "clearSearch": "Clear search",
+        "collapseAll": "Collapse all",
+        "empty": {
+          "noConnections": {
+            "text": "No relationships have been added for this character yet.",
+            "title": "No relationships yet"
+          },
+          "unavailable": {
+            "title": "No available relationships"
+          }
+        },
+        "expandAll": "Expand all",
+        "found": "{count, plural, =0 {Nothing found} one {Found # character} other {Found # characters}}",
+        "groups": {
+          "children": "Children",
+          "conflict": "Conflicts",
+          "custom": "Other relationships",
+          "guardianship": "Guardianship",
+          "hierarchy": "Hierarchical relationships",
+          "masked": "Hidden relationship types",
+          "mentorship": "Mentorship and care",
+          "parents": "Parents",
+          "relatives": "Other relatives",
+          "romantic": "Romantic relationships",
+          "siblings": "Siblings",
+          "social": "Social relationships",
+          "spouses": "Spouses",
+          "supernatural": "Supernatural relationships"
+        },
+        "noMatch": {
+          "text": "Try another name or relationship type.",
+          "title": "Nothing found"
+        },
+        "overlapHint": "One character can belong to several groups. The total counts each character only once.",
+        "overlapHintLabel": "How groups are counted",
+        "placeholder": {
+          "direct": "Search connections",
+          "family": "Search relatives"
+        },
+        "titles": {
+          "direct": "Direct connections",
+          "family": "Family connections"
+        }
+      },
       "mapSearch": {
-        "description": "Search the characters shown on the current map.",
-        "empty": "No matches on the current map",
+        "clear": "Clear the selected character on the map",
+        "clearHint": "Clear the character selection",
+        "description": "Choose a character to see their connections",
         "label": "Search for a character on the map",
+        "noMatch": {
+          "text": "No character on the current map has that name.",
+          "title": "No one found"
+        },
         "placeholder": "Character name",
-        "results": "Characters on the map",
-        "trigger": "Find on map"
-      }
+        "results": "Search results",
+        "selectedCaption": "Selected on the map",
+        "selectedTrigger": "Selected on the map: {name}. Find another character",
+        "title": "Characters on the map",
+        "trigger": "Find on the map"
+      },
+      "centerDistance": "{count, plural, =0 {Direct connection} =1 {Through one character} =2 {Through two characters} one {Through # character} other {Through # characters}}"
     }
   }
 }

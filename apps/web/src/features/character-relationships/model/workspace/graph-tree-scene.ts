@@ -62,6 +62,11 @@ export const TREE_SCENE = {
     marriages: true,
     siblings: true,
   },
+  lineageRoleTypes: {
+    adoptive: { child: "adoptive_child_of", parent: "adoptive_parent_of" },
+    biological: { child: "biological_child_of", parent: "biological_parent_of" },
+    step: { child: "step_child_of", parent: "step_parent_of" },
+  },
   lineageTypes: [
     "adoptive_child_of",
     "adoptive_parent_of",
@@ -79,6 +84,10 @@ export const TREE_SCENE = {
   },
 } as const satisfies {
   defaultOptions: TreeOptions;
+  lineageRoleTypes: Record<
+    FamilyTreeLineageKind,
+    { child: RelationshipType; parent: RelationshipType }
+  >;
   lineageTypes: readonly RelationshipType[];
   optionTypes: Record<TreeOptionKey, readonly RelationshipType[]>;
 };

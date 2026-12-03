@@ -1,7 +1,8 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
-import type { Ref } from "react";
+import type { LucideIcon } from "lucide-react";
+import type { ComponentType, Ref } from "react";
 
 import { ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -37,7 +38,13 @@ const PARTICIPANT_PICKER = {
   searchMaxLength: 100,
 } as const;
 
+export type RelationshipPickerValueViewProps = {
+  participant: RelationshipParticipant;
+  textRef: Ref<HTMLSpanElement>;
+};
+
 type ParticipantClear = {
+  hint?: string;
   label: string;
   onClear: () => void;
 };
@@ -50,6 +57,7 @@ type RelationshipParticipantPickerProps = {
   describedBy?: string;
   excludedIds: readonly string[];
   id: string;
+  indicator?: LucideIcon;
   invalid: boolean;
   noMatchesHint?: string;
   onBlur: () => void;
@@ -59,6 +67,7 @@ type RelationshipParticipantPickerProps = {
   placeholder?: string;
   ref?: Ref<HTMLButtonElement>;
   value: Nullable<RelationshipParticipant>;
+  valueView?: ComponentType<RelationshipPickerValueViewProps>;
 };
 
 export function RelationshipParticipantPicker({
@@ -67,6 +76,7 @@ export function RelationshipParticipantPicker({
   describedBy,
   excludedIds,
   id,
+  indicator: Indicator = ChevronsUpDown,
   invalid,
   noMatchesHint,
   onBlur,
@@ -76,6 +86,7 @@ export function RelationshipParticipantPicker({
   placeholder,
   ref,
   value,
+  valueView: ValueView = RelationshipParticipantChip,
 }: RelationshipParticipantPickerProps) {
   const t = useTranslations("relationships.editor.picker");
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -131,9 +142,9 @@ export function RelationshipParticipantPicker({
                     {placeholder ?? t("placeholder")}
                   </span>
                 ) : (
-                  <RelationshipParticipantChip participant={value} textRef={nameRef} />
+                  <ValueView participant={value} textRef={nameRef} />
                 )}
-                <ChevronsUpDown aria-hidden className="text-muted-foreground" />
+                <Indicator aria-hidden className="text-muted-foreground" />
               </Button>
             </TooltipTrigger>
           </PopoverTrigger>
@@ -144,20 +155,7 @@ export function RelationshipParticipantPicker({
           )}
         </Tooltip>
         {visibleClear === undefined ? null : (
-          <Button
-            aria-label={visibleClear.label}
-            className="absolute inset-y-0 right-0.5 my-auto size-11 text-muted-foreground sm:right-1.5 sm:size-7"
-            disabled={bookId === null}
-            onClick={(event) => {
-              event.stopPropagation();
-              visibleClear.onClear();
-            }}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <UiIcon name="x" size={16} />
-          </Button>
+          <ParticipantClearButton clear={visibleClear} disabled={bookId === null} />
         )}
       </div>
       <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
@@ -170,6 +168,38 @@ export function RelationshipParticipantPicker({
         />
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ParticipantClearButton({
+  clear,
+  disabled,
+}: {
+  clear: ParticipantClear;
+  disabled: boolean;
+}) {
+  const button = (
+    <Button
+      aria-label={clear.label}
+      className="absolute inset-y-0 right-0.5 my-auto size-11 text-muted-foreground sm:right-1.5 sm:size-7"
+      disabled={disabled}
+      onClick={(event) => {
+        event.stopPropagation();
+        clear.onClear();
+      }}
+      size="icon-sm"
+      type="button"
+      variant="ghost"
+    >
+      <UiIcon name="x" size={16} />
+    </Button>
+  );
+  if (clear.hint === undefined) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>{clear.hint}</TooltipContent>
+    </Tooltip>
   );
 }
 

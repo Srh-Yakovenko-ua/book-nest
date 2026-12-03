@@ -2,6 +2,8 @@ import type { FamilyTreeGraphView } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
+import type { TreeRelative } from "./graph-tree-relatives";
+
 import { makeRelationshipGraphEdge, makeRelationshipGraphNode } from "../relationships.fixtures";
 import { toGraphConnections } from "./graph-connections";
 import { toTreePairSemanticsById } from "./graph-tree-pairs";
@@ -146,9 +148,45 @@ describe("toTreeRelatives", () => {
       CHARACTER.root.id,
     ]);
   });
+
+  it("names each relative's role from the selected character's side of the same edge", () => {
+    const rootFromParent = relativesOf(CHARACTER.parent.id).find(
+      (relative) => relative.otherId === CHARACTER.root.id,
+    );
+    const parentFromRoot = relativesOf(CHARACTER.root.id).find(
+      (relative) => relative.otherId === CHARACTER.parent.id,
+    );
+
+    expect([rootFromParent?.roles, parentFromRoot?.roles]).toEqual([
+      [
+        {
+          category: "family",
+          direction: "otherToSelected",
+          edgeId: EDGE.parent.id,
+          kind: "visible",
+          manualLabel: null,
+          type: "biological_child_of",
+        },
+      ],
+      [
+        {
+          category: "family",
+          direction: "otherToSelected",
+          edgeId: EDGE.parent.id,
+          kind: "visible",
+          manualLabel: null,
+          type: "biological_parent_of",
+        },
+      ],
+    ]);
+  });
 });
 
 function relativeIdsOf(characterId: string): string[] {
+  return relativesOf(characterId).map((relative) => relative.otherId);
+}
+
+function relativesOf(characterId: string): TreeRelative[] {
   const scene = buildTreeScene({
     options: { ...TREE_SCENE.defaultOptions, exUnions: true },
     tree: TREE,
@@ -160,5 +198,5 @@ function relativeIdsOf(characterId: string): string[] {
     connections,
     nameOf: (id) => nameById.get(id) ?? "",
     pairs: toTreePairSemanticsById({ connections, entryByEdgeId: scene.entryByEdgeId }),
-  }).map((relative) => relative.otherId);
+  });
 }
