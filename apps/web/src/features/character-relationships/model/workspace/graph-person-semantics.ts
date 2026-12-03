@@ -77,6 +77,16 @@ export function toGraphCharacterReach({
   return { neighbors: neighbors.size, relationships };
 }
 
+export function toGraphPairEdges({
+  connection,
+  edgeById,
+}: GraphPairSemanticsInput): CharacterGraphEdgeView[] {
+  return connection.edgeIds.flatMap((id) => {
+    const edge = edgeById.get(id);
+    return edge === undefined ? [] : [edge];
+  });
+}
+
 export function toGraphPairEntries({
   connections,
   nameOf,
@@ -110,7 +120,7 @@ export function toGraphPairEntries({
 }
 
 export function toGraphPairSemantics(input: GraphPairSemanticsInput): GraphPairSemantics {
-  const edges = toPairEdges(input);
+  const edges = toGraphPairEdges(input);
   const { connection } = input;
   return toSemantics({ connection, edges, tone: toSharedPairTone({ connection, edges }) });
 }
@@ -173,15 +183,8 @@ function otherEndOf({
   return null;
 }
 
-function toPairEdges({ connection, edgeById }: GraphPairSemanticsInput): CharacterGraphEdgeView[] {
-  return connection.edgeIds.flatMap((id) => {
-    const edge = edgeById.get(id);
-    return edge === undefined ? [] : [edge];
-  });
-}
-
 function toPersonPairSemantics(input: GraphPairSemanticsInput): GraphPairSemantics {
-  const edges = toPairEdges(input);
+  const edges = toGraphPairEdges(input);
   const { connection } = input;
   return toSemantics({ connection, edges, tone: toGraphPersonPairTone({ connection, edges }) });
 }

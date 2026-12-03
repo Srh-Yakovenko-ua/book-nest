@@ -10,6 +10,7 @@ import type { GraphPairSemantics } from "../../model/workspace/graph-person-sema
 import type { GraphNetworkCharacterConnection } from "./graph-network-character-details";
 
 import {
+  makeRelationshipGraphEdge,
   makeRelationshipGraphNode,
   RELATIONSHIP_FIXTURE,
 } from "../../model/relationships.fixtures";
@@ -57,6 +58,10 @@ const CONNECTIONS = Array.from({ length: 6 }, (_, index): GraphNetworkCharacterC
     name: `Neighbor ${index + 1}`,
   }),
   otherGroupLabel: index < 5 ? null : GROUPS.outside,
+  roles: [
+    { kind: "type", type: "sibling_of" },
+    { kind: "type", type: "ally_of" },
+  ],
   semantics: SEMANTICS,
 }));
 
@@ -229,5 +234,44 @@ describe("GraphNetworkCharacterDetails", () => {
     await userEvent.click(screen.getByRole("button", { name: onMapPair("Neighbor 2") }));
 
     expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith("connection-2");
+  });
+
+  it("names a child pair by the child role instead of the stored parent type", () => {
+    const child = makeRelationshipGraphNode({
+      id: "0d0d0d0d-0000-4000-8000-000000000020",
+      name: "Aegon III",
+    });
+    renderDetails({
+      connections: [
+        {
+          connectionId: "connection-child",
+          isOnMap: true,
+          other: child,
+          otherGroupLabel: null,
+          roles: [{ kind: "type", type: "biological_child_of" }],
+          semantics: {
+            direction: { kind: "directed", sourceId: NODE.id, targetId: child.id },
+            maskedCount: 0,
+            relationshipCount: 1,
+            singleEdge: makeRelationshipGraphEdge({
+              source: NODE.id,
+              target: child.id,
+              type: "biological_parent_of",
+            }),
+            tone: "family",
+            visibleTypes: ["biological_parent_of"],
+          },
+        },
+      ],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translate("networkPanel.character.pairs.open", {
+        label: typeNames.biological_child_of,
+        name: child.displayName,
+      }),
+    });
+    expect(within(row).getByText(typeNames.biological_child_of)).toBeInTheDocument();
+    expect(within(row).queryByText(typeNames.biological_parent_of)).not.toBeInTheDocument();
   });
 });

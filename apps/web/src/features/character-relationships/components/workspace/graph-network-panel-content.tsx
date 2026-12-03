@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterGraphEdgeView, Nullable } from "@app/shared";
+import type { Nullable } from "@app/shared";
 
 import { assertNever } from "@/lib/assert-never";
 
@@ -17,9 +17,13 @@ import type { GraphNetworkGroupMember } from "./graph-network-group-members";
 import type { GraphNetworkPanelTarget } from "./graph-network-panel-target";
 import type { GraphNetworkGroupTab } from "./graph-scene-context";
 
+import { toGraphNeighborRoles } from "../../model/workspace/graph-neighbor-role";
 import { toNetworkGroupLinks } from "../../model/workspace/graph-network-group-links";
 import { summarizeNetworkLink } from "../../model/workspace/graph-network-scene";
-import { toGraphPairSemantics } from "../../model/workspace/graph-person-semantics";
+import {
+  toGraphPairEdges,
+  toGraphPairSemantics,
+} from "../../model/workspace/graph-person-semantics";
 import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphNetworkAggregateDetails } from "./graph-network-aggregate-details";
 import { GraphNetworkCharacterDetails } from "./graph-network-character-details";
@@ -168,12 +172,14 @@ function CharacterContent({
       const otherId = connection.sourceId === node.id ? connection.targetId : connection.sourceId;
       const other = index.nodeById.get(otherId);
       if (other === undefined) return [];
+      const edges = toGraphPairEdges({ connection, edgeById: index.edgeById });
       return [
         {
           connectionId,
           isOnMap: isConnectionOnMap(connectionId),
           other,
           otherGroupLabel: groupLabelOf(otherId),
+          roles: toGraphNeighborRoles({ edges, selectedId: node.id }),
           semantics: toGraphPairSemantics({ connection, edgeById: index.edgeById }),
         },
       ];
@@ -275,10 +281,7 @@ function PairContent({
 }) {
   const { connection, first, second } = target;
   const nameOf = (id: string) => index.nodeById.get(id)?.displayName ?? "";
-  const edges = connection.edgeIds.flatMap((id): CharacterGraphEdgeView[] => {
-    const edge = index.edgeById.get(id);
-    return edge === undefined ? [] : [edge];
-  });
+  const edges = toGraphPairEdges({ connection, edgeById: index.edgeById });
 
   return (
     <>

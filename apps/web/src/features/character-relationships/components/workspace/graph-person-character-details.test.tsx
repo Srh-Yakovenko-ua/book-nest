@@ -25,6 +25,8 @@ const character = messages.relationships.workspace.panel.character;
 
 const importance = messages.characters.importance;
 
+const typeNames = messages.relationships.types;
+
 const translatePerson = createTranslator({
   locale: "uk",
   messages,
@@ -44,6 +46,7 @@ const COUNTER_TEXT = "На карті: 72 персонажі · 130 пар · 13
 const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => ({
   connectionId: `connection-${index}`,
   other: makeRelationshipGraphNode({ id: `neighbor-${index}`, name: `Neighbor ${index + 1}` }),
+  roles: [{ kind: "type", type: "ward_of" }],
   semantics: {
     direction: { kind: "symmetric" },
     maskedCount: 0,
@@ -57,6 +60,8 @@ const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => 
     visibleTypes: ["guardian_of"],
   },
 }));
+
+const CHILD = makeRelationshipGraphNode({ id: "child-aegon", name: "Aegon III" });
 
 function detailsElement(
   overrides: Partial<ComponentProps<typeof GraphPersonCharacterDetails>> = {},
@@ -88,6 +93,27 @@ function nearestRows() {
 async function openCountingNote(name: string) {
   await userEvent.click(screen.getByRole("button", { name }));
   return screen.findByRole("dialog", { name });
+}
+
+function parentEdgeNearest(roles: GraphPersonNearestItem["roles"]): GraphPersonNearestItem {
+  return {
+    connectionId: "connection-child",
+    other: CHILD,
+    roles,
+    semantics: {
+      direction: { kind: "directed", sourceId: NODE.id, targetId: CHILD.id },
+      maskedCount: 0,
+      relationshipCount: 1,
+      singleEdge: makeRelationshipGraphEdge({
+        id: "edge-child",
+        source: NODE.id,
+        target: CHILD.id,
+        type: "biological_parent_of",
+      }),
+      tone: "family",
+      visibleTypes: ["biological_parent_of"],
+    },
+  };
 }
 
 function renderDetails(
@@ -137,6 +163,30 @@ describe("GraphPersonCharacterDetails", () => {
     await userEvent.click(screen.getByRole("button", { name: /Neighbor 2/ }));
 
     expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith("connection-1");
+  });
+
+  it("names a nearest child by the child role instead of the stored parent type", () => {
+    renderDetails({
+      nearest: [parentEdgeNearest([{ kind: "type", type: "biological_child_of" }])],
+    });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", {
+        label: typeNames.biological_child_of,
+        name: CHILD.displayName,
+      }),
+    });
+    expect(within(row).getByText(typeNames.biological_child_of)).toBeInTheDocument();
+    expect(within(row).queryByText(typeNames.biological_parent_of)).not.toBeInTheDocument();
+  });
+
+  it("names a nearest character by the manual label of their side", () => {
+    renderDetails({ nearest: [parentEdgeNearest([{ kind: "label", text: "Син" }])] });
+
+    const row = screen.getByRole("button", {
+      name: translatePerson("openPair", { label: "Син", name: CHILD.displayName }),
+    });
+    expect(within(row).getByText("Син")).toBeInTheDocument();
   });
 
   it("pairs each map counter with its pluralized term", () => {

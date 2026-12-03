@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterGraphEdgeView, Nullable } from "@app/shared";
+import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
@@ -18,12 +18,14 @@ import type { GraphWorkspacePresentation } from "../../model/workspace/graph-wor
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceLayoutRestore } from "../../model/workspace/graph-workspace-signature";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
+import type { GraphPersonNearestItem } from "./graph-person-character-details";
 import type { GraphPersonCameraCarry } from "./graph-person-scene-context";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
 import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphNeighborRoles } from "../../model/workspace/graph-neighbor-role";
 import { toGraphPersonCenterRoute } from "../../model/workspace/graph-person-center-route";
 import {
   toGraphPersonActiveFocus,
@@ -34,6 +36,7 @@ import { toGraphPersonLineConnections } from "../../model/workspace/graph-person
 import { toGraphPersonHint } from "../../model/workspace/graph-person-notices";
 import {
   toGraphCharacterReach,
+  toGraphPairEdges,
   toGraphPairEntries,
   toGraphPairSemanticsById,
 } from "../../model/workspace/graph-person-semantics";
@@ -340,13 +343,21 @@ function CharacterPanelContent({
   const own = entries.filter(
     (entry) => entry.firstId === characterId || entry.secondId === characterId,
   );
-  const nearest = own.flatMap((entry) => {
+  const edgeById = new Map(presentation.edges.map((edge) => [edge.id, edge] as const));
+  const nearest = own.flatMap((entry): GraphPersonNearestItem[] => {
     const otherId = entry.firstId === characterId ? entry.secondId : entry.firstId;
     const other = presentation.characters.get(otherId)?.node;
     const pair = semantics.get(entry.connection.id);
-    return other === undefined || pair === undefined
-      ? []
-      : [{ connectionId: entry.connection.id, other, semantics: pair }];
+    if (other === undefined || pair === undefined) return [];
+    const edges = toGraphPairEdges({ connection: entry.connection, edgeById });
+    return [
+      {
+        connectionId: entry.connection.id,
+        other,
+        roles: toGraphNeighborRoles({ edges, selectedId: characterId }),
+        semantics: pair,
+      },
+    ];
   });
 
   return (
@@ -417,10 +428,7 @@ function PairPanelContent({
   const pair = semantics.get(entry.connection.id);
   if (first === undefined || second === undefined || pair === undefined) return null;
   const edgeById = new Map(presentation.edges.map((edge) => [edge.id, edge] as const));
-  const edges = entry.connection.edgeIds.flatMap((id): CharacterGraphEdgeView[] => {
-    const edge = edgeById.get(id);
-    return edge === undefined ? [] : [edge];
-  });
+  const edges = toGraphPairEdges({ connection: entry.connection, edgeById });
 
   return (
     <>
