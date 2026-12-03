@@ -91,7 +91,7 @@ export function GraphPersonToolbar({
           >
             <div className={PERSON_TOOLBAR.select[layout]}>
               <label className="sr-only" htmlFor={PERSON_TOOLBAR.pickerId}>
-                {t("picker.label")}
+                {t("picker.caption")}
               </label>
               <RelationshipParticipantPicker
                 bookId={bookId}

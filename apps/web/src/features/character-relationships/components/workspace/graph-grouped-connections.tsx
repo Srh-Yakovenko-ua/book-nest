@@ -49,7 +49,6 @@ export type GraphGroupedConnectionsProps<Item> = {
   initialSnapshot?: GraphNeighborGroupsSnapshot;
   listRef?: RefObject<Nullable<HTMLElement>>;
   onRowActivate?: (activation: GraphNeighborRowActivation) => void;
-  onSnapshotChange?: (snapshot: GraphNeighborGroupsSnapshot) => void;
   rowOf: (member: GraphNeighborGroupMember<Item>) => GraphNeighborRowView;
   scope: GraphGroupedConnectionsScope;
   selectedOtherId?: Nullable<string>;
@@ -70,7 +69,6 @@ export function GraphGroupedConnections<Item>({
   initialSnapshot,
   listRef,
   onRowActivate,
-  onSnapshotChange,
   rowOf,
   scope,
   selectedOtherId = null,
@@ -81,7 +79,7 @@ export function GraphGroupedConnections<Item>({
   const inputRef = useRef<Nullable<HTMLInputElement>>(null);
   const sectionRef = useRef<Nullable<HTMLElement>>(null);
   const focusedRef = useRef<Nullable<HTMLElement>>(null);
-  const state = useGraphNeighborGroupsState({ groups, initialSnapshot, onSnapshotChange });
+  const state = useGraphNeighborGroupsState({ groups, initialSnapshot });
 
   useEffect(() => {
     const focused = focusedRef.current;

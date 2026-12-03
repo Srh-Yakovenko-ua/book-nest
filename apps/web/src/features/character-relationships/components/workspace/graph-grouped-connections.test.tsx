@@ -437,28 +437,4 @@ describe("GraphGroupedConnections", () => {
     expect(searchField()).toHaveValue("Cersei");
     expect(screen.queryByRole("button", { name: "Open Bran Stark" })).not.toBeInTheDocument();
   });
-
-  it("reports the snapshot after a group is toggled", async () => {
-    const onSnapshotChange = vi.fn();
-    renderConnections({ onSnapshotChange });
-
-    await userEvent.click(groupTrigger("social"));
-
-    expect(onSnapshotChange).toHaveBeenLastCalledWith({
-      expanded: ["siblings", "social"],
-      preSearchExpanded: null,
-      query: "",
-    });
-  });
-
-  it("reports the snapshot while the query is typed", async () => {
-    const onSnapshotChange = vi.fn();
-    renderConnections({ onSnapshotChange });
-
-    await userEvent.type(searchField(), "Cersei");
-
-    expect(onSnapshotChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ expanded: ["conflict"], query: "Cersei" }),
-    );
-  });
 });

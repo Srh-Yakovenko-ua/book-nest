@@ -13,7 +13,6 @@ import type {
   GraphNeighborGroup,
   GraphNeighborGroupMember,
 } from "../../model/workspace/graph-neighbor-groups";
-import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
 import type { GraphNeighborRowView } from "./graph-neighbor-row";
 
 import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
@@ -35,7 +34,6 @@ type GraphGenealogyCharacterDetailsProps = {
   generation: Nullable<number>;
   groups: readonly GenealogyRelativeGroup[];
   isHidden: (characterId: string) => boolean;
-  listMemory?: GraphGroupedConnectionsMemory;
   node: CharacterGraphNodeView;
   nodeOf: (characterId: string) => CharacterGraphNodeView | undefined;
   onGoToRelative: (characterId: string) => void;
@@ -48,7 +46,6 @@ export function GraphGenealogyCharacterDetails({
   generation,
   groups,
   isHidden,
-  listMemory,
   node,
   nodeOf,
   onGoToRelative,
@@ -95,7 +92,6 @@ export function GraphGenealogyCharacterDetails({
       {collapse === null ? null : <CollapseButton collapse={collapse} />}
       {actions}
       <GraphGroupedConnections
-        {...listMemory}
         characterCount={countGraphNeighborMembers(shownGroups)}
         emptyReason="unavailable"
         groups={shownGroups}

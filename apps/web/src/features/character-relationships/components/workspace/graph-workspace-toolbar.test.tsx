@@ -959,7 +959,7 @@ describe("GraphWorkspaceToolbar", () => {
     await userEvent.click(screen.getByRole("button", { name: copy.picker.clearCenter }));
 
     expect(actions.clearCharacter).toHaveBeenCalledOnce();
-    expect(screen.getByRole("combobox", { name: copy.picker.label })).not.toHaveFocus();
+    expect(screen.getByRole("combobox", { name: copy.picker.caption })).not.toHaveFocus();
   });
 
   it("offers only the path search among the person controls before a central character is chosen", () => {
@@ -967,7 +967,7 @@ describe("GraphWorkspaceToolbar", () => {
     renderToolbar({ search: {} });
 
     expect(screen.getByRole("button", { name: copy.pathEntry })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: copy.picker.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: copy.picker.caption })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: copy.depth.label })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.filters.trigger })).not.toBeInTheDocument();
   });
@@ -976,7 +976,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
 
-    expect(screen.getByRole("combobox", { name: copy.picker.label })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: copy.picker.caption })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.filters.trigger })).toBeInTheDocument();
   });

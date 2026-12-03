@@ -978,7 +978,7 @@ describe("GraphWorkspaceShell person view", () => {
     await chooseGeraltFromStartField();
 
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: copy.picker.label })).toHaveTextContent(
+      expect(screen.getByRole("combobox", { name: copy.picker.caption })).toHaveTextContent(
         GERALT.name,
       ),
     );

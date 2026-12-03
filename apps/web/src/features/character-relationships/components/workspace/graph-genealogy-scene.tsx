@@ -29,7 +29,6 @@ import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGenealogyRelativeGroups } from "../../model/workspace/graph-genealogy-relatives";
-import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import { toGraphPairEntries } from "../../model/workspace/graph-person-semantics";
 import { toGraphTreeLegendKeys } from "../../model/workspace/graph-tree-legend-keys";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
@@ -43,7 +42,6 @@ import { GraphTreePairDetails } from "./graph-tree-pair-details";
 import { GraphTreeStatus } from "./graph-tree-status";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
-import { useGraphPanelListMemory } from "./use-graph-panel-list-memory";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 import { useIsShortViewport } from "./use-is-short-viewport";
 
@@ -391,14 +389,6 @@ function GenealogyPanel({
   const anchorId = characterId === undefined ? undefined : scene.sideAnchorById.get(characterId);
   const nodeById = new Map(genealogy.allNodes.map((node) => [node.id, node] as const));
   const fullNameOf = (id: string) => nodeById.get(id)?.displayName ?? "";
-  const listMemory = useGraphPanelListMemory({
-    onOpenCharacter: genealogyNav.onGoToRelative,
-    scope: JSON.stringify(["genealogy", reader]),
-    target: toGraphPanelListTarget({
-      characterId,
-      connectionId: isPair ? pair.connectionId : undefined,
-    }),
-  });
 
   return (
     <GraphDetailsPanel
@@ -436,7 +426,6 @@ function GenealogyPanel({
           })}
           isHidden={(id) => !presentation.characters.has(id)}
           key={character.node.id}
-          listMemory={listMemory.list}
           node={character.node}
           nodeOf={(id) => nodeById.get(id)}
           onGoToRelative={genealogyNav.onGoToRelative}

@@ -26,13 +26,11 @@ export type GraphNeighborGroupsState = {
 export type GraphNeighborGroupsStateOptions = {
   groups: readonly GraphNeighborGroupShape<unknown>[];
   initialSnapshot?: GraphNeighborGroupsSnapshot;
-  onSnapshotChange?: (snapshot: GraphNeighborGroupsSnapshot) => void;
 };
 
 export function useGraphNeighborGroupsState({
   groups,
   initialSnapshot,
-  onSnapshotChange,
 }: GraphNeighborGroupsStateOptions): GraphNeighborGroupsState {
   const [tracked, setTracked] = useState(() =>
     toGraphNeighborGroupsTracked({ groups, snapshot: initialSnapshot ?? null }),
@@ -43,7 +41,6 @@ export function useGraphNeighborGroupsState({
 
   function commit(next: GraphNeighborGroupsSnapshot) {
     setTracked({ ...current, snapshot: next });
-    onSnapshotChange?.(next);
   }
 
   return {

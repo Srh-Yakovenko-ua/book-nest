@@ -12059,7 +12059,7 @@
         "placeholder": "Character name",
         "results": "Search results",
         "selectedCaption": "Selected on the map",
-        "selectedTrigger": "Find a character on the map, selected: {name}",
+        "selectedTrigger": "Selected on the map: {name}. Find another character",
         "title": "Characters on the map",
         "trigger": "Find on the map"
       },

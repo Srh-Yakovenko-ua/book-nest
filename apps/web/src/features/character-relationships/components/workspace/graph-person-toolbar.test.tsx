@@ -53,7 +53,7 @@ describe("GraphPersonToolbar sections", () => {
     const surroundings = section(SECTIONS.surroundings);
 
     expect(
-      within(surroundings).getByRole("combobox", { name: copy.picker.label }),
+      within(surroundings).getByRole("combobox", { name: copy.picker.caption }),
     ).toBeInTheDocument();
     expect(
       within(surroundings).getByRole("radiogroup", { name: copy.depth.label }),
@@ -162,7 +162,7 @@ describe("GraphPersonToolbar central character", () => {
   it("captions the chosen character as the map center", () => {
     renderPersonToolbar();
 
-    const picker = screen.getByRole("combobox", { name: copy.picker.label });
+    const picker = screen.getByRole("combobox", { name: copy.picker.caption });
 
     expect(within(picker).getByText(copy.picker.caption)).toBeInTheDocument();
     expect(within(picker).getByText(ROOT_PARTICIPANT.name)).toBeInTheDocument();
