@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 
 import type { GenealogyRelativeGroup } from "../../model/workspace/graph-genealogy-relatives";
 
+import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
 import { GraphTreeCharacterHeader } from "./graph-tree-character-details";
 import { useGraphTreeLabels } from "./use-graph-tree-labels";
 
@@ -103,6 +104,7 @@ function RelativeGroup({
 }: RelativeGroupProps) {
   const t = useTranslations("relationships.workspace.genealogy");
   const labels = useGraphTreeLabels();
+  const toSpokenRoles = useSpokenRelationshipRoles();
   const headingId = useId();
 
   return (
@@ -114,12 +116,16 @@ function RelativeGroup({
         {group.relatives.map((relative) => {
           const other = nodeOf(relative.otherId);
           if (other === undefined) return null;
-          const role = relative.entries
-            .map((entry) => labels.role({ entry, perspectiveId: node.id }))
-            .join(" · ");
+          const chips = relative.entries.map((entry) =>
+            labels.role({ entry, gender: other.gender, perspectiveId: node.id }),
+          );
+          const roles = chips.filter(
+            (chip, index) => chips.findIndex((first) => first.label === chip.label) === index,
+          );
+          const role = roles.map((entry) => entry.label).join(" · ");
           const isCollapsed = isHidden(other.id);
           const label = [
-            t("panel.openRelative", { name: other.displayName, role }),
+            t("panel.openRelative", { name: other.displayName, role: toSpokenRoles(roles) }),
             ...(isCollapsed ? [t("search.collapsed")] : []),
           ].join(", ");
           return (
