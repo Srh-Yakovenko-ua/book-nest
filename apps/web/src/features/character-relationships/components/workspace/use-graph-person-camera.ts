@@ -8,6 +8,7 @@ import type { RelationshipGraphPoint } from "../../model/relationship-graph-layo
 import type {
   GraphPersonArea,
   GraphPersonBox,
+  GraphPersonInsets,
   GraphPersonOuterRing,
   GraphPersonPaneFrame,
   GraphPersonViewport,
@@ -27,11 +28,13 @@ import {
   toGraphPersonBounds,
   toGraphPersonDetailLevel,
   toGraphPersonInitialViewport,
+  toGraphPersonRevealTargets,
   toGraphPersonRevealViewport,
 } from "../../model/workspace/graph-person-camera";
 import {
   toGraphPersonLabelZoom,
   toGraphPersonReadableBoxes,
+  toGraphPersonReadableBoxesAt,
 } from "../../model/workspace/graph-person-labels";
 import { toGraphPersonRings } from "../../model/workspace/graph-person-rings";
 import { useGraphScene } from "./graph-scene-context";
@@ -39,12 +42,13 @@ import { useGraphScene } from "./graph-scene-context";
 const PERSON_CAMERA_VIEW = {
   fitPadding: 0.06,
   maxZoom: 1,
+  panInterpolate: "linear",
   revealMargin: 12,
 } as const;
 
 export type GraphPersonControlsPosition = "bottom-center" | "top-left" | "top-right";
 
-export type GraphPersonCover = { bottom: number; left: number; right: number; top: number };
+export type GraphPersonCover = GraphPersonInsets;
 
 export const GRAPH_PERSON_NO_COVER: GraphPersonCover = { bottom: 0, left: 0, right: 0, top: 0 };
 
@@ -84,12 +88,16 @@ export function useGraphPersonCamera() {
   }
 
   function toBoxes(ids: Nullable<ReadonlySet<string>>): GraphPersonBox[] {
+    return toBoxEntries(ids).map(([, box]) => box);
+  }
+
+  function toBoxEntries(ids: Nullable<ReadonlySet<string>>): [string, GraphPersonBox][] {
     return [...store.getState().nodeLookup.values()].flatMap((node) => {
       if (ids !== null && !ids.has(node.id)) return [];
       const { height, width } = node.measured;
       if (height === undefined || width === undefined) return [];
       const { x, y } = node.internals.positionAbsolute;
-      return [{ height, hop: characters.get(node.id)?.hop ?? null, width, x, y }];
+      return [[node.id, { height, hop: characters.get(node.id)?.hop ?? null, width, x, y }]];
     });
   }
 
@@ -200,13 +208,16 @@ export function useGraphPersonCamera() {
   function toReveal({
     cover,
     ids,
+    labels,
     viewport,
   }: {
     cover: GraphPersonCover;
     ids: ReadonlySet<string>;
+    labels: GraphPersonLabels;
     viewport: GraphPersonViewport;
   }): Nullable<GraphPersonViewport> {
     const margin = PERSON_CAMERA_VIEW.revealMargin;
+    const labelBoxes = toGraphPersonReadableBoxesAt({ ids, labels, zoom: viewport.zoom });
     return toGraphPersonRevealViewport({
       area: toArea({
         bottom: cover.bottom + margin,
@@ -214,24 +225,28 @@ export function useGraphPersonCamera() {
         right: cover.right + margin,
         top: cover.top + margin,
       }),
-      boxes: toBoxes(ids),
+      targets: toGraphPersonRevealTargets(
+        toBoxEntries(ids).map(([id, box]) => ({ box, label: labelBoxes.get(id) ?? null })),
+      ),
       viewport,
     });
   }
 
   function resume({
     cover,
+    labels,
     rootId,
     viewport,
   }: {
     cover: GraphPersonCover;
+    labels: GraphPersonLabels;
     rootId: string;
     viewport: GraphPersonViewport;
   }) {
     const selected =
       selection === null ? null : toGraphPersonSelectionIds({ connections, selection });
     const ids = selected === null || selected.size === 0 ? new Set([rootId]) : selected;
-    void flow.setViewport(toReveal({ cover, ids, viewport }) ?? viewport);
+    void flow.setViewport(toReveal({ cover, ids, labels, viewport }) ?? viewport);
   }
 
   function center({
@@ -253,7 +268,7 @@ export function useGraphPersonCamera() {
         y: area.y + area.height / 2 - node.position.y * zoom,
         zoom,
       },
-      { duration },
+      { duration, interpolate: PERSON_CAMERA_VIEW.panInterpolate },
     );
   }
 

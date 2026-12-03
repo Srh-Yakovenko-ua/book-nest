@@ -4,7 +4,9 @@ import type { LucideIcon } from "lucide-react";
 
 import { Network, Waypoints } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 
+import { TooltipHint } from "@/components/tooltip-hint";
 import { Segmented } from "@/components/ui/segmented";
 
 import type {
@@ -27,22 +29,29 @@ type GraphPersonLinesSwitchProps = {
 
 export function GraphPersonLinesSwitch({ actions, params }: GraphPersonLinesSwitchProps) {
   const t = useTranslations("relationships.workspace.personLines");
+  const hintId = useId();
 
   return (
-    <div className="contents" data-graph-person-lines="switch">
-      <Segmented
-        label={t("label")}
-        onValueChange={(next) => {
-          const lines = GRAPH_PERSON_LINES.find((option) => option === next);
-          if (lines !== undefined) actions.setPersonLines(lines);
-        }}
-        options={GRAPH_PERSON_LINES.map((option) => {
-          const Icon = GRAPH_PERSON_LINE_ICONS[option];
-          return { icon: <Icon aria-hidden />, label: t(option), value: option };
-        })}
-        size="toolbar"
-        value={params.lines}
-      />
-    </div>
+    <TooltipHint label={t("hint")} side="bottom">
+      <div className="flex shrink-0" data-graph-person-lines="switch">
+        <span className="sr-only" id={hintId}>
+          {t("hint")}
+        </span>
+        <Segmented
+          aria-describedby={hintId}
+          label={t("label")}
+          onValueChange={(next) => {
+            const lines = GRAPH_PERSON_LINES.find((option) => option === next);
+            if (lines !== undefined) actions.setPersonLines(lines);
+          }}
+          options={GRAPH_PERSON_LINES.map((option) => {
+            const Icon = GRAPH_PERSON_LINE_ICONS[option];
+            return { icon: <Icon aria-hidden />, label: t(option), value: option };
+          })}
+          size="toolbar"
+          value={params.lines}
+        />
+      </div>
+    </TooltipHint>
   );
 }

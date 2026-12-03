@@ -45,6 +45,7 @@ const STEPS = [
   help.panel.steps.rings,
   help.panel.steps.lines,
   help.panel.steps.explore,
+  help.panel.steps.keyboard,
   help.panel.steps.center,
   help.panel.steps.branches,
   help.panel.steps.zoom,
@@ -115,13 +116,14 @@ describe("GraphHelpPanel beside the map", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the eight steps in order, each under a level 3 title", () => {
+  it("lists the nine steps in order, each under a level 3 title", () => {
     renderHelp();
 
     expect(listedSteps().map(({ title }) => title)).toEqual([
       "Кола зв’язків",
       "Основні та всі лінії",
       "Дослідження персонажів",
+      "Керування з клавіатури",
       "Зміна центру карти",
       "Згортання гілок",
       "Масштабування",

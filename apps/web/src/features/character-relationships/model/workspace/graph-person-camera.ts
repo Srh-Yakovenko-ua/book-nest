@@ -21,11 +21,17 @@ export type GraphPersonBox = {
 
 export type GraphPersonDetailLevel = "detail" | "far" | "normal";
 
+export type GraphPersonInsets = { bottom: number; left: number; right: number; top: number };
+
 export type GraphPersonOuterRing = { center: RelationshipGraphPoint; radius: number };
 
 export type GraphPersonPaneFrame = GraphPersonPaneSize & { left: number; top: number };
 
 export type GraphPersonPaneSize = { height: number; width: number };
+
+export type GraphPersonRevealTarget = { box: GraphPersonBox; label: Nullable<GraphPersonArea> };
+
+export type GraphPersonScreenRect = GraphPersonInsets;
 
 export type GraphPersonViewport = { x: number; y: number; zoom: number };
 
@@ -189,17 +195,28 @@ export function toGraphPersonInitialViewport({
   });
 }
 
+export function toGraphPersonRevealTargets(
+  targets: readonly GraphPersonRevealTarget[],
+): GraphPersonArea[] {
+  return targets.flatMap(({ box, label }) => {
+    if (label !== null)
+      return [{ height: box.height, width: box.width, x: box.x, y: box.y }, label];
+    const padded = toGraphPersonBounds({ boxes: [box], ring: null });
+    return padded === null ? [] : [padded];
+  });
+}
+
 export function toGraphPersonRevealViewport({
   area,
-  boxes,
+  targets,
   viewport,
 }: {
   area: GraphPersonArea;
-  boxes: readonly GraphPersonBox[];
+  targets: readonly GraphPersonArea[];
   viewport: GraphPersonViewport;
 }): Nullable<GraphPersonViewport> {
-  const bounds = toGraphPersonBounds({ boxes, ring: null });
-  if (bounds === null) return null;
+  if (targets.length === 0) return null;
+  const bounds = toUnionArea(targets);
   const { x, y, zoom } = viewport;
   const shiftX = toRevealShift({
     end: area.x + area.width,
@@ -217,10 +234,62 @@ export function toGraphPersonRevealViewport({
   return { x: x + shiftX, y: y + shiftY, zoom };
 }
 
+export function toGraphPersonSafeInsets({
+  minimum,
+  overlays,
+  pane,
+}: {
+  minimum: GraphPersonInsets;
+  overlays: readonly GraphPersonScreenRect[];
+  pane: GraphPersonScreenRect;
+}): GraphPersonInsets {
+  return overlays.reduce<GraphPersonInsets>((insets, overlay) => {
+    if (!isInsidePane({ overlay, pane })) return insets;
+    const [side, band] = toNearestBand({ overlay, pane });
+    return { ...insets, [side]: Math.max(insets[side], band) };
+  }, minimum);
+}
+
+function isInsidePane({
+  overlay,
+  pane,
+}: {
+  overlay: GraphPersonScreenRect;
+  pane: GraphPersonScreenRect;
+}): boolean {
+  const hasSize = overlay.right > overlay.left && overlay.bottom > overlay.top;
+  return (
+    hasSize &&
+    overlay.left < pane.right &&
+    overlay.right > pane.left &&
+    overlay.top < pane.bottom &&
+    overlay.bottom > pane.top
+  );
+}
+
 function toClampShift({ end, start, value }: { end: number; start: number; value: number }) {
   if (end < start) return 0;
   if (value < start) return start - value;
   return value > end ? end - value : 0;
+}
+
+function toNearestBand({
+  overlay,
+  pane,
+}: {
+  overlay: GraphPersonScreenRect;
+  pane: GraphPersonScreenRect;
+}): readonly [keyof GraphPersonInsets, number] {
+  const bands = [
+    ["top", overlay.bottom - pane.top],
+    ["right", pane.right - overlay.left],
+    ["bottom", pane.bottom - overlay.top],
+    ["left", overlay.right - pane.left],
+  ] as const;
+  return bands.reduce<readonly [keyof GraphPersonInsets, number]>(
+    (nearest, band) => (band[1] < nearest[1] ? band : nearest),
+    bands[0],
+  );
 }
 
 function toRevealShift({

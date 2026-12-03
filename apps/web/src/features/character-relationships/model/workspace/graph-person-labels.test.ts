@@ -17,6 +17,7 @@ import {
   toGraphPersonLabelRank,
   toGraphPersonLabelScale,
   toGraphPersonLabelZoom,
+  toGraphPersonReadableBoxesAt,
 } from "./graph-person-labels";
 
 const ORIGIN: RelationshipGraphPoint = { x: 0, y: 0 };
@@ -370,5 +371,48 @@ describe("createGraphPersonLabels", () => {
 
     expect(far.box.width).toBeGreaterThan(normal.box.width);
     expect(readCandidates).toHaveBeenCalledOnce();
+  });
+});
+
+describe("toGraphPersonReadableBoxesAt", () => {
+  const naerys: GraphPersonLabelCandidate = {
+    ...candidate({ hop: 2, id: "naerys", rank: "selected" }),
+    name: "Naerys Targaryen",
+  };
+  const root = candidate({ hop: 0, id: "root", position: FAR_AWAY, rank: "root" });
+
+  it("rescales a label placed at the floored label zoom to the real zoom", () => {
+    const labels = createGraphPersonLabels(() => [root, naerys]);
+
+    const boxes = toGraphPersonReadableBoxesAt({ ids: new Set(["naerys"]), labels, zoom: 0.24 });
+
+    expect(boxes.get("naerys")).toEqual({
+      height: expect.closeTo(78.75),
+      width: expect.closeTo(463.5),
+      x: expect.closeTo(-231.75),
+      y: 42,
+    });
+  });
+
+  it("returns the placed box unchanged at a zoom that sits on a label step", () => {
+    const labels = createGraphPersonLabels(() => [root, naerys]);
+
+    const boxes = toGraphPersonReadableBoxesAt({ ids: new Set(["naerys"]), labels, zoom: 0.5 });
+
+    expect(boxes.get("naerys")).toEqual(readableFrame(labels(VIEW.normal), "naerys").box);
+  });
+
+  it("leaves out ids whose labels are not readable", () => {
+    const neighbour = candidate({ id: "rhaenys", position: { x: 2000, y: 0 }, rank: "neighbour" });
+    const other = candidate({ id: "aegon", position: { x: -2000, y: 0 }, rank: "other" });
+    const labels = createGraphPersonLabels(() => [root, naerys, neighbour, other]);
+
+    const boxes = toGraphPersonReadableBoxesAt({
+      ids: new Set(["aegon", "naerys", "rhaenys"]),
+      labels,
+      zoom: 0.24,
+    });
+
+    expect([...boxes.keys()]).toEqual(["naerys"]);
   });
 });

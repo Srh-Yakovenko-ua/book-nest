@@ -39,6 +39,8 @@ const translateCharacter = createTranslator({
 
 const NODE = makeRelationshipGraphNode({ importance: "central" });
 
+const COUNTER_TEXT = "На карті: 72 персонажі · 130 пар · 136 зв’язків";
+
 const NEAREST = Array.from({ length: 5 }, (_, index): GraphPersonNearestItem => ({
   connectionId: `connection-${index}`,
   other: makeRelationshipGraphNode({ id: `neighbor-${index}`, name: `Neighbor ${index + 1}` }),
@@ -63,6 +65,7 @@ function detailsElement(
     <GraphPersonCharacterDetails
       bookId={RELATIONSHIP_FIXTURE.book.id}
       branch={null}
+      counterText={COUNTER_TEXT}
       hop={2}
       isPartial={false}
       isRoot={false}
@@ -80,6 +83,11 @@ function detailsElement(
 
 function nearestRows() {
   return screen.getAllByRole("button", { name: /Neighbor/ });
+}
+
+async function openCountingNote(name: string) {
+  await userEvent.click(screen.getByRole("button", { name }));
+  return screen.findByRole("dialog", { name });
 }
 
 function renderDetails(
@@ -148,21 +156,75 @@ describe("GraphPersonCharacterDetails", () => {
   it("keeps the counting note behind an info toggle instead of under the counters", async () => {
     renderDetails();
 
-    expect(screen.queryByText(person.stats.caption)).not.toBeInTheDocument();
+    expect(screen.queryByText(person.stats.explain.multiple)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: person.stats.about }));
 
-    expect(await screen.findByText(person.stats.caption)).toBeVisible();
+    expect(await screen.findByText(person.stats.explain.multiple)).toBeVisible();
   });
 
-  it("warns behind the info toggle that a partial map undercounts", async () => {
+  it("heads the counting note with its title and the map counters", async () => {
+    renderDetails();
+
+    const note = await openCountingNote(person.stats.about);
+
+    const lines = within(note).getAllByRole("paragraph");
+    expect(lines.map((line) => line.textContent)).toEqual([person.stats.about, COUNTER_TEXT]);
+  });
+
+  it("leaves the counter line out of the counting note when no counters are known", async () => {
+    renderDetails({ counterText: null });
+
+    const note = await openCountingNote(person.stats.about);
+
+    const lines = within(note).getAllByRole("paragraph");
+    expect(lines.map((line) => line.textContent)).toEqual([person.stats.about]);
+  });
+
+  it("defines characters, pairs and relationships in the counting note", async () => {
+    renderDetails();
+
+    const note = await openCountingNote(person.stats.about);
+
+    const terms = within(note).getAllByRole("term");
+    const definitions = within(note).getAllByRole("definition");
+    expect(terms.map((term) => term.textContent)).toEqual([
+      person.stats.explain.characters.term,
+      person.stats.explain.pairs.term,
+      person.stats.explain.relationships.term,
+    ]);
+    expect(definitions.map((definition) => definition.textContent)).toEqual([
+      person.stats.explain.characters.text,
+      person.stats.explain.pairs.text,
+      person.stats.explain.relationships.text,
+    ]);
+  });
+
+  it("ends the counting note with notes on multiple, primary and focused lines", async () => {
+    renderDetails();
+
+    const note = await openCountingNote(person.stats.about);
+
+    const notes = within(note).getAllByRole("listitem");
+    expect(notes.map((item) => item.textContent)).toEqual([
+      person.stats.explain.multiple,
+      person.stats.explain.primary,
+      person.stats.explain.focus,
+    ]);
+  });
+
+  it("warns behind a renamed info toggle that a partial map undercounts", async () => {
     renderDetails({ isPartial: true });
 
     expect(screen.queryByRole("button", { name: person.stats.about })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: person.stats.aboutPartial }));
+    const note = await openCountingNote(person.stats.aboutPartial);
 
-    expect(await screen.findByText(person.stats.partial)).toBeVisible();
-    expect(screen.queryByText(person.stats.caption)).not.toBeInTheDocument();
+    const lines = within(note).getAllByRole("paragraph");
+    expect(lines.map((line) => line.textContent)).toEqual([
+      person.stats.about,
+      COUNTER_TEXT,
+      person.stats.partial,
+    ]);
   });
 
   it("titles the panel with the character name", () => {

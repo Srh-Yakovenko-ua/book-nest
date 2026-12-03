@@ -11048,6 +11048,10 @@
               "title": "Exploring characters",
               "touchText": "Tap a character to highlight their connections. Selecting opens the details and the path to the center."
             },
+            "keyboard": {
+              "title": "Using the keyboard",
+              "text": "Press Enter to open a character’s details. Open their connections from those details or from the List tab."
+            },
             "center": {
               "text": "Select a character and press “Make map center” to explore their surroundings.",
               "title": "Changing the map center"
@@ -11240,7 +11244,8 @@
         "more": "More canvas actions",
         "resetAll": "Reset everything: center, steps and filters",
         "resetView": "Reset map view",
-        "zoomHint": "{action} · zoom {percent}"
+        "zoomHint": "{action} · zoom {percent}",
+        "zoomLevel": "Zoom: {percent}"
       },
       "list": {
         "title": "Connections on the map ({count})"
@@ -11289,14 +11294,30 @@
           },
           "profile": "Profile",
           "stats": {
-            "caption": "Counted from the current map.",
             "characters": "{count, plural, one {character on the map} other {characters on the map}}",
             "label": "Counts on the map",
             "neighbors": "{count, plural, one {direct neighbor} other {direct neighbors}}",
             "partial": "The map shows only part of the connections, so the counts cover only what is shown.",
             "relationships": "{count, plural, one {direct connection} other {direct connections}}",
             "about": "How these counts are calculated",
-            "aboutPartial": "These counts are partial: how they are calculated"
+            "aboutPartial": "These counts are partial: how they are calculated",
+            "explain": {
+              "characters": {
+                "term": "Characters",
+                "text": "Every character on the current map."
+              },
+              "pairs": {
+                "term": "Pairs",
+                "text": "Unique pairs of characters that share a connection."
+              },
+              "relationships": {
+                "term": "Connections",
+                "text": "Every available relationship between them."
+              },
+              "multiple": "One pair can have several connections.",
+              "primary": "“Main lines” show only some of the pairs and do not change the counts.",
+              "focus": "Focus shows the connections of the selected character or pair."
+            }
           },
           "heading": {
             "character": "Character",
@@ -11584,7 +11605,8 @@
         "all": "All lines",
         "label": "Lines on the map",
         "primary": "Main lines",
-        "trigger": "Lines on the map: {lines}"
+        "trigger": "Lines on the map: {lines}",
+        "hint": "Only the number of lines shown changes."
       },
       "personMode": {
         "label": "Display",
@@ -11891,6 +11913,14 @@
             "aggregate": "Group link"
           }
         }
+      },
+      "mapSearch": {
+        "description": "Search the characters shown on the current map.",
+        "empty": "No matches on the current map",
+        "label": "Search for a character on the map",
+        "placeholder": "Character name",
+        "results": "Characters on the map",
+        "trigger": "Find on map"
       }
     }
   }

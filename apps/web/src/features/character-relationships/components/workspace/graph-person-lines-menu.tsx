@@ -44,7 +44,10 @@ export function GraphPersonLinesMenu({ actions, params }: GraphPersonLinesMenuPr
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-max">
-        <DropdownMenuLabel>{t("label")}</DropdownMenuLabel>
+        <DropdownMenuLabel className="flex flex-col gap-0.5">
+          {t("label")}
+          <span className="max-w-56 text-xs font-normal text-muted-foreground">{t("hint")}</span>
+        </DropdownMenuLabel>
         <DropdownMenuRadioGroup
           onValueChange={(next) => {
             const lines = GRAPH_PERSON_LINES.find((option) => option === next);

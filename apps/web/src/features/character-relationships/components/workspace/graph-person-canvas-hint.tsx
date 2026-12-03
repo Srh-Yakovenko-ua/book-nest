@@ -47,13 +47,16 @@ export function GraphPersonCanvasHint({
   return (
     <div className={CANVAS_HINT.slot[railPosition]} role="status">
       {hint === "select" ? (
-        <p className={CANVAS_HINT.chip}>
+        <p className={CANVAS_HINT.chip} data-graph-person-overlay>
           <Info aria-hidden className="size-3.5 shrink-0" />
           {t("select")}
         </p>
       ) : null}
       {hint === "dense" ? (
-        <div className={cn(CANVAS_HINT.card.base, CANVAS_HINT.card[toCardLayout(railPosition)])}>
+        <div
+          className={cn(CANVAS_HINT.card.base, CANVAS_HINT.card[toCardLayout(railPosition)])}
+          data-graph-person-overlay
+        >
           <p className={CANVAS_HINT.text}>{t("dense")}</p>
           <Button onClick={onShowPrimaryLines} size="sm" type="button" variant="outline">
             <Network aria-hidden />

@@ -22,6 +22,7 @@ import {
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import type { GraphPersonCanvasFocus } from "./graph-person-scene-context";
 import type { GraphSceneValue } from "./graph-scene-context";
 
 import {
@@ -51,6 +52,8 @@ const canvasMounts = vi.hoisted(() => ({ count: 0 }));
 
 const canvasPane = vi.hoisted(() => ({ label: "Empty canvas" }));
 
+const canvasPointer = vi.hoisted(() => ({ hover: "Pointer over", leave: "Pointer off the map" }));
+
 vi.mock("./graph-workspace-canvas-lazy", async () => {
   const { useEffect } = await import("react");
   const { default: catalog } = await import("@/messages/uk.json");
@@ -68,11 +71,15 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
     controls: { immersive: boolean; onToggleImmersive: () => void };
     network?: { onResetMap: Nullable<() => void> };
     onPaneClick: () => void;
-    person: Nullable<{ onResetMap: Nullable<() => void> }>;
+    person: Nullable<{
+      focus: Pick<GraphPersonCanvasFocus, "onFocusChange">;
+      onResetMap: Nullable<() => void>;
+    }>;
     value: GraphSceneValue;
   }) {
     const toBucketLabel = useNetworkBucketLabel();
     const resetMap = network?.onResetMap ?? person?.onResetMap ?? null;
+    const onFocusChange = person?.focus.onFocusChange ?? null;
 
     useEffect(() => {
       canvasMounts.count += 1;
@@ -97,9 +104,24 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
               <button onClick={() => value.onCharacterOpen(node.id)} type="button">
                 {node.displayName}
               </button>
+              {onFocusChange === null ? null : (
+                <button
+                  onClick={() =>
+                    onFocusChange({ focus: { id: node.id, kind: "character" }, kind: "pointer" })
+                  }
+                  type="button"
+                >
+                  {`${canvasPointer.hover} ${node.displayName}`}
+                </button>
+              )}
             </li>
           ))}
         </ul>
+        {onFocusChange === null ? null : (
+          <button onClick={() => onFocusChange({ focus: null, kind: "pointer" })} type="button">
+            {canvasPointer.leave}
+          </button>
+        )}
         <ul>
           {[...value.clusters.values()].map(({ bucket }) => (
             <li key={bucket.id}>
@@ -622,6 +644,12 @@ function holdResponse() {
 
 function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(toResponse(body, status));
+}
+
+function legendEntries(): Nullable<string>[] {
+  return within(screen.getByRole("list", { name: copy.legend.title }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
 }
 
 function networkByFilters(url: URL): Promise<Response> {
@@ -3309,6 +3337,29 @@ describe("GraphWorkspaceShell person help panel at wide width", () => {
     );
   });
 
+  it("focuses the help button as its close button closes the help, before any animation frame", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    const help = await openHelpPanel();
+    vi.stubGlobal("requestAnimationFrame", vi.fn());
+
+    await userEvent.click(within(help).getByRole("button", { name: copy.help.panel.close }));
+
+    expect(screen.getByRole("button", { name: copy.help.trigger })).toHaveFocus();
+  });
+
+  it("focuses the help button as Escape closes the help, before any animation frame", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("complementary", { name: GERALT.name });
+    await openHelpPanel();
+    vi.stubGlobal("requestAnimationFrame", vi.fn());
+    expect(screen.getByRole("button", { name: copy.help.trigger })).not.toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("button", { name: copy.help.trigger })).toHaveFocus();
+  });
+
   it("brings the same character's details back once the header button closes the help", async () => {
     renderWorkspace({ search: SEARCH.person });
     await userEvent.click(await screen.findByRole("button", { name: CIRI.name }));
@@ -3412,6 +3463,35 @@ describe("GraphWorkspaceShell person help panel at wide width", () => {
 
     expect(otherHelp).toEqual([]);
     expect(headerHelp).not.toHaveAttribute("aria-haspopup");
+  });
+});
+
+describe("GraphWorkspaceShell person legend at wide width", () => {
+  const { family, romantic } = messages.relationships.categories;
+  const hoverCiri = `${canvasPointer.hover} ${CIRI.name}`;
+
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+  });
+
+  it("lists only the line kinds drawn for the character under the pointer", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await screen.findByRole("list", { name: copy.legend.title });
+    expect(legendEntries()).toEqual([family, romantic]);
+
+    await userEvent.click(screen.getByRole("button", { name: hoverCiri }));
+
+    expect(legendEntries()).toEqual([family]);
+  });
+
+  it("lists every drawn line kind again once the pointer leaves the map", async () => {
+    renderWorkspace({ search: SEARCH.person });
+    await userEvent.click(await screen.findByRole("button", { name: hoverCiri }));
+    expect(legendEntries()).toEqual([family]);
+
+    await userEvent.click(screen.getByRole("button", { name: canvasPointer.leave }));
+
+    await waitFor(() => expect(legendEntries()).toEqual([family, romantic]));
   });
 });
 

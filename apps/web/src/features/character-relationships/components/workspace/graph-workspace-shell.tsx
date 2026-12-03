@@ -444,7 +444,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       if (document.querySelector('[role="dialog"][data-state="open"]') !== null) return;
       if (isHelpOpen) {
         setIsHelpPanelOpen(false);
-        focusTrigger(document.getElementById(helpTriggerId));
+        focusNow(toHelpRestoreTarget({ helpTriggerId, statusId }));
         return;
       }
       if (networkAuxTriggerId !== null) {
@@ -502,6 +502,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       selection: next,
       trigger: local.selection === null ? document.activeElement : null,
     });
+  }
+
+  function openCharacter(characterId: string) {
+    select({ id: characterId, kind: "character" });
   }
 
   function openSelection({
@@ -585,7 +589,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   }
 
   function restoreHelpFocus() {
-    focusTrigger(document.getElementById(helpTriggerId));
+    focusNow(toHelpRestoreTarget({ helpTriggerId, statusId }));
   }
 
   function toggleHelp() {
@@ -703,7 +707,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   : "collapsed",
               }),
             })),
-          onCharacterOpen: (characterId) => select({ id: characterId, kind: "character" }),
+          onCharacterOpen: openCharacter,
           onClusterOpen: networkWorkspace.onClusterOpen,
           onConnectionOpen: (connectionId) => select({ id: connectionId, kind: "connection" }),
           selection,
@@ -835,12 +839,17 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       {counterText ?? t("states.loading")}
     </p>
   );
+  const mapSearch =
+    isPersonScene && presentation !== null
+      ? { characters: presentation.characters, onSelect: openCharacter }
+      : null;
   const toolbar = (
     <GraphWorkspaceToolbar
       actions={actions}
       bookId={bookId}
       filtersTriggerId={filtersTriggerId}
       genealogy={isGenealogyScene ? toolbarGenealogy : null}
+      mapSearch={mapSearch}
       network={networkWorkspace.toolbar}
       onTreeOptionsChange={actions.setTreeOptions}
       params={params}
@@ -1086,6 +1095,11 @@ function createLocalState({
   };
 }
 
+function focusNow(target: Nullable<HTMLElement>): void {
+  if (target !== null && target.isConnected) target.focus();
+  focusTrigger(target);
+}
+
 function focusPathReturn({
   origin,
   statusId,
@@ -1143,6 +1157,20 @@ function reconcileSelection({
   return presentation.connections.some((connection) => connection.id === selection.id)
     ? selection
     : null;
+}
+
+function toHelpRestoreTarget({
+  helpTriggerId,
+  statusId,
+}: {
+  helpTriggerId: string;
+  statusId: string;
+}): Nullable<HTMLElement> {
+  return toRestoreTarget({
+    fallbackId: statusId,
+    trigger: document.getElementById(helpTriggerId),
+    useFallback: true,
+  });
 }
 
 function toHiddenSelection({

@@ -4,11 +4,14 @@ import type { CharacterGraphViewport, Nullable } from "@app/shared";
 
 import { createContext, use } from "react";
 
-import type { GraphPersonEmphasis } from "../../model/workspace/graph-person-emphasis";
+import type {
+  GraphPersonEmphasis,
+  GraphPersonFocus,
+} from "../../model/workspace/graph-person-emphasis";
+import type { GraphPersonFocusView } from "../../model/workspace/graph-person-focus";
 import type { GraphPersonFocusChange } from "../../model/workspace/graph-person-hover";
 import type { GraphPersonLabels } from "../../model/workspace/graph-person-labels";
 import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
-import type { PersonPredecessors } from "../../model/workspace/graph-person-skeleton";
 import type { GraphPairStroke } from "../../model/workspace/graph-person-strokes";
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
@@ -17,9 +20,16 @@ export type GraphPersonCameraCarry = {
   readCarried: () => Nullable<CharacterGraphViewport>;
 };
 
+export type GraphPersonCanvasFocus = {
+  active: GraphPersonFocus;
+  onFocusChange: (change: GraphPersonFocusChange) => void;
+  selection: GraphPersonFocus;
+  view: GraphPersonFocusView;
+};
+
 export type GraphPersonCanvasScene = GraphPersonSceneBase & {
+  focus: GraphPersonCanvasFocus;
   lineIds: ReadonlySet<string>;
-  predecessorById: PersonPredecessors;
 };
 
 export type GraphPersonMiniMapState = {

@@ -1,4 +1,5 @@
 import { createTranslator } from "next-intl";
+import { createRef, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -18,6 +19,10 @@ const COLLAPSE_LABEL = translateNode("collapse", { count: 3, name: NAME });
 
 const EXPAND_LABEL = translateNode("expand", { count: 1, name: NAME });
 
+const EMPTY_BRANCH_LABEL = translateNode("expand", { count: 0, name: NAME });
+
+const OTHER_NAME = "Rhaenyra Targaryen";
+
 const STATES = [
   {
     count: 3,
@@ -35,6 +40,29 @@ const STATES = [
   },
 ] as const;
 
+function ToggleBesideCharacter({ showToggle }: { showToggle: boolean }) {
+  const character = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <button ref={character} type="button">
+        {NAME}
+      </button>
+      <button type="button">{OTHER_NAME}</button>
+      {showToggle ? (
+        <GraphPersonBranchToggle
+          count={0}
+          expanded={false}
+          focusFallback={character}
+          name={NAME}
+          onToggle={vi.fn()}
+          revealed={false}
+        />
+      ) : null}
+    </>
+  );
+}
+
 describe("GraphPersonBranchToggle", () => {
   it.each(STATES)(
     "names the button after the action, the character and the $count characters while the branch is $state",
@@ -43,6 +71,7 @@ describe("GraphPersonBranchToggle", () => {
         <GraphPersonBranchToggle
           count={count}
           expanded={expanded}
+          focusFallback={createRef<HTMLElement>()}
           name={NAME}
           onToggle={vi.fn()}
           revealed={false}
@@ -58,6 +87,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={count}
         expanded={false}
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={vi.fn()}
         revealed={false}
@@ -74,6 +104,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={4}
         expanded={false}
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={vi.fn()}
         revealed={false}
@@ -90,6 +121,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={0}
         expanded={false}
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={vi.fn()}
         revealed={false}
@@ -107,6 +139,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={0}
         expanded={false}
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={onToggle}
         revealed={false}
@@ -122,7 +155,14 @@ describe("GraphPersonBranchToggle", () => {
 
   it("shows no count badge on an expanded branch", () => {
     renderWithProviders(
-      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} revealed />,
+      <GraphPersonBranchToggle
+        count={3}
+        expanded
+        focusFallback={createRef<HTMLElement>()}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed
+      />,
     );
 
     expect(screen.getByRole("button", { name: COLLAPSE_LABEL })).not.toHaveTextContent(/\S/);
@@ -135,6 +175,7 @@ describe("GraphPersonBranchToggle", () => {
         <GraphPersonBranchToggle
           count={count}
           expanded={expanded}
+          focusFallback={createRef<HTMLElement>()}
           name={NAME}
           onToggle={vi.fn()}
           revealed={false}
@@ -154,6 +195,7 @@ describe("GraphPersonBranchToggle", () => {
         <GraphPersonBranchToggle
           count={count}
           expanded={expanded}
+          focusFallback={createRef<HTMLElement>()}
           name={NAME}
           onToggle={vi.fn()}
           revealed={false}
@@ -172,6 +214,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={3}
         expanded
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={onToggle}
         revealed={false}
@@ -190,6 +233,7 @@ describe("GraphPersonBranchToggle", () => {
         <GraphPersonBranchToggle
           count={3}
           expanded
+          focusFallback={createRef<HTMLElement>()}
           name={NAME}
           onToggle={vi.fn()}
           revealed={false}
@@ -207,6 +251,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={3}
         expanded
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={vi.fn()}
         revealed={false}
@@ -218,7 +263,14 @@ describe("GraphPersonBranchToggle", () => {
 
   it("takes pointer events on an expanded toggle once it is revealed", () => {
     renderWithProviders(
-      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} revealed />,
+      <GraphPersonBranchToggle
+        count={3}
+        expanded
+        focusFallback={createRef<HTMLElement>()}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed
+      />,
     );
 
     const toggle = screen.getByRole("button", { name: COLLAPSE_LABEL });
@@ -231,6 +283,7 @@ describe("GraphPersonBranchToggle", () => {
       <GraphPersonBranchToggle
         count={1}
         expanded={false}
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={vi.fn()}
         revealed={false}
@@ -244,13 +297,21 @@ describe("GraphPersonBranchToggle", () => {
 
   it("renames the button from collapse to expand once the branch folds", () => {
     const view = renderWithProviders(
-      <GraphPersonBranchToggle count={3} expanded name={NAME} onToggle={vi.fn()} revealed />,
+      <GraphPersonBranchToggle
+        count={3}
+        expanded
+        focusFallback={createRef<HTMLElement>()}
+        name={NAME}
+        onToggle={vi.fn()}
+        revealed
+      />,
     );
 
     view.rerender(
       <GraphPersonBranchToggle
         count={3}
         expanded={false}
+        focusFallback={createRef<HTMLElement>()}
         name={NAME}
         onToggle={vi.fn()}
         revealed={false}
@@ -261,5 +322,23 @@ describe("GraphPersonBranchToggle", () => {
       screen.getByRole("button", { name: translateNode("expand", { count: 3, name: NAME }) }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: COLLAPSE_LABEL })).not.toBeInTheDocument();
+  });
+
+  it("hands the focus to the character when the focused toggle leaves the map", async () => {
+    const view = renderWithProviders(<ToggleBesideCharacter showToggle />);
+    await userEvent.click(screen.getByRole("button", { name: EMPTY_BRANCH_LABEL }));
+
+    view.rerender(<ToggleBesideCharacter showToggle={false} />);
+
+    expect(screen.getByRole("button", { name: NAME })).toHaveFocus();
+  });
+
+  it("leaves the focus where it was when an unfocused toggle leaves the map", async () => {
+    const view = renderWithProviders(<ToggleBesideCharacter showToggle />);
+    await userEvent.click(screen.getByRole("button", { name: OTHER_NAME }));
+
+    view.rerender(<ToggleBesideCharacter showToggle={false} />);
+
+    expect(screen.getByRole("button", { name: OTHER_NAME })).toHaveFocus();
   });
 });

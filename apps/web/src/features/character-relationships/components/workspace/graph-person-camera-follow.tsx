@@ -10,17 +10,21 @@ import type { GraphPersonPaneFrame } from "../../model/workspace/graph-person-ca
 import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
+import { toGraphPersonSafeInsets } from "../../model/workspace/graph-person-camera";
 import { useGraphPersonScene } from "./graph-person-scene-context";
 import { useGraphScene } from "./graph-scene-context";
 import { toGraphPersonSelectionIds, useGraphPersonCamera } from "./use-graph-person-camera";
 
 const CAMERA_FOLLOW = {
+  interpolate: "linear",
+  overlays: ".react-flow__panel, [data-graph-person-overlay]",
   revealMs: 300,
+  stage: "[data-graph-person-stage]",
 } as const;
 
 export function GraphPersonCameraFollow({ cover }: { cover: GraphPersonCover }) {
   const { connections, selection } = useGraphScene();
-  const { rootId } = useGraphPersonScene();
+  const { labels, rootId } = useGraphPersonScene();
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const camera = useGraphPersonCamera();
@@ -35,21 +39,23 @@ export function GraphPersonCameraFollow({ cover }: { cover: GraphPersonCover }) 
   useEffect(() => {
     if (!initialized) return;
     const previous = lastPane.current;
+    const { domNode } = store.getState();
     const next =
       previous === null || previous.width !== width || previous.height !== height
-        ? toPaneFrame({ element: store.getState().domNode, height, width })
+        ? toPaneFrame({ element: domNode, height, width })
         : previous;
     lastPane.current = next;
     const resized = previous !== null && next !== previous;
     if (!resized && revealedKey.current === selectionKey) return;
     revealedKey.current = selectionKey;
+    const safeCover = toSafeCover({ cover, element: domNode });
     const current = flow.getViewport();
     const selectedIds =
       selection === null ? null : toGraphPersonSelectionIds({ connections, selection });
     const anchored =
       previous !== null && resized
         ? camera.keepAnchor({
-            cover,
+            cover: safeCover,
             ids: selectedIds === null || selectedIds.size === 0 ? new Set([rootId]) : selectedIds,
             next,
             previous,
@@ -59,10 +65,11 @@ export function GraphPersonCameraFollow({ cover }: { cover: GraphPersonCover }) 
     const revealed =
       selectedIds === null
         ? null
-        : camera.toReveal({ cover, ids: selectedIds, viewport: anchored });
+        : camera.toReveal({ cover: safeCover, ids: selectedIds, labels, viewport: anchored });
     if (revealed !== null) {
       void flow.setViewport(revealed, {
         duration: prefersReducedMotion ? 0 : CAMERA_FOLLOW.revealMs,
+        interpolate: CAMERA_FOLLOW.interpolate,
       });
       return;
     }
@@ -74,6 +81,7 @@ export function GraphPersonCameraFollow({ cover }: { cover: GraphPersonCover }) 
     flow,
     height,
     initialized,
+    labels,
     prefersReducedMotion,
     rootId,
     selection,
@@ -105,4 +113,22 @@ function toPaneFrame({
     top += node.offsetTop;
   }
   return { height, left, top, width };
+}
+
+function toSafeCover({
+  cover,
+  element,
+}: {
+  cover: GraphPersonCover;
+  element: Nullable<HTMLElement>;
+}): GraphPersonCover {
+  if (element === null) return cover;
+  const stage = element.closest(CAMERA_FOLLOW.stage) ?? element;
+  return toGraphPersonSafeInsets({
+    minimum: cover,
+    overlays: [...stage.querySelectorAll(CAMERA_FOLLOW.overlays)].map((overlay) =>
+      overlay.getBoundingClientRect(),
+    ),
+    pane: element.getBoundingClientRect(),
+  });
 }

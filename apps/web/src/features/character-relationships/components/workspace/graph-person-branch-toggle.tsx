@@ -1,6 +1,10 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+import type { RefObject } from "react";
+
 import { useTranslations } from "next-intl";
+import { useLayoutEffect, useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -21,6 +25,7 @@ const BRANCH_TOGGLE = {
 type GraphPersonBranchToggleProps = {
   count: number;
   expanded: boolean;
+  focusFallback: RefObject<Nullable<HTMLElement>>;
   name: string;
   onToggle: () => void;
   revealed: boolean;
@@ -29,12 +34,23 @@ type GraphPersonBranchToggleProps = {
 export function GraphPersonBranchToggle({
   count,
   expanded,
+  focusFallback,
   name,
   onToggle,
   revealed,
 }: GraphPersonBranchToggleProps) {
   const t = useTranslations("relationships.workspace.node");
+  const button = useRef<HTMLButtonElement>(null);
   const hasCount = !expanded && count > 0;
+
+  useLayoutEffect(() => {
+    const element = button.current;
+    const fallback = focusFallback.current;
+    return () => {
+      if (element === null || element !== element.ownerDocument.activeElement) return;
+      fallback?.focus();
+    };
+  }, [focusFallback]);
 
   return (
     <Tooltip>
@@ -50,6 +66,7 @@ export function GraphPersonBranchToggle({
             event.stopPropagation();
             onToggle();
           }}
+          ref={button}
           type="button"
         >
           {hasCount ? (
