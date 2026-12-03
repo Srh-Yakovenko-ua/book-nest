@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { GenealogyRelativeGroup } from "../../model/workspace/graph-genealogy-relatives";
 
 import { useSpokenRelationshipRoles } from "../../model/use-relationship-role-label";
+import { GraphPersonToneChip } from "./graph-person-relation-chip";
 import { GraphTreeCharacterHeader } from "./graph-tree-character-details";
 import { useGraphTreeLabels } from "./use-graph-tree-labels";
 
@@ -122,7 +123,7 @@ function RelativeGroup({
           const roles = chips.filter(
             (chip, index) => chips.findIndex((first) => first.label === chip.label) === index,
           );
-          const role = roles.map((entry) => entry.label).join(" · ");
+          const hint = roles.find((role) => role.hint !== null)?.hint ?? null;
           const isCollapsed = isHidden(other.id);
           const label = [
             t("panel.openRelative", { name: other.displayName, role: toSpokenRoles(roles) }),
@@ -144,17 +145,21 @@ function RelativeGroup({
                     {other.displayName.trim().charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
-                <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate text-sm font-medium">{other.displayName}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {role}
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="flex min-w-0 flex-wrap gap-1">
+                      {roles.map((role) => (
+                        <GraphPersonToneChip key={role.label} label={role.label} tone={role.tone} />
+                      ))}
+                    </span>
                     {isCollapsed ? (
-                      <>
-                        {" · "}
-                        <span>{t("search.collapsed")}</span>
-                      </>
+                      <span className="text-xs text-muted-foreground">{t("search.collapsed")}</span>
                     ) : null}
                   </span>
+                  {hint === null ? null : (
+                    <span className="text-xs break-words text-muted-foreground">{hint}</span>
+                  )}
                 </span>
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               </button>

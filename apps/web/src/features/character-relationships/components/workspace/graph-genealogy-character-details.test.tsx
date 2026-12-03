@@ -43,26 +43,31 @@ const NED = makeRelationshipGraphNode({
 });
 
 const RICKARD = makeRelationshipGraphNode({
+  gender: "male",
   id: "e1e1e1e1-0000-4000-8000-000000000002",
   name: "Rickard Stark",
 });
 
 const ROBB = makeRelationshipGraphNode({
+  gender: "male",
   id: "e1e1e1e1-0000-4000-8000-000000000003",
   name: "Robb Stark",
 });
 
 const SANSA = makeRelationshipGraphNode({
+  gender: "female",
   id: "e1e1e1e1-0000-4000-8000-000000000004",
   name: "Sansa Stark",
 });
 
 const CATELYN = makeRelationshipGraphNode({
+  gender: "female",
   id: "e1e1e1e1-0000-4000-8000-000000000005",
   name: "Catelyn Tully",
 });
 
 const BENJEN = makeRelationshipGraphNode({
+  gender: "male",
   id: "e1e1e1e1-0000-4000-8000-000000000006",
   name: "Benjen Stark",
 });
@@ -72,8 +77,14 @@ const JON = makeRelationshipGraphNode({
   name: "Jon Snow",
 });
 
+const LYANNA = makeRelationshipGraphNode({
+  gender: "female",
+  id: "e1e1e1e1-0000-4000-8000-000000000008",
+  name: "Lyanna Stark",
+});
+
 const NODES = new Map(
-  [NED, RICKARD, ROBB, SANSA, CATELYN, BENJEN, JON].map((node) => [node.id, node] as const),
+  [NED, RICKARD, ROBB, SANSA, CATELYN, BENJEN, JON, LYANNA].map((node) => [node.id, node] as const),
 );
 
 const PARENTS: GenealogyRelativeGroup = {
@@ -143,6 +154,37 @@ const OTHER: GenealogyRelativeGroup = {
         },
       ],
       otherId: JON.id,
+    },
+  ],
+};
+
+const SISTER_WIFE: GenealogyRelativeGroup = {
+  key: "siblings",
+  relatives: [
+    {
+      entries: [
+        {
+          edge: makeRelationshipGraphEdge({
+            id: "e2e2e2e2-0000-4000-8000-000000000001",
+            source: NED.id,
+            target: LYANNA.id,
+            type: "sibling_of",
+          }),
+          group: "siblings",
+          kind: "auxiliary",
+        },
+        {
+          edge: makeRelationshipGraphEdge({
+            id: "e2e2e2e2-0000-4000-8000-000000000002",
+            source: NED.id,
+            target: LYANNA.id,
+            type: "spouse_of",
+          }),
+          group: "marriages",
+          kind: "auxiliary",
+        },
+      ],
+      otherId: LYANNA.id,
     },
   ],
 };
@@ -287,12 +329,81 @@ describe("GraphGenealogyCharacterDetails relatives", () => {
     }
   });
 
+  it("names a female parent as mother", () => {
+    renderDetails({
+      groups: [
+        {
+          key: "parents",
+          relatives: [
+            { entries: [lineage({ childId: ROBB.id, parentId: CATELYN.id })], otherId: CATELYN.id },
+          ],
+        },
+      ],
+      node: ROBB,
+    });
+
+    const button = screen.getByRole("button", {
+      name: translateGenealogy("panel.openRelative", { name: CATELYN.name, role: "Мати" }),
+    });
+    expect(within(button).getByText("Мати")).toBeInTheDocument();
+  });
+
+  it("names a male child as son", () => {
+    renderDetails();
+
+    const button = screen.getByRole("button", {
+      name: translateGenealogy("panel.openRelative", { name: ROBB.name, role: "Син" }),
+    });
+    expect(within(button).getByText("Син")).toBeInTheDocument();
+  });
+
+  it("shows each role of a sister who is also a wife as its own chip", () => {
+    renderDetails({ groups: [SISTER_WIFE] });
+
+    const button = relativeButton(LYANNA.name);
+    expect(within(button).getByText("Сестра")).toBeInTheDocument();
+    expect(within(button).getByText("Дружина")).toBeInTheDocument();
+    expect(within(button).queryByText("Сестра · Дружина")).not.toBeInTheDocument();
+  });
+
+  it("names both roles of a sister who is also a wife in her button", () => {
+    renderDetails({ groups: [SISTER_WIFE] });
+
+    expect(
+      screen.getByRole("button", {
+        name: translateGenealogy("panel.openRelative", {
+          name: LYANNA.name,
+          role: "Сестра, Дружина",
+        }),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("gives a child without a known gender the neutral child role", () => {
+    renderDetails({
+      groups: [
+        {
+          key: "children",
+          relatives: [
+            { entries: [lineage({ childId: JON.id, parentId: NED.id })], otherId: JON.id },
+          ],
+        },
+      ],
+    });
+
+    const button = screen.getByRole("button", {
+      name: translateGenealogy("panel.openRelative", { name: JON.name, role: "Дитина" }),
+    });
+    expect(within(button).getByText("Дитина")).toBeInTheDocument();
+  });
+
   it("names each relative's role by that relative's gender", () => {
     renderDetails({
       nodeOf: (id) => {
         const relative = NODES.get(id);
         if (relative === undefined) return undefined;
         if (id === CATELYN.id) return { ...relative, gender: "female" };
+        if (id === ROBB.id) return { ...relative, gender: "unknown" };
         return id === RICKARD.id ? { ...relative, gender: "male" } : relative;
       },
     });
