@@ -25,18 +25,20 @@ import { Button } from "@/components/ui/button";
 import { getCharacterDetailsPath } from "@/features/characters";
 import { Link } from "@/i18n/navigation";
 
+import type { GraphNeighborRole } from "../../model/workspace/graph-neighbor-role";
 import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 
 import { GraphNetworkPanelList } from "./graph-network-panel-list";
 import { GraphNetworkStatTile } from "./graph-network-stat-tile";
 import { GraphPersonRelationChip } from "./graph-person-relation-chip";
-import { useGraphPairLabel } from "./use-graph-pair-label";
+import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
 
 export type GraphNetworkCharacterConnection = {
   connectionId: string;
   isOnMap: boolean;
   other: CharacterGraphNodeView;
   otherGroupLabel: Nullable<string>;
+  roles: readonly GraphNeighborRole[];
   semantics: GraphPairSemantics;
 };
 
@@ -74,7 +76,7 @@ export function GraphNetworkCharacterDetails({
   const t = useTranslations("relationships.workspace.networkPanel.character");
   const tPanel = useTranslations("relationships.workspace.panel");
   const tImportance = useTranslations("characters.importance");
-  const toLabel = useGraphPairLabel();
+  const toNeighborLabel = useGraphNeighborLabel();
 
   return (
     <>
@@ -182,50 +184,53 @@ export function GraphNetworkCharacterDetails({
         items={connections}
         keyOf={(item) => item.connectionId}
         namesOf={(item) => [item.other.displayName, item.other.name]}
-        renderItem={(item) => (
-          <button
-            aria-label={t(item.isOnMap ? "pairs.open" : "pairs.openOffMap", {
-              label: toLabel(item.semantics),
-              name:
-                item.otherGroupLabel === null
-                  ? item.other.displayName
-                  : t("pairs.nameInGroup", {
-                      group: item.otherGroupLabel,
-                      name: item.other.displayName,
-                    }),
-            })}
-            className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-            onClick={() => onOpenConnection(item.connectionId)}
-            type="button"
-          >
-            <Avatar size="sm">
-              {item.other.displayMedia === null ? null : (
-                <AvatarImage alt="" src={item.other.displayMedia.urls.thumb} />
-              )}
-              <AvatarFallback>
-                {item.other.displayName.trim().charAt(0).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <TruncatedText className="text-sm font-medium" text={item.other.displayName} />
-              {item.otherGroupLabel === null ? null : (
-                <span className="truncate text-xs text-muted-foreground">
-                  {item.otherGroupLabel}
-                </span>
-              )}
-              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <GraphPersonRelationChip semantics={item.semantics} />
-                {item.isOnMap ? null : (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <MapPinOff aria-hidden className="size-3.5 shrink-0" />
-                    {t("pairs.offMap")}
+        renderItem={(item) => {
+          const neighborLabel = toNeighborLabel(item);
+          return (
+            <button
+              aria-label={t(item.isOnMap ? "pairs.open" : "pairs.openOffMap", {
+                label: neighborLabel,
+                name:
+                  item.otherGroupLabel === null
+                    ? item.other.displayName
+                    : t("pairs.nameInGroup", {
+                        group: item.otherGroupLabel,
+                        name: item.other.displayName,
+                      }),
+              })}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+              onClick={() => onOpenConnection(item.connectionId)}
+              type="button"
+            >
+              <Avatar size="sm">
+                {item.other.displayMedia === null ? null : (
+                  <AvatarImage alt="" src={item.other.displayMedia.urls.thumb} />
+                )}
+                <AvatarFallback>
+                  {item.other.displayName.trim().charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <TruncatedText className="text-sm font-medium" text={item.other.displayName} />
+                {item.otherGroupLabel === null ? null : (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {item.otherGroupLabel}
                   </span>
                 )}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <GraphPersonRelationChip label={neighborLabel} semantics={item.semantics} />
+                  {item.isOnMap ? null : (
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <MapPinOff aria-hidden className="size-3.5 shrink-0" />
+                      {t("pairs.offMap")}
+                    </span>
+                  )}
+                </span>
               </span>
-            </span>
-            <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          </button>
-        )}
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          );
+        }}
         title={t("pairs.title")}
       />
     </>

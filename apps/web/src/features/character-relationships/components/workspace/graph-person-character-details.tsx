@@ -27,13 +27,14 @@ import { getCharacterDetailsPath } from "@/features/characters";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
+import type { GraphNeighborRole } from "../../model/workspace/graph-neighbor-role";
 import type {
   GraphCharacterReach,
   GraphPairSemantics,
 } from "../../model/workspace/graph-person-semantics";
 
 import { GraphPersonRelationChip } from "./graph-person-relation-chip";
-import { useGraphPairLabel } from "./use-graph-pair-label";
+import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
 
 const PERSON_DETAILS = {
   countNotes: ["multiple", "primary", "focus"],
@@ -44,6 +45,7 @@ const PERSON_DETAILS = {
 export type GraphPersonNearestItem = {
   connectionId: string;
   other: CharacterGraphNodeView;
+  roles: readonly GraphNeighborRole[];
   semantics: GraphPairSemantics;
 };
 
@@ -89,7 +91,7 @@ export function GraphPersonCharacterDetails({
   const listId = useId();
   const collapsedId = useId();
   const [showAll, setShowAll] = useState(false);
-  const toLabel = useGraphPairLabel();
+  const toNeighborLabel = useGraphNeighborLabel();
   const visible = showAll ? nearest : nearest.slice(0, PERSON_DETAILS.nearestPreview);
   const canExpand = nearest.length > PERSON_DETAILS.nearestPreview;
 
@@ -283,33 +285,40 @@ export function GraphPersonCharacterDetails({
           <p className="text-sm text-muted-foreground">{t("noConnections")}</p>
         ) : (
           <ul className="flex flex-col gap-1.5" id={listId}>
-            {visible.map((item) => (
-              <li key={item.connectionId}>
-                <button
-                  aria-label={tPerson("openPair", {
-                    label: toLabel(item.semantics),
-                    name: item.other.displayName,
-                  })}
-                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-                  onClick={() => onOpenConnection(item.connectionId)}
-                  type="button"
-                >
-                  <Avatar size="sm">
-                    {item.other.displayMedia === null ? null : (
-                      <AvatarImage alt="" src={item.other.displayMedia.urls.thumb} />
-                    )}
-                    <AvatarFallback>
-                      {item.other.displayName.trim().charAt(0).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="truncate text-sm font-medium">{item.other.displayName}</span>
-                    <GraphPersonRelationChip className="self-start" semantics={item.semantics} />
-                  </span>
-                  <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              </li>
-            ))}
+            {visible.map((item) => {
+              const neighborLabel = toNeighborLabel(item);
+              return (
+                <li key={item.connectionId}>
+                  <button
+                    aria-label={tPerson("openPair", {
+                      label: neighborLabel,
+                      name: item.other.displayName,
+                    })}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+                    onClick={() => onOpenConnection(item.connectionId)}
+                    type="button"
+                  >
+                    <Avatar size="sm">
+                      {item.other.displayMedia === null ? null : (
+                        <AvatarImage alt="" src={item.other.displayMedia.urls.thumb} />
+                      )}
+                      <AvatarFallback>
+                        {item.other.displayName.trim().charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="truncate text-sm font-medium">{item.other.displayName}</span>
+                      <GraphPersonRelationChip
+                        className="self-start"
+                        label={neighborLabel}
+                        semantics={item.semantics}
+                      />
+                    </span>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
