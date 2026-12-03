@@ -30,6 +30,13 @@ const RHAENYRA_HALF_SIBLING_OF_AEGON2 = makeRelationshipGraphEdge({
   type: "half_sibling_of",
 });
 
+const RHAENYRA_DISTRUSTS_STRANGER = makeRelationshipGraphEdge({
+  category: "social",
+  source: CHARACTER.rhaenyra,
+  target: CHARACTER.stranger,
+  type: "distrusts",
+});
+
 describe("toGraphNeighborRoles", () => {
   it("names the target of a parent edge as the selected parent's child", () => {
     expect(
@@ -116,16 +123,42 @@ describe("toGraphNeighborRoles", () => {
     ]);
   });
 
-  it("keeps a directed type without an inverse as stored when the neighbour is the target", () => {
+  it("names the target of a type without an inverse by the target side of that type", () => {
+    expect(
+      toGraphNeighborRoles({
+        edges: [RHAENYRA_DISTRUSTS_STRANGER],
+        selectedId: CHARACTER.rhaenyra,
+      }),
+    ).toEqual([{ category: "social", kind: "targetSide", type: "distrusts" }]);
+  });
+
+  it("keeps the stored type for the source of a directed type without an inverse", () => {
+    expect(
+      toGraphNeighborRoles({
+        edges: [RHAENYRA_DISTRUSTS_STRANGER],
+        selectedId: CHARACTER.stranger,
+      }),
+    ).toEqual([{ category: "social", kind: "type", type: "distrusts" }]);
+  });
+
+  it("uses the target's own label over the target side of a type without an inverse", () => {
+    const edge = { ...RHAENYRA_DISTRUSTS_STRANGER, targetLabel: "Підозрюваний" };
+
+    expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
+      { category: "social", kind: "label", text: "Підозрюваний" },
+    ]);
+  });
+
+  it("still names the target of a type with an inverse by the inverse type", () => {
     const edge = makeRelationshipGraphEdge({
-      category: "social",
+      category: "mentorship",
       source: CHARACTER.rhaenyra,
       target: CHARACTER.stranger,
-      type: "distrusts",
+      type: "mentor_of",
     });
 
     expect(toGraphNeighborRoles({ edges: [edge], selectedId: CHARACTER.rhaenyra })).toEqual([
-      { category: "social", kind: "type", type: "distrusts" },
+      { category: "mentorship", kind: "type", type: "pupil_of" },
     ]);
   });
 

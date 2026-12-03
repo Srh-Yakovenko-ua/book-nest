@@ -18,6 +18,14 @@ const translatePanel = createTranslator({
   namespace: "relationships.workspace.tree.panel",
 });
 
+const translateReverse = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.reverseTypes",
+});
+
+const typeNames = messages.relationships.types;
+
 const NODE = makeRelationshipGraphNode({ id: "node-rhaenyra", name: "Rhaenyra Targaryen" });
 
 const MOTHER = makeRelationshipGraphNode({
@@ -43,6 +51,12 @@ const HALF_BROTHER = makeRelationshipGraphNode({
   id: "half-brother-aemond",
   name: "Aemond Targaryen",
 });
+
+const ORIGINAL = makeRelationshipGraphNode({ id: "original-daenys", name: "Daenys Targaryen" });
+
+const CLONE = makeRelationshipGraphNode({ id: "clone-daella", name: "Daella Targaryen" });
+
+const RELATIVE_NODES = [MOTHER, CHILD, SISTER_WIFE, HALF_BROTHER, ORIGINAL, CLONE];
 
 const MOTHER_RELATIVE: TreeRelative = {
   connectionId: "connection-mother",
@@ -133,6 +147,44 @@ const HALF_BROTHER_RELATIVE: TreeRelative = {
   rank: 3,
 };
 
+const ORIGINAL_RELATIVE: TreeRelative = {
+  connectionId: "connection-original",
+  entries: [
+    {
+      edge: makeRelationshipGraphEdge({
+        category: "supernatural",
+        id: "edge-original",
+        source: NODE.id,
+        target: ORIGINAL.id,
+        type: "clone_of",
+      }),
+      group: "distant",
+      kind: "auxiliary",
+    },
+  ],
+  otherId: ORIGINAL.id,
+  rank: 4,
+};
+
+const CLONE_RELATIVE: TreeRelative = {
+  connectionId: "connection-clone",
+  entries: [
+    {
+      edge: makeRelationshipGraphEdge({
+        category: "supernatural",
+        id: "edge-clone",
+        source: CLONE.id,
+        target: NODE.id,
+        type: "clone_of",
+      }),
+      group: "distant",
+      kind: "auxiliary",
+    },
+  ],
+  otherId: CLONE.id,
+  rank: 5,
+};
+
 function renderDetails(relatives: readonly TreeRelative[]) {
   return renderWithProviders(
     <GraphTreeCharacterDetails
@@ -140,9 +192,7 @@ function renderDetails(relatives: readonly TreeRelative[]) {
       generation={0}
       isRoot
       node={NODE}
-      nodeOf={(id) =>
-        [MOTHER, CHILD, SISTER_WIFE, HALF_BROTHER].find((candidate) => candidate.id === id)
-      }
+      nodeOf={(id) => RELATIVE_NODES.find((candidate) => candidate.id === id)}
       onOpenConnection={vi.fn()}
       relatives={relatives}
       treeCharacters={3}
@@ -197,5 +247,26 @@ describe("GraphTreeCharacterDetails", () => {
     const row = screen.getByRole("button", { name: new RegExp(HALF_BROTHER.displayName) });
     expect(within(row).getByText("Брат")).toBeInTheDocument();
     expect(within(row).getByText("Один спільний із батьків")).toBeInTheDocument();
+  });
+
+  it("names the original of the selected clone by the reverse role of the clone type", () => {
+    renderDetails([ORIGINAL_RELATIVE]);
+
+    const row = screen.getByRole("button", {
+      name: translatePanel("openRelative", {
+        label: translateReverse("clone_of"),
+        name: ORIGINAL.displayName,
+      }),
+    });
+    expect(within(row).getByText(translateReverse("clone_of"))).toBeInTheDocument();
+  });
+
+  it("names the clone of the selected original by the clone type", () => {
+    renderDetails([CLONE_RELATIVE]);
+
+    const row = screen.getByRole("button", {
+      name: translatePanel("openRelative", { label: typeNames.clone_of, name: CLONE.displayName }),
+    });
+    expect(within(row).getByText(typeNames.clone_of)).toBeInTheDocument();
   });
 });

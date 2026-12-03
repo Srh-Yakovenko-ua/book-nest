@@ -2,13 +2,14 @@
 
 import type { Nullable, RelationshipType } from "@app/shared";
 
-import { collapseSpaces, getInverseRelationshipType, isCatalogRelationshipType } from "@app/shared";
+import { collapseSpaces, isCatalogRelationshipType } from "@app/shared";
 import { useTranslations } from "next-intl";
 
 import type { RelationshipCreateSemantics } from "./relationship-create-semantics";
 import type { RelationshipParticipant } from "./relationship-form-schema";
 
 import { toEffectiveCreateEndpoints } from "./relationship-create-semantics";
+import { toTargetSideRole } from "./relationship-side-role";
 import { useRelationshipLabels } from "./use-relationship-labels";
 import { useRelationshipRoleLabel } from "./use-relationship-role-label";
 
@@ -41,13 +42,12 @@ export function useRelationshipSemanticsText() {
       const name = collapseSpaces(customName);
       return { source: name === "" ? labels.type(type) : name, target: null };
     }
-    const inverseType = getInverseRelationshipType(type);
+    const targetRole = toTargetSideRole(type);
     return {
-      source: toRoleLabel({ gender: source.gender, type }).label,
-      target:
-        inverseType === null
-          ? null
-          : toRoleLabel({ gender: target.gender, type: inverseType }).label,
+      source: toRoleLabel({ gender: source.gender, kind: "type", type }).label,
+      target: toRoleLabel(
+        targetRole.kind === "type" ? { ...targetRole, gender: target.gender } : targetRole,
+      ).label,
     };
   }
 

@@ -18,6 +18,17 @@ const translateOrientation = createTranslator({
   namespace: "relationships.editor.orientation",
 });
 
+const translateReverse = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.reverseTypes",
+});
+
+const DISTRUST_ROLES = {
+  source: messages.relationships.types.distrusts.toLocaleLowerCase("uk"),
+  target: translateReverse("distrusts").toLocaleLowerCase("uk"),
+};
+
 const AEMMA: RelationshipParticipant = {
   avatarUrl: null,
   gender: "female",
@@ -112,6 +123,32 @@ describe("RelationshipOrientationField", () => {
     expect(
       screen.getByRole("radio", {
         name: optionName("Aemma Arryn — Сюзерен", "Rhaenyra Targaryen"),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the target of a type without an inverse by its reverse role", () => {
+    renderWithProviders(<OrientationHarness type="distrusts" />);
+
+    expect(
+      screen.getByRole("radio", {
+        name: optionName(
+          `Aemma Arryn — ${DISTRUST_ROLES.source}`,
+          `Rhaenyra Targaryen — ${DISTRUST_ROLES.target}`,
+        ),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the roles of a type without an inverse when the direction is reversed", () => {
+    renderWithProviders(<OrientationHarness type="distrusts" />);
+
+    expect(
+      screen.getByRole("radio", {
+        name: optionName(
+          `Rhaenyra Targaryen — ${DISTRUST_ROLES.source}`,
+          `Aemma Arryn — ${DISTRUST_ROLES.target}`,
+        ),
       }),
     ).toBeInTheDocument();
   });

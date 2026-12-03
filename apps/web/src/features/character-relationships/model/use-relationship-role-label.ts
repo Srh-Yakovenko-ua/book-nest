@@ -1,8 +1,10 @@
 "use client";
 
-import type { CharacterGender, Nullable, RelationshipType } from "@app/shared";
+import type { CharacterGender, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+
+import type { RelationshipSideRole } from "./relationship-side-role";
 
 import {
   isHintedRelationshipKinRole,
@@ -16,18 +18,20 @@ export type RelationshipRoleLabel = {
   label: string;
 };
 
-export type RelationshipRoleLabelInput = {
-  gender?: Nullable<CharacterGender>;
-  type: RelationshipType;
-};
+export type RelationshipRoleLabelInput =
+  | Exclude<RelationshipSideRole, { kind: "type" }>
+  | (Extract<RelationshipSideRole, { kind: "type" }> & { gender?: Nullable<CharacterGender> });
 
 export function useRelationshipRoleLabel(): (
   input: RelationshipRoleLabelInput,
 ) => RelationshipRoleLabel {
   const t = useTranslations("relationships.kinRoles");
+  const tReverse = useTranslations("relationships.reverseTypes");
   const labels = useRelationshipLabels();
 
-  return ({ gender, type }) => {
+  return (input) => {
+    if (input.kind === "targetSide") return { hint: null, label: tReverse(input.type) };
+    const { gender, type } = input;
     const kinRole = toRelationshipKinRole(type);
     if (kinRole === null) return { hint: null, label: labels.type(type) };
     return {
