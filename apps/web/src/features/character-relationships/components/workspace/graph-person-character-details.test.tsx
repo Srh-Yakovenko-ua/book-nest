@@ -466,10 +466,11 @@ describe("GraphPersonCharacterDetails", () => {
   it("shows a distrusted ally as a reverse role chip and an ally chip", () => {
     renderDetails({ nearest: [nearestOf(CAST.suspect, [ROLES.distrusted, ROLES.ally])] });
 
-    const spoken = [copy.reverse.distrusts, copy.types.ally_of].join(copy.kin.listSeparator);
+    const spoken = [copy.types.ally_of, copy.reverse.distrusts].join(copy.kin.listSeparator);
     const row = rowIn("social", CAST.suspect.displayName);
     expect(row).toHaveAccessibleName(openPair(spoken, CAST.suspect));
     expect(within(row).getByText(copy.types.ally_of)).toBeInTheDocument();
+    expect(within(row).getByText(copy.reverse.distrusts)).toBeInTheDocument();
   });
 
   it.each([

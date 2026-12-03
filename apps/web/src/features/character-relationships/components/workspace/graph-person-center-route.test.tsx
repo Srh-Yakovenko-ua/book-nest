@@ -32,7 +32,7 @@ const pairCopy = messages.relationships.workspace.pair;
 
 const typeNames = messages.relationships.types;
 
-const categoryNames = messages.relationships.categories;
+const reverseNames = messages.relationships.reverseTypes;
 
 const PATH_ORIGIN = { attribute: "data-graph-path-origin", details: "details" } as const;
 
@@ -418,9 +418,9 @@ describe("GraphPersonCenterRoute", () => {
     expect(within(routeStep(1)).getByText(sentence)).toBeInTheDocument();
   });
 
-  it("tells a one-way role without an inverse as the pair and its category", () => {
+  it("tells a one-way role without an inverse as the pair and its reverse label", () => {
     const sentence = translateRoute("role.pair", {
-      label: categoryNames.social,
+      label: reverseNames.distrusts,
       source: NODE.anna.displayName,
       target: NODE.root.displayName,
     });
