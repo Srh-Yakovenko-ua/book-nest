@@ -36,6 +36,8 @@ import { GraphPersonRelationChip } from "./graph-person-relation-chip";
 import { useGraphPairLabel } from "./use-graph-pair-label";
 
 const PERSON_DETAILS = {
+  countNotes: ["multiple", "primary", "focus"],
+  countTerms: ["characters", "pairs", "relationships"],
   nearestPreview: 3,
 } as const;
 
@@ -51,6 +53,7 @@ type GraphPersonCharacterDetailsProps = {
   bookId: string;
   branch: Nullable<GraphPersonBranchAction>;
   children?: ReactNode;
+  counterText: Nullable<string>;
   hop: Nullable<number>;
   isPartial: boolean;
   isRoot: boolean;
@@ -67,6 +70,7 @@ export function GraphPersonCharacterDetails({
   bookId,
   branch,
   children,
+  counterText,
   hop,
   isPartial,
   isRoot,
@@ -175,9 +179,30 @@ export function GraphPersonCharacterDetails({
           <PopoverContent
             align="end"
             aria-label={tPerson(isPartial ? "stats.aboutPartial" : "stats.about")}
-            className="w-64 text-sm text-muted-foreground"
+            className="flex w-72 flex-col gap-3 text-sm text-muted-foreground"
           >
-            {tPerson(isPartial ? "stats.partial" : "stats.caption")}
+            <div className="flex flex-col gap-1">
+              <p className="font-semibold text-ink">{tPerson("stats.about")}</p>
+              {counterText === null ? null : (
+                <p className="font-medium text-primary">{counterText}</p>
+              )}
+              {isPartial ? <p className="text-foreground">{tPerson("stats.partial")}</p> : null}
+            </div>
+            <dl className="flex flex-col gap-2">
+              {PERSON_DETAILS.countTerms.map((term) => (
+                <div key={term}>
+                  <dt className="font-medium text-foreground">
+                    {tPerson(`stats.explain.${term}.term`)}
+                  </dt>
+                  <dd>{tPerson(`stats.explain.${term}.text`)}</dd>
+                </div>
+              ))}
+            </dl>
+            <ul className="flex flex-col gap-1 border-t border-border pt-2">
+              {PERSON_DETAILS.countNotes.map((note) => (
+                <li key={note}>{tPerson(`stats.explain.${note}`)}</li>
+              ))}
+            </ul>
           </PopoverContent>
         </Popover>
       </section>

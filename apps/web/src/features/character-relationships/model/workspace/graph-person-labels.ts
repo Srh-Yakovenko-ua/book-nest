@@ -5,6 +5,8 @@ import type { GraphConnection } from "./graph-connections";
 import type { GraphPersonArea, GraphPersonDetailLevel } from "./graph-person-camera";
 import type { GraphPersonFocus } from "./graph-person-emphasis";
 
+import { toGraphPersonDetailLevel } from "./graph-person-camera";
+
 export const GRAPH_PERSON_LABELS = {
   gap: 6,
   plate: {
@@ -171,6 +173,30 @@ export function toGraphPersonReadableBoxes(
 ): GraphPersonArea[] {
   return [...placements.values()].flatMap((placement) =>
     placement.kind === "readable" ? [placement.box] : [],
+  );
+}
+
+export function toGraphPersonReadableBoxesAt({
+  ids,
+  labels,
+  zoom,
+}: {
+  ids: ReadonlySet<string>;
+  labels: GraphPersonLabels;
+  zoom: number;
+}): ReadonlyMap<string, GraphPersonArea> {
+  const labelZoom = toGraphPersonLabelZoom(zoom);
+  const ratio = toGraphPersonLabelScale(zoom) / toGraphPersonLabelScale(labelZoom);
+  const placements = labels({ level: toGraphPersonDetailLevel(zoom), zoom: labelZoom });
+  return new Map(
+    [...ids].flatMap((id) => {
+      const placement = placements.get(id);
+      if (placement?.kind !== "readable") return [];
+      const width = placement.box.width * ratio;
+      const height = placement.box.height * ratio;
+      const top = placement.side === "below" ? placement.anchor.y : placement.anchor.y - height;
+      return [[id, { height, width, x: placement.anchor.x - width / 2, y: top }] as const];
+    }),
   );
 }
 

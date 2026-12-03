@@ -13,7 +13,10 @@ import type { TreeCameraBox } from "../../model/workspace/graph-tree-camera";
 import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
-import { toGraphPersonRevealViewport } from "../../model/workspace/graph-person-camera";
+import {
+  toGraphPersonRevealTargets,
+  toGraphPersonRevealViewport,
+} from "../../model/workspace/graph-person-camera";
 import {
   toTreeCenterViewport,
   toTreeFitViewport,
@@ -188,7 +191,9 @@ export function useGraphTreeCamera() {
         right: cover.right + margin,
         top: cover.top + margin,
       }),
-      boxes: toBoxes(ids).map((box) => ({ ...box, hop: null })),
+      targets: toGraphPersonRevealTargets(
+        toBoxes(ids).map((box) => ({ box: { ...box, hop: null }, label: null })),
+      ),
       viewport,
     });
   }

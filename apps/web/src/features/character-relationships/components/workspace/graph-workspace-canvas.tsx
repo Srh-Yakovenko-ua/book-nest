@@ -17,16 +17,11 @@ import {
 } from "@xyflow/react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 
 import type { RelationshipGraphPoint } from "../../model/relationship-graph-layout";
 import type { GraphConnection } from "../../model/workspace/graph-connections";
 import type { NetworkAggregateLink } from "../../model/workspace/graph-network-index";
-import type { GraphPersonFocus } from "../../model/workspace/graph-person-emphasis";
-import type {
-  GraphPersonHover,
-  GraphPersonHoverEvent,
-} from "../../model/workspace/graph-person-hover";
 import type { GraphCameraState } from "./graph-camera-state-context";
 import type { GraphNetworkCanvasScene } from "./graph-network-scene-context";
 import type { NetworkZoomBand } from "./graph-network-zoom";
@@ -34,7 +29,6 @@ import type { GraphPersonCanvasScene } from "./graph-person-scene-context";
 import type {
   GraphSceneFlowEdge,
   GraphSceneFlowNode,
-  GraphSceneSelection,
   GraphSceneValue,
 } from "./graph-scene-context";
 import type { GraphTreeCanvasScene } from "./graph-tree-scene-context";
@@ -42,15 +36,6 @@ import type { GraphWorkspaceCanvasControlsProps } from "./graph-workspace-canvas
 
 import { GENEALOGY_CAMERA } from "../../model/workspace/graph-genealogy-camera";
 import { isNetworkClusterId } from "../../model/workspace/graph-network-index";
-import {
-  toGraphPersonActiveFocus,
-  toGraphPersonFocusView,
-} from "../../model/workspace/graph-person-focus";
-import {
-  GRAPH_PERSON_HOVER,
-  isGraphPersonNavigationKey,
-  toGraphPersonHover,
-} from "../../model/workspace/graph-person-hover";
 import {
   createGraphPersonLabels,
   toGraphPersonFocusIds,
@@ -172,34 +157,6 @@ export function GraphWorkspaceCanvas({
 }: GraphWorkspaceCanvasProps) {
   const t = useTranslations("relationships.workspace.canvas");
   const { resolvedTheme } = useTheme();
-  const [hover, setHover] = useState<GraphPersonHover>(GRAPH_PERSON_HOVER.idle);
-  const [seenSelection, setSeenSelection] = useState<GraphSceneSelection>(value.selection);
-  if (seenSelection !== value.selection) {
-    setSeenSelection(value.selection);
-    if (value.selection === null) {
-      setHover((current) => toGraphPersonHover({ current, event: { kind: "clear" } }));
-    }
-  }
-  const isKeyboardFocusArmed = hover.isKeyboardFocusArmed;
-  useEffect(() => {
-    if (isKeyboardFocusArmed) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isGraphPersonNavigationKey(event.key)) return;
-      setHover((current) => toGraphPersonHover({ current, event: { kind: "navigation" } }));
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isKeyboardFocusArmed]);
-  const isPointerLeaving = hover.isPointerLeaving;
-  useEffect(() => {
-    if (!isPointerLeaving) return;
-    const timer = window.setTimeout(() => {
-      setHover((current) =>
-        toGraphPersonHover({ current, event: { kind: "pointerLeaveSettled" } }),
-      );
-    }, GRAPH_PERSON_HOVER.pointerLeaveGraceMs);
-    return () => window.clearTimeout(timer);
-  }, [isPointerLeaving]);
   const cameraStateRef = useRef<GraphCameraState>({ mode: "manual", target: null });
   const [zoomBand, setZoomBand] = useState<NetworkZoomBand>(NETWORK_ZOOM.initialBand);
   const mode = toCanvasMode({ person, tree });
@@ -222,24 +179,7 @@ export function GraphWorkspaceCanvas({
     });
   }
 
-  const selectionFocus = toSelectionFocus(value.selection);
-  const activeFocus = toGraphPersonActiveFocus({
-    hover,
-    isLive: (entry) => isLiveFocus({ focus: entry, value }),
-    selection: selectionFocus,
-  });
-  const personFocus =
-    person === null
-      ? null
-      : toGraphPersonFocusView({
-          baseLineIds: person.lineIds,
-          connections,
-          focus: activeFocus.focus,
-          lineAnchorId: activeFocus.lineAnchorId,
-          predecessorById: person.predecessorById,
-          rootId: person.rootId,
-          semantics: person.semantics,
-        });
+  const personFocus = person === null ? null : person.focus.view;
   const mountedConnections =
     person === null || personFocus === null
       ? connections
@@ -281,7 +221,7 @@ export function GraphWorkspaceCanvas({
             toGraphPersonLabelCandidates({
               activeIds: toGraphPersonFocusIds({
                 connections: value.connections,
-                focus: activeFocus.focus,
+                focus: person.focus.active,
               }),
               characters: value.characters,
               emphasizedIds: personFocus.emphasis?.characterIds ?? new Set<string>(),
@@ -289,16 +229,12 @@ export function GraphWorkspaceCanvas({
               rootId: person.rootId,
               selectedIds: toGraphPersonFocusIds({
                 connections: value.connections,
-                focus: selectionFocus,
+                focus: person.focus.selection,
               }),
             }),
           ),
-          onFocusChange: changeHover,
+          onFocusChange: person.focus.onFocusChange,
         };
-
-  function changeHover(event: GraphPersonHoverEvent) {
-    setHover((current) => toGraphPersonHover({ current, event }));
-  }
 
   function changeNodes(changes: NodeChange<GraphSceneFlowNode>[]) {
     setSynced((current) => ({ ...current, nodes: applyNodeChanges(changes, current.nodes) }));
@@ -412,18 +348,6 @@ export function GraphWorkspaceCanvas({
   );
 }
 
-function isLiveFocus({
-  focus,
-  value,
-}: {
-  focus: NonNullable<GraphPersonFocus>;
-  value: GraphSceneValue;
-}): boolean {
-  return focus.kind === "character"
-    ? value.characters.has(focus.id)
-    : value.connections.has(focus.id);
-}
-
 function reconcileNodes({
   current,
   keepPlaced,
@@ -459,9 +383,4 @@ function toCanvasMode({
 function toNodeType({ id, mode }: { id: string; mode: CanvasMode }): GraphSceneFlowNode["type"] {
   if (isNetworkClusterId(id)) return GRAPH_SCENE_FLOW.clusterNode;
   return CANVAS_NODE_TYPES[mode];
-}
-
-function toSelectionFocus(selection: GraphSceneSelection): GraphPersonFocus {
-  if (selection?.kind === "character" || selection?.kind === "connection") return selection;
-  return null;
 }

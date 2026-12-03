@@ -2,6 +2,7 @@
 
 import { Handle, type NodeProps, Position, useStore } from "@xyflow/react";
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -23,11 +24,11 @@ const PERSON_NODE_STYLES = {
   button:
     "group/person relative flex cursor-pointer items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
   dimmed: "opacity-50",
-  fallback: { default: "text-lg", root: "font-heading text-3xl" },
+  fallback: { default: "bg-border text-lg text-foreground", root: "font-heading text-3xl" },
   favorite:
     "absolute -top-0.5 -left-0.5 flex size-5 items-center justify-center rounded-full border border-card bg-favorite-soft text-favorite",
   frame: {
-    default: "size-18 bg-card p-0.5 shadow-soft ring-1 ring-border",
+    default: "size-18 bg-card p-0.5 shadow-soft ring-1 ring-muted-foreground/60",
     root: "size-28 bg-primary/15 p-1 shadow-card ring-2 ring-primary",
   },
   handle: "opacity-0",
@@ -44,6 +45,7 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const { characters, onBranchToggle, onCharacterOpen, selection } = useGraphScene();
   const { emphasis, labels, onFocusChange } = useGraphPersonScene();
   const revealOnFocus = useRevealOnFocus(id);
+  const characterButton = useRef<HTMLButtonElement>(null);
   const level = useStore((state) => toGraphPersonDetailLevel(state.transform[2]));
   const showPlate = useStore((state) => {
     const zoom = state.transform[2];
@@ -90,6 +92,7 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
         }}
         onMouseEnter={() => onFocusChange({ focus: { id, kind: "character" }, kind: "pointer" })}
         onMouseLeave={() => onFocusChange({ focus: null, kind: "pointer" })}
+        ref={characterButton}
         type="button"
       >
         <Avatar className={cn(PERSON_NODE_STYLES.avatar, isDimmed && PERSON_NODE_STYLES.dimmed)}>
@@ -124,6 +127,7 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
         <GraphPersonBranchToggle
           count={branchSize}
           expanded={!canExpand}
+          focusFallback={characterButton}
           name={name}
           onToggle={() => onBranchToggle(id)}
           revealed={isSelected}

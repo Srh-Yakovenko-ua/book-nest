@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 import type { RelationshipGraphPoint } from "../../model/relationship-graph-layout";
 import type { GraphCameraState } from "./graph-camera-state-context";
@@ -69,6 +70,7 @@ const CANVAS_CONTROLS = {
     frame: 40,
     gap: { horizontal: 2, vertical: 4 },
     primaryButtons: 5,
+    readout: { horizontal: 0, vertical: 20 },
     separator: { horizontal: 1, vertical: 5 },
   },
   personSeparator: {
@@ -76,6 +78,12 @@ const CANVAS_CONTROLS = {
     vertical: "my-0.5 h-px w-6 bg-border",
   },
   reducedDurationMs: 0,
+  zoomReadout: {
+    base: "flex shrink-0 items-center justify-center text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums select-none",
+    horizontal:
+      "absolute bottom-full left-1 mb-1.5 h-6 rounded-full border border-border bg-card/90 px-2 shadow-soft backdrop-blur-sm",
+    vertical: "h-5 w-9",
+  },
 } as const;
 
 export type GraphWorkspaceCanvasControlsProps = {
@@ -158,8 +166,8 @@ export function GraphWorkspaceCanvasControls({
     fittedScene.current = sceneKey;
     if (cameraStateRef !== null) cameraStateRef.current = { mode: "manual", target: null };
     const carried = personScene === null ? null : personScene.camera.readCarried();
-    if (carried !== null && rootId !== null) {
-      camera.resume({ cover: personCover, rootId, viewport: carried });
+    if (personScene !== null && carried !== null && rootId !== null) {
+      camera.resume({ cover: personCover, labels: personScene.labels, rootId, viewport: carried });
       return;
     }
     if (viewport !== null) {
@@ -308,6 +316,15 @@ export function GraphWorkspaceCanvasControls({
       >
         <ZoomIn aria-hidden />
       </PersonControl>
+      {isPersonOnly ? (
+        <p
+          className={cn(CANVAS_CONTROLS.zoomReadout.base, CANVAS_CONTROLS.zoomReadout[orientation])}
+          data-graph-person-overlay={orientation === "horizontal" ? true : undefined}
+        >
+          <span className="sr-only">{t("zoomLevel", { percent: zoomLabel })}</span>
+          <span aria-hidden>{zoomLabel}</span>
+        </p>
+      ) : null}
       <PersonControl
         hint={zoomHint(t("zoomOut"))}
         label={t("zoomOut")}
@@ -498,11 +515,12 @@ function toPersonRailLength({
   hasSeparator: boolean;
   orientation: RailOrientation;
 }): number {
-  const { button, frame, gap, separator } = CANVAS_CONTROLS.personRail;
-  const items = buttons + (hasSeparator ? 1 : 0);
+  const { button, frame, gap, readout, separator } = CANVAS_CONTROLS.personRail;
+  const items = buttons + (hasSeparator ? 1 : 0) + (readout[orientation] > 0 ? 1 : 0);
   return (
     frame +
     buttons * button[buttonSize] +
+    readout[orientation] +
     (items - 1) * gap[orientation] +
     (hasSeparator ? separator[orientation] : 0)
   );

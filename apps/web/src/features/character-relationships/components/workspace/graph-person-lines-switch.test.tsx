@@ -26,6 +26,22 @@ describe("GraphPersonLinesSwitch", () => {
     ]);
   });
 
+  it("describes the switch as changing only how many lines are shown", () => {
+    showSwitch("primary");
+
+    expect(screen.getByRole("radiogroup", { name: copy.label })).toHaveAccessibleDescription(
+      copy.hint,
+    );
+  });
+
+  it("shows the same hint in a tooltip when the switch is hovered", async () => {
+    showSwitch("primary");
+
+    await userEvent.hover(screen.getByRole("radiogroup", { name: copy.label }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(copy.hint);
+  });
+
   it("checks the main lines while the map shows them", () => {
     showSwitch("primary");
 

@@ -57,6 +57,14 @@ describe("GraphPersonLinesMenu", () => {
     ).toEqual([copy.primary, copy.all]);
   });
 
+  it("explains under its label that only the number of shown lines changes", async () => {
+    showMenu("primary");
+
+    const menu = await openMenu("primary");
+
+    expect(within(menu).getByText(copy.hint)).toBeVisible();
+  });
+
   it("checks the main lines while the map shows them", async () => {
     showMenu("primary");
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { GraphPersonArea, GraphPersonBox, GraphPersonViewport } from "./graph-person-camera";
+import type {
+  GraphPersonArea,
+  GraphPersonBox,
+  GraphPersonInsets,
+  GraphPersonScreenRect,
+  GraphPersonViewport,
+} from "./graph-person-camera";
 
 import {
   anchorGraphPersonViewport,
@@ -10,7 +16,9 @@ import {
   toGraphPersonBounds,
   toGraphPersonDetailLevel,
   toGraphPersonInitialViewport,
+  toGraphPersonRevealTargets,
   toGraphPersonRevealViewport,
+  toGraphPersonSafeInsets,
 } from "./graph-person-camera";
 
 const ZOOM = { maxZoom: 2, minZoom: 0.05 } as const;
@@ -292,60 +300,222 @@ describe("toGraphPersonInitialViewport", () => {
   });
 });
 
+describe("toGraphPersonRevealTargets", () => {
+  const box: GraphPersonBox = { height: 40, hop: 1, width: 40, x: 100, y: 100 };
+
+  it("pads a box without a measured label for the small name plate", () => {
+    expect(toGraphPersonRevealTargets([{ box, label: null }])).toEqual([
+      { height: 92, width: 104, x: 68, y: 100 },
+    ]);
+  });
+
+  it("returns the exact node box followed by its measured label without padding", () => {
+    const label: GraphPersonArea = { height: 20, width: 120, x: 60, y: 146 };
+
+    expect(toGraphPersonRevealTargets([{ box, label }])).toEqual([
+      { height: 40, width: 40, x: 100, y: 100 },
+      label,
+    ]);
+  });
+});
+
 describe("toGraphPersonRevealViewport", () => {
   const area: GraphPersonArea = { height: 600, width: 800, x: 0, y: 0 };
 
   it("returns null when the boxes and their plates are already on screen", () => {
-    const boxes = [{ height: 100, hop: 1, width: 100, x: 100, y: 100 }];
+    const targets = toGraphPersonRevealTargets([
+      { box: { height: 100, hop: 1, width: 100, x: 100, y: 100 }, label: null },
+    ]);
 
     expect(
-      toGraphPersonRevealViewport({ area, boxes, viewport: { x: 0, y: 0, zoom: 1 } }),
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 0, y: 0, zoom: 1 } }),
     ).toBeNull();
   });
 
   it("pans left by the overflow until the boxes touch the right edge", () => {
-    const boxes = [{ height: 100, hop: 1, width: 100, x: 1500, y: 100 }];
+    const targets = toGraphPersonRevealTargets([
+      { box: { height: 100, hop: 1, width: 100, x: 1500, y: 100 }, label: null },
+    ]);
 
     expect(
-      toGraphPersonRevealViewport({ area, boxes, viewport: { x: 40, y: 20, zoom: 0.5 } }),
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 40, y: 20, zoom: 0.5 } }),
     ).toEqual({ x: -16, y: 20, zoom: 0.5 });
   });
 
   it("pans down by the overflow until the boxes touch the top edge", () => {
-    const boxes = [{ height: 100, hop: 1, width: 100, x: 100, y: -400 }];
+    const targets = toGraphPersonRevealTargets([
+      { box: { height: 100, hop: 1, width: 100, x: 100, y: -400 }, label: null },
+    ]);
 
     expect(
-      toGraphPersonRevealViewport({ area, boxes, viewport: { x: 40, y: 20, zoom: 0.5 } }),
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 40, y: 20, zoom: 0.5 } }),
     ).toEqual({ x: 40, y: 200, zoom: 0.5 });
   });
 
   it("pans up to reveal a name plate that hangs below the bottom edge", () => {
-    const boxes = [{ height: 80, hop: 1, width: 100, x: 100, y: 500 }];
+    const targets = toGraphPersonRevealTargets([
+      { box: { height: 80, hop: 1, width: 100, x: 100, y: 500 }, label: null },
+    ]);
 
-    expect(toGraphPersonRevealViewport({ area, boxes, viewport: { x: 0, y: 0, zoom: 1 } })).toEqual(
-      { x: 0, y: -32, zoom: 1 },
-    );
+    expect(
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 0, y: 0, zoom: 1 } }),
+    ).toEqual({ x: 0, y: -32, zoom: 1 });
   });
 
   it("pans right until the boxes clear a cover on the left of the area", () => {
-    const boxes = [{ height: 100, hop: 1, width: 100, x: 72, y: 100 }];
+    const targets = toGraphPersonRevealTargets([
+      { box: { height: 100, hop: 1, width: 100, x: 72, y: 100 }, label: null },
+    ]);
     const coveredArea = { height: 600, width: 736, x: 64, y: 0 };
 
     expect(
       toGraphPersonRevealViewport({
         area: coveredArea,
-        boxes,
+        targets,
         viewport: { x: 0, y: 0, zoom: 1 },
       }),
     ).toEqual({ x: 24, y: 0, zoom: 1 });
   });
 
   it("centres boxes wider than the area on that axis without zooming out", () => {
-    const boxes = [{ height: 100, hop: 1, width: 400, x: 0, y: 0 }];
+    const targets = toGraphPersonRevealTargets([
+      { box: { height: 100, hop: 1, width: 400, x: 0, y: 0 }, label: null },
+    ]);
 
     expect(
-      toGraphPersonRevealViewport({ area, boxes, viewport: { x: 100, y: 0, zoom: 2 } }),
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 100, y: 0, zoom: 2 } }),
     ).toEqual({ x: 0, y: 0, zoom: 2 });
+  });
+
+  it("returns null when the node and its measured label are already on screen", () => {
+    const targets: readonly GraphPersonArea[] = [
+      { height: 40, width: 40, x: 1400, y: 400 },
+      { height: 30, width: 160, x: 1340, y: 446 },
+    ];
+
+    expect(
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 0, y: 0, zoom: 0.5 } }),
+    ).toBeNull();
+  });
+
+  it("pans left until a label wider than its node clears the right edge", () => {
+    const targets: readonly GraphPersonArea[] = [
+      { height: 40, width: 40, x: 1400, y: 400 },
+      { height: 30, width: 400, x: 1300, y: 446 },
+    ];
+
+    expect(
+      toGraphPersonRevealViewport({ area, targets, viewport: { x: 0, y: 0, zoom: 0.5 } }),
+    ).toEqual({ x: -50, y: 0, zoom: 0.5 });
+  });
+
+  it("pans left when a panel narrows the area and the label crosses its new right edge", () => {
+    const narrowedArea: GraphPersonArea = { height: 600, width: 584, x: 0, y: 0 };
+    const targets: readonly GraphPersonArea[] = [
+      { height: 20, width: 20, x: 500, y: 100 },
+      { height: 20, width: 140, x: 460, y: 126 },
+    ];
+
+    expect(
+      toGraphPersonRevealViewport({
+        area: narrowedArea,
+        targets,
+        viewport: { x: 0, y: 0, zoom: 1 },
+      }),
+    ).toEqual({ x: -16, y: 0, zoom: 1 });
+  });
+
+  it("centres a target wider than a narrow area on that axis", () => {
+    const narrowArea: GraphPersonArea = { height: 600, width: 100, x: 0, y: 0 };
+    const targets: readonly GraphPersonArea[] = [{ height: 20, width: 400, x: 0, y: 0 }];
+
+    expect(
+      toGraphPersonRevealViewport({
+        area: narrowArea,
+        targets,
+        viewport: { x: 0, y: 0, zoom: 1 },
+      }),
+    ).toEqual({ x: -150, y: 0, zoom: 1 });
+  });
+
+  it("returns null for the viewport that already centres an oversized target", () => {
+    const narrowArea: GraphPersonArea = { height: 600, width: 100, x: 0, y: 0 };
+    const targets: readonly GraphPersonArea[] = [{ height: 20, width: 400, x: 0, y: 0 }];
+
+    expect(
+      toGraphPersonRevealViewport({
+        area: narrowArea,
+        targets,
+        viewport: { x: -150, y: 0, zoom: 1 },
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("toGraphPersonSafeInsets", () => {
+  const noInsets: GraphPersonInsets = { bottom: 0, left: 0, right: 0, top: 0 };
+  const pane: GraphPersonScreenRect = { bottom: 711, left: 289, right: 948, top: 336 };
+  const rail: GraphPersonScreenRect = { bottom: 597, left: 887, right: 933, top: 351 };
+
+  it("reserves the right band a vertical rail covers inside an offset pane", () => {
+    const insets = toGraphPersonSafeInsets({ minimum: noInsets, overlays: [rail], pane });
+
+    expect(insets).toEqual({ bottom: 0, left: 0, right: 61, top: 0 });
+  });
+
+  it("keeps the minimum when it is wider than the band a rail covers", () => {
+    const minimum: GraphPersonInsets = { bottom: 0, left: 0, right: 64, top: 0 };
+
+    const insets = toGraphPersonSafeInsets({ minimum, overlays: [rail], pane });
+
+    expect(insets).toEqual({ bottom: 0, left: 0, right: 64, top: 0 });
+  });
+
+  it("reserves a top band for a hint card across the top of the pane", () => {
+    const hint: GraphPersonScreenRect = { bottom: 394, left: 301, right: 885, top: 348 };
+
+    const insets = toGraphPersonSafeInsets({ minimum: noInsets, overlays: [hint], pane });
+
+    expect(insets).toEqual({ bottom: 0, left: 0, right: 0, top: 58 });
+  });
+
+  it("reserves a bottom band, not a right one, for a mini map in the bottom right corner", () => {
+    const miniMap: GraphPersonScreenRect = { bottom: 696, left: 777, right: 933, top: 592 };
+
+    const insets = toGraphPersonSafeInsets({ minimum: noInsets, overlays: [miniMap], pane });
+
+    expect(insets).toEqual({ bottom: 119, left: 0, right: 0, top: 0 });
+  });
+
+  it("reserves a bottom band for a compact rail along the bottom of a phone pane", () => {
+    const phonePane: GraphPersonScreenRect = { bottom: 375, left: 0, right: 390, top: 0 };
+    const bottomRail: GraphPersonScreenRect = { bottom: 360, left: 40, right: 350, top: 300 };
+
+    const insets = toGraphPersonSafeInsets({
+      minimum: noInsets,
+      overlays: [bottomRail],
+      pane: phonePane,
+    });
+
+    expect(insets).toEqual({ bottom: 75, left: 0, right: 0, top: 0 });
+  });
+
+  it("ignores an overlay outside the pane and an overlay with no size", () => {
+    const minimum: GraphPersonInsets = { bottom: 12, left: 12, right: 12, top: 12 };
+    const outside: GraphPersonScreenRect = { bottom: 400, left: 1000, right: 1040, top: 351 };
+    const empty: GraphPersonScreenRect = { bottom: 500, left: 500, right: 500, top: 500 };
+
+    const insets = toGraphPersonSafeInsets({ minimum, overlays: [outside, empty], pane });
+
+    expect(insets).toEqual({ bottom: 12, left: 12, right: 12, top: 12 });
+  });
+
+  it("keeps the larger band when two overlays sit on the right", () => {
+    const panel: GraphPersonScreenRect = { bottom: 600, left: 813, right: 933, top: 400 };
+
+    const insets = toGraphPersonSafeInsets({ minimum: noInsets, overlays: [panel, rail], pane });
+
+    expect(insets).toEqual({ bottom: 0, left: 0, right: 135, top: 0 });
   });
 });
 

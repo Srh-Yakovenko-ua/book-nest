@@ -1,6 +1,7 @@
 import type { Nullable } from "@app/shared";
 
 import { ReactFlowProvider } from "@xyflow/react";
+import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -23,8 +24,15 @@ import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 
 const copy = messages.relationships.workspace;
 
+const translate = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.workspace",
+});
+
 const PANES = {
   cramped: { height: 260, width: 800 },
+  fullRail: { height: 469, width: 800 },
   low: { height: 341, width: 800 },
   medium: { height: 465, width: 800 },
   person: { height: 365, width: 800 },
@@ -38,6 +46,11 @@ const PANES = {
 type Pane = (typeof PANES)[keyof typeof PANES];
 
 const ROOT_ID = "f0f0f0f0-0000-4000-8000-000000000000";
+
+const ZOOM_READOUT = {
+  label: translate("canvas.zoomLevel", { percent: "100%" }),
+  percent: "100%",
+} as const;
 
 function makeNetworkScene(onResetMap: Nullable<() => void>): GraphNetworkCanvasScene {
   return {
@@ -176,6 +189,12 @@ describe("GraphWorkspaceCanvasControls on the network", () => {
       screen.queryByRole("button", { name: copy.network.controls.resetMap }),
     ).not.toBeInTheDocument();
   });
+
+  it("leaves the zoom readout off the network rail", () => {
+    renderControls({ onResetMap: null, pane: PANES.tall });
+
+    expect(screen.queryByText(ZOOM_READOUT.label)).not.toBeInTheDocument();
+  });
 });
 
 describe("GraphWorkspaceCanvasControls on the person map", () => {
@@ -267,6 +286,23 @@ describe("GraphWorkspaceCanvasControls on the person map", () => {
     expect(screen.getByRole("button", { name: copy.canvas.resetView })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.canvas.resetAll })).toBeInTheDocument();
   });
+
+  it("reads the map zoom out between zoom in and zoom out", () => {
+    renderControls({ onResetMap: null, pane: PANES.tall, scene: "person" });
+
+    const zoomIn = screen.getByRole("button", { name: copy.canvas.zoomIn });
+    const readout = screen.getByText(ZOOM_READOUT.label);
+    const zoomOut = screen.getByRole("button", { name: copy.canvas.zoomOut });
+
+    expect(zoomIn.compareDocumentPosition(readout)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(readout.compareDocumentPosition(zoomOut)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows the map zoom as a percent on the rail", () => {
+    renderControls({ onResetMap: null, pane: PANES.tall, scene: "person" });
+
+    expect(screen.getByText(ZOOM_READOUT.percent)).toBeInTheDocument();
+  });
 });
 
 describe("GraphWorkspaceCanvasControls on a phone person rail with layout controls", () => {
@@ -350,6 +386,12 @@ describe("GraphWorkspaceCanvasControls on a phone person rail with layout contro
 
     expect(onResetView).toHaveBeenCalledOnce();
   });
+
+  it("keeps the zoom readout over a 341 px rail", () => {
+    renderPhoneRail(PANES.phone);
+
+    expect(screen.getByText(ZOOM_READOUT.label)).toBeInTheDocument();
+  });
 });
 
 describe("GraphWorkspaceCanvasControls on a person map with layout controls and a mini map", () => {
@@ -389,6 +431,18 @@ describe("GraphWorkspaceCanvasControls on a person map with layout controls and 
     renderFullControls(PANES.tall);
 
     expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
+  });
+
+  it("needs no canvas menu on a 469 px canvas that holds the rail with its zoom readout", () => {
+    renderFullControls(PANES.fullRail);
+
+    expect(screen.queryByRole("button", { name: copy.canvas.more })).not.toBeInTheDocument();
+  });
+
+  it("needs the canvas menu on a 465 px canvas once the zoom readout joins the rail", () => {
+    renderFullControls(PANES.medium);
+
+    expect(screen.getByRole("button", { name: copy.canvas.more })).toBeInTheDocument();
   });
 
   it.each(PRIMARY_LABELS)("keeps %s on the rail of a 365 px canvas", (label) => {

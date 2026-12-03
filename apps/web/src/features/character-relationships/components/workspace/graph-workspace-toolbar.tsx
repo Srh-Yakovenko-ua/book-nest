@@ -3,8 +3,9 @@
 import type { Nullable } from "@app/shared";
 
 import { CHARACTER_GRAPH_DEPTH_MAX, CHARACTER_GRAPH_DEPTH_MIN } from "@app/shared";
-import { Route, UnfoldVertical } from "lucide-react";
+import { Route, Search, UnfoldVertical } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 import type { RelationshipParticipant } from "../../model/relationship-form-schema";
 import type { TreeOptions } from "../../model/workspace/graph-tree-scene";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
+import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphGenealogyBarProps } from "./graph-genealogy-bar";
 import type { GraphToolbarNetwork } from "./graph-network-toolbar";
@@ -31,6 +33,7 @@ import { GraphGenealogyBar } from "./graph-genealogy-bar";
 import { GraphNetworkToolbar } from "./graph-network-toolbar";
 import { GraphPersonFiltersPanel } from "./graph-person-filters-panel";
 import { GraphPersonLinesSwitch } from "./graph-person-lines-switch";
+import { GraphPersonMapSearchDialog, GraphPersonMapSearchPopover } from "./graph-person-map-search";
 import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphTreeFiltersPanel } from "./graph-tree-filters-panel";
 import { GraphTreeGenerationsControl } from "./graph-tree-generations-control";
@@ -50,11 +53,17 @@ export type GraphToolbarGenealogy = Omit<GraphGenealogyBarProps, "compact"> & {
   onExpandAll: () => void;
 };
 
+export type GraphToolbarMapSearch = {
+  characters: GraphWorkspacePresentation["characters"];
+  onSelect: (characterId: string) => void;
+};
+
 type GraphWorkspaceToolbarProps = {
   actions: GraphWorkspaceState["actions"];
   bookId: string;
   filtersTriggerId: string;
   genealogy: Nullable<GraphToolbarGenealogy>;
+  mapSearch: Nullable<GraphToolbarMapSearch>;
   network: Nullable<GraphToolbarNetwork>;
   onTreeOptionsChange: (options: TreeOptions) => void;
   params: GraphWorkspaceParams;
@@ -93,6 +102,7 @@ export function GraphWorkspaceToolbar({
   bookId,
   filtersTriggerId,
   genealogy,
+  mapSearch,
   network,
   onTreeOptionsChange,
   params,
@@ -198,6 +208,7 @@ export function GraphWorkspaceToolbar({
       {grouped ? (
         <MoreActions
           genealogy={genealogy}
+          mapSearch={isPersonCompact && params.personMode === "map" ? mapSearch : null}
           onOpenPath={() =>
             actions.openPath(
               isPersonCompact ? { from: pathFrom, origin: "toolbar" } : { from: pathFrom },
@@ -222,6 +233,12 @@ export function GraphWorkspaceToolbar({
       )}
       {isPersonControls && params.personMode === "map" ? (
         <GraphPersonLinesSwitch actions={actions} params={params} />
+      ) : null}
+      {isPersonControls && params.personMode === "map" && mapSearch !== null ? (
+        <GraphPersonMapSearchPopover
+          characters={mapSearch.characters}
+          onSelect={mapSearch.onSelect}
+        />
       ) : null}
       {isPersonControls ? (
         <div className="ml-auto">
@@ -260,55 +277,91 @@ function ExpandAllButton({ genealogy }: { genealogy: GraphToolbarGenealogy }) {
 
 function MoreActions({
   genealogy,
+  mapSearch,
   onOpenPath,
   triggerClassName,
 }: {
   genealogy: Nullable<GraphToolbarGenealogy>;
+  mapSearch: Nullable<GraphToolbarMapSearch>;
   onOpenPath: () => void;
   triggerClassName: "size-10" | "size-11";
 }) {
   const t = useTranslations("relationships.workspace");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const isSearchRequested = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          aria-label={t("toolbar.more")}
-          className={triggerClassName}
-          data-graph-path-origin="toolbar"
-          size="icon"
-          type="button"
-          variant="outline"
-        >
-          <UiIcon name="more" size={18} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        {genealogy === null ? null : (
-          <DropdownMenuItem
-            disabled={genealogy.collapsedBranches === 0}
-            onSelect={genealogy.onExpandAll}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label={t("toolbar.more")}
+            className={triggerClassName}
+            data-graph-path-origin="toolbar"
+            ref={trigger}
+            size="icon"
+            type="button"
+            variant="outline"
           >
-            <UnfoldVertical aria-hidden />
-            <span className="flex min-w-0 flex-col">
-              <span>
-                {genealogy.collapsedBranches === 0
-                  ? t("genealogy.bar.expandAll")
-                  : t("genealogy.bar.expandAllCount", { count: genealogy.collapsedBranches })}
-              </span>
-              {genealogy.collapsedBranches === 0 ? null : (
-                <span className="text-xs text-muted-foreground">
-                  {t("genealogy.bar.hiddenCharacters", { count: genealogy.hiddenCount })}
+            <UiIcon name="more" size={18} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-72"
+          onCloseAutoFocus={(event) => {
+            if (!isSearchRequested.current) return;
+            isSearchRequested.current = false;
+            event.preventDefault();
+            setIsSearchOpen(true);
+          }}
+        >
+          {genealogy === null ? null : (
+            <DropdownMenuItem
+              disabled={genealogy.collapsedBranches === 0}
+              onSelect={genealogy.onExpandAll}
+            >
+              <UnfoldVertical aria-hidden />
+              <span className="flex min-w-0 flex-col">
+                <span>
+                  {genealogy.collapsedBranches === 0
+                    ? t("genealogy.bar.expandAll")
+                    : t("genealogy.bar.expandAllCount", { count: genealogy.collapsedBranches })}
                 </span>
-              )}
-            </span>
+                {genealogy.collapsedBranches === 0 ? null : (
+                  <span className="text-xs text-muted-foreground">
+                    {t("genealogy.bar.hiddenCharacters", { count: genealogy.hiddenCount })}
+                  </span>
+                )}
+              </span>
+            </DropdownMenuItem>
+          )}
+          {mapSearch === null ? null : (
+            <DropdownMenuItem
+              onSelect={() => {
+                isSearchRequested.current = true;
+              }}
+            >
+              <Search aria-hidden />
+              {t("mapSearch.trigger")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={onOpenPath}>
+            <Route aria-hidden />
+            {t("pathEntry")}
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={onOpenPath}>
-          <Route aria-hidden />
-          {t("pathEntry")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {mapSearch === null ? null : (
+        <GraphPersonMapSearchDialog
+          characters={mapSearch.characters}
+          onOpenChange={setIsSearchOpen}
+          onSelect={mapSearch.onSelect}
+          open={isSearchOpen}
+          returnFocus={trigger}
+        />
+      )}
+    </>
   );
 }

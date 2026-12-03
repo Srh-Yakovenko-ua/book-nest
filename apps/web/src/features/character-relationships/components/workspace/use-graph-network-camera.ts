@@ -16,6 +16,7 @@ import { isNetworkClusterId } from "../../model/workspace/graph-network-index";
 import {
   fitGraphPersonBounds,
   toGraphPersonBounds,
+  toGraphPersonRevealTargets,
   toGraphPersonRevealViewport,
 } from "../../model/workspace/graph-person-camera";
 
@@ -92,7 +93,9 @@ export function useGraphNetworkCamera() {
     const { x, y } = node.internals.positionAbsolute;
     const viewport = toGraphPersonRevealViewport({
       area: toGraphNetworkArea({ cover, height, width }),
-      boxes: [{ height: boxHeight, hop: null, width: boxWidth, x, y }],
+      targets: toGraphPersonRevealTargets([
+        { box: { height: boxHeight, hop: null, width: boxWidth, x, y }, label: null },
+      ]),
       viewport: flow.getViewport(),
     });
     if (viewport !== null) void flow.setViewport(viewport);

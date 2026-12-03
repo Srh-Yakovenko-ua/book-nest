@@ -25,7 +25,10 @@ import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGraphPersonCenterRoute } from "../../model/workspace/graph-person-center-route";
-import { toGraphPersonFocusView } from "../../model/workspace/graph-person-focus";
+import {
+  toGraphPersonActiveFocus,
+  toGraphPersonFocusView,
+} from "../../model/workspace/graph-person-focus";
 import { toGraphPersonLegendTones } from "../../model/workspace/graph-person-legend-tones";
 import { toGraphPersonLineConnections } from "../../model/workspace/graph-person-line-visibility";
 import { toGraphPersonHint } from "../../model/workspace/graph-person-notices";
@@ -51,7 +54,9 @@ import { GraphPersonPairHeader } from "./graph-person-pair-header";
 import { GraphSceneNotices } from "./graph-scene-notices";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
+import { useGraphCounterText } from "./use-graph-counter-text";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
+import { useGraphPersonHover } from "./use-graph-person-hover";
 
 const PERSON_SCENE = {
   canvas: {
@@ -126,6 +131,7 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   } = props;
   const listId = useId();
   const [isMiniMapOpen, setMiniMapOpen] = useState(true);
+  const { hover, onFocusChange } = useGraphPersonHover(sceneValue.selection);
   const semantics = toGraphPairSemanticsById({
     connections: presentation.connections,
     edges: presentation.edges,
@@ -143,15 +149,24 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
   const predecessorById = personSkeleton?.predecessorById ?? EMPTY_PERSON_PREDECESSORS;
   const selectionFocus =
     selection?.kind === "character" || selection?.kind === "connection" ? selection : null;
-  const drawnLineIds = toGraphPersonFocusView({
+  const activeFocus = toGraphPersonActiveFocus({
+    hover,
+    isLive: (focus) =>
+      focus.kind === "character"
+        ? sceneValue.characters.has(focus.id)
+        : sceneValue.connections.has(focus.id),
+    selection: selectionFocus,
+  });
+  const focusView = toGraphPersonFocusView({
     baseLineIds: lineIds,
     connections: presentation.connections,
-    focus: selectionFocus,
+    focus: activeFocus.focus,
+    lineAnchorId: activeFocus.lineAnchorId,
     predecessorById,
     rootId,
     semantics,
-  }).lineIds;
-  const drawnStrokes = [...drawnLineIds].flatMap((id) => {
+  });
+  const drawnStrokes = [...focusView.lineIds].flatMap((id) => {
     const stroke = strokes.get(id);
     return stroke === undefined ? [] : [stroke];
   });
@@ -224,7 +239,10 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
             )}
             ref={fitRef}
           >
-            <div className="relative min-h-0 flex-1 bg-radial from-card from-35% to-secondary/70">
+            <div
+              className="relative min-h-0 flex-1 bg-radial from-card from-35% to-secondary/70"
+              data-graph-person-stage
+            >
               <GraphWorkspaceCanvasLazy
                 aggregates={presentation.aggregates}
                 connections={presentation.connections}
@@ -240,6 +258,12 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                 person={{
                   camera: personCamera,
                   cover: toControlsCover(controlsPosition),
+                  focus: {
+                    active: activeFocus.focus,
+                    onFocusChange,
+                    selection: selectionFocus,
+                    view: focusView,
+                  },
                   lineIds,
                   miniMap: hasMiniMap
                     ? {
@@ -249,7 +273,6 @@ export function GraphPersonScene(props: GraphPersonSceneProps) {
                     : null,
                   onResetMap: isGraphWorkspaceMapChanged(params) ? actions.resetMap : null,
                   onResetView: props.onResetPersonView,
-                  predecessorById,
                   rootId,
                   semantics,
                   strokes,
@@ -285,6 +308,7 @@ function CharacterPanelContent({
   actions,
   bookId,
   characterId,
+  counterText,
   entries,
   personSkeleton,
   presentation,
@@ -295,6 +319,7 @@ function CharacterPanelContent({
   actions: GraphWorkspaceState["actions"];
   bookId: string;
   characterId: string;
+  counterText: Nullable<string>;
   entries: readonly GraphPairEntry[];
   personSkeleton: Nullable<PersonSkeleton>;
   presentation: GraphWorkspacePresentation;
@@ -336,6 +361,7 @@ function CharacterPanelContent({
             }
           : null
       }
+      counterText={counterText}
       hop={character.hop}
       isPartial={presentation.notices.some((notice) =>
         PERSON_SCENE.partialNotices.some((partial) => partial === notice),
@@ -423,6 +449,7 @@ function PersonPanel({
   entries,
   nameOf,
   onRestoreFocus,
+  params,
   personPanel,
   personSkeleton,
   presentation,
@@ -441,6 +468,7 @@ function PersonPanel({
   target: PersonPanelTarget;
 }) {
   const t = useTranslations("relationships.workspace");
+  const counterText = useGraphCounterText({ personMode: params.personMode, presentation });
   const character =
     target?.kind === "character" ? presentation.characters.get(target.id) : undefined;
   const pairEntry =
@@ -472,6 +500,7 @@ function PersonPanel({
           actions={actions}
           bookId={bookId}
           characterId={character.node.id}
+          counterText={counterText}
           entries={entries}
           personSkeleton={personSkeleton}
           presentation={presentation}
