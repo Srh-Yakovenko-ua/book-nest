@@ -109,7 +109,7 @@ describe("useRelationshipPairLabel for a directed family pair", () => {
     });
 
     expect(label).toEqual({
-      category: relationships.categories.family,
+      category: relationships.kinship.blood,
       roles: [
         { label: "Батько", participantId: CHARACTER.father },
         { label: "Син", participantId: CHARACTER.son },
@@ -278,6 +278,60 @@ describe("useRelationshipPairLabel for a symmetric pair", () => {
     });
 
     expect(label).toMatchObject({ roles: [] });
+  });
+});
+
+describe("useRelationshipPairLabel kinship caption", () => {
+  it.each<{ caption: string; type: RelationshipType }>([
+    { caption: relationships.kinship.blood, type: "biological_parent_of" },
+    { caption: relationships.kinship.blood, type: "sibling_of" },
+    { caption: relationships.kinship.blood, type: "twin_of" },
+    { caption: relationships.kinship.blood, type: "ancestor_of" },
+    { caption: relationships.kinship.adoptive, type: "adoptive_parent_of" },
+    { caption: relationships.kinship.adoptive, type: "adoptive_child_of" },
+    { caption: relationships.kinship.step, type: "step_parent_of" },
+    { caption: relationships.kinship.step, type: "step_sibling_of" },
+  ])("captions a family $type pair as $caption", ({ caption, type }) => {
+    const label = pairLabelOf({
+      edge: pairEdge({ type }),
+      first: { gender: "male", id: CHARACTER.father },
+      second: { gender: "male", id: CHARACTER.son },
+    });
+
+    expect(label.category).toBe(caption);
+  });
+
+  it.each<RelationshipType>(["spouse_of", "ex_spouse_of", "guardian_of", "ward_of", "relative_of"])(
+    "keeps the family caption for %s",
+    (type) => {
+      const label = pairLabelOf({
+        edge: pairEdge({ type }),
+        first: { gender: "male", id: CHARACTER.father },
+        second: { gender: "male", id: CHARACTER.son },
+      });
+
+      expect(label.category).toBe(relationships.categories.family);
+    },
+  );
+
+  it("keeps the family caption for a custom family type", () => {
+    const label = pairLabelOf({
+      edge: pairEdge({ customType: "Побратими", type: "custom" }),
+      first: { id: CHARACTER.father },
+      second: { id: CHARACTER.son },
+    });
+
+    expect(label.category).toBe(relationships.categories.family);
+  });
+
+  it("keeps the category caption for a kin type filed outside the family", () => {
+    const label = pairLabelOf({
+      edge: pairEdge({ category: "social", type: "sibling_of" }),
+      first: { gender: "male", id: CHARACTER.brother },
+      second: { gender: "female", id: CHARACTER.sister },
+    });
+
+    expect(label.category).toBe(relationships.categories.social);
   });
 });
 

@@ -10,6 +10,8 @@ import { RelationshipStateBadges } from "./relationship-state-badges";
 
 export type RelationshipPanelShownState = Pick<SafeBookStateView, "intensity" | "status">;
 
+type RelationshipBookRecordLabels = Pick<ReturnType<typeof useRelationshipLabels>, "statePosition">;
+
 type RelationshipPanelBookRecordProps = {
   canRevealDescription: boolean;
   isRevealPending: boolean;
@@ -17,6 +19,24 @@ type RelationshipPanelBookRecordProps = {
   shownState: RelationshipPanelShownState;
   state: SafeBookStateView;
 };
+
+export function hasRelationshipBookRecordDetails({
+  labels,
+  shownState,
+  state,
+}: {
+  labels: RelationshipBookRecordLabels;
+  shownState: RelationshipPanelShownState;
+  state: SafeBookStateView;
+}): boolean {
+  return (
+    hasShownStateBadges(shownState) ||
+    labels.statePosition({ edge: "introduced", state }) !== null ||
+    labels.statePosition({ edge: "ended", state }) !== null ||
+    state.description !== null ||
+    state.descriptionHidden
+  );
+}
 
 export function RelationshipPanelBookRecord({
   canRevealDescription,
@@ -41,11 +61,11 @@ export function RelationshipPanelBookRecord({
         <h4 className="text-sm font-semibold wrap-anywhere text-ink">{state.bookTitle}</h4>
       </div>
 
-      {shownState.status === null && shownState.intensity === null ? null : (
+      {hasShownStateBadges(shownState) ? (
         <ul className="flex flex-wrap gap-1.5">
           <RelationshipStateBadges state={shownState} />
         </ul>
-      )}
+      ) : null}
 
       {introduced === null && ended === null ? null : (
         <div className="flex flex-col gap-0.5 text-xs wrap-anywhere text-muted-foreground">
@@ -62,4 +82,8 @@ export function RelationshipPanelBookRecord({
       />
     </>
   );
+}
+
+function hasShownStateBadges(shownState: RelationshipPanelShownState): boolean {
+  return shownState.status !== null || shownState.intensity !== null;
 }

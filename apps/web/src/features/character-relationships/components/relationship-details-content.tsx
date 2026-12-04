@@ -57,6 +57,7 @@ type RelationshipDetailsContentProps = {
   participants?: RelationshipPanelParticipants;
   relationshipId: string;
   scope: RelationshipScope;
+  showSideRoles?: boolean;
 };
 
 type RevealConfirmation = {
@@ -70,6 +71,7 @@ export function RelationshipDetailsContent({
   participants,
   relationshipId,
   scope,
+  showSideRoles = false,
 }: RelationshipDetailsContentProps) {
   const t = useTranslations("relationships.details");
   const [reveal, setReveal] = useState<RelationshipReveal>(RELATIONSHIP_NO_REVEAL);
@@ -188,6 +190,8 @@ export function RelationshipDetailsContent({
             onRevealType={() => requestReveal({ kind: "type" })}
             participants={participants}
             revealPendingStateId={revealPendingStateId}
+            showSideRoles={showSideRoles}
+            stateLabel={scope.kind === "book" ? t("stateInBook") : t("state")}
           />
         ) : (
           <>

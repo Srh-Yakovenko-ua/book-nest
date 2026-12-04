@@ -13,6 +13,7 @@ import type { RelationshipActions } from "../../model/relationship-adapter";
 import type { RelationshipScope } from "../../model/relationship-scope";
 import type { GraphPairEdgeSummaryIds } from "./graph-pair-edge-summary";
 
+import { isMaskedGraphEdge } from "../../model/workspace/graph-person-semantics";
 import { RelationshipDetailsContent } from "../relationship-details-content";
 import { toGraphPairEdgeCardAria, toGraphPairEdgeSummaryIds } from "./graph-pair-edge-summary";
 import { GraphPersonPairHeader } from "./graph-person-pair-header";
@@ -40,6 +41,10 @@ type ListPosition = { edgeId: string; scrollTop: number };
 type PendingFocus = "details" | "list";
 
 type Selection = { contentKey: string; edgeId: string };
+
+const CONNECTION_LAYOUT = {
+  backBar: "sticky -top-4 z-10 -mx-4 -mt-4 flex border-b border-border bg-card px-4 py-1.5",
+} as const;
 
 const CONNECTION_SELECTORS = {
   back: "[data-graph-panel-back]",
@@ -134,24 +139,29 @@ export function GraphConnectionDetails({
     onDelete: actions.onDelete === undefined ? undefined : deleteWithFocusReturn,
     onEdit: actions.onEdit,
   };
+  const backElement = isNested ? (
+    <Button
+      className="-ml-2 max-w-full shrink-0 self-start group-data-compact/panel:h-11"
+      data-graph-panel-back
+      onClick={backToList}
+      ref={innerBack}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      <ChevronLeft aria-hidden />
+      {t("back")}
+    </Button>
+  ) : (
+    backAction
+  );
 
   return (
     <div className="flex shrink-0 grow flex-col gap-4" ref={root}>
-      {isNested ? (
-        <Button
-          className="-ml-2 max-w-full shrink-0 self-start group-data-compact/panel:h-11"
-          data-graph-panel-back
-          onClick={backToList}
-          ref={innerBack}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <ChevronLeft aria-hidden />
-          {t("back")}
-        </Button>
-      ) : (
-        backAction
+      {backElement === null || backElement === undefined ? null : (
+        <div className={CONNECTION_LAYOUT.backBar} data-graph-panel-back-bar>
+          {backElement}
+        </div>
       )}
       <GraphPersonPairHeader
         edges={shownEdges}
@@ -175,6 +185,7 @@ export function GraphConnectionDetails({
           participants={participants}
           relationshipId={activeEdge.id}
           scope={scope}
+          showSideRoles={isMaskedGraphEdge(activeEdge)}
         />
       )}
     </div>
@@ -215,7 +226,7 @@ function ConnectionEdgeList({
               <button
                 aria-describedby={aria.describedBy}
                 aria-labelledby={aria.labelledBy}
-                className="flex w-full cursor-pointer items-start gap-2 rounded-xl border border-border bg-card p-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+                className="flex w-full cursor-pointer scroll-mt-14 items-start gap-2 rounded-xl border border-border bg-card p-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
                 data-connection-card
                 id={cardId}
                 onClick={() => onOpen(edge.id)}

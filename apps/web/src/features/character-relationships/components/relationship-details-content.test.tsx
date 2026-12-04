@@ -1,4 +1,4 @@
-import type { CharacterRelationshipSafeDetailsView } from "@app/shared";
+import type { CharacterRelationshipSafeDetailsView, Nullable } from "@app/shared";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,12 +36,20 @@ const GUARDIAN_AND_WARD = "Опікун і підопічна";
 
 const HIDDEN_RECORD = makeRelationshipBookState({ description: null, descriptionHidden: true });
 
+const KIN_ROLE = { daughter: "Донька", father: "Батько" } as const;
+
 const PARTICIPANTS: RelationshipPanelParticipants = {
   first: { gender: "male", id: geralt.id },
   second: { gender: "female", id: ciri.id },
 };
 
 const RELATIONSHIP_ID = { first: RELATIONSHIP_FIXTURE.relationshipId, second: "rel-2" } as const;
+
+const SERIES_SCOPE: RelationshipScope = {
+  contextBookId: null,
+  kind: "series",
+  seriesId: "5e5e5e5e-0000-4000-8000-000000000005",
+};
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -59,6 +67,14 @@ function detailsParams(relationshipId: string): Record<string, string>[] {
     .map((url) => Object.fromEntries(url.searchParams));
 }
 
+function isSummaryCard(_: string, element: Nullable<Element>) {
+  return element?.hasAttribute("data-relationship-summary") ?? false;
+}
+
+function isSummarySides(_: string, element: Nullable<Element>) {
+  return element?.hasAttribute("data-relationship-summary-sides") ?? false;
+}
+
 function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
@@ -68,7 +84,11 @@ function json(body: unknown, status = 200): Promise<Response> {
   );
 }
 
-function panelFor(relationshipId: string, actions: RelationshipActions = {}) {
+function panelFor(
+  relationshipId: string,
+  actions: RelationshipActions = {},
+  scope: RelationshipScope = BOOK_SCOPE,
+) {
   return (
     <RelationshipDetailsContent
       actions={actions}
@@ -76,7 +96,20 @@ function panelFor(relationshipId: string, actions: RelationshipActions = {}) {
       layout="panel"
       participants={PARTICIPANTS}
       relationshipId={relationshipId}
+      scope={scope}
+    />
+  );
+}
+
+function panelWithSideRoles() {
+  return (
+    <RelationshipDetailsContent
+      actions={{}}
+      layout="panel"
+      participants={PARTICIPANTS}
+      relationshipId={RELATIONSHIP_ID.first}
       scope={BOOK_SCOPE}
+      showSideRoles
     />
   );
 }
@@ -95,6 +128,10 @@ function serverDetails(url: URL): CharacterRelationshipSafeDetailsView {
       ? makeRelationshipEdge({ id })
       : makeMaskedRelationshipEdge({ id }),
   });
+}
+
+function textsOf(elements: readonly HTMLElement[]) {
+  return elements.map((element) => element.textContent);
 }
 
 beforeEach(() => {
@@ -159,7 +196,7 @@ describe("RelationshipDetailsContent panel type reveal", () => {
     expect(screen.queryByRole("img", { name: copy.directionality.hidden })).not.toBeInTheDocument();
     await revealType();
 
-    expect(screen.getAllByText(geralt.name)).toHaveLength(1);
+    expect(screen.queryByText(geralt.name)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("img", { name: copy.directionality.directed }),
     ).not.toBeInTheDocument();
@@ -194,6 +231,32 @@ describe("RelationshipDetailsContent panel type reveal", () => {
       screen.queryByRole("heading", { level: 3, name: GUARDIAN_AND_WARD }),
     ).not.toBeInTheDocument();
     expect(detailsParams(RELATIONSHIP_ID.second)).toEqual([{ scope: "book", scopeId: BOOK_ID }]);
+  });
+});
+
+describe("RelationshipDetailsContent panel side roles", () => {
+  it("lists each side's name with its role in the card of a revealed directed pair", async () => {
+    respondToDetails = () =>
+      json(
+        makeRelationshipDetails({
+          relationship: makeRelationshipEdge({ type: "biological_parent_of" }),
+        }),
+      );
+    renderWithProviders(panelWithSideRoles());
+
+    const card = within(await screen.findByText(isSummaryCard));
+    const sides = within(card.getByText(isSummarySides));
+
+    expect(textsOf(sides.getAllByRole("term"))).toEqual([geralt.name, ciri.name]);
+    expect(textsOf(sides.getAllByRole("definition"))).toEqual([KIN_ROLE.father, KIN_ROLE.daughter]);
+  });
+
+  it("keeps the names and roles behind the spoiler gate while the type is hidden", async () => {
+    renderWithProviders(panelWithSideRoles());
+
+    expect(await screen.findByText(copy.details.type.hiddenTitle)).toBeInTheDocument();
+    expect(screen.queryByText(isSummarySides)).not.toBeInTheDocument();
+    expect(screen.queryByText(geralt.name)).not.toBeInTheDocument();
   });
 });
 
@@ -254,6 +317,32 @@ describe("RelationshipDetailsContent panel history", () => {
       scope: "book",
       scopeId: BOOK_ID,
     });
+  });
+});
+
+describe("RelationshipDetailsContent panel state label", () => {
+  beforeEach(() => {
+    respondToDetails = () => json(makeRelationshipDetails());
+  });
+
+  it("names the state after the book inside a book", async () => {
+    renderWithProviders(panelFor(RELATIONSHIP_ID.first));
+
+    expect(
+      await screen.findByRole("heading", { level: 4, name: copy.details.stateInBook }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.details.state })).not.toBeInTheDocument();
+  });
+
+  it("names the state as current outside a single book", async () => {
+    renderWithProviders(panelFor(RELATIONSHIP_ID.first, {}, SERIES_SCOPE));
+
+    expect(
+      await screen.findByRole("heading", { level: 4, name: copy.details.state }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.details.stateInBook }),
+    ).not.toBeInTheDocument();
   });
 });
 
