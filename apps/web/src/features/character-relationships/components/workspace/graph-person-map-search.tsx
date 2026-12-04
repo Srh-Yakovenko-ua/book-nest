@@ -40,7 +40,7 @@ const MAP_SEARCH = {
   dialog: "top-24 translate-y-0 gap-0 overflow-hidden p-0",
   field: {
     block: "relative min-w-0 flex-1",
-    inline: "relative w-60 max-w-85 min-w-0 grow basis-60",
+    inline: "relative w-50 max-w-85 min-w-0 grow basis-50",
   },
   header: "gap-1 px-3 pt-3",
   popover: "w-90 max-w-(--radix-popover-content-available-width) gap-0 p-0",
