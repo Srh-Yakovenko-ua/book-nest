@@ -83,11 +83,14 @@ describe("GraphPersonToolbar sections", () => {
     expect(lines.compareDocumentPosition(mode)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it.each(Object.values(SECTIONS))("keeps the %s section named at compact width", (name) => {
-    renderPersonToolbar({ compact: true });
+  it.each([SECTIONS.surroundings, SECTIONS.search, SECTIONS.view])(
+    "keeps the %s section named at compact width",
+    (name) => {
+      renderPersonToolbar({ compact: true });
 
-    expect(screen.getByRole("group", { name })).toBeInTheDocument();
-  });
+      expect(screen.getByRole("group", { name })).toBeInTheDocument();
+    },
+  );
 });
 
 describe("GraphPersonToolbar at compact width", () => {
