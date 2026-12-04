@@ -10,7 +10,6 @@ import type { RelationshipPanelShownState } from "./relationship-panel-book-reco
 import type { RelationshipPanelParticipants } from "./relationship-panel-summary";
 
 import { toVisibleRelationshipStatus } from "../model/relationship-status-visibility";
-import { RelationshipPanelCurrentState } from "./relationship-panel-current-state";
 import { RelationshipPanelHistory } from "./relationship-panel-history";
 import { RelationshipPanelSummary } from "./relationship-panel-summary";
 
@@ -23,6 +22,8 @@ type RelationshipPanelDetailsProps = {
   onRevealType: () => void;
   participants?: RelationshipPanelParticipants;
   revealPendingStateId: Nullable<string>;
+  showSideRoles?: boolean;
+  stateLabel: string;
 };
 
 export function RelationshipPanelDetails({
@@ -34,6 +35,8 @@ export function RelationshipPanelDetails({
   onRevealType,
   participants,
   revealPendingStateId,
+  showSideRoles,
+  stateLabel,
 }: RelationshipPanelDetailsProps) {
   const { relationship } = details;
   const currentState = toCurrentState(details);
@@ -41,12 +44,14 @@ export function RelationshipPanelDetails({
   return (
     <>
       <RelationshipPanelSummary
+        currentState={currentState}
         isRevealPending={isTypeRevealPending}
         onReveal={onRevealType}
         participants={participants}
         relationship={relationship}
+        showSideRoles={showSideRoles}
+        stateLabel={stateLabel}
       />
-      {currentState === null ? null : <RelationshipPanelCurrentState state={currentState} />}
       <RelationshipPanelHistory
         canRevealDescription={canRevealDescription}
         currentState={currentState}

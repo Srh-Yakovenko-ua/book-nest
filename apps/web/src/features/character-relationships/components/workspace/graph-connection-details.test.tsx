@@ -1,4 +1,4 @@
-import type { CharacterGraphEdgeView } from "@app/shared";
+import type { CharacterGraphEdgeView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { Users } from "lucide-react";
@@ -61,6 +61,15 @@ const CONTENT_KEY = { other: "series-reader", shown: "book-reader" } as const;
 
 const DETAILS_ROOT = "/api/character-relationships/";
 
+const GUARDIAN_ROLES = [copy.types.guardian_of, copy.types.ward_of];
+
+const MASKED_EDGE = makeRelationshipGraphEdge({
+  category: null,
+  id: "4f6a7b8c-9d0e-4f1a-8b2c-3d4e5f6a7b04",
+  type: null,
+  typeHidden: true,
+});
+
 const OUTER_BACK_NAME = translateWorkspace("panel.backTo", { name: geralt.name });
 
 const PAIR_TITLE = translateWorkspace("panel.connection.title", {
@@ -111,6 +120,10 @@ const onDelete = vi.fn<RelationshipDeleteAction>();
 
 const onEdit = vi.fn<RelationshipAction>();
 
+function backBar() {
+  return screen.getByText(isBackBar);
+}
+
 function cardFor(connection: Connection) {
   return screen.getByRole("button", { name: `${connection.title} ${connection.caption}` });
 }
@@ -156,6 +169,18 @@ function edgeSummary({ edge, ids }: EdgeCard) {
   );
 }
 
+function isBackBar(_: string, element: Nullable<Element>) {
+  return element?.hasAttribute("data-graph-panel-back-bar") ?? false;
+}
+
+function isSummaryCard(_: string, element: Nullable<Element>) {
+  return element?.hasAttribute("data-relationship-summary") ?? false;
+}
+
+function isSummarySides(_: string, element: Nullable<Element>) {
+  return element?.hasAttribute("data-relationship-summary-sides") ?? false;
+}
+
 function outerBack() {
   return <GraphPanelBackButton name={geralt.name} onBack={vi.fn()} />;
 }
@@ -179,6 +204,16 @@ function panel({ backAction, contentKey = CONTENT_KEY.shown, edges }: PanelSetup
       <button type="button">{copy.deleteDialog.confirm}</button>
     </>
   );
+}
+
+async function revealType() {
+  await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
+  const confirmation = await screen.findByRole("alertdialog");
+  await userEvent.click(within(confirmation).getByRole("button", { name: copy.reveal.confirm }));
+}
+
+function textsOf(elements: readonly HTMLElement[]) {
+  return elements.map((element) => element.textContent);
 }
 
 beforeEach(() => {
@@ -214,6 +249,28 @@ describe("GraphConnectionDetails with one relationship", () => {
     expect(screen.getByRole("button", { name: OUTER_BACK_NAME })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: listCopy.listTitle })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: listCopy.back })).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphConnectionDetails side roles", () => {
+  it("lists each side's name and role in the card once a masked edge is revealed", async () => {
+    renderWithProviders(panel({ edges: [MASKED_EDGE] }));
+    await revealType();
+
+    const card = within(await screen.findByText(isSummaryCard));
+    const sides = within(card.getByText(isSummarySides));
+
+    expect(textsOf(sides.getAllByRole("term"))).toEqual([geralt.name, ciri.name]);
+    expect(textsOf(sides.getAllByRole("definition"))).toEqual(GUARDIAN_ROLES);
+  });
+
+  it("keeps the roles of an unmasked edge in the pair header, out of the card", async () => {
+    renderWithProviders(panel({ edges: [guardian.edge] }));
+    await revealType();
+
+    expect(await screen.findByText(isSummaryCard)).toBeInTheDocument();
+    expect(screen.queryByText(isSummarySides)).not.toBeInTheDocument();
+    expect(textsOf(within(pairHeader()).getAllByRole("definition"))).toEqual(GUARDIAN_ROLES);
   });
 });
 
@@ -332,6 +389,48 @@ describe("GraphConnectionDetails nested details", () => {
       await screen.findByRole("button", { name: copy.details.type.reveal }),
     ).toBeInTheDocument();
     expect(detailsRequests(ally.edge.id)).toEqual([{ scope: "book", scopeId: BOOK_ID }]);
+  });
+});
+
+describe("GraphConnectionDetails back bar", () => {
+  it("holds the outer back action above a single relationship", async () => {
+    renderWithProviders(panel({ backAction: outerBack(), edges: [guardian.edge] }));
+
+    expect(within(backBar()).getByRole("button", { name: OUTER_BACK_NAME })).toBeInTheDocument();
+    await screen.findByRole("button", { name: actionCopy.edit });
+  });
+
+  it("holds the outer back action above the list", () => {
+    renderWithProviders(panel({ backAction: outerBack(), edges: [guardian.edge, ally.edge] }));
+
+    expect(within(backBar()).getByRole("button", { name: OUTER_BACK_NAME })).toBeInTheDocument();
+  });
+
+  it("holds the back-to-list button once a card is opened", async () => {
+    renderWithProviders(panel({ backAction: outerBack(), edges: [guardian.edge, ally.edge] }));
+
+    await userEvent.click(cardFor(ally));
+
+    expect(within(backBar()).getByRole("button", { name: listCopy.back })).toBeInTheDocument();
+    await screen.findByRole("button", { name: actionCopy.edit });
+  });
+
+  it("holds the back-to-list button of an opened card without an outer back action", async () => {
+    renderWithProviders(panel({ edges: [guardian.edge, ally.edge] }));
+
+    await userEvent.click(cardFor(ally));
+
+    expect(within(backBar()).getByRole("button", { name: listCopy.back })).toBeInTheDocument();
+    await screen.findByRole("button", { name: actionCopy.edit });
+  });
+
+  it.each([
+    { backAction: undefined, label: "no back action" },
+    { backAction: null, label: "an empty back action" },
+  ])("adds no back bar to the list for $label", ({ backAction }) => {
+    renderWithProviders(panel({ backAction, edges: [guardian.edge, ally.edge] }));
+
+    expect(screen.queryByText(isBackBar)).not.toBeInTheDocument();
   });
 });
 

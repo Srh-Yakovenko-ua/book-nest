@@ -79,7 +79,18 @@ const HIDDEN_DESCRIPTION: Record<"first" | "second", SafeBookStateView> = {
   second: { ...SECOND_RECORD, description: null, descriptionHidden: true },
 };
 
-const STATE_HEADING = { level: 3, name: copy.details.state } as const;
+const BARE_RECORD = makeRelationshipBookState({
+  bookTitle: RELATIONSHIP_FIXTURE.secondBook.title,
+  description: null,
+  id: "state-bare",
+  intensity: "medium",
+  partNumber: 2,
+  status: "active",
+});
+
+const ANY_PART_LABEL = new RegExp(history.part.replace("{number}", String.raw`\d+`), "u");
+
+const STATE_HEADING = { level: 4, name: copy.details.state } as const;
 
 function bookRecord(bookTitle: string): HTMLElement {
   const record = screen
@@ -108,6 +119,7 @@ function renderPanel({
       onRevealDescription={onRevealDescription}
       onRevealType={vi.fn()}
       revealPendingStateId={null}
+      stateLabel={copy.details.state}
     />,
   );
 }
@@ -231,7 +243,7 @@ describe("RelationshipPanelDetails history", () => {
 
   it("lists several records as a relationship timeline in API order", () => {
     renderPanel({
-      details: makeRelationshipDetails({ effectiveState: LAST_RECORD, history: [...TIMELINE] }),
+      details: makeRelationshipDetails({ effectiveState: null, history: [...TIMELINE] }),
     });
 
     expect(
@@ -305,5 +317,75 @@ describe("RelationshipPanelDetails history", () => {
     expect(
       screen.queryByRole("button", { name: history.revealDescription }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("RelationshipPanelDetails single book record", () => {
+  const BOOK_TITLE_HEADING = { level: 4, name: RELATIONSHIP_FIXTURE.secondBook.title } as const;
+
+  it("shows a record that only names its book as one line under a hidden heading", () => {
+    renderPanel({
+      details: makeRelationshipDetails({ effectiveState: BARE_RECORD, history: [BARE_RECORD] }),
+    });
+
+    expect(screen.getByRole("heading", { level: 3, name: history.bookHeading })).toHaveClass(
+      "sr-only",
+    );
+    expect(screen.getByText(RELATIONSHIP_FIXTURE.secondBook.title)).toBeInTheDocument();
+    expect(screen.getByText(partLabel(2))).toBeInTheDocument();
+    expect(screen.queryByRole("heading", BOOK_TITLE_HEADING)).not.toBeInTheDocument();
+  });
+
+  it("names only the book in the compact line when it has no part number", () => {
+    const record = { ...BARE_RECORD, partNumber: null };
+    renderPanel({
+      details: makeRelationshipDetails({ effectiveState: BARE_RECORD, history: [record] }),
+    });
+
+    expect(screen.getByText(RELATIONSHIP_FIXTURE.secondBook.title)).toBeInTheDocument();
+    expect(screen.queryByText(ANY_PART_LABEL)).not.toBeInTheDocument();
+  });
+
+  it("shows a record without state values as one line when there is no current state", () => {
+    const record = { ...BARE_RECORD, intensity: null, status: null };
+    renderPanel({ details: makeRelationshipDetails({ effectiveState: null, history: [record] }) });
+
+    expect(screen.getByText(RELATIONSHIP_FIXTURE.secondBook.title)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", BOOK_TITLE_HEADING)).not.toBeInTheDocument();
+  });
+
+  it("counts the implied ongoing status of kin as nothing to show", () => {
+    const record = { ...BARE_RECORD, intensity: null };
+    renderPanel({
+      details: makeRelationshipDetails({
+        effectiveState: null,
+        history: [record],
+        relationship: makeRelationshipEdge({ type: "biological_parent_of" }),
+      }),
+    });
+
+    expect(screen.getByText(RELATIONSHIP_FIXTURE.secondBook.title)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", BOOK_TITLE_HEADING)).not.toBeInTheDocument();
+  });
+
+  it.each<{ detail: string; record: Partial<SafeBookStateView> }>([
+    { detail: "a description", record: { description: RELATIONSHIP_FIXTURE.description } },
+    { detail: "a hidden description", record: { descriptionHidden: true } },
+    { detail: "an introduced position", record: { introducedPage: 41 } },
+    { detail: "an ended position", record: { endedPage: 120 } },
+    { detail: "a status other than the current one", record: { status: "ended" } },
+    { detail: "an intensity other than the current one", record: { intensity: "high" } },
+  ])("keeps the full book view for a record with $detail", ({ record }) => {
+    renderPanel({
+      details: makeRelationshipDetails({
+        effectiveState: BARE_RECORD,
+        history: [{ ...BARE_RECORD, ...record }],
+      }),
+    });
+
+    expect(screen.getByRole("heading", BOOK_TITLE_HEADING)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: history.bookHeading })).not.toHaveClass(
+      "sr-only",
+    );
   });
 });

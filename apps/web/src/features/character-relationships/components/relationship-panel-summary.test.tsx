@@ -1,10 +1,11 @@
-import type { SafeRelationshipEdgeView } from "@app/shared";
+import type { Nullable, SafeRelationshipEdgeView } from "@app/shared";
 
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
+import type { RelationshipPanelShownState } from "./relationship-panel-book-record";
 import type { RelationshipPanelParticipants } from "./relationship-panel-summary";
 
 import {
@@ -15,9 +16,11 @@ import {
 import { RelationshipPanelSummary } from "./relationship-panel-summary";
 
 type SummarySetup = {
+  currentState?: Nullable<RelationshipPanelShownState>;
   onReveal?: () => void;
   participants?: RelationshipPanelParticipants;
   relationship: SafeRelationshipEdgeView;
+  stateLabel?: string;
 };
 
 const copy = messages.relationships;
@@ -25,17 +28,15 @@ const copy = messages.relationships;
 const { ciri, geralt } = RELATIONSHIP_FIXTURE;
 
 const EXPECTED = {
-  child: "Дитина",
-  daughter: "Донька",
   daughterAndFather: "Донька та батько",
   enemies: "Вороги",
-  father: "Батько",
   fatherAndDaughter: "Батько та донька",
   guardian: "Опікун",
-  parent: "Батько чи мати",
+  guardianAndWard: "Опікун і підопічна",
   parentAndChild: "Батько чи мати та дитина",
-  ward: "Підопічний",
 } as const;
+
+const ENDED_STRONG: RelationshipPanelShownState = { intensity: "high", status: "ended" };
 
 const USER_LABEL = {
   source: "Названий батько",
@@ -44,23 +45,36 @@ const USER_LABEL = {
 
 const PARENT_EDGE = makeRelationshipEdge({ type: "biological_parent_of" });
 
-function renderSummary({ onReveal = vi.fn(), participants, relationship }: SummarySetup) {
+function isStatePlacedAt(placement: "cardFooter" | "standalone") {
+  return (_: string, element: Nullable<Element>) =>
+    element?.getAttribute("data-relationship-current-state") === placement;
+}
+
+function isSummaryCard(_: string, element: Nullable<Element>) {
+  return element?.hasAttribute("data-relationship-summary") ?? false;
+}
+
+function renderSummary({
+  currentState = null,
+  onReveal = vi.fn(),
+  participants,
+  relationship,
+  stateLabel = copy.details.state,
+}: SummarySetup) {
   return renderWithProviders(
     <RelationshipPanelSummary
+      currentState={currentState}
       isRevealPending={false}
       onReveal={onReveal}
       participants={participants}
       relationship={relationship}
+      stateLabel={stateLabel}
     />,
   );
 }
 
-function textsOf(elements: readonly HTMLElement[]) {
-  return elements.map((element) => element.textContent);
-}
-
 describe("RelationshipPanelSummary visible type", () => {
-  it("titles a directed pair in reading form with its category as secondary text", () => {
+  it("titles a directed pair in reading form with its kinship as secondary text", () => {
     renderSummary({
       participants: {
         first: { gender: "male", id: geralt.id },
@@ -72,10 +86,11 @@ describe("RelationshipPanelSummary visible type", () => {
     expect(
       screen.getByRole("heading", { level: 3, name: EXPECTED.fatherAndDaughter }),
     ).toBeInTheDocument();
-    expect(screen.getByText(copy.categories.family)).toBeInTheDocument();
+    expect(screen.getByText(copy.kinship.blood)).toBeInTheDocument();
+    expect(screen.queryByText(copy.categories.family)).not.toBeInTheDocument();
   });
 
-  it("binds each role to its participant in the order the map shows them", () => {
+  it("titles the pair in the order the map shows its participants", () => {
     renderSummary({
       participants: {
         first: { gender: "female", id: ciri.id },
@@ -87,21 +102,14 @@ describe("RelationshipPanelSummary visible type", () => {
     expect(
       screen.getByRole("heading", { level: 3, name: EXPECTED.daughterAndFather }),
     ).toBeInTheDocument();
-    expect(textsOf(screen.getAllByRole("term"))).toEqual([ciri.name, geralt.name]);
-    expect(textsOf(screen.getAllByRole("definition"))).toEqual([
-      EXPECTED.daughter,
-      EXPECTED.father,
-    ]);
   });
 
-  it("puts the source first with neutral roles when the map gives no participants", () => {
+  it("puts the source first in neutral wording when the map gives no participants", () => {
     renderSummary({ relationship: PARENT_EDGE });
 
     expect(
       screen.getByRole("heading", { level: 3, name: EXPECTED.parentAndChild }),
     ).toBeInTheDocument();
-    expect(textsOf(screen.getAllByRole("term"))).toEqual([geralt.name, ciri.name]);
-    expect(textsOf(screen.getAllByRole("definition"))).toEqual([EXPECTED.parent, EXPECTED.child]);
   });
 
   it("shows no direction, canon or separate type chip for a directed canonical pair", () => {
@@ -128,20 +136,76 @@ describe("RelationshipPanelSummary visible type", () => {
     expect(screen.queryByRole("term")).not.toBeInTheDocument();
   });
 
-  it("shows a user label beside its own participant and drops one that repeats the role", () => {
+  it("keeps participant names, roles and user labels out of the card", () => {
     renderSummary({
+      participants: {
+        first: { gender: "male", id: geralt.id },
+        second: { gender: "female", id: ciri.id },
+      },
       relationship: makeRelationshipEdge({
         sourceLabel: USER_LABEL.source,
-        targetLabel: EXPECTED.ward.toLocaleLowerCase(),
+        targetLabel: USER_LABEL.target,
       }),
     });
 
-    expect(textsOf(screen.getAllByRole("term"))).toEqual([geralt.name, ciri.name]);
-    expect(textsOf(screen.getAllByRole("definition"))).toEqual([
-      EXPECTED.guardian,
-      USER_LABEL.source,
-      EXPECTED.ward,
-    ]);
+    expect(
+      screen.getByRole("heading", { level: 3, name: EXPECTED.guardianAndWard }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(geralt.name)).not.toBeInTheDocument();
+    expect(screen.queryByText(ciri.name)).not.toBeInTheDocument();
+    expect(screen.queryByText(EXPECTED.guardian)).not.toBeInTheDocument();
+    expect(screen.queryByText(USER_LABEL.source)).not.toBeInTheDocument();
+    expect(screen.queryByText(USER_LABEL.target)).not.toBeInTheDocument();
+  });
+});
+
+describe("RelationshipPanelSummary current state", () => {
+  it("closes the card with the state under the label it is given", () => {
+    renderSummary({
+      currentState: ENDED_STRONG,
+      relationship: PARENT_EDGE,
+      stateLabel: copy.details.stateInBook,
+    });
+
+    const card = within(screen.getByText(isSummaryCard));
+    const footer = within(card.getByText(isStatePlacedAt("cardFooter")));
+    expect(
+      footer.getByRole("heading", { level: 4, name: copy.details.stateInBook }),
+    ).toBeInTheDocument();
+    expect(footer.getByText(copy.statuses.ended)).toBeInTheDocument();
+    expect(footer.getByText(copy.intensities.high)).toBeInTheDocument();
+  });
+
+  it("leaves the state out of the card when there is none", () => {
+    renderSummary({ relationship: PARENT_EDGE });
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: EXPECTED.parentAndChild }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.details.state })).not.toBeInTheDocument();
+    expect(screen.queryByText(isStatePlacedAt("cardFooter"))).not.toBeInTheDocument();
+  });
+
+  it("shows the state on its own right after the spoiler gate of a hidden type", () => {
+    renderSummary({ currentState: ENDED_STRONG, relationship: makeMaskedRelationshipEdge() });
+
+    const gateTitle = screen.getByText(copy.details.type.hiddenTitle);
+    const standalone = screen.getByText(isStatePlacedAt("standalone"));
+    expect(gateTitle.compareDocumentPosition(standalone)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      within(standalone).getByRole("heading", { level: 3, name: copy.details.state }),
+    ).toBeInTheDocument();
+    expect(within(standalone).getByText(copy.statuses.ended)).toBeInTheDocument();
+    expect(within(standalone).getByText(copy.intensities.high)).toBeInTheDocument();
+    expect(screen.queryByText(isSummaryCard)).not.toBeInTheDocument();
+  });
+
+  it("shows no state beside the spoiler gate when there is none", () => {
+    renderSummary({ relationship: makeMaskedRelationshipEdge() });
+
+    expect(screen.getByText(copy.details.type.hiddenTitle)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.details.state })).not.toBeInTheDocument();
+    expect(screen.queryByText(isStatePlacedAt("standalone"))).not.toBeInTheDocument();
   });
 });
 

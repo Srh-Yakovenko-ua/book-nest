@@ -13,6 +13,7 @@ import type {
 } from "./relationship-pair-presentation";
 
 import { toRelationshipKinGender } from "./relationship-kin-role";
+import { toRelationshipKinship } from "./relationship-kinship";
 import { toRelationshipPairPresentation } from "./relationship-pair-presentation";
 import { useRelationshipLabels } from "./use-relationship-labels";
 import { useRelationshipRoleLabel } from "./use-relationship-role-label";
@@ -50,9 +51,21 @@ export function useRelationshipPairLabel(): (
   input: RelationshipPairLabelInput,
 ) => RelationshipPairLabel {
   const tConnection = useTranslations("relationships.workspace.connection");
+  const tKinship = useTranslations("relationships.kinship");
   const tPair = useTranslations("relationships.pairTitles");
   const labels = useRelationshipLabels();
   const toRoleLabel = useRelationshipRoleLabel();
+
+  function toCategoryLabel({
+    category,
+    type,
+  }: {
+    category: RelationshipCategory;
+    type: RelationshipPairEdge["type"];
+  }): string {
+    const kinship = category === "family" ? toRelationshipKinship(type) : null;
+    return kinship === null ? labels.category(category) : tKinship(kinship);
+  }
 
   function toDirectedText({
     input,
@@ -123,7 +136,7 @@ export function useRelationshipPairLabel(): (
     }
     return {
       ...toVisibleText({ input, presentation }),
-      category: labels.category(presentation.category),
+      category: toCategoryLabel({ category: presentation.category, type: input.edge.type }),
       tone: presentation.category,
     };
   };

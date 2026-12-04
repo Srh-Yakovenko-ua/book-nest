@@ -2,6 +2,7 @@
 
 import type { Nullable, SafeBookStateView, SafeRelationshipEdgeView } from "@app/shared";
 
+import { BookOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
@@ -10,7 +11,11 @@ import { cn } from "@/lib/utils";
 import type { RelationshipPanelShownState } from "./relationship-panel-book-record";
 
 import { toVisibleRelationshipStatus } from "../model/relationship-status-visibility";
-import { RelationshipPanelBookRecord } from "./relationship-panel-book-record";
+import { useRelationshipLabels } from "../model/use-relationship-labels";
+import {
+  hasRelationshipBookRecordDetails,
+  RelationshipPanelBookRecord,
+} from "./relationship-panel-book-record";
 
 type RelationshipPanelHistoryProps = {
   canRevealDescription: boolean;
@@ -30,6 +35,7 @@ export function RelationshipPanelHistory({
   states,
 }: RelationshipPanelHistoryProps) {
   const t = useTranslations("relationships.details.history");
+  const labels = useRelationshipLabels();
   const [single] = states;
 
   function toShownState(state: SafeBookStateView): RelationshipPanelShownState {
@@ -46,6 +52,28 @@ export function RelationshipPanelHistory({
   if (single === undefined) return null;
 
   if (states.length === 1) {
+    const shownState = omitCurrentValues({ current: currentState, shown: toShownState(single) });
+    const hasOnlyBook = !hasRelationshipBookRecordDetails({ labels, shownState, state: single });
+
+    if (hasOnlyBook) {
+      return (
+        <section data-relationship-book-compact>
+          <h3 className="sr-only">{t("bookHeading")}</h3>
+          <p className="flex items-start gap-2 text-sm text-foreground">
+            <BookOpen aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+              {single.partNumber === null ? null : (
+                <span className="text-muted-foreground">
+                  {t("part", { number: single.partNumber })}
+                </span>
+              )}
+              <span className="min-w-0 wrap-anywhere">{single.bookTitle}</span>
+            </span>
+          </p>
+        </section>
+      );
+    }
+
     return (
       <section className="flex flex-col gap-2">
         <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-ink">
@@ -57,7 +85,7 @@ export function RelationshipPanelHistory({
             canRevealDescription={canRevealDescription}
             isRevealPending={revealPendingStateId === single.id}
             onRevealDescription={onRevealDescription}
-            shownState={omitCurrentValues({ current: currentState, shown: toShownState(single) })}
+            shownState={shownState}
             state={single}
           />
         </div>
