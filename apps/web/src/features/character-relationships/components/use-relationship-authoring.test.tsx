@@ -57,6 +57,22 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 let listItems: CharacterRelationshipListItemView[];
 let stored: CharacterRelationshipDetailsView;
 
+function DeleteActionPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (event: Event) => void }) {
+  const authoring = useRelationshipAuthoring({ bookOptions: [BOOK], scope: BOOK_SCOPE });
+
+  return (
+    <>
+      <button
+        onClick={() => authoring.actions.onDelete(RELATIONSHIP_ID, { onCloseAutoFocus })}
+        type="button"
+      >
+        {copy.card.actions.delete}
+      </button>
+      {authoring.dialogs}
+    </>
+  );
+}
+
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
@@ -166,6 +182,21 @@ describe("useRelationshipAuthoring with the relationship list", () => {
     await waitFor(() => expect(requestsTo(PATHS.list)).toBe(2));
     expect(await screen.findByText(editor.book.noState)).toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+  });
+});
+
+describe("useRelationshipAuthoring delete options", () => {
+  it("hands the caller's close focus handler to the delete dialog", async () => {
+    const onCloseAutoFocus = vi.fn<(event: Event) => void>();
+    renderWithProviders(<DeleteActionPanel onCloseAutoFocus={onCloseAutoFocus} />);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.card.actions.delete }));
+    const dialog = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
+    expect(onCloseAutoFocus).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.deleteDialog.cancel }));
+
+    await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });
 

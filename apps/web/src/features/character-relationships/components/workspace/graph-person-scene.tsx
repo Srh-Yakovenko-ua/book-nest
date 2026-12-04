@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
@@ -29,6 +30,7 @@ import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGraphNeighborRoles } from "../../model/workspace/graph-neighbor-role";
+import { toGraphPairHeadingKey } from "../../model/workspace/graph-pair-heading";
 import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import {
   toGraphPersonCenterRoute,
@@ -65,7 +67,6 @@ import { GraphPersonConnectionsList } from "./graph-person-connections-list";
 import { GraphPersonEdgeRow } from "./graph-person-edge-row";
 import { GraphPersonLegend } from "./graph-person-legend";
 import { focusGraphPersonLinesControl } from "./graph-person-lines-focus";
-import { GraphPersonPairHeader } from "./graph-person-pair-header";
 import { GraphSceneNotices } from "./graph-scene-notices";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
@@ -465,47 +466,39 @@ function CharacterPanelContent({
 }
 
 function PairPanelContent({
+  backAction,
   bookId,
   entry,
-  nameOf,
   presentation,
   reader,
   relationshipActions,
-  semantics,
 }: {
+  backAction: ReactNode;
   bookId: string;
   entry: GraphPairEntry;
-  nameOf: (id: string) => string;
   presentation: GraphWorkspacePresentation;
   reader: GraphReaderKey;
   relationshipActions: RelationshipActions;
-  semantics: ReadonlyMap<string, GraphPairSemantics>;
 }) {
   const first = presentation.characters.get(entry.firstId)?.node;
   const second = presentation.characters.get(entry.secondId)?.node;
-  const pair = semantics.get(entry.connection.id);
-  if (first === undefined || second === undefined || pair === undefined) return null;
+  if (first === undefined || second === undefined) return null;
   const edgeById = new Map(presentation.edges.map((edge) => [edge.id, edge] as const));
   const edges = toGraphPairEdges({ connection: entry.connection, edgeById });
 
   return (
-    <>
-      <GraphPersonPairHeader first={first} nameOf={nameOf} second={second} semantics={pair} />
-      <div className="flex shrink-0 grow flex-col gap-4">
-        <GraphConnectionDetails
-          actions={relationshipActions}
-          contentKey={JSON.stringify([bookId, reader, entry.connection.id])}
-          edges={edges}
-          key={entry.connection.id}
-          layout="panel"
-          names={{ source: first.displayName, target: second.displayName }}
-          renderEdge={(edge, index) => (
-            <GraphPersonEdgeRow edge={edge} index={index} nameOf={nameOf} />
-          )}
-          scope={{ bookId, kind: "book" }}
-        />
-      </div>
-    </>
+    <GraphConnectionDetails
+      actions={relationshipActions}
+      backAction={backAction}
+      contentKey={JSON.stringify([bookId, reader, entry.connection.id])}
+      edges={edges}
+      key={entry.connection.id}
+      participants={{ first, second }}
+      renderEdge={({ edge, ids }) => (
+        <GraphPersonEdgeRow edge={edge} first={first} ids={ids} second={second} />
+      )}
+      scope={{ bookId, kind: "book" }}
+    />
   );
 }
 
@@ -560,12 +553,16 @@ function PersonPanel({
           source: nameOf(pairEntry.firstId),
           target: nameOf(pairEntry.secondId),
         });
+  const heading =
+    pairEntry === undefined
+      ? "character"
+      : toGraphPairHeadingKey(semantics.get(pairEntry.connection.id)?.relationshipCount ?? 0);
 
   return (
     <GraphDetailsPanel
       appearance="person"
       autoFocus={selection !== null}
-      heading={t(`panel.person.heading.${pairEntry === undefined ? "character" : "connection"}`)}
+      heading={t(`panel.person.heading.${heading}`)}
       mediumPlacement="column"
       onClose={personPanel.onClose}
       onRestoreFocus={onRestoreFocus}
@@ -589,18 +586,22 @@ function PersonPanel({
           semantics={semantics}
         />
       )}
-      {pairEntry === undefined || backCharacter === undefined ? null : (
-        <GraphPanelBackButton name={backCharacter.node.displayName} onBack={listMemory.goBack} />
-      )}
       {pairEntry === undefined ? null : (
         <PairPanelContent
+          backAction={
+            backCharacter === undefined ? null : (
+              <GraphPanelBackButton
+                name={backCharacter.node.displayName}
+                nameOverflow="wrap"
+                onBack={listMemory.goBack}
+              />
+            )
+          }
           bookId={bookId}
           entry={pairEntry}
-          nameOf={nameOf}
           presentation={presentation}
           reader={reader}
           relationshipActions={relationshipActions}
-          semantics={semantics}
         />
       )}
     </GraphDetailsPanel>

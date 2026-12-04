@@ -1,127 +1,284 @@
 "use client";
 
-import type { CharacterGraphEdgeView, Nullable } from "@app/shared";
+import type { CharacterGraphEdgeView, CharacterGraphNodeView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
 import type { RelationshipScope } from "../../model/relationship-scope";
-import type { RelationshipDetailsLayout } from "../relationship-details-content";
+import type { GraphPairEdgeSummaryIds } from "./graph-pair-edge-summary";
 
 import { RelationshipDetailsContent } from "../relationship-details-content";
-import { useGraphEdgeLabel } from "./use-graph-edge-label";
+import { toGraphPairEdgeCardAria, toGraphPairEdgeSummaryIds } from "./graph-pair-edge-summary";
+import { GraphPersonPairHeader } from "./graph-person-pair-header";
+
+export type GraphConnectionParticipants = {
+  first: CharacterGraphNodeView;
+  second: CharacterGraphNodeView;
+};
+
+type GraphConnectionCard = { edge: CharacterGraphEdgeView; ids: GraphPairEdgeSummaryIds };
 
 type GraphConnectionDetailsProps = {
   actions: RelationshipActions;
+  backAction?: ReactNode;
   contentKey: string;
   edges: readonly CharacterGraphEdgeView[];
-  layout?: RelationshipDetailsLayout;
-  names: { source: string; target: string };
-  renderEdge?: (edge: CharacterGraphEdgeView, index: number) => ReactNode;
+  participants: GraphConnectionParticipants;
+  renderEdge: (card: GraphConnectionCard) => ReactNode;
+  renderNotice?: (shownEdges: readonly CharacterGraphEdgeView[]) => ReactNode;
   scope: RelationshipScope;
 };
 
+type ListPosition = { edgeId: string; scrollTop: number };
+
+type PendingFocus = "details" | "list";
+
+type Selection = { contentKey: string; edgeId: string };
+
+const CONNECTION_SELECTORS = {
+  back: "[data-graph-panel-back]",
+  card: "[data-connection-card]",
+  dialog: '[role="dialog"]',
+  panelBody: "[data-graph-panel-body]",
+} as const;
+
 export function GraphConnectionDetails({
   actions,
+  backAction,
   contentKey,
   edges,
-  layout = "dialog",
-  names,
+  participants,
   renderEdge,
+  renderNotice,
   scope,
 }: GraphConnectionDetailsProps) {
   const t = useTranslations("relationships.workspace.panel.connection");
-  const toLabel = useGraphEdgeLabel();
-  const [selectedEdgeId, setSelectedEdgeId] = useState<Nullable<string>>(null);
-  const backButton = useRef<HTMLButtonElement>(null);
-  const lastOpenedEdgeId = useRef<Nullable<string>>(null);
-  const itemIdPrefix = useId();
+  const [selection, setSelection] = useState<Nullable<Selection>>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const innerBack = useRef<HTMLButtonElement>(null);
+  const pairHeader = useRef<HTMLDivElement>(null);
+  const listPosition = useRef<Nullable<ListPosition>>(null);
+  const pendingFocus = useRef<Nullable<PendingFocus>>(null);
+  const cardIdPrefix = useId();
+
+  const selectedEdge =
+    selection?.contentKey === contentKey
+      ? edges.find((edge) => edge.id === selection.edgeId)
+      : undefined;
+  if (selection !== null && selectedEdge === undefined) setSelection(null);
+  const [single] = edges;
+  const activeEdge = edges.length === 1 ? single : selectedEdge;
+  const isNested = edges.length > 1 && activeEdge !== undefined;
+  const shownEdges = activeEdge === undefined ? edges : [activeEdge];
+  const viewKey = toViewKey({ activeEdge, edges, isNested });
+  const lastViewKey = useRef(viewKey);
 
   useEffect(() => {
-    if (selectedEdgeId !== null) {
-      backButton.current?.focus();
+    if (lastViewKey.current === viewKey) return;
+    lastViewKey.current = viewKey;
+    const container = root.current;
+    if (container === null) return;
+    const body = container.closest<HTMLElement>(CONNECTION_SELECTORS.panelBody);
+    const pending = pendingFocus.current;
+    pendingFocus.current = null;
+
+    if (pending === "details") {
+      if (body !== null) body.scrollTop = 0;
+      innerBack.current?.focus({ preventScroll: true });
       return;
     }
-    const opened = lastOpenedEdgeId.current;
-    if (opened !== null) document.getElementById(`${itemIdPrefix}-${opened}`)?.focus();
-  }, [itemIdPrefix, selectedEdgeId]);
-  const [single] = edges;
-  const activeEdgeId = edges.length === 1 && single !== undefined ? single.id : selectedEdgeId;
+    if (pending === "list") {
+      const position = listPosition.current;
+      if (body !== null && position !== null) body.scrollTop = position.scrollTop;
+      const openedCard =
+        position === null ? null : document.getElementById(`${cardIdPrefix}-${position.edgeId}`);
+      const firstCard = container.querySelector<HTMLElement>(CONNECTION_SELECTORS.card);
+      (openedCard ?? firstCard)?.focus({ preventScroll: true });
+      return;
+    }
+    if (isFocusLost(container)) focusVisibleTarget({ container, pairHeader: pairHeader.current });
+  }, [cardIdPrefix, viewKey]);
 
-  if (activeEdgeId !== null) {
-    const activeIndex = edges.findIndex((edge) => edge.id === activeEdgeId);
-    const activeEdge = edges[activeIndex];
-    return (
-      <>
-        {edges.length > 1 ? (
-          <Button
-            className="self-start"
-            onClick={() => setSelectedEdgeId(null)}
-            ref={backButton}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <UiIcon name="arrow-left" size={14} />
-            {t("back")}
-          </Button>
-        ) : null}
-        {edges.length > 1 && renderEdge !== undefined && activeEdge !== undefined ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm font-medium">
-            {renderEdge(activeEdge, activeIndex)}
-          </div>
-        ) : null}
-        <RelationshipDetailsContent
-          actions={actions}
-          key={`${contentKey}:${activeEdgeId}`}
-          layout={layout}
-          relationshipId={activeEdgeId}
-          scope={scope}
-        />
-      </>
-    );
+  function openEdge(edgeId: string) {
+    const body = root.current?.closest<HTMLElement>(CONNECTION_SELECTORS.panelBody);
+    listPosition.current = { edgeId, scrollTop: body?.scrollTop ?? 0 };
+    pendingFocus.current = "details";
+    setSelection({ contentKey, edgeId });
   }
 
+  function backToList() {
+    pendingFocus.current = "list";
+    setSelection(null);
+  }
+
+  function deleteWithFocusReturn(relationshipId: string) {
+    const trigger = document.activeElement;
+    actions.onDelete?.(relationshipId, {
+      onCloseAutoFocus: (event) => {
+        const container = root.current;
+        if (container === null) return;
+        if (isConnectedWithin({ container, element: trigger })) return;
+        event.preventDefault();
+        focusVisibleTarget({ container, pairHeader: pairHeader.current });
+      },
+    });
+  }
+
+  const detailsActions: RelationshipActions = {
+    onDelete: actions.onDelete === undefined ? undefined : deleteWithFocusReturn,
+    onEdit: actions.onEdit,
+  };
+
   return (
-    <section aria-labelledby="graph-connection-group" className="flex flex-col gap-2">
-      <h3
-        className={layout === "panel" ? "sr-only" : "text-sm font-medium"}
-        id="graph-connection-group"
-      >
-        {t("group", names)}
-      </h3>
-      <ul className="flex flex-col gap-1">
-        {edges.map((edge, index) => (
-          <li key={edge.id}>
-            <Button
-              className="h-auto w-full justify-between gap-2 py-2 text-left"
-              id={`${itemIdPrefix}-${edge.id}`}
-              onClick={() => {
-                lastOpenedEdgeId.current = edge.id;
-                setSelectedEdgeId(edge.id);
-              }}
-              type="button"
-              variant="ghost"
-            >
-              {renderEdge === undefined ? (
-                <>
-                  <span className="min-w-0 truncate">{toLabel(edge)}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {t("item", { index: index + 1 })}
-                  </span>
-                </>
-              ) : (
-                renderEdge(edge, index)
-              )}
-            </Button>
-          </li>
-        ))}
+    <div className="flex shrink-0 grow flex-col gap-4" ref={root}>
+      {isNested ? (
+        <Button
+          className="-ml-2 max-w-full shrink-0 self-start group-data-compact/panel:h-11"
+          data-graph-panel-back
+          onClick={backToList}
+          ref={innerBack}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          <ChevronLeft aria-hidden />
+          {t("back")}
+        </Button>
+      ) : (
+        backAction
+      )}
+      <GraphPersonPairHeader
+        edges={shownEdges}
+        first={participants.first}
+        focusRef={pairHeader}
+        second={participants.second}
+      />
+      {renderNotice?.(shownEdges)}
+      {activeEdge === undefined ? (
+        <ConnectionEdgeList
+          cardIdPrefix={cardIdPrefix}
+          edges={edges}
+          onOpen={openEdge}
+          renderEdge={renderEdge}
+        />
+      ) : (
+        <RelationshipDetailsContent
+          actions={detailsActions}
+          key={`${contentKey}:${activeEdge.id}`}
+          layout="panel"
+          participants={participants}
+          relationshipId={activeEdge.id}
+          scope={scope}
+        />
+      )}
+    </div>
+  );
+}
+
+function ConnectionEdgeList({
+  cardIdPrefix,
+  edges,
+  onOpen,
+  renderEdge,
+}: {
+  cardIdPrefix: string;
+  edges: readonly CharacterGraphEdgeView[];
+  onOpen: (edgeId: string) => void;
+  renderEdge: (card: GraphConnectionCard) => ReactNode;
+}) {
+  const t = useTranslations("relationships.workspace");
+  if (edges.length === 0) return null;
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="font-heading text-base font-semibold text-ink">
+          {t("panel.connection.listTitle")}
+        </h4>
+        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+          {t("pair.count", { count: edges.length })}
+        </span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {edges.map((edge) => {
+          const cardId = `${cardIdPrefix}-${edge.id}`;
+          const ids = toGraphPairEdgeSummaryIds(cardId);
+          const aria = toGraphPairEdgeCardAria({ edge, ids });
+          return (
+            <li key={edge.id}>
+              <button
+                aria-describedby={aria.describedBy}
+                aria-labelledby={aria.labelledBy}
+                className="flex w-full cursor-pointer items-start gap-2 rounded-xl border border-border bg-card p-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+                data-connection-card
+                id={cardId}
+                onClick={() => onOpen(edge.id)}
+                type="button"
+              >
+                {renderEdge({ edge, ids })}
+                <ChevronRight
+                  aria-hidden
+                  className="mt-2.5 size-4 shrink-0 text-muted-foreground"
+                />
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
+}
+
+function focusVisibleTarget({
+  container,
+  pairHeader,
+}: {
+  container: HTMLElement;
+  pairHeader: Nullable<HTMLElement>;
+}) {
+  const body = container.closest<HTMLElement>(CONNECTION_SELECTORS.panelBody);
+  if (body !== null) body.scrollTop = 0;
+  const target =
+    container.querySelector<HTMLElement>(CONNECTION_SELECTORS.card) ??
+    container.querySelector<HTMLElement>(CONNECTION_SELECTORS.back) ??
+    pairHeader;
+  target?.focus({ preventScroll: true });
+}
+
+function isConnectedWithin({
+  container,
+  element,
+}: {
+  container: HTMLElement;
+  element: Nullable<Element>;
+}): boolean {
+  return element !== null && element.isConnected && container.contains(element);
+}
+
+function isFocusLost(container: HTMLElement): boolean {
+  const { activeElement } = document;
+  return (
+    activeElement === null ||
+    activeElement === document.body ||
+    activeElement === container.closest(CONNECTION_SELECTORS.dialog)
+  );
+}
+
+function toViewKey({
+  activeEdge,
+  edges,
+  isNested,
+}: {
+  activeEdge: CharacterGraphEdgeView | undefined;
+  edges: readonly CharacterGraphEdgeView[];
+  isNested: boolean;
+}): string {
+  if (activeEdge === undefined) return `list:${edges.map((edge) => edge.id).join(" ")}`;
+  return `${isNested ? "nested" : "single"}:${activeEdge.id}`;
 }

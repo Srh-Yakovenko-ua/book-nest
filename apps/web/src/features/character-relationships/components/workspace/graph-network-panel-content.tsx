@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { assertNever } from "@/lib/assert-never";
 
@@ -30,7 +31,6 @@ import { GraphNetworkAggregateDetails } from "./graph-network-aggregate-details"
 import { GraphNetworkCharacterDetails } from "./graph-network-character-details";
 import { GraphNetworkGroupDetails } from "./graph-network-group-details";
 import { GraphPersonEdgeRow } from "./graph-person-edge-row";
-import { GraphPersonPairHeader } from "./graph-person-pair-header";
 
 const PANEL_CONTENT = {
   linkCategories: 2,
@@ -62,16 +62,27 @@ export type GraphNetworkPanelContentProps = {
 };
 
 export function GraphNetworkPanelContent({
+  pairBackAction,
   target,
   ...props
-}: GraphNetworkPanelContentProps & { target: GraphNetworkPanelTarget }) {
+}: GraphNetworkPanelContentProps & {
+  pairBackAction?: ReactNode;
+  target: GraphNetworkPanelTarget;
+}) {
   switch (target.kind) {
     case "aggregate":
       return <AggregateContent {...props} key={target.link.id} target={target} />;
     case "character":
       return <CharacterContent {...props} key={target.node.id} target={target} />;
     case "connection":
-      return <PairContent {...props} key={target.connection.id} target={target} />;
+      return (
+        <PairContent
+          {...props}
+          backAction={pairBackAction}
+          key={target.connection.id}
+          target={target}
+        />
+      );
     case "group":
       return <GroupContent {...props} key={target.bucket.id} target={target} />;
     default:
@@ -275,40 +286,30 @@ function GroupContent({
 }
 
 function PairContent({
+  backAction,
   bookId,
   index,
   reader,
   relationshipActions,
   target,
 }: GraphNetworkPanelContentProps & {
+  backAction: ReactNode;
   target: Extract<GraphNetworkPanelTarget, { kind: "connection" }>;
 }) {
   const { connection, first, second } = target;
-  const nameOf = (id: string) => index.nodeById.get(id)?.displayName ?? "";
-  const edges = toGraphPairEdges({ connection, edgeById: index.edgeById });
 
   return (
-    <>
-      <GraphPersonPairHeader
-        first={first}
-        nameOf={nameOf}
-        second={second}
-        semantics={toGraphPairSemantics({ connection, edgeById: index.edgeById })}
-      />
-      <div className="flex shrink-0 grow flex-col gap-4">
-        <GraphConnectionDetails
-          actions={relationshipActions}
-          contentKey={JSON.stringify([bookId, reader, connection.id])}
-          edges={edges}
-          key={connection.id}
-          layout="panel"
-          names={{ source: first.displayName, target: second.displayName }}
-          renderEdge={(edge, edgeIndex) => (
-            <GraphPersonEdgeRow edge={edge} index={edgeIndex} nameOf={nameOf} />
-          )}
-          scope={{ bookId, kind: "book" }}
-        />
-      </div>
-    </>
+    <GraphConnectionDetails
+      actions={relationshipActions}
+      backAction={backAction}
+      contentKey={JSON.stringify([bookId, reader, connection.id])}
+      edges={toGraphPairEdges({ connection, edgeById: index.edgeById })}
+      key={connection.id}
+      participants={{ first, second }}
+      renderEdge={({ edge, ids }) => (
+        <GraphPersonEdgeRow edge={edge} first={first} ids={ids} second={second} />
+      )}
+      scope={{ bookId, kind: "book" }}
+    />
   );
 }

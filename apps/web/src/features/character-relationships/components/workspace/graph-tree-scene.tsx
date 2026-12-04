@@ -26,6 +26,7 @@ import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-contro
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphPairHeadingKey } from "../../model/workspace/graph-pair-heading";
 import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import { toGraphPairEntries } from "../../model/workspace/graph-person-semantics";
 import { toGraphTreeLegendKeys } from "../../model/workspace/graph-tree-legend-keys";
@@ -381,6 +382,7 @@ function TreePanel({
   const second =
     connection === undefined ? undefined : presentation.characters.get(connection.targetId)?.node;
   const isPair = pair !== undefined && first !== undefined && second !== undefined;
+  const heading = isPair ? toGraphPairHeadingKey(pair.relationshipCount) : "character";
   const title =
     isPair && connection !== undefined
       ? t("panel.connection.title", {
@@ -407,7 +409,7 @@ function TreePanel({
       autoFocus={selection !== null}
       focusKey={toTargetKey(target)}
       focusMemoryRef={focusMemoryRef}
-      heading={t(`tree.panel.heading.${isPair ? "connection" : "character"}`)}
+      heading={t(`tree.panel.heading.${heading}`)}
       onClose={treePanel.onClose}
       onRestoreFocus={onRestoreFocus}
       open={character !== undefined || isPair}
@@ -441,12 +443,18 @@ function TreePanel({
           treeCharacters={presentation.characters.size}
         />
       )}
-      {isPair && backCharacter !== undefined ? (
-        <GraphPanelBackButton name={backCharacter.node.displayName} onBack={listMemory.goBack} />
-      ) : null}
       {isPair ? (
         <GraphTreePairDetails
           actions={relationshipActions}
+          backAction={
+            backCharacter === undefined ? null : (
+              <GraphPanelBackButton
+                name={backCharacter.node.displayName}
+                nameOverflow="wrap"
+                onBack={listMemory.goBack}
+              />
+            )
+          }
           bookId={bookId}
           first={first}
           pair={pair}

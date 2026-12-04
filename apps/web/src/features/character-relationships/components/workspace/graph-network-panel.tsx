@@ -8,12 +8,15 @@ import { useState } from "react";
 
 import { assertNever } from "@/lib/assert-never";
 
+import type { NetworkIndex } from "../../model/workspace/graph-network-index";
 import type { NetworkGrouping } from "../../model/workspace/graph-workspace-params";
 import type { GraphNetworkPanelContentProps } from "./graph-network-panel-content";
 import type { GraphNetworkPanelTarget } from "./graph-network-panel-target";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toGraphPairHeadingKey } from "../../model/workspace/graph-pair-heading";
 import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
+import { toGraphPairEdges } from "../../model/workspace/graph-person-semantics";
 import { GraphDetailsPanel } from "./graph-details-panel";
 import { GraphNetworkGroupHeader } from "./graph-network-group-header";
 import { GraphNetworkHelp } from "./graph-network-help";
@@ -74,8 +77,7 @@ export function GraphNetworkPanel({
   if (view !== null && view.kind !== lastKind) setLastKind(view.kind);
   const closingKind = view?.kind ?? lastKind;
   const isDetails = view === null || view.kind === "details";
-  const text =
-    view === null ? null : toPanelText({ grouping: content.index.effectiveGrouping, t, view });
+  const text = view === null ? null : toPanelText({ index: content.index, t, view });
   const details = view?.kind === "details" ? view.target : null;
   const listMemory = useGraphPanelListMemory({
     onOpenCharacter: (characterId) => onOpenCharacter?.(characterId),
@@ -89,6 +91,15 @@ export function GraphNetworkPanel({
     listMemory.backId === null || onOpenCharacter === undefined
       ? undefined
       : content.index.nodeById.get(listMemory.backId);
+  const isPair = details?.kind === "connection";
+  const backButton =
+    backNode === undefined ? null : (
+      <GraphPanelBackButton
+        name={backNode.displayName}
+        nameOverflow={isPair ? "wrap" : "truncate"}
+        onBack={listMemory.goBack}
+      />
+    );
 
   return (
     <GraphDetailsPanel
@@ -111,11 +122,15 @@ export function GraphNetworkPanel({
       title={text?.title ?? t("panel.title")}
       widthClass={widthClass}
     >
-      {backNode === undefined ? null : (
-        <GraphPanelBackButton name={backNode.displayName} onBack={listMemory.goBack} />
-      )}
+      {isPair ? null : backButton}
       {view === null ? null : (
-        <PanelBody {...content} listMemory={listMemory.list} panels={panels} view={view} />
+        <PanelBody
+          {...content}
+          listMemory={listMemory.list}
+          pairBackAction={backButton}
+          panels={panels}
+          view={view}
+        />
       )}
     </GraphDetailsPanel>
   );
@@ -133,16 +148,24 @@ export function toNetworkPanelView({
 }
 
 function PanelBody({
+  pairBackAction,
   panels,
   view,
   ...content
 }: GraphNetworkPanelContentProps & {
+  pairBackAction: ReactNode;
   panels: GraphNetworkPanels;
   view: GraphNetworkPanelView;
 }) {
   switch (view.kind) {
     case "details":
-      return <GraphNetworkPanelContent {...content} target={view.target} />;
+      return (
+        <GraphNetworkPanelContent
+          {...content}
+          pairBackAction={pairBackAction}
+          target={view.target}
+        />
+      );
     case "help":
       return <GraphNetworkHelp />;
     case "view":
@@ -161,11 +184,11 @@ function PanelBody({
 }
 
 function toDetailsText({
-  grouping,
+  index,
   t,
   target,
 }: {
-  grouping: NetworkGrouping;
+  index: NetworkIndex;
   t: WorkspaceTranslator;
   target: GraphNetworkPanelTarget;
 }): PanelText {
@@ -182,7 +205,11 @@ function toDetailsText({
       return { heading: t("panel.person.heading.character"), title: target.node.displayName };
     case "connection":
       return {
-        heading: t("panel.person.heading.connection"),
+        heading: t(
+          `panel.person.heading.${toGraphPairHeadingKey(
+            toGraphPairEdges({ connection: target.connection, edgeById: index.edgeById }).length,
+          )}`,
+        ),
         title: t("panel.connection.title", {
           source: target.first.displayName,
           target: target.second.displayName,
@@ -193,7 +220,7 @@ function toDetailsText({
         header: (
           <GraphNetworkGroupHeader
             name={target.label}
-            subtitle={t(`networkGroup.kind.${grouping}`)}
+            subtitle={t(`networkGroup.kind.${index.effectiveGrouping}`)}
           />
         ),
         title: target.label,
@@ -204,17 +231,17 @@ function toDetailsText({
 }
 
 function toPanelText({
-  grouping,
+  index,
   t,
   view,
 }: {
-  grouping: NetworkGrouping;
+  index: NetworkIndex;
   t: WorkspaceTranslator;
   view: GraphNetworkPanelView;
 }): PanelText {
   switch (view.kind) {
     case "details":
-      return toDetailsText({ grouping, t, target: view.target });
+      return toDetailsText({ index, t, target: view.target });
     case "help":
       return {
         labels: {
