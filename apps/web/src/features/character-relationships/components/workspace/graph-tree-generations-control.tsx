@@ -1,11 +1,11 @@
 "use client";
 
-import { FAMILY_TREE_GENERATIONS } from "@app/shared";
 import { ChevronDown, GitFork } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -14,41 +14,44 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Segmented } from "@/components/ui/segmented";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
-import type { WorkspaceWidthClass } from "./use-workspace-width-class";
+
+import { GraphToolbarPickedValue } from "./graph-toolbar-picked-value";
 
 const GENERATIONS = {
+  choice:
+    "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 font-normal text-foreground hover:bg-muted sm:min-h-10",
   collisionPadding: 16,
   directions: {
     ancestors: {
-      field: "treeUp",
-      groupLabel: "ancestorsLabel",
-      label: "ancestors",
-      scale: [
-        "scale.ancestors.parents",
-        "scale.ancestors.grandparents",
-        "scale.ancestors.greatGrandparents",
+      choices: [
+        { label: "options.ancestors.parents", value: 1 },
+        { label: "options.ancestors.grandparents", value: 2 },
+        { label: "options.ancestors.greatGrandparents", value: 3 },
       ],
+      field: "treeUp",
+      label: "ancestors",
     },
     descendants: {
-      field: "treeDown",
-      groupLabel: "descendantsLabel",
-      label: "descendants",
-      scale: [
-        "scale.descendants.children",
-        "scale.descendants.grandchildren",
-        "scale.descendants.greatGrandchildren",
+      choices: [
+        { label: "options.descendants.children", value: 1 },
+        { label: "options.descendants.grandchildren", value: 2 },
+        { label: "options.descendants.greatGrandchildren", value: 3 },
       ],
+      field: "treeDown",
+      label: "descendants",
     },
   },
-  options: Array.from(
-    { length: FAMILY_TREE_GENERATIONS.max - FAMILY_TREE_GENERATIONS.min + 1 },
-    (_, index) => String(FAMILY_TREE_GENERATIONS.min + index),
-  ),
+  trigger: {
+    base: "justify-between gap-2 px-3 py-0 font-normal",
+    compact: "h-11 w-full",
+    regular: "h-10",
+  },
 } as const;
 
 type GenerationsDirection = (typeof GENERATIONS.directions)[keyof typeof GENERATIONS.directions];
@@ -60,30 +63,34 @@ type GenerationsState = {
   params: GraphWorkspaceParams;
 };
 
-type GraphTreeGenerationsControlProps = GenerationsState & { widthClass: WorkspaceWidthClass };
+type GraphTreeGenerationsControlProps = GenerationsState & { compact: boolean };
 
 export function GraphTreeGenerationsControl({
   actions,
+  compact,
   params,
-  widthClass,
 }: GraphTreeGenerationsControlProps) {
   const t = useTranslations("relationships.workspace.generations");
   const titleId = useId();
   const hintId = useId();
-  const triggerText = t("trigger", { down: params.treeDown, up: params.treeUp });
-  const isCompact = widthClass === "compact";
+  const value = t("value", { down: params.treeDown, up: params.treeUp });
+  const layout = compact ? "compact" : "regular";
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button
-          aria-label={isCompact ? triggerText : undefined}
-          className="h-10"
+          aria-label={t("triggerName", { value })}
+          className={cn(GENERATIONS.trigger.base, GENERATIONS.trigger[layout])}
           type="button"
           variant="outline"
         >
-          <GitFork aria-hidden className="size-4" />
-          {isCompact ? t("label") : triggerText}
+          <GraphToolbarPickedValue
+            caption={t("caption")}
+            icon={GitFork}
+            name={value}
+            tone="neutral"
+          />
           <ChevronDown
             aria-hidden
             className="size-4 text-muted-foreground transition-transform group-data-[state=open]/button:rotate-180 motion-reduce:transition-none"
@@ -121,36 +128,38 @@ export function GraphTreeGenerationsControl({
 
 function GenerationsRow({ actions, direction, params }: GenerationsRowProps) {
   const t = useTranslations("relationships.workspace.generations");
-  const scaleId = useId();
+  const rowId = useId();
+  const headingId = useId();
   const { field } = direction;
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <span aria-hidden className="font-heading text-base font-semibold text-ink">
-          {t(direction.label)}
-        </span>
-        <Segmented
-          aria-describedby={scaleId}
-          label={t(direction.groupLabel)}
-          onValueChange={(value) =>
-            actions.setGenerations({
-              treeDown: field === "treeDown" ? Number(value) : params.treeDown,
-              treeUp: field === "treeUp" ? Number(value) : params.treeUp,
-            })
-          }
-          options={GENERATIONS.options.map((count) => ({ label: count, value: count }))}
-          value={String(params[field])}
-        />
-      </div>
-      <ul aria-hidden className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-        {direction.scale.map((key) => (
-          <li key={key}>{t(key)}</li>
-        ))}
-      </ul>
-      <span className="sr-only" id={scaleId}>
-        {direction.scale.map((key) => t(key)).join(" · ")}
+      <span className="font-heading text-base font-semibold text-ink" id={headingId}>
+        {t(direction.label)}
       </span>
+      <RadioGroup
+        aria-labelledby={headingId}
+        className="gap-1"
+        onValueChange={(value) => {
+          const choice = direction.choices.find((entry) => String(entry.value) === value);
+          if (choice === undefined) return;
+          actions.setGenerations({
+            treeDown: field === "treeDown" ? choice.value : params.treeDown,
+            treeUp: field === "treeUp" ? choice.value : params.treeUp,
+          });
+        }}
+        value={String(params[field])}
+      >
+        {direction.choices.map((choice) => {
+          const choiceId = `${rowId}-${choice.value}`;
+          return (
+            <Label className={GENERATIONS.choice} htmlFor={choiceId} key={choice.value}>
+              <RadioGroupItem id={choiceId} value={String(choice.value)} />
+              {t(choice.label)}
+            </Label>
+          );
+        })}
+      </RadioGroup>
     </div>
   );
 }

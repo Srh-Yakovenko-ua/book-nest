@@ -4,7 +4,7 @@ import type { CharacterGraphNodeView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { Crown, GitMerge, UserRound, Users } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
 import { TruncatedText } from "@/components/truncated-text";
@@ -28,6 +28,10 @@ import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
 import { GraphPanelStatsAbout } from "./graph-panel-stats-about";
 import { useGraphTreeLabels } from "./use-graph-tree-labels";
 
+const TREE_DETAILS_STYLES = {
+  sideNote: "rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground",
+} as const;
+
 const TREE_STATS = {
   cards: {
     characters: { glyph: UserRound, icon: "user-round" },
@@ -41,8 +45,9 @@ const TREE_STATS = {
   terms: ["relatives", "relationships", "characters"],
 } as const;
 
-type GraphTreeCharacterDetailsProps = GraphTreeCharacterHeaderProps & {
+type GraphTreeCharacterDetailsProps = Omit<GraphTreeCharacterHeaderProps, "anchorName"> & {
   actions?: ReactNode;
+  anchorId: Nullable<string>;
   listMemory?: GraphGroupedConnectionsMemory;
   nodeOf: (id: string) => CharacterGraphNodeView | undefined;
   onOpenConnection: (connectionId: string) => void;
@@ -66,7 +71,7 @@ type ShownTreeRelative = {
 
 export function GraphTreeCharacterDetails({
   actions,
-  anchorName,
+  anchorId,
   generation,
   isRoot,
   listMemory,
@@ -78,6 +83,7 @@ export function GraphTreeCharacterDetails({
   treeCharacters,
 }: GraphTreeCharacterDetailsProps) {
   const t = useTranslations("relationships.workspace.tree.panel");
+  const locale = useLocale();
   const toSpokenRoles = useSpokenRelationshipRoles();
   const labels = useGraphTreeLabels();
   const shown = relatives.flatMap((relative): ShownTreeRelative[] => {
@@ -94,6 +100,20 @@ export function GraphTreeCharacterDetails({
     nameOf: (id) => nodeOf(id)?.displayName ?? id,
   });
   const stats = toGraphNeighborStats(neighbors);
+  const anchor = generation === null && anchorId !== null ? nodeOf(anchorId) : undefined;
+
+  function toSideNote(anchorNode: CharacterGraphNodeView): string {
+    const visibleRoles =
+      relatives
+        .find((relative) => relative.otherId === anchorNode.id)
+        ?.roles.filter((role) => role.kind === "visible") ?? [];
+    const chips = labels.roleChips({ gender: anchorNode.gender, roles: visibleRoles });
+    const name = anchorNode.displayName;
+    if (chips.length === 0) return t("sideNote.withoutKinship", { name });
+    const spoken = toSpokenRoles(chips.map((chip) => ({ hint: null, label: chip.label })));
+    const kinship = spoken.charAt(0).toLocaleLowerCase(locale) + spoken.slice(1);
+    return t("sideNote.withKinship", { kinship, name });
+  }
 
   function toRow({
     item,
@@ -116,12 +136,15 @@ export function GraphTreeCharacterDetails({
   return (
     <>
       <GraphTreeCharacterHeader
-        anchorName={anchorName}
+        anchorName={null}
         generation={generation}
         isRoot={isRoot}
         node={node}
         ordinal={ordinal}
       />
+      {anchor === undefined ? null : (
+        <p className={TREE_DETAILS_STYLES.sideNote}>{toSideNote(anchor)}</p>
+      )}
       <section aria-label={t("stats.label")} className={GRAPH_PANEL_STATS.section}>
         <ul className={GRAPH_PANEL_STATS.list.trio}>
           <li>
@@ -237,9 +260,7 @@ export function GraphTreeCharacterHeader({
         </div>
       </div>
       {generation === null && anchorName !== null ? (
-        <p className="rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-          {t("sideHint", { name: anchorName })}
-        </p>
+        <p className={TREE_DETAILS_STYLES.sideNote}>{t("sideHint", { name: anchorName })}</p>
       ) : null}
     </>
   );

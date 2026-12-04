@@ -2,7 +2,7 @@
 
 import type { Nullable } from "@app/shared";
 
-import { useNodesInitialized, useReactFlow, useStore } from "@xyflow/react";
+import { useNodesInitialized, useReactFlow, useStore, useStoreApi } from "@xyflow/react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
 
@@ -13,8 +13,10 @@ import type {
   GraphSceneSelection,
   GraphSceneValue,
 } from "./graph-scene-context";
+import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
 
 import { anchorGraphPersonViewport } from "../../model/workspace/graph-person-camera";
+import { TREE_CAMERA } from "../../model/workspace/graph-tree-camera";
 import {
   GRAPH_CAMERA_STATE,
   toPendingCameraTarget,
@@ -31,9 +33,11 @@ const TREE_CAMERA_FOLLOW = {
 
 export function GraphTreeCameraFollow() {
   const { connections, selection } = useGraphScene();
-  const { cover, genealogy } = useGraphTreeScene();
+  const { branch, cover, genealogy } = useGraphTreeScene();
+  const focusRequest = branch?.focusRequest ?? null;
   const refitsOnResize = genealogy === null;
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
+  const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const camera = useGraphTreeCamera();
   const cameraStateRef = useGraphCameraState();
   const initialized = useNodesInitialized();
@@ -42,6 +46,7 @@ export function GraphTreeCameraFollow() {
   const height = useStore((state) => state.height);
   const lastPane = useRef<Nullable<GraphPersonPaneSize>>(null);
   const revealedKey = useRef<Nullable<string>>(null);
+  const focusedNonce = useRef<Nullable<number>>(null);
   const settleTimer = useRef<Nullable<ReturnType<typeof setTimeout>>>(null);
   const selectionKey = selection === null ? null : `${selection.kind}:${selection.id}`;
 
@@ -50,13 +55,33 @@ export function GraphTreeCameraFollow() {
     const previous = lastPane.current;
     const next = { height, width };
     lastPane.current = next;
+    const revealMs = prefersReducedMotion ? 0 : TREE_CAMERA_FOLLOW.revealMs;
+    const pick = toSearchPick({ focusedNonce: focusedNonce.current, focusRequest, selection });
+    if (pick !== null) {
+      const focused = camera.focus({
+        cover,
+        duration: revealMs,
+        ids: new Set([pick.id]),
+        zoom: TREE_CAMERA.readableZoom,
+      });
+      if (focused) {
+        focusedNonce.current = pick.nonce;
+        revealedKey.current = selectionKey;
+        if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+        cameraStateRef.current = { ...cameraStateRef.current, mode: "manual" };
+        store.getState().domNode?.scrollIntoView({
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+          block: "nearest",
+        });
+        return;
+      }
+    }
     const resized = previous !== null && (previous.width !== width || previous.height !== height);
     const isNewSelection = revealedKey.current !== selectionKey;
     if (!resized && !isNewSelection) return;
     revealedKey.current = selectionKey;
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     const ids = toSelectionIds({ connections, selection });
-    const revealMs = prefersReducedMotion ? 0 : TREE_CAMERA_FOLLOW.revealMs;
     const now = performance.now();
     const pending = toPendingCameraTarget(cameraStateRef.current, now);
     const base = pending?.viewport ?? flow.getViewport();
@@ -96,12 +121,14 @@ export function GraphTreeCameraFollow() {
     connections,
     cover,
     flow,
+    focusRequest,
     height,
     initialized,
     prefersReducedMotion,
     refitsOnResize,
     selection,
     selectionKey,
+    store,
     width,
   ]);
 
@@ -113,6 +140,20 @@ export function GraphTreeCameraFollow() {
   );
 
   return null;
+}
+
+function toSearchPick({
+  focusedNonce,
+  focusRequest,
+  selection,
+}: {
+  focusedNonce: Nullable<number>;
+  focusRequest: Nullable<GraphGenealogyFocusRequest>;
+  selection: GraphSceneSelection;
+}): Nullable<{ id: string; nonce: number }> {
+  if (focusRequest === null || focusRequest.nonce === focusedNonce) return null;
+  if (selection?.kind !== "character" || !focusRequest.ids.includes(selection.id)) return null;
+  return { id: selection.id, nonce: focusRequest.nonce };
 }
 
 function toSelectionIds({

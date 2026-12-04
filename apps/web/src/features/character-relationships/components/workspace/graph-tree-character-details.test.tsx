@@ -65,7 +65,13 @@ const ORIGINAL = makeRelationshipGraphNode({ id: "original-daenys", name: "Daeny
 
 const CLONE = makeRelationshipGraphNode({ id: "clone-daella", name: "Daella Targaryen" });
 
-const RELATIVE_NODES = [MOTHER, CHILD, SISTER_WIFE, HALF_BROTHER, ORIGINAL, CLONE];
+const SPOUSE = makeRelationshipGraphNode({
+  gender: "male",
+  id: "spouse-daemon",
+  name: "Daemon Targaryen",
+});
+
+const RELATIVE_NODES = [MOTHER, CHILD, SISTER_WIFE, HALF_BROTHER, ORIGINAL, CLONE, SPOUSE];
 
 const MOTHER_RELATIVE = withRoles({
   connectionId: "connection-mother",
@@ -194,6 +200,54 @@ const CLONE_RELATIVE = withRoles({
   rank: 5,
 });
 
+const SPOUSE_RELATIVE = withRoles({
+  connectionId: "connection-spouse",
+  entries: [
+    {
+      edge: makeRelationshipGraphEdge({
+        directionality: "symmetric",
+        id: "edge-spouse",
+        source: NODE.id,
+        target: SPOUSE.id,
+        type: "spouse_of",
+      }),
+      group: "marriages",
+      kind: "auxiliary",
+    },
+  ],
+  otherId: SPOUSE.id,
+  rank: 1,
+});
+
+const MASKED_SPOUSE_RELATIVE = withRoles({
+  connectionId: "connection-masked-spouse",
+  entries: [
+    {
+      edge: makeRelationshipGraphEdge({
+        directionality: "symmetric",
+        id: "edge-masked-spouse",
+        source: NODE.id,
+        target: SPOUSE.id,
+        type: "spouse_of",
+        typeHidden: true,
+      }),
+      group: "marriages",
+      kind: "auxiliary",
+    },
+  ],
+  otherId: SPOUSE.id,
+  rank: 1,
+});
+
+const SIDE_PLACEMENT = { anchorId: SPOUSE.id, generation: null, isRoot: false } as const;
+
+const SIDE_NOTE_LEAD = copy.tree.sideNote.withoutKinship.slice(
+  0,
+  copy.tree.sideNote.withoutKinship.indexOf("{name}"),
+);
+
+const SIDE_HINT_LEAD = copy.tree.sideHint.slice(0, copy.tree.sideHint.indexOf("{name}"));
+
 const FAMILY = [MOTHER_RELATIVE, SISTER_WIFE_RELATIVE, HALF_BROTHER_RELATIVE];
 
 async function openStatsAbout() {
@@ -207,7 +261,7 @@ function renderDetails(
 ) {
   return renderWithProviders(
     <GraphTreeCharacterDetails
-      anchorName={null}
+      anchorId={null}
       generation={0}
       isRoot
       node={NODE}
@@ -400,5 +454,58 @@ describe("GraphTreeCharacterDetails", () => {
       translate.panel("openRelative", { label: copy.types.clone_of, name: CLONE.displayName }),
     );
     expect(within(row).getByText(copy.types.clone_of)).toBeInTheDocument();
+  });
+});
+
+describe("GraphTreeCharacterDetails for a relative placed beside its anchor", () => {
+  it("names the anchor and the spouse role of a relative married to it", () => {
+    renderDetails([SPOUSE_RELATIVE], SIDE_PLACEMENT);
+
+    expect(
+      screen.getByText(
+        translate.panel("sideNote.withKinship", {
+          kinship: "чоловік",
+          name: SPOUSE.displayName,
+        }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      relative: "a relative whose marriage to the anchor has a hidden type",
+      relatives: [MASKED_SPOUSE_RELATIVE],
+    },
+    {
+      relative: "a relative with no record linking it to the anchor",
+      relatives: [MOTHER_RELATIVE],
+    },
+  ])("names only the anchor beside $relative", ({ relatives }) => {
+    renderDetails(relatives, SIDE_PLACEMENT);
+
+    expect(
+      screen.getByText(translate.panel("sideNote.withoutKinship", { name: SPOUSE.displayName })),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    { anchorId: null, character: "a side relative with no anchor", generation: null },
+    { anchorId: SPOUSE.id, character: "a character with a known generation", generation: 1 },
+  ])("gives no placement note to $character", ({ anchorId, generation }) => {
+    renderDetails([SPOUSE_RELATIVE], { anchorId, generation, isRoot: false });
+
+    expect(screen.queryByText(new RegExp(`^${SIDE_NOTE_LEAD}`))).not.toBeInTheDocument();
+  });
+
+  it("leaves the whole genealogy side hint out of the character branch", () => {
+    renderDetails([SPOUSE_RELATIVE], SIDE_PLACEMENT);
+
+    expect(screen.queryByText(new RegExp(`^${SIDE_HINT_LEAD}`))).not.toBeInTheDocument();
+  });
+
+  it("reads the generation of a relative placed beside its anchor as undefined", () => {
+    renderDetails([SPOUSE_RELATIVE], SIDE_PLACEMENT);
+
+    expect(screen.getByText(copy.tree.generationUnconfirmed)).toBeInTheDocument();
   });
 });

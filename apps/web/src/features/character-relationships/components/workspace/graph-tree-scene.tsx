@@ -20,7 +20,7 @@ import type { GraphReaderKey } from "../../model/workspace/graph-workspace-reque
 import type { GraphWorkspaceLayoutRestore } from "../../model/workspace/graph-workspace-signature";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
-import type { GraphTreeCanvasScene } from "./graph-tree-scene-context";
+import type { GraphGenealogyFocusRequest, GraphTreeCanvasScene } from "./graph-tree-scene-context";
 import type { GraphHiddenSelection } from "./graph-tree-status";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
@@ -29,6 +29,7 @@ import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 import { toGraphPairHeadingKey } from "../../model/workspace/graph-pair-heading";
 import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import { toGraphPairEntries } from "../../model/workspace/graph-person-semantics";
+import { toGraphTreeEmphasis } from "../../model/workspace/graph-tree-emphasis";
 import { toGraphTreeLegendKeys } from "../../model/workspace/graph-tree-legend-keys";
 import { toTreeRelatives } from "../../model/workspace/graph-tree-relatives";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
@@ -65,6 +66,7 @@ export type GraphTreePanelState = {
 type GraphTreeSceneProps = {
   actions: GraphWorkspaceState["actions"];
   bookId: string;
+  focusRequest: Nullable<GraphGenealogyFocusRequest>;
   hiddenSelection: Nullable<GraphHiddenSelection>;
   immersive: boolean;
   layout: GraphWorkspaceCanvasLayout;
@@ -91,11 +93,14 @@ type GraphTreeSceneProps = {
   widthClass: WorkspaceWidthClass;
 };
 
+type TreeHover = { connectionId: string; layoutKey: string };
+
 type TreePanelTarget =
   null | { connectionId: string; kind: "connection" } | { id: string; kind: "character" };
 
 export function GraphTreeScene(props: GraphTreeSceneProps) {
   const {
+    focusRequest,
     immersive,
     layout,
     layoutKey,
@@ -116,6 +121,9 @@ export function GraphTreeScene(props: GraphTreeSceneProps) {
   const listId = useId();
   const isShort = useIsShortViewport();
   const [isMiniMapOpen, setMiniMapOpen] = useState(true);
+  const [hover, setHover] = useState<Nullable<TreeHover>>(null);
+  if (hover !== null && hover.layoutKey !== layoutKey) setHover(null);
+  const hoveredConnectionId = hover?.layoutKey === layoutKey ? hover.connectionId : null;
   const panelFocus = useRef<Nullable<string>>(null);
   const nameOf = (id: string) => presentation.characters.get(id)?.node.displayName ?? "";
   const entries = toGraphPairEntries({ connections: presentation.connections, nameOf, rootId });
@@ -140,6 +148,16 @@ export function GraphTreeScene(props: GraphTreeSceneProps) {
   };
   const canvasTree: GraphTreeCanvasScene = {
     arcPairIds: tree.arcPairIds,
+    branch: {
+      emphasis: toGraphTreeEmphasis({
+        connections: presentation.connections,
+        hoveredId: hoveredConnectionId,
+        selection,
+      }),
+      focusRequest,
+      onHoverConnection: (connectionId) =>
+        setHover(connectionId === null ? null : { connectionId, layoutKey }),
+    },
     cover: hasMiniMap && isMiniMapOpen ? withGraphTreeMiniMapCover(baseCover) : baseCover,
     focusIds: toFocusIds({ rootId, tree }),
     genealogy: null,
@@ -427,7 +445,7 @@ function TreePanel({
               isRoot={character.isRoot}
             />
           }
-          anchorName={anchorId === undefined ? null : nameOf(anchorId)}
+          anchorId={anchorId ?? null}
           generation={tree.scene.generationById.get(character.node.id) ?? null}
           isRoot={character.isRoot}
           key={character.node.id}

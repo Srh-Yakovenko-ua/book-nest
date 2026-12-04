@@ -74,10 +74,12 @@ export function useGraphTreeCamera() {
 
   function initialize({
     cover,
+    duration,
     focusIds,
     rootId,
   }: {
     cover: GraphPersonCover;
+    duration: number;
     focusIds: ReadonlySet<string>;
     rootId: string;
   }) {
@@ -88,7 +90,7 @@ export function useGraphTreeCamera() {
       rootId,
       zoom: toZoomRange(),
     });
-    if (viewport !== null) move(viewport, 0);
+    if (viewport !== null) move(viewport, duration);
   }
 
   function fitBoxes({

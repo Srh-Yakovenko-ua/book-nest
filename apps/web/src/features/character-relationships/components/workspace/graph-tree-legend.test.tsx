@@ -82,6 +82,12 @@ describe("GraphTreeLegend", () => {
 
     expect(legendLabels()).toEqual([treeLegend.items.biological, treeLegend.side]);
   });
+
+  it("leaves the undefined generation frame out of the character branch while no such character is shown", () => {
+    renderWithProviders(<GraphTreeLegend keys={["biological"]} scope="branch" showSide={false} />);
+
+    expect(legendLabels()).toEqual([treeLegend.items.biological]);
+  });
 });
 
 describe("GraphTreeLegend in the whole genealogy", () => {

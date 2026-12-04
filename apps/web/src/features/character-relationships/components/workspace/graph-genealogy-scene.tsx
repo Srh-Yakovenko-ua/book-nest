@@ -147,6 +147,7 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
 
   const canvasTree: GraphTreeCanvasScene = {
     arcPairIds: genealogy.arcPairIds,
+    branch: null,
     cover: hasMiniMap && isMiniMapOpen ? withGraphTreeMiniMapCover(baseCover) : baseCover,
     focusIds: new Set(liveFocusId === null ? [] : [liveFocusId]),
     genealogy: {

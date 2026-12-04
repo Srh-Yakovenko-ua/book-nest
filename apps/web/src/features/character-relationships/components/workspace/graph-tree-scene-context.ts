@@ -4,6 +4,7 @@ import type { Nullable } from "@app/shared";
 
 import { createContext, use } from "react";
 
+import type { GraphTreeEmphasis } from "../../model/workspace/graph-tree-emphasis";
 import type { TreeLayoutRow } from "../../model/workspace/graph-tree-layout";
 import type { TreePairSemantics } from "../../model/workspace/graph-tree-pairs";
 import type { GraphGenealogyBranch } from "./graph-genealogy-branches";
@@ -42,6 +43,7 @@ export type GraphGenealogyHouseMark = {
 
 export type GraphTreeCanvasScene = {
   arcPairIds: ReadonlySet<string>;
+  branch: Nullable<GraphBranchCanvas>;
   cover: GraphPersonCover;
   focusIds: ReadonlySet<string>;
   genealogy: Nullable<GraphGenealogyCanvas>;
@@ -56,6 +58,12 @@ export type GraphTreeCanvasScene = {
 export type GraphTreeMiniMapState = {
   isOpen: boolean;
   onToggle: () => void;
+};
+
+type GraphBranchCanvas = {
+  emphasis: Nullable<GraphTreeEmphasis>;
+  focusRequest: Nullable<GraphGenealogyFocusRequest>;
+  onHoverConnection: (connectionId: Nullable<string>) => void;
 };
 
 export const GraphTreeSceneContext = createContext<Nullable<GraphTreeCanvasScene>>(null);

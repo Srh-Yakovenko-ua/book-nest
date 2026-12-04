@@ -197,7 +197,12 @@ export function GraphWorkspaceCanvasControls({
       return;
     }
     if (treeScene !== null) {
-      treeCamera.initialize({ cover: personCover, focusIds: treeScene.focusIds, rootId });
+      treeCamera.initialize({
+        cover: personCover,
+        duration: 0,
+        focusIds: treeScene.focusIds,
+        rootId,
+      });
       return;
     }
     camera.initialize(personCover);
@@ -250,11 +255,15 @@ export function GraphWorkspaceCanvasControls({
   function centerRoot() {
     if (rootId === null) return;
     setCameraMode("manual");
-    if (treeScene !== null) {
+    if (treeScene === null) {
+      camera.center({ cover: personCover, duration, id: rootId });
+      return;
+    }
+    if (treeScene.genealogy !== null) {
       treeCamera.center({ cover: personCover, duration, rootId });
       return;
     }
-    camera.center({ cover: personCover, duration, id: rootId });
+    treeCamera.initialize({ cover: personCover, duration, focusIds: treeScene.focusIds, rootId });
   }
 
   function saveLayout() {
@@ -299,6 +308,8 @@ export function GraphWorkspaceCanvasControls({
         paneWidth,
       });
   const isCompact = overflow === "all";
+  const isBranchTree = treeScene !== null && treeScene.genealogy === null;
+  const hasFocusOnRail = !isCompact || isBranchTree;
   const hasSecondaryOnRail = overflow === "none";
   const focusLabel =
     networkScene === null
@@ -336,7 +347,7 @@ export function GraphWorkspaceCanvasControls({
       <PersonControl label={t("fit")} onClick={fitAll} placement={placement}>
         <Scan aria-hidden />
       </PersonControl>
-      {isCompact ? null : (
+      {hasFocusOnRail ? (
         <PersonControl
           disabled={!canFocus}
           label={focusLabel}
@@ -345,7 +356,7 @@ export function GraphWorkspaceCanvasControls({
         >
           <LocateFixed aria-hidden />
         </PersonControl>
-      )}
+      ) : null}
       <PersonControl
         label={t(immersive ? "exitFullscreen" : "enterFullscreen")}
         onClick={onToggleImmersive}
@@ -416,12 +427,12 @@ export function GraphWorkspaceCanvasControls({
             <TooltipContent side={tooltipSide}>{t("more")}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-max" side={tooltipSide}>
-            {isCompact ? (
+            {hasFocusOnRail ? null : (
               <DropdownMenuItem disabled={!canFocus} onSelect={focusTarget}>
                 <LocateFixed aria-hidden />
                 {focusLabel}
               </DropdownMenuItem>
-            ) : null}
+            )}
             {miniMap === null ? null : (
               <DropdownMenuItem onSelect={miniMap.onToggle}>
                 <MapIcon aria-hidden />
@@ -430,7 +441,7 @@ export function GraphWorkspaceCanvasControls({
             )}
             {layout === null ? null : (
               <>
-                {isCompact || miniMap !== null ? <DropdownMenuSeparator /> : null}
+                {!hasFocusOnRail || miniMap !== null ? <DropdownMenuSeparator /> : null}
                 <DropdownMenuItem disabled={!layout.canSave || layout.isBusy} onSelect={saveLayout}>
                   <Save aria-hidden />
                   {t("save")}

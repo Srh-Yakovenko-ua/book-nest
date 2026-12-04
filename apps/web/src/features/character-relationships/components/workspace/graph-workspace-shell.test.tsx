@@ -197,6 +197,7 @@ const API = {
 const SEARCH = {
   filters: "?categories=social&types=friend_of",
   genealogy: "?view=tree&treeScope=full",
+  genealogyCentered: `?view=tree&treeScope=full&characterId=${CIRI.id}`,
   genealogyTuned: `?view=tree&treeScope=full&characterId=${GERALT.id}&treeUp=1&treeDown=3&treeLinks=siblings,guardians,distant`,
   network: "?view=network",
   networkAfterGenealogy: "?view=network&treeScope=full",
@@ -217,6 +218,7 @@ const SEARCH = {
   personSocial: `?characterId=${GERALT.id}&categories=social`,
   personSocialFriends: `?characterId=${GERALT.id}&categories=social&types=friend_of`,
   tree: `?view=tree&characterId=${CIRI.id}&categories=social`,
+  treeDeep: `?view=tree&characterId=${CIRI.id}&treeUp=3&treeDown=3`,
   treeMarriagesOnly: `?view=tree&characterId=${CIRI.id}&treeLinks=marriages`,
   treeNoLinks: `?view=tree&characterId=${CIRI.id}&categories=social&treeLinks=none`,
   treeStart: "?view=tree",
@@ -308,7 +310,9 @@ const LABELS = {
   familyChip: copy.filters.remove.replace("{label}", messages.relationships.categories.family),
   filtersTrigger: new RegExp(`^${copy.filters.trigger}`),
   friendChip: copy.filters.remove.replace("{label}", messages.relationships.types.friend_of),
-  generationsTrigger: translate("generations.trigger", { down: 2, up: 2 }),
+  generationsTrigger: translate("generations.triggerName", {
+    value: translate("generations.value", { down: 2, up: 2 }),
+  }),
   geraltCiriPanel: copy.panel.connection.title
     .replace("{source}", GERALT.name)
     .replace("{target}", CIRI.name),
@@ -1698,7 +1702,7 @@ describe("GraphWorkspaceShell family tree view", () => {
     await waitFor(() => expect(treeOptionsTrigger(0)).toHaveFocus());
   });
 
-  it("picks one to three generations up and down with switches instead of dropdowns", async () => {
+  it("picks the generations up and down from worded choices instead of dropdowns", async () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
@@ -1706,36 +1710,44 @@ describe("GraphWorkspaceShell family tree view", () => {
     await userEvent.click(screen.getByRole("button", { name: LABELS.generationsTrigger }));
     const generations = await screen.findByRole("dialog", { name: copy.generations.title });
     const ancestors = within(generations).getByRole("radiogroup", {
-      name: copy.generations.ancestorsLabel,
+      name: copy.generations.ancestors,
     });
     const descendants = within(generations).getByRole("radiogroup", {
-      name: copy.generations.descendantsLabel,
+      name: copy.generations.descendants,
     });
 
     expect(within(generations).queryByRole("combobox")).not.toBeInTheDocument();
-    expect(
-      within(ancestors)
-        .getAllByRole("radio")
-        .map((radio) => radio.textContent),
-    ).toEqual(["1", "2", "3"]);
-    expect(
-      within(descendants)
-        .getAllByRole("radio")
-        .map((radio) => radio.textContent),
-    ).toEqual(["1", "2", "3"]);
+    expect(within(ancestors).getAllByRole("radio")).toEqual(
+      [
+        copy.generations.options.ancestors.parents,
+        copy.generations.options.ancestors.grandparents,
+        copy.generations.options.ancestors.greatGrandparents,
+      ].map((name) => within(ancestors).getByRole("radio", { name })),
+    );
+    expect(within(descendants).getAllByRole("radio")).toEqual(
+      [
+        copy.generations.options.descendants.children,
+        copy.generations.options.descendants.grandchildren,
+        copy.generations.options.descendants.greatGrandchildren,
+      ].map((name) => within(descendants).getByRole("radio", { name })),
+    );
   });
 
-  it("asks for three generations of ancestors once 3 is chosen above", async () => {
+  it("asks for three generations of ancestors once the great-grandparents are chosen", async () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.tree });
     await screen.findByRole("button", { name: YENNEFER.name });
     await userEvent.click(screen.getByRole("button", { name: LABELS.generationsTrigger }));
     const generations = await screen.findByRole("dialog", { name: copy.generations.title });
     const ancestors = within(generations).getByRole("radiogroup", {
-      name: copy.generations.ancestorsLabel,
+      name: copy.generations.ancestors,
     });
 
-    await userEvent.click(within(ancestors).getByRole("radio", { name: "3" }));
+    await userEvent.click(
+      within(ancestors).getByRole("radio", {
+        name: copy.generations.options.ancestors.greatGrandparents,
+      }),
+    );
 
     await waitFor(() => expect(urlState.search.get("treeUp")).toBe("3"));
     expect(urlState.search.get("treeDown")).toBeNull();
@@ -1749,10 +1761,98 @@ describe("GraphWorkspaceShell family tree view", () => {
     );
     expect(
       await screen.findByRole("button", {
-        name: translate("generations.trigger", { down: 2, up: 3 }),
+        name: translate("generations.triggerName", {
+          value: translate("generations.value", { down: 2, up: 3 }),
+        }),
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: copy.generations.title })).toBeInTheDocument();
+  });
+
+  it("opens the details of a character found in the tree search and keeps the branch on its root", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ graph: () => json({ ...FAMILY_TREE, ancestors: 3, descendants: 3 }) });
+    renderWorkspace({ search: SEARCH.treeDeep });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.treeSearch.trigger }));
+    const results = await screen.findByRole("listbox", { name: copy.treeSearch.results });
+    await userEvent.click(
+      within(results).getByRole("option", {
+        name: (accessibleName) => accessibleName.includes(YENNEFER.name),
+      }),
+    );
+
+    expect(await screen.findByRole("complementary", { name: YENNEFER.name })).toBeInTheDocument();
+    expect(urlState.search.get("characterId")).toBe(CIRI.id);
+  });
+
+  it("leaves a character hidden by the tree links out of the tree search", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ graph: () => json(FAMILY_TREE_WITH_SPOUSE) });
+    renderWorkspace({ search: SEARCH.treeNoLinks });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.treeSearch.trigger }));
+    const results = await screen.findByRole("listbox", { name: copy.treeSearch.results });
+
+    expect(
+      within(results).getByRole("option", {
+        name: (accessibleName) => accessibleName.includes(YENNEFER.name),
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(results).queryByRole("option", {
+        name: (accessibleName) => accessibleName.includes(GERALT.name),
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("puts the only scope switch of the character branch into the tree group of its toolbar", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.tree });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    const tree = screen.getByRole("group", { name: copy.toolbar.sections.tree });
+    expect(screen.getAllByRole("radiogroup", { name: copy.treeScope.label })).toEqual([
+      within(tree).getByRole("radiogroup", { name: copy.treeScope.label }),
+    ]);
+  });
+
+  it("moves the focus to the whole genealogy option in the mode line once the branch switches to it", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ genealogy: () => json(GENEALOGY), graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.tree });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(
+      within(screen.getByRole("group", { name: copy.toolbar.sections.tree })).getByRole("radio", {
+        name: copy.treeScope.full,
+      }),
+    );
+
+    await waitFor(() => expect(urlState.search.get("treeScope")).toBe("full"));
+    expect(
+      screen.queryByRole("group", { name: copy.toolbar.sections.tree }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: copy.treeScope.full })).toHaveFocus(),
+    );
+  });
+
+  it("moves the focus to the branch option in the tree group once the whole genealogy switches to it", async () => {
+    vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);
+    serve({ genealogy: () => json(GENEALOGY), graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.genealogyCentered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+
+    await userEvent.click(screen.getByRole("radio", { name: copy.treeScope.branch }));
+
+    const tree = await screen.findByRole("group", { name: copy.toolbar.sections.tree });
+    await waitFor(() =>
+      expect(within(tree).getByRole("radio", { name: copy.treeScope.branch })).toHaveFocus(),
+    );
   });
 
   it("opens a relative's details with the actions to center, profile and path", async () => {

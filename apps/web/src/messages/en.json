@@ -11070,22 +11070,21 @@
       "generations": {
         "ancestors": "Ancestors",
         "descendants": "Descendants",
-        "trigger": "Generations · {up} up, {down} down",
-        "ancestorsLabel": "Generations of ancestors to show",
-        "descendantsLabel": "Generations of descendants to show",
-        "label": "Generations",
+        "caption": "Ancestors and descendants",
+        "value": "{up, plural, one {# generation} other {# generations}} of ancestors · {down} of descendants",
+        "triggerName": "Ancestors and descendants: {value}",
         "title": "How many generations to show?",
         "hint": "Counted from the chosen character.",
-        "scale": {
+        "options": {
           "ancestors": {
-            "parents": "1 — parents",
-            "grandparents": "2 — up to grandparents",
-            "greatGrandparents": "3 — up to great-grandparents"
+            "parents": "Parents only",
+            "grandparents": "Up to grandparents",
+            "greatGrandparents": "Up to great-grandparents"
           },
           "descendants": {
-            "children": "1 — children",
-            "grandchildren": "2 — down to grandchildren",
-            "greatGrandchildren": "3 — down to great-grandchildren"
+            "children": "Children only",
+            "grandchildren": "Down to grandchildren",
+            "greatGrandchildren": "Down to great-grandchildren"
           }
         }
       },
@@ -11216,7 +11215,7 @@
               "title": "Look around the tree"
             },
             "generations": {
-              "text": "The chosen character is generation 0. Their ancestors appear above and their descendants below. The “Generations” button lets you choose how many generations to show in each direction separately. For example, 1 up and 2 down means up to the parents and down to the grandchildren, inclusive.",
+              "text": "The chosen character is generation 0. Their ancestors appear above and their descendants below. The “Ancestors and descendants” button lets you choose how many generations to show in each direction separately. For example, 1 up and 2 down means up to the parents and down to the grandchildren, inclusive.",
               "title": "Generations in a character branch"
             },
             "lines": {
@@ -11613,7 +11612,7 @@
             "siblings": "Siblings",
             "step": "Step-parent and child"
           },
-          "side": "Dashed frame: an extra relative without a confirmed generation",
+          "side": "Dashed frame · generation not determined",
           "title": "Tree legend"
         },
         "lineageKinds": {
@@ -11634,16 +11633,16 @@
         "node": {
           "open": "Open details of {name}",
           "openRoot": "Open details of the central character {name}",
-          "openSide": "Open details of {name}, an extra relative without a confirmed generation",
+          "openSide": "Open details of {name}, generation not determined",
           "root": "Centre",
-          "side": "Extra relative",
+          "side": "Generation not determined",
           "openFavorite": "Open details of {name}, a favourite character"
         },
         "panel": {
           "conflictHint": "This record forms a cycle of descent, so it is not used to place generations.",
           "favorite": "In favourites",
           "findPath": "Find path",
-          "generationUnconfirmed": "Generation not confirmed",
+          "generationUnconfirmed": "Generation not determined",
           "heading": {
             "character": "Character in the tree",
             "connection": "Family link",
@@ -11654,6 +11653,10 @@
           "profile": "Profile",
           "root": "Central character",
           "sideHint": "Shown next to {name}, but no parent and child record places this character in a generation.",
+          "sideNote": {
+            "withKinship": "Placed next to {name} ({kinship}). The position in the row only shows this link; the generation is not determined.",
+            "withoutKinship": "Placed next to {name}. The position in the row only shows the link; the generation is not determined."
+          },
           "stats": {
             "characters": "Characters in the tree",
             "label": "Counters in the tree",
@@ -11768,7 +11771,9 @@
         "more": "More actions",
         "sections": {
           "search": "Search",
+          "searchAndView": "Search and view",
           "surroundings": "Character connections",
+          "tree": "Tree",
           "view": "Map view"
         }
       },
@@ -12130,10 +12135,28 @@
         },
         "placeholder": "Character name",
         "results": "Search results",
+        "root": "Map center",
         "selectedCaption": "Selected on the map",
         "selectedTrigger": "Selected on the map: {name}. Find another character",
         "title": "Characters on the map",
         "trigger": "Find on the map"
+      },
+      "treeSearch": {
+        "clear": "Clear the selected character in the tree",
+        "clearHint": "Clear the character selection",
+        "description": "Choose a character to show them in the tree and open their details",
+        "label": "Search for a character in the tree",
+        "noMatch": {
+          "text": "No character in the current tree has that name.",
+          "title": "No one found"
+        },
+        "placeholder": "Character name",
+        "results": "Search results",
+        "root": "Central character",
+        "selectedCaption": "Selected in the tree",
+        "selectedTrigger": "Selected in the tree: {name}. Find another character",
+        "title": "Characters in the tree",
+        "trigger": "Find in the tree"
       },
       "centerDistance": "{count, plural, =0 {Direct connection} =1 {Through one character} =2 {Through two characters} one {Through # character} other {Through # characters}}"
     }
