@@ -428,6 +428,7 @@ function TreePanel({
       focusKey={toTargetKey(target)}
       focusMemoryRef={focusMemoryRef}
       heading={t(`tree.panel.heading.${heading}`)}
+      headingVariant={isPair ? "display" : "label"}
       onClose={treePanel.onClose}
       onRestoreFocus={onRestoreFocus}
       open={character !== undefined || isPair}

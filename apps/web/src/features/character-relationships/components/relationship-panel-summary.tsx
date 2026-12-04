@@ -7,10 +7,13 @@ import { useTranslations } from "next-intl";
 import { SpoilerGate } from "@/components/spoiler-gate";
 import { cn } from "@/lib/utils";
 
-import type { RelationshipPairRoleLabel } from "../model/use-relationship-pair-label";
+import type { RelationshipPairSide } from "../model/use-relationship-pair-sides";
+import type { RelationshipPanelShownState } from "./relationship-panel-book-record";
 
 import { toRelationshipPairEdge } from "../model/relationship-pair-presentation";
 import { useRelationshipPairLabel } from "../model/use-relationship-pair-label";
+import { useRelationshipPairSides } from "../model/use-relationship-pair-sides";
+import { RelationshipPanelCurrentState } from "./relationship-panel-current-state";
 import { RelationshipRevealButton } from "./relationship-reveal-button";
 import { GRAPH_PERSON_TONES } from "./workspace/graph-person-tones";
 
@@ -19,43 +22,52 @@ export type RelationshipPanelParticipants = {
   second: RelationshipPanelParticipant;
 };
 
-type ParticipantRow = {
-  id: string;
-  label: Nullable<string>;
-  name: string;
-  role: Nullable<string>;
-};
-
 type RelationshipPanelParticipant = Pick<CharacterGraphNodeView, "gender" | "id">;
 
 type RelationshipPanelSummaryProps = {
+  currentState: Nullable<RelationshipPanelShownState>;
   isRevealPending: boolean;
   onReveal: () => void;
   participants?: RelationshipPanelParticipants;
   relationship: SafeRelationshipEdgeView;
+  showSideRoles?: boolean;
+  stateLabel: string;
 };
 
 export function RelationshipPanelSummary({
+  currentState,
   isRevealPending,
   onReveal,
   participants,
   relationship,
+  showSideRoles = false,
+  stateLabel,
 }: RelationshipPanelSummaryProps) {
   const t = useTranslations("relationships.details.type");
   const toPairLabel = useRelationshipPairLabel();
+  const toPairSides = useRelationshipPairSides();
 
   if (relationship.typeHidden) {
     return (
-      <SpoilerGate
-        action={
-          <RelationshipRevealButton isPending={isRevealPending} onReveal={onReveal}>
-            {t("reveal")}
-          </RelationshipRevealButton>
-        }
-        description={t("hiddenDescription")}
-        title={t("hiddenTitle")}
-        variant="compact"
-      />
+      <>
+        <SpoilerGate
+          action={
+            <RelationshipRevealButton isPending={isRevealPending} onReveal={onReveal}>
+              {t("reveal")}
+            </RelationshipRevealButton>
+          }
+          description={t("hiddenDescription")}
+          title={t("hiddenTitle")}
+          variant="compact"
+        />
+        {currentState === null ? null : (
+          <RelationshipPanelCurrentState
+            label={stateLabel}
+            placement="standalone"
+            state={currentState}
+          />
+        )}
+      </>
     );
   }
 
@@ -67,10 +79,18 @@ export function RelationshipPanelSummary({
   });
   const tone = GRAPH_PERSON_TONES[label.tone];
   const ToneIcon = tone.icon;
-  const rows = toParticipantRows({ pair, relationship, roles: label.roles });
+  const pairSides: readonly RelationshipPairSide[] = showSideRoles
+    ? toPairSides({ edge: relationship, first: pair.first, second: pair.second })
+    : [];
+  const describedSides = pairSides.filter((side) => side.role !== null || side.note !== null);
+  const nameOf = (participantId: string) =>
+    participantId === relationship.source.id ? relationship.source.name : relationship.target.name;
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-3">
+    <section
+      className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-3"
+      data-relationship-summary
+    >
       <div className="flex items-start gap-3">
         <span
           aria-hidden
@@ -88,36 +108,36 @@ export function RelationshipPanelSummary({
         </div>
       </div>
 
-      {rows.length === 0 ? null : (
-        <dl className="flex flex-col gap-2 border-t border-border pt-3">
-          {rows.map((row) => (
-            <div className="flex flex-col gap-0.5" key={row.id}>
-              <dt className="text-xs wrap-anywhere text-muted-foreground">{row.name}</dt>
-              {row.role === null ? null : (
-                <dd className="text-sm font-medium wrap-anywhere text-ink">{row.role}</dd>
+      {describedSides.length === 0 ? null : (
+        <dl
+          className="flex flex-col gap-2 border-t border-border pt-3"
+          data-relationship-summary-sides
+        >
+          {describedSides.map((side) => (
+            <div className="flex min-w-0 flex-col gap-0.5" key={side.participantId}>
+              <dt className="text-xs wrap-anywhere text-muted-foreground">
+                {nameOf(side.participantId)}
+              </dt>
+              {side.role === null ? null : (
+                <dd className="text-sm font-medium wrap-anywhere text-ink">{side.role}</dd>
               )}
-              {row.label === null ? null : (
-                <dd className="text-sm wrap-anywhere text-foreground">{row.label}</dd>
+              {side.note === null ? null : (
+                <dd className="text-sm wrap-anywhere text-foreground">{side.note}</dd>
               )}
             </div>
           ))}
         </dl>
       )}
+
+      {currentState === null ? null : (
+        <RelationshipPanelCurrentState
+          label={stateLabel}
+          placement="cardFooter"
+          state={currentState}
+        />
+      )}
     </section>
   );
-}
-
-function toCustomLabel({
-  label,
-  role,
-}: {
-  label: Nullable<string>;
-  role: Nullable<string>;
-}): Nullable<string> {
-  const text = label?.trim() ?? "";
-  if (text === "") return null;
-  if (role !== null && text.toLocaleLowerCase() === role.toLocaleLowerCase()) return null;
-  return text;
 }
 
 function toPairParticipants({
@@ -135,26 +155,4 @@ function toPairParticipants({
     (first.id === source.id && second.id === target.id) ||
     (first.id === target.id && second.id === source.id);
   return isSamePair ? participants : sourceFirst;
-}
-
-function toParticipantRows({
-  pair,
-  relationship,
-  roles,
-}: {
-  pair: RelationshipPanelParticipants;
-  relationship: SafeRelationshipEdgeView;
-  roles: readonly RelationshipPairRoleLabel[];
-}): ParticipantRow[] {
-  return [pair.first.id, pair.second.id].flatMap((id) => {
-    const isSource = id === relationship.source.id;
-    const role = roles.find((candidate) => candidate.participantId === id)?.label ?? null;
-    const label = toCustomLabel({
-      label: isSource ? relationship.sourceLabel : relationship.targetLabel,
-      role,
-    });
-    if (role === null && label === null) return [];
-    const name = isSource ? relationship.source.name : relationship.target.name;
-    return [{ id, label, name, role }];
-  });
 }

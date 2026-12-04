@@ -34,7 +34,7 @@ const PERSON_TOOLBAR = {
   pickerId: "graph-workspace-root-picker",
   select: {
     compact: "w-full",
-    regular: "w-60 max-w-85 min-w-0 grow basis-60",
+    regular: "w-50 max-w-85 min-w-0 grow basis-50",
   },
 } as const;
 
@@ -61,6 +61,61 @@ export function GraphPersonToolbar({
   const layout = compact ? "compact" : "regular";
   const visibleMapSearch = params.personMode === "map" ? mapSearch : null;
   const openPath = () => actions.openPath({ from: params.characterId, origin: "toolbar" });
+
+  const searchSection = (
+    <ToolbarSection
+      className={TOOLBAR_ZONES.grow[layout]}
+      compact={compact}
+      icon={Search}
+      key="search"
+      title={t("toolbar.sections.search")}
+    >
+      {visibleMapSearch === null ? null : (
+        <GraphPersonMapSearchPopover {...visibleMapSearch} compact={compact} />
+      )}
+      {compact && visibleMapSearch !== null ? (
+        <GraphToolbarMoreActions onOpenPath={openPath} triggerClassName="size-11" />
+      ) : (
+        <Button
+          className={compact ? "h-11 w-full" : "h-10"}
+          data-graph-path-origin="toolbar"
+          onClick={openPath}
+          type="button"
+          variant="secondary"
+        >
+          <Route aria-hidden className="size-4" />
+          {t("pathEntry")}
+        </Button>
+      )}
+    </ToolbarSection>
+  );
+
+  const viewSection = (
+    <ToolbarSection
+      compact={compact}
+      icon={LayoutDashboard}
+      key="view"
+      title={t("toolbar.sections.view")}
+    >
+      {compact ? (
+        <>
+          <div className="min-w-0 flex-1">
+            <GraphPersonModeSwitch actions={actions} block params={params} size="touch" />
+          </div>
+          {params.personMode === "map" ? (
+            <GraphPersonLinesMenu actions={actions} params={params} />
+          ) : null}
+        </>
+      ) : (
+        <>
+          {params.personMode === "map" ? (
+            <GraphPersonLinesSwitch actions={actions} params={params} />
+          ) : null}
+          <GraphPersonModeSwitch actions={actions} block={false} params={params} size="toolbar" />
+        </>
+      )}
+    </ToolbarSection>
+  );
 
   return (
     <div className={TOOLBAR_ZONES.frame}>
@@ -118,60 +173,7 @@ export function GraphPersonToolbar({
               />
             </div>
           </ToolbarSection>
-          <div className={cn(TOOLBAR_ZONES.rows[layout], TOOLBAR_ZONES.grow[layout])}>
-            <ToolbarSection
-              className={TOOLBAR_ZONES.grow[layout]}
-              compact={compact}
-              icon={Search}
-              title={t("toolbar.sections.search")}
-            >
-              {visibleMapSearch === null ? null : (
-                <GraphPersonMapSearchPopover {...visibleMapSearch} compact={compact} />
-              )}
-              {compact && visibleMapSearch !== null ? (
-                <GraphToolbarMoreActions onOpenPath={openPath} triggerClassName="size-11" />
-              ) : (
-                <Button
-                  className={compact ? "h-11 w-full" : "h-10"}
-                  data-graph-path-origin="toolbar"
-                  onClick={openPath}
-                  type="button"
-                  variant="secondary"
-                >
-                  <Route aria-hidden className="size-4" />
-                  {t("pathEntry")}
-                </Button>
-              )}
-            </ToolbarSection>
-            <ToolbarSection
-              compact={compact}
-              icon={LayoutDashboard}
-              title={t("toolbar.sections.view")}
-            >
-              {compact ? (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <GraphPersonModeSwitch actions={actions} block params={params} size="touch" />
-                  </div>
-                  {params.personMode === "map" ? (
-                    <GraphPersonLinesMenu actions={actions} params={params} />
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  {params.personMode === "map" ? (
-                    <GraphPersonLinesSwitch actions={actions} params={params} />
-                  ) : null}
-                  <GraphPersonModeSwitch
-                    actions={actions}
-                    block={false}
-                    params={params}
-                    size="toolbar"
-                  />
-                </>
-              )}
-            </ToolbarSection>
-          </div>
+          {compact ? [searchSection, viewSection] : [viewSection, searchSection]}
         </div>
       </div>
     </div>

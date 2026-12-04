@@ -107,7 +107,7 @@ export function GraphNetworkPanel({
       autoFocus={!isDetails || hasSelection}
       header={text?.header}
       heading={text?.heading}
-      headingVariant={isDetails ? "label" : "display"}
+      headingVariant={isDetails && !isPair ? "label" : "display"}
       id={GRAPH_NETWORK_PANEL.id}
       labels={text?.labels}
       onClose={isDetails ? onClose : panels.onClose}

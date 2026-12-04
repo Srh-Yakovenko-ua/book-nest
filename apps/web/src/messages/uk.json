@@ -10390,6 +10390,7 @@
       "revealRetry": "Спробувати ще раз",
       "revealUnavailable": "Цю інформацію не можна показати в цьому контексті.",
       "state": "Поточний стан",
+      "stateInBook": "Стан за книгою",
       "title": "Зв’язок персонажів",
       "type": {
         "heading": "Тип зв’язку",
@@ -10776,6 +10777,11 @@
       "stepChild": "{gender, select, female {Падчерка} male {Пасинок} other {Пасинок чи падчерка}}",
       "stepParent": "{gender, select, female {Мачуха} male {Вітчим} other {Вітчим чи мачуха}}",
       "stepSibling": "{gender, select, female {Зведена сестра} male {Зведений брат} other {Зведений брат чи сестра}}"
+    },
+    "kinship": {
+      "adoptive": "Прийомна родина",
+      "blood": "Біологічна спорідненість",
+      "step": "Нерідна родина"
     },
     "list": {
       "allShown": "Усі зв’язки показано",

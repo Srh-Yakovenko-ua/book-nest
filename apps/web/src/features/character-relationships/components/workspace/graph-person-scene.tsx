@@ -563,6 +563,7 @@ function PersonPanel({
       appearance="person"
       autoFocus={selection !== null}
       heading={t(`panel.person.heading.${heading}`)}
+      headingVariant={pairEntry === undefined ? "label" : "display"}
       mediumPlacement="column"
       onClose={personPanel.onClose}
       onRestoreFocus={onRestoreFocus}

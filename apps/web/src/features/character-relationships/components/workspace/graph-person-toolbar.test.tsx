@@ -83,6 +83,28 @@ describe("GraphPersonToolbar sections", () => {
     expect(lines.compareDocumentPosition(mode)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it("puts the map view between the surroundings and the search at regular width", () => {
+    renderPersonToolbar();
+
+    const surroundings = section(SECTIONS.surroundings);
+    const view = section(SECTIONS.view);
+    const search = section(SECTIONS.search);
+
+    expect(surroundings.compareDocumentPosition(view)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(view.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("puts the search between the surroundings and the map view at compact width", () => {
+    renderPersonToolbar({ compact: true });
+
+    const surroundings = section(SECTIONS.surroundings);
+    const search = section(SECTIONS.search);
+    const view = section(SECTIONS.view);
+
+    expect(surroundings.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(search.compareDocumentPosition(view)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it.each([SECTIONS.surroundings, SECTIONS.search, SECTIONS.view])(
     "keeps the %s section named at compact width",
     (name) => {

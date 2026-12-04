@@ -10390,6 +10390,7 @@
       "revealRetry": "Try again",
       "revealUnavailable": "These details cannot be shown in this context.",
       "state": "Current state",
+      "stateInBook": "State in this book",
       "title": "Character relationship",
       "type": {
         "heading": "Relationship type",
@@ -10776,6 +10777,11 @@
       "stepChild": "{gender, select, female {Stepdaughter} male {Stepson} other {Stepchild}}",
       "stepParent": "{gender, select, female {Stepmother} male {Stepfather} other {Step-parent}}",
       "stepSibling": "{gender, select, female {Stepsister} male {Stepbrother} other {Stepsibling}}"
+    },
+    "kinship": {
+      "adoptive": "Adoptive family",
+      "blood": "Blood kinship",
+      "step": "Step family"
     },
     "list": {
       "allShown": "All relationships are shown",
