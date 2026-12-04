@@ -8,11 +8,7 @@ import type {
 export type GraphPathPanel = GraphPathSelection | { kind: "help" };
 
 export type GraphPathPanelContent =
-  | {
-      edge: CharacterGraphEdgeView;
-      kind: "step";
-      names: { source: string; target: string };
-    }
+  | { edge: CharacterGraphEdgeView; kind: "step" }
   | { kind: "character"; node: CharacterGraphNodeView }
   | { kind: "help" };
 
@@ -34,17 +30,5 @@ export function resolveGraphPathPanel({
     return node === undefined ? null : { kind: "character", node };
   }
   const edge = path.edges.find((entry) => entry.id === panel.edgeId);
-  if (edge === undefined) return null;
-  return {
-    edge,
-    kind: "step",
-    names: {
-      source: toDisplayName({ id: edge.source, path }),
-      target: toDisplayName({ id: edge.target, path }),
-    },
-  };
-}
-
-function toDisplayName({ id, path }: { id: string; path: CharacterRelationshipPathView }): string {
-  return path.nodes.find((node) => node.id === id)?.displayName ?? "";
+  return edge === undefined ? null : { edge, kind: "step" };
 }

@@ -4,10 +4,8 @@ import type { Nullable, SafeBookStateView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
-import { UiIcon } from "@/components/icons";
-
 import { useRelationshipLabels } from "../model/use-relationship-labels";
-import { RelationshipRevealButton } from "./relationship-reveal-button";
+import { RelationshipBookStateDescription } from "./relationship-book-state-description";
 import { RelationshipStateBadges } from "./relationship-state-badges";
 
 type RelationshipBookStateItemProps = {
@@ -89,28 +87,12 @@ function RelationshipBookStateItem({
         </div>
       )}
 
-      {state.description === null ? null : (
-        <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-foreground">
-          {state.description}
-        </p>
-      )}
-
-      {state.descriptionHidden ? (
-        <div className="flex flex-col items-start gap-2">
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <UiIcon className="shrink-0" name="eye-off" size={14} />
-            {canRevealDescription ? t("descriptionHidden") : t("descriptionGlobal")}
-          </p>
-          {canRevealDescription ? (
-            <RelationshipRevealButton
-              isPending={isRevealPending}
-              onReveal={() => onRevealDescription(state)}
-            >
-              {t("revealDescription")}
-            </RelationshipRevealButton>
-          ) : null}
-        </div>
-      ) : null}
+      <RelationshipBookStateDescription
+        canRevealDescription={canRevealDescription}
+        isRevealPending={isRevealPending}
+        onRevealDescription={onRevealDescription}
+        state={state}
+      />
     </li>
   );
 }

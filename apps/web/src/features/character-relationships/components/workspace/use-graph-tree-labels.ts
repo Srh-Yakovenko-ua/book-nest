@@ -9,7 +9,6 @@ import { assertNever } from "@/lib/assert-never";
 import type { RelationshipRoleLabel } from "../../model/use-relationship-role-label";
 import type { GraphNeighborRole } from "../../model/workspace/graph-neighbor-role";
 import type { GraphPairTone } from "../../model/workspace/graph-person-semantics";
-import type { TreePairStyle } from "../../model/workspace/graph-tree-pairs";
 import type { TreeEdgeEntry } from "../../model/workspace/graph-tree-scene";
 
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
@@ -92,10 +91,6 @@ export function useGraphTreeLabels() {
     return t(`lineageShort.${kind}`);
   }
 
-  function style(value: TreePairStyle): string {
-    return t(`styles.${value}`);
-  }
-
   function generation(value: number): string {
     return t("generation.label", { value: formatGeneration(value) });
   }
@@ -116,7 +111,6 @@ export function useGraphTreeLabels() {
     lineageShort,
     ordinalGeneration,
     roleChips,
-    style,
   };
 }
 

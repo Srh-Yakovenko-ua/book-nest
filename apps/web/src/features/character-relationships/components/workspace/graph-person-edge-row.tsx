@@ -1,51 +1,36 @@
 "use client";
 
-import type { CharacterGraphEdgeView } from "@app/shared";
-
-import { useTranslations } from "next-intl";
+import type { CharacterGraphEdgeView, CharacterGraphNodeView } from "@app/shared";
 
 import { cn } from "@/lib/utils";
 
-import { isMaskedGraphEdge } from "../../model/workspace/graph-person-semantics";
+import type { GraphPairEdgeSummaryIds } from "./graph-pair-edge-summary";
+
+import { toRelationshipPairEdge } from "../../model/relationship-pair-presentation";
+import { useRelationshipPairLabel } from "../../model/use-relationship-pair-label";
+import { GraphPairEdgeSummary } from "./graph-pair-edge-summary";
 import { GRAPH_PERSON_TONES } from "./graph-person-tones";
-import { useGraphEdgeLabel } from "./use-graph-edge-label";
 
 type GraphPersonEdgeRowProps = {
   edge: CharacterGraphEdgeView;
-  index: number;
-  nameOf: (id: string) => string;
+  first: CharacterGraphNodeView;
+  ids: GraphPairEdgeSummaryIds;
+  second: CharacterGraphNodeView;
 };
 
-export function GraphPersonEdgeRow({ edge, index, nameOf }: GraphPersonEdgeRowProps) {
-  const t = useTranslations("relationships.workspace.panel");
-  const toLabel = useGraphEdgeLabel();
-  const isMasked = isMaskedGraphEdge(edge);
-  const tone = GRAPH_PERSON_TONES[isMasked || edge.category === null ? "masked" : edge.category];
-  const Icon = tone.icon;
-
-  function toDirectionText(): string {
-    if (isMasked || edge.directionality === null) return t("person.direction.unknown");
-    if (edge.directionality === "symmetric") return t("person.direction.symmetric");
-    return t("person.direction.directed", {
-      source: nameOf(edge.source),
-      target: nameOf(edge.target),
-    });
-  }
+export function GraphPersonEdgeRow({ edge, first, ids, second }: GraphPersonEdgeRowProps) {
+  const toPairLabel = useRelationshipPairLabel();
+  const label = toPairLabel({ edge: toRelationshipPairEdge(edge), first, second });
+  const tone = GRAPH_PERSON_TONES[label.tone];
 
   return (
-    <>
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <Icon aria-hidden className={cn("size-4 shrink-0", tone.iconColor)} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate">{toLabel(edge)}</span>
-          <span className="truncate text-xs font-normal text-muted-foreground">
-            {toDirectionText()}
-          </span>
-        </span>
-      </span>
-      <span className="shrink-0 text-xs text-muted-foreground">
-        {t("connection.item", { index: index + 1 })}
-      </span>
-    </>
+    <GraphPairEdgeSummary
+      caption={label.category}
+      edge={edge}
+      icon={tone.icon}
+      ids={ids}
+      title={label.title}
+      toneClassName={cn(tone.chip, tone.iconColor)}
+    />
   );
 }

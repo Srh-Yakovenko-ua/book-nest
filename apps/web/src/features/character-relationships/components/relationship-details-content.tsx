@@ -18,6 +18,7 @@ import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import type { RelationshipActions } from "../model/relationship-adapter";
 import type { RelationshipReveal, RelationshipRevealRequest } from "../model/relationship-reveal";
 import type { RelationshipScope } from "../model/relationship-scope";
+import type { RelationshipPanelParticipants } from "./relationship-panel-summary";
 
 import { useRelationshipDetails } from "../api/use-relationship-details";
 import { hasRelationshipActions } from "../model/relationship-adapter";
@@ -31,6 +32,7 @@ import {
   toRelationshipFocusCharacterId,
 } from "../model/relationship-scope";
 import { RelationshipHistory } from "./relationship-history";
+import { RelationshipPanelDetails } from "./relationship-panel-details";
 import { RelationshipParticipants } from "./relationship-participants";
 import { RelationshipRevealConfirmDialog } from "./relationship-reveal-confirm-dialog";
 import { RelationshipStateBadges } from "./relationship-state-badges";
@@ -39,7 +41,7 @@ import { RelationshipsErrorState } from "./relationships-error-state";
 
 const DETAILS_LAYOUT = {
   panelActions:
-    "sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 grid auto-cols-fr grid-flow-col gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur-sm",
+    "sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 grid auto-cols-fr grid-flow-col gap-2 border-t border-border bg-card px-4 py-3",
   region: {
     dialog:
       "-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto rounded-md px-1 pb-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -52,6 +54,7 @@ export type RelationshipDetailsLayout = keyof typeof DETAILS_LAYOUT.region;
 type RelationshipDetailsContentProps = {
   actions: RelationshipActions;
   layout?: RelationshipDetailsLayout;
+  participants?: RelationshipPanelParticipants;
   relationshipId: string;
   scope: RelationshipScope;
 };
@@ -64,6 +67,7 @@ type RevealConfirmation = {
 export function RelationshipDetailsContent({
   actions,
   layout = "dialog",
+  participants,
   relationshipId,
   scope,
 }: RelationshipDetailsContentProps) {
@@ -74,7 +78,7 @@ export function RelationshipDetailsContent({
   const base = useRelationshipDetails({ relationshipId, reveal: RELATIONSHIP_NO_REVEAL, scope });
   const revealed = useRelationshipDetails({ enabled: isRevealing, relationshipId, reveal, scope });
 
-  if (base.isPending) return <RelationshipDetailsSkeleton label={t("loading")} />;
+  if (base.isPending) return <RelationshipDetailsSkeleton label={t("loading")} layout={layout} />;
   if (base.isLoadingError) {
     if (isNotFound(base.error)) {
       return (
@@ -97,18 +101,30 @@ export function RelationshipDetailsContent({
 
   const details = (isRevealing ? revealed.data : undefined) ?? base.data;
   const isRevealFetching = isRevealing && revealed.isFetching;
+  const isTypeRevealPending = isRevealFetching && reveal.isTypeRevealed;
+  const revealPendingStateId = isRevealFetching ? reveal.descriptionBookStateId : null;
   const { onDelete, onEdit } = actions;
   const isPanel = layout === "panel";
   const actionButtons = (
     <>
       {onEdit === undefined ? null : (
-        <Button onClick={() => onEdit(relationshipId)} type="button" variant="secondary">
+        <Button
+          className="group-data-compact/panel:h-11"
+          onClick={() => onEdit(relationshipId)}
+          type="button"
+          variant="secondary"
+        >
           <UiIcon name="edit" size={16} />
           {t("actions.edit")}
         </Button>
       )}
       {onDelete === undefined ? null : (
-        <Button onClick={() => onDelete(relationshipId)} type="button" variant="destructive">
+        <Button
+          className="group-data-compact/panel:h-11"
+          onClick={() => onDelete(relationshipId)}
+          type="button"
+          variant="destructive"
+        >
           <UiIcon name="trash" size={16} />
           {t("actions.delete")}
         </Button>
@@ -118,6 +134,10 @@ export function RelationshipDetailsContent({
 
   function requestReveal(request: RelationshipRevealRequest) {
     setConfirmation({ open: true, request });
+  }
+
+  function requestDescriptionReveal(state: SafeBookStateView) {
+    requestReveal({ bookStateId: state.id, bookTitle: state.bookTitle, kind: "description" });
   }
 
   function confirmReveal(request: RelationshipRevealRequest) {
@@ -158,33 +178,42 @@ export function RelationshipDetailsContent({
           </div>
         ) : null}
 
-        <RelationshipTypeSection
-          isRevealPending={isRevealFetching && reveal.isTypeRevealed}
-          onReveal={() => requestReveal({ kind: "type" })}
-          relationship={details.relationship}
-        />
+        {isPanel ? (
+          <RelationshipPanelDetails
+            canRevealDescription={canRevealRelationshipDescription(scope)}
+            details={details}
+            historyStates={toHistoryStates(details)}
+            isTypeRevealPending={isTypeRevealPending}
+            onRevealDescription={requestDescriptionReveal}
+            onRevealType={() => requestReveal({ kind: "type" })}
+            participants={participants}
+            revealPendingStateId={revealPendingStateId}
+          />
+        ) : (
+          <>
+            <RelationshipTypeSection
+              isRevealPending={isTypeRevealPending}
+              onReveal={() => requestReveal({ kind: "type" })}
+              relationship={details.relationship}
+            />
 
-        {details.effectiveState === null ? null : (
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-ink">{t("state")}</h3>
-            <ul className="flex flex-wrap gap-1.5">
-              <RelationshipStateBadges state={details.effectiveState} />
-            </ul>
-          </section>
+            {details.effectiveState === null ? null : (
+              <section className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold text-ink">{t("state")}</h3>
+                <ul className="flex flex-wrap gap-1.5">
+                  <RelationshipStateBadges state={details.effectiveState} />
+                </ul>
+              </section>
+            )}
+
+            <RelationshipHistory
+              canRevealDescription={canRevealRelationshipDescription(scope)}
+              onRevealDescription={requestDescriptionReveal}
+              revealPendingStateId={revealPendingStateId}
+              states={toHistoryStates(details)}
+            />
+          </>
         )}
-
-        <RelationshipHistory
-          canRevealDescription={canRevealRelationshipDescription(scope)}
-          onRevealDescription={(state) =>
-            requestReveal({
-              bookStateId: state.id,
-              bookTitle: state.bookTitle,
-              kind: "description",
-            })
-          }
-          revealPendingStateId={isRevealFetching ? reveal.descriptionBookStateId : null}
-          states={toHistoryStates(details)}
-        />
       </div>
 
       {hasRelationshipActions(actions) && isPanel ? (
@@ -212,16 +241,24 @@ function isNotFound(error: unknown): boolean {
   return isApiErrorStatus(error, HTTP_STATUS.notFound);
 }
 
-function RelationshipDetailsSkeleton({ label }: { label: string }) {
+function RelationshipDetailsSkeleton({
+  label,
+  layout,
+}: {
+  label: string;
+  layout: RelationshipDetailsLayout;
+}) {
   return (
     <div aria-busy className="flex flex-col gap-4" role="status">
       <span className="sr-only">{label}</span>
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-10 rounded-full" />
-        <Skeleton className="h-4 w-28" />
-        <Skeleton className="size-10 rounded-full" />
-        <Skeleton className="h-4 w-28" />
-      </div>
+      {layout === "panel" ? null : (
+        <div className="flex items-center gap-2">
+          <Skeleton className="size-10 rounded-full" />
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="size-10 rounded-full" />
+          <Skeleton className="h-4 w-28" />
+        </div>
+      )}
       <Skeleton className="h-16 w-full rounded-lg" />
       <Skeleton className="h-24 w-full rounded-lg" />
     </div>

@@ -58,17 +58,16 @@ describe("resolveGraphPathPanel", () => {
     ).toEqual({ kind: "character", node: CIRI });
   });
 
-  it("shows the selected step with the names of its source and target", () => {
+  it("shows the selected step of the path", () => {
     expect(
       resolveGraphPathPanel({ panel: { edgeId: GERALT_GUARDS_CIRI.id, kind: "step" }, path: PATH }),
     ).toEqual({
       edge: GERALT_GUARDS_CIRI,
       kind: "step",
-      names: { source: "Ґеральт", target: "Цірі" },
     });
   });
 
-  it("names the real source first when the path walks the step against its arrow", () => {
+  it("shows a step the path walks against its arrow", () => {
     expect(
       resolveGraphPathPanel({
         panel: { edgeId: YENNEFER_MENTORS_CIRI.id, kind: "step" },
@@ -77,7 +76,6 @@ describe("resolveGraphPathPanel", () => {
     ).toEqual({
       edge: YENNEFER_MENTORS_CIRI,
       kind: "step",
-      names: { source: "Єнніфер", target: "Цірі" },
     });
   });
 

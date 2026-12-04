@@ -10,14 +10,12 @@ import type { GraphPathPanelContent } from "../../model/workspace/graph-path-pan
 import type { GraphPathSearchMode } from "../../model/workspace/graph-path-status";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 
-import { toGraphConnections } from "../../model/workspace/graph-connections";
-import { toGraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 import { GraphCharacterDetails } from "./graph-character-details";
 import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphDetailsPanel } from "./graph-details-panel";
 import { GraphPathHelp } from "./graph-path-help";
 import { GRAPH_PATH_IDS } from "./graph-path-ids";
-import { GraphPersonPairHeader } from "./graph-person-pair-header";
+import { GraphPersonEdgeRow } from "./graph-person-edge-row";
 
 type GraphPathSidePanelProps = {
   bookId: string;
@@ -100,36 +98,23 @@ export function GraphPathSidePanel({
 }
 
 function StepContent({ bookId, content, nodes, reader, relationshipActions }: StepContentProps) {
-  const { edge, names } = content;
+  const { edge } = content;
   const source = nodes.find((node) => node.id === edge.source);
   const target = nodes.find((node) => node.id === edge.target);
-  const [connection] = toGraphConnections([edge]);
+  if (source === undefined || target === undefined) return null;
 
   return (
-    <>
-      {source === undefined || target === undefined || connection === undefined ? null : (
-        <GraphPersonPairHeader
-          first={source}
-          nameOf={(id) => (id === source.id ? names.source : names.target)}
-          second={target}
-          semantics={toGraphPairSemantics({
-            connection,
-            edgeById: new Map([[edge.id, edge]]),
-          })}
-        />
+    <GraphConnectionDetails
+      actions={relationshipActions}
+      contentKey={JSON.stringify([bookId, reader])}
+      edges={[edge]}
+      key={edge.id}
+      participants={{ first: source, second: target }}
+      renderEdge={({ edge: shownEdge, ids }) => (
+        <GraphPersonEdgeRow edge={shownEdge} first={source} ids={ids} second={target} />
       )}
-      <div className="flex shrink-0 grow flex-col gap-4">
-        <GraphConnectionDetails
-          actions={relationshipActions}
-          contentKey={JSON.stringify([bookId, reader])}
-          edges={[edge]}
-          key={edge.id}
-          layout="panel"
-          names={names}
-          scope={{ bookId, kind: "book" }}
-        />
-      </div>
-    </>
+      scope={{ bookId, kind: "book" }}
+    />
   );
 }
 

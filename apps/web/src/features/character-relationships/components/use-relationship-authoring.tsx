@@ -8,6 +8,10 @@ import { useState } from "react";
 import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
 
 import type {
+  RelationshipDeleteAction,
+  RelationshipDeleteOptions,
+} from "../model/relationship-adapter";
+import type {
   RelationshipAuthoringContext,
   RelationshipEditorTarget,
 } from "../model/relationship-authoring";
@@ -22,16 +26,23 @@ export type RelationshipAuthoring = {
 
 export type RelationshipAuthoringActions = {
   onCreate: () => void;
-  onDelete: (relationshipId: string) => void;
+  onDelete: RelationshipDeleteAction;
   onEdit: (relationshipId: string) => void;
 };
 
 type AuthoringDialog =
-  | { kind: "delete"; open: boolean; relationshipId: string; session: number }
+  | {
+      kind: "delete";
+      open: boolean;
+      options?: RelationshipDeleteOptions;
+      relationshipId: string;
+      session: number;
+    }
   | { kind: "editor"; open: boolean; session: number; target: RelationshipEditorTarget };
 
 type AuthoringDialogRequest =
-  { kind: "delete"; relationshipId: string } | { kind: "editor"; target: RelationshipEditorTarget };
+  | { kind: "delete"; options?: RelationshipDeleteOptions; relationshipId: string }
+  | { kind: "editor"; target: RelationshipEditorTarget };
 
 export function useRelationshipAuthoring(
   context: RelationshipAuthoringContext,
@@ -49,7 +60,7 @@ export function useRelationshipAuthoring(
 
   const actions: RelationshipAuthoringActions = {
     onCreate: () => openDialog({ kind: "editor", target: { mode: "create" } }),
-    onDelete: (relationshipId) => openDialog({ kind: "delete", relationshipId }),
+    onDelete: (relationshipId, options) => openDialog({ kind: "delete", options, relationshipId }),
     onEdit: (relationshipId) =>
       openDialog({ kind: "editor", target: { mode: "edit", relationshipId } }),
   };
@@ -72,6 +83,7 @@ function renderDialog({
       <DeleteRelationshipDialog
         key={dialog.session}
         onClose={closeDialog}
+        onCloseAutoFocus={dialog.options?.onCloseAutoFocus}
         open={dialog.open}
         relationshipId={dialog.relationshipId}
       />
