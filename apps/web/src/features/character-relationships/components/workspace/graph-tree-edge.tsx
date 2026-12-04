@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import type { GenealogyZoomLevel } from "../../model/workspace/graph-genealogy-camera";
 import type { TreeEdgeBox, TreeEdgeGeometry } from "../../model/workspace/graph-tree-edge-geometry";
+import type { GraphTreeEmphasis } from "../../model/workspace/graph-tree-emphasis";
 import type { TreePairSemantics } from "../../model/workspace/graph-tree-pairs";
 import type {
   GraphSceneFlowEdge,
@@ -36,7 +37,13 @@ import { useGraphTreeLabels } from "./use-graph-tree-labels";
 const TREE_EDGE_STYLES = {
   badge:
     "pointer-events-none absolute flex items-center gap-0.5 rounded-full border px-1 py-0.5 text-xs leading-none font-semibold text-foreground shadow-soft",
+  badgeEmphasized: "ring-2 ring-ring",
   badgeFrom: 0.5,
+  branch: {
+    coarseHit: "pointer-coarse:stroke-40",
+    dimmed: "opacity-25",
+    transition: "transition-opacity duration-200 ease-out motion-reduce:transition-none",
+  },
   genealogy: {
     opacity: {
       lineage: {
@@ -67,6 +74,8 @@ const TREE_EDGE_STYLES = {
   width: { idle: 2, selected: 3.5 },
 } as const;
 
+type BranchEdgeState = "dimmed" | "hovered" | "idle" | "pinned";
+
 type GenealogyEdgeEmphasis = "dimmed" | "direct" | "normal" | "outside";
 
 type GenealogyLineKind = "lineage" | "other";
@@ -75,13 +84,14 @@ type TreeEdgeLook = {
   className: string | undefined;
   dash: string | undefined;
   haloWidth: number;
+  hasHalo: boolean;
   isFaded: boolean;
   width: number;
 };
 
 export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
   const { characters, selection } = useGraphScene();
-  const { arcPairIds, genealogy, pairs } = useGraphTreeScene();
+  const { arcPairIds, branch, genealogy, pairs } = useGraphTreeScene();
   const labels = useGraphTreeLabels();
   const level = useStore((state) => toGenealogyZoomLevel(state.transform[2]));
   const zoomAllowsBadge = useStore((state) => state.transform[2] >= TREE_EDGE_STYLES.badgeFrom);
@@ -109,9 +119,11 @@ export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEd
     pair.style === "lineage" && pair.lineage !== null
       ? GRAPH_TREE_LINEAGE_DASH[pair.lineage.kind]
       : tone.dash;
+  const branchState = toBranchState({ emphasis: branch?.emphasis ?? null, id });
+  const isBranchEmphasized = branchState === "hovered" || branchState === "pinned";
   const look =
     genealogy === null
-      ? toBranchLook({ dash, isSelected })
+      ? toBranchLook({ dash, state: branchState })
       : toGenealogyLook({
           dash,
           emphasis: toGenealogyEmphasis({
@@ -134,8 +146,17 @@ export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEd
     pair.lineage.kind !== "biological";
 
   return (
-    <g className={look.className}>
-      {isSelected ? (
+    <g
+      className={look.className}
+      data-emphasis={branchState === "idle" ? undefined : branchState}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") branch?.onHoverConnection(id);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") branch?.onHoverConnection(null);
+      }}
+    >
+      {look.hasHalo ? (
         <path className={TREE_EDGE_STYLES.halo} d={geometry.path} strokeWidth={look.haloWidth} />
       ) : null}
       <path
@@ -147,7 +168,7 @@ export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEd
         strokeWidth={look.width}
       />
       <path
-        className={TREE_EDGE_STYLES.hit}
+        className={cn(TREE_EDGE_STYLES.hit, branch !== null && TREE_EDGE_STYLES.branch.coarseHit)}
         d={geometry.path}
         strokeWidth={TREE_EDGE_STYLES.hitWidth}
       />
@@ -155,7 +176,11 @@ export function GraphTreeEdge({ id, source, target }: EdgeProps<GraphSceneFlowEd
         <EdgeLabelRenderer>
           <div
             aria-hidden
-            className={cn(TREE_EDGE_STYLES.badge, tone.badge)}
+            className={cn(
+              TREE_EDGE_STYLES.badge,
+              tone.badge,
+              isBranchEmphasized && TREE_EDGE_STYLES.badgeEmphasized,
+            )}
             style={{
               transform: `translate(-50%, -50%) translate(${geometry.label.x}px, ${geometry.label.y}px)`,
             }}
@@ -184,19 +209,34 @@ function toBox(node: InternalNode<GraphSceneFlowNode> | undefined): Nullable<Tre
 
 function toBranchLook({
   dash,
-  isSelected,
+  state,
 }: {
   dash: string | undefined;
-  isSelected: boolean;
+  state: BranchEdgeState;
 }): TreeEdgeLook {
-  const { haloWidth, width } = TREE_EDGE_STYLES;
+  const { branch, haloWidth, width } = TREE_EDGE_STYLES;
+  const isEmphasized = state === "hovered" || state === "pinned";
+  const isDimmed = state === "dimmed";
   return {
-    className: undefined,
+    className: cn(branch.transition, isDimmed && branch.dimmed),
     dash,
     haloWidth,
-    isFaded: false,
-    width: isSelected ? width.selected : width.idle,
+    hasHalo: isEmphasized,
+    isFaded: isDimmed,
+    width: isEmphasized ? width.selected : width.idle,
   };
+}
+
+function toBranchState({
+  emphasis,
+  id,
+}: {
+  emphasis: Nullable<GraphTreeEmphasis>;
+  id: string;
+}): BranchEdgeState {
+  if (emphasis === null) return "idle";
+  if (emphasis.connectionId === id) return emphasis.isPinned ? "pinned" : "hovered";
+  return emphasis.isPinned ? "dimmed" : "idle";
 }
 
 function toGenealogyEmphasis({
@@ -239,6 +279,7 @@ function toGenealogyLook({
     className: cn(genealogy.transition, genealogy.opacity[kind][opacityKey]),
     dash: toScaledDash({ dash, scale }),
     haloWidth: haloWidth * levelScale,
+    hasHalo: isSelected,
     isFaded: opacityKey === "dimmed" || opacityKey === "outside",
     width: width.idle * scale,
   };

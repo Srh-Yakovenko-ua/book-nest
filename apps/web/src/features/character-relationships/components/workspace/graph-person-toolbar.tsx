@@ -1,13 +1,10 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { CHARACTER_GRAPH_DEPTH_MAX, CHARACTER_GRAPH_DEPTH_MIN } from "@app/shared";
 import { ChevronDown, Crown, LayoutDashboard, Network, Route, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -27,28 +24,14 @@ import { GraphPersonMapSearchPopover } from "./graph-person-map-search";
 import { GraphPersonModeSwitch } from "./graph-person-mode-switch";
 import { GraphToolbarMoreActions } from "./graph-toolbar-more-actions";
 import { GraphToolbarPickedValue } from "./graph-toolbar-picked-value";
+import { TOOLBAR_ZONES, ToolbarSection } from "./graph-toolbar-section";
 
 const PERSON_TOOLBAR = {
-  clip: "-m-1 overflow-hidden p-1",
-  controls: "flex flex-wrap items-center gap-2",
   depthOptions: Array.from(
     { length: CHARACTER_GRAPH_DEPTH_MAX - CHARACTER_GRAPH_DEPTH_MIN + 1 },
     (_, index) => CHARACTER_GRAPH_DEPTH_MIN + index,
   ),
-  frame: "rounded-xl border border-border bg-card p-3",
-  grow: {
-    compact: "",
-    regular: "grow",
-  },
-  heading: "flex items-center gap-1.5 font-sans text-xs font-medium text-muted-foreground",
-  headingIcon: "size-3.5 shrink-0 text-primary",
   pickerId: "graph-workspace-root-picker",
-  rows: {
-    compact: "flex flex-col gap-2",
-    regular: "flex max-w-full min-w-0 flex-wrap gap-4",
-  },
-  section:
-    "relative flex min-w-0 flex-col gap-2 before:absolute before:inset-y-0 before:-left-2 before:w-px before:bg-border",
   select: {
     compact: "w-full",
     regular: "w-60 max-w-85 min-w-0 grow basis-60",
@@ -80,11 +63,11 @@ export function GraphPersonToolbar({
   const openPath = () => actions.openPath({ from: params.characterId, origin: "toolbar" });
 
   return (
-    <div className={PERSON_TOOLBAR.frame}>
-      <div className={PERSON_TOOLBAR.clip}>
-        <div className={PERSON_TOOLBAR.rows[layout]}>
+    <div className={TOOLBAR_ZONES.frame}>
+      <div className={TOOLBAR_ZONES.clip}>
+        <div className={TOOLBAR_ZONES.rows[layout]}>
           <ToolbarSection
-            className={PERSON_TOOLBAR.grow[layout]}
+            className={TOOLBAR_ZONES.grow[layout]}
             compact={compact}
             icon={Network}
             title={t("toolbar.sections.surroundings")}
@@ -135,9 +118,9 @@ export function GraphPersonToolbar({
               />
             </div>
           </ToolbarSection>
-          <div className={cn(PERSON_TOOLBAR.rows[layout], PERSON_TOOLBAR.grow[layout])}>
+          <div className={cn(TOOLBAR_ZONES.rows[layout], TOOLBAR_ZONES.grow[layout])}>
             <ToolbarSection
-              className={PERSON_TOOLBAR.grow[layout]}
+              className={TOOLBAR_ZONES.grow[layout]}
               compact={compact}
               icon={Search}
               title={t("toolbar.sections.search")}
@@ -206,31 +189,5 @@ function CenterPickedValue({ participant, textRef }: RelationshipPickerValueView
       textRef={textRef}
       tone="accent"
     />
-  );
-}
-
-function ToolbarSection({
-  children,
-  className,
-  compact,
-  icon: Icon,
-  title,
-}: {
-  children: ReactNode;
-  className?: string;
-  compact: boolean;
-  icon: LucideIcon;
-  title: string;
-}) {
-  const headingId = useId();
-
-  return (
-    <div aria-labelledby={headingId} className={cn(PERSON_TOOLBAR.section, className)} role="group">
-      <p className={compact ? "sr-only" : PERSON_TOOLBAR.heading} id={headingId}>
-        <Icon aria-hidden className={PERSON_TOOLBAR.headingIcon} />
-        {title}
-      </p>
-      <div className={PERSON_TOOLBAR.controls}>{children}</div>
-    </div>
   );
 }

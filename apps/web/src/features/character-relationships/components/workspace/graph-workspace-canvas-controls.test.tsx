@@ -10,6 +10,7 @@ import { renderWithProviders, screen, userEvent } from "@/test-utils";
 import type { GraphNetworkCanvasScene } from "./graph-network-scene-context";
 import type { GraphPersonMiniMapState, GraphPersonSceneValue } from "./graph-person-scene-context";
 import type { GraphSceneValue } from "./graph-scene-context";
+import type { GraphTreeCanvasScene } from "./graph-tree-scene-context";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 
@@ -19,6 +20,7 @@ import { createGraphPersonLabels } from "../../model/workspace/graph-person-labe
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
 import { GraphPersonSceneContext } from "./graph-person-scene-context";
 import { GraphSceneContext } from "./graph-scene-context";
+import { GraphTreeSceneContext } from "./graph-tree-scene-context";
 import { GraphWorkspaceCanvasControls } from "./graph-workspace-canvas-controls";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 
@@ -37,6 +39,7 @@ const PANES = {
   medium: { height: 465, width: 800 },
   person: { height: 365, width: 800 },
   phone: { height: 300, width: 341 },
+  phoneRail: { height: 300, width: 358 },
   phoneTight: { height: 300, width: 300 },
   phoneWide: { height: 300, width: 412 },
   short: { height: 300, width: 800 },
@@ -91,6 +94,40 @@ function makePersonScene({
   };
 }
 
+function makeTreeScene(scope: "branch" | "genealogy"): GraphTreeCanvasScene {
+  return {
+    arcPairIds: new Set(),
+    branch:
+      scope === "branch"
+        ? { emphasis: null, focusRequest: null, onHoverConnection: vi.fn() }
+        : null,
+    cover: GRAPH_PERSON_CONTROLS_COVER["bottom-center"],
+    focusIds: new Set([ROOT_ID]),
+    genealogy:
+      scope === "genealogy"
+        ? {
+            activeBranch: null,
+            collapsedIds: new Set(),
+            focusRequest: null,
+            frames: [],
+            hiddenDescendantsById: new Map(),
+            highlightIds: null,
+            houseById: new Map(),
+            landmarks: [],
+            onExpand: vi.fn(),
+            onFrameBranch: vi.fn(),
+            toggledId: null,
+          }
+        : null,
+    generationById: new Map([[ROOT_ID, 0]]),
+    miniMap: null,
+    pairs: new Map(),
+    rootId: ROOT_ID,
+    rows: [],
+    sideIds: new Set(),
+  };
+}
+
 async function openCanvasMenu() {
   await userEvent.click(screen.getByRole("button", { name: copy.canvas.more }));
   await screen.findByRole("menu");
@@ -111,7 +148,7 @@ function renderControls({
   onResetView?: () => void;
   pane: Pane;
   position?: GraphPersonControlsPosition;
-  scene?: "network" | "person";
+  scene?: "branch" | "genealogy" | "network" | "person";
 }) {
   const controls = (
     <GraphWorkspaceCanvasControls
@@ -119,7 +156,7 @@ function renderControls({
       layout={layout}
       onToggleImmersive={vi.fn()}
       position={position}
-      rootId={scene === "person" ? ROOT_ID : null}
+      rootId={scene === "network" ? null : ROOT_ID}
       sceneKey={`${scene}:overview`}
       viewport={null}
     />
@@ -135,18 +172,18 @@ function renderControls({
     onConnectionOpen: vi.fn(),
     selection: null,
   };
+  const treeScene = scene === "branch" || scene === "genealogy" ? makeTreeScene(scene) : null;
+  const personScene =
+    scene === "person" ? makePersonScene({ miniMap, onResetMap, onResetView }) : null;
+  const networkScene = scene === "network" ? makeNetworkScene(onResetMap) : null;
   renderWithProviders(
     <ReactFlowProvider initialHeight={pane.height} initialWidth={pane.width}>
       <GraphSceneContext value={sceneValue}>
-        {scene === "network" ? (
-          <GraphNetworkSceneContext value={makeNetworkScene(onResetMap)}>
-            {controls}
-          </GraphNetworkSceneContext>
-        ) : (
-          <GraphPersonSceneContext value={makePersonScene({ miniMap, onResetMap, onResetView })}>
-            {controls}
+        <GraphTreeSceneContext value={treeScene}>
+          <GraphPersonSceneContext value={personScene}>
+            <GraphNetworkSceneContext value={networkScene}>{controls}</GraphNetworkSceneContext>
           </GraphPersonSceneContext>
-        )}
+        </GraphTreeSceneContext>
       </GraphSceneContext>
     </ReactFlowProvider>,
   );
@@ -490,4 +527,46 @@ describe("GraphWorkspaceCanvasControls on a person map with layout controls and 
       expect(screen.getByRole("menuitem", { name: label })).toBeInTheDocument();
     },
   );
+});
+
+describe("GraphWorkspaceCanvasControls on a 358 px tree rail with layout controls", () => {
+  function renderTreeRail(scene: "branch" | "genealogy") {
+    renderControls({
+      layout: { canSave: true, hasSaved: false, isBusy: false, onReset: vi.fn(), onSave: vi.fn() },
+      onResetMap: null,
+      pane: PANES.phoneRail,
+      position: "bottom-center",
+      scene,
+    });
+  }
+
+  it("keeps the center control on the rail of a character branch", () => {
+    renderTreeRail("branch");
+
+    expect(screen.getByRole("button", { name: copy.canvas.center })).toBeEnabled();
+  });
+
+  it("leaves the center control out of the canvas menu of a character branch", async () => {
+    renderTreeRail("branch");
+
+    await openCanvasMenu();
+
+    expect(screen.queryByRole("menuitem", { name: copy.canvas.center })).not.toBeInTheDocument();
+  });
+
+  it("takes the focus control off the rail of the whole genealogy", () => {
+    renderTreeRail("genealogy");
+
+    expect(
+      screen.queryByRole("button", { name: copy.canvas.focusSelected }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers the focus control in the canvas menu of the whole genealogy", async () => {
+    renderTreeRail("genealogy");
+
+    await openCanvasMenu();
+
+    expect(screen.getByRole("menuitem", { name: copy.canvas.focusSelected })).toBeInTheDocument();
+  });
 });

@@ -181,6 +181,7 @@ function SceneContent(props: GraphSceneSectionProps) {
     return (
       <GraphTreeScene
         {...props}
+        focusRequest={props.genealogyNav.focusRequest}
         presentation={presentation}
         rootId={presentation.rootId}
         sceneValue={sceneValue}

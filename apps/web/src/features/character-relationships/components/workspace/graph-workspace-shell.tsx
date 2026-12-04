@@ -84,9 +84,10 @@ import { findGraphPathOrigin } from "./graph-path-origin";
 import { GraphRelationshipActiveFilters } from "./graph-relationship-active-filters";
 import { GraphSceneSection } from "./graph-scene-section";
 import { GraphTreeActiveFilters } from "./graph-tree-active-filters";
+import { GraphTreeScopeSwitch } from "./graph-tree-scope-switch";
 import { GraphTreeStatsRow } from "./graph-tree-stats-row";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
-import { GraphTreeScopeSwitch, GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
+import { GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
 import { useGraphCounterText } from "./use-graph-counter-text";
 import {
   type GraphNetworkReturn,
@@ -212,6 +213,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const isTreeScene = params.view === "tree" && !params.path;
   const isGenealogyScene = isTreeScene && params.treeScope === "full";
   const isTreeStart = isTreeScene && !isGenealogyScene && params.characterId === null;
+  const isBranchScene = isTreeScene && !isGenealogyScene && !isTreeStart;
   const isGuidedStart = isPersonStart || isTreeStart;
   const isStartSplit = isGuidedStart && guidedStartLayout === "split";
   const isPanelScene = isPersonScene || isTreeScene;
@@ -528,6 +530,11 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     select({ id: characterId, kind: "character" });
   }
 
+  function findInBranch(characterId: string) {
+    openCharacter(characterId);
+    requestCameraFocus([characterId]);
+  }
+
   function openSelection({
     selection: next,
     trigger,
@@ -828,15 +835,14 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       value={params.view}
     />
   );
-  const modeSwitch =
-    params.view === "tree" ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {viewSwitch}
-        <GraphTreeScopeSwitch actions={actions} params={params} />
-      </div>
-    ) : (
-      viewSwitch
-    );
+  const modeSwitch = isGenealogyScene ? (
+    <div className="flex flex-wrap items-center gap-2">
+      {viewSwitch}
+      <GraphTreeScopeSwitch actions={actions} params={params} />
+    </div>
+  ) : (
+    viewSwitch
+  );
   const personSummaryKey =
     params.personMode === "list" ? "counters.personListSummary" : "counters.personSummary";
   const sceneSummary = isPersonScene ? (
@@ -855,7 +861,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     </p>
   );
   const mapSearch =
-    isPersonScene && presentation !== null && presentation.rootId !== null
+    (isPersonScene || isBranchScene) && presentation !== null && presentation.rootId !== null
       ? {
           map: {
             characters: presentation.characters,
@@ -865,7 +871,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
             selectedId: selection?.kind === "character" ? selection.id : null,
           },
           onClear: () => select(null),
-          onSelect: openCharacter,
+          onSelect: isBranchScene ? findInBranch : openCharacter,
         }
       : null;
   const toolbar = (
@@ -874,6 +880,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       bookId={bookId}
       filtersTriggerId={filtersTriggerId}
       genealogy={isGenealogyScene ? toolbarGenealogy : null}
+      immersive={immersive}
       mapSearch={mapSearch}
       network={networkWorkspace.toolbar}
       onTreeOptionsChange={actions.setTreeOptions}

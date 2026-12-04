@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import type { TreeOptionKey, TreeOptions } from "../../model/workspace/graph-tree-scene";
-import type { GraphFiltersLabels } from "./graph-filters-sheet";
+import type { GraphFiltersLabels, GraphFiltersTriggerSize } from "./graph-filters-sheet";
 
 import { toTreeFilterChanges } from "../../model/workspace/graph-tree-filter-changes";
 import { TREE_OPTION_KEYS, TREE_SCENE } from "../../model/workspace/graph-tree-scene";
@@ -21,6 +21,7 @@ type GraphTreeFiltersPanelProps = {
   onChange: (options: TreeOptions) => void;
   options: TreeOptions;
   triggerId: string;
+  triggerSize?: GraphFiltersTriggerSize;
 };
 
 const TREE_OPTION_HINT = {
@@ -36,6 +37,7 @@ export function GraphTreeFiltersPanel({
   onChange,
   options,
   triggerId,
+  triggerSize,
 }: GraphTreeFiltersPanelProps) {
   const t = useTranslations("relationships.workspace.treeOptions");
   const ids = { note: useId(), option: useId(), section: useId() };
@@ -54,6 +56,7 @@ export function GraphTreeFiltersPanel({
       }}
       reset={null}
       triggerId={triggerId}
+      triggerSize={triggerSize}
     >
       <div
         aria-describedby={ids.note}

@@ -28,6 +28,8 @@ const MAP_SEARCH_PANEL = {
   place: "text-xs text-muted-foreground",
 } as const;
 
+export type GraphMapSearchCopy = "mapSearch" | "treeSearch";
+
 export type GraphPersonMapSearchMap = Pick<
   GraphWorkspacePresentation,
   "characters" | "connections" | "edges"
@@ -44,19 +46,19 @@ type MapSearchPlaceInput = {
 };
 
 export function GraphPersonMapSearchPanel({
+  copy = "mapSearch",
   describedBy,
   label,
   map,
   onPick,
 }: {
+  copy?: GraphMapSearchCopy;
   describedBy?: string;
   label: string;
   map: GraphPersonMapSearchMap;
   onPick: (characterId: string) => void;
 }) {
-  const t = useTranslations("relationships.workspace.mapSearch");
-  const tPerson = useTranslations("relationships.workspace.panel.person");
-  const tWorkspace = useTranslations("relationships.workspace");
+  const t = useTranslations("relationships.workspace");
   const toNeighborLabel = useGraphNeighborLabel();
   const [query, setQuery] = useState("");
   const centerRoles = toGraphPersonCenterRoles(map);
@@ -72,20 +74,16 @@ export function GraphPersonMapSearchPanel({
   });
 
   function toPlace({ hop, id, isRoot, node }: MapSearchPlaceInput) {
-    if (isRoot) return <span className={MAP_SEARCH_PANEL.place}>{tPerson("root")}</span>;
+    if (isRoot) return <span className={MAP_SEARCH_PANEL.place}>{t(`${copy}.root`)}</span>;
     if (hop === null) return null;
     if (hop > 1) {
       return (
-        <span className={MAP_SEARCH_PANEL.place}>
-          {tWorkspace("centerDistance", { count: hop - 1 })}
-        </span>
+        <span className={MAP_SEARCH_PANEL.place}>{t("centerDistance", { count: hop - 1 })}</span>
       );
     }
     const center = centerRoles.get(id);
     if (center === undefined) {
-      return (
-        <span className={MAP_SEARCH_PANEL.place}>{tWorkspace("centerDistance", { count: 0 })}</span>
-      );
+      return <span className={MAP_SEARCH_PANEL.place}>{t("centerDistance", { count: 0 })}</span>;
     }
     const { chips } = toNeighborLabel({ other: node, ...center });
     return (
@@ -103,16 +101,16 @@ export function GraphPersonMapSearchPanel({
         aria-describedby={describedBy}
         maxLength={GENEALOGY_SEARCH.maxQueryLength}
         onValueChange={setQuery}
-        placeholder={t("placeholder")}
+        placeholder={t(`${copy}.placeholder`)}
         value={query}
       />
-      <CommandList className={MAP_SEARCH_PANEL.list} label={t("results")}>
+      <CommandList className={MAP_SEARCH_PANEL.list} label={t(`${copy}.results`)}>
         <CommandEmpty className="flex flex-col items-center gap-2 px-4">
           <span className="grid size-11 place-items-center rounded-full bg-muted text-icon">
             <SearchX aria-hidden className="size-5.5" />
           </span>
-          <p className="font-sans text-sm font-semibold text-ink">{t("noMatch.title")}</p>
-          <p className="text-xs text-muted-foreground">{t("noMatch.text")}</p>
+          <p className="font-sans text-sm font-semibold text-ink">{t(`${copy}.noMatch.title`)}</p>
+          <p className="text-xs text-muted-foreground">{t(`${copy}.noMatch.text`)}</p>
         </CommandEmpty>
         {results.map(({ hop, id, isRoot, name, node }) => {
           const isSelected = id === map.selectedId;
@@ -142,7 +140,7 @@ export function GraphPersonMapSearchPanel({
         })}
       </CommandList>
       <p className="sr-only" role="status">
-        {results.length === 0 ? t("noMatch.text") : ""}
+        {results.length === 0 ? t(`${copy}.noMatch.text`) : ""}
       </p>
     </Command>
   );

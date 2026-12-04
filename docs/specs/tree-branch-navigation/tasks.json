@@ -1,0 +1,797 @@
+{
+  "spec": "docs/specs/tree-branch-navigation/spec.md",
+  "generatedAt": "2026-12-04T18:17:39Z",
+  "scope": {
+    "included": [
+      "§1 Тулбар (zones Дерево / Пошук і вигляд, search, center action)",
+      "§2 Пунктирні вузли (card, legend, details)",
+      "§3 Підсвічування зв’язку (hover, pin, list, Esc)",
+      "Межі задачі (genealogy mode, data structure, layout and filter rules unchanged)",
+      "Приймання (4 browser scenarios at 1366x768 and 390x844)"
+    ],
+    "excluded": [
+      "Backend, packages/shared, prisma: the spec keeps the family data structure; every input already exists in the tree presentation",
+      "Genealogy mode (treeScope=full) behaviour and copy, except the one-line `branch: null` field its canvas scene literal must gain (T8)"
+    ]
+  },
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Dashed nodes: one wording for card, legend and details",
+      "tasks": ["T1", "T2", "T3"],
+      "leavesAppWorking": "copy and one details paragraph change; no structural change"
+    },
+    {
+      "id": "S2",
+      "title": "Line highlight: hover, pin, dim, both cards",
+      "tasks": ["T4", "T5", "T6", "T7", "T8", "T9", "T10"],
+      "leavesAppWorking": "selection flow is unchanged (shell select/Esc/close already work); only the branch look changes"
+    },
+    {
+      "id": "S3",
+      "title": "Return to the central character",
+      "tasks": ["T11", "T12", "T13"],
+      "leavesAppWorking": "the control already exists; its camera target and compact placement change"
+    },
+    {
+      "id": "S4",
+      "title": "Branch toolbar with two labelled zones and tree search",
+      "tasks": ["T14", "T15", "T16", "T17", "T18", "T19", "T20", "T21"],
+      "leavesAppWorking": "toolbar is replaced in one step behind the existing GraphWorkspaceToolbar branch; genealogy and person toolbars untouched except the ToolbarSection import"
+    },
+    {
+      "id": "S5",
+      "title": "Acceptance",
+      "tasks": ["T22"],
+      "leavesAppWorking": "verification only"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "slice": "S1",
+      "title": "Rename the side-relative wording in the branch copy, uk and en",
+      "specRef": "§2 bullets 1-2; Приймання 3",
+      "layer": "i18n",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": ["D6"],
+      "mandatory": true,
+      "doneWhen": [
+        "relationships.workspace.tree.node.side = «Покоління не визначено» (uk.json:11633 today «Додатковий родич»), en counterpart updated (en.json:11633)",
+        "relationships.workspace.tree.node.openSide no longer says «додатковий родич» and states the generation is undefined (uk.json:11631, en.json:11631)",
+        "relationships.workspace.tree.legend.side = «Пунктирна рамка · покоління не визначено» (uk.json:11610, en.json:11610)",
+        "relationships.workspace.tree.panel.generationUnconfirmed = «Покоління не визначено» (uk.json:11640, en.json:11640); this key is rendered only by the branch (genealogy passes unknownGenerationLabel, graph-tree-character-details.tsx:227)",
+        "genealogy keys untouched: tree.legend.genealogy.side, genealogy.node.side, genealogy.panel.generationUnknown keep their current values",
+        "grep for «додатков» in uk.json returns no tree.* key"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "slice": "S1",
+      "title": "Explain the side placement in the branch details: anchor name plus exact kinship when the record gives it",
+      "specRef": "§2 bullet 3",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-character-details.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-scene.tsx",
+        "apps/web/src/messages/uk.json",
+        "apps/web/src/messages/en.json"
+      ],
+      "dependsOn": ["T1", "D6", "D8"],
+      "mandatory": true,
+      "doneWhen": [
+        "for a side node (generation null, anchor known) the branch details show one paragraph naming the anchor and saying the row position only helps show the link while the generation stays undefined",
+        "the kinship comes from the pair between the side node and its anchor: toTreeRelatives({ characterId: sideId, ... }) entry with otherId === anchorId (graph-tree-relatives.ts:27-63), its roles rendered through useGraphTreeLabels().roleChips (use-graph-tree-labels.ts:77-88); only chips of roles with kind \"visible\" are named, a hidden or missing pair gives the sentence without a kinship",
+        "no paragraph when the anchor is unknown or the generation is known (current guard graph-tree-character-details.tsx:239)",
+        "per D8 option a: genealogy keeps rendering the old tree.panel.sideHint text (graph-genealogy-scene.tsx:413 path unchanged), the new wording reaches only GraphTreeScene",
+        "no new field in TreeScene / anchorTreeSideRelatives (graph-tree-scene.ts:95-125): the kinship is derived from existing pairs",
+        "uk and en keys added together"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "slice": "S1",
+      "title": "Tests for the dashed-node wording",
+      "specRef": "§2; Приймання 3",
+      "layer": "test",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-legend.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-character-details.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-genealogy-character-details.test.tsx"
+      ],
+      "dependsOn": ["T1", "T2"],
+      "mandatory": true,
+      "doneWhen": [
+        "legend test: branch legend lists tree.legend.side when showSide is true and omits it when false; genealogy scope still shows tree.legend.genealogy.side",
+        "branch details test: side node with anchor and a spouse_of pair shows the anchor name and the spouse role chip label; with a typeHidden pair shows the sentence without a kinship; no paragraph without anchor",
+        "branch details test: badge reads tree.panel.generationUnconfirmed for a side node",
+        "graph-genealogy-character-details.test.tsx:118 and :209 still assert the genealogy text (unchanged when D8=a, updated in the same diff otherwise)",
+        "a test asserts the tree card badge text and the openSide aria-label (new graph-tree-node.test.tsx wrapped in ReactFlowProvider, or a branch shell test)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "slice": "S2",
+      "title": "Model: branch line emphasis with pinned-over-hover priority",
+      "specRef": "§3 bullets 1, 3",
+      "layer": "model",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-tree-emphasis.ts"
+      ],
+      "dependsOn": ["D12"],
+      "mandatory": true,
+      "doneWhen": [
+        "pure function toGraphTreeEmphasis({ connections, hoveredId, selection }) returns Nullable<{ characterIds, connectionId, isPinned }>",
+        "selection kind \"connection\" present in connections gives isPinned true with both endpoint ids, whatever hoveredId is",
+        "no pinned line and hoveredId present in connections gives isPinned false with both endpoint ids; behaviour under a character selection follows D12",
+        "a selection or hover id missing from connections gives null (no stale emphasis after filters change)",
+        "no React, no DOM, no layout data in the module"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "slice": "S2",
+      "title": "Unit test for toGraphTreeEmphasis",
+      "specRef": "§3",
+      "layer": "test",
+      "files": [
+        "apps/web/src/features/character-relationships/model/workspace/graph-tree-emphasis.test.ts"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "cases: pinned only; hover only; pinned plus hover on another line keeps the pinned line; character selection plus hover per D12; stale ids give null",
+        "expected values written from the spec, not from running the implementation"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "slice": "S2",
+      "title": "Branch hover state and emphasis on the tree canvas scene",
+      "specRef": "§3 bullets 1, 3",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-scene-context.ts",
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-scene.tsx"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "GraphTreeCanvasScene (graph-tree-scene-context.ts:43-54) gains one branch-only field, e.g. branch: Nullable<{ emphasis, onHoverConnection }>, mirroring the existing genealogy field",
+        "GraphTreeScene holds the hovered connection id in state and builds branch.emphasis with toGraphTreeEmphasis",
+        "hover and pin state are not part of layoutKey, placementKey or sceneKey and never feed positions (stable node coordinates, §3 bullet 3)",
+        "no useMemo/useCallback added"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "slice": "S2",
+      "title": "Genealogy canvas scene declares no branch emphasis",
+      "specRef": "Межі задачі",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-genealogy-scene.tsx"
+      ],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "canvasTree literal at graph-genealogy-scene.tsx:148 sets branch: null and nothing else changes in the file"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "slice": "S2",
+      "title": "Tree edge: mouse hover, pinned highlight and dimming in the branch only",
+      "specRef": "§3 bullets 1, 3",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-edge.tsx"
+      ],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "when genealogy === null the edge <g> reports onPointerEnter/onPointerLeave to branch.onHoverConnection only for pointerType \"mouse\" (touch taps never set hover; precedent graph-neighbor-row.tsx:68-72)",
+        "the emphasized line (hovered or pinned) draws the halo and width.selected over its whole path, badge included",
+        "when emphasis.isPinned every other branch line gets a dimmed opacity class and isFaded true (badges hidden), hover alone dims nothing",
+        "toGenealogyLook path (graph-tree-edge.tsx:115-126) and its inputs are unchanged",
+        "geometry still comes from useInternalNode positions (graph-tree-edge.tsx:92-97); no node or edge position is written"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "slice": "S2",
+      "title": "Tree card: highlight both ends of the emphasized line",
+      "specRef": "§3 bullet 1; Приймання 2",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-node.tsx"
+      ],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "a card whose id is in branch.emphasis.characterIds gets a ring/shadow class from TREE_NODE_STYLES (new key in that object, not a loose constant)",
+        "the highlight changes no width, height or padding of the card (toTreeNodeBox size unchanged), so edge geometry does not move",
+        "character selection styling (TREE_NODE_STYLES.selected, graph-tree-node.tsx:39, :74) unchanged"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "slice": "S2",
+      "title": "Touch target of branch lines",
+      "specRef": "Приймання: вибір зв’язку дотиком на 390x844",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-edge.tsx"
+      ],
+      "dependsOn": ["D9"],
+      "mandatory": true,
+      "doneWhen": [
+        "per D9: either the hit path is widened for coarse pointers in the branch only, or D9 recorded as keep-as-is and the browser check in T22 confirms a tap on the Rhaenyra-Daemon line at 390 wide opens the pair"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "slice": "S3",
+      "title": "Branch center action reuses the start camera framing, animated",
+      "specRef": "§1 bullet 3; Приймання 4",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/use-graph-tree-camera.ts",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-canvas-controls.tsx"
+      ],
+      "dependsOn": ["D4"],
+      "mandatory": true,
+      "doneWhen": [
+        "useGraphTreeCamera().initialize accepts a duration; the mount call in graph-workspace-canvas-controls.tsx:200 keeps duration 0",
+        "centerRoot (graph-workspace-canvas-controls.tsx:250-258) in the branch (treeScene !== null && treeScene.genealogy === null) calls initialize({ cover, focusIds: treeScene.focusIds, rootId, duration }) and sets camera mode manual",
+        "genealogy and person center paths unchanged (treeCamera.center for genealogy, camera.center for person)",
+        "after Вмістити карту then До центрального персонажа the resulting zoom is >= TREE_CAMERA.readableZoom (0.72, graph-tree-camera.ts:14) or the whole tree fits at that zoom; covered by the existing toTreeInitialViewport model tests in graph-tree-camera.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "slice": "S3",
+      "title": "Center action reachable on the compact branch rail",
+      "specRef": "Приймання: доступність дії повернення до центру на 390x844",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-canvas-controls.tsx"
+      ],
+      "dependsOn": ["D5"],
+      "mandatory": true,
+      "doneWhen": [
+        "per D5 option a: on a branch tree canvas narrower than compactBelow.horizontal (440, graph-workspace-canvas-controls.tsx:51) the LocateFixed control with label canvas.center stays on the rail instead of the canvas menu (today it moves at :339 / :419-424)",
+        "network and genealogy rails fold exactly as before (toRailOverflow inputs unchanged for them)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "slice": "S3",
+      "title": "Canvas controls test for the branch center action",
+      "specRef": "§1 bullet 3",
+      "layer": "test",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-canvas-controls.test.tsx"
+      ],
+      "dependsOn": ["T11", "T12"],
+      "mandatory": true,
+      "doneWhen": [
+        "a branch tree context (GraphTreeSceneContext with genealogy null) renders the canvas.center control on the rail at a 358 px wide horizontal rail",
+        "a genealogy context at the same width keeps it in the canvas menu (regression)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "slice": "S4",
+      "title": "Share the labelled toolbar zone between person and tree toolbars",
+      "specRef": "§1 lead (патерн GraphPersonToolbar)",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-toolbar-section.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-toolbar.tsx"
+      ],
+      "dependsOn": ["D10"],
+      "mandatory": true,
+      "doneWhen": [
+        "per D10 option a: ToolbarSection (graph-person-toolbar.tsx:212-236) and the frame/clip/rows/section/heading styles it needs live in graph-toolbar-section.tsx as one grouped constant object",
+        "GraphPersonToolbar renders identical markup (role=group, aria-labelledby heading, sr-only heading when compact); its existing tests in graph-workspace-toolbar.test.tsx pass unchanged"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "slice": "S4",
+      "title": "Copy for zones, generations control and tree search, uk and en",
+      "specRef": "§1 bullets 1-2",
+      "layer": "i18n",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": ["D6"],
+      "mandatory": true,
+      "doneWhen": [
+        "zone titles «Дерево» and «Пошук і вигляд» under relationships.workspace.toolbar.sections (next to search/surroundings/view, uk.json:11761-11767)",
+        "generations caption «Предки й нащадки» and a value string rendering «2 покоління предків · 2 нащадків» for up=2, down=2 with ICU plural correct for 1..3",
+        "option labels in words for each value 1..3 per direction (spec examples «До дідусів і бабусь», «До онуків»; wording of 1 and 3 per D6)",
+        "tree search copy with trigger «Знайти в дереві» and its title/description/empty state per D2",
+        "every new key exists in both uk.json and en.json; keys made unused are removed (generations.trigger and generations.scale.* only if nothing else reads them)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "slice": "S4",
+      "title": "Generations control: «Предки й нащадки» trigger with current values and word options",
+      "specRef": "§1 bullet 1",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-generations-control.tsx"
+      ],
+      "dependsOn": ["T15", "D7"],
+      "mandatory": true,
+      "doneWhen": [
+        "trigger shows the caption «Предки й нащадки» and the current values line at every width class (compact included), its accessible name contains both",
+        "each direction offers its three values labelled in words; choosing one calls actions.setGenerations changing only that field (independence kept, graph-tree-generations-control.tsx:136-141)",
+        "per D7 option a the popover stays open after a pick (existing test graph-workspace-toolbar.test.tsx:349)",
+        "values still bounded by FAMILY_TREE_GENERATIONS 1..3 (packages/shared/src/character-graph.ts:27-31); no change to treeUp/treeDown parsing (graph-workspace-params.ts:108-132)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T17",
+      "slice": "S4",
+      "title": "Branch toolbar with zones Дерево and Пошук і вигляд",
+      "specRef": "§1 bullets 1-2",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx"
+      ],
+      "dependsOn": ["T14", "T15", "T16", "D1"],
+      "mandatory": true,
+      "doneWhen": [
+        "GraphWorkspaceToolbar renders GraphTreeToolbar for view=tree, treeScope=branch, characterId set; replaces the flat block at graph-workspace-toolbar.tsx:169-216 for that case",
+        "zone Дерево: tree scope switch (placement per D1), central character picker with a visible caption «Центральний персонаж» (valueView with caption, pattern CenterPickedValue graph-person-toolbar.tsx:198-210; combobox accessible name stays picker.label), generations control",
+        "zone Пошук і вигляд: tree search (T18), GraphTreeFiltersPanel with triggerId=filtersTriggerId, «Знайти шлях» as variant secondary with data-graph-path-origin=\"toolbar\"; in the more menu when grouped (short <=800px tall or compact, as today graph-workspace-toolbar.tsx:98)",
+        "compact: zone headings sr-only, controls full width with touch heights like GraphPersonToolbar compact",
+        "per D1: the shell mode line (graph-workspace-shell.tsx:831-839) no longer renders the scope switch in the branch, still renders it for treeScope=full and for the tree guided start (:933); after switching scope the focus lands on the switch in its new place",
+        "genealogy toolbar (graph-workspace-toolbar.tsx:131-167) and person toolbar unchanged"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T18",
+      "slice": "S4",
+      "title": "Tree search source: characters of the current filtered tree",
+      "specRef": "§1 bullet 2",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-toolbar.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-map-search.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-person-map-search-panel.tsx"
+      ],
+      "dependsOn": ["T17", "D2"],
+      "mandatory": true,
+      "doneWhen": [
+        "shell builds the source only for the branch scene with a resolved root (next to mapSearch, graph-workspace-shell.tsx:857-870): candidates = presentation.characters (already filtered by tree options, graph-workspace-presentation.ts:375-387), selectedId from a character selection",
+        "picking a result calls openCharacter (graph-workspace-shell.tsx:527-529): details open, params.characterId unchanged",
+        "a character hidden by the current filters is not offered",
+        "per D2 option a the person map search takes the tree copy through a prop; person map search copy and behaviour unchanged (graph-person-map-search.test.tsx passes unchanged)"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T19",
+      "slice": "S4",
+      "title": "Camera moves to the picked search result",
+      "specRef": "§1 bullet 2; Приймання 1",
+      "layer": "frontend",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-scene-context.ts",
+        "apps/web/src/features/character-relationships/components/workspace/graph-tree-camera-follow.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.tsx"
+      ],
+      "dependsOn": ["T18", "D3"],
+      "mandatory": true,
+      "doneWhen": [
+        "per D3 option b: a search pick sends a one-shot focus request for the picked id in the branch, consumed once (nonce), that centers the node at max(current zoom, TREE_CAMERA.readableZoom) within the cover (panel overlay and controls)",
+        "selection by card click or list keeps the existing pan-only reveal (graph-tree-camera-follow.tsx:69-75)",
+        "genealogy focus requests (GraphGenealogyCameraFocus) unchanged"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "slice": "S4",
+      "title": "Help copy names the renamed generations control",
+      "specRef": "derived from §1 bullet 1: help.tree.steps.generations says «Кнопка «Покоління»» (uk.json:11211)",
+      "layer": "i18n",
+      "files": ["apps/web/src/messages/uk.json", "apps/web/src/messages/en.json"],
+      "dependsOn": ["T15"],
+      "mandatory": true,
+      "doneWhen": [
+        "help.tree.steps.generations text names «Предки й нащадки» instead of «Покоління», uk and en"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "slice": "S4",
+      "title": "Toolbar and shell tests for the branch toolbar",
+      "specRef": "§1",
+      "layer": "test",
+      "files": [
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-toolbar.test.tsx",
+        "apps/web/src/features/character-relationships/components/workspace/graph-workspace-shell.test.tsx"
+      ],
+      "dependsOn": ["T16", "T17", "T18", "T19"],
+      "mandatory": true,
+      "doneWhen": [
+        "toolbar tests: two groups named «Дерево» and «Пошук і вигляд»; Дерево holds the scope switch, the picker with visible caption, the generations trigger; Пошук і вигляд holds the search, «Фільтри», «Знайти шлях»",
+        "generations tests rewritten from GENERATIONS_TRIGGER (graph-workspace-toolbar.test.tsx:49, :271-383) to the new caption/value/word options, independence of up and down kept",
+        "shell tests that read generations.trigger (graph-workspace-shell.test.tsx:311, :1752) updated; scope switch tests (:217-251 toolbar, :1935-1957 shell) still pass with the new placement",
+        "shell test: on ?view=tree&characterId=<root>&treeUp=3&treeDown=3 picking a name in «Знайти в дереві» opens that character’s details and leaves characterId at the root",
+        "shell test: a character removed by a tree filter is not offered by the search"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "slice": "S5",
+      "title": "Browser acceptance on the Targaryen dev book",
+      "specRef": "Приймання 1-4",
+      "layer": "test",
+      "files": [],
+      "dependsOn": ["T3", "T10", "T13", "T21"],
+      "mandatory": true,
+      "doneWhen": [
+        "route ?view=tree&characterId=b96b85f4-b1d9-49e8-bedf-2522ae4f939f&treeUp=3&treeDown=3 on book db4ff57b-20aa-4e2c-b7a4-f471b5ac4f61 at 1366x768 and 390x844",
+        "1: Daemon found through «Знайти в дереві» is on screen, his details open, Rhaenyra still central",
+        "2: Rhaenyra-Daemon opened by line click and from «Зв’язки в дереві» both show the highlighted line, both cards and «Подружжя»; hovering another line keeps the pinned one; Esc and panel close clear it",
+        "3: a dashed node: card badge, legend item and details all say the generation is undefined",
+        "4: «Вмістити карту» then «До центрального персонажа» shows Rhaenyra at a readable zoom without manual zoom; at 390 wide the action is reachable per D5 and a tap selects a line",
+        "genealogy mode (treeScope=full) toolbar, search, line look and side copy unchanged"
+      ],
+      "status": "todo"
+    }
+  ],
+  "openDecisions": [
+    {
+      "id": "D1",
+      "question": "Where does the «Гілка персонажа / Увесь родовід» switch live once the branch toolbar has a Дерево zone?",
+      "options": [
+        "a: branch renders it inside Дерево; genealogy and the tree guided start keep it in the mode line; focus handed to the switch in its new place after a scope change",
+        "b: render it inside Дерево and also at the start of the genealogy bar (genealogy toolbar changes)",
+        "c: keep it in the mode line for every tree state (spec deviation)"
+      ],
+      "codeCost": "today it sits in the mode line for both scopes (graph-workspace-shell.tsx:831-839) because both toolbars are different trees; a and b both unmount the clicked switch on change, so focus needs an explicit handoff. a touches only the shell condition and the branch toolbar.",
+      "recommendation": "a, it matches the spec and leaves the genealogy toolbar alone",
+      "specRef": "§1 bullet 1",
+      "blocks": ["T17"],
+      "answer": "a (user)"
+    },
+    {
+      "id": "D2",
+      "question": "Which search component powers «Знайти в дереві»?",
+      "options": [
+        "a: GraphPersonMapSearchPopover/Dialog with a copy prop (picked-value trigger, clear button, compact dialog, center-relative place line)",
+        "b: GraphGenealogySearch with a copy prop (simple Command popover, icon-only compact trigger, no selected state)",
+        "c: new tree-only search"
+      ],
+      "codeCost": "a: one namespace per file to parameterize (graph-person-map-search.tsx:74,112,189,214; panel :57), selected state and compact dialog already exist and are tested; b: 134 lines but its copy is genealogy wording and compact trigger is size-10 not touch size",
+      "recommendation": "a, same pattern as the person toolbar the spec cites, and the picked character shows in the trigger like on the person map",
+      "specRef": "§1 bullet 2; Межі задачі (перевикористай компоненти пошуку)",
+      "blocks": ["T15", "T18"],
+      "answer": "a (main loop, spec pattern)"
+    },
+    {
+      "id": "D3",
+      "question": "How does the camera move to a search result?",
+      "options": [
+        "a: reuse the selection reveal: pan only if the node is outside the view, zoom kept (graph-tree-camera-follow.tsx:69-75, graph-person-camera.ts:209-235)",
+        "b: one-shot focus that centers the node at max(current zoom, readableZoom 0.72), precedent goToCharacter + GraphGenealogyCameraFocus (graph-workspace-shell.tsx:577-593, graph-genealogy-camera-focus.tsx)"
+      ],
+      "codeCost": "a is free; b needs a branch focus request field and a consumer, about 40 lines, genealogy untouched",
+      "recommendation": "b: after «Вмістити карту» a found node is visible but unreadable under a, and the spec says the camera moves to the node",
+      "specRef": "§1 bullet 2; Приймання 1",
+      "blocks": ["T19"],
+      "answer": "b (main loop, acceptance 1)"
+    },
+    {
+      "id": "D4",
+      "question": "The spec asks to add «До центрального персонажа», but it exists. Rewire it to the start camera framing?",
+      "options": [
+        "a: follow the spec: branch center calls initialize (root plus parents, children and side relatives of the root at >= 0.72, or the whole tree if it fits)",
+        "b: keep today’s center (root alone at max(current zoom, 0.9), use-graph-tree-camera.ts:121-140), which already returns readable after fit"
+      ],
+      "codeCost": "a: initialize gains a duration and centerRoot one branch case; b: nothing",
+      "recommendation": "a, the spec names the start camera explicitly and it returns the user to the view they opened with",
+      "specRef": "§1 bullet 3",
+      "blocks": ["T11"],
+      "answer": "a (user)"
+    },
+    {
+      "id": "D5",
+      "question": "Where is the center action on a phone-wide branch canvas?",
+      "options": [
+        "a: keep it on the rail in the branch tree at any width (6 buttons fit a 358 px rail)",
+        "b: leave it in the canvas menu as today below 440 px (graph-workspace-canvas-controls.tsx:339, :419-424, :574-577)"
+      ],
+      "codeCost": "a: one branch condition in the overflow choice; b: nothing",
+      "recommendation": "a, the acceptance asks for the return action to be reachable on mobile and one tap beats two",
+      "specRef": "Приймання (390x844)",
+      "blocks": ["T12"],
+      "answer": "a (main loop, acceptance mobile)"
+    },
+    {
+      "id": "D6",
+      "question": "Copy the spec does not fix",
+      "options": [
+        "generations option words for 1 and 3: «Лише батьки» / «До прадідусів і прабабусь», «Лише діти» / «До правнуків» (derived from scale strings uk.json:11073-11083)",
+        "side details sentence, e.g. «Розміщено поруч із {name} ({kinship}). Позиція в ряду лише показує цей зв’язок, покоління не визначено.» and a variant without kinship",
+        "tree search title, description and empty text (e.g. «Персонажі в дереві», «На поточному дереві немає персонажа з таким ім’ям.»)",
+        "en wording for every new key"
+      ],
+      "codeCost": "none, copy only",
+      "recommendation": "use the examples above; the engineer writes en to match",
+      "specRef": "§1 bullet 1-2, §2 bullet 3",
+      "blocks": ["T1", "T2", "T15"],
+      "answer": "accepted as proposed (user)"
+    },
+    {
+      "id": "D7",
+      "question": "Form of the generations menu with word options",
+      "options": [
+        "a: keep the Popover, two labelled vertical RadioGroups, stays open between picks",
+        "b: DropdownMenu with two DropdownMenuRadioGroup blocks, closes after each pick"
+      ],
+      "codeCost": "a keeps the current popover and its stays-open test (graph-workspace-toolbar.test.tsx:349); b rewrites the control and its tests",
+      "recommendation": "a",
+      "specRef": "§1 bullet 1 («У меню підпиши варіанти словами»)",
+      "blocks": ["T16"],
+      "answer": "a (main loop)"
+    },
+    {
+      "id": "D8",
+      "question": "The side hint is shared with the whole genealogy (GraphTreeCharacterHeader, graph-genealogy-scene.tsx:413). Change it there too?",
+      "options": [
+        "a: new branch-only wording, genealogy keeps tree.panel.sideHint",
+        "b: change the shared sideHint for both modes"
+      ],
+      "codeCost": "a: one prop or key choice; b: also updates graph-genealogy-character-details.test.tsx:118, :209",
+      "recommendation": "a, the spec scopes changes to the branch and asks to keep other modes as they are",
+      "specRef": "§2 bullet 3; Межі задачі",
+      "blocks": ["T2"],
+      "answer": "a (user)"
+    },
+    {
+      "id": "D9",
+      "question": "Branch lines are hit through an 18 unit stroke (graph-tree-edge.tsx:65) that scales with zoom, about 13 px on screen at 0.72. Widen it for touch?",
+      "options": [
+        "a: wider hit stroke for coarse pointers in the branch only",
+        "b: keep it, the list «Зв’язки в дереві» is the touch fallback"
+      ],
+      "codeCost": "a: one value behind a pointer media check; b: nothing",
+      "recommendation": "a, the acceptance tests line selection by touch",
+      "specRef": "Приймання (вибір зв’язку дотиком)",
+      "blocks": ["T10"],
+      "answer": "a (main loop, acceptance touch)"
+    },
+    {
+      "id": "D10",
+      "question": "ToolbarSection is local to graph-person-toolbar.tsx; the tree toolbar is its second use",
+      "options": [
+        "a: move it and its zone styles to graph-toolbar-section.tsx now",
+        "b: copy it into the tree toolbar and extract on a third use (code-principles.md:19)"
+      ],
+      "codeCost": "a: one file move plus an import; b: duplicated zone styles that must stay in lockstep",
+      "recommendation": "a, the spec asks for the same pattern, so the zone look is one piece of knowledge",
+      "specRef": "§1 lead",
+      "blocks": ["T14"],
+      "answer": "a (main loop)"
+    },
+    {
+      "id": "D11",
+      "question": "«За потреби покажи пару в межах видимої області»: is the existing reveal enough?",
+      "options": [
+        "a: yes: a new connection selection already pans both cards into the area left by the panel overlay and the controls (graph-tree-camera-follow.tsx:58-92, cover graph-tree-scene.tsx:135-143)",
+        "b: always center the pair, even when it is already visible"
+      ],
+      "codeCost": "a: nothing, checked in T22; b: a branch focus request like D3",
+      "recommendation": "a",
+      "specRef": "§3 bullet 2",
+      "blocks": [],
+      "answer": "a (main loop)"
+    },
+    {
+      "id": "D12",
+      "question": "Does hover still highlight a line while a character (not a line) is selected?",
+      "options": [
+        "a: yes, only a pinned line beats hover",
+        "b: no, any selection beats hover (person precedent graph-person-focus.ts:43-49)"
+      ],
+      "codeCost": "same either way, one branch in toGraphTreeEmphasis",
+      "recommendation": "a, a character selection pins no line in the branch, so hover is the only line feedback while its details are open",
+      "specRef": "§3 bullet 3",
+      "blocks": ["T4"],
+      "answer": "a (main loop)"
+    }
+  ],
+  "verifiedAssertions": [
+    {
+      "claim": "Toolbar follows GraphPersonToolbar: two labelled zones",
+      "specRef": "§1 lead",
+      "verdict": "CONFIRMED",
+      "evidence": "pattern graph-person-toolbar.tsx:31-56 (PERSON_TOOLBAR), :212-236 (ToolbarSection, not exported); branch toolbar today is flat flex-wrap graph-workspace-toolbar.tsx:169-216, no zones"
+    },
+    {
+      "claim": "Switch «Гілка персонажа / Увесь родовід» in the Дерево zone",
+      "specRef": "§1 bullet 1",
+      "verdict": "MOVED",
+      "evidence": "GraphTreeScopeSwitch graph-workspace-toolbar.tsx:52-75 is rendered in the shell mode line graph-workspace-shell.tsx:831-839 and the guided start :933, not in the toolbar; labels uk.json:11744-11748"
+    },
+    {
+      "claim": "Picker with visible caption «Центральний персонаж»",
+      "specRef": "§1 bullet 1",
+      "verdict": "STALE",
+      "evidence": "branch picker graph-workspace-toolbar.tsx:171-187 has only an sr-only label picker.label «Центральний персонаж» (uk.json:11057); visible caption exists only in the person toolbar, text picker.caption «Центр карти» (uk.json:11054, graph-person-toolbar.tsx:198-210)"
+    },
+    {
+      "claim": "Button «Предки й нащадки» with values; independent treeUp/treeDown",
+      "specRef": "§1 bullet 1",
+      "verdict": "STALE",
+      "evidence": "independence CONFIRMED: popover graph-tree-generations-control.tsx:65-120, setGenerations per field :136-141, params graph-workspace-params.ts:108-132, bounds 1..3 packages/shared/src/character-graph.ts:27-31; label differs: «Покоління · {up} вгору, {down} вниз» uk.json:11067, compact shows only «Покоління» :86"
+    },
+    {
+      "claim": "Menu options labelled in words",
+      "specRef": "§1 bullet 1",
+      "verdict": "STALE",
+      "evidence": "options are numerals in a Segmented graph-tree-generations-control.tsx:48-51, :142; words exist only as an aria-hidden scale list uk.json:11073-11083"
+    },
+    {
+      "claim": "«Знайти в дереві» searches the current tree with filters",
+      "specRef": "§1 bullet 2",
+      "verdict": "FALSE",
+      "evidence": "no search in the branch toolbar graph-workspace-toolbar.tsx:169-216; map search built only for the person scene graph-workspace-shell.tsx:857-870; data ready: tree characters = filtered scene nodes graph-workspace-presentation.ts:375-387, graph-tree-scene.ts:146-163"
+    },
+    {
+      "claim": "«Фільтри» in the toolbar",
+      "specRef": "§1 bullet 2",
+      "verdict": "CONFIRMED",
+      "evidence": "GraphTreeFiltersPanel graph-workspace-toolbar.tsx:191-195; trigger text graph-filters-sheet.tsx:67 with uk.json:11119 «Фільтри»"
+    },
+    {
+      "claim": "Secondary action «Знайти шлях»",
+      "specRef": "§1 bullet 2",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-workspace-toolbar.tsx:204-213 variant secondary; moves to the more menu when grouped :98, :198-202; 1366x768 counts as short (max-height 50rem, apps/web/src/lib/viewport.ts:3)"
+    },
+    {
+      "claim": "Picking a result moves the camera, opens details, keeps the root",
+      "specRef": "§1 bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "partly: selecting a character keeps the root (openCharacter graph-workspace-shell.tsx:527-529) and opens details; camera only pans when off screen, zoom kept (graph-tree-camera-follow.tsx:69-75, graph-person-camera.ts:209-235); see D3"
+    },
+    {
+      "claim": "Add a separate canvas action «До центрального персонажа»",
+      "specRef": "§1 bullet 3",
+      "verdict": "FALSE",
+      "evidence": "already exists: centerRoot graph-workspace-canvas-controls.tsx:250-258, label canvas.center «До центрального персонажа» chosen at :303-306, rail button :339-347; branch uses treeCamera.center at max(zoom, 0.9) use-graph-tree-camera.ts:121-140, not the start camera (initialize :75-92, toTreeInitialViewport graph-tree-camera.ts:76-107); folded into the canvas menu below 440 px wide :51, :419-424, :574-577"
+    },
+    {
+      "claim": "A readable scale exists to return to",
+      "specRef": "§1 bullet 3",
+      "verdict": "CONFIRMED",
+      "evidence": "TREE_CAMERA.readableZoom 0.72 and focusZoom 0.9, graph-tree-camera.ts:7-15"
+    },
+    {
+      "claim": "Dashed frame on side nodes",
+      "specRef": "§2 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "TREE_NODE_STYLES.frame.side graph-tree-node.tsx:32, chosen :54, :124-133"
+    },
+    {
+      "claim": "Card says «Додатковий родич»",
+      "specRef": "§2 bullet 1",
+      "verdict": "CONFIRMED",
+      "evidence": "graph-tree-node.tsx:107-111 renders tree.node.side = «Додатковий родич» uk.json:11633; aria-label openSide uk.json:11631"
+    },
+    {
+      "claim": "Legend shows the dashed item only when side nodes exist",
+      "specRef": "§2 bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "condition: graph-tree-scene.tsx:219-222 showSide = sideIds.size > 0, graph-tree-legend.tsx:84-89; only the text differs: uk.json:11610 «Пунктирна рамка: додатковий родич без підтвердженого покоління»"
+    },
+    {
+      "claim": "Details name the anchor of a side node",
+      "specRef": "§2 bullet 3",
+      "verdict": "ALREADY DONE",
+      "evidence": "partly: sideHint with {name} graph-tree-character-details.tsx:239-243, uk.json:11650; anchor from sideAnchorById graph-tree-scene.tsx:393-394, :429; no kinship type; header shared with genealogy graph-genealogy-scene.tsx:413, graph-genealogy-character-details.tsx:84"
+    },
+    {
+      "claim": "Exact kinship is derivable from the record",
+      "specRef": "§2 bullet 3",
+      "verdict": "CONFIRMED",
+      "evidence": "anchoring uses an existing visible edge (graph-tree-scene.ts:95-125, :151-153), so the side-anchor pair is in tree.pairs; roles via toTreeRelatives graph-tree-relatives.ts:27-63 and roleChips use-graph-tree-labels.ts:77-88; hidden types map to «Інші родинні зв’язки» :67-68"
+    },
+    {
+      "claim": "Details badge for a side node",
+      "specRef": "Приймання 3",
+      "verdict": "CONFIRMED",
+      "evidence": "«Покоління не підтверджено» uk.json:11640 via graph-tree-character-details.tsx:227; genealogy overrides with unknownGenerationLabel, so the key is branch-only"
+    },
+    {
+      "claim": "Hovering a line highlights it and both cards",
+      "specRef": "§3 bullet 1",
+      "verdict": "FALSE",
+      "evidence": "GraphTreeEdge has no pointer handlers graph-tree-edge.tsx:136-153; canvas wires only onEdgeClick graph-workspace-canvas.tsx:290-296; node marks only a character selection graph-tree-node.tsx:55; precedent: person edge onMouseEnter/Leave graph-person-edge.tsx:100-103"
+    },
+    {
+      "claim": "Click pins, dims other lines, opens a panel with both names and the type",
+      "specRef": "§3 bullet 1",
+      "verdict": "ALREADY DONE",
+      "evidence": "partly: click selects the connection (graph-workspace-canvas.tsx:290-296, graph-workspace-shell.tsx:738), panel title «{source} і {target}» uk.json:11407 via graph-tree-scene.tsx:386-392, type in GraphTreePairDetails graph-tree-pair-details.tsx:52-66; selected line gets halo and width graph-tree-edge.tsx:138-140, :185-200; missing: dimming (toBranchLook isFaded false :197) and card highlight"
+    },
+    {
+      "claim": "List «Зв’язки в дереві» gives the same state as a line click",
+      "specRef": "§3 bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "list row calls the same sceneValue.onConnectionOpen graph-tree-scene.tsx:235, graph-tree-connections-list.tsx:183; aria-current on the selected row :180"
+    },
+    {
+      "claim": "Pair revealed inside the area left by the right panel and the controls",
+      "specRef": "§3 bullet 2",
+      "verdict": "ALREADY DONE",
+      "evidence": "graph-tree-camera-follow.tsx:58-92 reveals the two ends of a new connection selection within cover; overlay cover for the medium panel graph-tree-scene.tsx:135-143; wide panel resizes the canvas and the follow re-anchors :63-66; browser behaviour UNVERIFIED"
+    },
+    {
+      "claim": "Pinned selection beats hover",
+      "specRef": "§3 bullet 3",
+      "verdict": "FALSE",
+      "evidence": "no hover in the branch; precedent selection > hover in graph-person-focus.ts:43-49"
+    },
+    {
+      "claim": "Closing details or Esc clears the pinned selection",
+      "specRef": "§3 bullet 3",
+      "verdict": "ALREADY DONE",
+      "evidence": "Esc handler graph-workspace-shell.tsx:458-486; closePersonPanel :608-611 wired as treePanel.onClose :1057-1063"
+    },
+    {
+      "claim": "Highlight works with stable node coordinates",
+      "specRef": "§3 bullet 3",
+      "verdict": "CONFIRMED",
+      "evidence": "edges read node positions from useInternalNode graph-tree-edge.tsx:92-97; layout and placement keys graph-workspace-shell.tsx:771-792 hold no selection state; constraint carried into T6, T8, T9"
+    },
+    {
+      "claim": "Other modes keep their behaviour",
+      "specRef": "Межі задачі",
+      "verdict": "CONFIRMED",
+      "evidence": "GraphTreeEdge is shared with genealogy (graph-workspace-canvas.tsx:127-132, genealogy look graph-tree-edge.tsx:113-126); GraphTreeNode is branch-only (genealogy uses GraphGenealogyNode :134-139); GraphTreeCanvasScene literal also in graph-genealogy-scene.tsx:148"
+    },
+    {
+      "claim": "Help text describes the generations button",
+      "specRef": "derived",
+      "verdict": "CONFIRMED",
+      "evidence": "help.tree.steps.generations «Кнопка «Покоління» …» uk.json:11211, goes stale with the §1 rename (T20)"
+    },
+    {
+      "claim": "Test data: Targaryen dev book and Rhaenyra id",
+      "specRef": "Приймання",
+      "verdict": "UNVERIFIED",
+      "evidence": "dev data not reachable from this worktree; checked only in T22"
+    }
+  ]
+}

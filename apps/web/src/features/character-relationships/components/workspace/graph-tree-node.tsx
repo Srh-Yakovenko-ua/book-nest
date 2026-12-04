@@ -23,6 +23,7 @@ const TREE_NODE_STYLES = {
   },
   button:
     "group/tree relative flex size-full cursor-pointer items-center gap-2.5 rounded-full border bg-card pr-4 text-left shadow-soft transition-shadow outline-none hover:shadow-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring motion-reduce:transition-none",
+  emphasized: "ring-2 ring-primary/70 ring-offset-2 ring-offset-card",
   fallback: { default: "text-lg", root: "font-heading text-2xl" },
   favorite:
     "absolute top-0 left-0 flex size-5 items-center justify-center rounded-full border border-card bg-favorite-soft text-favorite",
@@ -43,7 +44,7 @@ const TREE_NODE_STYLES = {
 export function GraphTreeNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const t = useTranslations("relationships.workspace.tree.node");
   const { characters, onCharacterOpen, selection } = useGraphScene();
-  const { sideIds } = useGraphTreeScene();
+  const { branch, sideIds } = useGraphTreeScene();
   const revealOnFocus = useRevealOnFocus(id);
   const presentation = characters.get(id);
   if (presentation === undefined) return null;
@@ -53,6 +54,7 @@ export function GraphTreeNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const variant = isRoot ? "root" : "default";
   const frame = toFrame({ isRoot, isSide });
   const isSelected = selection?.kind === "character" && selection.id === id;
+  const isEmphasized = branch?.emphasis?.characterIds.has(id) ?? false;
   const name = node.displayName;
   const box = toTreeNodeBox(isRoot);
   const label = t(toLabelKey({ isFavorite: node.isFavorite, isRoot, isSide }), { name });
@@ -71,8 +73,10 @@ export function GraphTreeNode({ id }: NodeProps<GraphSceneFlowNode>) {
         className={cn(
           TREE_NODE_STYLES.button,
           TREE_NODE_STYLES.frame[frame],
+          isEmphasized && TREE_NODE_STYLES.emphasized,
           isSelected && TREE_NODE_STYLES.selected,
         )}
+        data-emphasized={isEmphasized ? "" : undefined}
         onClick={() => onCharacterOpen(id)}
         onFocus={revealOnFocus}
         type="button"

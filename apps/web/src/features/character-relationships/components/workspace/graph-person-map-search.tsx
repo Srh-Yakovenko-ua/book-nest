@@ -28,7 +28,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import type { GraphPersonMapSearchMap } from "./graph-person-map-search-panel";
+import type { GraphMapSearchCopy, GraphPersonMapSearchMap } from "./graph-person-map-search-panel";
 
 import { GraphPersonMapSearchPanel } from "./graph-person-map-search-panel";
 import { GraphToolbarPickedValue, GraphToolbarPickIcon } from "./graph-toolbar-picked-value";
@@ -61,17 +61,19 @@ type MapSearchPick = Pick<GraphPersonMapSearchSource, "map" | "onSelect"> & {
 };
 
 export function GraphPersonMapSearchDialog({
+  copy = "mapSearch",
   map,
   onOpenChange,
   onSelect,
   open,
   returnFocus,
 }: Pick<GraphPersonMapSearchSource, "map" | "onSelect"> & {
+  copy?: GraphMapSearchCopy;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   returnFocus: RefObject<Nullable<HTMLElement>>;
 }) {
-  const t = useTranslations("relationships.workspace.mapSearch");
+  const t = useTranslations("relationships.workspace");
   const picked = useRef<Nullable<string>>(null);
 
   return (
@@ -87,11 +89,12 @@ export function GraphPersonMapSearchDialog({
         showCloseButton={false}
       >
         <DialogHeader className={MAP_SEARCH.header}>
-          <DialogTitle className="text-lg">{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
+          <DialogTitle className="text-lg">{t(`${copy}.title`)}</DialogTitle>
+          <DialogDescription>{t(`${copy}.description`)}</DialogDescription>
         </DialogHeader>
         <GraphPersonMapSearchPanel
-          label={t("label")}
+          copy={copy}
+          label={t(`${copy}.label`)}
           map={map}
           onPick={(characterId) => {
             picked.current = characterId;
@@ -105,11 +108,12 @@ export function GraphPersonMapSearchDialog({
 
 export function GraphPersonMapSearchPopover({
   compact = false,
+  copy = "mapSearch",
   map,
   onClear,
   onSelect,
-}: GraphPersonMapSearchSource & { compact?: boolean }) {
-  const t = useTranslations("relationships.workspace.mapSearch");
+}: GraphPersonMapSearchSource & { compact?: boolean; copy?: GraphMapSearchCopy }) {
+  const t = useTranslations("relationships.workspace");
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const picked = useRef<Nullable<string>>(null);
@@ -120,6 +124,7 @@ export function GraphPersonMapSearchPopover({
   const clear =
     selected === null ? null : (
       <MapSearchClear
+        copy={copy}
         onClear={() => {
           trigger.current?.focus({ preventScroll: true });
           onClear();
@@ -133,6 +138,7 @@ export function GraphPersonMapSearchPopover({
         <div className={field}>
           <MapSearchTrigger
             aria-haspopup="dialog"
+            copy={copy}
             onClick={() => setOpen(true)}
             ref={trigger}
             selected={selected}
@@ -140,6 +146,7 @@ export function GraphPersonMapSearchPopover({
           {clear}
         </div>
         <GraphPersonMapSearchDialog
+          copy={copy}
           map={map}
           onOpenChange={setOpen}
           onSelect={onSelect}
@@ -154,13 +161,13 @@ export function GraphPersonMapSearchPopover({
     <Popover onOpenChange={setOpen} open={open}>
       <div className={field}>
         <PopoverTrigger asChild>
-          <MapSearchTrigger ref={trigger} selected={selected} />
+          <MapSearchTrigger copy={copy} ref={trigger} selected={selected} />
         </PopoverTrigger>
         {clear}
       </div>
       <PopoverContent
         align="start"
-        aria-label={t("title")}
+        aria-label={t(`${copy}.title`)}
         className={MAP_SEARCH.popover}
         collisionPadding={MAP_SEARCH.collisionPadding}
         onCloseAutoFocus={(event) => {
@@ -168,12 +175,13 @@ export function GraphPersonMapSearchPopover({
         }}
       >
         <PopoverHeader aria-hidden className={MAP_SEARCH.header}>
-          <PopoverTitle className="text-base">{t("title")}</PopoverTitle>
-          <PopoverDescription id={descriptionId}>{t("description")}</PopoverDescription>
+          <PopoverTitle className="text-base">{t(`${copy}.title`)}</PopoverTitle>
+          <PopoverDescription id={descriptionId}>{t(`${copy}.description`)}</PopoverDescription>
         </PopoverHeader>
         <GraphPersonMapSearchPanel
+          copy={copy}
           describedBy={descriptionId}
-          label={t("title")}
+          label={t(`${copy}.title`)}
           map={map}
           onPick={(characterId) => {
             picked.current = characterId;
@@ -185,14 +193,14 @@ export function GraphPersonMapSearchPopover({
   );
 }
 
-function MapSearchClear({ onClear }: { onClear: () => void }) {
-  const t = useTranslations("relationships.workspace.mapSearch");
+function MapSearchClear({ copy, onClear }: { copy: GraphMapSearchCopy; onClear: () => void }) {
+  const t = useTranslations("relationships.workspace");
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          aria-label={t("clear")}
+          aria-label={t(`${copy}.clear`)}
           className={MAP_SEARCH.clear}
           onClick={onClear}
           size="icon-sm"
@@ -202,22 +210,26 @@ function MapSearchClear({ onClear }: { onClear: () => void }) {
           <UiIcon name="x" size={16} />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{t("clearHint")}</TooltipContent>
+      <TooltipContent>{t(`${copy}.clearHint`)}</TooltipContent>
     </Tooltip>
   );
 }
 
 function MapSearchTrigger({
+  copy,
   selected,
   ...props
-}: ComponentProps<typeof Button> & { selected: Nullable<CharacterGraphNodeView> }) {
-  const t = useTranslations("relationships.workspace.mapSearch");
+}: ComponentProps<typeof Button> & {
+  copy: GraphMapSearchCopy;
+  selected: Nullable<CharacterGraphNodeView>;
+}) {
+  const t = useTranslations("relationships.workspace");
 
   return (
     <Button
       {...props}
       aria-label={
-        selected === null ? undefined : t("selectedTrigger", { name: selected.displayName })
+        selected === null ? undefined : t(`${copy}.selectedTrigger`, { name: selected.displayName })
       }
       className={cn(MAP_SEARCH.trigger, selected !== null && MAP_SEARCH.triggerWithClear)}
       type="button"
@@ -226,11 +238,11 @@ function MapSearchTrigger({
       {selected === null ? (
         <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
           <GraphToolbarPickIcon icon={Search} tone="neutral" />
-          <span className="truncate">{t("trigger")}</span>
+          <span className="truncate">{t(`${copy}.trigger`)}</span>
         </span>
       ) : (
         <GraphToolbarPickedValue
-          caption={t("selectedCaption")}
+          caption={t(`${copy}.selectedCaption`)}
           icon={LocateFixed}
           name={selected.displayName}
           nameSlot={
