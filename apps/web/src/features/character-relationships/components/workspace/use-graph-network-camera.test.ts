@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
-import { useGraphNetworkCamera } from "./use-graph-network-camera";
+import { isNetworkPaneMeasured, useGraphNetworkCamera } from "./use-graph-network-camera";
 
 type Card = { height: number; id: string; width: number; x: number; y: number };
 
@@ -337,5 +337,41 @@ describe("useGraphNetworkCamera reveal", () => {
 
   it("reveals nothing for a card that is not on the canvas", () => {
     expect(cameraHook().reveal({ cover: COVER, id: "missing" })).toBeNull();
+  });
+});
+
+describe("isNetworkPaneMeasured", () => {
+  it("accepts a pane whose measured size matches its rendered size", () => {
+    expect(
+      isNetworkPaneMeasured({
+        domNode: { offsetHeight: 554, offsetWidth: 1165 },
+        height: 554,
+        width: 1165,
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a stale width kept after the panel became an overlay", () => {
+    expect(
+      isNetworkPaneMeasured({
+        domNode: { offsetHeight: 554, offsetWidth: 1165 },
+        height: 554,
+        width: 793,
+      }),
+    ).toBe(false);
+  });
+
+  it("rejects the fallback size of a hidden pane", () => {
+    expect(
+      isNetworkPaneMeasured({
+        domNode: { offsetHeight: 0, offsetWidth: 0 },
+        height: 500,
+        width: 500,
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts the stored size when there is no pane to measure", () => {
+    expect(isNetworkPaneMeasured({ domNode: null, height: 554, width: 1165 })).toBe(true);
   });
 });

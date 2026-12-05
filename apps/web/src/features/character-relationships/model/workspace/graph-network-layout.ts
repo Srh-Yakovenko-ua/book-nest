@@ -371,15 +371,13 @@ function findLeastConflictedSpot({
   const { memberPositions } = context;
   const step = NETWORK_LAYOUT.focus.neighborGap;
   const limit = radius - NETWORK_LAYOUT.tolerance;
-  const conflictsAt = (point: RelationshipGraphPoint, bound: Nullable<SpotConflicts>) =>
-    toSpotConflicts({ bound, context, id, linked, point });
   let best: Nullable<ConflictedSpot> = null;
-  let bound = conflictsAt(neighbor.point, null);
+  let bound = toSpotConflicts({ context, id, linked, point: neighbor.point });
   for (const angle of toCandidateAngles(neighbor.desired)) {
     for (let distance = toClearanceDistance({ angle, reach }); distance < limit; distance += step) {
       const point = toRingPoint({ angle, center, radius: distance });
-      if (bound === null || crowdsNeighbor({ context, id, point })) continue;
-      const conflicts = conflictsAt(point, bound);
+      if (crowdsNeighbor({ context, id, point })) continue;
+      const conflicts = toBoundedSpotConflicts({ bound, context, id, linked, point });
       if (conflicts === null) continue;
       const cost = toLinkCost({ linked, memberPositions, point });
       if (cost >= ringCost - NETWORK_LAYOUT.tolerance) continue;
@@ -787,6 +785,36 @@ function toAvoidancePenalty({
   };
 }
 
+function toBoundedSpotConflicts({
+  bound,
+  context,
+  id,
+  linked,
+  point,
+}: {
+  bound: SpotConflicts;
+  context: CompactionContext;
+  id: string;
+  linked: ReadonlyMap<string, number>;
+  point: RelationshipGraphPoint;
+}): Nullable<SpotConflicts> {
+  const input = { context, id, linked, point };
+  const obstacles = toConflictObstacles(context);
+  const crossings = countSpotConflicts({
+    ...input,
+    limit: bound.crossings,
+    obstacles: obstacles.crossings,
+  });
+  if (crossings > bound.crossings) return null;
+  const nearMisses = countSpotConflicts({
+    ...input,
+    limit: crossings < bound.crossings ? Number.POSITIVE_INFINITY : bound.nearMisses,
+    obstacles: obstacles.nearMisses,
+  });
+  if (crossings === bound.crossings && nearMisses > bound.nearMisses) return null;
+  return { crossings, nearMisses };
+}
+
 function toBounds({
   box,
   points,
@@ -863,6 +891,15 @@ function toClearAngle({
     if (crossings < best.crossings) best = { angle, crossings };
   }
   return best.angle;
+}
+
+function toConflictObstacles(
+  context: CompactionContext,
+): Record<keyof SpotConflicts, { cluster: CellSize; member: CellSize }> {
+  return {
+    crossings: { cluster: GRAPH_NODE_BOX.cluster, member: GRAPH_NODE_BOX.character },
+    nearMisses: { cluster: context.clusterObstacle, member: context.memberObstacle },
+  };
 }
 
 function toDesiredAngle({
@@ -991,33 +1028,22 @@ function toRingPoint({
 }
 
 function toSpotConflicts({
-  bound,
   context,
   id,
   linked,
   point,
 }: {
-  bound: Nullable<SpotConflicts>;
   context: CompactionContext;
   id: string;
   linked: ReadonlyMap<string, number>;
   point: RelationshipGraphPoint;
-}): Nullable<SpotConflicts> {
-  const input = { context, id, linked, point };
-  const crossings = countSpotConflicts({
-    ...input,
-    limit: bound?.crossings ?? Number.POSITIVE_INFINITY,
-    obstacles: { cluster: GRAPH_NODE_BOX.cluster, member: GRAPH_NODE_BOX.character },
-  });
-  if (bound !== null && crossings > bound.crossings) return null;
-  const nearMisses = countSpotConflicts({
-    ...input,
-    limit:
-      bound === null || crossings < bound.crossings ? Number.POSITIVE_INFINITY : bound.nearMisses,
-    obstacles: { cluster: context.clusterObstacle, member: context.memberObstacle },
-  });
-  if (bound !== null && crossings === bound.crossings && nearMisses > bound.nearMisses) return null;
-  return { crossings, nearMisses };
+}): SpotConflicts {
+  const input = { context, id, limit: Number.POSITIVE_INFINITY, linked, point };
+  const obstacles = toConflictObstacles(context);
+  return {
+    crossings: countSpotConflicts({ ...input, obstacles: obstacles.crossings }),
+    nearMisses: countSpotConflicts({ ...input, obstacles: obstacles.nearMisses }),
+  };
 }
 
 function toWeightMap(pairs: readonly WeightedPair[]): WeightMap {

@@ -22,7 +22,11 @@ export function layoutNetworkSceneOnce({
   const key = toNetworkLayoutKey(scene);
   const layouts = layoutsByGraph.get(graph) ?? new Map<string, GraphWorkspacePositions>();
   const cached = layouts.get(key);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    layouts.delete(key);
+    layouts.set(key, cached);
+    return cached;
+  }
   const positions = layoutNetworkScene(scene);
   const oldest = layouts.keys().next();
   if (layouts.size >= NETWORK_LAYOUT_CACHE.limit && oldest.done !== true) {

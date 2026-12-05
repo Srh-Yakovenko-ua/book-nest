@@ -18,6 +18,7 @@ import { useGraphCameraState } from "./graph-camera-state-context";
 import { useGraphNetworkScene } from "./graph-network-scene-context";
 import { useGraphScene } from "./graph-scene-context";
 import {
+  isNetworkPaneMeasured,
   toGraphNetworkArea,
   toGraphNetworkCover,
   useGraphNetworkCamera,
@@ -82,7 +83,7 @@ export function GraphNetworkCameraFocus({
     if (selectedNodeId === null) {
       const isFrameChanged = previous.frameKey !== frameKey;
       const isFocusPending = focusRequest !== null && handled.current !== focusRequest.nonce;
-      if (!isFrameChanged || isFocusPending || !isPaneMeasured(store.getState())) return;
+      if (!isFrameChanged || isFocusPending || !isNetworkPaneMeasured(store.getState())) return;
       const framed =
         cameraStateRef.current.mode === "auto"
           ? camera.start(focusCover)
@@ -189,18 +190,6 @@ export function GraphNetworkCameraFocus({
   ]);
 
   return null;
-}
-
-function isPaneMeasured({
-  domNode,
-  height,
-  width,
-}: {
-  domNode: Nullable<HTMLDivElement>;
-  height: number;
-  width: number;
-}): boolean {
-  return domNode === null || (domNode.offsetWidth === width && domNode.offsetHeight === height);
 }
 
 function isRevealDue({

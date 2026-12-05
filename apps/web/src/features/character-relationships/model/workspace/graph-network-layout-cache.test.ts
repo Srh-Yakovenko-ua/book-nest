@@ -86,6 +86,29 @@ describe("layoutNetworkSceneOnce", () => {
       second,
     );
   });
+
+  it("keeps a scene used again while newer scenes evict the least recently used one", () => {
+    const graph = chainGraph();
+    const first = layoutNetworkSceneOnce({ graph, scene: sceneOf({ focus: GROUPS[0], graph }) });
+    const second = layoutNetworkSceneOnce({ graph, scene: sceneOf({ focus: GROUPS[1], graph }) });
+    for (const group of GROUPS.slice(2, 8)) {
+      layoutNetworkSceneOnce({ graph, scene: sceneOf({ focus: group, graph }) });
+    }
+    layoutNetworkSceneOnce({ graph, scene: sceneOf({ focus: GROUPS[0], graph }) });
+    layoutNetworkSceneOnce({ graph, scene: sceneOf({ focus: GROUPS[8], graph }) });
+
+    const reusedFirst = layoutNetworkSceneOnce({
+      graph,
+      scene: sceneOf({ focus: GROUPS[0], graph }),
+    });
+    const relaidSecond = layoutNetworkSceneOnce({
+      graph,
+      scene: sceneOf({ focus: GROUPS[1], graph }),
+    });
+
+    expect(reusedFirst).toBe(first);
+    expect(relaidSecond).not.toBe(second);
+  });
 });
 
 describe("toNetworkLayoutKey", () => {

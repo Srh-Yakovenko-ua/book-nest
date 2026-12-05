@@ -11363,7 +11363,7 @@
         "a11yEdge": "Click to open the connection details.",
         "a11yNetwork": {
           "edge": "To open connection details from the keyboard, use the connections list among the map controls.",
-          "focusNode": "Press Enter to open the details of the selected node.",
+          "focusNode": "Press Enter on a character or group to open its details.",
           "overviewNode": "Press Enter to open the group details."
         },
         "a11yNode": "Press Enter to open the character details.",
@@ -11794,7 +11794,7 @@
           "clearFilter": "Clear filter",
           "filter": "Filter by name",
           "matched": "{matches, plural, one {# match} other {# matches}} of {total}",
-          "matchedShown": "Showing {shown} · {matches, plural, one {# match} other {# matches}} of {total}",
+          "matchedShown": "Showing {shown}, {matches, plural, one {# match} other {# matches}} of {total}",
           "noMatches": "Nothing found",
           "showAll": "Show all ({count})",
           "showLess": "Show fewer",

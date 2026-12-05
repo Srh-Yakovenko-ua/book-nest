@@ -16,6 +16,7 @@ import { GraphPersonBranchToggle } from "./graph-person-branch-toggle";
 import { GraphPersonNamePlate } from "./graph-person-name-plate";
 import { useGraphPersonScene } from "./graph-person-scene-context";
 import { useGraphScene } from "./graph-scene-context";
+import { useGraphNodeDescriptionId } from "./use-graph-node-description-id";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const PERSON_NODE_STYLES = {
@@ -45,6 +46,7 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const { characters, onBranchToggle, onCharacterOpen, selection } = useGraphScene();
   const { emphasis, labels, onFocusChange } = useGraphPersonScene();
   const revealOnFocus = useRevealOnFocus(id);
+  const descriptionId = useGraphNodeDescriptionId();
   const characterButton = useRef<HTMLButtonElement>(null);
   const level = useStore((state) => toGraphPersonDetailLevel(state.transform[2]));
   const showPlate = useStore((state) => {
@@ -75,6 +77,7 @@ export function GraphPersonNode({ id }: NodeProps<GraphSceneFlowNode>) {
       />
       <button
         aria-current={isSelected ? "true" : undefined}
+        aria-describedby={descriptionId}
         aria-label={label}
         className={cn(
           PERSON_NODE_STYLES.button,

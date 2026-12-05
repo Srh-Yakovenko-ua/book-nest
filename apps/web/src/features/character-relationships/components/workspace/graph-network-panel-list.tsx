@@ -202,9 +202,9 @@ export function GraphNetworkPanelList<Item>({
           )}
         </InputGroup>
       ) : null}
-      {mode.kind === "all" && canSearch ? (
-        <p aria-live="polite" className="text-xs text-muted-foreground">
-          {describeMatches()}
+      {canSearch ? (
+        <p aria-live="polite" className="text-xs text-muted-foreground empty:sr-only" role="status">
+          {mode.kind === "all" ? describeMatches() : null}
         </p>
       ) : null}
       {items.length === 0 ? null : (

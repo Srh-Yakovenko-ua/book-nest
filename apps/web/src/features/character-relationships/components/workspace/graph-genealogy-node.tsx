@@ -25,6 +25,7 @@ import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
 import { toGraphGenealogyHouseTone } from "./graph-genealogy-tones";
 import { useGraphScene } from "./graph-scene-context";
 import { useGraphTreeScene } from "./graph-tree-scene-context";
+import { useGraphNodeDescriptionId } from "./use-graph-node-description-id";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const GENEALOGY_NODE_STYLES = {
@@ -76,6 +77,7 @@ export function GraphGenealogyNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const { genealogy, rootId, sideIds } = useGraphTreeScene();
   const level = useStore((state) => toGenealogyZoomLevel(state.transform[2]));
   const revealOnFocus = useRevealOnFocus(id);
+  const descriptionId = useGraphNodeDescriptionId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const presentation = characters.get(id);
   if (presentation === undefined || genealogy === null) return null;
@@ -111,6 +113,7 @@ export function GraphGenealogyNode({ id }: NodeProps<GraphSceneFlowNode>) {
       <Handle className="opacity-0" isConnectable={false} position={Position.Top} type="target" />
       <button
         aria-current={isSelected ? "true" : undefined}
+        aria-describedby={descriptionId}
         aria-label={label}
         className={cn(
           GENEALOGY_NODE_STYLES.button,

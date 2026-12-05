@@ -118,4 +118,12 @@ describe("GraphTreeNode", () => {
     const card = screen.getByRole("button", { name: translate("open", { name: RELATIVE.name }) });
     expect(within(card).queryByText(nodeCopy.side)).not.toBeInTheDocument();
   });
+
+  it("points the card at the canvas description of node keyboard controls", () => {
+    renderRelativeCard({ hasGeneration: true });
+
+    expect(
+      screen.getByRole("button", { name: translate("open", { name: RELATIVE.name }) }),
+    ).toHaveAttribute("aria-describedby", "react-flow__node-desc-1");
+  });
 });
