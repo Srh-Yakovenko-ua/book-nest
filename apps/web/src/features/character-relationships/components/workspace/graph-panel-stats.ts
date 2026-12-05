@@ -14,7 +14,6 @@ const PANEL_STAT_CARD = {
 
 export const GRAPH_PANEL_STATS = {
   aboutItem: "relative",
-  card: PANEL_STAT_CARD,
   cardWithAbout: {
     ...PANEL_STAT_CARD,
     className: "h-full justify-start py-2 pr-7 pl-2.5 sm:py-2 sm:pr-7 sm:pl-2.5",
@@ -27,7 +26,6 @@ export const GRAPH_PANEL_STATS = {
   section: "@container/panel-stats",
 } as const satisfies {
   aboutItem: string;
-  card: Partial<ComponentProps<typeof StatCard>>;
   cardWithAbout: Partial<ComponentProps<typeof StatCard>>;
   label: string;
   list: Record<string, string>;

@@ -7,8 +7,13 @@ import { makeBookCharacterSummary } from "@/features/characters/model/characters
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
+import type { NetworkFocusUnconfirmedReason } from "../../model/workspace/graph-network-scope";
+
 import { RELATIONSHIP_FIXTURE } from "../../model/relationships.fixtures";
-import { GraphNetworkEmptyState } from "./graph-network-empty-state";
+import {
+  GraphNetworkEmptyState,
+  GraphNetworkFocusUnconfirmedState,
+} from "./graph-network-empty-state";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
@@ -18,6 +23,8 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const states = messages.relationships.workspace.network.states;
+
+const noGroups = messages.relationships.workspace.states.networkNoGroups;
 
 const { book: BOOK } = RELATIONSHIP_FIXTURE;
 
@@ -50,6 +57,14 @@ function renderEmptyState(overrides: Partial<ComponentProps<typeof GraphNetworkE
       {...overrides}
     />,
   );
+}
+
+function renderFocusUnconfirmed(reason: NetworkFocusUnconfirmedReason) {
+  const view = renderWithProviders(<GraphNetworkFocusUnconfirmedState reason={reason} />);
+  return {
+    rerender: (next: NetworkFocusUnconfirmedReason) =>
+      view.rerender(<GraphNetworkFocusUnconfirmedState reason={next} />),
+  };
 }
 
 function serveSummary(summary: () => Promise<Response>) {
@@ -149,6 +164,14 @@ describe("GraphNetworkEmptyState", () => {
     ).toBeInTheDocument();
   });
 
+  it("says the map failed to load when the character summary fails", async () => {
+    serveSummary(() => json({ message: "Internal error" }, 500));
+    renderEmptyState();
+
+    expect(await screen.findByRole("heading", { name: states.error.title })).toBeInTheDocument();
+    expect(screen.getByText(states.error.description)).toBeInTheDocument();
+  });
+
   it("says no links match the filters and resets them on request", async () => {
     const onResetFilters = vi.fn();
     renderEmptyState({ empty: "filteredEmpty", onResetFilters });
@@ -159,6 +182,28 @@ describe("GraphNetworkEmptyState", () => {
     expect(onResetFilters).toHaveBeenCalledOnce();
   });
 
+  it("says no character matches the chosen filters", () => {
+    renderEmptyState({ empty: "filteredEmpty" });
+
+    expect(screen.getByText(states.filtered.description)).toBeInTheDocument();
+  });
+
+  it("says the book has no groups yet when the unfiltered network has none", () => {
+    renderEmptyState({ empty: "networkNoGroups" });
+
+    expect(screen.getByRole("heading", { name: noGroups.title })).toBeInTheDocument();
+    expect(screen.getByText(noGroups.description)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: states.noLinks.title })).not.toBeInTheDocument();
+  });
+
+  it("takes the reader to the book characters from the no groups state", async () => {
+    renderEmptyState({ empty: "networkNoGroups" });
+
+    await userEvent.click(screen.getByRole("button", { name: noGroups.action }));
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(CHARACTERS_PATH);
+  });
+
   it("does not claim the book is empty when only the filters hide every link", () => {
     renderEmptyState({ empty: "filteredEmpty" });
 
@@ -166,5 +211,68 @@ describe("GraphNetworkEmptyState", () => {
       screen.queryByRole("heading", { name: states.noCharacters.title }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: states.noLinks.title })).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphNetworkFocusUnconfirmedState", () => {
+  it("says the map failed to load when the focused group could not be checked", () => {
+    renderFocusUnconfirmed({ kind: "error", retry: vi.fn() });
+
+    expect(screen.getByRole("heading", { name: states.error.title })).toBeInTheDocument();
+    expect(screen.getByText(states.error.description)).toBeInTheDocument();
+  });
+
+  it("retries the load once from the error state", async () => {
+    const retry = vi.fn();
+    renderFocusUnconfirmed({ kind: "error", retry });
+
+    await userEvent.click(screen.getByRole("button", { name: states.error.retry }));
+
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("announces that the group map is loading without showing any state yet", () => {
+    renderFocusUnconfirmed({ kind: "loading" });
+
+    expect(screen.getByRole("status")).toHaveTextContent(states.focusUnconfirmed.loading);
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("announces the partial network through the status that announced the loading", () => {
+    const view = renderFocusUnconfirmed({ kind: "loading" });
+    const status = screen.getByRole("status");
+
+    view.rerender({ kind: "partial" });
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(
+      `${states.focusUnconfirmed.title} ${states.focusUnconfirmed.description}`,
+    );
+  });
+
+  it("announces the failed load through the status that announced the loading", () => {
+    const view = renderFocusUnconfirmed({ kind: "loading" });
+    const status = screen.getByRole("status");
+
+    view.rerender({ kind: "error", retry: vi.fn() });
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(`${states.error.title} ${states.error.description}`);
+  });
+
+  it("says the map shows only part of the network when the group is not in it", () => {
+    renderFocusUnconfirmed({ kind: "partial" });
+
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      states.focusUnconfirmed.title,
+    ]);
+    expect(screen.getByText(states.focusUnconfirmed.description)).toBeInTheDocument();
+  });
+
+  it("does not check the book for characters to call the group gone on a partial network", () => {
+    renderFocusUnconfirmed({ kind: "partial" });
+
+    expect(screen.queryByRole("heading", { name: noGroups.title })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

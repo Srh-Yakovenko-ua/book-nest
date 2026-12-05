@@ -18,18 +18,15 @@ const BACK_BUTTON_STYLES = {
 } as const;
 
 type GraphPanelBackButtonProps = {
-  name: string;
   nameOverflow?: keyof typeof BACK_BUTTON_STYLES;
   onBack: () => void;
-};
+} & ({ label: string } | { name: string });
 
-export function GraphPanelBackButton({
-  name,
-  nameOverflow = "truncate",
-  onBack,
-}: GraphPanelBackButtonProps) {
+export function GraphPanelBackButton(props: GraphPanelBackButtonProps) {
+  const { nameOverflow = "truncate", onBack } = props;
   const t = useTranslations("relationships.workspace.panel");
   const styles = BACK_BUTTON_STYLES[nameOverflow];
+  const text = "label" in props ? props.label : t("backTo", { name: props.name });
 
   return (
     <Button
@@ -41,7 +38,7 @@ export function GraphPanelBackButton({
       variant="ghost"
     >
       <ChevronLeft aria-hidden />
-      <span className={styles.label}>{t("backTo", { name })}</span>
+      <span className={styles.label}>{text}</span>
     </Button>
   );
 }

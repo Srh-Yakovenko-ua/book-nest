@@ -1,3 +1,4 @@
+import type { CharacterGraphEdgeView } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
@@ -6,15 +7,24 @@ import { describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
-import type { GraphPairSemantics } from "../../model/workspace/graph-person-semantics";
 import type { GraphNetworkAggregatePair } from "./graph-network-aggregate-details";
+import type {
+  GraphNetworkAggregateEnds,
+  GraphNetworkAggregateGroupEnd,
+} from "./graph-network-panel-target";
 
-import { makeRelationshipGraphNode } from "../../model/relationships.fixtures";
+import {
+  makeRelationshipGraphEdge,
+  makeRelationshipGraphNode,
+} from "../../model/relationships.fixtures";
 import { GraphNetworkAggregateDetails } from "./graph-network-aggregate-details";
 
-const copy = messages.relationships.workspace.networkPanel;
-
-const categoryNames = messages.relationships.categories;
+const copy = {
+  aggregate: messages.relationships.workspace.networkPanel.aggregate,
+  hiddenType: messages.relationships.workspace.connection.hidden,
+  pairTitles: messages.relationships.pairTitles,
+  scope: messages.relationships.workspace.network.stats.scope,
+};
 
 const translate = createTranslator({
   locale: "uk",
@@ -24,45 +34,26 @@ const translate = createTranslator({
 
 const SIDES = { source: "House Stark", target: "House Lannister" } as const;
 
-const LINK = { edgeCount: 14, pairCount: 7 } as const;
+const PAIR_COUNT = 7;
 
-const typeNames = messages.relationships.types;
+const ARYA = makeRelationshipGraphNode({ id: "arya", name: "Arya Stark" });
 
-const SEMANTICS: GraphPairSemantics = {
-  direction: { kind: "symmetric" },
-  maskedCount: 0,
-  relationshipCount: 2,
-  singleEdge: null,
-  tone: "mixed",
-  visibleTypes: ["enemy_of", "spouse_of"],
-};
+const TYPES = {
+  enemy: { category: "conflict", directionality: "symmetric", type: "enemy_of" },
+  hidden: { category: null, directionality: null, type: null, typeHidden: true },
+  spouse: { category: "family", directionality: "symmetric", type: "spouse_of" },
+} as const satisfies Record<string, Partial<CharacterGraphEdgeView>>;
 
-const PAIR_LABEL = `${typeNames.enemy_of} · ${typeNames.spouse_of}`;
-
-const PAIRS = Array.from({ length: LINK.pairCount }, (_, index): GraphNetworkAggregatePair => ({
-  connectionId: `connection-${index + 1}`,
-  first: makeRelationshipGraphNode({
-    id: `0c0c0c0c-0000-4000-8000-00000000001${index}`,
-    name: `Stark ${index + 1}`,
-  }),
-  second: makeRelationshipGraphNode({
-    id: `0c0c0c0c-0000-4000-8000-00000000002${index}`,
-    name: `Lannister ${index + 1}`,
-  }),
-  semantics: SEMANTICS,
-}));
+const ENDS = {
+  characterGroup: {
+    first: { kind: "character", label: ARYA.displayName, node: ARYA },
+    kind: "characterGroup",
+    second: groupEnd(SIDES.target),
+  },
+  groups: { first: groupEnd(SIDES.source), kind: "groups", second: groupEnd(SIDES.target) },
+} satisfies Record<string, GraphNetworkAggregateEnds>;
 
 const EXPLORE_PREFIX = copy.aggregate.explore.slice(0, copy.aggregate.explore.indexOf("{"));
-
-const PAIR_OPEN_PREFIX = copy.aggregate.pairs.open.slice(0, copy.aggregate.pairs.open.indexOf("{"));
-
-const PARTIAL_PREFIX = copy.aggregate.partial.slice(0, copy.aggregate.partial.indexOf("{"));
-
-const SHOW_ALL = translate("networkPanel.list.showAll", { count: LINK.pairCount });
-
-function categoryCount(count: number): string {
-  return translate("networkPanel.aggregate.categories.count", { count });
-}
 
 function exploreActions(): HTMLElement[] {
   return screen.getAllByRole("button", { name: (name) => name.startsWith(EXPLORE_PREFIX) });
@@ -72,18 +63,66 @@ function exploreName(group: string): string {
   return translate("networkPanel.aggregate.explore", { group });
 }
 
-function pairName(number: number): string {
-  return translate("networkPanel.aggregate.pairs.open", {
-    label: PAIR_LABEL,
-    names: translate("networkPanel.aggregate.pairs.names", {
-      first: `Stark ${number}`,
-      second: `Lannister ${number}`,
-    }),
+function groupEnd(name: string): GraphNetworkAggregateGroupEnd {
+  return {
+    bucket: { id: `group-${name}`, key: name, label: { kind: "group", name }, memberIds: [] },
+    kind: "group",
+    label: name,
+  };
+}
+
+function linkHeading({ source, target }: { source: string; target: string }): HTMLElement {
+  return screen.getByRole("heading", {
+    name: translate("networkPanel.aggregate.title", { source, target }),
   });
 }
 
+function pairCountText(count: number): string {
+  return translate("networkPanel.aggregate.count", { count });
+}
+
+function pairList(): HTMLElement {
+  return screen.getByRole("region", { name: copy.aggregate.pairs.title });
+}
+
+function pairOf(
+  number: number,
+  types: readonly Partial<CharacterGraphEdgeView>[] = [TYPES.enemy],
+): GraphNetworkAggregatePair {
+  const first = makeRelationshipGraphNode({ id: `stark-${number}`, name: `Stark ${number}` });
+  const second = makeRelationshipGraphNode({
+    id: `lannister-${number}`,
+    name: `Lannister ${number}`,
+  });
+  return {
+    connectionId: `connection-${number}`,
+    edges: types.map((type, index) =>
+      makeRelationshipGraphEdge({
+        id: `edge-${number}-${index}`,
+        source: first.id,
+        target: second.id,
+        ...type,
+      }),
+    ),
+    first,
+    second,
+  };
+}
+
+function pairRow(number: number): HTMLElement {
+  const names = translate("networkPanel.aggregate.pairs.names", {
+    first: `Stark ${number}`,
+    second: `Lannister ${number}`,
+  });
+  return within(pairList()).getByRole("button", { name: (name) => name.includes(`${names}:`) });
+}
+
 function pairRows(): HTMLElement[] {
-  return screen.getAllByRole("button", { name: (name) => name.startsWith(PAIR_OPEN_PREFIX) });
+  return within(pairList()).getAllByRole("listitem");
+}
+
+function pairsOf(count: number): GraphNetworkAggregatePair[] {
+  return Array.from({ length: count }, (_, index) => pairOf(index + 1));
 }
 
 function renderDetails(
@@ -91,87 +130,129 @@ function renderDetails(
 ) {
   renderWithProviders(
     <GraphNetworkAggregateDetails
-      categories={[
-        { category: "family", count: 8 },
-        { category: "social", count: 4 },
-      ]}
-      edgeCount={LINK.edgeCount}
+      ends={ENDS.groups}
       explore={[
         { label: SIDES.source, onExplore: vi.fn() },
         { label: SIDES.target, onExplore: vi.fn() },
       ]}
       hasMaskedDetails
+      initial={null}
+      isPartial={false}
       onOpenConnection={vi.fn()}
-      pairCount={LINK.pairCount}
-      pairs={PAIRS}
-      sourceLabel={SIDES.source}
-      targetLabel={SIDES.target}
-      visiblePairCount={LINK.pairCount}
+      pairCount={PAIR_COUNT}
+      pairs={pairsOf(PAIR_COUNT)}
       {...overrides}
     />,
   );
+}
+
+function searchBox(): HTMLElement {
+  return within(pairList()).getByRole("searchbox", { name: copy.aggregate.pairs.search });
 }
 
 describe("GraphNetworkAggregateDetails", () => {
   it("names both groups of the link in its heading", () => {
     renderDetails();
 
-    expect(
-      screen.getByRole("heading", { name: translate("networkPanel.aggregate.title", SIDES) }),
-    ).toBeInTheDocument();
+    expect(linkHeading(SIDES)).toBeInTheDocument();
   });
 
-  it("counts relation records and unique pairs as two separately labelled numbers", () => {
+  it("shows the character end with its initial and the group end without one", () => {
+    renderDetails({ ends: ENDS.characterGroup });
+
+    const heading = linkHeading({ source: ARYA.displayName, target: SIDES.target });
+    expect(within(heading).getByText("A")).toBeInTheDocument();
+    expect(within(heading).queryByText("H")).not.toBeInTheDocument();
+  });
+
+  it("counts the 7 pairs of characters as a single figure", () => {
     renderDetails();
 
-    const stats = screen.getByRole("region", { name: copy.aggregate.stats.label });
-    expect(
-      within(stats)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual([`${copy.aggregate.stats.relations}14`, `${copy.aggregate.stats.pairs}7`]);
+    expect(screen.getByText(pairCountText(7))).toBeInTheDocument();
   });
 
-  it("says the map shows 4 of the 7 pairs when only some of them are on it", () => {
-    renderDetails({ visiblePairCount: 4 });
+  it("shows no record statistics or category breakdown beside the pair list", () => {
+    renderDetails();
 
-    const stats = screen.getByRole("region", { name: copy.aggregate.stats.label });
-    expect(
-      within(stats).getByText(translate("networkPanel.aggregate.partial", { shown: 4, total: 7 })),
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole("region")).toEqual([pairList()]);
   });
 
-  it("leaves the visible-of-total line out when the map shows every pair", () => {
-    renderDetails({ visiblePairCount: LINK.pairCount });
-
-    expect(screen.queryByText((text) => text.startsWith(PARTIAL_PREFIX))).not.toBeInTheDocument();
-  });
-
-  it("keeps all 7 available pairs in the list when the map shows only 4", async () => {
-    renderDetails({ visiblePairCount: 4 });
-
-    await userEvent.click(screen.getByRole("button", { name: SHOW_ALL }));
+  it("lists all 7 pairs at once without a preview", () => {
+    renderDetails();
 
     expect(pairRows()).toHaveLength(7);
   });
 
-  it("breaks the records down by category without a row or count for the masked ones", () => {
+  it("shows the first 40 of 45 pairs and says how many are shown", () => {
+    renderDetails({ pairCount: 45, pairs: pairsOf(45) });
+
+    expect(pairRows()).toHaveLength(40);
+    expect(
+      within(pairList()).getByText(translate("networkPanel.list.shown", { shown: 40, total: 45 })),
+    ).toBeInTheDocument();
+  });
+
+  it("says there are no pairs to show when the link has none", () => {
+    renderDetails({ pairCount: 0, pairs: [] });
+
+    expect(within(pairList()).getByText(copy.aggregate.pairs.empty)).toBeInTheDocument();
+  });
+
+  it("filters the pairs by a typed name while the pair count stays 7", async () => {
     renderDetails();
 
-    const breakdown = screen.getByRole("region", { name: copy.aggregate.categories.title });
-    expect(within(breakdown).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(breakdown).getByText(categoryNames.family)).toBeInTheDocument();
-    expect(within(breakdown).getByText(categoryCount(8))).toBeInTheDocument();
-    expect(within(breakdown).getByText(categoryNames.social)).toBeInTheDocument();
-    expect(within(breakdown).getByText(categoryCount(4))).toBeInTheDocument();
-    expect(within(breakdown).queryByText(categoryCount(2))).not.toBeInTheDocument();
+    await userEvent.type(searchBox(), "Lannister 3");
+
+    expect(pairRows()).toHaveLength(1);
+    expect(pairRow(3)).toBeInTheDocument();
+    expect(screen.getByText(pairCountText(7))).toBeInTheDocument();
+  });
+
+  it("restores the search query the list was left with", () => {
+    renderDetails({
+      initial: {
+        expanded: true,
+        limit: 40,
+        query: "Stark 3",
+        rowKey: "connection-3",
+        scrollTop: 0,
+      },
+    });
+
+    expect(searchBox()).toHaveValue("Stark 3");
+    expect(pairRows()).toHaveLength(1);
+  });
+
+  it("shows each relationship type of a pair as its own chip", () => {
+    renderDetails({ pairCount: 1, pairs: [pairOf(1, [TYPES.enemy, TYPES.spouse])] });
+
+    const row = pairRow(1);
+    expect(within(row).getByText(copy.pairTitles.enemy_of)).toBeInTheDocument();
+    expect(within(row).getByText(copy.pairTitles.spouse_of)).toBeInTheDocument();
+  });
+
+  it("shows a hidden relationship type as a hidden chip", () => {
+    renderDetails({ pairCount: 1, pairs: [pairOf(1, [TYPES.hidden, TYPES.enemy])] });
+
+    expect(within(pairRow(1)).getByText(copy.hiddenType)).toBeInTheDocument();
+  });
+
+  it("notes a partial network that the pairs cover only the received part", () => {
+    renderDetails({ isPartial: true });
+
+    expect(screen.getByText(copy.scope.partial)).toBeInTheDocument();
+  });
+
+  it("leaves the partial network note out when the whole network was received", () => {
+    renderDetails();
+
+    expect(screen.queryByText(copy.scope.partial)).not.toBeInTheDocument();
   });
 
   it("notes that some details are hidden when some records are masked", () => {
     renderDetails();
 
-    const breakdown = screen.getByRole("region", { name: copy.aggregate.categories.title });
-    expect(within(breakdown).getByText(copy.aggregate.masked)).toBeInTheDocument();
+    expect(screen.getByText(copy.aggregate.masked)).toBeInTheDocument();
   });
 
   it("leaves the hidden details note out when no record is masked", () => {
@@ -180,34 +261,29 @@ describe("GraphNetworkAggregateDetails", () => {
     expect(screen.queryByText(copy.aggregate.masked)).not.toBeInTheDocument();
   });
 
-  it("previews the first 5 of 7 pairs behind a collapsed show all", () => {
-    renderDetails();
-
-    expect(pairRows()).toHaveLength(5);
-    expect(screen.getByRole("button", { name: pairName(5) })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: pairName(6) })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: SHOW_ALL })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-  });
-
-  it("lists all 7 pairs once show all is chosen", async () => {
-    renderDetails();
-
-    await userEvent.click(screen.getByRole("button", { name: SHOW_ALL }));
-
-    expect(pairRows()).toHaveLength(7);
-    expect(screen.getByRole("button", { name: pairName(7) })).toBeInTheDocument();
-  });
-
-  it("opens the clicked pair by its connection id", async () => {
+  it("opens the clicked pair by its connection id and remembers its row", async () => {
     const onOpenConnection = vi.fn();
     renderDetails({ onOpenConnection });
 
-    await userEvent.click(screen.getByRole("button", { name: pairName(3) }));
+    await userEvent.click(pairRow(3));
 
-    expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith("connection-3");
+    expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith({
+      connectionId: "connection-3",
+      list: expect.objectContaining({ rowKey: "connection-3" }),
+    });
+  });
+
+  it("remembers the search query with the pair opened from a filtered list", async () => {
+    const onOpenConnection = vi.fn();
+    renderDetails({ onOpenConnection });
+
+    await userEvent.type(searchBox(), "Lannister 3");
+    await userEvent.click(pairRow(3));
+
+    expect(onOpenConnection).toHaveBeenCalledExactlyOnceWith({
+      connectionId: "connection-3",
+      list: expect.objectContaining({ query: "Lannister 3", rowKey: "connection-3" }),
+    });
   });
 
   it("offers one explore action per group of a link between two groups", () => {

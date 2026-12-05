@@ -22,7 +22,9 @@ const DEFAULT_PARAMS: GraphWorkspaceParams = {
   from: null,
   lines: "primary",
   networkFocus: null,
-  networkGroup: "group",
+  networkGroup: null,
+  networkGroups: [],
+  networkRoles: [],
   path: false,
   personMode: "map",
   to: null,
@@ -108,6 +110,27 @@ describe("toGraphWorkspaceSceneRequest", () => {
       identityKey: toGraphSceneKey(["book", mapRequest, "group"]),
       kind: "person",
       request: mapRequest,
+    });
+  });
+
+  it("asks the same network graph whatever groups and roles are selected", () => {
+    const params: GraphWorkspaceParams = { ...FILTERED_PARAMS, view: "network" };
+    const withoutNetworkFiltersRequest = toGraphWorkspaceSceneRequest(params);
+    const withNetworkFiltersRequest = toGraphWorkspaceSceneRequest({
+      ...params,
+      networkGroups: ["none", "north"],
+      networkRoles: ["major"],
+    });
+
+    expect({
+      identityKey: toGraphSceneKey(["book", withNetworkFiltersRequest, "group"]),
+      request: withNetworkFiltersRequest,
+    }).toEqual({
+      identityKey: toGraphSceneKey(["book", withoutNetworkFiltersRequest, "group"]),
+      request: {
+        filters: { categories: ["family", "social"], types: ["spouse_of", "friend_of"] },
+        kind: "network",
+      },
     });
   });
 

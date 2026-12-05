@@ -1,7 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
-
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -12,28 +10,22 @@ import { countGraphWorkspaceFilters } from "../../model/workspace/graph-workspac
 import { GraphFiltersBody } from "./graph-filters-body";
 import { GraphFiltersSheet } from "./graph-filters-sheet";
 
-export type GraphPersonFiltersPanelProps = GraphFilters & {
-  description?: ReactNode;
+type GraphPersonFiltersPanelProps = GraphFilters & {
   onChange: (filters: GraphFilters) => void;
-  onOpenChange?: (open: boolean) => void;
   onReset: () => void;
   triggerId: string;
   triggerSize?: GraphFiltersTriggerSize;
-  typesHint?: string;
 };
 
 const EMPTY_FILTERS: GraphFilters = { categories: [], types: [] };
 
 export function GraphPersonFiltersPanel({
   categories,
-  description,
   onChange,
-  onOpenChange,
   onReset,
   triggerId,
   triggerSize,
   types,
-  typesHint,
 }: GraphPersonFiltersPanelProps) {
   const t = useTranslations("relationships.workspace");
   const [draft, setDraft] = useState<GraphFilters>(EMPTY_FILTERS);
@@ -43,11 +35,10 @@ export function GraphPersonFiltersPanel({
   return (
     <GraphFiltersSheet
       count={filterCount}
-      description={description ?? t("help.filters")}
+      description={t("help.filters")}
       onApply={() => onChange(draft)}
       onOpenChange={(open) => {
         if (open) setDraft({ categories, types });
-        onOpenChange?.(open);
       }}
       reset={{
         disabled: hasNoFilters,
@@ -64,7 +55,7 @@ export function GraphPersonFiltersPanel({
         categories={draft.categories}
         onChange={setDraft}
         types={draft.types}
-        typesHint={typesHint ?? t("filters.panel.explanation")}
+        typesHint={t("filters.panel.explanation")}
       />
     </GraphFiltersSheet>
   );

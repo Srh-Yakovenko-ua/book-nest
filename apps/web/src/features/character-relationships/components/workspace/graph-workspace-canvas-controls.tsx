@@ -1,10 +1,11 @@
 "use client";
 
 import type { CharacterGraphViewport, Nullable } from "@app/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { Panel, useNodesInitialized, useReactFlow, useStore, useStoreApi } from "@xyflow/react";
 import {
+  List,
   ListRestart,
   LocateFixed,
   MapIcon,
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useFormatter, useTranslations } from "next-intl";
-import { use, useEffect, useRef } from "react";
+import { use, useEffect, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -40,10 +41,11 @@ import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 
 import { GENEALOGY_CAMERA } from "../../model/workspace/graph-genealogy-camera";
 import { GraphCameraStateContext } from "./graph-camera-state-context";
+import { GraphConnectionsListDialog } from "./graph-connections-list";
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
 import { GraphPersonSceneContext } from "./graph-person-scene-context";
 import { GraphTreeSceneContext } from "./graph-tree-scene-context";
-import { useGraphNetworkCamera } from "./use-graph-network-camera";
+import { toGraphNetworkCover, useGraphNetworkCamera } from "./use-graph-network-camera";
 import { GRAPH_PERSON_CONTROLS_COVER, useGraphPersonCamera } from "./use-graph-person-camera";
 import { useGraphTreeCamera } from "./use-graph-tree-camera";
 
@@ -152,6 +154,10 @@ export function GraphWorkspaceCanvasControls({
     GRAPH_PERSON_CONTROLS_COVER[position];
   const miniMap = treeScene?.miniMap ?? personScene?.miniMap ?? networkScene?.miniMap ?? null;
   const resetMap = networkScene?.onResetMap ?? personScene?.onResetMap ?? null;
+  const connectionsList = networkScene?.connectionsList ?? null;
+  const [isListOpen, setListOpen] = useState(false);
+  if (connectionsList === null && isListOpen) setListOpen(false);
+  const listTrigger = useRef<HTMLButtonElement>(null);
   const duration = prefersReducedMotion
     ? CANVAS_CONTROLS.reducedDurationMs
     : CANVAS_CONTROLS.durationMs;
@@ -170,6 +176,18 @@ export function GraphWorkspaceCanvasControls({
       camera.resume({ cover: personCover, labels: personScene.labels, rootId, viewport: carried });
       return;
     }
+    if (viewport !== null && networkScene !== null) {
+      const refitted = networkCamera.keepInView({
+        cover: toGraphNetworkCover(networkScene),
+        viewport,
+      });
+      if (refitted !== null) {
+        networkScene.onCameraChange(refitted);
+        return;
+      }
+      void flow.setViewport(viewport);
+      return;
+    }
     if (viewport !== null) {
       void flow.setViewport(viewport);
       return;
@@ -185,7 +203,7 @@ export function GraphWorkspaceCanvasControls({
       return;
     }
     if (networkScene !== null) {
-      const started = networkCamera.start(personCover);
+      const started = networkCamera.start(toGraphNetworkCover(networkScene));
       if (started !== null) networkScene.onCameraChange(started);
       return;
     }
@@ -225,7 +243,7 @@ export function GraphWorkspaceCanvasControls({
 
   function fitAll() {
     if (networkScene !== null) {
-      camera.fitAll({ cover: personCover, duration });
+      camera.fitAll({ cover: toGraphNetworkCover(networkScene), duration });
       setCameraMode("auto");
       return;
     }
@@ -302,7 +320,7 @@ export function GraphWorkspaceCanvasControls({
       })
     : toRailOverflow({
         canCompact: treeScene !== null || networkScene !== null,
-        extraHeight: toExtraHeight(resetMap),
+        extraHeight: toExtraHeight([resetMap, connectionsList]),
         orientation,
         paneHeight,
         paneWidth,
@@ -376,6 +394,16 @@ export function GraphWorkspaceCanvasControls({
               <MapIcon aria-hidden />
             </PersonControl>
           )}
+          {connectionsList === null ? null : (
+            <PersonControl
+              label={tNetwork("openList")}
+              onClick={() => setListOpen(true)}
+              placement={placement}
+              ref={listTrigger}
+            >
+              <List aria-hidden />
+            </PersonControl>
+          )}
           {layout === null ? null : (
             <>
               <span aria-hidden className={CANVAS_CONTROLS.personSeparator[orientation]} />
@@ -416,6 +444,7 @@ export function GraphWorkspaceCanvasControls({
                 <Button
                   aria-label={t("more")}
                   className={CANVAS_CONTROLS.personButton[buttonSize]}
+                  ref={listTrigger}
                   size="icon-lg"
                   type="button"
                   variant="ghost"
@@ -439,9 +468,17 @@ export function GraphWorkspaceCanvasControls({
                 {t(miniMap.isOpen ? "miniMap.hide" : "miniMap.show")}
               </DropdownMenuItem>
             )}
+            {connectionsList === null ? null : (
+              <DropdownMenuItem onSelect={() => setListOpen(true)}>
+                <List aria-hidden />
+                {tNetwork("openList")}
+              </DropdownMenuItem>
+            )}
             {layout === null ? null : (
               <>
-                {!hasFocusOnRail || miniMap !== null ? <DropdownMenuSeparator /> : null}
+                {!hasFocusOnRail || miniMap !== null || connectionsList !== null ? (
+                  <DropdownMenuSeparator />
+                ) : null}
                 <DropdownMenuItem disabled={!layout.canSave || layout.isBusy} onSelect={saveLayout}>
                   <Save aria-hidden />
                   {t("save")}
@@ -467,6 +504,15 @@ export function GraphWorkspaceCanvasControls({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {networkScene === null || connectionsList === null ? null : (
+        <GraphConnectionsListDialog
+          fallbackFocusId={networkScene.statusId}
+          list={connectionsList}
+          onOpenChange={setListOpen}
+          open={isListOpen}
+          returnFocus={listTrigger}
+        />
+      )}
     </Panel>
   );
 }
@@ -479,6 +525,7 @@ function PersonControl({
   onClick,
   placement,
   pressed,
+  ref,
 }: {
   children: ReactNode;
   disabled?: boolean;
@@ -487,6 +534,7 @@ function PersonControl({
   onClick: () => void;
   placement: RailPlacement;
   pressed?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <Tooltip>
@@ -497,6 +545,7 @@ function PersonControl({
           className={CANVAS_CONTROLS.personButton[placement.size]}
           disabled={disabled}
           onClick={onClick}
+          ref={ref}
           size="icon-lg"
           type="button"
           variant="ghost"
@@ -511,8 +560,8 @@ function PersonControl({
   );
 }
 
-function toExtraHeight(resetMap: Nullable<() => void>): number {
-  return resetMap === null ? 0 : CANVAS_CONTROLS.extraControl;
+function toExtraHeight(extraControls: readonly Nullable<object>[]): number {
+  return extraControls.filter((control) => control !== null).length * CANVAS_CONTROLS.extraControl;
 }
 
 function toPersonRailLength({

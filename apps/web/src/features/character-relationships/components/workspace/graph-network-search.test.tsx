@@ -14,7 +14,7 @@ import {
   makeRelationshipGraph,
   makeRelationshipGraphNode,
 } from "../../model/relationships.fixtures";
-import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
+import { buildNetworkIndex, toNetworkBucketId } from "../../model/workspace/graph-network-index";
 import { GraphNetworkSearch } from "./graph-network-search";
 
 const copy = messages.relationships.workspace.networkSearch;
@@ -26,6 +26,7 @@ const translate = createTranslator({
 });
 
 const GROUPS = {
+  maesters: { id: "0a0a0a0a-0000-4000-8000-000000000003", name: "Maesters" },
   marauders: { id: "0a0a0a0a-0000-4000-8000-000000000001", name: "Marauders" },
   market: { id: "0a0a0a0a-0000-4000-8000-000000000002", name: "Old Market" },
 } as const;
@@ -58,6 +59,11 @@ const CHARACTERS = {
     id: "0b0b0b0b-0000-4000-8000-000000000012",
     name: "Jon Snow",
   }),
+  luwin: makeRelationshipGraphNode({
+    clusterId: GROUPS.maesters.id,
+    id: "0b0b0b0b-0000-4000-8000-000000000015",
+    name: "Maester Luwin",
+  }),
   marcus: makeRelationshipGraphNode({
     clusterId: GROUPS.marauders.id,
     id: "0b0b0b0b-0000-4000-8000-000000000013",
@@ -70,6 +76,13 @@ const CHARACTERS = {
   }),
 };
 
+const HIDDEN_GROUP: NetworkBucket = {
+  id: toNetworkBucketId(GROUPS.maesters.id),
+  key: GROUPS.maesters.id,
+  label: { kind: "group", name: GROUPS.maesters.name },
+  memberIds: [CHARACTERS.luwin.id],
+};
+
 const INDEX = buildNetworkIndex({
   graph: makeRelationshipGraph({
     clusterBy: "group",
@@ -77,7 +90,6 @@ const INDEX = buildNetworkIndex({
     edges: [],
     nodes: [CHARACTERS.jonInMarauders, CHARACTERS.jonInMarket, CHARACTERS.marcus],
   }),
-  grouping: "group",
 });
 
 function indexOfNamesakes(count: number): NetworkIndex {
@@ -94,7 +106,6 @@ function indexOfNamesakes(count: number): NetworkIndex {
         }),
       ),
     }),
-    grouping: "group",
   });
 }
 
@@ -105,12 +116,15 @@ function labelOf(bucket: NetworkBucket): string {
 function renderSearch(overrides: Partial<ComponentProps<typeof GraphNetworkSearch>> = {}) {
   renderWithProviders(
     <GraphNetworkSearch
+      blockedBuckets={[]}
+      blockedGroupOf={() => null}
       blockedNodes={[]}
       index={INDEX}
       inputRef={createRef<HTMLInputElement>()}
+      isPartial={false}
       labelOf={labelOf}
-      onOpenChange={vi.fn()}
       onPickBlocked={vi.fn()}
+      onPickBlockedGroup={vi.fn()}
       onPickCharacter={vi.fn()}
       onPickGroup={vi.fn()}
       {...overrides}
@@ -147,15 +161,13 @@ describe("GraphNetworkSearch", () => {
   });
 
   it("stays closed when the field only receives focus", () => {
-    const onOpenChange = vi.fn();
-    renderSearch({ onOpenChange });
+    renderSearch();
 
     act(() => searchField().focus());
 
     expect(searchField()).toHaveFocus();
     expect(searchField()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText(copy.hint)).not.toBeInTheDocument();
-    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("opens the empty field with the down arrow", async () => {
@@ -250,6 +262,23 @@ describe("GraphNetworkSearch", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
+  it("announces that a partial map may miss the name when nothing is found", async () => {
+    renderSearch({ isPartial: true });
+
+    await userEvent.type(searchField(), "zzz");
+
+    expect(screen.getByRole("status")).toHaveTextContent(copy.partialHint);
+  });
+
+  it("announces no partial map warning when the whole network is loaded and nothing is found", async () => {
+    renderSearch({ isPartial: false });
+
+    await userEvent.type(searchField(), "zzz");
+
+    expect(screen.getByRole("status")).toHaveTextContent(translate("found", { count: 0 }));
+    expect(screen.getByRole("status")).not.toHaveTextContent(copy.partialHint);
+  });
+
   it("shows the first 30 of 31 matches and asks to refine the query", async () => {
     renderSearch({ index: indexOfNamesakes(31) });
 
@@ -318,12 +347,51 @@ describe("GraphNetworkSearch", () => {
 
     await userEvent.type(searchField(), "marek");
     const blocked = screen.getByRole("group", { name: copy.blocked });
-    expect(within(blocked).getByText(copy.blockedHint)).toBeInTheDocument();
     expect(within(blocked).getByText(copy.blockedMeta)).toBeInTheDocument();
     await userEvent.click(within(blocked).getByText(CHARACTERS.marek.displayName));
 
     expect(onPickBlocked).toHaveBeenCalledExactlyOnceWith(CHARACTERS.marek);
     expect(onPickCharacter).not.toHaveBeenCalled();
+  });
+
+  it("lists a group hidden by the filters next to the hidden characters, apart from the shown groups", async () => {
+    renderSearch({ blockedBuckets: [HIDDEN_GROUP], blockedNodes: [CHARACTERS.luwin] });
+
+    await userEvent.type(searchField(), "maester");
+
+    const blocked = screen.getByRole("group", { name: copy.blocked });
+    expect(within(blocked).getByText(GROUPS.maesters.name)).toBeInTheDocument();
+    expect(within(blocked).getByText(copy.blockedGroupMeta)).toBeInTheDocument();
+    expect(within(blocked).getByText(CHARACTERS.luwin.displayName)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: copy.groups })).not.toBeInTheDocument();
+  });
+
+  it("names the group of a character hidden by the filters", async () => {
+    renderSearch({
+      blockedGroupOf: (characterId) =>
+        characterId === CHARACTERS.luwin.id ? GROUPS.maesters.name : null,
+      blockedNodes: [CHARACTERS.luwin],
+    });
+
+    await userEvent.type(searchField(), "luwin");
+
+    expect(
+      within(screen.getByRole("option", { name: /Maester Luwin/ })).getByText(
+        translate("blockedInGroupMeta", { group: GROUPS.maesters.name }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("hands a picked hidden group to the hidden-group handler, not the group handler", async () => {
+    const onPickBlockedGroup = vi.fn();
+    const onPickGroup = vi.fn();
+    renderSearch({ blockedBuckets: [HIDDEN_GROUP], onPickBlockedGroup, onPickGroup });
+
+    await userEvent.type(searchField(), "maesters");
+    await userEvent.click(screen.getByRole("option", { name: /Maesters/ }));
+
+    expect(onPickBlockedGroup).toHaveBeenCalledExactlyOnceWith(HIDDEN_GROUP);
+    expect(onPickGroup).not.toHaveBeenCalled();
   });
 
   it("clears the text with X and keeps the focus in the field", async () => {
@@ -336,16 +404,32 @@ describe("GraphNetworkSearch", () => {
     expect(searchField()).toHaveFocus();
   });
 
+  it("clears the text without picking anything that would move the map", async () => {
+    const onPickBlocked = vi.fn();
+    const onPickBlockedGroup = vi.fn();
+    const onPickCharacter = vi.fn();
+    const onPickGroup = vi.fn();
+    renderSearch({ onPickBlocked, onPickBlockedGroup, onPickCharacter, onPickGroup });
+    await userEvent.type(searchField(), "marcus");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.clear }));
+
+    expect(onPickBlocked).not.toHaveBeenCalled();
+    expect(onPickBlockedGroup).not.toHaveBeenCalled();
+    expect(onPickCharacter).not.toHaveBeenCalled();
+    expect(onPickGroup).not.toHaveBeenCalled();
+  });
+
   it("closes the results on Escape and keeps the typed text", async () => {
-    const onOpenChange = vi.fn();
-    renderSearch({ onOpenChange });
+    const onPickCharacter = vi.fn();
+    renderSearch({ onPickCharacter });
     await userEvent.type(searchField(), "marcus");
 
     await userEvent.keyboard("{Escape}");
 
     expect(screen.queryByRole("listbox", { name: copy.listLabel })).not.toBeInTheDocument();
     expect(searchField()).toHaveValue("marcus");
-    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(onPickCharacter).not.toHaveBeenCalled();
   });
 
   it("leaves the focus where the pick moved it", async () => {

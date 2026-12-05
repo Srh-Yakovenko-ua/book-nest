@@ -1,44 +1,40 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-
-import { LayoutGrid, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { X } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
+import type {
+  NetworkBlockedTarget,
+  NetworkFilterKind,
+} from "../../model/workspace/graph-network-filters";
 import type { GraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphSceneSelectionKind } from "./graph-scene-context";
 
-import { getBookCharactersListPath } from "../../model/workspace/graph-workspace-routes";
 import { GRAPH_NOTICE_ROW } from "./graph-notice-row";
 import { GraphSceneStatus } from "./graph-scene-status";
 
-const NETWORK_NOTICES = {
-  actionable: ["importanceUnknown", "networkUnlinked"],
-  row: GRAPH_NOTICE_ROW,
-} as const;
-
 export type GraphNetworkNotice =
-  | { kind: "blocked"; name: string }
+  | {
+      filters: readonly NetworkFilterKind[];
+      kind: "blocked";
+      name: string;
+      target: NetworkBlockedTarget["kind"];
+    }
   | { kind: "focusMissing" }
-  | { kind: "groupFiltered" }
   | { kind: "layoutStale" }
   | { kind: "staleSelection"; selection: GraphSceneSelectionKind };
 
 export type GraphNetworkNoticeKind = GraphNetworkNotice["kind"];
 
 type GraphNetworkNoticesProps = {
-  bookId: string;
-  hasActiveFilters: boolean;
   notices: readonly GraphNetworkNotice[];
   onConfirmOverwrite: () => void;
   onDismiss: (kind: GraphNetworkNoticeKind) => void;
   onDismissOverwrite: () => void;
-  onOpenMapView: Nullable<() => void>;
   onResetBlocked: () => void;
   onResetFilters: () => void;
   pendingOverwrite: boolean;
@@ -46,97 +42,39 @@ type GraphNetworkNoticesProps = {
 };
 
 export function GraphNetworkNotices({
-  bookId,
-  hasActiveFilters,
   notices,
   onConfirmOverwrite,
   onDismiss,
   onDismissOverwrite,
-  onOpenMapView,
   onResetBlocked,
   onResetFilters,
   pendingOverwrite,
   presentation,
 }: GraphNetworkNoticesProps) {
   const t = useTranslations("relationships.workspace");
-  const plainNotices = presentation.notices.filter(
-    (notice) => !NETWORK_NOTICES.actionable.some((actionable) => actionable === notice),
-  );
-  const isImportanceUnknown = presentation.notices.includes("importanceUnknown");
-  const isUnlinked = presentation.notices.includes("networkUnlinked");
   const hasVisibleNotice =
-    plainNotices.length > 0 ||
-    isImportanceUnknown ||
-    isUnlinked ||
-    notices.length > 0 ||
-    pendingOverwrite;
+    presentation.notices.length > 0 || notices.length > 0 || pendingOverwrite;
 
   return (
     <div className={cn("flex flex-col gap-2", !hasVisibleNotice && "sr-only")}>
-      <GraphSceneStatus empty={null} notices={plainNotices} onResetFilters={onResetFilters} />
-      {isUnlinked ? (
-        <div className={NETWORK_NOTICES.row} role="status">
-          <span className="min-w-0 flex-1">
-            <span className="font-medium">
-              {hasActiveFilters
-                ? t("network.states.filtered.title")
-                : t("network.states.noLinks.title")}
-            </span>{" "}
-            <span className="text-muted-foreground">
-              {hasActiveFilters
-                ? t("network.states.filtered.description")
-                : t("notices.networkUnlinked")}
-            </span>
-          </span>
-          {hasActiveFilters ? (
-            <Button onClick={onResetFilters} size="sm" type="button" variant="outline">
-              {t("network.states.filtered.action")}
-            </Button>
-          ) : (
-            <Button asChild size="sm" variant="outline">
-              <Link href={getBookCharactersListPath(bookId)}>
-                {t("network.states.noLinks.action")}
-              </Link>
-            </Button>
-          )}
-        </div>
-      ) : null}
-      {isImportanceUnknown ? (
-        <div className={NETWORK_NOTICES.row}>
-          <span className="min-w-0 flex-1">{t("notices.importanceUnknown")}</span>
-          {onOpenMapView === null ? null : (
-            <Button onClick={onOpenMapView} size="sm" type="button" variant="outline">
-              <LayoutGrid aria-hidden />
-              {t("network.notices.mapView")}
-            </Button>
-          )}
-        </div>
-      ) : null}
+      <div aria-live="polite" className={cn(presentation.notices.length === 0 && "sr-only")}>
+        <GraphSceneStatus
+          empty={null}
+          notices={presentation.notices}
+          onResetFilters={onResetFilters}
+        />
+      </div>
       <div
         aria-live="polite"
         className={cn("flex flex-col gap-2", notices.length === 0 && "sr-only")}
       >
         {notices.map((notice) => (
-          <div className={NETWORK_NOTICES.row} key={notice.kind}>
+          <div className={GRAPH_NOTICE_ROW} key={notice.kind}>
             <span className="min-w-0 flex-1">
               <NoticeText notice={notice} />
             </span>
             {notice.kind === "blocked" ? (
-              <Button
-                aria-label={t("network.notices.resetBlockedLabel", { name: notice.name })}
-                autoFocus
-                onClick={onResetBlocked}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t("network.notices.resetBlocked")}
-              </Button>
-            ) : null}
-            {notice.kind === "groupFiltered" ? (
-              <Button onClick={onResetFilters} size="sm" type="button" variant="outline">
-                {t("filters.reset")}
-              </Button>
+              <ResetBlockedButton notice={notice} onReset={onResetBlocked} />
             ) : null}
             <Button
               aria-label={t("network.notices.dismiss")}
@@ -151,7 +89,7 @@ export function GraphNetworkNotices({
         ))}
       </div>
       {pendingOverwrite ? (
-        <div className={NETWORK_NOTICES.row} role="alert">
+        <div className={GRAPH_NOTICE_ROW} role="alert">
           <span>{t("canvas.overwrite")}</span>
           <Button onClick={onConfirmOverwrite} size="sm" type="button">
             {t("canvas.confirmOverwrite")}
@@ -167,13 +105,16 @@ export function GraphNetworkNotices({
 
 function NoticeText({ notice }: { notice: GraphNetworkNotice }) {
   const t = useTranslations("relationships.workspace.network.notices");
+  const toFilterList = useBlockedFilterList();
   switch (notice.kind) {
     case "blocked":
-      return t("blocked");
+      return t("blocked", {
+        filters: toFilterList(notice.filters),
+        name: notice.name,
+        target: notice.target,
+      });
     case "focusMissing":
       return t("focusMissing");
-    case "groupFiltered":
-      return t("groupFiltered");
     case "layoutStale":
       return t("layoutStale");
     case "staleSelection":
@@ -181,4 +122,44 @@ function NoticeText({ notice }: { notice: GraphNetworkNotice }) {
     default:
       return assertNever(notice);
   }
+}
+
+function ResetBlockedButton({
+  notice,
+  onReset,
+}: {
+  notice: Extract<GraphNetworkNotice, { kind: "blocked" }>;
+  onReset: () => void;
+}) {
+  const t = useTranslations("relationships.workspace.network.notices");
+  const toFilterList = useBlockedFilterList();
+  const action = t("resetBlocked", { count: notice.filters.length });
+
+  return (
+    <Button
+      aria-label={t("resetBlockedLabel", {
+        action,
+        filters: toFilterList(notice.filters),
+        name: notice.name,
+        target: notice.target,
+      })}
+      autoFocus
+      onClick={onReset}
+      size="sm"
+      type="button"
+      variant="outline"
+    >
+      {action}
+    </Button>
+  );
+}
+
+function useBlockedFilterList(): (filters: readonly NetworkFilterKind[]) => string {
+  const t = useTranslations("relationships.workspace.network.notices.blockedFilters");
+  const format = useFormatter();
+  return (filters) =>
+    format.list(
+      filters.map((filter) => t(filter)),
+      { type: "conjunction" },
+    );
 }

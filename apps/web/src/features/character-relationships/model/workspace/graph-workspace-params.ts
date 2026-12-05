@@ -1,4 +1,6 @@
 import {
+  type BookCharacterImportance,
+  BookCharacterImportanceSchema,
   CHARACTER_GRAPH_DEPTH_DEFAULT,
   CHARACTER_GRAPH_DEPTH_MAX,
   CHARACTER_GRAPH_DEPTH_MIN,
@@ -32,7 +34,12 @@ export const GRAPH_PERSON_LINES = ["primary", "all"] as const;
 
 export const GRAPH_TREE_SCOPES = ["branch", "full"] as const;
 
-export const NETWORK_GROUPINGS = ["group", "components", "importance"] as const;
+export type GraphNetworkFilters = Pick<GraphWorkspaceParams, "networkGroups" | "networkRoles">;
+
+export type GraphNetworkFilterValues = Pick<
+  GraphWorkspaceParams,
+  "categories" | "networkGroups" | "networkRoles" | "types"
+>;
 
 export type GraphPersonLines = (typeof GRAPH_PERSON_LINES)[number];
 
@@ -44,12 +51,13 @@ export type GraphWorkspaceParams = inferParserType<typeof graphWorkspaceParsers>
 
 export type GraphWorkspaceView = (typeof GRAPH_WORKSPACE_VIEWS)[number];
 
-export type NetworkGrouping = (typeof NETWORK_GROUPINGS)[number];
-
 const UuidSchema = z.uuid();
 
-const NETWORK_FOCUS = {
-  pattern: /^[a-z0-9_-]{1,64}$/,
+const NETWORK_PARAMS = {
+  compatibleLegacyGrouping: "group",
+  keyPattern: /^[a-z0-9_-]{1,64}$/,
+  legacyGroupings: ["group", "components", "importance"],
+  roles: BookCharacterImportanceSchema.options,
 } as const;
 
 const TREE_LINKS = {
@@ -81,10 +89,10 @@ const parseAsUuid = createParser({
   serialize: (value: string) => value,
 });
 
-const parseAsNetworkFocus = createParser({
+const parseAsNetworkKey = createParser({
   parse: (value: string) => {
     const key = value.toLowerCase();
-    return NETWORK_FOCUS.pattern.test(key) ? key : null;
+    return NETWORK_PARAMS.keyPattern.test(key) ? key : null;
   },
   serialize: (value: string) => value,
 });
@@ -121,8 +129,10 @@ export const graphWorkspaceParsers = {
   }).withDefault(CHARACTER_GRAPH_DEPTH_DEFAULT),
   from: parseAsUuid,
   lines: parseAsStringLiteral(GRAPH_PERSON_LINES).withDefault("primary"),
-  networkFocus: parseAsNetworkFocus,
-  networkGroup: parseAsStringLiteral(NETWORK_GROUPINGS).withDefault("group"),
+  networkFocus: parseAsNetworkKey,
+  networkGroup: parseAsStringLiteral(NETWORK_PARAMS.legacyGroupings),
+  networkGroups: parseAsArrayOf(parseAsNetworkKey).withDefault([]),
+  networkRoles: parseAsArrayOf(parseAsStringLiteral(NETWORK_PARAMS.roles)).withDefault([]),
   path: parseAsPathFlag.withDefault(false),
   personMode: parseAsStringLiteral(GRAPH_PERSON_MODES).withDefault("map"),
   to: parseAsUuid,
@@ -143,6 +153,11 @@ const FILTERS_RESET = {
   types: [],
 } satisfies Pick<GraphWorkspaceParams, "categories" | "types">;
 
+const NETWORK_FILTERS_RESET = {
+  networkGroups: [],
+  networkRoles: [],
+} satisfies GraphNetworkFilters;
+
 export const GRAPH_WORKSPACE_RESET = {
   filters: FILTERS_RESET,
   map: {
@@ -153,37 +168,60 @@ export const GRAPH_WORKSPACE_RESET = {
   },
   network: {
     ...FILTERS_RESET,
+    ...NETWORK_FILTERS_RESET,
     from: null,
     networkFocus: null,
-    networkGroup: "group",
+    networkGroup: null,
     path: false,
     to: null,
+  },
+  networkFilters: {
+    ...FILTERS_RESET,
+    ...NETWORK_FILTERS_RESET,
   },
 } satisfies {
   filters: Pick<GraphWorkspaceParams, "categories" | "types">;
   map: Pick<GraphWorkspaceParams, "categories" | "characterId" | "depth" | "lines" | "types">;
   network: Pick<
     GraphWorkspaceParams,
-    "categories" | "from" | "networkFocus" | "networkGroup" | "path" | "to" | "types"
+    | "categories"
+    | "from"
+    | "networkFocus"
+    | "networkGroup"
+    | "networkGroups"
+    | "networkRoles"
+    | "path"
+    | "to"
+    | "types"
   >;
+  networkFilters: GraphNetworkFilterValues;
 };
 
 export function canonicalizeGraphWorkspaceParams(
   params: GraphWorkspaceParams,
 ): GraphWorkspaceParams {
-  const filters = normalizeGraphWorkspaceFilters({
-    categories: params.categories,
-    types: params.types,
-  });
+  const isNetwork = params.view === "network";
+  const keepsNetworkFocus =
+    isNetwork &&
+    (params.networkGroup === null ||
+      params.networkGroup === NETWORK_PARAMS.compatibleLegacyGrouping);
   return {
     ...params,
-    ...filters,
+    ...normalizeGraphWorkspaceFilters({ categories: params.categories, types: params.types }),
+    ...normalizeGraphNetworkFilters(isNetwork ? params : NETWORK_FILTERS_RESET),
     from: params.path ? params.from : null,
     lines: params.view === "person" ? params.lines : "primary",
-    networkFocus: params.view === "network" ? params.networkFocus : null,
+    networkFocus: keepsNetworkFocus ? params.networkFocus : null,
+    networkGroup: null,
     personMode: params.view === "person" ? params.personMode : "map",
     to: params.path ? params.to : null,
   };
+}
+
+export function countGraphNetworkFilters(params: GraphNetworkFilterValues): number {
+  return (
+    countGraphWorkspaceFilters(params) + params.networkGroups.length + params.networkRoles.length
+  );
 }
 
 export function countGraphWorkspaceFilters(
@@ -214,6 +252,19 @@ export function needsGraphWorkspaceCanonicalReplace({
   return Object.keys(graphWorkspaceParsers).some(
     (key) => (search.get(key) ?? null) !== (expected.get(key) ?? null),
   );
+}
+
+export function normalizeGraphNetworkFilters({
+  networkGroups,
+  networkRoles,
+}: {
+  networkGroups: readonly string[];
+  networkRoles: readonly BookCharacterImportance[];
+}): GraphNetworkFilters {
+  return {
+    networkGroups: [...new Set(networkGroups)].sort(),
+    networkRoles: NETWORK_PARAMS.roles.filter((role) => networkRoles.includes(role)),
+  };
 }
 
 export function normalizeGraphWorkspaceFilters({

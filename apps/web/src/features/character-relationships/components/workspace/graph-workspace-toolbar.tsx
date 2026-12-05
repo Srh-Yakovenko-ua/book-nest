@@ -73,11 +73,15 @@ export function GraphWorkspaceToolbar({
     return (
       <GraphNetworkToolbar
         filters={{
-          categories: params.categories,
-          onChange: actions.setFilters,
-          onReset: actions.resetFilters,
+          onChange: actions.setNetworkFilters,
+          onReset: actions.resetNetworkFilters,
           triggerId: filtersTriggerId,
-          types: params.types,
+          values: {
+            categories: params.categories,
+            networkGroups: params.networkGroups,
+            networkRoles: params.networkRoles,
+            types: params.types,
+          },
         }}
         network={network}
         onOpenPath={() => actions.openPath({ from: null, origin: "toolbar" })}

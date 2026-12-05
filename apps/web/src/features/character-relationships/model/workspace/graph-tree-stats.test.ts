@@ -12,7 +12,6 @@ import {
   RELATIONSHIP_FIXTURE,
 } from "../relationships.fixtures";
 import { EMPTY_GENEALOGY_EXPANSION } from "./graph-genealogy-scene";
-import { EMPTY_NETWORK_EXPANSION } from "./graph-network-scene";
 import { EMPTY_PERSON_EXPANSION } from "./graph-person-scene";
 import { TREE_SCENE } from "./graph-tree-scene";
 import { toGraphTreeStats } from "./graph-tree-stats";
@@ -93,7 +92,9 @@ const TREE_PARAMS: GraphWorkspaceParams = {
   from: null,
   lines: "primary",
   networkFocus: null,
-  networkGroup: "group",
+  networkGroup: null,
+  networkGroups: [],
+  networkRoles: [],
   path: false,
   personMode: "map",
   to: null,
@@ -176,8 +177,8 @@ function presentationOf({
   return buildGraphWorkspacePresentation({
     data,
     genealogy: EMPTY_GENEALOGY_EXPANSION,
-    network: EMPTY_NETWORK_EXPANSION,
     networkFocus: null,
+    networkGroups: "unknown",
     params,
     person: EMPTY_PERSON_EXPANSION,
     treeOptions: TREE_SCENE.defaultOptions,

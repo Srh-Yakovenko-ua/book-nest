@@ -1,26 +1,44 @@
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
-}));
-
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type {
   GraphPresentationNotice,
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
+import type { GraphNetworkNotice } from "./graph-network-notices";
 
 import { GraphNetworkNotices } from "./graph-network-notices";
 
 const copy = messages.relationships.workspace;
 
-const BOOK_ID = "b0b0b0b0-0000-4000-8000-000000000000";
+const translate = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.workspace.network.notices",
+});
 
-const BLOCKED = { kind: "blocked", name: "Arya Stark" } as const;
+const BLOCKED = {
+  filters: ["groups"],
+  kind: "blocked",
+  name: "Arya Stark",
+  target: "character",
+} as const satisfies GraphNetworkNotice;
+
+const BLOCKED_GROUP = {
+  filters: ["relationships", "roles"],
+  kind: "blocked",
+  name: "Stark",
+  target: "group",
+} as const satisfies GraphNetworkNotice;
+
+function politeLiveRegions(): HTMLElement[] {
+  return screen.getAllByText((_, element) => element?.getAttribute("aria-live") === "polite");
+}
 
 function presentationWith(notices: readonly GraphPresentationNotice[]): GraphWorkspacePresentation {
   return {
@@ -34,7 +52,6 @@ function presentationWith(notices: readonly GraphPresentationNotice[]): GraphWor
       kind: "networkOverview",
       pairs: 0,
       relations: 0,
-      shownGroups: 0,
     },
     edges: [],
     empty: null,
@@ -49,111 +66,107 @@ function presentationWith(notices: readonly GraphPresentationNotice[]): GraphWor
 }
 
 function renderNotices(overrides: Partial<ComponentProps<typeof GraphNetworkNotices>> = {}) {
-  renderWithProviders(
+  const noticesWith = (props: typeof overrides) => (
     <GraphNetworkNotices
-      bookId={BOOK_ID}
-      hasActiveFilters={false}
       notices={[]}
       onConfirmOverwrite={vi.fn()}
       onDismiss={vi.fn()}
       onDismissOverwrite={vi.fn()}
-      onOpenMapView={vi.fn()}
       onResetBlocked={vi.fn()}
       onResetFilters={vi.fn()}
       pendingOverwrite={false}
       presentation={presentationWith([])}
-      {...overrides}
-    />,
+      {...props}
+    />
   );
+  const view = renderWithProviders(noticesWith(overrides));
+  return { rerender: (next: typeof overrides) => view.rerender(noticesWith(next)) };
 }
 
 function showBlockedAction(): HTMLElement {
   return screen.getByRole("button", {
-    name: `${copy.network.notices.resetBlocked} ${BLOCKED.name}`,
+    name: translate("resetBlockedLabel", {
+      action: translate("resetBlocked", { count: BLOCKED.filters.length }),
+      filters: copy.network.notices.blockedFilters.groups,
+      name: BLOCKED.name,
+      target: BLOCKED.target,
+    }),
   });
 }
 
 describe("GraphNetworkNotices", () => {
-  it("hints that the characters have no links yet when no filter is active", () => {
+  it("says the characters have no links yet in a compact line, not a status", () => {
     renderNotices({ presentation: presentationWith(["networkUnlinked"]) });
 
-    expect(screen.getByRole("status")).toHaveTextContent(copy.network.states.noLinks.title);
-    expect(screen.getByRole("status")).toHaveTextContent(copy.notices.networkUnlinked);
-    expect(
-      screen.queryByRole("button", { name: copy.network.states.filtered.action }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(copy.notices.networkUnlinked)).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("leads to the book characters list from the unlinked network when no filter is active", () => {
+  it("offers no action next to the hint that the characters have no links", () => {
     renderNotices({ presentation: presentationWith(["networkUnlinked"]) });
 
-    expect(screen.getByRole("link", { name: copy.network.states.noLinks.action })).toHaveAttribute(
-      "href",
-      `/books/${BOOK_ID}?tab=characters&charactersView=list`,
-    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("offers the filter reset instead of the characters list when filters hide the links", () => {
-    renderNotices({ hasActiveFilters: true, presentation: presentationWith(["networkUnlinked"]) });
+  it("announces a later hint as plain text through a live region already on the page", () => {
+    const view = renderNotices();
+    const regions = politeLiveRegions();
 
-    expect(
-      screen.getByRole("button", { name: copy.network.states.filtered.action }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: copy.network.states.noLinks.action }),
-    ).not.toBeInTheDocument();
+    view.rerender({ presentation: presentationWith(["networkUnlinkedFiltered"]) });
+
+    const hint = copy.notices.networkUnlinkedFiltered;
+    expect(regions.filter((region) => within(region).queryByText(hint) !== null)).toHaveLength(1);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("blames the filters for the missing links and resets them on request", async () => {
-    const onResetFilters = vi.fn();
-    renderNotices({
-      hasActiveFilters: true,
-      onResetFilters,
-      presentation: presentationWith(["networkUnlinked"]),
-    });
+  it("says the current filters leave the characters without links", () => {
+    renderNotices({ presentation: presentationWith(["networkUnlinkedFiltered"]) });
 
-    expect(screen.getByRole("status")).toHaveTextContent(copy.network.states.filtered.title);
-    expect(screen.getByRole("status")).not.toHaveTextContent(copy.network.states.noLinks.title);
-    await userEvent.click(
-      screen.getByRole("button", { name: copy.network.states.filtered.action }),
-    );
-
-    expect(onResetFilters).toHaveBeenCalledOnce();
-  });
-
-  it("says the role of the characters is unset and opens the map view on request", async () => {
-    const onOpenMapView = vi.fn();
-    renderNotices({ onOpenMapView, presentation: presentationWith(["importanceUnknown"]) });
-
-    expect(screen.getByText(copy.notices.importanceUnknown)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: copy.network.notices.mapView }));
-
-    expect(onOpenMapView).toHaveBeenCalledOnce();
-  });
-
-  it("offers no map view action for the unset role when the view cannot be opened", () => {
-    renderNotices({ onOpenMapView: null, presentation: presentationWith(["importanceUnknown"]) });
-
-    expect(screen.getByText(copy.notices.importanceUnknown)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: copy.network.notices.mapView }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(copy.notices.networkUnlinkedFiltered)).toBeInTheDocument();
+    expect(screen.queryByText(copy.notices.networkUnlinked)).not.toBeInTheDocument();
   });
 
   it("says the searched character is hidden by the filters and shows it on request", async () => {
     const onResetBlocked = vi.fn();
     renderNotices({ notices: [BLOCKED], onResetBlocked });
 
-    expect(screen.getByText(copy.network.notices.blocked)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        translate("blocked", {
+          filters: copy.network.notices.blockedFilters.groups,
+          name: BLOCKED.name,
+          target: BLOCKED.target,
+        }),
+      ),
+    ).toBeInTheDocument();
     await userEvent.click(showBlockedAction());
 
     expect(onResetBlocked).toHaveBeenCalledOnce();
   });
 
-  it("names the show character action after the hidden character", () => {
+  it("shows the singular reset action for a character hidden by one filter", () => {
     renderNotices({ notices: [BLOCKED] });
 
-    expect(showBlockedAction()).toHaveTextContent(copy.network.notices.resetBlocked);
+    expect(showBlockedAction()).toHaveTextContent(translate("resetBlocked", { count: 1 }));
+  });
+
+  it("names the plural reset action after a group hidden by several filters", () => {
+    renderNotices({ notices: [BLOCKED_GROUP] });
+    const action = translate("resetBlocked", { count: 2 });
+    const { relationships, roles } = copy.network.notices.blockedFilters;
+
+    expect(
+      screen.getByRole("button", {
+        name: translate("resetBlockedLabel", {
+          action,
+          filters: `${relationships} і ${roles}`,
+          name: BLOCKED_GROUP.name,
+          target: BLOCKED_GROUP.target,
+        }),
+      }),
+    ).toHaveTextContent(action);
   });
 
   it("moves focus to the show character action of a character hidden by the filters", () => {
@@ -162,23 +175,14 @@ describe("GraphNetworkNotices", () => {
     expect(showBlockedAction()).toHaveFocus();
   });
 
-  it("says the group no longer matches the filters and resets them on request", async () => {
-    const onResetFilters = vi.fn();
-    renderNotices({ notices: [{ kind: "groupFiltered" }], onResetFilters });
-
-    expect(screen.getByText(copy.network.notices.groupFiltered)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: copy.filters.reset }));
-
-    expect(onResetFilters).toHaveBeenCalledOnce();
-  });
-
   it("dismisses a notice by its kind", async () => {
     const onDismiss = vi.fn();
-    renderNotices({ notices: [{ kind: "groupFiltered" }], onDismiss });
+    renderNotices({ notices: [{ kind: "focusMissing" }], onDismiss });
 
+    expect(screen.getByText(copy.network.notices.focusMissing)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: copy.network.notices.dismiss }));
 
-    expect(onDismiss).toHaveBeenCalledExactlyOnceWith("groupFiltered");
+    expect(onDismiss).toHaveBeenCalledExactlyOnceWith("focusMissing");
   });
 
   it("warns that the map shows only part of the network when the data is truncated", () => {

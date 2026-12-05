@@ -9,7 +9,7 @@ import { makeRelationshipGraph, makeRelationshipGraphNode } from "../relationshi
 import { buildNetworkIndex } from "./graph-network-index";
 import { searchNetwork } from "./graph-network-search";
 
-const MAP = indexOf({
+const SHOWN = {
   clusters: [group("keep", "Keep"), group("marauders", "Marauders"), group("market", "Old Market")],
   nodes: [
     character({ clusterId: "marauders", displayName: "Jon Snow", id: "jon-a" }),
@@ -19,6 +19,13 @@ const MAP = indexOf({
     character({ clusterId: "keep", displayName: "Old Mara", id: "old-mara" }),
     character({ clusterId: "keep", displayName: "The Wolf", id: "wolf", name: "Geralt" }),
   ],
+};
+
+const MAP = indexOf(SHOWN);
+
+const UNFILTERED = indexOf({
+  clusters: [...SHOWN.clusters, group("marsh", "Marsh")],
+  nodes: [...SHOWN.nodes, character({ clusterId: "marsh", displayName: "Marek", id: "marek" })],
 });
 
 const MAR_RESULTS = [
@@ -86,6 +93,40 @@ describe("searchNetwork", () => {
     expect(search({ blockedNodes, query: "mar" }).map(describeResult)).toEqual(MAR_RESULTS);
   });
 
+  it("lists a group hidden by the filters next to the blocked characters", () => {
+    const results = search({
+      blockedBuckets: UNFILTERED.buckets,
+      blockedNodes: [...UNFILTERED.nodeById.values()],
+      query: "mar",
+    });
+
+    expect(results.map(describeResult)).toEqual([
+      "group:marauders",
+      "character:marcus",
+      "blocked:marek",
+      "blockedGroup:marsh",
+      "group:market",
+      "character:old-mara",
+      "character:tamara",
+    ]);
+  });
+
+  it("never lists a group of the map as a blocked group", () => {
+    const results = search({ blockedBuckets: MAP.buckets, query: "mar" });
+
+    expect(results.map(describeResult)).toEqual(MAR_RESULTS);
+  });
+
+  it("leaves the map and the hidden scope untouched while it searches", () => {
+    const blockedNodes = [...UNFILTERED.nodeById.values()];
+    const inputs = { blockedBuckets: UNFILTERED.buckets, blockedNodes, map: MAP };
+    const before = structuredClone(inputs);
+
+    search({ blockedBuckets: UNFILTERED.buckets, blockedNodes, query: "mar" });
+
+    expect(inputs).toEqual(before);
+  });
+
   it("returns at most thirty results", () => {
     const results = searchNetwork(CAMP_SEARCH);
 
@@ -121,7 +162,9 @@ function character({
 }
 
 function describeResult(result: NetworkSearchResult): string {
-  if (result.kind === "group") return `group:${result.bucket.key}`;
+  if (result.kind === "group" || result.kind === "blockedGroup") {
+    return `${result.kind}:${result.bucket.key}`;
+  }
   return `${result.kind}:${result.node.id}`;
 }
 
@@ -136,10 +179,7 @@ function indexOf({
   clusters: CharacterGraphClusterView[];
   nodes: CharacterGraphNodeView[];
 }): NetworkIndex {
-  return buildNetworkIndex({
-    graph: makeRelationshipGraph({ clusters, edges: [], nodes }),
-    grouping: "group",
-  });
+  return buildNetworkIndex({ graph: makeRelationshipGraph({ clusters, edges: [], nodes }) });
 }
 
 function labelOf(bucket: NetworkBucket): string {
@@ -147,11 +187,13 @@ function labelOf(bucket: NetworkBucket): string {
 }
 
 function search({
+  blockedBuckets = [],
   blockedNodes = [],
   query,
 }: {
-  blockedNodes?: CharacterGraphNodeView[];
+  blockedBuckets?: readonly NetworkBucket[];
+  blockedNodes?: readonly CharacterGraphNodeView[];
   query: string;
 }): NetworkSearchResult[] {
-  return searchNetwork({ blockedNodes, index: MAP, labelOf, query });
+  return searchNetwork({ blockedBuckets, blockedNodes, index: MAP, labelOf, query });
 }

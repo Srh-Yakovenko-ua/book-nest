@@ -16,9 +16,12 @@ import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-conte
 
 import { useGraphCameraState } from "./graph-camera-state-context";
 import { useGraphNetworkScene } from "./graph-network-scene-context";
-import { withGraphPersonMiniMapCover } from "./graph-person-mini-map";
 import { useGraphScene } from "./graph-scene-context";
-import { toGraphNetworkArea, useGraphNetworkCamera } from "./use-graph-network-camera";
+import {
+  toGraphNetworkArea,
+  toGraphNetworkCover,
+  useGraphNetworkCamera,
+} from "./use-graph-network-camera";
 
 const NETWORK_FOCUS = {
   durationMs: 350,
@@ -26,9 +29,24 @@ const NETWORK_FOCUS = {
   zoom: 0.9,
 } as const;
 
-export function GraphNetworkCameraFocus({ sceneKey }: { sceneKey: string }) {
+type NetworkLayoutCheck = { isPending: boolean; layoutKey: string; sceneKey: string };
+
+type NetworkRevealFrame = {
+  frameKey: string;
+  sceneKey: string;
+  selectedNodeId: Nullable<string>;
+};
+
+export function GraphNetworkCameraFocus({
+  layoutKey,
+  sceneKey,
+}: {
+  layoutKey: string;
+  sceneKey: string;
+}) {
   const { characters, clusters, selection } = useGraphScene();
-  const { cover, focusRequest, miniMap, onCameraChange } = useGraphNetworkScene();
+  const networkScene = useGraphNetworkScene();
+  const { focusRequest, onCameraChange } = networkScene;
   const flow = useReactFlow<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const store = useStoreApi<GraphSceneFlowNode, GraphSceneFlowEdge>();
   const camera = useGraphNetworkCamera();
@@ -39,9 +57,17 @@ export function GraphNetworkCameraFocus({ sceneKey }: { sceneKey: string }) {
   const height = useStore((state) => state.height);
   const handled = useRef<Nullable<number>>(null);
   const settling = useRef<Nullable<{ hasRelaid: boolean; nonce: number }>>(null);
-  const lastFrame = useRef<Nullable<{ frameKey: string; sceneKey: string }>>(null);
-  const focusCover = miniMap?.isOpen ? withGraphPersonMiniMapCover(cover) : cover;
-  const frameKey = [cover.top, cover.right, cover.bottom, cover.left, width, height].join(":");
+  const lastFrame = useRef<Nullable<NetworkRevealFrame>>(null);
+  const layoutCheck = useRef<Nullable<NetworkLayoutCheck>>(null);
+  const focusCover = toGraphNetworkCover(networkScene);
+  const frameKey = [
+    focusCover.top,
+    focusCover.right,
+    focusCover.bottom,
+    focusCover.left,
+    width,
+    height,
+  ].join(":");
   const selectedNodeId =
     selection !== null && (characters.has(selection.id) || clusters.has(selection.id))
       ? selection.id
@@ -50,14 +76,60 @@ export function GraphNetworkCameraFocus({ sceneKey }: { sceneKey: string }) {
   useEffect(() => {
     if (!initialized) return;
     const previous = lastFrame.current;
-    lastFrame.current = { frameKey, sceneKey };
-    if (previous === null || previous.sceneKey !== sceneKey || previous.frameKey === frameKey) {
+    const next = { frameKey, sceneKey, selectedNodeId };
+    lastFrame.current = next;
+    if (previous === null || !isRevealDue({ next, previous })) return;
+    if (selectedNodeId === null) {
+      const isFrameChanged = previous.frameKey !== frameKey;
+      const isFocusPending = focusRequest !== null && handled.current !== focusRequest.nonce;
+      if (!isFrameChanged || isFocusPending) return;
+      const kept = camera.keepInView({ cover: focusCover, viewport: flow.getViewport() });
+      if (kept !== null) onCameraChange(kept);
       return;
     }
-    if (selectedNodeId === null) return;
-    const revealed = camera.reveal({ cover, id: selectedNodeId });
+    const isAwaitingFocus =
+      focusRequest !== null &&
+      handled.current !== focusRequest.nonce &&
+      focusRequest.ids.includes(selectedNodeId);
+    if (isAwaitingFocus) return;
+    const revealed = camera.reveal({ cover: focusCover, id: selectedNodeId });
     if (revealed !== null) onCameraChange(revealed);
-  }, [camera, cover, frameKey, initialized, onCameraChange, sceneKey, selectedNodeId]);
+  }, [
+    camera,
+    flow,
+    focusCover,
+    focusRequest,
+    frameKey,
+    initialized,
+    onCameraChange,
+    sceneKey,
+    selectedNodeId,
+  ]);
+
+  useEffect(() => {
+    const previous = layoutCheck.current;
+    if (previous === null || previous.sceneKey !== sceneKey) {
+      layoutCheck.current = { isPending: false, layoutKey, sceneKey };
+      return;
+    }
+    const isPending = previous.isPending || previous.layoutKey !== layoutKey;
+    layoutCheck.current = { isPending, layoutKey, sceneKey };
+    if (!isPending || !initialized || !store.getState().nodesInitialized) return;
+    layoutCheck.current = { isPending: false, layoutKey, sceneKey };
+    if (focusRequest !== null && handled.current !== focusRequest.nonce) return;
+    const kept = camera.keepInView({ cover: focusCover, viewport: flow.getViewport() });
+    if (kept !== null) onCameraChange(kept);
+  }, [
+    camera,
+    flow,
+    focusCover,
+    focusRequest,
+    initialized,
+    layoutKey,
+    onCameraChange,
+    sceneKey,
+    store,
+  ]);
 
   useEffect(() => {
     if (focusRequest === null || handled.current === focusRequest.nonce) return;
@@ -106,6 +178,17 @@ export function GraphNetworkCameraFocus({ sceneKey }: { sceneKey: string }) {
   ]);
 
   return null;
+}
+
+function isRevealDue({
+  next,
+  previous,
+}: {
+  next: NetworkRevealFrame;
+  previous: NetworkRevealFrame;
+}): boolean {
+  if (previous.sceneKey !== next.sceneKey) return false;
+  return previous.frameKey !== next.frameKey || previous.selectedNodeId !== next.selectedNodeId;
 }
 
 function toMeasuredCenter({

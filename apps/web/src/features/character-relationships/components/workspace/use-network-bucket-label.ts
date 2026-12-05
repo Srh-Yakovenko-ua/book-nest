@@ -8,16 +8,11 @@ import type { NetworkBucketLabel } from "../../model/workspace/graph-network-ind
 
 export function useNetworkBucketLabel(): (label: NetworkBucketLabel) => string {
   const t = useTranslations("relationships.workspace.cluster");
-  const tImportance = useTranslations("characters.importance");
 
   return (label) => {
     switch (label.kind) {
-      case "fragment":
-        return t("fragment", { index: label.index });
       case "group":
         return label.name ?? t("groupHidden");
-      case "importance":
-        return label.importance === null ? t("importanceUnknown") : tImportance(label.importance);
       case "ungrouped":
         return t("ungrouped");
       default:

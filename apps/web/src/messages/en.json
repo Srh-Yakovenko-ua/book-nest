@@ -11268,6 +11268,11 @@
           "description": "There are no connections to show in the current reading context.",
           "title": "No connections available."
         },
+        "networkNoGroups": {
+          "action": "To book characters",
+          "description": "Browse the book’s characters and their groups.",
+          "title": "No groups available yet"
+        },
         "noRelations": {
           "description": "This character has no connections to show in the current reading context.",
           "title": "This character has no available connections."
@@ -11295,7 +11300,6 @@
         }
       },
       "notices": {
-        "fallbackComponents": "Characters are not grouped yet. We show them by their existing connections.",
         "locked": "Some details are hidden.",
         "noAncestry": "No parent and child records are available, so the tree shows close family links without generations.",
         "truncated": "Only part of the available network is shown.",
@@ -11306,10 +11310,13 @@
         "genealogyCollapsed": "{branches, plural, one {# branch} other {# branches}} collapsed, {hidden, plural, one {# character hidden} other {# characters hidden}}. Characters that another visible branch needs are never hidden.",
         "genealogyComponents": "This genealogy holds several unrelated families. They are shown side by side, with no invented common ancestors.",
         "genealogyTruncated": "The genealogy exceeds the limit of {limit} characters. The largest families are shown until the limit is reached; smaller families or parts of them are left out.",
-        "importanceUnknown": "The characters’ roles in the story are not set yet. Choose another map view.",
-        "networkTruncated": "The map shows only part of the character network. Some connections may be unavailable.",
-        "networkUnlinked": "No connections between the characters have been added yet. Add some to bring the map to life.",
-        "singleComponent": "All characters in the network are connected, so grouping by connectivity gives a single group."
+        "networkTruncated": "The map shows only part of the available network.",
+        "networkUnlinked": "No connections between the characters have been added yet.",
+        "networkUnlinkedFiltered": "With the current filters, there are no connections between the characters.",
+        "networkNoGroupLinks": "No connections between groups have been added yet.",
+        "networkNoGroupLinksFiltered": "With the current filters, there are no connections between groups.",
+        "networkNoInternalLinks": "No direct connections between the characters of this group have been added yet.",
+        "networkNoInternalLinksFiltered": "With the current filters, there are no direct connections between the characters of this group."
       },
       "hints": {
         "dense": {
@@ -11330,8 +11337,8 @@
         "personListSummary": "In the list: {nodes, plural, one {# character} other {# characters}}",
         "tree": "In the tree: {nodes, plural, one {# character} other {# characters}} · {pairs, plural, one {# pair} other {# pairs}} · {relationships, plural, one {# relationship} other {# relationships}}",
         "genealogy": "{generations, plural, one {# generation} other {# generations}} · {nodes, plural, one {# character} other {# characters}}",
-        "networkOverview": "{shownGroups} of {groups, plural, one {# group} other {# groups}} on the map · {characters, plural, one {# character} other {# characters}} · {pairs, plural, one {# linked pair} other {# linked pairs}}",
-        "networkFocus": "“{group}” · Group members on the map: {shownMembers} of {members} · {pairs, plural, one {# unique pair} other {# unique pairs}} among them · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
+        "networkOverview": "{groups, plural, one {# group} other {# groups}} · {characters, plural, one {# character} other {# characters}} · {pairs, plural, one {# linked pair} other {# linked pairs}}",
+        "networkFocus": "“{group}” · {members, plural, one {# character} other {# characters}} · {neighborGroups, plural, one {# linked group} other {# linked groups}}"
       },
       "node": {
         "badge": "+{count}",
@@ -11344,10 +11351,8 @@
         "openRoot": "Open details of the central character {name}"
       },
       "cluster": {
-        "fragment": "Network fragment {index}",
         "groupHidden": "Group",
-        "importanceUnknown": "Importance not set",
-        "ungrouped": "No group specified"
+        "ungrouped": "No group"
       },
       "connection": {
         "custom": "Custom relationship type",
@@ -11386,6 +11391,8 @@
         "zoomLevel": "Zoom: {percent}"
       },
       "list": {
+        "close": "Close the list",
+        "description": "Choose a connection to open its details.",
         "title": "Connections on the map ({count})"
       },
       "panel": {
@@ -11789,99 +11796,80 @@
         },
         "character": {
           "group": "Group: {name}",
-          "stats": {
-            "label": "Character counts",
-            "pairsOnMap": "Pairs on the map",
-            "pairsAvailable": "Available pairs",
-            "relationsAvailable": "Relation records",
-            "explain": {
-              "pairsOnMap": "How many of this character’s pairs the map shows right now.",
-              "pairsAvailable": "All of this character’s safe pairs under the current filters, including those not on the map right now.",
-              "relationsAvailable": "All of this character’s safe relation records under the current filters, including those not on the map right now.",
-              "example": "If a character is both a brother and an enemy, that is 1 pair but 2 relation records."
-            }
-          },
+          "related": "{count, plural, one {# related character} other {# related characters}}",
           "actions": {
-            "focus": "Focus on the map",
             "around": "Around this character",
-            "path": "Connection with another character",
+            "path": "Find path",
             "profile": "Open character card",
             "tree": "Family tree"
           },
           "pairs": {
             "open": "Open the pair with {name}: {label}",
-            "nameInGroup": "{name} ({group})",
-            "offMap": "not on the map"
+            "nameInGroup": "{name} ({group})"
           }
         },
         "aggregate": {
           "title": "Links between {source} and {target}",
-          "stats": {
-            "label": "Group link counts",
-            "relations": "Relation records",
-            "pairs": "Unique pairs"
-          },
+          "count": "{count, plural, one {# character pair} other {# character pairs}}",
           "explore": "Explore from the {group} side",
-          "partial": "The map shows {shown} of {total, plural, one {# pair} other {# pairs}}. All available pairs are listed below.",
-          "categories": {
-            "title": "By category",
-            "count": "{count, plural, one {# record} other {# records}}"
-          },
           "masked": "Some link details are hidden.",
           "pairs": {
-            "title": "Character pairs",
+            "title": "Who is linked and how",
+            "search": "Search the links",
             "empty": "No pairs to show.",
             "names": "{first} — {second}",
             "open": "Open the pair {names}: {label}"
           }
         },
-        "members": {
-          "empty": "No one found",
-          "found": "{count, plural, =0 {No matches} one {# character found} other {# characters found}}",
-          "label": "Characters in {name}",
-          "listLabel": "Group characters",
-          "onMap": "on the map",
-          "pairs": "{count, plural, one {# pair} other {# pairs}}",
-          "placeholder": "Filter by name"
+        "back": {
+          "aggregate": "Back to links between {source} and {target}",
+          "group": "{kind, select, ungrouped {Back to characters without a group} other {Back to {name}}}",
+          "pair": "Back to {source} and {target}"
         }
       },
       "networkGroup": {
-        "kind": {
-          "components": "Connected characters",
-          "group": "Character group",
-          "importance": "Role in the story"
-        },
-        "links": {
-          "empty": "This group has no connections with other groups.",
-          "internal": "Within the group: {count, plural, one {# character pair} other {# character pairs}}",
-          "open": "Open the connection with the group “{name}”: {count, plural, one {# pair} other {# pairs}}",
-          "title": "Connections with other groups"
+        "members": {
+          "all": "All {count}",
+          "allLabel": "All {count}: {kind, select, ungrouped {characters without a group} other {characters in “{name}”}}",
+          "empty": "No characters to show.",
+          "offMap": "not on the map",
+          "search": "{kind, select, ungrouped {Search characters} other {Search in the group}}",
+          "title": "Characters"
         },
         "openMap": "Open group map",
         "pairs": "{count, plural, one {# pair} other {# pairs}}",
         "related": {
-          "empty": "This group has no connections with other groups.",
-          "open": "Open the details of the group “{name}”: {count, plural, one {# pair} other {# pairs}}",
+          "empty": "{kind, select, ungrouped {Characters without a group have no links with groups.} other {This group has no connections with other groups.}}",
+          "search": "Search groups",
           "title": "Related groups",
-          "viewAll": "View all connections ({count})"
+          "ungrouped": "Characters without a group"
         },
-        "stats": {
-          "internalPairs": "Pairs within",
-          "label": "Group counts",
-          "linkedGroups": "Related groups",
-          "members": "Characters"
-        },
+        "summary": "{members, plural, one {# character} other {# characters}} · {linkedGroups, plural, one {# linked group} other {# linked groups}}",
         "tabs": {
           "label": "Group sections",
-          "links": "Connections",
-          "members": "Characters ({count})",
-          "overview": "Overview"
-        }
+          "links": "Related groups ({count})",
+          "members": "Characters ({count})"
+        },
+        "viewMembers": "View characters"
       },
       "networkControls": {
         "filters": {
-          "empty": "When nothing is selected, the map shows all connection categories and types.",
-          "lead": "Choose which connections to show on the map",
+          "empty": "When nothing is selected, the map shows all groups, roles, connection categories and types.",
+          "groups": {
+            "empty": "No group found",
+            "hint": "Shows characters from the selected groups and the connections between them.",
+            "label": "Groups",
+            "placeholder": "All groups",
+            "search": "Find a group"
+          },
+          "lead": "Choose which characters and connections to show on the map",
+          "roles": {
+            "empty": "No role found",
+            "hint": "The role set on the character’s card.",
+            "label": "Roles in the story",
+            "placeholder": "All roles",
+            "search": "Find a role"
+          },
           "typesHint": "A type shows who one character is to another."
         },
         "help": {
@@ -11889,72 +11877,41 @@
           "description": "How to use the whole network map.",
           "steps": {
             "explore": {
-              "text": "The map shows groups of characters and the connections between them.",
-              "title": "Explore the world of the book"
+              "text": "Click a group to see who is in it, or open the group map.",
+              "title": "Exploring groups"
             },
             "filters": {
-              "text": "Use filters to see only the connections that interest you.",
-              "title": "Choose the connections you need"
+              "text": "Choose which characters and which connections you want to see.",
+              "title": "Filters"
+            },
+            "groupMap": {
+              "text": "Solid lines show connections between the group’s characters, dashed lines show connections with other groups.",
+              "title": "Group map"
             },
             "groups": {
-              "text": "Click a group to see its details. Open the group map to see its characters.",
-              "title": "Open groups"
+              "text": "The map shows the character groups present in the book’s available data.",
+              "title": "Character groups"
             },
             "links": {
-              "text": "Click a line to find out what links the characters or groups.",
-              "title": "Explore connections"
-            },
-            "path": {
-              "text": "Pick two characters to find out how they are connected.",
-              "title": "Find the connection between characters"
+              "text": "A line means that characters of two groups are connected. The number shows how many connected pairs there are.",
+              "title": "Connections between groups"
             },
             "search": {
-              "text": "Use search to jump quickly to a character or a group.",
-              "title": "Find the characters you need"
-            },
-            "spoilers": {
-              "text": "Some details may be hidden according to your spoiler settings.",
-              "title": "Hidden spoilers"
-            },
-            "view": {
-              "text": "Choose how to combine characters: by groups, by role in the story or by existing connections.",
-              "title": "Change the map view"
+              "text": "Find the character or group you need.",
+              "title": "Search"
             },
             "zoom": {
-              "text": "Zoom in, zoom out and move the map for comfortable viewing.",
-              "title": "Control the zoom"
+              "text": "Zoom and move the map. The map controls also open the connection list and the minimap.",
+              "title": "Map controls"
             }
           },
           "title": "How the map works"
-        },
-        "toolbar": {
-          "view": "Map view",
-          "viewCurrent": "{label}: {mode}"
-        },
-        "view": {
-          "close": "Close map view",
-          "current": "Current view",
-          "description": "How the map combines characters.",
-          "lead": "How should characters be combined on the map?",
-          "options": {
-            "components": {
-              "text": "Automatically combines characters linked by a direct or indirect chain of connections.",
-              "title": "By connected characters"
-            },
-            "group": {
-              "text": "Families, clans, organizations and other groups listed in the character data. The main view.",
-              "title": "By group membership"
-            },
-            "importance": {
-              "text": "By the importance set in the character card, not by the number of connections.",
-              "title": "By role in the story"
-            }
-          },
-          "title": "Map view"
         }
       },
       "networkSearch": {
         "blocked": "Hidden by filters",
+        "blockedGroupMeta": "Group · hidden by filters",
+        "blockedInGroupMeta": "Character · {group} · hidden by filters",
         "blockedMeta": "Character · doesn’t match the current filters",
         "characterInGroupMeta": "Character · {group}",
         "characterMeta": "Character",
@@ -11965,45 +11922,42 @@
         "groupMeta": "Group · {count, plural, one {# character} other {# characters}}",
         "groups": "Groups",
         "hint": "Type a character name or a group name",
-        "label": "Find a character or group",
+        "label": "Search characters and groups",
         "listLabel": "Network search results",
-        "placeholder": "Find a character or group",
-        "blockedHint": "These characters are hidden by the active filters.",
+        "partialHint": "The map shows only part of the network, so the result may be outside it.",
+        "placeholder": "Search characters and groups",
         "clear": "Clear search",
         "refine": "Showing the first {count} results. Refine the search to find others."
       },
       "network": {
         "cluster": {
           "members": "{count, plural, one {# character} other {# characters}}",
-          "open": "Open details of group “{name}”: {count, plural, one {# character} other {# characters}}, {pairs, plural, one {# pair inside} other {# pairs inside}}, {linked, plural, one {# linked group} other {# linked groups}}",
+          "open": "Open details of group “{name}”: {count, plural, one {# character} other {# characters}}, {linked, plural, one {# linked group} other {# linked groups}}",
           "openNeighbor": "Open details of group “{name}”: {count, plural, one {# character} other {# characters}}, {pairs, plural, one {# pair with the current group} other {# pairs with the current group}}",
-          "summary": "{pairs, plural, one {# pair inside} other {# pairs inside}} · {linked, plural, one {# linked group} other {# linked groups}}",
+          "openUngrouped": "Open details of “{name}”: {count, plural, one {# character} other {# characters}}, {linked, plural, one {# linked group} other {# linked groups}}",
+          "openUngroupedNeighbor": "Open details of “{name}”: {count, plural, one {# character} other {# characters}}, {pairs, plural, one {# pair with the current group} other {# pairs with the current group}}",
           "withFocus": "{count, plural, one {# pair with the group} other {# pairs with the group}}"
         },
         "controls": {
           "focusSelection": "Show the selection on the map",
+          "openList": "View the connections list",
           "resetMap": "Reset the map"
         },
         "focus": {
-          "allMembers": "All characters ({count})",
           "breadcrumb": "Network navigation",
-          "hiddenNeighbors": "{count, plural, one {# more linked group not shown} other {# more linked groups not shown}}",
-          "moreMembers": "Show {count} more",
-          "overview": "Whole network",
-          "shown": "{shown} of {total, plural, one {# character} other {# characters}} on the map"
+          "openMembers": "Character list",
+          "overview": "All groups",
+          "pending": "Group map",
+          "summary": "{members, plural, one {# character} other {# characters}} · {linkedGroups, plural, one {# linked group} other {# linked groups}}"
         },
         "legend": {
-          "aggregate": "Links between groups",
           "character": "Character",
-          "count": "Number on a line: linked character pairs",
-          "dimmed": "Faded: not related to the selection",
-          "group": "Group of characters",
-          "memberLink": "Link to another group",
-          "neighbor": "Linked group",
-          "noGroupLinks": "No links between the groups shown",
-          "pair": "Link between characters",
-          "selected": "Selected",
-          "thickness": "Line thickness depends on the number of linked character pairs",
+          "count": "Linked pairs",
+          "group": "Group",
+          "groupLink": "Link between groups",
+          "memberLink": "External link",
+          "neighbor": "Other group",
+          "pair": "Direct link",
           "title": "Legend"
         },
         "list": {
@@ -12016,47 +11970,49 @@
           "pairs": "{count, plural, one {# pair} other {# pairs}}"
         },
         "notices": {
-          "blocked": "This character is not shown because of the active filters.",
+          "blocked": "{target, select, group {The group “{name}”} other {“{name}”}} is hidden by these filters: {filters}.",
+          "blockedFilters": {
+            "groups": "groups",
+            "relationships": "connection categories and types",
+            "roles": "roles"
+          },
           "dismiss": "Dismiss notice",
           "focusMissing": "The group from the link is not in the current network, so the overview is shown.",
-          "layoutStale": "The saved layout belongs to another part of the network, other filters or grouping, or is out of date, so an automatic layout is shown here.",
-          "resetBlocked": "Clear filters and show the character",
-          "resetBlockedLabel": "Clear filters and show the character {name}",
+          "layoutStale": "The saved layout belongs to another part of the network or other filters, or is out of date, so an automatic layout is shown here.",
+          "resetBlocked": "{count, plural, one {Reset the filter and show} other {Reset the filters and show}}",
+          "resetBlockedLabel": "{action}: {target, select, group {the group “{name}”} other {the character “{name}”}} ({filters})",
           "staleSelection": {
-            "aggregate": "The selected link between groups is not available with the current filters or grouping, so the panel was closed.",
+            "aggregate": "The selected link between groups is not available with the current filters, so the panel was closed.",
             "character": "The selected character is not in the network with the current filters, so the panel was closed.",
             "connection": "The selected pair is not in the network with the current filters, so the panel was closed.",
-            "group": "The selected group is not available with the current filters or grouping, so the panel was closed."
-          },
-          "mapView": "Map view",
-          "groupFiltered": "The selected group no longer matches the active filters."
-        },
-        "overview": {
-          "label": "Groups on the map",
-          "showAll": "Show all groups ({count})",
-          "showMore": "Show {count} more",
-          "shown": "{shown} of {total, plural, one {# group} other {# groups}} on the map"
+            "group": "The selected group is not available with the current filters, so the panel was closed."
+          }
         },
         "states": {
           "error": {
-            "description": "Try again.",
+            "description": "Try loading the data again.",
             "retry": "Retry",
-            "title": "Could not load the relationship map"
+            "title": "Could not load the map"
           },
           "filtered": {
-            "action": "Clear filters",
-            "description": "Try changing or clearing the filters to see more connections.",
-            "title": "No matching connections"
+            "action": "Reset filters",
+            "description": "No character matches the selected filters.",
+            "title": "No results"
+          },
+          "focusUnconfirmed": {
+            "description": "The map shows only part of the available network, so this group is not visible right now. Go back to all groups or try again later.",
+            "loading": "Loading the group map…",
+            "title": "The group is not in the loaded part of the network"
           },
           "noCharacters": {
             "action": "To book characters",
-            "description": "Add the book’s characters to start building a map of their connections.",
-            "title": "No characters here yet"
+            "description": "Add the book’s characters to explore their connections.",
+            "title": "No characters yet"
           },
           "noLinks": {
             "action": "To book characters",
-            "description": "No connections between the characters have been added yet. Add some to bring the map to life.",
-            "title": "The story of connections is just beginning"
+            "description": "There are no connections to show in the current reading context.",
+            "title": "No available connections yet"
           }
         },
         "stats": {
@@ -12073,7 +12029,7 @@
         },
         "panel": {
           "heading": {
-            "aggregate": "Group link"
+            "aggregate": "{kind, select, characterGroup {Character links with a group} other {Links between groups}}"
           }
         }
       },

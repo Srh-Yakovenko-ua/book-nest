@@ -11,13 +11,14 @@ import type {
 import { describe, expect, it } from "vitest";
 
 import type { GenealogyExpansion } from "./graph-genealogy-scene";
-import type { NetworkExpansion, NetworkScene } from "./graph-network-scene";
+import type { NetworkScene } from "./graph-network-scene";
+import type { NetworkGroupsAvailability } from "./graph-network-scope";
 import type { PersonExpansion } from "./graph-person-scene";
 import type { TreeOptions } from "./graph-tree-scene";
 import type {
+  GraphNetworkFilters,
   GraphWorkspaceParams,
   GraphWorkspaceView,
-  NetworkGrouping,
 } from "./graph-workspace-params";
 import type {
   GraphPresentationEmpty,
@@ -30,7 +31,6 @@ import {
   makeRelationshipGraphNode,
 } from "../relationships.fixtures";
 import { EMPTY_GENEALOGY_EXPANSION } from "./graph-genealogy-scene";
-import { EMPTY_NETWORK_EXPANSION } from "./graph-network-scene";
 import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "./graph-person-scene";
 import { TREE_SCENE } from "./graph-tree-scene";
 import { buildGraphWorkspacePresentation } from "./graph-workspace-presentation";
@@ -64,7 +64,9 @@ const DEFAULT_PARAMS: GraphWorkspaceParams = {
   from: null,
   lines: "primary",
   networkFocus: null,
-  networkGroup: "group",
+  networkGroup: null,
+  networkGroups: [],
+  networkRoles: [],
   path: false,
   personMode: "map",
   to: null,
@@ -130,10 +132,46 @@ const FOCUS_GRAPH = makeGroupedGraph({
   memberIds: ["north-01", ...FOCUS_PARTNER_IDS],
 });
 
-const UNRANKED_GRAPH = makeRelationshipGraph({
+const GROUP_ISLANDS_GRAPH = makeGroupedGraph({
+  links: [["north-01", "north-02"]],
+  memberIds: ["north-01", "north-02", "south-01"],
+});
+
+const SHARED_NEIGHBOUR_GRAPH = makeGroupedGraph({
+  links: [
+    ["north-01", "south-01"],
+    ["north-02", "south-01"],
+  ],
+  memberIds: ["north-01", "north-02", "south-01"],
+});
+
+const FILTERABLE_GRAPH = makeRelationshipGraph({
+  clusters: [
+    { groupType: "family", id: "north", kind: "group", name: "Kaer Morhen", size: 2 },
+    { groupType: "family", id: "south", kind: "group", name: "Vengerberg", size: 1 },
+  ],
+  edges: [
+    makeRelationshipGraphEdge({
+      id: "edge:north-01:south-01",
+      source: "north-01",
+      target: "south-01",
+    }),
+    makeRelationshipGraphEdge({
+      id: "edge:north-02:south-01",
+      source: "north-02",
+      target: "south-01",
+    }),
+    makeRelationshipGraphEdge({
+      id: "edge:north-01:stray-01",
+      source: "north-01",
+      target: "stray-01",
+    }),
+  ],
   nodes: [
-    makeRelationshipGraphNode({ id: CHARACTER.geralt, importance: null }),
-    makeRelationshipGraphNode({ id: CHARACTER.ciri, importance: "not_specified" }),
+    makeRelationshipGraphNode({ clusterId: "north", id: "north-01", importance: "central" }),
+    makeRelationshipGraphNode({ clusterId: "north", id: "north-02", importance: "major" }),
+    makeRelationshipGraphNode({ clusterId: "south", id: "south-01", importance: "major" }),
+    makeRelationshipGraphNode({ clusterId: null, id: "stray-01", importance: null }),
   ],
 });
 
@@ -393,7 +431,7 @@ describe("buildGraphWorkspacePresentation", () => {
     });
     const hops = [...(presentation?.characters.values() ?? [])].map((character) => character.hop);
 
-    expect(hops).toEqual(Array.from({ length: 12 }, () => null));
+    expect(hops).toEqual(Array.from({ length: 14 }, () => null));
   });
 
   it("draws groups without characters or character pairs in the network overview", () => {
@@ -404,10 +442,10 @@ describe("buildGraphWorkspacePresentation", () => {
       clusters: presentation?.clusters.size,
       connections: presentation?.connections,
       edges: presentation?.edges,
-    }).toEqual({ characters: 0, clusters: 12, connections: [], edges: [] });
+    }).toEqual({ characters: 0, clusters: 14, connections: [], edges: [] });
   });
 
-  it("counts every received character, group, pair and relation next to the shown groups", () => {
+  it("counts every received character, group, pair and relation of the network overview", () => {
     const presentation = presentationFor({ graph: OVERVIEW_GRAPH, params: NETWORK_PARAMS });
 
     expect(presentation?.counters).toEqual({
@@ -416,22 +454,7 @@ describe("buildGraphWorkspacePresentation", () => {
       kind: "networkOverview",
       pairs: 2,
       relations: 3,
-      shownGroups: 12,
     });
-  });
-
-  it.each<{ extraClusters: number; hasMoreBuckets: boolean }>([
-    { extraClusters: 0, hasMoreBuckets: true },
-    { extraClusters: 1, hasMoreBuckets: false },
-  ])("offers more groups as $hasMoreBuckets after $extraClusters extra pages", (row) => {
-    const network = { ...EMPTY_NETWORK_EXPANSION, extraClusters: row.extraClusters };
-    const scene = presentationFor({
-      graph: OVERVIEW_GRAPH,
-      network,
-      params: NETWORK_PARAMS,
-    })?.network?.scene;
-
-    expect(scene).toMatchObject({ hasMoreBuckets: row.hasMoreBuckets, kind: "overview" });
   });
 
   it("counts relation records and character pairs of each group link separately", () => {
@@ -448,7 +471,7 @@ describe("buildGraphWorkspacePresentation", () => {
     ]);
   });
 
-  it("counts the shown members and their pairs apart from the whole focused group", () => {
+  it("counts every member of the focused group and the groups it links to", () => {
     const presentation = presentationFor({
       graph: FOCUS_GRAPH,
       networkFocus: "north",
@@ -459,12 +482,10 @@ describe("buildGraphWorkspacePresentation", () => {
       kind: "networkFocus",
       members: 14,
       neighborGroups: 11,
-      pairs: 11,
-      shownMembers: 12,
     });
   });
 
-  it("places every shown member and neighbour group of the focused group", () => {
+  it("places every member and neighbour group of the focused group", () => {
     const presentation = presentationFor({
       graph: FOCUS_GRAPH,
       networkFocus: "north",
@@ -472,36 +493,23 @@ describe("buildGraphWorkspacePresentation", () => {
     });
 
     expect([...(presentation?.positions.keys() ?? [])].sort()).toEqual([
-      ...numbered("cluster:group:s", 1, 10),
-      ...numbered("north-", 1, 12),
+      ...numbered("cluster:group:s", 1, 11),
+      ...numbered("north-", 1, 14),
     ]);
   });
 
-  it.each<{
-    focusMissing: boolean;
-    kind: NetworkScene["kind"];
-    label: string;
-    networkFocus: Nullable<string>;
-  }>([
-    { focusMissing: false, kind: "focus", label: "a group on the map", networkFocus: "north" },
-    {
-      focusMissing: true,
-      kind: "overview",
-      label: "a group missing from the map",
-      networkFocus: "missing",
-    },
-    { focusMissing: false, kind: "overview", label: "no group", networkFocus: null },
-  ])("shows the network $kind for $label", ({ focusMissing, kind, networkFocus }) => {
+  it.each<{ kind: NetworkScene["kind"]; label: string; networkFocus: Nullable<string> }>([
+    { kind: "focus", label: "a group on the map", networkFocus: "north" },
+    { kind: "overview", label: "a group missing from the map", networkFocus: "missing" },
+    { kind: "overview", label: "no group", networkFocus: null },
+  ])("shows the network $kind for $label", ({ kind, networkFocus }) => {
     const presentation = presentationFor({
       graph: FOCUS_GRAPH,
       networkFocus,
       params: NETWORK_PARAMS,
     });
 
-    expect({
-      focusMissing: presentation?.network?.focusMissing,
-      kind: presentation?.network?.scene.kind,
-    }).toEqual({ focusMissing, kind });
+    expect(presentation?.network?.scene.kind).toBe(kind);
   });
 
   it("focuses a group whose id arrives in upper case", () => {
@@ -527,23 +535,17 @@ describe("buildGraphWorkspacePresentation", () => {
     expect(presentation?.network?.scene.kind).toBe("focus");
   });
 
-  it("focuses a connected fragment when the network has no named group", () => {
-    const presentation = presentationFor({
-      graph: PERSON_GRAPH,
-      networkFocus: CHARACTER.strangerFirst,
-      params: NETWORK_PARAMS,
-    });
+  it("keeps a network without named groups in one ungrouped bucket instead of fragments", () => {
+    const presentation = presentationFor({ graph: PERSON_GRAPH, params: NETWORK_PARAMS });
 
-    expect(presentation?.network?.scene).toMatchObject({
-      kind: "focus",
-      memberIds: [CHARACTER.strangerFirst, CHARACTER.strangerSecond],
-    });
+    expect(presentation?.network?.index.buckets.map((bucket) => bucket.id)).toEqual([
+      "cluster:group:none",
+    ]);
   });
 
   it.each<{
     graph: CharacterGraphView;
     label: string;
-    networkGroup: NetworkGrouping;
     notices: GraphPresentationNotice[];
   }>([
     {
@@ -552,7 +554,6 @@ describe("buildGraphWorkspacePresentation", () => {
         hiddenContent: { hasHiddenEdges: false, hasLockedEdges: false, truncated: true },
       },
       label: "a truncated network",
-      networkGroup: "group",
       notices: ["networkTruncated"],
     },
     {
@@ -561,37 +562,64 @@ describe("buildGraphWorkspacePresentation", () => {
         hiddenContent: { hasHiddenEdges: false, hasLockedEdges: true, truncated: false },
       },
       label: "a network with locked relationships",
-      networkGroup: "group",
       notices: ["locked"],
     },
+    { graph: PERSON_GRAPH, label: "a network without named groups", notices: [] },
+    { graph: OVERVIEW_GRAPH, label: "a complete grouped network", notices: [] },
+  ])("shows the network notices for $label", ({ graph, notices }) => {
+    expect(presentationFor({ graph, params: NETWORK_PARAMS })?.notices).toEqual(notices);
+  });
+
+  it.each<{
+    filters: Partial<GraphWorkspaceParams>;
+    graph: CharacterGraphView;
+    label: string;
+    networkFocus: Nullable<string>;
+    notices: GraphPresentationNotice[];
+  }>([
     {
-      graph: PERSON_GRAPH,
-      label: "a network without named groups",
-      networkGroup: "group",
-      notices: ["fallbackComponents"],
+      filters: {},
+      graph: GROUP_ISLANDS_GRAPH,
+      label: "groups without links between them",
+      networkFocus: null,
+      notices: ["networkNoGroupLinks"],
     },
     {
-      graph: UNRANKED_GRAPH,
-      label: "a network without known importance",
-      networkGroup: "importance",
-      notices: ["importanceUnknown"],
+      filters: { categories: ["family"] },
+      graph: GROUP_ISLANDS_GRAPH,
+      label: "filtered groups without links between them",
+      networkFocus: null,
+      notices: ["networkNoGroupLinksFiltered"],
     },
     {
-      graph: makeRelationshipGraph(),
-      label: "a network of one fragment",
-      networkGroup: "components",
-      notices: ["singleComponent"],
+      filters: {},
+      graph: SHARED_NEIGHBOUR_GRAPH,
+      label: "a focused group whose members share only an outside partner",
+      networkFocus: "north",
+      notices: ["networkNoInternalLinks"],
     },
     {
-      graph: OVERVIEW_GRAPH,
-      label: "a complete grouped network",
-      networkGroup: "group",
+      filters: { networkRoles: ["major"] },
+      graph: SHARED_NEIGHBOUR_GRAPH,
+      label: "a role-filtered focused group without links inside",
+      networkFocus: "north",
+      notices: ["networkNoInternalLinksFiltered"],
+    },
+    {
+      filters: {},
+      graph: GROUP_ISLANDS_GRAPH,
+      label: "the overview that stands in for a missing focused group",
+      networkFocus: "missing",
       notices: [],
     },
-  ])("shows the network notices for $label", ({ graph, networkGroup, notices }) => {
-    const params = { ...NETWORK_PARAMS, networkGroup };
+  ])("explains the missing lines of $label", ({ filters, graph, networkFocus, notices }) => {
+    const presentation = presentationFor({
+      graph,
+      networkFocus,
+      params: { ...NETWORK_PARAMS, ...filters },
+    });
 
-    expect(presentationFor({ graph, params })?.notices).toEqual(notices);
+    expect(presentation?.notices).toEqual(notices);
   });
 
   it.each<{
@@ -607,20 +635,87 @@ describe("buildGraphWorkspacePresentation", () => {
     expect(presentationFor({ graph: LONE_GRAPH, params })?.empty).toBe(empty);
   });
 
-  it.each<{ filters: Pick<GraphWorkspaceParams, "categories" | "types">; label: string }>([
-    { filters: { categories: [], types: [] }, label: "without filters" },
-    { filters: { categories: [], types: ["friend_of"] }, label: "with active filters" },
-  ])("keeps the characters of an unlinked network on the map $label", ({ filters }) => {
+  it.each<{
+    filters: Pick<GraphWorkspaceParams, "categories" | "types">;
+    label: string;
+    notices: GraphPresentationNotice[];
+  }>([
+    {
+      filters: { categories: [], types: [] },
+      label: "without filters",
+      notices: ["networkUnlinked"],
+    },
+    {
+      filters: { categories: [], types: ["friend_of"] },
+      label: "with active filters",
+      notices: ["networkUnlinkedFiltered"],
+    },
+  ])("keeps the characters of an unlinked network on the map $label", ({ filters, notices }) => {
     const presentation = presentationFor({
       graph: LONE_GRAPH,
       params: { ...NETWORK_PARAMS, ...filters },
     });
 
-    expect({
-      empty: presentation?.empty,
-      isUnlinked: presentation?.notices.includes("networkUnlinked"),
-    }).toEqual({ empty: null, isUnlinked: true });
+    expect({ empty: presentation?.empty, notices: presentation?.notices }).toEqual({
+      empty: null,
+      notices,
+    });
   });
+
+  it("keeps the ungrouped characters on the map when only the group filter hides the real groups", () => {
+    const presentation = presentationFor({
+      graph: FILTERABLE_GRAPH,
+      networkGroups: "some",
+      params: { ...NETWORK_PARAMS, networkGroups: ["none"] },
+    });
+
+    expect({
+      characters: presentation?.network?.index.totals.characters,
+      empty: presentation?.empty,
+      groups: presentation?.network?.index.totals.groups,
+    }).toEqual({ characters: 1, empty: null, groups: 0 });
+  });
+
+  it("stacks no notice above the empty state of a network without real groups", () => {
+    const presentation = presentationFor({
+      graph: LONE_GRAPH,
+      networkGroups: "none",
+      params: NETWORK_PARAMS,
+    });
+
+    expect({ empty: presentation?.empty, notices: presentation?.notices }).toEqual({
+      empty: "networkNoGroups",
+      notices: [],
+    });
+  });
+
+  it.each<{
+    graph: CharacterGraphView;
+    label: string;
+    networkFocus: Nullable<string>;
+  }>([
+    { graph: LONE_GRAPH, label: "an unlinked network", networkFocus: null },
+    { graph: GROUP_ISLANDS_GRAPH, label: "groups without links between them", networkFocus: null },
+    {
+      graph: SHARED_NEIGHBOUR_GRAPH,
+      label: "a focused group without links inside",
+      networkFocus: "north",
+    },
+  ])(
+    "explains only the partial data of a truncated response for $label",
+    ({ graph, networkFocus }) => {
+      const presentation = presentationFor({
+        graph: {
+          ...graph,
+          hiddenContent: { hasHiddenEdges: false, hasLockedEdges: false, truncated: true },
+        },
+        networkFocus,
+        params: NETWORK_PARAMS,
+      });
+
+      expect(presentation?.notices).toEqual(["networkTruncated"]);
+    },
+  );
 
   it.each<{
     empty: GraphPresentationEmpty;
@@ -644,9 +739,63 @@ describe("buildGraphWorkspacePresentation", () => {
 
     expect({
       empty: presentation?.empty,
-      hasFallback: presentation?.notices.includes("fallbackComponents"),
       isUnlinked: presentation?.notices.includes("networkUnlinked"),
-    }).toEqual({ empty, hasFallback: false, isUnlinked: false });
+    }).toEqual({ empty, isUnlinked: false });
+  });
+
+  it("indexes only the characters and pairs left by the group and role filters", () => {
+    const presentation = presentationFor({
+      graph: FILTERABLE_GRAPH,
+      params: { ...NETWORK_PARAMS, networkGroups: ["north", "south"], networkRoles: ["major"] },
+    });
+    const index = presentation?.network?.index;
+
+    expect({
+      links: index?.bucketLinks.map(({ id, pairCount }) => ({ id, pairCount })),
+      totals: index?.totals,
+    }).toEqual({
+      links: [{ id: "aggregate:cluster:group:north:cluster:group:south", pairCount: 1 }],
+      totals: { characters: 2, groups: 2, pairs: 1, relations: 1 },
+    });
+  });
+
+  it.each<{ filters: Partial<GraphNetworkFilters>; label: string }>([
+    { filters: { networkGroups: ["west"] }, label: "a group filter" },
+    { filters: { networkRoles: ["mentioned"] }, label: "a role filter" },
+  ])("explains a network emptied by $label alone as filtered", ({ filters }) => {
+    const presentation = presentationFor({
+      graph: FILTERABLE_GRAPH,
+      networkGroups: "some",
+      params: { ...NETWORK_PARAMS, ...filters },
+    });
+
+    expect(presentation?.empty).toBe("filteredEmpty");
+  });
+
+  it("keeps the truncation notice of a partial network after the group filter", () => {
+    const presentation = presentationFor({
+      graph: {
+        ...FILTERABLE_GRAPH,
+        hiddenContent: { hasHiddenEdges: false, hasLockedEdges: false, truncated: true },
+      },
+      params: { ...NETWORK_PARAMS, networkGroups: ["north", "south"] },
+    });
+
+    expect(presentation?.notices).toEqual(["networkTruncated"]);
+  });
+
+  it.each<{ empty: Nullable<GraphPresentationEmpty>; networkGroups: NetworkGroupsAvailability }>([
+    { empty: "networkNoGroups", networkGroups: "none" },
+    { empty: null, networkGroups: "unknown" },
+    { empty: null, networkGroups: "some" },
+  ])("explains a network whose groups are $networkGroups as $empty", ({ empty, networkGroups }) => {
+    const presentation = presentationFor({
+      graph: PERSON_GRAPH,
+      networkGroups,
+      params: NETWORK_PARAMS,
+    });
+
+    expect(presentation?.empty).toBe(empty);
   });
 
   it("explains nothing when the map has relationships", () => {
@@ -1067,8 +1216,8 @@ function genealogyPresentationFor(
   return buildGraphWorkspacePresentation({
     data: { genealogy, kind: "genealogy" },
     genealogy: expansion,
-    network: EMPTY_NETWORK_EXPANSION,
     networkFocus: null,
+    networkGroups: "unknown",
     params: { ...DEFAULT_PARAMS, treeScope: "full", view: "tree" },
     person: EMPTY_PERSON_EXPANSION,
     treeOptions: TREE_SCENE.defaultOptions,
@@ -1141,22 +1290,22 @@ function numbered(prefix: string, first: number, last: number): string[] {
 
 function presentationFor({
   graph,
-  network = EMPTY_NETWORK_EXPANSION,
   networkFocus = null,
+  networkGroups = "unknown",
   params,
   person = EMPTY_PERSON_EXPANSION,
 }: {
   graph: CharacterGraphView;
-  network?: NetworkExpansion;
   networkFocus?: Nullable<string>;
+  networkGroups?: NetworkGroupsAvailability;
   params: GraphWorkspaceParams;
   person?: PersonExpansion;
 }) {
   return buildGraphWorkspacePresentation({
     data: { graph, kind: "graph" },
     genealogy: EMPTY_GENEALOGY_EXPANSION,
-    network,
     networkFocus,
+    networkGroups,
     params,
     person,
     treeOptions: TREE_SCENE.defaultOptions,
@@ -1170,8 +1319,8 @@ function treePresentationFor(
   return buildGraphWorkspacePresentation({
     data: { kind: "tree", tree },
     genealogy: EMPTY_GENEALOGY_EXPANSION,
-    network: EMPTY_NETWORK_EXPANSION,
     networkFocus: null,
+    networkGroups: "unknown",
     params: { ...DEFAULT_PARAMS, characterId: tree.focusCharacterId, view: "tree" },
     person: EMPTY_PERSON_EXPANSION,
     treeOptions,

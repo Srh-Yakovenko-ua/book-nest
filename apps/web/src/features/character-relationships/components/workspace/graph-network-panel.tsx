@@ -9,44 +9,43 @@ import { useState } from "react";
 import { assertNever } from "@/lib/assert-never";
 
 import type { NetworkIndex } from "../../model/workspace/graph-network-index";
-import type { NetworkGrouping } from "../../model/workspace/graph-workspace-params";
+import type { GraphNetworkPanelEntry } from "../../model/workspace/graph-network-panel-memory";
 import type { GraphNetworkPanelContentProps } from "./graph-network-panel-content";
 import type { GraphNetworkPanelTarget } from "./graph-network-panel-target";
+import type { GraphNetworkPanelMemoryView } from "./use-graph-network-panel-memory";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
 import { toGraphPairHeadingKey } from "../../model/workspace/graph-pair-heading";
-import { toGraphPanelListTarget } from "../../model/workspace/graph-panel-list-memory";
 import { toGraphPairEdges } from "../../model/workspace/graph-person-semantics";
 import { GraphDetailsPanel } from "./graph-details-panel";
 import { GraphNetworkGroupHeader } from "./graph-network-group-header";
 import { GraphNetworkHelp } from "./graph-network-help";
 import { GraphNetworkPanelContent } from "./graph-network-panel-content";
-import { GraphNetworkViewPanel } from "./graph-network-view-panel";
 import { GraphPanelBackButton } from "./graph-panel-back-button";
-import { useGraphPanelListMemory } from "./use-graph-panel-list-memory";
+import { useGraphNetworkPanelMemory } from "./use-graph-network-panel-memory";
 
 export const GRAPH_NETWORK_PANEL = { id: "graph-network-panel" } as const;
 
-export type GraphNetworkAuxPanel = "help" | "view";
+export type GraphNetworkAuxPanel = "help";
 
 export type GraphNetworkPanels = {
   active: Nullable<GraphNetworkAuxPanel>;
   onClose: () => void;
-  onGroupingChange: (grouping: NetworkGrouping) => void;
   onOpen: (panel: GraphNetworkAuxPanel) => void;
   onRestoreFocus: (panel: GraphNetworkAuxPanel) => void;
-  requestedGrouping: NetworkGrouping;
 };
 
 export type GraphNetworkPanelView =
-  { kind: "details"; target: GraphNetworkPanelTarget } | { kind: "help" } | { kind: "view" };
+  | { kind: "details"; target: GraphNetworkPanelTarget }
+  | { kind: "help"; suspended: Nullable<GraphNetworkPanelTarget> };
 
 type GraphNetworkPanelProps = GraphNetworkPanelContentProps & {
   hasSelection: boolean;
   onClose: () => void;
-  onOpenCharacter?: (characterId: string) => void;
+  onOpenEntry: (entry: GraphNetworkPanelEntry) => void;
   onRestoreFocus: () => void;
   panels: GraphNetworkPanels;
+  resolveEntry: (entry: GraphNetworkPanelEntry) => Nullable<GraphNetworkPanelTarget>;
   view: Nullable<GraphNetworkPanelView>;
   widthClass: WorkspaceWidthClass;
 };
@@ -63,9 +62,10 @@ type WorkspaceTranslator = ReturnType<typeof useTranslations<"relationships.work
 export function GraphNetworkPanel({
   hasSelection,
   onClose,
-  onOpenCharacter,
+  onOpenEntry,
   onRestoreFocus,
   panels,
+  resolveEntry,
   view,
   widthClass,
   ...content
@@ -79,25 +79,22 @@ export function GraphNetworkPanel({
   const isDetails = view === null || view.kind === "details";
   const text = view === null ? null : toPanelText({ index: content.index, t, view });
   const details = view?.kind === "details" ? view.target : null;
-  const listMemory = useGraphPanelListMemory({
-    onOpenCharacter: (characterId) => onOpenCharacter?.(characterId),
-    scope: JSON.stringify(["network", content.reader]),
-    target: toGraphPanelListTarget({
-      characterId: details?.kind === "character" ? details.node.id : undefined,
-      connectionId: details?.kind === "connection" ? details.connection.id : undefined,
-    }),
+  const memory = useGraphNetworkPanelMemory({
+    bookId: content.bookId,
+    focusBucketId: content.focusBucketId,
+    onOpenEntry,
+    panelId: GRAPH_NETWORK_PANEL.id,
+    reader: content.reader,
+    resolveEntry,
+    target: toSelectedTarget(view),
   });
-  const backNode =
-    listMemory.backId === null || onOpenCharacter === undefined
-      ? undefined
-      : content.index.nodeById.get(listMemory.backId);
   const isPair = details?.kind === "connection";
   const backButton =
-    backNode === undefined ? null : (
+    memory.back === null ? null : (
       <GraphPanelBackButton
-        name={backNode.displayName}
+        label={toBackLabel({ parent: memory.back.parent, t })}
         nameOverflow={isPair ? "wrap" : "truncate"}
-        onBack={listMemory.goBack}
+        onBack={memory.back.onBack}
       />
     );
 
@@ -122,15 +119,9 @@ export function GraphNetworkPanel({
       title={text?.title ?? t("panel.title")}
       widthClass={widthClass}
     >
-      {isPair ? null : backButton}
+      {isPair || !isDetails ? null : backButton}
       {view === null ? null : (
-        <PanelBody
-          {...content}
-          listMemory={listMemory.list}
-          pairBackAction={backButton}
-          panels={panels}
-          view={view}
-        />
+        <PanelBody {...content} memory={memory} pairBackAction={backButton} view={view} />
       )}
     </GraphDetailsPanel>
   );
@@ -143,18 +134,17 @@ export function toNetworkPanelView({
   aux: Nullable<GraphNetworkAuxPanel>;
   target: Nullable<GraphNetworkPanelTarget>;
 }): Nullable<GraphNetworkPanelView> {
-  if (aux !== null) return { kind: aux };
+  if (aux !== null) return { kind: aux, suspended: target };
   return target === null ? null : { kind: "details", target };
 }
 
 function PanelBody({
   pairBackAction,
-  panels,
   view,
   ...content
 }: GraphNetworkPanelContentProps & {
+  memory: GraphNetworkPanelMemoryView;
   pairBackAction: ReactNode;
-  panels: GraphNetworkPanels;
   view: GraphNetworkPanelView;
 }) {
   switch (view.kind) {
@@ -168,18 +158,35 @@ function PanelBody({
       );
     case "help":
       return <GraphNetworkHelp />;
-    case "view":
-      return (
-        <GraphNetworkViewPanel
-          effective={content.index.effectiveGrouping}
-          isFallback={content.index.usedFallback && content.index.nodeById.size > 0}
-          isImportanceUnknown={content.index.isImportanceUnknown}
-          onChange={panels.onGroupingChange}
-          requested={panels.requestedGrouping}
-        />
-      );
     default:
       return assertNever(view);
+  }
+}
+
+function toBackLabel({
+  parent,
+  t,
+}: {
+  parent: GraphNetworkPanelTarget;
+  t: WorkspaceTranslator;
+}): string {
+  switch (parent.kind) {
+    case "aggregate":
+      return t("networkPanel.back.aggregate", {
+        source: parent.ends.first.label,
+        target: parent.ends.second.label,
+      });
+    case "character":
+      return t("panel.backTo", { name: parent.node.displayName });
+    case "connection":
+      return t("networkPanel.back.pair", {
+        source: parent.first.displayName,
+        target: parent.second.displayName,
+      });
+    case "group":
+      return t("networkPanel.back.group", { kind: parent.bucket.label.kind, name: parent.label });
+    default:
+      return assertNever(parent);
   }
 }
 
@@ -195,10 +202,10 @@ function toDetailsText({
   switch (target.kind) {
     case "aggregate":
       return {
-        heading: t("network.panel.heading.aggregate"),
+        heading: t("network.panel.heading.aggregate", { kind: target.ends.kind }),
         title: t("networkPanel.aggregate.title", {
-          source: target.sourceLabel,
-          target: target.targetLabel,
+          source: target.ends.first.label,
+          target: target.ends.second.label,
         }),
       };
     case "character":
@@ -219,8 +226,12 @@ function toDetailsText({
       return {
         header: (
           <GraphNetworkGroupHeader
+            kind={target.bucket.label.kind}
             name={target.label}
-            subtitle={t(`networkGroup.kind.${index.effectiveGrouping}`)}
+            subtitle={t("networkGroup.summary", {
+              linkedGroups: index.summaryByBucketId.get(target.bucket.id)?.linkedGroupCount ?? 0,
+              members: target.bucket.memberIds.length,
+            })}
           />
         ),
         title: target.label,
@@ -250,14 +261,20 @@ function toPanelText({
         },
         title: t("networkControls.help.title"),
       };
-    case "view":
-      return {
-        labels: {
-          close: t("networkControls.view.close"),
-          description: t("networkControls.view.description"),
-        },
-        title: t("networkControls.view.title"),
-      };
+    default:
+      return assertNever(view);
+  }
+}
+
+function toSelectedTarget(
+  view: Nullable<GraphNetworkPanelView>,
+): Nullable<GraphNetworkPanelTarget> {
+  if (view === null) return null;
+  switch (view.kind) {
+    case "details":
+      return view.target;
+    case "help":
+      return view.suspended;
     default:
       return assertNever(view);
   }

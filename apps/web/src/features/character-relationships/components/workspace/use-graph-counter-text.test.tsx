@@ -14,7 +14,6 @@ import {
   makeRelationshipGraphNode,
 } from "../../model/relationships.fixtures";
 import { EMPTY_GENEALOGY_EXPANSION } from "../../model/workspace/graph-genealogy-scene";
-import { EMPTY_NETWORK_EXPANSION } from "../../model/workspace/graph-network-scene";
 import { EMPTY_PERSON_EXPANSION } from "../../model/workspace/graph-person-scene";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { loadGraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
@@ -58,8 +57,8 @@ const PERSON_PRESENTATION = buildGraphWorkspacePresentation({
     kind: "graph",
   },
   genealogy: EMPTY_GENEALOGY_EXPANSION,
-  network: EMPTY_NETWORK_EXPANSION,
   networkFocus: null,
+  networkGroups: "unknown",
   params: loadGraphWorkspaceParams(new URLSearchParams({ characterId: CHARACTER.geralt })),
   person: EMPTY_PERSON_EXPANSION,
   treeOptions: TREE_SCENE.defaultOptions,

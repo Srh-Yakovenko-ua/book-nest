@@ -2,11 +2,14 @@
 
 import type { RelationshipCategory, RelationshipType } from "@app/shared";
 
+import type { GraphActiveFilterChip } from "./graph-active-filters";
+
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
 import { GraphActiveFilters } from "./graph-active-filters";
 
 type GraphRelationshipActiveFiltersProps = {
   categories: RelationshipCategory[];
+  extraChips?: readonly GraphActiveFilterChip[];
   filtersTriggerId: string;
   onChange: (filters: { categories: RelationshipCategory[]; types: RelationshipType[] }) => void;
   onReset: () => void;
@@ -15,6 +18,7 @@ type GraphRelationshipActiveFiltersProps = {
 
 export function GraphRelationshipActiveFilters({
   categories,
+  extraChips = [],
   filtersTriggerId,
   onChange,
   onReset,
@@ -33,6 +37,7 @@ export function GraphRelationshipActiveFilters({
       label: labels.type(type),
       onRemove: () => onChange({ categories, types: types.filter((entry) => entry !== type) }),
     })),
+    ...extraChips,
   ];
 
   return (

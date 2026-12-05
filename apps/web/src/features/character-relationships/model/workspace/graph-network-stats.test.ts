@@ -2,9 +2,8 @@ import type { CharacterGraphClusterView, CharacterGraphView, Nullable } from "@a
 
 import { describe, expect, it } from "vitest";
 
-import type { NetworkExpansion } from "./graph-network-scene";
-import type { GraphNetworkStatsScope } from "./graph-network-stats";
-import type { GraphWorkspaceParams, NetworkGrouping } from "./graph-workspace-params";
+import type { GraphNetworkStatsScope, GraphNetworkTotals } from "./graph-network-stats";
+import type { GraphWorkspaceParams } from "./graph-workspace-params";
 
 import {
   makeRelationshipGraph,
@@ -12,10 +11,10 @@ import {
   makeRelationshipGraphNode,
 } from "../relationships.fixtures";
 import { EMPTY_GENEALOGY_EXPANSION } from "./graph-genealogy-scene";
-import { EMPTY_NETWORK_EXPANSION } from "./graph-network-scene";
 import { toGraphNetworkStats } from "./graph-network-stats";
 import { EMPTY_PERSON_EXPANSION } from "./graph-person-scene";
 import { TREE_SCENE } from "./graph-tree-scene";
+import { countGraphNetworkFilters } from "./graph-workspace-params";
 import { buildGraphWorkspacePresentation } from "./graph-workspace-presentation";
 
 const NETWORK_PARAMS: GraphWorkspaceParams = {
@@ -25,7 +24,9 @@ const NETWORK_PARAMS: GraphWorkspaceParams = {
   from: null,
   lines: "primary",
   networkFocus: null,
-  networkGroup: "group",
+  networkGroup: null,
+  networkGroups: [],
+  networkRoles: [],
   path: false,
   personMode: "map",
   to: null,
@@ -108,30 +109,31 @@ describe("toGraphNetworkStats", () => {
     });
   });
 
-  it.each<{ graph: CharacterGraphView; grouping: NetworkGrouping; label: string }>([
-    { graph: SMALL, grouping: "components", label: "connected characters" },
-    { graph: { ...SMALL, clusters: [] }, grouping: "group", label: "the fallback from groups" },
-  ])("counts the groups of $label", ({ graph, grouping }) => {
-    const stats = statsOf({ graph, params: { ...NETWORK_PARAMS, networkGroup: grouping } });
+  it.each<{ graph: CharacterGraphView; label: string; totals: GraphNetworkTotals }>([
+    {
+      graph: {
+        ...SMALL,
+        nodes: [...SMALL.nodes, makeRelationshipGraphNode({ clusterId: null, id: "stray-1" })],
+      },
+      label: "a character without a group",
+      totals: { characters: 5, groups: 3, pairs: 2 },
+    },
+    {
+      graph: { ...SMALL, clusters: [] },
+      label: "a network without named groups",
+      totals: { characters: 4, groups: 0, pairs: 2 },
+    },
+  ])("counts only the real groups next to $label", ({ graph, totals }) => {
+    const stats = statsOf({ graph });
 
-    expect(stats?.kind === "ready" ? stats.totals.groups : null).toBe(2);
+    expect(stats?.kind === "ready" ? stats.totals : null).toEqual(totals);
   });
 
-  it.each<{ expansion: NetworkExpansion; label: string; networkFocus: Nullable<string> }>([
-    { expansion: EMPTY_NETWORK_EXPANSION, label: "the first twelve groups", networkFocus: null },
-    {
-      expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters: 1 },
-      label: "every group",
-      networkFocus: null,
-    },
-    {
-      expansion: { ...EMPTY_NETWORK_EXPANSION, revealedBucketIds: ["cluster:group:g14"] },
-      label: "a revealed group",
-      networkFocus: null,
-    },
-    { expansion: EMPTY_NETWORK_EXPANSION, label: "a focused group", networkFocus: "g03" },
-  ])("counts the whole network while the map shows $label", ({ expansion, networkFocus }) => {
-    const stats = statsOf({ expansion, graph: WIDE, networkFocus });
+  it.each<{ label: string; networkFocus: Nullable<string> }>([
+    { label: "every group", networkFocus: null },
+    { label: "a focused group", networkFocus: "g03" },
+  ])("counts the whole network while the map shows $label", ({ networkFocus }) => {
+    const stats = statsOf({ graph: WIDE, networkFocus });
 
     expect(stats?.kind === "ready" ? stats.totals : null).toEqual({
       characters: 14,
@@ -157,6 +159,31 @@ describe("toGraphNetworkStats", () => {
       expect(stats?.kind === "ready" ? stats.scope : null).toBe(scope);
     },
   );
+
+  it.each<{ scope: GraphNetworkStatsScope; truncated: boolean }>([
+    { scope: "filtered", truncated: false },
+    { scope: "partialFiltered", truncated: true },
+  ])(
+    "counts a map narrowed by a group filter alone as $scope with truncation $truncated",
+    ({ scope, truncated }) => {
+      const params: GraphWorkspaceParams = { ...NETWORK_PARAMS, networkGroups: ["north"] };
+      const graph: CharacterGraphView = {
+        ...SMALL,
+        hiddenContent: { hasHiddenEdges: false, hasLockedEdges: false, truncated },
+      };
+      const stats = statsOf({
+        graph,
+        hasActiveFilters: countGraphNetworkFilters(params) > 0,
+        params,
+      });
+
+      expect(stats).toEqual({
+        kind: "ready",
+        scope,
+        totals: { characters: 2, groups: 1, pairs: 1 },
+      });
+    },
+  );
 });
 
 function group(id: string): CharacterGraphClusterView {
@@ -172,12 +199,10 @@ function member(id: string, clusterId: string) {
 }
 
 function presentationOf({
-  expansion = EMPTY_NETWORK_EXPANSION,
   graph,
   networkFocus = null,
   params = NETWORK_PARAMS,
 }: {
-  expansion?: NetworkExpansion;
   graph: CharacterGraphView;
   networkFocus?: Nullable<string>;
   params?: GraphWorkspaceParams;
@@ -185,8 +210,8 @@ function presentationOf({
   return buildGraphWorkspacePresentation({
     data: { graph, kind: "graph" },
     genealogy: EMPTY_GENEALOGY_EXPANSION,
-    network: expansion,
     networkFocus,
+    networkGroups: "some",
     params,
     person: EMPTY_PERSON_EXPANSION,
     treeOptions: TREE_SCENE.defaultOptions,

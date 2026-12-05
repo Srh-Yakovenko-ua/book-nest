@@ -3,17 +3,7 @@
 import type { CharacterGraphNodeView, Nullable } from "@app/shared";
 
 import { BOOK_CHARACTER_UNSPECIFIED } from "@app/shared";
-import {
-  Crosshair,
-  GitFork,
-  MapPinned,
-  MapPinOff,
-  Orbit,
-  Route,
-  UserRound,
-  Users,
-  Waypoints,
-} from "lucide-react";
+import { GitFork, Orbit, Route, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
@@ -21,7 +11,6 @@ import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/ui/stat-card";
 import { getCharacterDetailsPath } from "@/features/characters";
 import { Link } from "@/i18n/navigation";
 
@@ -35,45 +24,25 @@ import {
   toGraphNeighborGroups,
 } from "../../model/workspace/graph-neighbor-groups";
 import { GraphGroupedConnections } from "./graph-grouped-connections";
-import { GRAPH_PANEL_STATS } from "./graph-panel-stats";
-import { GraphPanelStatsAbout } from "./graph-panel-stats-about";
 import { useGraphNeighborLabel } from "./use-graph-neighbor-label";
-
-const NETWORK_STATS = {
-  cards: {
-    pairsAvailable: { glyph: Users, icon: "users-round" },
-    pairsOnMap: { glyph: MapPinned, icon: "map-pin" },
-    relationsAvailable: { glyph: Waypoints, icon: "link" },
-  },
-  example: [{ gender: "male", type: "sibling_of" }, { type: "enemy_of" }],
-  terms: ["pairsOnMap", "pairsAvailable", "relationsAvailable"],
-} as const;
 
 export type GraphNetworkCharacterConnection = {
   connectionId: string;
-  isOnMap: boolean;
   other: CharacterGraphNodeView;
   otherGroupLabel: Nullable<string>;
   roles: readonly GraphNeighborRole[];
   semantics: GraphPairSemantics;
 };
 
-export type GraphNetworkCharacterCounts = {
-  pairsAvailable: number;
-  pairsOnMap: number;
-  relationsAvailable: number;
-};
-
 type GraphNetworkCharacterDetailsProps = {
   bookId: string;
   connections: readonly GraphNetworkCharacterConnection[];
-  counts: GraphNetworkCharacterCounts;
   groupLabel: Nullable<string>;
+  isPartial: boolean;
   listMemory?: GraphGroupedConnectionsMemory;
   node: CharacterGraphNodeView;
   onExploreAround: () => void;
   onFindPath: () => void;
-  onFocusOnMap: Nullable<() => void>;
   onOpenConnection: (connectionId: string) => void;
   onOpenTree: () => void;
 };
@@ -81,18 +50,18 @@ type GraphNetworkCharacterDetailsProps = {
 export function GraphNetworkCharacterDetails({
   bookId,
   connections,
-  counts,
   groupLabel,
+  isPartial,
   listMemory,
   node,
   onExploreAround,
   onFindPath,
-  onFocusOnMap,
   onOpenConnection,
   onOpenTree,
 }: GraphNetworkCharacterDetailsProps) {
   const t = useTranslations("relationships.workspace.networkPanel.character");
   const tPanel = useTranslations("relationships.workspace.panel");
+  const tScope = useTranslations("relationships.workspace.network.stats.scope");
   const tImportance = useTranslations("characters.importance");
   const toNeighborLabel = useGraphNeighborLabel();
   const nameById = new Map(
@@ -107,6 +76,7 @@ export function GraphNetworkCharacterDetails({
   const importance =
     node.importance === BOOK_CHARACTER_UNSPECIFIED.importance ? null : node.importance;
   const hasBadges = groupLabel !== null || importance !== null || node.isFavorite;
+  const relatedCount = new Set(connections.map((connection) => connection.other.id)).size;
 
   function toRow({
     item,
@@ -125,7 +95,7 @@ export function GraphNetworkCharacterDetails({
             ? item.other.displayName
             : t("pairs.nameInGroup", { group: item.otherGroupLabel, name: item.other.displayName }),
       }),
-      meta: item.isOnMap ? null : { icon: MapPinOff, text: t("pairs.offMap") },
+      meta: null,
       name: item.other.displayName,
       onSelect: () => onOpenConnection(item.connectionId),
       searchNames: [item.other.displayName, item.other.name],
@@ -175,97 +145,53 @@ export function GraphNetworkCharacterDetails({
               ) : null}
             </div>
           ) : null}
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {t("related", { count: relatedCount })}
+          </p>
+          {isPartial ? <p className="text-xs text-muted-foreground">{tScope("partial")}</p> : null}
+          <Button
+            asChild
+            className="relative h-auto self-start px-0 after:absolute after:inset-x-0 after:-inset-y-1 group-data-compact/panel:after:-inset-y-3.5"
+            size="xs"
+            variant="link"
+          >
+            <Link href={getCharacterDetailsPath({ bookId, characterId: node.id })}>
+              <UserRound aria-hidden />
+              {t("actions.profile")}
+            </Link>
+          </Button>
         </div>
       </div>
-      <section aria-label={t("stats.label")} className={GRAPH_PANEL_STATS.section}>
-        <ul className={GRAPH_PANEL_STATS.list.trio}>
-          <li>
-            <StatCard
-              {...GRAPH_PANEL_STATS.cardWithAbout}
-              icon={NETWORK_STATS.cards.pairsOnMap.icon}
-              iconSlot={<NETWORK_STATS.cards.pairsOnMap.glyph aria-hidden />}
-              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.pairsOnMap")}</span>}
-              value={counts.pairsOnMap}
-            />
-          </li>
-          <li>
-            <StatCard
-              {...GRAPH_PANEL_STATS.cardWithAbout}
-              icon={NETWORK_STATS.cards.pairsAvailable.icon}
-              iconSlot={<NETWORK_STATS.cards.pairsAvailable.glyph aria-hidden />}
-              label={<span className={GRAPH_PANEL_STATS.label}>{t("stats.pairsAvailable")}</span>}
-              value={counts.pairsAvailable}
-            />
-          </li>
-          <li className={GRAPH_PANEL_STATS.aboutItem}>
-            <StatCard
-              {...GRAPH_PANEL_STATS.cardWithAbout}
-              icon={NETWORK_STATS.cards.relationsAvailable.icon}
-              iconSlot={<NETWORK_STATS.cards.relationsAvailable.glyph aria-hidden />}
-              label={
-                <span className={GRAPH_PANEL_STATS.label}>{t("stats.relationsAvailable")}</span>
-              }
-              value={counts.relationsAvailable}
-            />
-            <GraphPanelStatsAbout
-              definitions={NETWORK_STATS.terms.map((term) => ({
-                icon: NETWORK_STATS.cards[term].glyph,
-                term: t(`stats.${term}`),
-                text: t(`stats.explain.${term}`),
-              }))}
-              example={{
-                relationships: NETWORK_STATS.example,
-                text: t("stats.explain.example"),
-              }}
-            />
-          </li>
-        </ul>
-      </section>
-      <div className="flex flex-wrap gap-2">
-        {onFocusOnMap === null ? null : (
-          <Button
-            className="w-full group-data-compact/panel:h-11"
-            onClick={onFocusOnMap}
-            type="button"
-          >
-            <Crosshair aria-hidden />
-            {t("actions.focus")}
-          </Button>
-        )}
+      <div className="flex flex-col gap-2">
         <Button
-          className="min-w-0 grow group-data-compact/panel:h-11"
+          className="w-full group-data-compact/panel:h-11"
           onClick={onExploreAround}
           type="button"
-          variant={onFocusOnMap === null ? "default" : "outline"}
         >
           <Orbit aria-hidden />
           {t("actions.around")}
         </Button>
-        <Button
-          className="min-w-0 grow group-data-compact/panel:h-11"
-          onClick={onOpenTree}
-          type="button"
-          variant="outline"
-        >
-          <GitFork aria-hidden />
-          {t("actions.tree")}
-        </Button>
-        <Button
-          className="min-w-0 grow group-data-compact/panel:h-11"
-          data-graph-path-origin="details"
-          onClick={onFindPath}
-          type="button"
-          variant="outline"
-        >
-          <Route aria-hidden />
-          {t("actions.path")}
-        </Button>
-        <Button asChild className="min-w-0 grow group-data-compact/panel:h-11" variant="outline">
-          <Link href={getCharacterDetailsPath({ bookId, characterId: node.id })}>
-            <UserRound aria-hidden />
-            {t("actions.profile")}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="min-w-0 grow group-data-compact/panel:h-11"
+            onClick={onOpenTree}
+            type="button"
+            variant="outline"
+          >
+            <GitFork aria-hidden />
+            {t("actions.tree")}
+          </Button>
+          <Button
+            className="min-w-0 grow group-data-compact/panel:h-11"
+            data-graph-path-origin="details"
+            onClick={onFindPath}
+            type="button"
+            variant="outline"
+          >
+            <Route aria-hidden />
+            {t("actions.path")}
+          </Button>
+        </div>
       </div>
       <GraphGroupedConnections
         {...listMemory}

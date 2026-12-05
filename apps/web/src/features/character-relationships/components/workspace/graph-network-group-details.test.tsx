@@ -1,4 +1,3 @@
-import type { CharacterGraphClusterView, Nullable } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
@@ -6,28 +5,18 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
-import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
-import type { NetworkGrouping } from "../../model/workspace/graph-workspace-params";
-import type { GraphNetworkGroupLinkItem } from "./graph-network-group-links";
+import type { GraphNetworkGroupTab } from "../../model/workspace/graph-network-panel-memory";
+import type {
+  GraphNetworkGroupLinkItem,
+  GraphNetworkGroupRelated,
+} from "./graph-network-group-links";
 import type { GraphNetworkGroupMember } from "./graph-network-group-members";
-import type { GraphNetworkGroupTab } from "./graph-scene-context";
 
-import {
-  makeRelationshipGraph,
-  makeRelationshipGraphEdge,
-  makeRelationshipGraphNode,
-  RELATIONSHIP_FIXTURE,
-} from "../../model/relationships.fixtures";
-import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
+import { makeRelationshipGraphNode } from "../../model/relationships.fixtures";
 import { GraphNetworkGroupDetails } from "./graph-network-group-details";
-import { GraphNetworkPanel } from "./graph-network-panel";
-
-vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-}));
+import { GraphNetworkGroupSummary } from "./graph-network-group-summary";
 
 const copy = messages.relationships.workspace;
 
@@ -41,460 +30,367 @@ const GROUP = "House Stark";
 
 const STARKS = {
   arya: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000001", name: "Arya" }),
-  jon: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000002", name: "Jon" }),
-  sansa: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000003", name: "Sansa" }),
+  bran: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000002", name: "Bran" }),
+  jon: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000003", name: "Jon" }),
+  rickon: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000004", name: "Rickon" }),
+  sansa: makeRelationshipGraphNode({ id: "0b0b0b0b-0000-4000-8000-000000000005", name: "Sansa" }),
 };
 
 const MEMBERS: GraphNetworkGroupMember[] = [
-  { isOnMap: true, node: STARKS.arya, pairCount: 3 },
-  { isOnMap: false, node: STARKS.jon, pairCount: 1 },
-  { isOnMap: true, node: STARKS.sansa, pairCount: 2 },
+  { isOffMap: false, node: STARKS.sansa },
+  { isOffMap: false, node: STARKS.arya },
+  { isOffMap: false, node: STARKS.jon },
+  { isOffMap: false, node: STARKS.bran },
+  { isOffMap: false, node: STARKS.rickon },
 ];
 
-const LINK = {
-  arryn: linkTo({ key: "arryn", label: "House Arryn", pairCount: 1 }),
-  frey: linkTo({ key: "frey", label: "House Frey", pairCount: 1 }),
-  greyjoy: linkTo({ key: "greyjoy", label: "House Greyjoy", pairCount: 2 }),
-  lannister: linkTo({ key: "lannister", label: "House Lannister", pairCount: 5 }),
-  tully: linkTo({ key: "tully", label: "House Tully", pairCount: 3 }),
-  tyrell: linkTo({ key: "tyrell", label: "House Tyrell", pairCount: 3 }),
+const RELATED_GROUPS = {
+  frey: { aggregateId: "aggregate:stark:frey", label: "House Frey", pairCount: 1 },
+  lannister: { aggregateId: "aggregate:stark:lannister", label: "House Lannister", pairCount: 5 },
+  tully: { aggregateId: "aggregate:stark:tully", label: "House Tully", pairCount: 3 },
+  tyrell: { aggregateId: "aggregate:stark:tyrell", label: "House Tyrell", pairCount: 2 },
+} satisfies Record<string, GraphNetworkGroupLinkItem>;
+
+const UNGROUPED = { aggregateId: "aggregate:stark:ungrouped", pairCount: 4 };
+
+const RELATED: GraphNetworkGroupRelated = {
+  groups: [RELATED_GROUPS.lannister, RELATED_GROUPS.tully],
+  ungrouped: UNGROUPED,
 };
 
-const LINKS: GraphNetworkGroupLinkItem[] = [
-  LINK.lannister,
-  LINK.tully,
-  LINK.tyrell,
-  LINK.greyjoy,
-  LINK.arryn,
-  LINK.frey,
-];
+const TAB = {
+  links: translate("networkGroup.tabs.links", { count: 2 }),
+  members: translate("networkGroup.tabs.members", { count: 5 }),
+};
 
-const INTERNAL_PAIRS = 2;
-
-const RELATED_PREFIX = copy.networkGroup.related.open.slice(
+const SHOW_ALL_PREFIX = copy.networkPanel.list.showAll.slice(
   0,
-  copy.networkGroup.related.open.indexOf("{"),
+  copy.networkPanel.list.showAll.indexOf("{"),
 );
 
-const LINK_PREFIX = copy.networkGroup.links.open.slice(
-  0,
-  copy.networkGroup.links.open.indexOf("{"),
-);
-
-const INTERNAL_PREFIX = copy.networkGroup.links.internal.slice(
-  0,
-  copy.networkGroup.links.internal.indexOf("{"),
-);
-
-function GroupDetails(overrides: Partial<ComponentProps<typeof GraphNetworkGroupDetails>>) {
-  const [tab, setTab] = useState<GraphNetworkGroupTab>("overview");
+function FocusedGroup({
+  initialTab = "members",
+  onTabChange,
+  ...overrides
+}: Partial<Omit<ComponentProps<typeof GraphNetworkGroupDetails>, "tab">> & {
+  initialTab?: GraphNetworkGroupTab;
+}) {
+  const [tab, setTab] = useState(initialTab);
 
   return (
     <GraphNetworkGroupDetails
-      canOpenMap
-      groupLabel={GROUP}
-      internalPairCount={INTERNAL_PAIRS}
-      links={LINKS}
+      kind="group"
       members={MEMBERS}
       onOpenAggregate={vi.fn()}
-      onOpenGroup={vi.fn()}
-      onOpenMap={vi.fn()}
-      onPickCharacter={vi.fn()}
+      onOpenMember={vi.fn()}
+      related={RELATED}
+      restored={null}
       {...overrides}
-      onTabChange={setTab}
+      onTabChange={(next) => {
+        onTabChange?.(next);
+        setTab(next);
+      }}
       tab={tab}
     />
   );
 }
 
-function linkName(link: GraphNetworkGroupLinkItem): string {
-  return translate("networkGroup.links.open", { count: link.pairCount, name: link.label });
+function relatedName(link: GraphNetworkGroupLinkItem): (accessibleName: string) => boolean {
+  return rowName({ name: link.label, pairCount: link.pairCount });
 }
 
-function linkRows(): HTMLElement[] {
-  return screen.queryAllByRole("button", { name: (name) => name.startsWith(LINK_PREFIX) });
+function relatedRow(link: GraphNetworkGroupLinkItem): HTMLElement {
+  return screen.getByRole("button", { name: relatedName(link) });
 }
 
-function linkTo({
-  key,
-  label,
-  pairCount,
-}: {
-  key: string;
-  label: string;
-  pairCount: number;
-}): GraphNetworkGroupLinkItem {
-  return {
-    aggregateId: `aggregate:stark:${key}`,
-    bucketId: `cluster:group:${key}`,
-    categories: ["family"],
-    label,
-    pairCount,
-  };
+function renderFocused(overrides: ComponentProps<typeof FocusedGroup> = {}) {
+  renderWithProviders(<FocusedGroup {...overrides} />);
 }
 
-function relatedName(link: GraphNetworkGroupLinkItem): string {
-  return translate("networkGroup.related.open", { count: link.pairCount, name: link.label });
-}
-
-function relatedRows(): HTMLElement[] {
-  return screen.queryAllByRole("button", { name: (name) => name.startsWith(RELATED_PREFIX) });
-}
-
-function renderDetails(overrides: Partial<ComponentProps<typeof GraphNetworkGroupDetails>> = {}) {
-  renderWithProviders(<GroupDetails {...overrides} />);
-}
-
-describe("GraphNetworkGroupDetails", () => {
-  it("offers the overview, members and links tabs and opens on the overview", () => {
-    renderDetails();
-
-    const tabs = within(screen.getByRole("tablist", { name: copy.networkGroup.tabs.label }));
-    expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      copy.networkGroup.tabs.overview,
-      translate("networkGroup.tabs.members", { count: MEMBERS.length }),
-      copy.networkGroup.tabs.links,
-    ]);
-    expect(tabs.getByRole("tab", { name: copy.networkGroup.tabs.overview })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
-  it("counts the members, the linked groups and the pairs inside the group", () => {
-    renderDetails();
-
-    const stats = screen.getByRole("region", { name: copy.networkGroup.stats.label });
-    expect(
-      within(stats)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual([
-      `${copy.networkGroup.stats.members}3`,
-      `${copy.networkGroup.stats.linkedGroups}6`,
-      `${copy.networkGroup.stats.internalPairs}2`,
-    ]);
-  });
-
-  it("puts the open map button before the related groups", () => {
-    renderDetails();
-
-    const overview = screen.getByRole("tabpanel", { name: copy.networkGroup.tabs.overview });
-    const [first, second] = within(overview).getAllByRole("button");
-    expect(first).toHaveAccessibleName(copy.networkGroup.openMap);
-    expect(second).toHaveAccessibleName(relatedName(LINK.lannister));
-  });
-
-  it("opens the group map when asked", async () => {
-    const onOpenMap = vi.fn();
-    renderDetails({ onOpenMap });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.networkGroup.openMap }));
-
-    expect(onOpenMap).toHaveBeenCalledOnce();
-  });
-
-  it("hides the open map button while the map of this group is open", () => {
-    renderDetails({ canOpenMap: false });
-
-    expect(
-      screen.queryByRole("button", { name: copy.networkGroup.openMap }),
-    ).not.toBeInTheDocument();
-    expect(relatedRows()).not.toHaveLength(0);
-  });
-
-  it("previews the most linked groups in their ranked order and leaves the rest out", () => {
-    renderDetails();
-
-    expect(relatedRows()).toEqual([
-      screen.getByRole("button", { name: relatedName(LINK.lannister) }),
-      screen.getByRole("button", { name: relatedName(LINK.tully) }),
-      screen.getByRole("button", { name: relatedName(LINK.tyrell) }),
-    ]);
-    expect(screen.queryByRole("button", { name: relatedName(LINK.frey) })).not.toBeInTheDocument();
-  });
-
-  it("selects the clicked related group by its id", async () => {
-    const onOpenGroup = vi.fn();
-    renderDetails({ onOpenGroup });
-
-    await userEvent.click(screen.getByRole("button", { name: relatedName(LINK.tully) }));
-
-    expect(onOpenGroup).toHaveBeenCalledExactlyOnceWith("cluster:group:tully");
-  });
-
-  it("switches to the links tab and focuses it from view all links", async () => {
-    renderDetails();
-
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: translate("networkGroup.related.viewAll", { count: LINKS.length }),
-      }),
-    );
-
-    const linksTab = screen.getByRole("tab", { name: copy.networkGroup.tabs.links });
-    expect(linksTab).toHaveAttribute("aria-selected", "true");
-    expect(
-      screen.getByRole("tabpanel", { name: copy.networkGroup.tabs.links }),
-    ).toBeInTheDocument();
-    await waitFor(() => expect(linksTab).toHaveFocus());
-  });
-
-  it("lists the members with their local search on the members tab", async () => {
-    renderDetails();
-
-    await userEvent.click(
-      screen.getByRole("tab", {
-        name: translate("networkGroup.tabs.members", { count: MEMBERS.length }),
-      }),
-    );
-
-    expect(
-      screen.getByRole("combobox", {
-        name: translate("networkPanel.members.label", { name: GROUP }),
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(MEMBERS.length);
-  });
-
-  it("picks the chosen member by its id on the members tab", async () => {
-    const onPickCharacter = vi.fn();
-    renderDetails({ onPickCharacter });
-
-    await userEvent.click(
-      screen.getByRole("tab", {
-        name: translate("networkGroup.tabs.members", { count: MEMBERS.length }),
-      }),
-    );
-    await userEvent.click(screen.getByText("Jon"));
-
-    expect(onPickCharacter).toHaveBeenCalledExactlyOnceWith(STARKS.jon.id);
-  });
-
-  it("states the pairs inside the group on their own line on the links tab", async () => {
-    renderDetails();
-
-    await userEvent.click(screen.getByRole("tab", { name: copy.networkGroup.tabs.links }));
-
-    const links = screen.getByRole("tabpanel", { name: copy.networkGroup.tabs.links });
-    expect(
-      within(links).getByText(translate("networkGroup.links.internal", { count: INTERNAL_PAIRS })),
-    ).toBeInTheDocument();
-  });
-
-  it("leaves the inside pairs line out when no pair is inside the group", async () => {
-    renderDetails({ internalPairCount: 0 });
-
-    await userEvent.click(screen.getByRole("tab", { name: copy.networkGroup.tabs.links }));
-
-    expect(screen.queryByText((text) => text.startsWith(INTERNAL_PREFIX))).not.toBeInTheDocument();
-    expect(linkRows()).not.toHaveLength(0);
-  });
-
-  it("lists every neighbor group with its pair count once show all is chosen", async () => {
-    renderDetails();
-
-    await userEvent.click(screen.getByRole("tab", { name: copy.networkGroup.tabs.links }));
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: translate("networkPanel.list.showAll", { count: LINKS.length }),
-      }),
-    );
-
-    expect(linkRows()).toEqual(
-      LINKS.map((link) => screen.getByRole("button", { name: linkName(link) })),
-    );
-  });
-
-  it("opens the clicked group link by its aggregate id", async () => {
-    const onOpenAggregate = vi.fn();
-    renderDetails({ onOpenAggregate });
-
-    await userEvent.click(screen.getByRole("tab", { name: copy.networkGroup.tabs.links }));
-    await userEvent.click(screen.getByRole("button", { name: linkName(LINK.lannister) }));
-
-    expect(onOpenAggregate).toHaveBeenCalledExactlyOnceWith("aggregate:stark:lannister");
-  });
-
-  it("says the group has no links on the links tab when it has none", async () => {
-    renderDetails({ links: [] });
-
-    await userEvent.click(screen.getByRole("tab", { name: copy.networkGroup.tabs.links }));
-
-    const links = screen.getByRole("tabpanel", { name: copy.networkGroup.tabs.links });
-    expect(within(links).getByText(copy.networkGroup.links.empty)).toBeInTheDocument();
-    expect(linkRows()).toHaveLength(0);
-  });
-
-  it("says the group has no related groups and offers no view all without links", () => {
-    renderDetails({ links: [] });
-
-    const overview = screen.getByRole("tabpanel", { name: copy.networkGroup.tabs.overview });
-    expect(within(overview).getByText(copy.networkGroup.related.empty)).toBeInTheDocument();
-    expect(
-      within(overview).queryByRole("button", {
-        name: translate("networkGroup.related.viewAll", { count: 0 }),
-      }),
-    ).not.toBeInTheDocument();
-  });
-});
-
-const HOUSES = ["hub", "alpha", "beta", "zeta"] as const;
-
-const HOUSE_NAMES: Record<(typeof HOUSES)[number], string> = {
-  alpha: "Alpha",
-  beta: "Beta",
-  hub: "Hub",
-  zeta: "Zeta",
-};
-
-const NETWORK = makeRelationshipGraph({
-  clusters: HOUSES.map((house): CharacterGraphClusterView => ({
-    groupType: "family",
-    id: house,
-    kind: "group",
-    name: HOUSE_NAMES[house],
-    size: 1,
-  })),
-  edges: (
-    [
-      ["hub-01", "hub-02"],
-      ["hub-01", "alpha-01"],
-      ["hub-01", "beta-01"],
-      ["hub-01", "zeta-01"],
-      ["hub-02", "zeta-01"],
-    ] as const
-  ).map(([source, target]) =>
-    makeRelationshipGraphEdge({ id: `edge:${source}:${target}`, source, target }),
-  ),
-  nodes: ["hub-01", "hub-02", "alpha-01", "beta-01", "zeta-01"].map((id) =>
-    makeRelationshipGraphNode({ clusterId: id.slice(0, id.indexOf("-")), id, name: id }),
-  ),
-});
-
-function firstBucket(index: NetworkIndex): NetworkBucket {
-  const [bucket] = index.buckets;
-  if (bucket === undefined) throw new Error("the network has no groups");
-  return bucket;
-}
-
-function labelOf(bucket: NetworkBucket): string {
-  return bucket.label.kind === "group" && bucket.label.name !== null
-    ? bucket.label.name
-    : bucket.key;
-}
-
-function renderGroupPanel({
-  focusBucketId = null,
-  grouping = "group",
-  onClose = vi.fn(),
-}: {
-  focusBucketId?: Nullable<string>;
-  grouping?: NetworkGrouping;
-  onClose?: () => void;
-} = {}) {
-  const index = buildNetworkIndex({ graph: NETWORK, grouping });
-  const bucket = firstBucket(index);
+function renderSummary(overrides: Partial<ComponentProps<typeof GraphNetworkGroupSummary>> = {}) {
   renderWithProviders(
-    <GraphNetworkPanel
-      bookId={RELATIONSHIP_FIXTURE.book.id}
-      focusBucketId={focusBucketId}
-      hasSelection
-      index={index}
-      isCharacterOnMap={() => true}
-      isConnectionOnMap={() => true}
-      labelOf={labelOf}
-      onClose={onClose}
-      onExplore={vi.fn()}
-      onExploreAround={vi.fn()}
-      onFindPath={vi.fn()}
-      onFocusOnMap={vi.fn()}
-      onGroupTab={vi.fn()}
+    <GraphNetworkGroupSummary
+      kind="group"
+      members={MEMBERS}
+      name={GROUP}
       onOpenAggregate={vi.fn()}
-      onOpenConnection={vi.fn()}
-      onOpenGroup={vi.fn()}
-      onOpenGroupMap={vi.fn()}
-      onOpenTree={vi.fn()}
+      onOpenMap={vi.fn()}
+      onOpenMembers={vi.fn()}
       onPickCharacter={vi.fn()}
-      onRestoreFocus={vi.fn()}
-      panels={{
-        active: null,
-        onClose: vi.fn(),
-        onGroupingChange: vi.fn(),
-        onOpen: vi.fn(),
-        onRestoreFocus: vi.fn(),
-        requestedGrouping: grouping,
-      }}
-      reader={{ currentPage: null, finishedAt: null, readingStatus: "none" }}
-      relationshipActions={{}}
-      view={{
-        kind: "details",
-        target: { bucket, kind: "group", label: labelOf(bucket), tab: "overview" },
-      }}
-      visibleConnectionIds={new Set()}
-      widthClass="wide"
+      related={RELATED}
+      restored={null}
+      {...overrides}
     />,
   );
 }
 
-describe("GraphNetworkPanel with a group selected", () => {
-  it("heads the panel with the group name, its kind and a close button", () => {
-    renderGroupPanel();
+function rowName({
+  name,
+  pairCount,
+}: {
+  name: string;
+  pairCount: number;
+}): (accessibleName: string) => boolean {
+  const pairs = translate("networkGroup.pairs", { count: pairCount });
+  return (accessibleName) => accessibleName.startsWith(name) && accessibleName.endsWith(pairs);
+}
 
-    const panel = screen.getByRole("complementary", { name: HOUSE_NAMES.hub });
-    expect(
-      within(panel).getByRole("heading", { level: 2, name: HOUSE_NAMES.hub }),
-    ).toBeInTheDocument();
-    expect(within(panel).getByText(copy.networkGroup.kind.group)).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: copy.panel.close })).toBeInTheDocument();
+function ungroupedRow(): HTMLElement {
+  return screen.getByRole("button", {
+    name: rowName({ name: copy.networkGroup.related.ungrouped, pairCount: UNGROUPED.pairCount }),
   });
+}
 
-  it.each([
-    ["components", copy.networkGroup.kind.components],
-    ["importance", copy.networkGroup.kind.importance],
-  ] as const)("names the %s grouping as the kind of the group", (grouping, kind) => {
-    renderGroupPanel({ grouping });
+describe("GraphNetworkGroupDetails", () => {
+  it("offers exactly the characters and the related groups tabs", () => {
+    renderFocused();
 
-    expect(screen.getByText(kind)).toBeInTheDocument();
-    expect(screen.queryByText(copy.networkGroup.kind.group)).not.toBeInTheDocument();
-  });
-
-  it("closes the group panel from its close button", async () => {
-    const onClose = vi.fn();
-    renderGroupPanel({ onClose });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.panel.close }));
-
-    expect(onClose).toHaveBeenCalledOnce();
-  });
-
-  it("ranks the related groups by linked pairs and keeps the group order on a tie", () => {
-    renderGroupPanel();
-
-    expect(relatedRows()).toEqual([
-      screen.getByRole("button", {
-        name: translate("networkGroup.related.open", { count: 2, name: HOUSE_NAMES.zeta }),
-      }),
-      screen.getByRole("button", {
-        name: translate("networkGroup.related.open", { count: 1, name: HOUSE_NAMES.alpha }),
-      }),
-      screen.getByRole("button", {
-        name: translate("networkGroup.related.open", { count: 1, name: HOUSE_NAMES.beta }),
-      }),
+    const tabs = within(screen.getByRole("tablist", { name: copy.networkGroup.tabs.label }));
+    expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      TAB.members,
+      TAB.links,
     ]);
   });
 
-  it("offers to open the group map while another map or the overview is shown", () => {
-    renderGroupPanel({ focusBucketId: "cluster:group:zeta" });
-
-    expect(screen.getByRole("button", { name: copy.networkGroup.openMap })).toBeInTheDocument();
-  });
-
-  it("does not offer to open the group map that is already open", () => {
-    renderGroupPanel({ focusBucketId: "cluster:group:hub" });
+  it("counts only the real groups on the related groups tab", () => {
+    renderFocused({ related: { groups: [RELATED_GROUPS.tully], ungrouped: UNGROUPED } });
 
     expect(
-      screen.queryByRole("button", { name: copy.networkGroup.openMap }),
+      screen.getByRole("tab", { name: translate("networkGroup.tabs.links", { count: 1 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists every group member on the characters tab", () => {
+    renderFocused();
+
+    expect(screen.getByRole("tab", { name: TAB.members })).toHaveAttribute("aria-selected", "true");
+    const members = within(screen.getByRole("tabpanel", { name: TAB.members }));
+    expect(members.getAllByRole("button")).toEqual([
+      members.getByRole("button", { name: STARKS.sansa.displayName }),
+      members.getByRole("button", { name: STARKS.arya.displayName }),
+      members.getByRole("button", { name: STARKS.jon.displayName }),
+      members.getByRole("button", { name: STARKS.bran.displayName }),
+      members.getByRole("button", { name: STARKS.rickon.displayName }),
+    ]);
+  });
+
+  it("switches to the related groups tab without opening anything else", async () => {
+    const onOpenAggregate = vi.fn();
+    const onOpenMember = vi.fn();
+    const onTabChange = vi.fn();
+    renderFocused({ onOpenAggregate, onOpenMember, onTabChange });
+
+    await userEvent.click(screen.getByRole("tab", { name: TAB.links }));
+
+    expect(onTabChange).toHaveBeenCalledExactlyOnceWith("links");
+    expect(onOpenAggregate).not.toHaveBeenCalled();
+    expect(onOpenMember).not.toHaveBeenCalled();
+  });
+
+  it("lists the related groups with their pair counts and then the ungrouped characters", () => {
+    renderFocused({ initialTab: "links" });
+
+    const links = within(screen.getByRole("tabpanel", { name: TAB.links }));
+    expect(links.getAllByRole("button")).toEqual([
+      relatedRow(RELATED_GROUPS.lannister),
+      relatedRow(RELATED_GROUPS.tully),
+      ungroupedRow(),
+    ]);
+    const lannister = within(relatedRow(RELATED_GROUPS.lannister));
+    expect(lannister.getByText(RELATED_GROUPS.lannister.label)).toBeInTheDocument();
+    expect(lannister.getByText(translate("networkGroup.pairs", { count: 5 }))).toBeInTheDocument();
+    expect(
+      within(ungroupedRow()).getByText(copy.networkGroup.related.ungrouped),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      aggregateId: RELATED_GROUPS.tully.aggregateId,
+      row: () => relatedRow(RELATED_GROUPS.tully),
+      target: "a related group",
+    },
+    { aggregateId: UNGROUPED.aggregateId, row: ungroupedRow, target: "the ungrouped characters" },
+  ])(
+    "opens the pairs with $target by its aggregate id and remembers that row",
+    async ({ aggregateId, row }) => {
+      const onOpenAggregate = vi.fn();
+      renderFocused({ initialTab: "links", onOpenAggregate });
+
+      await userEvent.click(row());
+
+      expect(onOpenAggregate).toHaveBeenCalledExactlyOnceWith({
+        aggregateId,
+        list: expect.objectContaining({ rowKey: aggregateId }),
+      });
+    },
+  );
+
+  it("says the group has no related groups when it has none", () => {
+    renderFocused({ initialTab: "links", related: { groups: [], ungrouped: null } });
+
+    expect(
+      screen.getByText(translate("networkGroup.related.empty", { kind: "group" })),
+    ).toBeInTheDocument();
+  });
+
+  it.each(["members", "links"] as const)(
+    "shows no stat cards and no pairs inside the group on the %s tab",
+    (initialTab) => {
+      renderFocused({ initialTab });
+
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
+      expect(screen.queryByText(/[ув]середині/i)).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe("GraphNetworkGroupSummary", () => {
+  it("shows the group without tabs", () => {
+    renderSummary();
+
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { action: copy.networkGroup.openMap, kind: "group", other: copy.networkGroup.viewMembers },
+    { action: copy.networkGroup.viewMembers, kind: "ungrouped", other: copy.networkGroup.openMap },
+  ] as const)(
+    "names the main action of a $kind bucket and runs it",
+    async ({ action, kind, other }) => {
+      const onOpenMap = vi.fn();
+      renderSummary({ kind, onOpenMap });
+
+      await userEvent.click(screen.getByRole("button", { name: action }));
+
+      expect(onOpenMap).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("button", { name: other })).not.toBeInTheDocument();
+    },
+  );
+
+  it("previews the first three characters in the order given", () => {
+    renderSummary();
+
+    const region = within(screen.getByRole("region", { name: copy.networkGroup.members.title }));
+    const characters = within(region.getByRole("list"));
+    expect(characters.getAllByRole("button")).toEqual([
+      characters.getByRole("button", { name: STARKS.sansa.displayName }),
+      characters.getByRole("button", { name: STARKS.arya.displayName }),
+      characters.getByRole("button", { name: STARKS.jon.displayName }),
+    ]);
+  });
+
+  it("opens the full character list from all characters", async () => {
+    const onOpenMembers = vi.fn();
+    const onPickCharacter = vi.fn();
+    renderSummary({ onOpenMembers, onPickCharacter });
+    const all = screen.getByRole("button", {
+      name: translate("networkGroup.members.allLabel", { count: 5, kind: "group", name: GROUP }),
+    });
+
+    expect(all).toHaveTextContent(translate("networkGroup.members.all", { count: 5 }));
+    await userEvent.click(all);
+
+    expect(onOpenMembers).toHaveBeenCalledOnce();
+    expect(onPickCharacter).not.toHaveBeenCalled();
+  });
+
+  it("names all characters of the ungrouped bucket without a group name", () => {
+    renderSummary({ kind: "ungrouped" });
+
+    expect(
+      screen.getByRole("button", {
+        name: translate("networkGroup.members.allLabel", {
+          count: 5,
+          kind: "ungrouped",
+          name: GROUP,
+        }),
+      }),
+    ).toHaveTextContent(translate("networkGroup.members.all", { count: 5 }));
+  });
+
+  it("picks a previewed character by its id", async () => {
+    const onPickCharacter = vi.fn();
+    renderSummary({ onPickCharacter });
+
+    await userEvent.click(screen.getByRole("button", { name: STARKS.arya.displayName }));
+
+    expect(onPickCharacter).toHaveBeenCalledExactlyOnceWith(STARKS.arya.id);
+  });
+
+  it("opens the pairs with a related group by its aggregate id", async () => {
+    const onOpenAggregate = vi.fn();
+    renderSummary({ onOpenAggregate });
+
+    await userEvent.click(relatedRow(RELATED_GROUPS.tully));
+
+    expect(onOpenAggregate).toHaveBeenCalledExactlyOnceWith({
+      aggregateId: RELATED_GROUPS.tully.aggregateId,
+      list: expect.objectContaining({ rowKey: RELATED_GROUPS.tully.aggregateId }),
+    });
+  });
+
+  it("keeps the ungrouped characters inside the related groups section", () => {
+    renderSummary();
+
+    const related = screen.getByRole("region", { name: copy.networkGroup.related.title });
+    expect(related).toContainElement(ungroupedRow());
+    expect(related).toContainElement(relatedRow(RELATED_GROUPS.lannister));
+  });
+
+  it("offers no show all for three related groups and the ungrouped characters", () => {
+    renderSummary({
+      related: {
+        groups: [RELATED_GROUPS.lannister, RELATED_GROUPS.tully, RELATED_GROUPS.tyrell],
+        ungrouped: UNGROUPED,
+      },
+    });
+
+    expect(
+      screen.queryByRole("button", { name: (name) => name.startsWith(SHOW_ALL_PREFIX) }),
     ).not.toBeInTheDocument();
+    expect(ungroupedRow()).toBeInTheDocument();
+  });
+
+  it("previews three of four related groups and offers to show all four", () => {
+    renderSummary({
+      related: {
+        groups: [
+          RELATED_GROUPS.lannister,
+          RELATED_GROUPS.tully,
+          RELATED_GROUPS.tyrell,
+          RELATED_GROUPS.frey,
+        ],
+        ungrouped: null,
+      },
+    });
+
+    expect(
+      screen.getByRole("button", { name: translate("networkPanel.list.showAll", { count: 4 }) }),
+    ).toBeInTheDocument();
+    expect(relatedRow(RELATED_GROUPS.tyrell)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: relatedName(RELATED_GROUPS.frey) }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists every related group once show all is chosen", async () => {
+    renderSummary({
+      related: {
+        groups: [
+          RELATED_GROUPS.lannister,
+          RELATED_GROUPS.tully,
+          RELATED_GROUPS.tyrell,
+          RELATED_GROUPS.frey,
+        ],
+        ungrouped: null,
+      },
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: translate("networkPanel.list.showAll", { count: 4 }) }),
+    );
+
+    expect(relatedRow(RELATED_GROUPS.frey)).toBeInTheDocument();
   });
 });

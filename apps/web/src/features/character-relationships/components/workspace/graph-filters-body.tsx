@@ -73,12 +73,7 @@ export function GraphFiltersBody({
           value={categories}
         />
       </div>
-      <div
-        aria-describedby={ids.explanation}
-        aria-labelledby={ids.types}
-        className="flex flex-col gap-3"
-        role="group"
-      >
+      <div aria-labelledby={ids.types} className="flex flex-col gap-3" role="group">
         <div className="flex flex-col gap-1">
           <h3 className="text-sm font-medium" id={ids.types}>
             {t("types")}
@@ -88,6 +83,7 @@ export function GraphFiltersBody({
           </p>
         </div>
         <Multiselect
+          aria-describedby={ids.explanation}
           aria-labelledby={ids.types}
           emptyText={tControls("types.empty")}
           onValueChange={(next) =>

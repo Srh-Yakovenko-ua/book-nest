@@ -34,8 +34,6 @@ export function useGraphCounterText({
         group: scene?.kind === "focus" ? toBucketLabel(scene.bucket.label) : "",
         members: counters.members,
         neighborGroups: counters.neighborGroups,
-        pairs: counters.pairs,
-        shownMembers: counters.shownMembers,
       });
     }
     case "networkOverview":
@@ -43,7 +41,6 @@ export function useGraphCounterText({
         characters: counters.characters,
         groups: counters.groups,
         pairs: counters.pairs,
-        shownGroups: counters.shownGroups,
       });
     case "person":
       return t(personMode === "list" ? "personList" : "person", {
