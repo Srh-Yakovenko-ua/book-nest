@@ -279,6 +279,10 @@ export function rosterPaths(): string[] {
   return [...new Set(getRequests().map((url) => url.pathname))].filter(isRosterPath);
 }
 
+export function sideRole({ name, role }: RoleLine): string {
+  return role === undefined ? name : `${name} — ${role}`;
+}
+
 export function spoilersTrigger(): HTMLElement {
   return screen.getByRole("button", { name: new RegExp(`^${editor.spoilers.section}`) });
 }
@@ -351,8 +355,4 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
     );
   }
   return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
-}
-
-function sideRole({ name, role }: RoleLine): string {
-  return role === undefined ? name : `${name} — ${role}`;
 }

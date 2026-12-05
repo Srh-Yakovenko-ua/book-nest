@@ -59,6 +59,7 @@ import {
   respondToEditable,
   rolesOption,
   rosterPaths,
+  sideRole,
   spoilersTrigger,
   submitAndWaitForClose,
   typePairLabel,
@@ -96,6 +97,7 @@ const ROLE_TEXT = {
     target: GERALT,
     type: SIDE_ROLES.distrusts,
   }),
+  ciriFriend: sideRole({ name: CIRI.name, role: SIDE_ROLES.friend }),
   ciriGuardsGeralt: rolesOption(
     { name: GERALT.name, role: CREATE_ROLES.ward },
     { name: CIRI.name, role: CREATE_ROLES.guardian },
@@ -109,6 +111,7 @@ const ROLE_TEXT = {
     target: CIRI,
     type: SIDE_ROLES.distrusts,
   }),
+  geraltFriend: sideRole({ name: GERALT.name, role: SIDE_ROLES.friend }),
   geraltGuardsCiri: rolesOption(
     { name: GERALT.name, role: CREATE_ROLES.guardian },
     { name: CIRI.name, role: CREATE_ROLES.ward },
@@ -1187,9 +1190,9 @@ describe("RelationshipEditorDialog create: direction and preview", () => {
     await chooseBothParticipants();
     await pickType(CREATE_TYPES.friendship);
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: editor.orientation.rolesLegend })).toHaveTextContent(
-      ROLE_TEXT.friends,
-    );
+    const roles = screen.getByRole("group", { name: editor.orientation.rolesLegend });
+    expect(roles).toHaveTextContent(ROLE_TEXT.geraltFriend);
+    expect(roles).toHaveTextContent(ROLE_TEXT.ciriFriend);
     expect(preview()).toHaveTextContent(ROLE_TEXT.friends);
     await submitAndWaitForClose(onClose);
 
