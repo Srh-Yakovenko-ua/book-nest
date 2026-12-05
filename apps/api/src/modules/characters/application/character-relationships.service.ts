@@ -6,6 +6,7 @@ import type {
   Nullable,
   RelationshipCategory,
   RelationshipDirectionality,
+  RelationshipIdentity,
   RelationshipType,
   UpdateCharacterRelationship,
 } from "@app/shared";
@@ -14,6 +15,8 @@ import {
   CHARACTER_RELATIONSHIP_CUSTOM_TYPE_LIMITS,
   CHARACTER_RELATIONSHIP_ERROR_CODES,
   collapseSpaces,
+  duplicateCandidateTypes,
+  isDuplicateRelationship,
   normalizeName,
   RelationshipTypeSchema,
 } from "@app/shared";
@@ -27,6 +30,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exc
 import { emptyToNull } from "../domain/character-fields.js";
 import {
   buildRelationshipLockKey,
+  buildRelationshipPairLockKey,
   canonicalizeRelationshipEndpoints,
   detectFamilyDiagnostics,
 } from "../domain/character-relationship-graph.js";
@@ -104,27 +108,15 @@ export class CharacterRelationshipsService {
         },
         tx,
       );
-      await this.relationshipsRepository.acquireRelationshipLock(
-        {
-          key: buildRelationshipLockKey({
-            directionality,
-            normalizedCustomType: customType === null ? null : normalizeName(customType),
-            sourceCharacterId: canonical.sourceCharacterId,
-            targetCharacterId: canonical.targetCharacterId,
-            type: input.type,
-            userId,
-          }),
-        },
-        tx,
-      );
-      await this.assertNoDuplicate({
-        customType,
+      const identity: RelationshipIdentity = {
+        directionality,
+        normalizedCustomType: customType === null ? null : normalizeName(customType),
         sourceCharacterId: canonical.sourceCharacterId,
         targetCharacterId: canonical.targetCharacterId,
-        tx,
         type: input.type,
-        userId,
-      });
+      };
+      await this.lockRelationshipIdentity({ identity, tx, userId });
+      await this.assertNoDuplicate({ identity, tx, userId });
       const diagnostics = await this.runFamilyDiagnostics({
         allowFamilyCycle: input.allowFamilyCycle,
         candidate: {
@@ -256,26 +248,18 @@ export class CharacterRelationshipsService {
           data.targetCharacterId = canonical.targetCharacterId;
           data.targetLabel = canonical.targetLabel;
         }
-        await this.relationshipsRepository.acquireRelationshipLock(
-          {
-            key: buildRelationshipLockKey({
-              directionality: effectiveDirectionality,
-              normalizedCustomType: effectiveNormalizedCustomType,
-              sourceCharacterId: canonical.sourceCharacterId,
-              targetCharacterId: canonical.targetCharacterId,
-              type: effectiveType,
-              userId,
-            }),
-          },
-          tx,
-        );
-        await this.assertNoDuplicate({
-          customType: effectiveCustomType,
-          excludeRelationshipId: relationshipId,
+        const identity: RelationshipIdentity = {
+          directionality: effectiveDirectionality,
+          normalizedCustomType: effectiveNormalizedCustomType,
           sourceCharacterId: canonical.sourceCharacterId,
           targetCharacterId: canonical.targetCharacterId,
-          tx,
           type: effectiveType,
+        };
+        await this.lockRelationshipIdentity({ identity, tx, userId });
+        await this.assertNoDuplicate({
+          excludeRelationshipId: relationshipId,
+          identity,
+          tx,
           userId,
         });
       }
@@ -337,41 +321,59 @@ export class CharacterRelationshipsService {
   }
 
   private async assertNoDuplicate({
-    customType,
     excludeRelationshipId,
-    sourceCharacterId,
-    targetCharacterId,
+    identity,
     tx,
-    type,
     userId,
   }: {
-    customType: Nullable<string>;
     excludeRelationshipId?: string;
-    sourceCharacterId: string;
-    targetCharacterId: string;
+    identity: RelationshipIdentity;
     tx: Prisma.TransactionClient;
-    type: RelationshipType;
     userId: string;
   }): Promise<void> {
     const candidates = await this.relationshipsRepository.findDuplicateCandidates(
-      { sourceCharacterId, targetCharacterId, type, userId },
+      {
+        firstCharacterId: identity.sourceCharacterId,
+        secondCharacterId: identity.targetCharacterId,
+        types: duplicateCandidateTypes(identity.type),
+        userId,
+      },
       tx,
     );
-    const normalizedCustomType = customType === null ? null : normalizeName(customType);
-    const hasDuplicate = candidates.some((candidate) => {
-      if (candidate.id === excludeRelationshipId) {
-        return false;
-      }
-      if (type !== "custom") {
-        return true;
-      }
-      return normalizeName(candidate.customType ?? "") === (normalizedCustomType ?? "");
-    });
+    const hasDuplicate = candidates.some(
+      (candidate) =>
+        candidate.id !== excludeRelationshipId && isDuplicateRelationship({ candidate, identity }),
+    );
     if (hasDuplicate) {
       throw new ConflictError("This relationship already exists", {
         code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate,
       });
     }
+  }
+
+  private async lockRelationshipIdentity({
+    identity,
+    tx,
+    userId,
+  }: {
+    identity: RelationshipIdentity;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    await this.relationshipsRepository.acquireRelationshipLock(
+      {
+        key: buildRelationshipPairLockKey({
+          firstCharacterId: identity.sourceCharacterId,
+          secondCharacterId: identity.targetCharacterId,
+          userId,
+        }),
+      },
+      tx,
+    );
+    await this.relationshipsRepository.acquireRelationshipLock(
+      { key: buildRelationshipLockKey({ ...identity, userId }) },
+      tx,
+    );
   }
 
   private async recordCustomTypeUse({

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildRelationshipLockKey,
+  buildRelationshipPairLockKey,
   canonicalizeRelationshipEndpoints,
   detectFamilyDiagnostics,
 } from "./character-relationship-graph.js";
@@ -81,6 +82,55 @@ describe("buildRelationshipLockKey", () => {
     });
 
     expect(key).toContain("custom:sworn rival");
+  });
+});
+
+describe("buildRelationshipPairLockKey", () => {
+  const OTHER_USER_ID = "22222222-2222-2222-2222-222222222222";
+
+  it("produces the same key whichever character comes first", () => {
+    const forward = buildRelationshipPairLockKey({
+      firstCharacterId: ALICE,
+      secondCharacterId: BOB,
+      userId: USER_ID,
+    });
+    const backward = buildRelationshipPairLockKey({
+      firstCharacterId: BOB,
+      secondCharacterId: ALICE,
+      userId: USER_ID,
+    });
+
+    expect(forward).toBe(backward);
+  });
+
+  it("produces a different key for another user on the same pair", () => {
+    const owner = buildRelationshipPairLockKey({
+      firstCharacterId: ALICE,
+      secondCharacterId: BOB,
+      userId: USER_ID,
+    });
+    const otherUser = buildRelationshipPairLockKey({
+      firstCharacterId: ALICE,
+      secondCharacterId: BOB,
+      userId: OTHER_USER_ID,
+    });
+
+    expect(owner).not.toBe(otherUser);
+  });
+
+  it("produces a different key for a pair that shares only one character", () => {
+    const aliceAndBob = buildRelationshipPairLockKey({
+      firstCharacterId: ALICE,
+      secondCharacterId: BOB,
+      userId: USER_ID,
+    });
+    const aliceAndCarol = buildRelationshipPairLockKey({
+      firstCharacterId: ALICE,
+      secondCharacterId: CAROL,
+      userId: USER_ID,
+    });
+
+    expect(aliceAndBob).not.toBe(aliceAndCarol);
   });
 });
 

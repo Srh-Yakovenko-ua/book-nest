@@ -8,7 +8,11 @@ import type {
   SeriesCharacterRelationshipsQuery,
 } from "@app/shared";
 
-import { CHARACTER_RELATIONSHIP_ERROR_CODES, readingPositionFromQuery } from "@app/shared";
+import {
+  CHARACTER_RELATIONSHIP_ERROR_CODES,
+  CharacterGenderSchema,
+  readingPositionFromQuery,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
@@ -177,6 +181,7 @@ export class RelationshipContextService {
   private toParticipantView(character: ReaderParticipantRow): SafeParticipantView {
     return {
       avatar: this.viewMapper.mediaViewOf(character.avatarMedia),
+      gender: CharacterGenderSchema.parse(character.gender),
       id: character.id,
       name: character.name,
     };
