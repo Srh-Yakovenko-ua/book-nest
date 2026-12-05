@@ -110,7 +110,13 @@ function AggregateContent({
   const explore = [ends.first, ends.second].flatMap((end): GraphNetworkAggregateExplore[] => {
     if (end.kind !== "group" || end.bucket.id === focusBucketId) return [];
     const bucketId = end.bucket.id;
-    return [{ label: end.label, onExplore: () => onExplore({ aggregateId: link.id, bucketId }) }];
+    return [
+      {
+        kind: end.bucket.label.kind,
+        label: end.label,
+        onExplore: () => onExplore({ aggregateId: link.id, bucketId }),
+      },
+    ];
   });
   const pairs = link.connectionIds
     .flatMap((connectionId): GraphNetworkAggregatePair[] => {
@@ -216,6 +222,7 @@ function CharacterContent({
 function GroupContent({
   index,
   isCharacterOnMap,
+  isPartial,
   labelOf,
   memory,
   onGroupTab,
@@ -239,6 +246,7 @@ function GroupContent({
     groups: links.groups.map(({ bucket: other, link }) => ({
       aggregateId: link.id,
       label: labelOf(other),
+      memberCount: other.memberIds.length,
       pairCount: link.pairCount,
     })),
     ungrouped:
@@ -254,6 +262,7 @@ function GroupContent({
   if (!isFocused) {
     return (
       <GraphNetworkGroupSummary
+        isPartial={isPartial}
         kind={bucket.label.kind}
         members={members}
         name={target.label}
@@ -269,6 +278,7 @@ function GroupContent({
 
   return (
     <GraphNetworkGroupDetails
+      isPartial={isPartial}
       kind={bucket.label.kind}
       members={members}
       onListChange={memory.recordFocusList}

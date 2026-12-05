@@ -20,6 +20,7 @@ export const NETWORK_LAYOUT = {
     neighborGap: 24,
     unlinkedAspect: 1.5,
     verticalCost: 1,
+    zoneHeader: 48,
     zonePadding: 32,
   },
   originPull: 0.25,
@@ -95,13 +96,16 @@ export function toNetworkMemberZone(
   points: readonly RelationshipGraphPoint[],
 ): Nullable<NetworkLayoutBounds> {
   if (points.length === 0) return null;
-  const bounds = toBounds({ box: GRAPH_NODE_BOX.character, points });
-  const { zonePadding } = NETWORK_LAYOUT.focus;
+  return toNetworkZoneBounds(toBounds({ box: GRAPH_NODE_BOX.character, points }));
+}
+
+export function toNetworkZoneBounds(members: NetworkLayoutBounds): NetworkLayoutBounds {
+  const { zoneHeader, zonePadding } = NETWORK_LAYOUT.focus;
   return {
-    maxX: bounds.maxX + zonePadding,
-    maxY: bounds.maxY + zonePadding,
-    minX: bounds.minX - zonePadding,
-    minY: bounds.minY - zonePadding,
+    maxX: members.maxX + zonePadding,
+    maxY: members.maxY + zonePadding,
+    minX: members.minX - zonePadding,
+    minY: members.minY - zonePadding - zoneHeader,
   };
 }
 

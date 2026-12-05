@@ -45,10 +45,25 @@ const MEMBERS: GraphNetworkGroupMember[] = [
 ];
 
 const RELATED_GROUPS = {
-  frey: { aggregateId: "aggregate:stark:frey", label: "House Frey", pairCount: 1 },
-  lannister: { aggregateId: "aggregate:stark:lannister", label: "House Lannister", pairCount: 5 },
-  tully: { aggregateId: "aggregate:stark:tully", label: "House Tully", pairCount: 3 },
-  tyrell: { aggregateId: "aggregate:stark:tyrell", label: "House Tyrell", pairCount: 2 },
+  frey: { aggregateId: "aggregate:stark:frey", label: "House Frey", memberCount: 6, pairCount: 1 },
+  lannister: {
+    aggregateId: "aggregate:stark:lannister",
+    label: "House Lannister",
+    memberCount: 12,
+    pairCount: 5,
+  },
+  tully: {
+    aggregateId: "aggregate:stark:tully",
+    label: "House Tully",
+    memberCount: 8,
+    pairCount: 3,
+  },
+  tyrell: {
+    aggregateId: "aggregate:stark:tyrell",
+    label: "House Tyrell",
+    memberCount: 4,
+    pairCount: 2,
+  },
 } satisfies Record<string, GraphNetworkGroupLinkItem>;
 
 const UNGROUPED = { aggregateId: "aggregate:stark:ungrouped", pairCount: 4 };
@@ -89,6 +104,7 @@ function FocusedGroup({
 
   return (
     <GraphNetworkGroupDetails
+      isPartial={false}
       kind="group"
       members={MEMBERS}
       onListChange={vi.fn()}
@@ -106,8 +122,15 @@ function FocusedGroup({
   );
 }
 
+function linkContext(link: GraphNetworkGroupLinkItem): string {
+  return translate("networkGroup.linkContext", {
+    members: link.memberCount,
+    pairs: link.pairCount,
+  });
+}
+
 function relatedName(link: GraphNetworkGroupLinkItem): (accessibleName: string) => boolean {
-  return rowName({ name: link.label, pairCount: link.pairCount });
+  return rowName({ context: linkContext(link), name: link.label });
 }
 
 function relatedRow(link: GraphNetworkGroupLinkItem): HTMLElement {
@@ -121,6 +144,7 @@ function renderFocused(overrides: ComponentProps<typeof FocusedGroup> = {}) {
 function renderSummary(overrides: Partial<ComponentProps<typeof GraphNetworkGroupSummary>> = {}) {
   renderWithProviders(
     <GraphNetworkGroupSummary
+      isPartial={false}
       kind="group"
       members={MEMBERS}
       name={GROUP}
@@ -136,19 +160,21 @@ function renderSummary(overrides: Partial<ComponentProps<typeof GraphNetworkGrou
 }
 
 function rowName({
+  context,
   name,
-  pairCount,
 }: {
+  context: string;
   name: string;
-  pairCount: number;
 }): (accessibleName: string) => boolean {
-  const pairs = translate("networkGroup.pairs", { count: pairCount });
-  return (accessibleName) => accessibleName.startsWith(name) && accessibleName.endsWith(pairs);
+  return (accessibleName) => accessibleName.startsWith(name) && accessibleName.endsWith(context);
 }
 
 function ungroupedRow(): HTMLElement {
   return screen.getByRole("button", {
-    name: rowName({ name: copy.networkGroup.related.ungrouped, pairCount: UNGROUPED.pairCount }),
+    name: rowName({
+      context: translate("networkGroup.pairs", { count: UNGROUPED.pairCount }),
+      name: copy.networkGroup.related.ungrouped,
+    }),
   });
 }
 
@@ -198,7 +224,7 @@ describe("GraphNetworkGroupDetails", () => {
     expect(onOpenMember).not.toHaveBeenCalled();
   });
 
-  it("lists the related groups with their pair counts and then the ungrouped characters", () => {
+  it("lists the related groups with their size and pair counts and then the ungrouped characters", () => {
     renderFocused({ initialTab: "links" });
 
     const links = within(screen.getByRole("tabpanel", { name: TAB.links }));
@@ -209,10 +235,17 @@ describe("GraphNetworkGroupDetails", () => {
     ]);
     const lannister = within(relatedRow(RELATED_GROUPS.lannister));
     expect(lannister.getByText(RELATED_GROUPS.lannister.label)).toBeInTheDocument();
-    expect(lannister.getByText(translate("networkGroup.pairs", { count: 5 }))).toBeInTheDocument();
     expect(
-      within(ungroupedRow()).getByText(copy.networkGroup.related.ungrouped),
+      lannister.getByText(translate("networkGroup.linkContext", { members: 12, pairs: 5 })),
     ).toBeInTheDocument();
+  });
+
+  it("shows only the pair count on the ungrouped characters row", () => {
+    renderFocused({ initialTab: "links" });
+
+    const ungrouped = within(ungroupedRow());
+    expect(ungrouped.getByText(copy.networkGroup.related.ungrouped)).toBeInTheDocument();
+    expect(ungrouped.getByText(translate("networkGroup.pairs", { count: 4 }))).toBeInTheDocument();
   });
 
   it.each([
@@ -396,6 +429,30 @@ describe("GraphNetworkGroupSummary", () => {
     );
 
     expect(screen.getByRole("status")).toBe(region);
-    expect(region).toHaveTextContent(translate("networkPanel.list.shown", { shown: 4, total: 4 }));
+    expect(region).toHaveTextContent(translate("networkPanel.list.total.groups", { total: 4 }));
+    expect(region).toHaveClass("sr-only");
+  });
+
+  it("shows the found count in the same status region while searching and visually hides the total once cleared", async () => {
+    renderSummary({ related: FOUR_RELATED });
+    const region = screen.getByRole("status");
+    await userEvent.click(
+      screen.getByRole("button", { name: translate("networkPanel.list.showAll", { count: 4 }) }),
+    );
+    const search = screen.getByRole("searchbox", { name: copy.networkGroup.related.search });
+
+    await userEvent.type(search, RELATED_GROUPS.tully.label);
+
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent(
+      translate("networkPanel.list.found.groups", { matches: 1, total: 4 }),
+    );
+    expect(region).not.toHaveClass("sr-only");
+
+    await userEvent.clear(search);
+
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent(translate("networkPanel.list.total.groups", { total: 4 }));
+    expect(region).toHaveClass("sr-only");
   });
 });

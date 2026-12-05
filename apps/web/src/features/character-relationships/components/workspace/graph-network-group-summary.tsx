@@ -18,6 +18,7 @@ import type { GraphNetworkGroupMember } from "./graph-network-group-members";
 
 import { GraphNetworkGroupLinks } from "./graph-network-group-links";
 import { GraphNetworkMemberRow } from "./graph-network-group-members";
+import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
 
 const GROUP_SUMMARY = {
   members: 3,
@@ -25,6 +26,7 @@ const GROUP_SUMMARY = {
 } as const;
 
 type GraphNetworkGroupSummaryProps = {
+  isPartial: boolean;
   kind: NetworkBucketLabel["kind"];
   members: readonly GraphNetworkGroupMember[];
   name: string;
@@ -37,6 +39,7 @@ type GraphNetworkGroupSummaryProps = {
 };
 
 export function GraphNetworkGroupSummary({
+  isPartial,
   kind,
   members,
   name,
@@ -74,7 +77,7 @@ export function GraphNetworkGroupSummary({
             <ChevronRight aria-hidden />
           </Button>
         </div>
-        <ul className="flex flex-col gap-1.5">
+        <ul className={NETWORK_PANEL_STYLES.rowParts.list}>
           {members.slice(0, GROUP_SUMMARY.members).map((member) => (
             <li className="min-w-0" key={member.node.id}>
               <GraphNetworkMemberRow
@@ -87,6 +90,7 @@ export function GraphNetworkGroupSummary({
       </section>
       <GraphNetworkGroupLinks
         initial={restored}
+        isPartial={isPartial}
         kind={kind}
         onOpen={onOpenAggregate}
         preview={GROUP_SUMMARY.related}

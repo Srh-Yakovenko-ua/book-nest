@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
+import type { GraphNetworkStatsScope } from "../../model/workspace/graph-network-stats";
 import type { GraphPersonHintDismissals } from "../../model/workspace/graph-person-hint-view";
 import type { PersonSkeleton } from "../../model/workspace/graph-person-skeleton";
 import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
@@ -55,6 +56,7 @@ type GraphSceneSectionProps = {
   layout: GraphWorkspaceCanvasLayout;
   layoutKey: string;
   networkNav: Nullable<GraphNetworkNavigation>;
+  networkStatsScope: GraphNetworkStatsScope;
   onClearSelection: () => void;
   onConfirmOverwrite: () => void;
   onDismissHiddenSelection: () => void;

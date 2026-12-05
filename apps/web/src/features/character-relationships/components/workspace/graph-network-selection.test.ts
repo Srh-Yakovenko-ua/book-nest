@@ -1,9 +1,9 @@
 import type { CharacterGraphClusterView, CharacterGraphView, Nullable } from "@app/shared";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { NetworkHighlightTarget } from "./graph-network-selection";
-import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
+import type { GraphSceneSelection } from "./graph-scene-context";
 
 import {
   makeRelationshipGraph,
@@ -18,6 +18,8 @@ import { buildGraphWorkspacePresentation } from "../../model/workspace/graph-wor
 import {
   isNetworkSelectionOnCanvas,
   toNetworkEmphasis,
+  toNetworkProjection,
+  toNetworkSelectedEdgeIds,
   toNetworkSelectionIds,
 } from "./graph-network-selection";
 
@@ -64,6 +66,65 @@ const EMPHASIS = {
   },
 };
 
+const THREE_GROUPS = {
+  bucket: {
+    first: "cluster:group:ga",
+    second: "cluster:group:gb",
+    third: "cluster:group:gc",
+    ungrouped: "cluster:group:none",
+  },
+  groupLink: {
+    firstSecond: "aggregate:cluster:group:ga:cluster:group:gb",
+    secondThird: "aggregate:cluster:group:gb:cluster:group:gc",
+  },
+  memberLink: {
+    firstToSecond: "aggregate:a1:cluster:group:gb",
+    firstToThird: "aggregate:a1:cluster:group:gc",
+    secondToSecond: "aggregate:a2:cluster:group:gb",
+    thirdToUngrouped: "aggregate:a3:cluster:group:none",
+  },
+  pair: {
+    crossGroup: "pair:a2:b1",
+    internal: "pair:a1:a2",
+  },
+} as const;
+
+const THREE_GROUPS_GRAPH = makeRelationshipGraph({
+  clusters: ["ga", "gb", "gc"].map(toGroupCluster),
+  edges: [
+    relation("a1", "a2"),
+    relation("a1", "b1"),
+    makeRelationshipGraphEdge({
+      directionality: "symmetric",
+      id: "edge:a1:b1:sibling",
+      source: "a1",
+      target: "b1",
+      type: "sibling_of",
+    }),
+    relation("a1", "b2"),
+    relation("b2", "a1"),
+    relation("a2", "b1"),
+    relation("a1", "c1"),
+    relation("a3", "u1"),
+    relation("b2", "c1"),
+  ],
+  nodes: [
+    ...["a1", "a2", "a3"].map((id) => makeRelationshipGraphNode({ clusterId: "ga", id })),
+    ...["b1", "b2"].map((id) => makeRelationshipGraphNode({ clusterId: "gb", id })),
+    makeRelationshipGraphNode({ clusterId: "gc", id: "c1" }),
+    makeRelationshipGraphNode({ id: "u1" }),
+  ],
+});
+
+const THREE_GROUPS_OVERVIEW = networkOf({ graph: THREE_GROUPS_GRAPH, networkFocus: null });
+
+const FIRST_OF_THREE_FOCUS = networkOf({ graph: THREE_GROUPS_GRAPH, networkFocus: "ga" });
+
+const FIRST_GROUP_LINK_PROJECTION = {
+  edgeIds: new Set([THREE_GROUPS.memberLink.firstToSecond, THREE_GROUPS.memberLink.secondToSecond]),
+  nodeIds: new Set(["a1", "a2", THREE_GROUPS.bucket.second]),
+};
+
 describe("isNetworkSelectionOnCanvas", () => {
   it.each<{ isOnCanvas: boolean; label: string; selection: NonNullable<GraphSceneSelection> }>([
     { isOnCanvas: true, label: "a group shown on the map", selection: group(BUCKET.second) },
@@ -80,6 +141,15 @@ describe("isNetworkSelectionOnCanvas", () => {
   ])("tells whether $label is on the canvas", ({ isOnCanvas, selection }) => {
     expect(isNetworkSelectionOnCanvas({ ...OVERVIEW, selection })).toBe(isOnCanvas);
   });
+
+  it("keeps a group link of the open group off the canvas while member links draw it", () => {
+    const selection: NonNullable<GraphSceneSelection> = {
+      id: THREE_GROUPS.groupLink.firstSecond,
+      kind: "aggregate",
+    };
+
+    expect(isNetworkSelectionOnCanvas({ ...FIRST_OF_THREE_FOCUS, selection })).toBe(false);
+  });
 });
 
 describe("toNetworkSelectionIds", () => {
@@ -91,10 +161,7 @@ describe("toNetworkSelectionIds", () => {
       selection: { id: FIRST_MEMBER, kind: "character" },
     },
   ])("centres on $label only while it is on the canvas", ({ ids, selection }) => {
-    const sceneValue = sceneValueOf(selection);
-    const aggregates = aggregatesOf();
-
-    expect(toNetworkSelectionIds({ aggregates, sceneValue, selection })).toEqual(ids);
+    expect(toNetworkSelectionIds({ ...OVERVIEW, selection })).toEqual(ids);
   });
 });
 
@@ -179,11 +246,201 @@ describe("toNetworkEmphasis", () => {
       connectionIds: new Set([FIRST_MEMBER_LINK.third]),
     });
   });
+
+  it("keeps a selected group link of the open group emphasised over a hovered member", () => {
+    const emphasis = emphasisOf({
+      hover: { id: "a3", kind: "character" },
+      network: FIRST_OF_THREE_FOCUS,
+      selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+    });
+
+    expect(emphasis).toEqual({
+      characterIds: new Set(["a1", "a2", THREE_GROUPS.bucket.second]),
+      connectionIds: new Set([
+        THREE_GROUPS.memberLink.firstToSecond,
+        THREE_GROUPS.memberLink.secondToSecond,
+      ]),
+    });
+  });
+
+  it("emphasises a hovered member of the open group when nothing is selected", () => {
+    const emphasis = emphasisOf({
+      hover: { id: "a3", kind: "character" },
+      network: FIRST_OF_THREE_FOCUS,
+      selection: null,
+    });
+
+    expect(emphasis).toEqual({
+      characterIds: new Set(["a3", THREE_GROUPS.bucket.ungrouped]),
+      connectionIds: new Set([THREE_GROUPS.memberLink.thirdToUngrouped]),
+    });
+  });
+
+  it("emphasises the hovered member while the selected link draws nothing in the group", () => {
+    const emphasis = emphasisOf({
+      hover: { id: "a3", kind: "character" },
+      network: FIRST_OF_THREE_FOCUS,
+      selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+    });
+
+    expect(emphasis).toEqual({
+      characterIds: new Set(["a3", THREE_GROUPS.bucket.ungrouped]),
+      connectionIds: new Set([THREE_GROUPS.memberLink.thirdToUngrouped]),
+    });
+  });
 });
 
-function aggregatesOf({ presentation }: ReturnType<typeof networkOf> = OVERVIEW) {
-  return new Map(presentation.aggregates.map((link) => [link.id, link]));
-}
+describe("toNetworkProjection", () => {
+  it("draws a group link of the open group through the member links that carry its pairs", () => {
+    const projection = projectionOf({ id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" });
+
+    expect(projection).toEqual(FIRST_GROUP_LINK_PROJECTION);
+  });
+
+  it("draws a group link of the overview as itself and its two groups", () => {
+    const projection = projectionOf(
+      { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+      THREE_GROUPS_OVERVIEW,
+    );
+
+    expect(projection).toEqual({
+      edgeIds: new Set([THREE_GROUPS.groupLink.firstSecond]),
+      nodeIds: new Set([THREE_GROUPS.bucket.first, THREE_GROUPS.bucket.second]),
+    });
+  });
+
+  it.each<{ edgeId: string; label: string; nodeIds: string[]; target: NetworkHighlightTarget }>([
+    {
+      edgeId: THREE_GROUPS.memberLink.firstToThird,
+      label: "a member link to an outside group",
+      nodeIds: ["a1", THREE_GROUPS.bucket.third],
+      target: { id: THREE_GROUPS.memberLink.firstToThird, kind: "aggregate" },
+    },
+    {
+      edgeId: THREE_GROUPS.pair.internal,
+      label: "a pair inside the open group",
+      nodeIds: ["a1", "a2"],
+      target: { id: THREE_GROUPS.pair.internal, kind: "connection" },
+    },
+  ])("draws $label as itself and its two ends", ({ edgeId, nodeIds, target }) => {
+    expect(projectionOf(target)).toEqual({ edgeIds: new Set([edgeId]), nodeIds: new Set(nodeIds) });
+  });
+
+  it("draws a pair with an outside group through the member link that carries it", () => {
+    const projection = projectionOf({ id: THREE_GROUPS.pair.crossGroup, kind: "connection" });
+
+    expect(projection).toEqual({
+      edgeIds: new Set([THREE_GROUPS.memberLink.secondToSecond]),
+      nodeIds: new Set(["a2", THREE_GROUPS.bucket.second]),
+    });
+  });
+
+  it("draws a member with its pairs inside the group and its links to outside groups", () => {
+    const projection = projectionOf({ id: "a1", kind: "character" });
+
+    expect(projection).toEqual({
+      edgeIds: new Set([
+        THREE_GROUPS.memberLink.firstToSecond,
+        THREE_GROUPS.memberLink.firstToThird,
+        THREE_GROUPS.pair.internal,
+      ]),
+      nodeIds: new Set(["a1", "a2", THREE_GROUPS.bucket.second, THREE_GROUPS.bucket.third]),
+    });
+  });
+
+  it("draws an outside group with the member links that reach it", () => {
+    const projection = projectionOf(group(THREE_GROUPS.bucket.second));
+
+    expect(projection).toEqual(FIRST_GROUP_LINK_PROJECTION);
+  });
+
+  it.each<{
+    label: string;
+    network: ReturnType<typeof networkOf>;
+    target: NetworkHighlightTarget;
+  }>([
+    {
+      label: "a link between two groups outside the open one",
+      network: FIRST_OF_THREE_FOCUS,
+      target: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+    },
+    {
+      label: "a character of an outside group",
+      network: FIRST_OF_THREE_FOCUS,
+      target: { id: "b1", kind: "character" },
+    },
+    {
+      label: "a pair the group filter removed",
+      network: networkOf({
+        graph: THREE_GROUPS_GRAPH,
+        groupFilter: ["ga", "gc"],
+        networkFocus: "ga",
+      }),
+      target: { id: THREE_GROUPS.pair.crossGroup, kind: "connection" },
+    },
+  ])("draws nothing for $label", ({ network, target }) => {
+    expect(projectionOf(target, network)).toBeNull();
+  });
+});
+
+describe("toNetworkSelectedEdgeIds", () => {
+  it.each<{ edgeIds: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
+    {
+      edgeIds: [THREE_GROUPS.memberLink.firstToSecond, THREE_GROUPS.memberLink.secondToSecond],
+      label: "a group link of the open group",
+      selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+    },
+    {
+      edgeIds: [THREE_GROUPS.memberLink.secondToSecond],
+      label: "a pair with an outside group",
+      selection: { id: THREE_GROUPS.pair.crossGroup, kind: "connection" },
+    },
+    {
+      edgeIds: [],
+      label: "a link between two groups outside the open one",
+      selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+    },
+    {
+      edgeIds: [],
+      label: "a member of the open group",
+      selection: { id: "a1", kind: "character" },
+    },
+    { edgeIds: [], label: "an outside group", selection: group(THREE_GROUPS.bucket.second) },
+  ])("marks the edges drawn for $label as selected", ({ edgeIds, selection }) => {
+    const selected = toNetworkSelectedEdgeIds({ ...FIRST_OF_THREE_FOCUS, selection });
+
+    expect(selected).toEqual(new Set(edgeIds));
+  });
+});
+
+describe("toNetworkSelectionIds in an open group", () => {
+  it.each<{ ids: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
+    {
+      ids: ["a1", "a2", THREE_GROUPS.bucket.second],
+      label: "a group link of the open group",
+      selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+    },
+    {
+      ids: ["a1", "a2"],
+      label: "a pair inside the open group",
+      selection: { id: THREE_GROUPS.pair.internal, kind: "connection" },
+    },
+    {
+      ids: ["a1"],
+      label: "a member of the open group",
+      selection: { id: "a1", kind: "character" },
+    },
+    {
+      ids: [],
+      label: "a link between two groups outside the open one",
+      selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+    },
+  ])("centres on what $label draws", ({ ids, selection }) => {
+    const centred = toNetworkSelectionIds({ ...FIRST_OF_THREE_FOCUS, selection });
+
+    expect([...centred].sort()).toEqual(ids);
+  });
+});
 
 function emphasisOf({
   hover,
@@ -194,7 +451,7 @@ function emphasisOf({
   network?: ReturnType<typeof networkOf>;
   selection: GraphSceneSelection;
 }) {
-  return toNetworkEmphasis({ aggregates: aggregatesOf(network), hover, ...network, selection });
+  return toNetworkEmphasis({ hover, ...network, selection });
 }
 
 function group(id: string): NonNullable<GraphSceneSelection> {
@@ -203,9 +460,11 @@ function group(id: string): NonNullable<GraphSceneSelection> {
 
 function networkOf({
   graph,
+  groupFilter = [],
   networkFocus,
 }: {
   graph: CharacterGraphView;
+  groupFilter?: readonly string[];
   networkFocus: Nullable<string>;
 }) {
   const presentation = buildGraphWorkspacePresentation({
@@ -213,37 +472,32 @@ function networkOf({
     genealogy: EMPTY_GENEALOGY_EXPANSION,
     networkFocus,
     networkGroups: "unknown",
-    params: loadGraphWorkspaceParams(new URLSearchParams({ view: "network" })),
+    params: loadGraphWorkspaceParams(
+      new URLSearchParams({
+        view: "network",
+        ...(groupFilter.length === 0 ? {} : { networkGroups: groupFilter.join(",") }),
+      }),
+    ),
     person: EMPTY_PERSON_EXPANSION,
     treeOptions: TREE_SCENE.defaultOptions,
   });
   if (presentation === null || presentation.network === null) {
     throw new Error("no network presentation");
   }
-  return { presentation, scene: presentation.network.scene };
+  const { index, scene } = presentation.network;
+  return { index, presentation, scene };
 }
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function relation(source: string, target: string) {
-  return makeRelationshipGraphEdge({ id: `edge:${source}:${target}`, source, target });
+function projectionOf(target: NetworkHighlightTarget, network = FIRST_OF_THREE_FOCUS) {
+  return toNetworkProjection({ ...network, target });
 }
 
-function sceneValueOf(selection: GraphSceneSelection): GraphSceneValue {
-  const { presentation } = OVERVIEW;
-  return {
-    characters: presentation.characters,
-    clusters: presentation.clusters,
-    connections: new Map(presentation.connections.map((connection) => [connection.id, connection])),
-    onAggregateOpen: vi.fn(),
-    onBranchToggle: vi.fn(),
-    onCharacterOpen: vi.fn(),
-    onClusterOpen: vi.fn(),
-    onConnectionOpen: vi.fn(),
-    selection,
-  };
+function relation(source: string, target: string) {
+  return makeRelationshipGraphEdge({ id: `edge:${source}:${target}`, source, target });
 }
 
 function toGroupCluster(id: string): CharacterGraphClusterView {

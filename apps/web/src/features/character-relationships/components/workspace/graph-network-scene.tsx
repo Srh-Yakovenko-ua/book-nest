@@ -18,6 +18,7 @@ import type {
   NetworkFocusState,
   NetworkFocusUnconfirmedReason,
 } from "../../model/workspace/graph-network-scope";
+import type { GraphNetworkStatsScope } from "../../model/workspace/graph-network-stats";
 import type { GraphPersonPaneSize } from "../../model/workspace/graph-person-camera";
 import type { GraphWorkspacePositions } from "../../model/workspace/graph-workspace-layout";
 import type {
@@ -50,7 +51,11 @@ import { GraphNetworkNotices } from "./graph-network-notices";
 import { fitsNetworkPane } from "./graph-network-pane-fit";
 import { GraphNetworkPanel, toNetworkPanelView } from "./graph-network-panel";
 import { toGraphNetworkPanelTarget } from "./graph-network-panel-target";
-import { toNetworkEmphasis, toNetworkSelectionIds } from "./graph-network-selection";
+import {
+  toNetworkEmphasis,
+  toNetworkSelectedEdgeIds,
+  toNetworkSelectionIds,
+} from "./graph-network-selection";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
@@ -96,6 +101,7 @@ type GraphNetworkSceneProps = {
   layoutKey: string;
   network: GraphNetworkPresentation;
   networkNav: GraphNetworkNavigation;
+  networkStatsScope: GraphNetworkStatsScope;
   onClearSelection: () => void;
   onConfirmOverwrite: () => void;
   onDismissOverwrite: () => void;
@@ -140,6 +146,7 @@ export function GraphNetworkScene({
   layoutKey,
   network,
   networkNav,
+  networkStatsScope,
   onClearSelection,
   onConfirmOverwrite,
   onDismissOverwrite,
@@ -185,7 +192,7 @@ export function GraphNetworkScene({
   const controlsPosition = toControlsPosition({ hasPanel: view !== null, widthClass });
   const isOverlayOpen = widthClass === "medium" && view !== null;
   const isInlinePanelOpen = !isCompact && view !== null;
-  const focusIds = toNetworkSelectionIds({ aggregates, sceneValue, selection });
+  const focusIds = toNetworkSelectionIds({ index, presentation, scene, selection });
   const controlsCover = GRAPH_PERSON_CONTROLS_COVER[controlsPosition];
   const canvasCover = {
     ...controlsCover,
@@ -263,6 +270,7 @@ export function GraphNetworkScene({
           onOpenMembers={
             heading.kind === "group" && view === null ? networkNav.onOpenMembers : null
           }
+          scope={networkStatsScope}
         />
       )}
       {body.kind === "canvas" ? null : (
@@ -332,14 +340,12 @@ export function GraphNetworkScene({
                           onConnectionOpen: sceneValue.onConnectionOpen,
                         },
                   cover: canvasCover,
-                  emphasis: toNetworkEmphasis({
-                    aggregates,
-                    hover,
-                    presentation,
-                    scene,
-                    selection,
-                  }),
+                  emphasis: toNetworkEmphasis({ hover, index, presentation, scene, selection }),
                   focusRequest: networkNav.focusRequest,
+                  focusZone:
+                    scene.kind === "focus"
+                      ? { label: scene.bucket.label, memberCount: scene.bucket.memberIds.length }
+                      : null,
                   index,
                   miniMap:
                     isCompact || isOverlayOpen
@@ -360,6 +366,12 @@ export function GraphNetworkScene({
                         : next,
                     ),
                   onResetMap: networkNav.onResetMap,
+                  selectedEdgeIds: toNetworkSelectedEdgeIds({
+                    index,
+                    presentation,
+                    scene,
+                    selection,
+                  }),
                   statusId,
                 }}
                 onPaneClick={onClearSelection}
@@ -432,13 +444,19 @@ function toFocusHeading({
     case "none":
       return null;
     case "filteredEmpty":
-      return { kind: "filtered", label: focus.bucket.label };
+      return {
+        kind: "filtered",
+        label: focus.bucket.label,
+        totals: { linkedGroups: 0, members: 0 },
+      };
     case "present":
       return {
         kind: "group",
         label: focus.bucket.label,
-        linkedGroups: index.summaryByBucketId.get(focus.bucket.id)?.linkedGroupCount ?? 0,
-        members: focus.bucket.memberIds.length,
+        totals: {
+          linkedGroups: index.summaryByBucketId.get(focus.bucket.id)?.linkedGroupCount ?? 0,
+          members: focus.bucket.memberIds.length,
+        },
       };
     case "unconfirmed":
       return { kind: "unconfirmed" };

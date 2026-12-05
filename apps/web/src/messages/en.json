@@ -11793,13 +11793,31 @@
         "list": {
           "clearFilter": "Clear filter",
           "filter": "Filter by name",
-          "matched": "{matches, plural, one {# match} other {# matches}} of {total}",
-          "matchedShown": "Showing {shown}, {matches, plural, one {# match} other {# matches}} of {total}",
+          "found": {
+            "characters": "Found {matches, plural, one {# match} other {# matches}} among {total, plural, one {# character} other {# characters}}",
+            "groups": "Found {matches, plural, one {# match} other {# matches}} among {total, plural, one {# group} other {# groups}}",
+            "pairs": "Found {matches, plural, one {# match} other {# matches}} among {total, plural, one {# pair} other {# pairs}}"
+          },
+          "foundShown": {
+            "characters": "Found {matches, plural, one {# match} other {# matches}} among {total, plural, one {# character} other {# characters}}, showing {shown}",
+            "groups": "Found {matches, plural, one {# match} other {# matches}} among {total, plural, one {# group} other {# groups}}, showing {shown}",
+            "pairs": "Found {matches, plural, one {# match} other {# matches}} among {total, plural, one {# pair} other {# pairs}}, showing {shown}"
+          },
           "noMatches": "Nothing found",
+          "partial": "{status} (only in the received part of the network)",
           "showAll": "Show all ({count})",
           "showLess": "Show fewer",
           "showMore": "Show {count} more",
-          "shown": "Showing {shown} of {total}"
+          "shown": {
+            "characters": "Showing {shown} of {total, plural, one {# character} other {# characters}}",
+            "groups": "Showing {shown} of {total, plural, one {# group} other {# groups}}",
+            "pairs": "Showing {shown} of {total, plural, one {# pair} other {# pairs}}"
+          },
+          "total": {
+            "characters": "{total, plural, one {# character} other {# characters}} in total",
+            "groups": "{total, plural, one {# group} other {# groups}} in total",
+            "pairs": "{total, plural, one {# pair} other {# pairs}} in total"
+          }
         },
         "character": {
           "group": "Group: {name}",
@@ -11817,8 +11835,8 @@
         },
         "aggregate": {
           "title": "Links between {source} and {target}",
-          "count": "{count, plural, one {# character pair} other {# character pairs}}",
-          "explore": "Explore from the {group} side",
+          "pairCount": "<accent>{formatted}</accent> {count, plural, one {linked pair} other {linked pairs}}",
+          "goToGroup": "{kind, select, ungrouped {Go to characters without a group} other {Go to group: {group}}}",
           "masked": "Some link details are hidden.",
           "pairs": {
             "title": "Who is linked and how",
@@ -11843,15 +11861,16 @@
           "search": "{kind, select, ungrouped {Search characters} other {Search in the group}}",
           "title": "Characters"
         },
+        "linkContext": "{members, plural, one {# character} other {# characters}}, {pairs, plural, one {# linked pair} other {# linked pairs}}",
         "openMap": "Open group map",
-        "pairs": "{count, plural, one {# pair} other {# pairs}}",
+        "pairs": "{count, plural, one {# linked pair} other {# linked pairs}}",
         "related": {
           "empty": "{kind, select, ungrouped {Characters without a group have no links with groups.} other {This group has no connections with other groups.}}",
           "search": "Search groups",
           "title": "Related groups",
           "ungrouped": "Characters without a group"
         },
-        "summary": "{members, plural, one {# character} other {# characters}} · {linkedGroups, plural, one {# linked group} other {# linked groups}}",
+        "summary": "{members, plural, one {# character} other {# characters}}, {linkedGroups, plural, one {# linked group} other {# linked groups}}",
         "tabs": {
           "label": "Group sections",
           "links": "Related groups ({count})",
@@ -11938,12 +11957,12 @@
       },
       "network": {
         "cluster": {
+          "linkedPairs": "{count, plural, one {<value>#</value> linked pair} other {<value>#</value> linked pairs}}",
           "members": "{count, plural, one {# character} other {# characters}}",
           "open": "Open details of group “{name}”: {count, plural, one {# character} other {# characters}}, {linked, plural, one {# linked group} other {# linked groups}}",
           "openNeighbor": "Open details of group “{name}”: {count, plural, one {# character} other {# characters}}, {pairs, plural, one {# pair with the current group} other {# pairs with the current group}}",
           "openUngrouped": "Open details of “{name}”: {count, plural, one {# character} other {# characters}}, {linked, plural, one {# linked group} other {# linked groups}}",
-          "openUngroupedNeighbor": "Open details of “{name}”: {count, plural, one {# character} other {# characters}}, {pairs, plural, one {# pair with the current group} other {# pairs with the current group}}",
-          "withFocus": "{count, plural, one {# pair with the group} other {# pairs with the group}}"
+          "openUngroupedNeighbor": "Open details of “{name}”: {count, plural, one {# character} other {# characters}}, {pairs, plural, one {# pair with the current group} other {# pairs with the current group}}"
         },
         "controls": {
           "focusSelection": "Show the selection on the map",
@@ -11955,11 +11974,18 @@
           "openMembers": "Character list",
           "overview": "All groups",
           "pending": "Group map",
-          "summary": "{members, plural, one {# character} other {# characters}} · {linkedGroups, plural, one {# linked group} other {# linked groups}}"
+          "stats": {
+            "label": "Group counters",
+            "linkedGroups": "Linked groups",
+            "linkedGroupsHint": "{kind, select, ungrouped {Only real groups linked to characters without a group are counted.} other {Only real groups are counted. Characters without a group are shown separately, on the map and in the list of related groups.}}",
+            "linkedGroupsHintLabel": "How linked groups are counted",
+            "members": "{kind, select, ungrouped {Characters} other {Characters in group}}"
+          }
         },
         "legend": {
           "character": "Character",
           "count": "Linked pairs",
+          "direction": "Link direction",
           "group": "Group",
           "groupLink": "Link between groups",
           "memberLink": "External link",

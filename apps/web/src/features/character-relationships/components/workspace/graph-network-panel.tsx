@@ -231,10 +231,15 @@ function toDetailsText({
           <GraphNetworkGroupHeader
             kind={target.bucket.label.kind}
             name={target.label}
-            subtitle={t("networkGroup.summary", {
-              linkedGroups: index.summaryByBucketId.get(target.bucket.id)?.linkedGroupCount ?? 0,
-              members: target.bucket.memberIds.length,
-            })}
+            subtitle={
+              target.context === "focused"
+                ? undefined
+                : t("networkGroup.summary", {
+                    linkedGroups:
+                      index.summaryByBucketId.get(target.bucket.id)?.linkedGroupCount ?? 0,
+                    members: target.bucket.memberIds.length,
+                  })
+            }
           />
         ),
         title: target.label,

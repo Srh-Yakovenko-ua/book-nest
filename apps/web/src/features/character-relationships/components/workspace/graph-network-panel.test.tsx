@@ -355,6 +355,21 @@ describe("GraphNetworkPanel with a group selected", () => {
     ).toBeInTheDocument();
   });
 
+  it("heads the panel of the group whose map is open with its name only", () => {
+    renderPanel({
+      focusBucketId: BUCKET_IDS.north,
+      view: { kind: "details", target: TARGETS.focusedNorth },
+    });
+
+    const panel = screen.getByRole("complementary", { name: GROUP_NAMES.north });
+    expect(
+      within(panel).getByRole("heading", { level: 2, name: GROUP_NAMES.north }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).queryByText(translate("networkGroup.summary", { linkedGroups: 1, members: 2 })),
+    ).not.toBeInTheDocument();
+  });
+
   it("closes the group details from the close button", async () => {
     const onClose = vi.fn();
     const panels = makePanels();

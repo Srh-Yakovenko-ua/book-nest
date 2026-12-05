@@ -6,15 +6,14 @@ import { useId } from "react";
 import { formatNumber } from "@/lib/format";
 
 import type {
+  GraphNetworkScopeNote,
   GraphNetworkStats,
-  GraphNetworkStatsScope,
   GraphNetworkTotals,
 } from "../../model/workspace/graph-network-stats";
 import type { GraphStatsCardSpec } from "./graph-stats-cards";
 
+import { GRAPH_NETWORK_SCOPE_NOTES } from "../../model/workspace/graph-network-stats";
 import { GRAPH_STATS_ROW, GraphStatCard, GraphStatsSkeleton } from "./graph-stats-cards";
-
-type NetworkScopeNote = "filtered" | "partial";
 
 const NETWORK_STATS_ROW = {
   cards: [
@@ -22,15 +21,8 @@ const NETWORK_STATS_ROW = {
     { icon: "layers", key: "groups" },
     { icon: "link", key: "pairs" },
   ],
-  scopeNotes: {
-    all: [],
-    filtered: ["filtered"],
-    partial: ["partial"],
-    partialFiltered: ["filtered", "partial"],
-  },
 } as const satisfies {
   cards: readonly GraphStatsCardSpec<keyof GraphNetworkTotals>[];
-  scopeNotes: Record<GraphNetworkStatsScope, readonly NetworkScopeNote[]>;
 };
 
 export function GraphNetworkStatsRow({ stats }: { stats: GraphNetworkStats }) {
@@ -46,7 +38,7 @@ export function GraphNetworkStatsRow({ stats }: { stats: GraphNetworkStats }) {
     );
   }
 
-  const notes: readonly NetworkScopeNote[] = NETWORK_STATS_ROW.scopeNotes[stats.scope];
+  const notes: readonly GraphNetworkScopeNote[] = GRAPH_NETWORK_SCOPE_NOTES[stats.scope];
   const hasNotes = notes.length > 0;
 
   return (

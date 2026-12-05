@@ -16,12 +16,12 @@ export type NetworkEdgeStroke = {
   width: number;
 };
 
-type NetworkEdgeCount = "always" | "details" | "hidden";
+type NetworkEdgeCount = "always" | "details" | "hidden" | "pinned";
 
 type NetworkEdgeTone = "accent" | "muted" | "neutral";
 
 export const NETWORK_EDGE_STROKE = {
-  boost: { emphasized: 0.5, selected: 1.25 },
+  boost: { emphasized: 0.75, selected: 1.5 },
   dash: { groupLink: null, memberLink: "6 6", pair: null },
   dimmed: { opacity: 0.7, width: 1.25 },
   groupLinkWidth: { base: 1.5, max: 5, perDoubling: 0.75 },
@@ -83,6 +83,10 @@ export function toNetworkEdgeStroke({
   }
 }
 
+function isHighlighted(state: NetworkEdgeState): boolean {
+  return state === "emphasized" || state === "selected";
+}
+
 function toCount({
   kind,
   state,
@@ -92,10 +96,10 @@ function toCount({
 }): NetworkEdgeCount {
   switch (kind) {
     case "groupLink":
-      return "always";
+      return isHighlighted(state) ? "pinned" : "always";
     case "memberLink":
-      if (state === "dimmed") return "hidden";
-      return state === "idle" ? "details" : "always";
+      if (isHighlighted(state)) return "pinned";
+      return state === "idle" ? "details" : "hidden";
     case "pair":
       return "hidden";
     default:

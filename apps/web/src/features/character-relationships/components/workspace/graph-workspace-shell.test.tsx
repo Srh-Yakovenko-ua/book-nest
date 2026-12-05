@@ -327,7 +327,10 @@ const LABELS = {
   ciriYenneferPair: copy.personList.pair
     .replace("{first}", CIRI.name)
     .replace("{second}", YENNEFER.name),
-  exploreWitchers: translate("networkPanel.aggregate.explore", { group: GROUPS.witchers }),
+  exploreWitchers: translate("networkPanel.aggregate.goToGroup", {
+    group: GROUPS.witchers,
+    kind: "group",
+  }),
   familyChip: copy.filters.remove.replace("{label}", messages.relationships.categories.family),
   filtersTrigger: new RegExp(`^${copy.filters.trigger}`),
   friendChip: copy.filters.remove.replace("{label}", messages.relationships.types.friend_of),
@@ -346,7 +349,11 @@ const LABELS = {
     source: GROUPS.lodge,
     target: GROUPS.witchers,
   }),
-  lodgeWitchersPairs: translate("networkPanel.aggregate.count", { count: 1 }),
+  lodgeWitchersPairs: translate.markup("networkPanel.aggregate.pairCount", {
+    accent: (chunks: string) => chunks,
+    count: 1,
+    formatted: "1",
+  }),
   lodgeWitchersPanel: translate("networkPanel.aggregate.title", {
     source: GROUPS.lodge,
     target: GROUPS.witchers,
@@ -2363,7 +2370,9 @@ describe("GraphWorkspaceShell network view", () => {
 
     const panel = await openGroupLink();
 
-    expect(within(panel).getByText(LABELS.lodgeWitchersPairs)).toBeInTheDocument();
+    expect(
+      within(panel).getByText((_, element) => element?.textContent === LABELS.lodgeWitchersPairs),
+    ).toBeInTheDocument();
   });
 
   it("opens the group's members once the link between groups is explored from its side", async () => {

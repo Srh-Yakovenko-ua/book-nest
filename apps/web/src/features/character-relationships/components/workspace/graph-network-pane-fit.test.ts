@@ -93,6 +93,26 @@ describe("fitsNetworkPane", () => {
     expect(fits(GROUP_MAP_ROW)).toBe(true);
   });
 
+  it("fits a group map whose cards all show although the title band above its members runs past the pane", () => {
+    expect(
+      fits([
+        [CHARACTER.first, { x: 0, y: 0 }],
+        [CHARACTER.second, { x: 0, y: 1360 }],
+        ["cluster:group:g1", { x: 400, y: 680 }],
+      ]),
+    ).toBe(true);
+  });
+
+  it("does not fit a group map once a neighbour group card runs past the pane", () => {
+    expect(
+      fits([
+        [CHARACTER.first, { x: 0, y: 0 }],
+        [CHARACTER.second, { x: 0, y: 1360 }],
+        ["cluster:group:g1", { x: 400, y: 1520 }],
+      ]),
+    ).toBe(false);
+  });
+
   it("fits a group of eight members and three neighbour groups beside the panel at 1001 by 554", () => {
     expect(
       fitsNetworkPane({

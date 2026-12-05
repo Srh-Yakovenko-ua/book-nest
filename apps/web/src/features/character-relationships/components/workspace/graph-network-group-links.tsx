@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 import type { NetworkBucketLabel } from "../../model/workspace/graph-network-index";
 import type { GraphNetworkListSnapshot } from "../../model/workspace/graph-network-panel-memory";
+import type { GraphNetworkListControls } from "./graph-network-panel-list";
 
 import { GraphNetworkPanelList } from "./graph-network-panel-list";
 import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
@@ -17,12 +18,13 @@ import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
 export type GraphNetworkGroupLinkItem = {
   aggregateId: string;
   label: string;
+  memberCount: number;
   pairCount: number;
 };
 
 export type GraphNetworkGroupRelated = {
   groups: readonly GraphNetworkGroupLinkItem[];
-  ungrouped: Nullable<Omit<GraphNetworkGroupLinkItem, "label">>;
+  ungrouped: Nullable<Pick<GraphNetworkGroupLinkItem, "aggregateId" | "pairCount">>;
 };
 
 export type GraphNetworkOpenAggregate = (input: {
@@ -31,14 +33,16 @@ export type GraphNetworkOpenAggregate = (input: {
 }) => void;
 
 type GraphNetworkGroupLinkRowProps = {
+  context: string;
   kind: NetworkBucketLabel["kind"];
   name: string;
   onOpen: () => void;
-  pairCount: number;
 };
 
 type GraphNetworkGroupLinksProps = {
+  controls?: GraphNetworkListControls;
   initial: Nullable<GraphNetworkListSnapshot>;
+  isPartial: boolean;
   kind: NetworkBucketLabel["kind"];
   onListChange?: (list: GraphNetworkListSnapshot) => void;
   onOpen: GraphNetworkOpenAggregate;
@@ -48,7 +52,9 @@ type GraphNetworkGroupLinksProps = {
 };
 
 export function GraphNetworkGroupLinks({
+  controls,
   initial,
+  isPartial,
   kind,
   onListChange,
   onOpen,
@@ -56,30 +62,32 @@ export function GraphNetworkGroupLinks({
   related,
   title,
 }: GraphNetworkGroupLinksProps) {
-  const t = useTranslations("relationships.workspace.networkGroup.related");
+  const t = useTranslations("relationships.workspace.networkGroup");
   const { ungrouped } = related;
 
   return (
     <GraphNetworkPanelList
-      emptyText={t("empty", { kind })}
+      controls={controls}
+      emptyText={t("related.empty", { kind })}
       footer={(snapshotOf) =>
         ungrouped === null ? null : (
           <div className="min-w-0" data-network-row={ungrouped.aggregateId}>
             <GraphNetworkGroupLinkRow
+              context={t("pairs", { count: ungrouped.pairCount })}
               kind="ungrouped"
-              name={t("ungrouped")}
+              name={t("related.ungrouped")}
               onOpen={() =>
                 onOpen({
                   aggregateId: ungrouped.aggregateId,
                   list: snapshotOf(ungrouped.aggregateId),
                 })
               }
-              pairCount={ungrouped.pairCount}
             />
           </div>
         )
       }
       initial={initial}
+      isPartial={isPartial}
       items={related.groups}
       keyOf={(item) => item.aggregateId}
       namesOf={(item) => [item.label]}
@@ -87,42 +95,33 @@ export function GraphNetworkGroupLinks({
       preview={preview}
       renderItem={(item, row) => (
         <GraphNetworkGroupLinkRow
+          context={t("linkContext", { members: item.memberCount, pairs: item.pairCount })}
           kind="group"
           name={item.label}
           onOpen={() => onOpen({ aggregateId: item.aggregateId, list: row.snapshot() })}
-          pairCount={item.pairCount}
         />
       )}
-      searchLabel={t("search")}
+      searchLabel={t("related.search")}
       title={title}
+      unit="groups"
     />
   );
 }
 
-function GraphNetworkGroupLinkRow({
-  kind,
-  name,
-  onOpen,
-  pairCount,
-}: GraphNetworkGroupLinkRowProps) {
-  const t = useTranslations("relationships.workspace.networkGroup");
-
+function GraphNetworkGroupLinkRow({ context, kind, name, onOpen }: GraphNetworkGroupLinkRowProps) {
   return (
     <button className={NETWORK_PANEL_STYLES.row} onClick={() => onOpen()} type="button">
       <span
         aria-hidden
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-lg",
-          NETWORK_PANEL_STYLES.groupIcon[kind],
-        )}
+        className={cn(NETWORK_PANEL_STYLES.rowParts.icon, NETWORK_PANEL_STYLES.groupIcon[kind])}
       >
         <UsersRound className="size-4" />
       </span>
-      <TruncatedText className="min-w-0 flex-1 text-sm font-medium" text={name} />
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-        {t("pairs", { count: pairCount })}
+      <span className={NETWORK_PANEL_STYLES.rowParts.body}>
+        <TruncatedText className={NETWORK_PANEL_STYLES.rowParts.name} lines={2} text={name} />
+        <span className={cn(NETWORK_PANEL_STYLES.rowParts.context, "tabular-nums")}>{context}</span>
       </span>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <ChevronRight aria-hidden className={NETWORK_PANEL_STYLES.rowParts.chevron} />
     </button>
   );
 }

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { GraphNetworkStatsScope, GraphNetworkTotals } from "./graph-network-stats";
 import type { GraphWorkspaceParams } from "./graph-workspace-params";
+import type { GraphPresentationNotice } from "./graph-workspace-presentation";
 
 import {
   makeRelationshipGraph,
@@ -11,7 +12,7 @@ import {
   makeRelationshipGraphNode,
 } from "../relationships.fixtures";
 import { EMPTY_GENEALOGY_EXPANSION } from "./graph-genealogy-scene";
-import { toGraphNetworkStats } from "./graph-network-stats";
+import { toGraphNetworkStats, toGraphNetworkStatsScope } from "./graph-network-stats";
 import { EMPTY_PERSON_EXPANSION } from "./graph-person-scene";
 import { TREE_SCENE } from "./graph-tree-scene";
 import { countGraphNetworkFilters } from "./graph-workspace-params";
@@ -184,6 +185,43 @@ describe("toGraphNetworkStats", () => {
       });
     },
   );
+});
+
+describe("toGraphNetworkStatsScope", () => {
+  it.each<{
+    hasActiveFilters: boolean;
+    label: string;
+    notices: GraphPresentationNotice[];
+    scope: GraphNetworkStatsScope;
+  }>([
+    { hasActiveFilters: false, label: "an unfiltered whole map", notices: [], scope: "all" },
+    {
+      hasActiveFilters: false,
+      label: "an unfiltered map with locked links",
+      notices: ["locked"],
+      scope: "all",
+    },
+    {
+      hasActiveFilters: true,
+      label: "a filtered whole map",
+      notices: ["locked"],
+      scope: "filtered",
+    },
+    {
+      hasActiveFilters: false,
+      label: "an unfiltered truncated map",
+      notices: ["networkTruncated", "locked"],
+      scope: "partial",
+    },
+    {
+      hasActiveFilters: true,
+      label: "a filtered truncated map",
+      notices: ["locked", "networkTruncated"],
+      scope: "partialFiltered",
+    },
+  ])("scopes $label as $scope", ({ hasActiveFilters, notices, scope }) => {
+    expect(toGraphNetworkStatsScope({ hasActiveFilters, notices })).toBe(scope);
+  });
 });
 
 function group(id: string): CharacterGraphClusterView {

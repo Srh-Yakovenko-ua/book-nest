@@ -28,7 +28,15 @@ const CLUSTER_NODE_STYLES = {
     "border-border/60 bg-card/70 text-muted-foreground shadow-none hover:bg-card hover:text-foreground",
   emphasized: "border-primary/60 ring-2 ring-primary/20",
   handle: "opacity-0",
+  linkedPairs: {
+    base: "text-xs text-muted-foreground zoom-overview:text-base",
+    figure: {
+      group: "text-base font-bold text-primary tabular-nums zoom-overview:text-2xl",
+      ungrouped: "text-base font-bold text-foreground tabular-nums zoom-overview:text-2xl",
+    },
+  },
   name: "text-sm leading-tight font-semibold zoom-overview:text-lg zoom-exploration:text-base",
+  neighborName: "zoom-exploration:text-sm",
   role: {
     neighbor: "border-dashed border-muted-foreground bg-card/90",
     overview: "border-border bg-card",
@@ -37,7 +45,6 @@ const CLUSTER_NODE_STYLES = {
     "border-2 border-primary bg-accent shadow-md ring-4 ring-primary/20 hover:border-primary",
   selectedMeta: "text-accent-foreground",
   selectedName: "text-ink",
-  withFocus: "hidden text-xs text-muted-foreground zoom-details:block",
 } as const;
 
 export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
@@ -104,7 +111,11 @@ export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
         </span>
         <span aria-hidden className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
-            className={cn(CLUSTER_NODE_STYLES.name, isSelected && CLUSTER_NODE_STYLES.selectedName)}
+            className={cn(
+              CLUSTER_NODE_STYLES.name,
+              cluster.role === "neighbor" && CLUSTER_NODE_STYLES.neighborName,
+              isSelected && CLUSTER_NODE_STYLES.selectedName,
+            )}
           >
             <TruncatedText lines={2} text={name} />
           </span>
@@ -119,11 +130,23 @@ export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
           {cluster.role === "neighbor" ? (
             <span
               className={cn(
-                CLUSTER_NODE_STYLES.withFocus,
+                CLUSTER_NODE_STYLES.linkedPairs.base,
                 isSelected && CLUSTER_NODE_STYLES.selectedMeta,
               )}
             >
-              {t("withFocus", { count: pairs })}
+              {t.rich("linkedPairs", {
+                count: pairs,
+                value: (figure) => (
+                  <span
+                    className={cn(
+                      CLUSTER_NODE_STYLES.linkedPairs.figure[cluster.bucket.label.kind],
+                      isSelected && CLUSTER_NODE_STYLES.selectedName,
+                    )}
+                  >
+                    {figure}
+                  </span>
+                ),
+              })}
             </span>
           ) : null}
         </span>

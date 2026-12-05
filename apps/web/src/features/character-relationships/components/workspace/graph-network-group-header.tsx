@@ -12,7 +12,7 @@ import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
 type GraphNetworkGroupHeaderProps = {
   kind: NetworkBucketLabel["kind"];
   name: string;
-  subtitle: string;
+  subtitle?: string;
 };
 
 export function GraphNetworkGroupHeader({ kind, name, subtitle }: GraphNetworkGroupHeaderProps) {
@@ -35,7 +35,9 @@ export function GraphNetworkGroupHeader({ kind, name, subtitle }: GraphNetworkGr
             text={name}
           />
         </h2>
-        <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+        {subtitle === undefined ? null : (
+          <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+        )}
       </div>
     </div>
   );

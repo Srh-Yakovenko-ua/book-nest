@@ -1,18 +1,11 @@
-import type {
-  GraphPersonBox,
-  GraphPersonPaneSize,
-} from "../../model/workspace/graph-person-camera";
+import type { GraphPersonPaneSize } from "../../model/workspace/graph-person-camera";
 import type { GraphWorkspacePositions } from "../../model/workspace/graph-workspace-layout";
+import type { NetworkCameraCard } from "./use-graph-network-camera";
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
 import { isNetworkClusterId } from "../../model/workspace/graph-network-index";
 import { GRAPH_NODE_BOX } from "../../model/workspace/graph-workspace-layout";
-import {
-  fitsGraphNetworkArea,
-  toGraphNetworkArea,
-  toGraphNetworkBounds,
-  toGraphNetworkCameraLevel,
-} from "./use-graph-network-camera";
+import { toGraphNetworkArea, toGraphNetworkStartFrame } from "./use-graph-network-camera";
 
 export function fitsNetworkPane({
   cover,
@@ -23,15 +16,12 @@ export function fitsNetworkPane({
   pane: GraphPersonPaneSize;
   positions: GraphWorkspacePositions;
 }): boolean {
-  const boxes = [...positions].map(([id, point]): GraphPersonBox => {
-    const box = isNetworkClusterId(id) ? GRAPH_NODE_BOX.cluster : GRAPH_NODE_BOX.character;
-    return { ...box, hop: null, x: point.x - box.width / 2, y: point.y - box.height / 2 };
+  const cards = [...positions].map(([id, point]): NetworkCameraCard => {
+    const isMember = !isNetworkClusterId(id);
+    const size = isMember ? GRAPH_NODE_BOX.character : GRAPH_NODE_BOX.cluster;
+    const box = { ...size, x: point.x - size.width / 2, y: point.y - size.height / 2 };
+    return { box, isMember };
   });
-  const bounds = toGraphNetworkBounds(boxes);
-  if (bounds === null) return true;
-  return fitsGraphNetworkArea({
-    area: toGraphNetworkArea({ cover, ...pane }),
-    bounds,
-    level: toGraphNetworkCameraLevel(positions.keys()),
-  });
+  const frame = toGraphNetworkStartFrame({ area: toGraphNetworkArea({ cover, ...pane }), cards });
+  return frame === null || frame.isComplete;
 }

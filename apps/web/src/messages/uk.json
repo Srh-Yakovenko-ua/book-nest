@@ -11793,13 +11793,31 @@
         "list": {
           "clearFilter": "Очистити фільтр",
           "filter": "Фільтр за ім’ям",
-          "matched": "{matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total}",
-          "matchedShown": "Показано {shown}, {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total}",
+          "found": {
+            "characters": "Знайдено {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total, plural, one {# персонажа} few {# персонажів} many {# персонажів} other {# персонажа}}",
+            "groups": "Знайдено {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total, plural, one {# групи} few {# груп} many {# груп} other {# групи}}",
+            "pairs": "Знайдено {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total, plural, one {# пари} few {# пар} many {# пар} other {# пари}}"
+          },
+          "foundShown": {
+            "characters": "Знайдено {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total, plural, one {# персонажа} few {# персонажів} many {# персонажів} other {# персонажа}}, показано {shown}",
+            "groups": "Знайдено {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total, plural, one {# групи} few {# груп} many {# груп} other {# групи}}, показано {shown}",
+            "pairs": "Знайдено {matches, plural, one {# збіг} few {# збіги} many {# збігів} other {# збігу}} із {total, plural, one {# пари} few {# пар} many {# пар} other {# пари}}, показано {shown}"
+          },
           "noMatches": "Нічого не знайдено",
+          "partial": "{status} (лише в отриманій частині мережі)",
           "showAll": "Показати всі ({count})",
           "showLess": "Згорнути",
           "showMore": "Показати ще {count}",
-          "shown": "Показано {shown} з {total}"
+          "shown": {
+            "characters": "Показано {shown} із {total, plural, one {# персонажа} few {# персонажів} many {# персонажів} other {# персонажа}}",
+            "groups": "Показано {shown} із {total, plural, one {# групи} few {# груп} many {# груп} other {# групи}}",
+            "pairs": "Показано {shown} із {total, plural, one {# пари} few {# пар} many {# пар} other {# пари}}"
+          },
+          "total": {
+            "characters": "Усього {total, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}",
+            "groups": "Усього {total, plural, one {# група} few {# групи} many {# груп} other {# групи}}",
+            "pairs": "Усього {total, plural, one {# пара} few {# пари} many {# пар} other {# пари}}"
+          }
         },
         "character": {
           "group": "Група: {name}",
@@ -11817,8 +11835,8 @@
         },
         "aggregate": {
           "title": "Зв’язки між {source} і {target}",
-          "count": "{count, plural, one {# пара персонажів} few {# пари персонажів} many {# пар персонажів} other {# пари персонажів}}",
-          "explore": "Дослідити з боку {group}",
+          "pairCount": "<accent>{formatted}</accent> {count, plural, one {пов’язана пара} few {пов’язані пари} many {пов’язаних пар} other {пов’язаної пари}}",
+          "goToGroup": "{kind, select, ungrouped {Перейти до персонажів без групи} other {Перейти до групи: {group}}}",
           "masked": "Деталі частини зв’язків приховано.",
           "pairs": {
             "title": "Хто і як пов’язаний",
@@ -11843,15 +11861,16 @@
           "search": "{kind, select, ungrouped {Пошук серед персонажів} other {Пошук у групі}}",
           "title": "Персонажі"
         },
+        "linkContext": "{members, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пов’язана пара} few {# пов’язані пари} many {# пов’язаних пар} other {# пов’язаної пари}}",
         "openMap": "Відкрити карту групи",
-        "pairs": "{count, plural, one {# пара} few {# пари} many {# пар} other {# пари}}",
+        "pairs": "{count, plural, one {# пов’язана пара} few {# пов’язані пари} many {# пов’язаних пар} other {# пов’язаної пари}}",
         "related": {
           "empty": "{kind, select, ungrouped {Персонажі без групи не мають зв’язків із групами.} other {Ця група не має зв’язків з іншими групами.}}",
           "search": "Пошук групи",
           "title": "Пов’язані групи",
           "ungrouped": "Персонажі без групи"
         },
-        "summary": "{members, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}} · {linkedGroups, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}",
+        "summary": "{members, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {linkedGroups, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}",
         "tabs": {
           "label": "Розділи групи",
           "links": "Пов’язані групи ({count})",
@@ -11938,12 +11957,12 @@
       },
       "network": {
         "cluster": {
+          "linkedPairs": "{count, plural, one {<value>#</value> пов’язана пара} few {<value>#</value> пов’язані пари} many {<value>#</value> пов’язаних пар} other {<value>#</value> пов’язаної пари}}",
           "members": "{count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}",
           "open": "Відкрити деталі групи «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {linked, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}",
           "openNeighbor": "Відкрити деталі групи «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пара з поточною групою} few {# пари з поточною групою} many {# пар із поточною групою} other {# пари з поточною групою}}",
           "openUngrouped": "Відкрити деталі «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {linked, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}",
-          "openUngroupedNeighbor": "Відкрити деталі «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пара з поточною групою} few {# пари з поточною групою} many {# пар із поточною групою} other {# пари з поточною групою}}",
-          "withFocus": "{count, plural, one {# пара з групою} few {# пари з групою} many {# пар із групою} other {# пари з групою}}"
+          "openUngroupedNeighbor": "Відкрити деталі «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пара з поточною групою} few {# пари з поточною групою} many {# пар із поточною групою} other {# пари з поточною групою}}"
         },
         "controls": {
           "focusSelection": "Показати вибране на карті",
@@ -11955,11 +11974,18 @@
           "openMembers": "Список персонажів",
           "overview": "Усі групи",
           "pending": "Карта групи",
-          "summary": "{members, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}} · {linkedGroups, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}"
+          "stats": {
+            "label": "Лічильники групи",
+            "linkedGroups": "Пов’язані групи",
+            "linkedGroupsHint": "{kind, select, ungrouped {Рахуються лише справжні групи, з якими пов’язані персонажі без групи.} other {Рахуються лише справжні групи. Персонажів без групи показано окремо: на карті та у списку пов’язаних груп.}}",
+            "linkedGroupsHintLabel": "Як рахуються пов’язані групи",
+            "members": "{kind, select, ungrouped {Персонажі} other {Персонажі групи}}"
+          }
         },
         "legend": {
           "character": "Персонаж",
           "count": "Пов’язані пари",
+          "direction": "Напрям зв’язку",
           "group": "Група",
           "groupLink": "Зв’язок між групами",
           "memberLink": "Зовнішній зв’язок",

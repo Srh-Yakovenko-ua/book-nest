@@ -27,14 +27,19 @@ import { isHoverPointer } from "./is-hover-pointer";
 
 const CONNECTION_EDGE_STYLES = {
   arrow: {
-    accent: "fill-primary",
+    accent: "fill-primary dark:fill-ring",
     muted: "fill-muted-foreground group-hover/edge:fill-foreground",
     neutral: "fill-muted-foreground group-hover/edge:fill-foreground",
   },
   badge: {
-    accent: "border-primary text-primary",
+    accent: "border-primary bg-accent text-accent-foreground shadow-md",
     base: "pointer-events-none absolute hidden min-w-6 items-center justify-center rounded-full border bg-card px-1.5 text-xs font-semibold tabular-nums shadow-sm",
-    count: { always: "zoom-details:flex zoom-exploration:flex", details: "zoom-details:flex" },
+    count: {
+      always: "zoom-details:flex zoom-exploration:flex",
+      details: "zoom-details:flex",
+      pinned:
+        "flex zoom-overview:min-w-12 zoom-overview:border-2 zoom-overview:px-3 zoom-overview:text-2xl",
+    },
     muted: "border-border/60 text-muted-foreground",
     neutral: "border-border text-foreground",
   },
@@ -43,15 +48,15 @@ const CONNECTION_EDGE_STYLES = {
   hit: "cursor-pointer fill-none stroke-transparent outline-none",
   hitWidth: 24,
   line: {
-    accent: "fill-none stroke-primary",
+    accent: "fill-none stroke-primary dark:stroke-ring",
     muted: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
     neutral: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
   },
 } as const;
 
 export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
-  const { selection } = useGraphScene();
-  const { aggregates, badgeSpots, emphasis, onHoverChange } = useGraphNetworkScene();
+  const { aggregates, badgeSpots, emphasis, onHoverChange, selectedEdgeIds } =
+    useGraphNetworkScene();
   const geometry = useEdgeGeometry({
     isDirected: false,
     labelAt: badgeSpots.get(id),
@@ -64,11 +69,7 @@ export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneF
   const stroke = toNetworkEdgeStroke({
     kind: toNetworkAggregateKind({ sourceId: source, targetId: target }),
     pairCount: aggregate.pairCount,
-    state: toEdgeState({
-      emphasis,
-      id,
-      isSelected: selection?.kind === "aggregate" && selection.id === id,
-    }),
+    state: toEdgeState({ emphasis, id, isSelected: selectedEdgeIds.has(id) }),
   });
 
   return (
@@ -114,8 +115,8 @@ export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneF
 }
 
 export function GraphConnectionEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
-  const { connections, selection } = useGraphScene();
-  const { emphasis, onHoverChange } = useGraphNetworkScene();
+  const { connections } = useGraphScene();
+  const { emphasis, onHoverChange, selectedEdgeIds } = useGraphNetworkScene();
   const connection = connections.get(id);
   const isDirected = connection?.direction.kind === "directed";
   const reversed =
@@ -130,11 +131,7 @@ export function GraphConnectionEdge({ id, source, target }: EdgeProps<GraphScene
   const stroke = toNetworkEdgeStroke({
     kind: "pair",
     pairCount: 1,
-    state: toEdgeState({
-      emphasis,
-      id,
-      isSelected: selection?.kind === "connection" && selection.id === id,
-    }),
+    state: toEdgeState({ emphasis, id, isSelected: selectedEdgeIds.has(id) }),
   });
 
   return (

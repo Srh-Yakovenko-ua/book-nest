@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 import type { NetworkBucketLabel } from "../../model/workspace/graph-network-index";
 import type { GraphNetworkListSnapshot } from "../../model/workspace/graph-network-panel-memory";
+import type { GraphNetworkListControls } from "./graph-network-panel-list";
 
 import { GraphNetworkPanelList } from "./graph-network-panel-list";
 import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
@@ -20,7 +21,9 @@ export type GraphNetworkGroupMember = {
 };
 
 type GraphNetworkGroupMembersProps = {
+  controls?: GraphNetworkListControls;
   initial: Nullable<GraphNetworkListSnapshot>;
+  isPartial: boolean;
   kind: NetworkBucketLabel["kind"];
   members: readonly GraphNetworkGroupMember[];
   onListChange: (list: GraphNetworkListSnapshot) => void;
@@ -33,7 +36,9 @@ type GraphNetworkMemberRowProps = {
 };
 
 export function GraphNetworkGroupMembers({
+  controls,
   initial,
+  isPartial,
   kind,
   members,
   onListChange,
@@ -43,8 +48,10 @@ export function GraphNetworkGroupMembers({
 
   return (
     <GraphNetworkPanelList
+      controls={controls}
       emptyText={t("empty")}
       initial={initial}
+      isPartial={isPartial}
       items={members}
       keyOf={(member) => member.node.id}
       namesOf={(member) => [member.node.displayName, member.node.name]}
@@ -57,6 +64,7 @@ export function GraphNetworkGroupMembers({
         />
       )}
       searchLabel={t("search", { kind })}
+      unit="characters"
     />
   );
 }
@@ -67,19 +75,23 @@ export function GraphNetworkMemberRow({ member, onOpen }: GraphNetworkMemberRowP
 
   return (
     <button className={NETWORK_PANEL_STYLES.row} onClick={onOpen} type="button">
-      <Avatar aria-hidden size="sm">
+      <Avatar aria-hidden>
         {node.displayMedia === null ? null : (
           <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
         )}
         <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
       </Avatar>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <TruncatedText className="text-sm font-medium" text={node.displayName} />
+      <span className={NETWORK_PANEL_STYLES.rowParts.body}>
+        <TruncatedText
+          className={NETWORK_PANEL_STYLES.rowParts.name}
+          lines={2}
+          text={node.displayName}
+        />
         {member.isOffMap ? (
-          <span className="text-xs text-muted-foreground">{t("offMap")}</span>
+          <span className={NETWORK_PANEL_STYLES.rowParts.context}>{t("offMap")}</span>
         ) : null}
       </span>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <ChevronRight aria-hidden className={NETWORK_PANEL_STYLES.rowParts.chevron} />
     </button>
   );
 }

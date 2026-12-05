@@ -6,7 +6,6 @@ import { useReactFlow, useStoreApi } from "@xyflow/react";
 
 import type {
   GraphPersonArea,
-  GraphPersonBox,
   GraphPersonViewport,
 } from "../../model/workspace/graph-person-camera";
 import type { GraphNetworkCanvasScene } from "./graph-network-scene-context";
@@ -14,6 +13,7 @@ import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-conte
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
 import { isNetworkClusterId } from "../../model/workspace/graph-network-index";
+import { toNetworkZoneBounds } from "../../model/workspace/graph-network-layout";
 import {
   fitGraphPersonBounds,
   toGraphPersonRevealViewport,
@@ -30,11 +30,17 @@ const NETWORK_CAMERA = {
   },
 } as const;
 
+export type NetworkCameraCard = { box: GraphPersonArea; isMember: boolean };
+
 type AxisSpan = { size: number; start: number };
 
 type GraphNetworkCameraLevel = keyof typeof NETWORK_CAMERA.start;
 
-type NetworkCameraCard = { box: GraphPersonBox; isMember: boolean };
+type NetworkStartFrame = {
+  bounds: GraphPersonArea;
+  isComplete: boolean;
+  level: GraphNetworkCameraLevel;
+};
 
 export function fitsGraphNetworkArea({
   area,
@@ -79,7 +85,7 @@ export function toGraphNetworkArea({
   };
 }
 
-export function toGraphNetworkBounds(boxes: readonly GraphPersonBox[]): Nullable<GraphPersonArea> {
+export function toGraphNetworkBounds(boxes: readonly GraphPersonArea[]): Nullable<GraphPersonArea> {
   if (boxes.length === 0) return null;
   const x = Math.min(...boxes.map((box) => box.x));
   const y = Math.min(...boxes.map((box) => box.y));
@@ -91,15 +97,60 @@ export function toGraphNetworkBounds(boxes: readonly GraphPersonBox[]): Nullable
   };
 }
 
-export function toGraphNetworkCameraLevel(ids: Iterable<string>): GraphNetworkCameraLevel {
-  return [...ids].some((id) => !isNetworkClusterId(id)) ? "focus" : "overview";
-}
-
 export function toGraphNetworkCover({
   cover,
   miniMap,
 }: Pick<GraphNetworkCanvasScene, "cover" | "miniMap">): GraphPersonCover {
   return miniMap?.isOpen ? withGraphPersonMiniMapCover(cover) : cover;
+}
+
+export function toGraphNetworkStartFrame({
+  area,
+  cards,
+}: {
+  area: GraphPersonArea;
+  cards: readonly NetworkCameraCard[];
+}): Nullable<NetworkStartFrame> {
+  const boxes = cards.map((card) => card.box);
+  const members = cards.filter((card) => card.isMember).map((card) => card.box);
+  const zone = toGraphNetworkZone(members);
+  const scene = toGraphNetworkBounds(zone === null ? boxes : [...boxes, zone]);
+  if (scene === null) return null;
+  if (zone === null) {
+    const isComplete = fitsGraphNetworkArea({ area, bounds: scene, level: "overview" });
+    return { bounds: scene, isComplete, level: "overview" };
+  }
+  const memberBounds = toGraphNetworkBounds(members) ?? zone;
+  const isMembersOnly = members.length === boxes.length;
+  const candidates = [
+    { bounds: scene, isComplete: true },
+    { bounds: toGraphNetworkBounds(boxes) ?? scene, isComplete: true },
+    { bounds: zone, isComplete: isMembersOnly },
+    { bounds: memberBounds, isComplete: isMembersOnly },
+  ];
+  const fitting = candidates.find((candidate) =>
+    fitsGraphNetworkArea({ area, bounds: candidate.bounds, level: "focus" }),
+  );
+  return fitting === undefined
+    ? { bounds: memberBounds, isComplete: false, level: "focus" }
+    : { ...fitting, level: "focus" };
+}
+
+export function toGraphNetworkZone(members: readonly GraphPersonArea[]): Nullable<GraphPersonArea> {
+  const bounds = toGraphNetworkBounds(members);
+  if (bounds === null) return null;
+  const zone = toNetworkZoneBounds({
+    maxX: bounds.x + bounds.width,
+    maxY: bounds.y + bounds.height,
+    minX: bounds.x,
+    minY: bounds.y,
+  });
+  return {
+    height: zone.maxY - zone.minY,
+    width: zone.maxX - zone.minX,
+    x: zone.minX,
+    y: zone.minY,
+  };
 }
 
 export function useGraphNetworkCamera() {
@@ -112,7 +163,7 @@ export function useGraphNetworkCamera() {
       const { height: boxHeight, width: boxWidth } = node.measured;
       if (boxHeight === undefined || boxWidth === undefined) return [];
       const { x, y } = node.internals.positionAbsolute;
-      const box: GraphPersonBox = { height: boxHeight, hop: null, width: boxWidth, x, y };
+      const box: GraphPersonArea = { height: boxHeight, width: boxWidth, x, y };
       return [{ box, isMember: !isNetworkClusterId(node.id) }];
     });
     const viewport = toGraphNetworkStartViewport({
@@ -189,13 +240,10 @@ function toGraphNetworkStartViewport({
   area: GraphPersonArea;
   cards: readonly NetworkCameraCard[];
 }): Nullable<GraphPersonViewport> {
-  const scene = toGraphNetworkBounds(cards.map((card) => card.box));
-  if (scene === null) return null;
-  const members = cards.filter((card) => card.isMember).map((card) => card.box);
-  if (members.length === 0) return toStartViewport({ area, bounds: scene, level: "overview" });
-  const isSceneFitting = fitsGraphNetworkArea({ area, bounds: scene, level: "focus" });
-  const bounds = isSceneFitting ? scene : toGraphNetworkBounds(members);
-  return toStartViewport({ area, bounds: bounds ?? scene, level: "focus" });
+  const frame = toGraphNetworkStartFrame({ area, cards });
+  return frame === null
+    ? null
+    : toStartViewport({ area, bounds: frame.bounds, level: frame.level });
 }
 
 function toStartViewport({
