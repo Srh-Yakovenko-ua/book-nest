@@ -50,6 +50,18 @@ export function fitsGraphNetworkArea({
   return bounds.width * minZoom <= area.width - gap && bounds.height * minZoom <= area.height - gap;
 }
 
+export function isNetworkPaneMeasured({
+  domNode,
+  height,
+  width,
+}: {
+  domNode: Nullable<Pick<HTMLElement, "offsetHeight" | "offsetWidth">>;
+  height: number;
+  width: number;
+}): boolean {
+  return domNode === null || (domNode.offsetWidth === width && domNode.offsetHeight === height);
+}
+
 export function toGraphNetworkArea({
   cover,
   height,

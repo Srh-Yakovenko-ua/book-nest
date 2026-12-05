@@ -33,7 +33,8 @@ const NETWORK_LEGEND = {
     group: "w-6 border-border bg-card",
     neighbor: "w-6 border-dashed border-muted-foreground bg-card",
   },
-  trigger: "text-xs font-semibold text-muted-foreground",
+  trigger:
+    "relative text-xs font-semibold text-muted-foreground after:absolute after:inset-x-0 after:-top-3 after:-bottom-1.5",
 } as const;
 
 export type NetworkLegendItem = NetworkEdgeKind | NetworkLegendSwatch;

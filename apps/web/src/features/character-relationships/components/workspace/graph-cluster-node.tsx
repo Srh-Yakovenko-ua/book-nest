@@ -12,6 +12,7 @@ import type { GraphSceneFlowNode } from "./graph-scene-context";
 import { useGraphNetworkScene } from "./graph-network-scene-context";
 import { useGraphScene } from "./graph-scene-context";
 import { isHoverPointer } from "./is-hover-pointer";
+import { useGraphNodeDescriptionId } from "./use-graph-node-description-id";
 import { useNetworkBucketLabel } from "./use-network-bucket-label";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
@@ -44,6 +45,7 @@ export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const { emphasis, onHoverChange } = useGraphNetworkScene();
   const toLabel = useNetworkBucketLabel();
   const revealOnFocus = useRevealOnFocus(id);
+  const descriptionId = useGraphNodeDescriptionId();
   const t = useTranslations("relationships.workspace.network.cluster");
   const cluster = clusters.get(id);
   if (cluster === undefined) return null;
@@ -74,6 +76,7 @@ export function GraphClusterNode({ id }: NodeProps<GraphSceneFlowNode>) {
       />
       <button
         aria-current={isSelected ? "true" : undefined}
+        aria-describedby={descriptionId}
         aria-label={label}
         className={cn(
           CLUSTER_NODE_STYLES.card,

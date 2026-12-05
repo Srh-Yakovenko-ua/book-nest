@@ -13,6 +13,7 @@ import type { GraphSceneFlowNode } from "./graph-scene-context";
 import { useGraphNetworkScene } from "./graph-network-scene-context";
 import { useGraphScene } from "./graph-scene-context";
 import { isHoverPointer } from "./is-hover-pointer";
+import { useGraphNodeDescriptionId } from "./use-graph-node-description-id";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const CHARACTER_NODE_STYLES = {
@@ -39,6 +40,7 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const { characters, onCharacterOpen, selection } = useGraphScene();
   const { emphasis, index, onHoverChange } = useGraphNetworkScene();
   const revealOnFocus = useRevealOnFocus(id);
+  const descriptionId = useGraphNodeDescriptionId();
   const presentation = characters.get(id);
   if (presentation === undefined) return null;
 
@@ -60,6 +62,7 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
       />
       <button
         aria-current={isSelected ? "true" : undefined}
+        aria-describedby={descriptionId}
         aria-label={t(node.isFavorite ? "openFavorite" : "open", { name, pairs })}
         className={cn(
           CHARACTER_NODE_STYLES.card,

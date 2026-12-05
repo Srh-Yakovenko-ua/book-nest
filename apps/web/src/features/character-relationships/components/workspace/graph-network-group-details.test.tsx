@@ -58,6 +58,16 @@ const RELATED: GraphNetworkGroupRelated = {
   ungrouped: UNGROUPED,
 };
 
+const FOUR_RELATED: GraphNetworkGroupRelated = {
+  groups: [
+    RELATED_GROUPS.lannister,
+    RELATED_GROUPS.tully,
+    RELATED_GROUPS.tyrell,
+    RELATED_GROUPS.frey,
+  ],
+  ungrouped: null,
+};
+
 const TAB = {
   links: translate("networkGroup.tabs.links", { count: 2 }),
   members: translate("networkGroup.tabs.members", { count: 5 }),
@@ -354,17 +364,7 @@ describe("GraphNetworkGroupSummary", () => {
   });
 
   it("previews three of four related groups and offers to show all four", () => {
-    renderSummary({
-      related: {
-        groups: [
-          RELATED_GROUPS.lannister,
-          RELATED_GROUPS.tully,
-          RELATED_GROUPS.tyrell,
-          RELATED_GROUPS.frey,
-        ],
-        ungrouped: null,
-      },
-    });
+    renderSummary({ related: FOUR_RELATED });
 
     expect(
       screen.getByRole("button", { name: translate("networkPanel.list.showAll", { count: 4 }) }),
@@ -376,22 +376,26 @@ describe("GraphNetworkGroupSummary", () => {
   });
 
   it("lists every related group once show all is chosen", async () => {
-    renderSummary({
-      related: {
-        groups: [
-          RELATED_GROUPS.lannister,
-          RELATED_GROUPS.tully,
-          RELATED_GROUPS.tyrell,
-          RELATED_GROUPS.frey,
-        ],
-        ungrouped: null,
-      },
-    });
+    renderSummary({ related: FOUR_RELATED });
 
     await userEvent.click(
       screen.getByRole("button", { name: translate("networkPanel.list.showAll", { count: 4 }) }),
     );
 
     expect(relatedRow(RELATED_GROUPS.frey)).toBeInTheDocument();
+  });
+
+  it("keeps the status region in place and fills it once show all is chosen", async () => {
+    renderSummary({ related: FOUR_RELATED });
+    const region = screen.getByRole("status");
+
+    expect(region).toBeEmptyDOMElement();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: translate("networkPanel.list.showAll", { count: 4 }) }),
+    );
+
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent(translate("networkPanel.list.shown", { shown: 4, total: 4 }));
   });
 });

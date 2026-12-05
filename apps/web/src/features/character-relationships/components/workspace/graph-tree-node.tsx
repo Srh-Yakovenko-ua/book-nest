@@ -14,6 +14,7 @@ import type { GraphSceneFlowNode } from "./graph-scene-context";
 import { toTreeNodeBox } from "../../model/workspace/graph-tree-layout";
 import { useGraphScene } from "./graph-scene-context";
 import { useGraphTreeScene } from "./graph-tree-scene-context";
+import { useGraphNodeDescriptionId } from "./use-graph-node-description-id";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const TREE_NODE_STYLES = {
@@ -46,6 +47,7 @@ export function GraphTreeNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const { characters, onCharacterOpen, selection } = useGraphScene();
   const { branch, sideIds } = useGraphTreeScene();
   const revealOnFocus = useRevealOnFocus(id);
+  const descriptionId = useGraphNodeDescriptionId();
   const presentation = characters.get(id);
   if (presentation === undefined) return null;
 
@@ -69,6 +71,7 @@ export function GraphTreeNode({ id }: NodeProps<GraphSceneFlowNode>) {
       />
       <button
         aria-current={isSelected ? "true" : undefined}
+        aria-describedby={descriptionId}
         aria-label={label}
         className={cn(
           TREE_NODE_STYLES.button,
