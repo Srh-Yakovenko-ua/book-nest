@@ -208,6 +208,29 @@ describe("useGraphNetworkCamera start", () => {
     expect(flow.setViewport).toHaveBeenCalledExactlyOnceWith({ x: 435.5, y: 14, zoom: 0.5 });
   });
 
+  it("centres the members with the group title band once it fits at the lowest focus zoom", () => {
+    pane.width = 1031;
+    pane.height = 360;
+    showCards(TALL_GROUP_MAP);
+
+    cameraHook().start(BARE_COVER);
+
+    expect(flow.setViewport).toHaveBeenCalledExactlyOnceWith({ x: 435.5, y: 56, zoom: 0.5 });
+  });
+
+  it("frames every card of a group map when only the title band above its members runs past the canvas", () => {
+    pane.width = 1031;
+    pane.height = 300;
+    showCards([
+      ...TALL_GROUP_MAP.filter((card) => !card.id.startsWith("cluster:")),
+      { height: 96, id: "cluster:group:tarth", width: 208, x: 400, y: 224 },
+    ]);
+
+    cameraHook().start(BARE_COVER);
+
+    expect(flow.setViewport).toHaveBeenCalledExactlyOnceWith({ x: 363.5, y: 14, zoom: 0.5 });
+  });
+
   it("brings every neighbor group into the first view when the whole group map fits at the lowest focus zoom", () => {
     pane.width = 1001;
     pane.height = 554;

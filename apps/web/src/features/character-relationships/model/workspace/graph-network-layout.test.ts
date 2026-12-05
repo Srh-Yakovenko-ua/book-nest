@@ -13,7 +13,12 @@ import {
   makeRelationshipGraphNode,
 } from "../relationships.fixtures";
 import { buildNetworkIndex, isNetworkClusterId } from "./graph-network-index";
-import { layoutNetworkScene, NETWORK_LAYOUT, toNetworkMemberZone } from "./graph-network-layout";
+import {
+  layoutNetworkScene,
+  NETWORK_LAYOUT,
+  toNetworkMemberZone,
+  toNetworkZoneBounds,
+} from "./graph-network-layout";
 import { buildNetworkScene } from "./graph-network-scene";
 import { GRAPH_NODE_BOX } from "./graph-workspace-layout";
 
@@ -288,12 +293,32 @@ describe("toNetworkMemberZone", () => {
     expect(toNetworkMemberZone([])).toBeNull();
   });
 
-  it("pads the card of a single member by 32 px on every side", () => {
+  it("pads the card of a single member by 32 px and reserves 48 px above it for the title", () => {
     expect(toNetworkMemberZone([{ x: 0, y: 0 }])).toEqual({
       maxX: 104,
       maxY: 88,
       minX: -104,
-      minY: -88,
+      minY: -136,
+    });
+  });
+
+  it("spans the cards of every member with the title band on top", () => {
+    const zone = toNetworkMemberZone([
+      { x: 0, y: 0 },
+      { x: 200, y: 160 },
+    ]);
+
+    expect(zone).toEqual({ maxX: 304, maxY: 248, minX: -104, minY: -136 });
+  });
+});
+
+describe("toNetworkZoneBounds", () => {
+  it("pads member bounds by 32 px and adds 48 px for the title on top", () => {
+    expect(toNetworkZoneBounds({ maxX: 100, maxY: 50, minX: 0, minY: 0 })).toEqual({
+      maxX: 132,
+      maxY: 82,
+      minX: -32,
+      minY: -80,
     });
   });
 });
@@ -464,6 +489,57 @@ describe("layoutNetworkScene focus", () => {
       overlaps: overlapsOf(positions),
       placed: positions.size,
     }).toEqual({ intrusions: [], overlaps: [], placed: 11 });
+  });
+
+  it.each<{ label: string; neighbours: number; scene: FocusScene }>([
+    {
+      label: "a crowded group",
+      neighbours: 12,
+      scene: focusOf({ bucketId: CROWD_BUCKET, index: indexOf(CROWD) }),
+    },
+    {
+      label: "a group with members without pairs",
+      neighbours: 1,
+      scene: focusOf({ bucketId: HOME_BUCKET, index: indexOf(HOME) }),
+    },
+    {
+      label: "a hub paired with eight groups",
+      neighbours: 8,
+      scene: focusOf({ bucketId: "cluster:group:hub", index: indexOf(STAR) }),
+    },
+    {
+      label: "a hub beside groups without links",
+      neighbours: 8,
+      scene: focusOf({ bucketId: "cluster:group:hub", index: indexOf(STAR_WITH_LONERS) }),
+    },
+    {
+      label: "a row with a neighbour leaning to one end",
+      neighbours: 1,
+      scene: rowSceneOf(LEFT_LEANING_LINKS),
+    },
+    {
+      label: "a row with two neighbours of one end member",
+      neighbours: 2,
+      scene: rowSceneOf([
+        ["row-a", "tower-01"],
+        ["row-a", "tower-02"],
+        ["row-a", "spire-01"],
+      ]),
+    },
+    {
+      label: "a row with a neighbour paired with every member",
+      neighbours: 1,
+      scene: rowSceneOf([
+        ["row-a", "tower-01"],
+        ["row-c", "tower-01"],
+        ["row-g", "tower-01"],
+      ]),
+    },
+  ])("keeps every neighbour of $label clear of the titled member zone", ({ neighbours, scene }) => {
+    expect({
+      intrusions: intrusionsOf(scene, layoutNetworkScene(scene)),
+      neighbours: scene.neighbors.length,
+    }).toEqual({ intrusions: [], neighbours });
   });
 
   it("places a neighbour of a focused group the same way on every run", () => {

@@ -210,6 +210,7 @@ function makeNetworkScene({
     cover: GRAPH_PERSON_CONTROLS_COVER["top-right"],
     emphasis: null,
     focusRequest: null,
+    focusZone: null,
     index: buildNetworkIndex({ graph: makeRelationshipGraph() }),
     miniMap: null,
     onCameraChange,
@@ -217,6 +218,7 @@ function makeNetworkScene({
     onHoverChange: vi.fn(),
     onPaneSizeChange: vi.fn(),
     onResetMap,
+    selectedEdgeIds: new Set(),
     statusId: NETWORK_STATUS.id,
   };
 }

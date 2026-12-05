@@ -2,22 +2,35 @@ import type { Nullable } from "@app/shared";
 
 import { assertNever } from "@/lib/assert-never";
 
-import type { NetworkAggregateLink } from "../../model/workspace/graph-network-index";
+import type { NetworkAggregateLink, NetworkIndex } from "../../model/workspace/graph-network-index";
 import type { NetworkScene } from "../../model/workspace/graph-network-scene";
 import type { GraphPersonEmphasis } from "../../model/workspace/graph-person-emphasis";
 import type {
   GraphNetworkPresentation,
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
-import type {
-  GraphSceneSelection,
-  GraphSceneSelectionKind,
-  GraphSceneValue,
-} from "./graph-scene-context";
+import type { GraphSceneSelection, GraphSceneSelectionKind } from "./graph-scene-context";
 
 import { toGraphPersonEmphasis } from "../../model/workspace/graph-person-emphasis";
 
 export type NetworkHighlightTarget = { id: string; kind: GraphSceneSelectionKind };
+
+export type NetworkProjection = {
+  edgeIds: ReadonlySet<string>;
+  nodeIds: ReadonlySet<string>;
+};
+
+type NetworkCanvas = {
+  index: NetworkIndex;
+  presentation: GraphWorkspacePresentation;
+  scene: NetworkScene;
+};
+
+type ProjectedEdge = { id: string; sourceId: string; targetId: string };
+
+const NETWORK_SELECTION = {
+  linkKinds: new Set<GraphSceneSelectionKind>(["aggregate", "connection"]),
+} as const;
 
 export function isNetworkSelectionLive({
   network,
@@ -65,53 +78,90 @@ export function isNetworkSelectionOnCanvas({
 }
 
 export function toNetworkEmphasis({
-  aggregates,
   hover,
+  index,
   presentation,
   scene,
   selection,
-}: {
-  aggregates: ReadonlyMap<string, NetworkAggregateLink>;
+}: NetworkCanvas & {
   hover: Nullable<NetworkHighlightTarget>;
-  presentation: GraphWorkspacePresentation;
-  scene: NetworkScene;
   selection: GraphSceneSelection;
 }): Nullable<GraphPersonEmphasis> {
-  const canvas = { aggregates, presentation, scene };
-  const selected = selection === null ? null : toTargetEmphasis({ ...canvas, target: selection });
-  if (selected !== null) return selected;
-  return hover === null ? null : toTargetEmphasis({ ...canvas, target: hover });
+  const canvas = { index, presentation, scene };
+  const selected =
+    selection === null ? null : toNetworkProjection({ ...canvas, target: selection });
+  const projection =
+    selected ?? (hover === null ? null : toNetworkProjection({ ...canvas, target: hover }));
+  if (projection === null) return null;
+  return { characterIds: projection.nodeIds, connectionIds: projection.edgeIds };
 }
 
-export function toNetworkSelectionIds({
-  aggregates,
-  sceneValue,
-  selection,
-}: {
-  aggregates: ReadonlyMap<string, NetworkAggregateLink>;
-  sceneValue: GraphSceneValue;
-  selection: GraphSceneSelection;
-}): readonly string[] {
-  if (selection === null) return [];
-  switch (selection.kind) {
+export function toNetworkProjection({
+  index,
+  presentation,
+  scene,
+  target,
+}: NetworkCanvas & { target: NetworkHighlightTarget }): Nullable<NetworkProjection> {
+  switch (target.kind) {
     case "aggregate": {
-      const link = aggregates.get(selection.id);
-      return link === undefined ? [] : [link.sourceId, link.targetId];
+      const link = scene.links.find((entry) => entry.id === target.id);
+      if (link !== undefined) return toEdgesProjection([link]);
+      const bucketLink = index.bucketLinks.find((entry) => entry.id === target.id);
+      if (bucketLink === undefined) return null;
+      return toPairsProjection({ connectionIds: bucketLink.connectionIds, presentation, scene });
     }
     case "character":
-      return sceneValue.characters.has(selection.id) ? [selection.id] : [];
-    case "connection": {
-      const connection = sceneValue.connections.get(selection.id);
-      return connection === undefined ? [] : [connection.sourceId, connection.targetId];
-    }
+      if (!presentation.characters.has(target.id)) return null;
+      return toIncidentProjection({
+        base: toGraphPersonEmphasis({
+          connections: presentation.connections,
+          focus: { id: target.id, kind: "character" },
+        }),
+        id: target.id,
+        links: scene.links,
+      });
+    case "connection":
+      return toPairsProjection({ connectionIds: [target.id], presentation, scene });
     case "group":
-      return sceneValue.clusters.has(selection.id) ? [selection.id] : [];
+      if (!presentation.clusters.has(target.id)) return null;
+      return toIncidentProjection({ base: null, id: target.id, links: scene.links });
     default:
-      return assertNever(selection);
+      return assertNever(target.kind);
   }
 }
 
-function toIncidentEmphasis({
+export function toNetworkSelectedEdgeIds({
+  index,
+  presentation,
+  scene,
+  selection,
+}: NetworkCanvas & { selection: GraphSceneSelection }): ReadonlySet<string> {
+  if (selection === null || !NETWORK_SELECTION.linkKinds.has(selection.kind)) return new Set();
+  const projection = toNetworkProjection({ index, presentation, scene, target: selection });
+  return projection?.edgeIds ?? new Set();
+}
+
+export function toNetworkSelectionIds({
+  index,
+  presentation,
+  scene,
+  selection,
+}: NetworkCanvas & { selection: GraphSceneSelection }): readonly string[] {
+  if (selection === null) return [];
+  const projection = toNetworkProjection({ index, presentation, scene, target: selection });
+  if (projection === null) return [];
+  return NETWORK_SELECTION.linkKinds.has(selection.kind) ? [...projection.nodeIds] : [selection.id];
+}
+
+function toEdgesProjection(edges: readonly ProjectedEdge[]): Nullable<NetworkProjection> {
+  if (edges.length === 0) return null;
+  return {
+    edgeIds: new Set(edges.map((edge) => edge.id)),
+    nodeIds: new Set(edges.flatMap((edge) => [edge.sourceId, edge.targetId])),
+  };
+}
+
+function toIncidentProjection({
   base,
   id,
   links,
@@ -119,52 +169,30 @@ function toIncidentEmphasis({
   base: Nullable<GraphPersonEmphasis>;
   id: string;
   links: readonly NetworkAggregateLink[];
-}): GraphPersonEmphasis {
+}): NetworkProjection {
   const incident = links.filter((link) => link.sourceId === id || link.targetId === id);
   return {
-    characterIds: new Set([
+    edgeIds: new Set([...(base?.connectionIds ?? []), ...incident.map((link) => link.id)]),
+    nodeIds: new Set([
       id,
       ...(base?.characterIds ?? []),
       ...incident.flatMap((link) => [link.sourceId, link.targetId]),
     ]),
-    connectionIds: new Set([...(base?.connectionIds ?? []), ...incident.map((link) => link.id)]),
   };
 }
 
-function toTargetEmphasis({
-  aggregates,
+function toPairsProjection({
+  connectionIds,
   presentation,
   scene,
-  target,
 }: {
-  aggregates: ReadonlyMap<string, NetworkAggregateLink>;
+  connectionIds: readonly string[];
   presentation: GraphWorkspacePresentation;
   scene: NetworkScene;
-  target: NetworkHighlightTarget;
-}): Nullable<GraphPersonEmphasis> {
-  const { connections } = presentation;
-  switch (target.kind) {
-    case "aggregate": {
-      const link = aggregates.get(target.id);
-      if (link === undefined) return null;
-      return {
-        characterIds: new Set([link.sourceId, link.targetId]),
-        connectionIds: new Set([link.id]),
-      };
-    }
-    case "character":
-      if (!presentation.characters.has(target.id)) return null;
-      return toIncidentEmphasis({
-        base: toGraphPersonEmphasis({ connections, focus: { id: target.id, kind: "character" } }),
-        id: target.id,
-        links: scene.links,
-      });
-    case "connection":
-      return toGraphPersonEmphasis({ connections, focus: { id: target.id, kind: "connection" } });
-    case "group":
-      if (!presentation.clusters.has(target.id)) return null;
-      return toIncidentEmphasis({ base: null, id: target.id, links: scene.links });
-    default:
-      return assertNever(target.kind);
-  }
+}): Nullable<NetworkProjection> {
+  const wanted = new Set(connectionIds);
+  return toEdgesProjection([
+    ...presentation.connections.filter((connection) => wanted.has(connection.id)),
+    ...scene.links.filter((link) => link.connectionIds.some((id) => wanted.has(id))),
+  ]);
 }

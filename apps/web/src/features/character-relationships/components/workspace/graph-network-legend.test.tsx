@@ -57,6 +57,13 @@ const RELATIONS = {
     source: CHARACTERS.arya.id,
     target: CHARACTERS.jon.id,
   }),
+  insideGroupUndirected: makeRelationshipGraphEdge({
+    directionality: "symmetric",
+    id: "rel-inside-group-undirected",
+    source: CHARACTERS.arya.id,
+    target: CHARACTERS.jon.id,
+    type: "sibling_of",
+  }),
 };
 
 const SCENES = {
@@ -65,6 +72,10 @@ const SCENES = {
     focusGroupId: GROUP_IDS.north,
   }),
   focusWithoutNeighbors: sceneOf({ edges: [RELATIONS.insideGroup], focusGroupId: GROUP_IDS.north }),
+  focusWithUndirectedPairs: sceneOf({
+    edges: [RELATIONS.insideGroupUndirected],
+    focusGroupId: GROUP_IDS.north,
+  }),
   overview: sceneOf({ edges: [RELATIONS.insideGroup, RELATIONS.acrossGroups], focusGroupId: null }),
   overviewWithoutGroupLinks: sceneOf({ edges: [RELATIONS.insideGroup], focusGroupId: null }),
 } as const;
@@ -132,18 +143,29 @@ describe("GraphNetworkLegend", () => {
     expect(legendEntries()).toEqual([copy.group]);
   });
 
-  it("explains characters, direct and external links, other groups and the pair count on a group map", () => {
+  it("explains characters, direct links and their direction, external links, other groups and the pair count on a group map", () => {
+    const labels = [
+      copy.character,
+      copy.pair,
+      copy.direction,
+      copy.memberLink,
+      copy.neighbor,
+      copy.count,
+    ];
+
     renderLegend(SCENES.focus);
 
-    expect(legendEntries()).toEqual(
-      [copy.character, copy.pair, copy.memberLink, copy.neighbor, copy.count].map((label) =>
-        expect.stringContaining(label),
-      ),
-    );
+    expect(legendEntries()).toEqual(labels.map((label) => expect.stringContaining(label)));
   });
 
   it("leaves external links, other groups and the pair count out of a group map without neighbor groups", () => {
     renderLegend(SCENES.focusWithoutNeighbors);
+
+    expect(legendEntries()).toEqual([copy.character, copy.pair, copy.direction]);
+  });
+
+  it("leaves the link direction out of a group map whose direct links all go both ways", () => {
+    renderLegend(SCENES.focusWithUndirectedPairs);
 
     expect(legendEntries()).toEqual([copy.character, copy.pair]);
   });
@@ -189,7 +211,7 @@ describe("GraphNetworkLegend", () => {
     [
       "group map",
       SCENES.focus,
-      [copy.character, copy.pair, copy.memberLink, copy.neighbor, copy.count],
+      [copy.character, copy.pair, copy.direction, copy.memberLink, copy.neighbor, copy.count],
     ],
   ] as const)("keeps the %s entries after reopening", async (_, scene, labels) => {
     renderLegend(scene);

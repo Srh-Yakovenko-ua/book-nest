@@ -17,23 +17,29 @@ import { useGraphNodeDescriptionId } from "./use-graph-node-description-id";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const CHARACTER_NODE_STYLES = {
-  avatar: "size-12 zoom-overview:size-16 zoom-details:size-10",
+  avatar: "size-12 zoom-overview:size-16 zoom-details:size-9",
+  avatarFallback: "bg-primary/15 text-base font-semibold text-primary",
   avatarImage: "object-cover transition-opacity motion-reduce:transition-none",
-  card: "flex h-28 w-36 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card p-2 text-center text-foreground shadow-sm transition outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
-  dimmed: {
-    avatarImage: "opacity-50",
-    card: "border-border/50 bg-card/70 text-muted-foreground shadow-none hover:bg-card hover:text-foreground",
-  },
-  emphasized: "border-primary/60",
+  card: "flex h-28 w-36 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border p-2 zoom-details:gap-0.5 text-center shadow-sm transition outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
+  dimmedAvatarImage: "opacity-60",
   handle: "opacity-0",
   highlighted: {
     avatar: "zoom-overview:size-10",
-    name: "zoom-overview:flex zoom-overview:text-lg zoom-exploration:text-sm",
+    name: "zoom-overview:flex zoom-overview:text-lg",
   },
-  name: "flex w-full min-w-0 items-start justify-center gap-1 text-xs leading-tight font-medium zoom-overview:hidden",
+  name: "flex w-full min-w-0 items-start justify-center gap-1 text-sm leading-tight font-semibold zoom-overview:hidden",
   pairs: "hidden text-xs text-muted-foreground zoom-details:block",
-  selected: "border-primary ring-2 ring-primary/30",
+  selectedMeta: "text-accent-foreground",
+  state: {
+    dimmed:
+      "border-border/60 bg-card/80 text-muted-foreground shadow-none hover:bg-card hover:text-foreground",
+    emphasized: "border-primary/70 bg-card text-foreground ring-2 ring-primary/15",
+    idle: "border-border bg-card text-foreground hover:border-accent-border hover:shadow-md",
+    selected: "border-primary bg-accent text-ink shadow-md ring-4 ring-primary/25",
+  },
 } as const;
+
+type CharacterCardState = keyof typeof CHARACTER_NODE_STYLES.state;
 
 export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const t = useTranslations("relationships.workspace.network.node");
@@ -66,9 +72,7 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
         aria-label={t(node.isFavorite ? "openFavorite" : "open", { name, pairs })}
         className={cn(
           CHARACTER_NODE_STYLES.card,
-          isSelected ? CHARACTER_NODE_STYLES.selected : "border-border",
-          isEmphasized && !isSelected && CHARACTER_NODE_STYLES.emphasized,
-          isDimmed && CHARACTER_NODE_STYLES.dimmed.card,
+          CHARACTER_NODE_STYLES.state[toCardState({ isDimmed, isEmphasized, isSelected })],
         )}
         onClick={() => onCharacterOpen(id)}
         onFocus={revealOnFocus}
@@ -89,12 +93,14 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
               alt=""
               className={cn(
                 CHARACTER_NODE_STYLES.avatarImage,
-                isDimmed && CHARACTER_NODE_STYLES.dimmed.avatarImage,
+                isDimmed && CHARACTER_NODE_STYLES.dimmedAvatarImage,
               )}
               src={node.displayMedia.urls.thumb}
             />
           )}
-          <AvatarFallback>{name.trim().charAt(0).toUpperCase()}</AvatarFallback>
+          <AvatarFallback className={CHARACTER_NODE_STYLES.avatarFallback}>
+            {name.trim().charAt(0).toUpperCase()}
+          </AvatarFallback>
         </Avatar>
         <span
           aria-hidden
@@ -108,7 +114,13 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
           ) : null}
           <TruncatedText lines={2} text={name} />
         </span>
-        <span aria-hidden className={CHARACTER_NODE_STYLES.pairs}>
+        <span
+          aria-hidden
+          className={cn(
+            CHARACTER_NODE_STYLES.pairs,
+            isSelected && CHARACTER_NODE_STYLES.selectedMeta,
+          )}
+        >
           {t("pairs", { count: pairs })}
         </span>
       </button>
@@ -120,4 +132,18 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
       />
     </div>
   );
+}
+
+function toCardState({
+  isDimmed,
+  isEmphasized,
+  isSelected,
+}: {
+  isDimmed: boolean;
+  isEmphasized: boolean;
+  isSelected: boolean;
+}): CharacterCardState {
+  if (isSelected) return "selected";
+  if (isEmphasized) return "emphasized";
+  return isDimmed ? "dimmed" : "idle";
 }

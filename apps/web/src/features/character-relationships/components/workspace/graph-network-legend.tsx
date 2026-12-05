@@ -17,12 +17,13 @@ import {
 } from "../../model/workspace/graph-network-edge-stroke";
 
 const NETWORK_LEGEND = {
+  arrow: { head: "20,0.5 27,4 20,7.5", lineEnd: 21 },
   bar: "flex shrink-0 items-start gap-2 border-t border-border bg-card/80 px-2 py-1.5 sm:gap-3 sm:px-3",
   chevron:
     "transition-transform group-data-[state=open]/button:rotate-180 motion-reduce:transition-none",
   item: "flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-foreground",
   order: {
-    focus: ["character", "pair", "memberLink", "groupLink", "neighbor", "count"],
+    focus: ["character", "pair", "direction", "memberLink", "groupLink", "neighbor", "count"],
     overview: ["group", "groupLink", "memberLink", "count"],
   },
   samplePairs: 3,
@@ -37,7 +38,7 @@ const NETWORK_LEGEND = {
     "relative text-xs font-semibold text-muted-foreground after:absolute after:inset-x-0 after:-top-3 after:-bottom-1.5",
 } as const;
 
-export type NetworkLegendItem = NetworkEdgeKind | NetworkLegendSwatch;
+export type NetworkLegendItem = "direction" | NetworkEdgeKind | NetworkLegendSwatch;
 
 type GraphNetworkLegendProps = {
   items: readonly NetworkLegendItem[];
@@ -59,13 +60,9 @@ export function GraphNetworkLegend({ items }: GraphNetworkLegendProps) {
       </CollapsibleTrigger>
       <CollapsibleContent className="min-w-0 flex-1 py-1.5">
         <ul aria-labelledby={titleId} className="flex flex-wrap gap-x-4 gap-y-1.5">
-          {items.map((item) =>
-            isSwatch(item) ? (
-              <LegendSwatchItem key={item} kind={item} label={t(item)} />
-            ) : (
-              <LegendLineItem key={item} kind={item} label={t(item)} />
-            ),
-          )}
+          {items.map((item) => (
+            <LegendItem item={item} key={item} label={t(item)} />
+          ))}
         </ul>
       </CollapsibleContent>
     </Collapsible>
@@ -78,6 +75,8 @@ export function toNetworkLegendItems(scene: NetworkScene): readonly NetworkLegen
   const present = {
     character: isFocus,
     count: scene.links.length > 0,
+    direction:
+      isFocus && scene.connections.some((connection) => connection.direction.kind === "directed"),
     group: !isFocus,
     groupLink: linkKinds.has("groupLink"),
     memberLink: linkKinds.has("memberLink"),
@@ -90,6 +89,34 @@ export function toNetworkLegendItems(scene: NetworkScene): readonly NetworkLegen
 
 function isSwatch(item: NetworkLegendItem): item is NetworkLegendSwatch {
   return item in NETWORK_LEGEND.swatches;
+}
+
+function LegendDirectionItem({ label }: { label: string }) {
+  const stroke = toNetworkEdgeStroke({ kind: "pair", pairCount: 1, state: "idle" });
+
+  return (
+    <li className={NETWORK_LEGEND.item}>
+      <svg aria-hidden className="h-2 w-7 shrink-0 overflow-visible" viewBox="0 0 28 8">
+        <line
+          className="stroke-muted-foreground"
+          strokeLinecap="round"
+          strokeWidth={stroke.width}
+          x1={1}
+          x2={NETWORK_LEGEND.arrow.lineEnd}
+          y1={4}
+          y2={4}
+        />
+        <polygon className="fill-muted-foreground" points={NETWORK_LEGEND.arrow.head} />
+      </svg>
+      <span>{label}</span>
+    </li>
+  );
+}
+
+function LegendItem({ item, label }: { item: NetworkLegendItem; label: string }) {
+  if (item === "direction") return <LegendDirectionItem label={label} />;
+  if (isSwatch(item)) return <LegendSwatchItem kind={item} label={label} />;
+  return <LegendLineItem kind={item} label={label} />;
 }
 
 function LegendLineItem({ kind, label }: { kind: NetworkEdgeKind; label: string }) {

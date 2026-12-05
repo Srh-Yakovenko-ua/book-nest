@@ -4,7 +4,11 @@ import type { CharacterGraphViewport, Nullable } from "@app/shared";
 
 import { createContext, use } from "react";
 
-import type { NetworkAggregateLink, NetworkIndex } from "../../model/workspace/graph-network-index";
+import type {
+  NetworkAggregateLink,
+  NetworkBucketLabel,
+  NetworkIndex,
+} from "../../model/workspace/graph-network-index";
 import type { GraphPersonPaneSize } from "../../model/workspace/graph-person-camera";
 import type { GraphPersonEmphasis } from "../../model/workspace/graph-person-emphasis";
 import type { GraphNetworkConnectionsList } from "./graph-connections-list";
@@ -20,6 +24,7 @@ export type GraphNetworkCanvasScene = {
   cover: GraphPersonCover;
   emphasis: Nullable<GraphPersonEmphasis>;
   focusRequest: Nullable<GraphGenealogyFocusRequest>;
+  focusZone: Nullable<GraphNetworkFocusZoneScene>;
   index: NetworkIndex;
   miniMap: Nullable<GraphPersonMiniMapState>;
   onCameraChange: (viewport: CharacterGraphViewport) => void;
@@ -27,7 +32,13 @@ export type GraphNetworkCanvasScene = {
   onHoverChange: (target: Nullable<NetworkHighlightTarget>) => void;
   onPaneSizeChange: (size: GraphPersonPaneSize) => void;
   onResetMap: Nullable<() => void>;
+  selectedEdgeIds: ReadonlySet<string>;
   statusId: string;
+};
+
+export type GraphNetworkFocusZoneScene = {
+  label: NetworkBucketLabel;
+  memberCount: number;
 };
 
 export const GraphNetworkSceneContext = createContext<Nullable<GraphNetworkCanvasScene>>(null);

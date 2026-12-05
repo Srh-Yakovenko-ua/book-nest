@@ -84,6 +84,7 @@ function renderMembers(overrides: Partial<ComponentProps<typeof GraphNetworkGrou
   renderWithProviders(
     <GraphNetworkGroupMembers
       initial={null}
+      isPartial={false}
       kind="group"
       members={FAMILY}
       onListChange={vi.fn()}
@@ -210,6 +211,16 @@ describe("GraphNetworkGroupMembers", () => {
     expect(
       screen.getByRole("button", { name: translate("networkPanel.list.showMore", { count: 5 }) }),
     ).toBeInTheDocument();
+  });
+
+  it.each([45, 41])("says 40 of the %i characters are shown", (total) => {
+    renderMembers({ members: GARRISON.slice(0, total) });
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(
+      translate("networkPanel.list.shown.characters", { shown: 40, total }),
+    );
+    expect(status).not.toHaveClass("sr-only");
   });
 
   it("lists the remaining characters once show more is chosen", async () => {

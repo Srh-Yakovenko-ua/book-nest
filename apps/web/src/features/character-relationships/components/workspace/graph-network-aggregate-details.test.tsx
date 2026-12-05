@@ -24,6 +24,7 @@ const copy = {
   hiddenType: messages.relationships.workspace.connection.hidden,
   pairTitles: messages.relationships.pairTitles,
   scope: messages.relationships.workspace.network.stats.scope,
+  ungrouped: messages.relationships.workspace.cluster.ungrouped,
 };
 
 const translate = createTranslator({
@@ -53,14 +54,19 @@ const ENDS = {
   groups: { first: groupEnd(SIDES.source), kind: "groups", second: groupEnd(SIDES.target) },
 } satisfies Record<string, GraphNetworkAggregateEnds>;
 
-const EXPLORE_PREFIX = copy.aggregate.explore.slice(0, copy.aggregate.explore.indexOf("{"));
+const EXPLORE = {
+  groupPrefix: exploreName(""),
+  ungrouped: exploreName(copy.ungrouped, "ungrouped"),
+};
 
 function exploreActions(): HTMLElement[] {
-  return screen.getAllByRole("button", { name: (name) => name.startsWith(EXPLORE_PREFIX) });
+  return screen.getAllByRole("button", {
+    name: (name) => name.startsWith(EXPLORE.groupPrefix) || name === EXPLORE.ungrouped,
+  });
 }
 
-function exploreName(group: string): string {
-  return translate("networkPanel.aggregate.explore", { group });
+function exploreName(group: string, kind: "group" | "ungrouped" = "group"): string {
+  return translate("networkPanel.aggregate.goToGroup", { group, kind });
 }
 
 function groupEnd(name: string): GraphNetworkAggregateGroupEnd {
@@ -77,8 +83,13 @@ function linkHeading({ source, target }: { source: string; target: string }): HT
   });
 }
 
-function pairCountText(count: number): string {
-  return translate("networkPanel.aggregate.count", { count });
+function pairCountSummary(count: number): HTMLElement {
+  const expected = translate.markup("networkPanel.aggregate.pairCount", {
+    accent: (chunks: string) => chunks,
+    count,
+    formatted: String(count),
+  });
+  return screen.getByText((_, element) => element?.textContent === expected);
 }
 
 function pairList(): HTMLElement {
@@ -132,8 +143,8 @@ function renderDetails(
     <GraphNetworkAggregateDetails
       ends={ENDS.groups}
       explore={[
-        { label: SIDES.source, onExplore: vi.fn() },
-        { label: SIDES.target, onExplore: vi.fn() },
+        { kind: "group", label: SIDES.source, onExplore: vi.fn() },
+        { kind: "group", label: SIDES.target, onExplore: vi.fn() },
       ]}
       hasMaskedDetails
       initial={null}
@@ -168,7 +179,7 @@ describe("GraphNetworkAggregateDetails", () => {
   it("counts the 7 pairs of characters as a single figure", () => {
     renderDetails();
 
-    expect(screen.getByText(pairCountText(7))).toBeInTheDocument();
+    expect(within(pairCountSummary(7)).getByText("7")).toBeInTheDocument();
   });
 
   it("shows no record statistics or category breakdown beside the pair list", () => {
@@ -188,8 +199,30 @@ describe("GraphNetworkAggregateDetails", () => {
 
     expect(pairRows()).toHaveLength(40);
     expect(
-      within(pairList()).getByText(translate("networkPanel.list.shown", { shown: 40, total: 45 })),
-    ).toBeInTheDocument();
+      within(pairList()).getByText(
+        translate("networkPanel.list.shown.pairs", { shown: 40, total: 45 }),
+      ),
+    ).not.toHaveClass("sr-only");
+  });
+
+  it("keeps the total of 7 pairs for screen readers only while every pair is listed", () => {
+    renderDetails();
+
+    const status = within(pairList()).getByRole("status");
+    expect(status).toHaveTextContent(translate("networkPanel.list.total.pairs", { total: 7 }));
+    expect(status).toHaveClass("sr-only");
+  });
+
+  it("shows the pair total of a partial network as covering only the received part", () => {
+    renderDetails({ isPartial: true });
+
+    const status = within(pairList()).getByRole("status");
+    expect(status).toHaveTextContent(
+      translate("networkPanel.list.partial", {
+        status: translate("networkPanel.list.total.pairs", { total: 7 }),
+      }),
+    );
+    expect(status).not.toHaveClass("sr-only");
   });
 
   it("says there are no pairs to show when the link has none", () => {
@@ -205,7 +238,7 @@ describe("GraphNetworkAggregateDetails", () => {
 
     expect(pairRows()).toHaveLength(1);
     expect(pairRow(3)).toBeInTheDocument();
-    expect(screen.getByText(pairCountText(7))).toBeInTheDocument();
+    expect(pairCountSummary(7)).toBeInTheDocument();
   });
 
   it("says how many of the 7 pairs match the typed name", async () => {
@@ -215,20 +248,21 @@ describe("GraphNetworkAggregateDetails", () => {
 
     expect(
       within(pairList()).getByText(
-        translate("networkPanel.list.matched", { matches: 1, total: 7 }),
+        translate("networkPanel.list.found.pairs", { matches: 1, total: 7 }),
       ),
-    ).toBeInTheDocument();
+    ).not.toHaveClass("sr-only");
   });
 
   it("tells the shown pairs, the matches and all pairs apart when the matches fill more than a page", async () => {
-    renderDetails({ pairCount: 45, pairs: pairsOf(45) });
+    const spouses = Array.from({ length: 5 }, (_, index) => pairOf(46 + index, [TYPES.spouse]));
+    renderDetails({ pairCount: 50, pairs: [...pairsOf(45), ...spouses] });
 
-    await userEvent.type(searchBox(), "Lannister");
+    await userEvent.type(searchBox(), copy.pairTitles.enemy_of);
 
     expect(pairRows()).toHaveLength(40);
     expect(
       within(pairList()).getByText(
-        translate("networkPanel.list.matchedShown", { matches: 45, shown: 40, total: 45 }),
+        translate("networkPanel.list.foundShown.pairs", { matches: 45, shown: 40, total: 50 }),
       ),
     ).toBeInTheDocument();
   });
@@ -242,7 +276,7 @@ describe("GraphNetworkAggregateDetails", () => {
     expect(pairRows()).toHaveLength(7);
     expect(
       within(pairList()).queryByText(
-        translate("networkPanel.list.matched", { matches: 1, total: 7 }),
+        translate("networkPanel.list.found.pairs", { matches: 1, total: 7 }),
       ),
     ).not.toBeInTheDocument();
   });
@@ -335,10 +369,24 @@ describe("GraphNetworkAggregateDetails", () => {
   });
 
   it("offers a single explore action for a link between a character and a group", () => {
-    renderDetails({ explore: [{ label: SIDES.target, onExplore: vi.fn() }] });
+    renderDetails({ explore: [{ kind: "group", label: SIDES.target, onExplore: vi.fn() }] });
 
     expect(exploreActions()).toEqual([
       screen.getByRole("button", { name: exploreName(SIDES.target) }),
+    ]);
+  });
+
+  it("names the explore action of the ungrouped side without a group name", () => {
+    renderDetails({
+      explore: [
+        { kind: "group", label: SIDES.source, onExplore: vi.fn() },
+        { kind: "ungrouped", label: copy.ungrouped, onExplore: vi.fn() },
+      ],
+    });
+
+    expect(exploreActions()).toEqual([
+      screen.getByRole("button", { name: exploreName(SIDES.source) }),
+      screen.getByRole("button", { name: EXPLORE.ungrouped }),
     ]);
   });
 
@@ -347,8 +395,8 @@ describe("GraphNetworkAggregateDetails", () => {
     const exploreTarget = vi.fn();
     renderDetails({
       explore: [
-        { label: SIDES.source, onExplore: exploreSource },
-        { label: SIDES.target, onExplore: exploreTarget },
+        { kind: "group", label: SIDES.source, onExplore: exploreSource },
+        { kind: "group", label: SIDES.target, onExplore: exploreTarget },
       ],
     });
 

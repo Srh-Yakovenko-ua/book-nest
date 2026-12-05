@@ -48,7 +48,10 @@ import {
 import { EMPTY_GENEALOGY_EXPANSION } from "../../model/workspace/graph-genealogy-scene";
 import { NETWORK_LAYOUT } from "../../model/workspace/graph-network-layout";
 import { toNetworkGroupsAvailability } from "../../model/workspace/graph-network-scope";
-import { toGraphNetworkStats } from "../../model/workspace/graph-network-stats";
+import {
+  toGraphNetworkStats,
+  toGraphNetworkStatsScope,
+} from "../../model/workspace/graph-network-stats";
 import { NO_DISMISSED_PERSON_HINTS } from "../../model/workspace/graph-person-hint-view";
 import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "../../model/workspace/graph-person-scene";
 import { TREE_LAYOUT } from "../../model/workspace/graph-tree-layout";
@@ -385,6 +388,10 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     isNetworkScene && !immersive && params.networkFocus === null
       ? toGraphNetworkStats({ hasActiveFilters, isError: isSceneError, presentation })
       : null;
+  const networkStatsScope = toGraphNetworkStatsScope({
+    hasActiveFilters,
+    notices: presentation?.notices ?? [],
+  });
   const treeStats =
     isTreeScene && !isGenealogyScene && !isGuidedStart && !immersive
       ? toGraphTreeStats({ isError: isSceneError, presentation })
@@ -1041,6 +1048,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                   }}
                   layoutKey={layoutKey}
                   networkNav={networkWorkspace.nav}
+                  networkStatsScope={networkStatsScope}
                   onClearSelection={() => select(null)}
                   onConfirmOverwrite={() => {
                     if (local.pendingOverwrite !== null) saveLayout(local.pendingOverwrite, true);

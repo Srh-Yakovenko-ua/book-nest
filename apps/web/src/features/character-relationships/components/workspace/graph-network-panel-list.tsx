@@ -14,17 +14,39 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { cn } from "@/lib/utils";
 
 import type { GraphNetworkListSnapshot } from "../../model/workspace/graph-network-panel-memory";
 
 import { normalizeGenealogyQuery } from "../../model/workspace/graph-genealogy-navigation";
 import { readGraphNeighborScrollTop } from "./graph-neighbor-focus";
+import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
+
+export type GraphNetworkListControls = "inline" | "stickyBelowTabs";
+
+export type GraphNetworkListRow = { snapshot: () => GraphNetworkListSnapshot };
+
+type GraphNetworkListUnit = "characters" | "groups" | "pairs";
 
 const NETWORK_PANEL_LIST = {
   batch: 40,
+  controls: {
+    inline: { block: "contents", row: "" },
+    stickyBelowTabs: {
+      block: "sticky top-8 z-10 -mx-4 flex flex-col gap-1 bg-card px-4 pb-2",
+      row: "scroll-mt-28",
+    },
+  },
   noRow: "",
   preview: 5,
-} as const;
+  status: "text-xs text-muted-foreground",
+} as const satisfies {
+  batch: number;
+  controls: Record<GraphNetworkListControls, { block: string; row: string }>;
+  noRow: string;
+  preview: number;
+  status: string;
+};
 
 const PANEL_LIST_DOM = {
   control: "button, a",
@@ -32,12 +54,12 @@ const PANEL_LIST_DOM = {
   row: "[data-network-row]",
 } as const;
 
-export type GraphNetworkListRow = { snapshot: () => GraphNetworkListSnapshot };
-
 type GraphNetworkPanelListProps<Item> = {
+  controls?: GraphNetworkListControls;
   emptyText: string;
   footer?: (snapshotOf: (rowKey: string) => GraphNetworkListSnapshot) => ReactNode;
   initial?: Nullable<GraphNetworkListSnapshot>;
+  isPartial?: boolean;
   items: readonly Item[];
   keyOf: (item: Item) => string;
   namesOf: (item: Item) => readonly string[];
@@ -46,7 +68,10 @@ type GraphNetworkPanelListProps<Item> = {
   renderItem: (item: Item, row: GraphNetworkListRow) => ReactNode;
   searchLabel?: string;
   title?: string;
+  unit: GraphNetworkListUnit;
 };
+
+type ListStatus = { isVisible: boolean; text: string };
 
 type PanelListMode = { kind: "all"; limit: number; query: string } | { kind: "preview" };
 
@@ -67,9 +92,11 @@ export function filterByNetworkName<Item>({
 }
 
 export function GraphNetworkPanelList<Item>({
+  controls = "inline",
   emptyText,
   footer,
   initial = null,
+  isPartial = false,
   items,
   keyOf,
   namesOf,
@@ -78,6 +105,7 @@ export function GraphNetworkPanelList<Item>({
   renderItem,
   searchLabel,
   title,
+  unit,
 }: GraphNetworkPanelListProps<Item>) {
   const t = useTranslations("relationships.workspace.networkPanel.list");
   const titleId = useId();
@@ -108,6 +136,7 @@ export function GraphNetworkPanelList<Item>({
       items.length > NETWORK_PANEL_LIST.preview ||
       (mode.kind === "all" && mode.query !== ""));
   const filterLabel = searchLabel ?? t("filter");
+  const controlsStyle = NETWORK_PANEL_LIST.controls[controls];
 
   function changeMode(next: PanelListMode) {
     setMode(next);
@@ -125,16 +154,27 @@ export function GraphNetworkPanelList<Item>({
     filterRef.current?.focus();
   }
 
-  function describeMatches(): string {
-    if (matches.length === 0) return t("noMatches");
+  function describeMatches(query: string): ListStatus {
     const total = items.length;
-    if (mode.kind === "preview" || mode.query === "") {
-      return t("shown", { shown: visible.length, total });
+    if (matches.length === 0) return { isVisible: true, text: t("noMatches") };
+    if (query === "" && visible.length < total) {
+      return { isVisible: true, text: t(`shown.${unit}`, { shown: visible.length, total }) };
     }
+    if (query === "") return { isVisible: false, text: t(`total.${unit}`, { total }) };
     if (visible.length < matches.length) {
-      return t("matchedShown", { matches: matches.length, shown: visible.length, total });
+      return {
+        isVisible: true,
+        text: t(`foundShown.${unit}`, { matches: matches.length, shown: visible.length, total }),
+      };
     }
-    return t("matched", { matches: matches.length, total });
+    return { isVisible: true, text: t(`found.${unit}`, { matches: matches.length, total }) };
+  }
+
+  function describeStatus(): Nullable<ListStatus> {
+    if (mode.kind === "preview") return null;
+    const matchStatus = describeMatches(mode.query);
+    if (!isPartial) return matchStatus;
+    return { isVisible: true, text: t("partial", { status: matchStatus.text }) };
   }
 
   function snapshotOf(rowKey: string): GraphNetworkListSnapshot {
@@ -144,6 +184,8 @@ export function GraphNetworkPanelList<Item>({
   function toRow(item: Item): GraphNetworkListRow {
     return { snapshot: () => snapshotOf(keyOf(item)) };
   }
+
+  const status = describeStatus();
 
   return (
     <section
@@ -174,43 +216,57 @@ export function GraphNetworkPanelList<Item>({
         </div>
       )}
       {items.length === 0 ? <p className="text-sm text-muted-foreground">{emptyText}</p> : null}
-      {mode.kind === "all" && canSearch ? (
-        <InputGroup className="h-9 w-full rounded-full">
-          <InputGroupAddon>
-            <Search aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            aria-controls={itemsId}
-            aria-label={filterLabel}
-            onChange={(event) => changeMode(toFirstBatch(event.target.value))}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || mode.query === "") return;
-              event.preventDefault();
-              changeMode(firstBatch);
-            }}
-            placeholder={filterLabel}
-            ref={filterRef}
-            type="search"
-            value={mode.query}
-          />
-          {mode.query === "" ? null : (
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton aria-label={t("clearFilter")} onClick={clearFilter} size="icon-xs">
-                <X aria-hidden />
-              </InputGroupButton>
-            </InputGroupAddon>
-          )}
-        </InputGroup>
-      ) : null}
       {canSearch ? (
-        <p aria-live="polite" className="text-xs text-muted-foreground empty:sr-only" role="status">
-          {mode.kind === "all" ? describeMatches() : null}
-        </p>
+        <div className={controlsStyle.block}>
+          {mode.kind === "all" ? (
+            <InputGroup className="h-9 w-full rounded-full">
+              <InputGroupAddon>
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                aria-controls={itemsId}
+                aria-label={filterLabel}
+                onChange={(event) => changeMode(toFirstBatch(event.target.value))}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || mode.query === "") return;
+                  event.preventDefault();
+                  changeMode(firstBatch);
+                }}
+                placeholder={filterLabel}
+                ref={filterRef}
+                type="search"
+                value={mode.query}
+              />
+              {mode.query === "" ? null : (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    aria-label={t("clearFilter")}
+                    onClick={clearFilter}
+                    size="icon-xs"
+                  >
+                    <X aria-hidden />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+          ) : null}
+          <p
+            aria-live="polite"
+            className={cn(NETWORK_PANEL_LIST.status, status?.isVisible === true ? null : "sr-only")}
+            role="status"
+          >
+            {status?.text ?? null}
+          </p>
+        </div>
       ) : null}
       {items.length === 0 ? null : (
-        <ul className="flex flex-col gap-1.5" id={itemsId} ref={itemsRef}>
+        <ul className={NETWORK_PANEL_STYLES.rowParts.list} id={itemsId} ref={itemsRef}>
           {visible.map((item) => (
-            <li className="min-w-0" data-network-row={keyOf(item)} key={keyOf(item)}>
+            <li
+              className={cn("min-w-0", controlsStyle.row)}
+              data-network-row={keyOf(item)}
+              key={keyOf(item)}
+            >
               {renderItem(item, toRow(item))}
             </li>
           ))}

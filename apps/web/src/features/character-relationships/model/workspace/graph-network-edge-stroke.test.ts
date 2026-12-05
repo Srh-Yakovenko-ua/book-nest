@@ -31,14 +31,14 @@ describe("toNetworkEdgeStroke", () => {
     label: string;
   }>([
     {
-      counts: { dimmed: "always", emphasized: "always", idle: "always", selected: "always" },
+      counts: { dimmed: "always", emphasized: "pinned", idle: "always", selected: "pinned" },
       kind: "groupLink",
-      label: "shows the count on a group link in every state, dimmed included",
+      label: "shows the count on a group link in every state and pins it while highlighted",
     },
     {
-      counts: { dimmed: "hidden", emphasized: "always", idle: "details", selected: "always" },
+      counts: { dimmed: "hidden", emphasized: "pinned", idle: "details", selected: "pinned" },
       kind: "memberLink",
-      label: "shows an idle member link count only at details zoom and hides it when dimmed",
+      label: "pins a highlighted member link count and shows an idle one at details zoom",
     },
     {
       counts: { dimmed: "hidden", emphasized: "hidden", idle: "hidden", selected: "hidden" },
@@ -114,6 +114,16 @@ describe("toNetworkEdgeStroke", () => {
       emphasizedOverIdle: widthWhen("emphasized") > widthWhen("idle"),
       selectedOverEmphasized: widthWhen("selected") > widthWhen("emphasized"),
     }).toEqual({ emphasizedOverIdle: true, selectedOverEmphasized: true });
+  });
+
+  it.each<{ kind: Exclude<NetworkEdgeKind, "groupLink">; widths: number[] }>([
+    { kind: "memberLink", widths: [1.5, 2.25, 3] },
+    { kind: "pair", widths: [1.75, 2.5, 3.25] },
+  ])("widens a $kind by 0.75 px when emphasized and 1.5 px when selected", ({ kind, widths }) => {
+    const states: NetworkEdgeState[] = ["idle", "emphasized", "selected"];
+    const shown = states.map((state) => toNetworkEdgeStroke({ kind, pairCount: 4, state }).width);
+
+    expect(shown).toEqual(widths);
   });
 });
 

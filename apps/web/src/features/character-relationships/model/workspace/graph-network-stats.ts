@@ -2,6 +2,8 @@ import type { Nullable } from "@app/shared";
 
 import type { GraphWorkspacePresentation } from "./graph-workspace-presentation";
 
+export type GraphNetworkScopeNote = "filtered" | "partial";
+
 export type GraphNetworkStats =
   | { kind: "loading" }
   | { kind: "ready"; scope: GraphNetworkStatsScope; totals: GraphNetworkTotals };
@@ -9,6 +11,13 @@ export type GraphNetworkStats =
 export type GraphNetworkStatsScope = "all" | "filtered" | "partial" | "partialFiltered";
 
 export type GraphNetworkTotals = { characters: number; groups: number; pairs: number };
+
+export const GRAPH_NETWORK_SCOPE_NOTES = {
+  all: [],
+  filtered: ["filtered"],
+  partial: ["partial"],
+  partialFiltered: ["filtered", "partial"],
+} as const satisfies Record<GraphNetworkStatsScope, readonly GraphNetworkScopeNote[]>;
 
 export function toGraphNetworkStats({
   hasActiveFilters,
@@ -25,21 +34,20 @@ export function toGraphNetworkStats({
   const { characters, groups, pairs } = presentation.network.index.totals;
   return {
     kind: "ready",
-    scope: toStatsScope({
-      hasActiveFilters,
-      isPartial: presentation.notices.includes("networkTruncated"),
-    }),
+    scope: toGraphNetworkStatsScope({ hasActiveFilters, notices: presentation.notices }),
     totals: { characters, groups, pairs },
   };
 }
 
-function toStatsScope({
+export function toGraphNetworkStatsScope({
   hasActiveFilters,
-  isPartial,
+  notices,
 }: {
   hasActiveFilters: boolean;
-  isPartial: boolean;
+  notices: GraphWorkspacePresentation["notices"];
 }): GraphNetworkStatsScope {
-  if (isPartial) return hasActiveFilters ? "partialFiltered" : "partial";
+  if (notices.includes("networkTruncated")) {
+    return hasActiveFilters ? "partialFiltered" : "partial";
+  }
   return hasActiveFilters ? "filtered" : "all";
 }

@@ -2,14 +2,16 @@
 
 import type { CharacterGraphEdgeView, CharacterGraphNodeView, Nullable } from "@app/shared";
 
-import { ArrowLeftRight, ChevronRight, EyeOff, Telescope, UsersRound } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { ArrowLeftRight, ChevronRight, EyeOff, MapIcon, UsersRound } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 
 import { TruncatedText } from "@/components/truncated-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import type { NetworkBucketLabel } from "../../model/workspace/graph-network-index";
 import type { GraphNetworkListSnapshot } from "../../model/workspace/graph-network-panel-memory";
 import type {
   GraphNetworkAggregateEnd,
@@ -26,10 +28,17 @@ import { NETWORK_PANEL_STYLES } from "./graph-network-panel-styles";
 import { GraphPersonToneChip } from "./graph-person-relation-chip";
 
 const AGGREGATE_DETAILS = {
+  arrow: "ml-3 size-4 shrink-0 text-muted-foreground @xs/aggregate:ml-0",
+  end: "flex min-w-0 items-center gap-2.5 @xs/aggregate:flex-1",
+  endName: "font-heading text-base leading-tight font-semibold break-words text-ink",
+  ends: "flex min-w-0 flex-col gap-1.5 @xs/aggregate:flex-row @xs/aggregate:items-center @xs/aggregate:gap-2",
   labelSeparator: ", ",
+  pairCount: "font-heading text-2xl font-bold text-ink tabular-nums",
+  summary: "@container/aggregate flex flex-col gap-2",
 } as const;
 
 export type GraphNetworkAggregateExplore = {
+  kind: NetworkBucketLabel["kind"];
   label: string;
   onExplore: () => void;
 };
@@ -68,6 +77,7 @@ export function GraphNetworkAggregateDetails({
 }: GraphNetworkAggregateDetailsProps) {
   const t = useTranslations("relationships.workspace.networkPanel.aggregate");
   const tScope = useTranslations("relationships.workspace.network.stats.scope");
+  const locale = useLocale();
   const toPairLabel = useRelationshipPairLabel();
 
   function toChips(pair: GraphNetworkAggregatePair): PairChip[] {
@@ -92,28 +102,38 @@ export function GraphNetworkAggregateDetails({
 
   return (
     <>
-      <div className="flex flex-col gap-2">
+      <div className={AGGREGATE_DETAILS.summary}>
         <h3 className="min-w-0">
           <span className="sr-only">
             {t("title", { source: ends.first.label, target: ends.second.label })}
           </span>
-          <span aria-hidden className="flex min-w-0 flex-col gap-1.5">
+          <span aria-hidden className={AGGREGATE_DETAILS.ends}>
             <AggregateEnd end={ends.first} />
-            <ArrowLeftRight className="ml-3 size-4 text-muted-foreground" />
+            <ArrowLeftRight className={AGGREGATE_DETAILS.arrow} />
             <AggregateEnd end={ends.second} />
           </span>
         </h3>
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {t("count", { count: pairCount })}
+        <p className="text-sm text-muted-foreground">
+          {t.rich("pairCount", {
+            accent: (chunks) => <span className={AGGREGATE_DETAILS.pairCount}>{chunks}</span>,
+            count: pairCount,
+            formatted: formatNumber(pairCount, locale),
+          })}
         </p>
         {isPartial ? <p className="text-xs text-muted-foreground">{tScope("partial")}</p> : null}
       </div>
       {explore.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           {explore.map((action, index) => (
-            <Button className="w-full" key={index} onClick={action.onExplore} type="button">
-              <Telescope aria-hidden />
-              <TruncatedText text={t("explore", { group: action.label })} />
+            <Button
+              className="w-full"
+              key={index}
+              onClick={action.onExplore}
+              type="button"
+              variant="outline"
+            >
+              <MapIcon aria-hidden />
+              <TruncatedText text={t("goToGroup", { group: action.label, kind: action.kind })} />
             </Button>
           ))}
         </div>
@@ -127,6 +147,7 @@ export function GraphNetworkAggregateDetails({
       <GraphNetworkPanelList
         emptyText={t("pairs.empty")}
         initial={initial}
+        isPartial={isPartial}
         items={rows}
         keyOf={(item) => item.connectionId}
         namesOf={(item) => [
@@ -158,20 +179,25 @@ export function GraphNetworkAggregateDetails({
                 <PairAvatar node={item.first} />
                 <PairAvatar node={item.second} />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <TruncatedText className="text-sm font-medium break-words" lines={2} text={names} />
+              <span className={NETWORK_PANEL_STYLES.rowParts.body}>
+                <TruncatedText
+                  className={NETWORK_PANEL_STYLES.rowParts.name}
+                  lines={2}
+                  text={names}
+                />
                 <span className="flex min-w-0 flex-wrap gap-1">
                   {item.chips.map((chip) => (
                     <GraphPersonToneChip key={chip.key} label={chip.label} tone={chip.tone} />
                   ))}
                 </span>
               </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <ChevronRight aria-hidden className={NETWORK_PANEL_STYLES.rowParts.chevron} />
             </button>
           );
         }}
         searchLabel={t("pairs.search")}
         title={t("pairs.title")}
+        unit="pairs"
       />
     </>
   );
@@ -179,7 +205,7 @@ export function GraphNetworkAggregateDetails({
 
 function AggregateEnd({ end }: { end: GraphNetworkAggregateEnd }) {
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
+    <span className={AGGREGATE_DETAILS.end}>
       {end.kind === "character" ? (
         <Avatar className="border-2 border-card" size="lg">
           {end.node.displayMedia === null ? null : (
@@ -197,18 +223,14 @@ function AggregateEnd({ end }: { end: GraphNetworkAggregateEnd }) {
           <UsersRound className="size-5" />
         </span>
       )}
-      <TruncatedText
-        className="font-heading text-lg leading-tight font-semibold break-words text-ink"
-        lines={2}
-        text={end.label}
-      />
+      <TruncatedText className={AGGREGATE_DETAILS.endName} lines={2} text={end.label} />
     </span>
   );
 }
 
 function PairAvatar({ node }: { node: CharacterGraphNodeView }) {
   return (
-    <Avatar className="border-2 border-card" size="sm">
+    <Avatar className="border-2 border-card">
       {node.displayMedia === null ? null : (
         <AvatarImage alt="" src={node.displayMedia.urls.thumb} />
       )}
