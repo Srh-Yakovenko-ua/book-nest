@@ -20,6 +20,12 @@ export type NetworkProjection = {
   nodeIds: ReadonlySet<string>;
 };
 
+export type NetworkSelectionView = {
+  emphasis: Nullable<GraphPersonEmphasis>;
+  focusIds: readonly string[];
+  selectedEdgeIds: ReadonlySet<string>;
+};
+
 type NetworkCanvas = {
   index: NetworkIndex;
   presentation: GraphWorkspacePresentation;
@@ -77,25 +83,6 @@ export function isNetworkSelectionOnCanvas({
   }
 }
 
-export function toNetworkEmphasis({
-  hover,
-  index,
-  presentation,
-  scene,
-  selection,
-}: NetworkCanvas & {
-  hover: Nullable<NetworkHighlightTarget>;
-  selection: GraphSceneSelection;
-}): Nullable<GraphPersonEmphasis> {
-  const canvas = { index, presentation, scene };
-  const selected =
-    selection === null ? null : toNetworkProjection({ ...canvas, target: selection });
-  const projection =
-    selected ?? (hover === null ? null : toNetworkProjection({ ...canvas, target: hover }));
-  if (projection === null) return null;
-  return { characterIds: projection.nodeIds, connectionIds: projection.edgeIds };
-}
-
 export function toNetworkProjection({
   index,
   presentation,
@@ -130,27 +117,33 @@ export function toNetworkProjection({
   }
 }
 
-export function toNetworkSelectedEdgeIds({
+export function toNetworkSelectionView({
+  hover,
   index,
   presentation,
   scene,
   selection,
-}: NetworkCanvas & { selection: GraphSceneSelection }): ReadonlySet<string> {
-  if (selection === null || !NETWORK_SELECTION.linkKinds.has(selection.kind)) return new Set();
-  const projection = toNetworkProjection({ index, presentation, scene, target: selection });
-  return projection?.edgeIds ?? new Set();
-}
-
-export function toNetworkSelectionIds({
-  index,
-  presentation,
-  scene,
-  selection,
-}: NetworkCanvas & { selection: GraphSceneSelection }): readonly string[] {
-  if (selection === null) return [];
-  const projection = toNetworkProjection({ index, presentation, scene, target: selection });
-  if (projection === null) return [];
-  return NETWORK_SELECTION.linkKinds.has(selection.kind) ? [...projection.nodeIds] : [selection.id];
+}: NetworkCanvas & {
+  hover: Nullable<NetworkHighlightTarget>;
+  selection: GraphSceneSelection;
+}): NetworkSelectionView {
+  const canvas = { index, presentation, scene };
+  const selected =
+    selection === null ? null : toNetworkProjection({ ...canvas, target: selection });
+  if (selection === null || selected === null) {
+    const hovered = hover === null ? null : toNetworkProjection({ ...canvas, target: hover });
+    return {
+      emphasis: hovered === null ? null : toProjectionEmphasis(hovered),
+      focusIds: [],
+      selectedEdgeIds: new Set<string>(),
+    };
+  }
+  const isLinkSelection = NETWORK_SELECTION.linkKinds.has(selection.kind);
+  return {
+    emphasis: toProjectionEmphasis(selected),
+    focusIds: isLinkSelection ? [...selected.nodeIds] : [selection.id],
+    selectedEdgeIds: isLinkSelection ? selected.edgeIds : new Set<string>(),
+  };
 }
 
 function toEdgesProjection(edges: readonly ProjectedEdge[]): Nullable<NetworkProjection> {
@@ -195,4 +188,8 @@ function toPairsProjection({
     ...presentation.connections.filter((connection) => wanted.has(connection.id)),
     ...scene.links.filter((link) => link.connectionIds.some((id) => wanted.has(id))),
   ]);
+}
+
+function toProjectionEmphasis(projection: NetworkProjection): GraphPersonEmphasis {
+  return { characterIds: projection.nodeIds, connectionIds: projection.edgeIds };
 }

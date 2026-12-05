@@ -51,11 +51,7 @@ import { GraphNetworkNotices } from "./graph-network-notices";
 import { fitsNetworkPane } from "./graph-network-pane-fit";
 import { GraphNetworkPanel, toNetworkPanelView } from "./graph-network-panel";
 import { toGraphNetworkPanelTarget } from "./graph-network-panel-target";
-import {
-  toNetworkEmphasis,
-  toNetworkSelectedEdgeIds,
-  toNetworkSelectionIds,
-} from "./graph-network-selection";
+import { toNetworkSelectionView } from "./graph-network-selection";
 import { GraphWorkspaceCanvasLazy } from "./graph-workspace-canvas-lazy";
 import { useCanvasFitHeight } from "./use-canvas-fit-height";
 import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
@@ -192,7 +188,13 @@ export function GraphNetworkScene({
   const controlsPosition = toControlsPosition({ hasPanel: view !== null, widthClass });
   const isOverlayOpen = widthClass === "medium" && view !== null;
   const isInlinePanelOpen = !isCompact && view !== null;
-  const focusIds = toNetworkSelectionIds({ index, presentation, scene, selection });
+  const { emphasis, focusIds, selectedEdgeIds } = toNetworkSelectionView({
+    hover,
+    index,
+    presentation,
+    scene,
+    selection,
+  });
   const controlsCover = GRAPH_PERSON_CONTROLS_COVER[controlsPosition];
   const canvasCover = {
     ...controlsCover,
@@ -340,7 +342,7 @@ export function GraphNetworkScene({
                           onConnectionOpen: sceneValue.onConnectionOpen,
                         },
                   cover: canvasCover,
-                  emphasis: toNetworkEmphasis({ hover, index, presentation, scene, selection }),
+                  emphasis,
                   focusRequest: networkNav.focusRequest,
                   focusZone:
                     scene.kind === "focus"
@@ -366,12 +368,7 @@ export function GraphNetworkScene({
                         : next,
                     ),
                   onResetMap: networkNav.onResetMap,
-                  selectedEdgeIds: toNetworkSelectedEdgeIds({
-                    index,
-                    presentation,
-                    scene,
-                    selection,
-                  }),
+                  selectedEdgeIds,
                   statusId,
                 }}
                 onPaneClick={onClearSelection}

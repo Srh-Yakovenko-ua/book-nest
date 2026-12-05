@@ -11960,9 +11960,9 @@
           "linkedPairs": "{count, plural, one {<value>#</value> пов’язана пара} few {<value>#</value> пов’язані пари} many {<value>#</value> пов’язаних пар} other {<value>#</value> пов’язаної пари}}",
           "members": "{count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}",
           "open": "Відкрити деталі групи «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {linked, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}",
-          "openNeighbor": "Відкрити деталі групи «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пара з поточною групою} few {# пари з поточною групою} many {# пар із поточною групою} other {# пари з поточною групою}}",
+          "openNeighbor": "Відкрити деталі групи «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пов’язана пара} few {# пов’язані пари} many {# пов’язаних пар} other {# пов’язаної пари}}",
           "openUngrouped": "Відкрити деталі «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {linked, plural, one {# пов’язана група} few {# пов’язані групи} many {# пов’язаних груп} other {# пов’язаної групи}}",
-          "openUngroupedNeighbor": "Відкрити деталі «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пара з поточною групою} few {# пари з поточною групою} many {# пар із поточною групою} other {# пари з поточною групою}}"
+          "openUngroupedNeighbor": "Відкрити деталі «{name}»: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}, {pairs, plural, one {# пов’язана пара} few {# пов’язані пари} many {# пов’язаних пар} other {# пов’язаної пари}}"
         },
         "controls": {
           "focusSelection": "Показати вибране на карті",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useNodes, useViewport } from "@xyflow/react";
+import { useNodes, useStore, ViewportPortal } from "@xyflow/react";
 import { UsersRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -14,6 +14,8 @@ import { useGraphScene } from "./graph-scene-context";
 import { useNetworkBucketLabel } from "./use-network-bucket-label";
 
 const NETWORK_FOCUS_ZONE = {
+  layer: "pointer-events-none absolute -z-10",
+  outline: "absolute inset-0 size-full overflow-visible",
   radius: 32,
   rect: {
     group: "fill-accent/20 stroke-accent-border",
@@ -26,7 +28,7 @@ const NETWORK_FOCUS_ZONE = {
       group: "bg-accent text-primary",
       ungrouped: "bg-muted text-muted-foreground",
     },
-    base: "@container absolute flex origin-top-left items-center gap-2",
+    base: "@container absolute flex items-center gap-2",
     count:
       "hidden shrink-0 text-sm whitespace-nowrap text-muted-foreground @xs:inline zoom-overview:hidden",
     icon: "size-4 zoom-overview:size-5",
@@ -39,13 +41,18 @@ const NETWORK_FOCUS_ZONE = {
   },
 } as const;
 
+type GraphNetworkFocusZoneOutlineProps = {
+  height: number;
+  tone: keyof typeof NETWORK_FOCUS_ZONE.rect;
+  width: number;
+};
+
 export function GraphNetworkFocusZone() {
   const t = useTranslations("relationships.workspace.network.cluster");
   const toLabel = useNetworkBucketLabel();
   const { characters } = useGraphScene();
   const { focusZone } = useGraphNetworkScene();
   const nodes = useNodes<GraphSceneFlowNode>();
-  const { x, y, zoom } = useViewport();
   const zone = toNetworkMemberZone(
     nodes.flatMap((node) => (characters.has(node.id) ? [node.position] : [])),
   );
@@ -53,48 +60,60 @@ export function GraphNetworkFocusZone() {
 
   const tone = focusZone?.label.kind ?? "group";
   const { inset } = NETWORK_FOCUS_ZONE.title;
+  const width = zone.maxX - zone.minX;
+  const height = zone.maxY - zone.minY;
 
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
-      <svg className="size-full">
-        <rect
-          className={NETWORK_FOCUS_ZONE.rect[tone]}
-          height={(zone.maxY - zone.minY) * zoom}
-          rx={NETWORK_FOCUS_ZONE.radius * zoom}
-          strokeWidth={NETWORK_FOCUS_ZONE.strokeWidth}
-          width={(zone.maxX - zone.minX) * zoom}
-          x={zone.minX * zoom + x}
-          y={zone.minY * zoom + y}
-        />
-      </svg>
-      {focusZone === null ? null : (
-        <div
-          className={NETWORK_FOCUS_ZONE.title.base}
-          style={{
-            left: (zone.minX + inset.x) * zoom + x,
-            top: (zone.minY + inset.y) * zoom + y,
-            transform: `scale(${zoom})`,
-            width: zone.maxX - zone.minX - 2 * inset.x,
-          }}
-        >
-          <span
-            className={cn(
-              NETWORK_FOCUS_ZONE.title.badge.base,
-              NETWORK_FOCUS_ZONE.title.badge[tone],
-            )}
+    <ViewportPortal>
+      <div
+        aria-hidden
+        className={NETWORK_FOCUS_ZONE.layer}
+        style={{ height, left: zone.minX, top: zone.minY, width }}
+      >
+        <svg className={NETWORK_FOCUS_ZONE.outline}>
+          <GraphNetworkFocusZoneOutline height={height} tone={tone} width={width} />
+        </svg>
+        {focusZone === null ? null : (
+          <div
+            className={NETWORK_FOCUS_ZONE.title.base}
+            style={{ left: inset.x, top: inset.y, width: width - 2 * inset.x }}
           >
-            <UsersRound className={NETWORK_FOCUS_ZONE.title.icon} />
-          </span>
-          <span
-            className={cn(NETWORK_FOCUS_ZONE.title.name.base, NETWORK_FOCUS_ZONE.title.name[tone])}
-          >
-            {toLabel(focusZone.label)}
-          </span>
-          <span className={NETWORK_FOCUS_ZONE.title.count}>
-            {t("members", { count: focusZone.memberCount })}
-          </span>
-        </div>
-      )}
-    </div>
+            <span
+              className={cn(
+                NETWORK_FOCUS_ZONE.title.badge.base,
+                NETWORK_FOCUS_ZONE.title.badge[tone],
+              )}
+            >
+              <UsersRound className={NETWORK_FOCUS_ZONE.title.icon} />
+            </span>
+            <span
+              className={cn(
+                NETWORK_FOCUS_ZONE.title.name.base,
+                NETWORK_FOCUS_ZONE.title.name[tone],
+              )}
+            >
+              {toLabel(focusZone.label)}
+            </span>
+            <span className={NETWORK_FOCUS_ZONE.title.count}>
+              {t("members", { count: focusZone.memberCount })}
+            </span>
+          </div>
+        )}
+      </div>
+    </ViewportPortal>
+  );
+}
+
+function GraphNetworkFocusZoneOutline({ height, tone, width }: GraphNetworkFocusZoneOutlineProps) {
+  const zoom = useStore((state) => state.transform[2]);
+
+  return (
+    <rect
+      className={NETWORK_FOCUS_ZONE.rect[tone]}
+      height={height}
+      rx={NETWORK_FOCUS_ZONE.radius}
+      strokeWidth={NETWORK_FOCUS_ZONE.strokeWidth / zoom}
+      width={width}
+    />
   );
 }

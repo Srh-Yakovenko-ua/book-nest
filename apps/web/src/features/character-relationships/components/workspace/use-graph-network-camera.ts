@@ -42,20 +42,6 @@ type NetworkStartFrame = {
   level: GraphNetworkCameraLevel;
 };
 
-export function fitsGraphNetworkArea({
-  area,
-  bounds,
-  level,
-}: {
-  area: GraphPersonArea;
-  bounds: GraphPersonArea;
-  level: GraphNetworkCameraLevel;
-}): boolean {
-  const { minZoom } = NETWORK_CAMERA.start[level];
-  const gap = 2 * NETWORK_CAMERA.edgeGap;
-  return bounds.width * minZoom <= area.width - gap && bounds.height * minZoom <= area.height - gap;
-}
-
 export function isNetworkPaneMeasured({
   domNode,
   height,
@@ -82,18 +68,6 @@ export function toGraphNetworkArea({
     width: Math.max(width - cover.left - cover.right, 1),
     x: cover.left,
     y: cover.top,
-  };
-}
-
-export function toGraphNetworkBounds(boxes: readonly GraphPersonArea[]): Nullable<GraphPersonArea> {
-  if (boxes.length === 0) return null;
-  const x = Math.min(...boxes.map((box) => box.x));
-  const y = Math.min(...boxes.map((box) => box.y));
-  return {
-    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
-    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
-    x,
-    y,
   };
 }
 
@@ -134,23 +108,6 @@ export function toGraphNetworkStartFrame({
   return fitting === undefined
     ? { bounds: memberBounds, isComplete: false, level: "focus" }
     : { ...fitting, level: "focus" };
-}
-
-export function toGraphNetworkZone(members: readonly GraphPersonArea[]): Nullable<GraphPersonArea> {
-  const bounds = toGraphNetworkBounds(members);
-  if (bounds === null) return null;
-  const zone = toNetworkZoneBounds({
-    maxX: bounds.x + bounds.width,
-    maxY: bounds.y + bounds.height,
-    minX: bounds.x,
-    minY: bounds.y,
-  });
-  return {
-    height: zone.maxY - zone.minY,
-    width: zone.maxX - zone.minX,
-    x: zone.minX,
-    y: zone.minY,
-  };
 }
 
 export function useGraphNetworkCamera() {
@@ -227,10 +184,36 @@ export function useGraphNetworkCamera() {
   return { keepInView, reveal, start };
 }
 
+function fitsGraphNetworkArea({
+  area,
+  bounds,
+  level,
+}: {
+  area: GraphPersonArea;
+  bounds: GraphPersonArea;
+  level: GraphNetworkCameraLevel;
+}): boolean {
+  const { minZoom } = NETWORK_CAMERA.start[level];
+  const gap = 2 * NETWORK_CAMERA.edgeGap;
+  return bounds.width * minZoom <= area.width - gap && bounds.height * minZoom <= area.height - gap;
+}
+
 function isAxisHalfVisible({ area, box }: { area: AxisSpan; box: AxisSpan }): boolean {
   const overlap =
     Math.min(box.start + box.size, area.start + area.size) - Math.max(box.start, area.start);
   return overlap > 0 && overlap >= Math.min(box.size, area.size) / 2;
+}
+
+function toGraphNetworkBounds(boxes: readonly GraphPersonArea[]): Nullable<GraphPersonArea> {
+  if (boxes.length === 0) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return {
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    x,
+    y,
+  };
 }
 
 function toGraphNetworkStartViewport({
@@ -244,6 +227,23 @@ function toGraphNetworkStartViewport({
   return frame === null
     ? null
     : toStartViewport({ area, bounds: frame.bounds, level: frame.level });
+}
+
+function toGraphNetworkZone(members: readonly GraphPersonArea[]): Nullable<GraphPersonArea> {
+  const bounds = toGraphNetworkBounds(members);
+  if (bounds === null) return null;
+  const zone = toNetworkZoneBounds({
+    maxX: bounds.x + bounds.width,
+    maxY: bounds.y + bounds.height,
+    minX: bounds.x,
+    minY: bounds.y,
+  });
+  return {
+    height: zone.maxY - zone.minY,
+    width: zone.maxX - zone.minX,
+    x: zone.minX,
+    y: zone.minY,
+  };
 }
 
 function toStartViewport({

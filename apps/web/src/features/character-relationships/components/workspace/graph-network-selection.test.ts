@@ -17,10 +17,8 @@ import { loadGraphWorkspaceParams } from "../../model/workspace/graph-workspace-
 import { buildGraphWorkspacePresentation } from "../../model/workspace/graph-workspace-presentation";
 import {
   isNetworkSelectionOnCanvas,
-  toNetworkEmphasis,
   toNetworkProjection,
-  toNetworkSelectedEdgeIds,
-  toNetworkSelectionIds,
+  toNetworkSelectionView,
 } from "./graph-network-selection";
 
 const GROUP_IDS = Array.from({ length: 5 }, (_, offset) => `g${pad(offset + 1)}`);
@@ -152,140 +150,228 @@ describe("isNetworkSelectionOnCanvas", () => {
   });
 });
 
-describe("toNetworkSelectionIds", () => {
-  it.each<{ ids: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
-    { ids: [BUCKET.second], label: "a group shown on the map", selection: group(BUCKET.second) },
-    {
-      ids: [],
-      label: "a character the overview does not draw",
-      selection: { id: FIRST_MEMBER, kind: "character" },
-    },
-  ])("centres on $label only while it is on the canvas", ({ ids, selection }) => {
-    expect(toNetworkSelectionIds({ ...OVERVIEW, selection })).toEqual(ids);
-  });
-});
-
-describe("toNetworkEmphasis", () => {
-  it("emphasises a selected group, the groups linked to it and their links", () => {
-    const emphasis = emphasisOf({ hover: null, selection: group(BUCKET.first) });
-
-    expect(emphasis).toEqual(EMPHASIS.first);
-  });
-
-  it("keeps the selected group emphasised while another group is hovered", () => {
-    const emphasis = emphasisOf({
-      hover: { id: BUCKET.fourth, kind: "group" },
-      selection: group(BUCKET.first),
-    });
-
-    expect(emphasis).toEqual(EMPHASIS.first);
-  });
-
-  it("emphasises a hovered group, the groups linked to it and their links", () => {
-    const emphasis = emphasisOf({ hover: { id: BUCKET.second, kind: "group" }, selection: null });
-
-    expect(emphasis).toEqual({
-      characterIds: new Set([BUCKET.first, BUCKET.fourth, BUCKET.second]),
-      connectionIds: new Set([LINK.firstSecond, LINK.secondFourth]),
-    });
-  });
-
-  it("emphasises a hovered link and the groups at both its ends", () => {
-    const emphasis = emphasisOf({
+describe("toNetworkSelectionView", () => {
+  it("emphasises a hovered link without centring on it or selecting its edges", () => {
+    const view = viewOf({
       hover: { id: LINK.secondFourth, kind: "aggregate" },
       selection: null,
     });
 
-    expect(emphasis).toEqual(EMPHASIS.fourth);
+    expect(view.emphasis).toEqual(EMPHASIS.fourth);
+    expect(view.focusIds).toEqual([]);
+    expect(view.selectedEdgeIds).toEqual(new Set());
   });
 
-  it("emphasises the hovered group while the selection is off the canvas", () => {
-    const emphasis = emphasisOf({
-      hover: { id: BUCKET.fourth, kind: "group" },
-      selection: { id: FIRST_MEMBER, kind: "character" },
-    });
-
-    expect(emphasis).toEqual(EMPHASIS.fourth);
-  });
-
-  it("emphasises nothing for a selection off the canvas without a hover", () => {
-    const emphasis = emphasisOf({
+  it("centres a selected character on itself without selecting the edges it draws", () => {
+    const view = viewOf({
       hover: null,
+      network: FIRST_GROUP_FOCUS,
       selection: { id: FIRST_MEMBER, kind: "character" },
     });
 
-    expect(emphasis).toBeNull();
+    expect(view.focusIds).toEqual([FIRST_MEMBER]);
+    expect(view.selectedEdgeIds).toEqual(new Set());
   });
 
-  it("emphasises nothing without a selection or a hover", () => {
-    expect(emphasisOf({ hover: null, selection: null })).toBeNull();
+  describe("emphasis", () => {
+    it("emphasises a selected group, the groups linked to it and their links", () => {
+      const { emphasis } = viewOf({ hover: null, selection: group(BUCKET.first) });
+
+      expect(emphasis).toEqual(EMPHASIS.first);
+    });
+
+    it("keeps the selected group emphasised while another group is hovered", () => {
+      const { emphasis } = viewOf({
+        hover: { id: BUCKET.fourth, kind: "group" },
+        selection: group(BUCKET.first),
+      });
+
+      expect(emphasis).toEqual(EMPHASIS.first);
+    });
+
+    it("emphasises a hovered group, the groups linked to it and their links", () => {
+      const { emphasis } = viewOf({
+        hover: { id: BUCKET.second, kind: "group" },
+        selection: null,
+      });
+
+      expect(emphasis).toEqual({
+        characterIds: new Set([BUCKET.first, BUCKET.fourth, BUCKET.second]),
+        connectionIds: new Set([LINK.firstSecond, LINK.secondFourth]),
+      });
+    });
+
+    it("emphasises a hovered link and the groups at both its ends", () => {
+      const { emphasis } = viewOf({
+        hover: { id: LINK.secondFourth, kind: "aggregate" },
+        selection: null,
+      });
+
+      expect(emphasis).toEqual(EMPHASIS.fourth);
+    });
+
+    it("emphasises the hovered group while the selection is off the canvas", () => {
+      const { emphasis } = viewOf({
+        hover: { id: BUCKET.fourth, kind: "group" },
+        selection: { id: FIRST_MEMBER, kind: "character" },
+      });
+
+      expect(emphasis).toEqual(EMPHASIS.fourth);
+    });
+
+    it("emphasises nothing for a selection off the canvas without a hover", () => {
+      const { emphasis } = viewOf({
+        hover: null,
+        selection: { id: FIRST_MEMBER, kind: "character" },
+      });
+
+      expect(emphasis).toBeNull();
+    });
+
+    it("emphasises nothing without a selection or a hover", () => {
+      expect(viewOf({ hover: null, selection: null }).emphasis).toBeNull();
+    });
+
+    it("emphasises a hovered character of the open group and the outside groups it links to", () => {
+      const { emphasis } = viewOf({
+        hover: { id: FIRST_MEMBER, kind: "character" },
+        network: FIRST_GROUP_FOCUS,
+        selection: null,
+      });
+
+      expect(emphasis).toEqual({
+        characterIds: new Set([BUCKET.second, BUCKET.third, FIRST_MEMBER]),
+        connectionIds: new Set([FIRST_MEMBER_LINK.second, FIRST_MEMBER_LINK.third]),
+      });
+    });
+
+    it("keeps a selected outside link emphasised while a member of the open group is hovered", () => {
+      const { emphasis } = viewOf({
+        hover: { id: FIRST_MEMBER, kind: "character" },
+        network: FIRST_GROUP_FOCUS,
+        selection: { id: FIRST_MEMBER_LINK.third, kind: "aggregate" },
+      });
+
+      expect(emphasis).toEqual({
+        characterIds: new Set([BUCKET.third, FIRST_MEMBER]),
+        connectionIds: new Set([FIRST_MEMBER_LINK.third]),
+      });
+    });
+
+    it("keeps a selected group link of the open group emphasised over a hovered member", () => {
+      const { emphasis } = viewOf({
+        hover: { id: "a3", kind: "character" },
+        network: FIRST_OF_THREE_FOCUS,
+        selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+      });
+
+      expect(emphasis).toEqual({
+        characterIds: new Set(["a1", "a2", THREE_GROUPS.bucket.second]),
+        connectionIds: new Set([
+          THREE_GROUPS.memberLink.firstToSecond,
+          THREE_GROUPS.memberLink.secondToSecond,
+        ]),
+      });
+    });
+
+    it("emphasises a hovered member of the open group when nothing is selected", () => {
+      const { emphasis } = viewOf({
+        hover: { id: "a3", kind: "character" },
+        network: FIRST_OF_THREE_FOCUS,
+        selection: null,
+      });
+
+      expect(emphasis).toEqual({
+        characterIds: new Set(["a3", THREE_GROUPS.bucket.ungrouped]),
+        connectionIds: new Set([THREE_GROUPS.memberLink.thirdToUngrouped]),
+      });
+    });
+
+    it("emphasises the hovered member while the selected link draws nothing in the group", () => {
+      const { emphasis } = viewOf({
+        hover: { id: "a3", kind: "character" },
+        network: FIRST_OF_THREE_FOCUS,
+        selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+      });
+
+      expect(emphasis).toEqual({
+        characterIds: new Set(["a3", THREE_GROUPS.bucket.ungrouped]),
+        connectionIds: new Set([THREE_GROUPS.memberLink.thirdToUngrouped]),
+      });
+    });
   });
 
-  it("emphasises a hovered character of the open group and the outside groups it links to", () => {
-    const emphasis = emphasisOf({
-      hover: { id: FIRST_MEMBER, kind: "character" },
-      network: FIRST_GROUP_FOCUS,
-      selection: null,
+  describe("focusIds", () => {
+    it.each<{ ids: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
+      { ids: [BUCKET.second], label: "a group shown on the map", selection: group(BUCKET.second) },
+      {
+        ids: [],
+        label: "a character the overview does not draw",
+        selection: { id: FIRST_MEMBER, kind: "character" },
+      },
+    ])("centres on $label only while it is on the canvas", ({ ids, selection }) => {
+      expect(viewOf({ hover: null, selection }).focusIds).toEqual(ids);
     });
 
-    expect(emphasis).toEqual({
-      characterIds: new Set([BUCKET.second, BUCKET.third, FIRST_MEMBER]),
-      connectionIds: new Set([FIRST_MEMBER_LINK.second, FIRST_MEMBER_LINK.third]),
-    });
-  });
+    it.each<{ ids: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
+      {
+        ids: ["a1", "a2", THREE_GROUPS.bucket.second],
+        label: "a group link of the open group",
+        selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+      },
+      {
+        ids: ["a1", "a2"],
+        label: "a pair inside the open group",
+        selection: { id: THREE_GROUPS.pair.internal, kind: "connection" },
+      },
+      {
+        ids: ["a1"],
+        label: "a member of the open group",
+        selection: { id: "a1", kind: "character" },
+      },
+      {
+        ids: [],
+        label: "a link between two groups outside the open one",
+        selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+      },
+    ])("centres on what $label draws", ({ ids, selection }) => {
+      const { focusIds } = viewOf({ hover: null, network: FIRST_OF_THREE_FOCUS, selection });
 
-  it("keeps a selected outside link emphasised while a member of the open group is hovered", () => {
-    const emphasis = emphasisOf({
-      hover: { id: FIRST_MEMBER, kind: "character" },
-      network: FIRST_GROUP_FOCUS,
-      selection: { id: FIRST_MEMBER_LINK.third, kind: "aggregate" },
-    });
-
-    expect(emphasis).toEqual({
-      characterIds: new Set([BUCKET.third, FIRST_MEMBER]),
-      connectionIds: new Set([FIRST_MEMBER_LINK.third]),
-    });
-  });
-
-  it("keeps a selected group link of the open group emphasised over a hovered member", () => {
-    const emphasis = emphasisOf({
-      hover: { id: "a3", kind: "character" },
-      network: FIRST_OF_THREE_FOCUS,
-      selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
-    });
-
-    expect(emphasis).toEqual({
-      characterIds: new Set(["a1", "a2", THREE_GROUPS.bucket.second]),
-      connectionIds: new Set([
-        THREE_GROUPS.memberLink.firstToSecond,
-        THREE_GROUPS.memberLink.secondToSecond,
-      ]),
+      expect([...focusIds].sort()).toEqual(ids);
     });
   });
 
-  it("emphasises a hovered member of the open group when nothing is selected", () => {
-    const emphasis = emphasisOf({
-      hover: { id: "a3", kind: "character" },
-      network: FIRST_OF_THREE_FOCUS,
-      selection: null,
-    });
+  describe("selectedEdgeIds", () => {
+    it.each<{ edgeIds: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
+      {
+        edgeIds: [THREE_GROUPS.memberLink.firstToSecond, THREE_GROUPS.memberLink.secondToSecond],
+        label: "a group link of the open group",
+        selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
+      },
+      {
+        edgeIds: [THREE_GROUPS.memberLink.secondToSecond],
+        label: "a pair with an outside group",
+        selection: { id: THREE_GROUPS.pair.crossGroup, kind: "connection" },
+      },
+      {
+        edgeIds: [],
+        label: "a link between two groups outside the open one",
+        selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
+      },
+      {
+        edgeIds: [],
+        label: "a member of the open group",
+        selection: { id: "a1", kind: "character" },
+      },
+      { edgeIds: [], label: "an outside group", selection: group(THREE_GROUPS.bucket.second) },
+    ])("marks the edges drawn for $label as selected", ({ edgeIds, selection }) => {
+      const { selectedEdgeIds } = viewOf({
+        hover: null,
+        network: FIRST_OF_THREE_FOCUS,
+        selection,
+      });
 
-    expect(emphasis).toEqual({
-      characterIds: new Set(["a3", THREE_GROUPS.bucket.ungrouped]),
-      connectionIds: new Set([THREE_GROUPS.memberLink.thirdToUngrouped]),
-    });
-  });
-
-  it("emphasises the hovered member while the selected link draws nothing in the group", () => {
-    const emphasis = emphasisOf({
-      hover: { id: "a3", kind: "character" },
-      network: FIRST_OF_THREE_FOCUS,
-      selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
-    });
-
-    expect(emphasis).toEqual({
-      characterIds: new Set(["a3", THREE_GROUPS.bucket.ungrouped]),
-      connectionIds: new Set([THREE_GROUPS.memberLink.thirdToUngrouped]),
+      expect(selectedEdgeIds).toEqual(new Set(edgeIds));
     });
   });
 });
@@ -383,77 +469,6 @@ describe("toNetworkProjection", () => {
   });
 });
 
-describe("toNetworkSelectedEdgeIds", () => {
-  it.each<{ edgeIds: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
-    {
-      edgeIds: [THREE_GROUPS.memberLink.firstToSecond, THREE_GROUPS.memberLink.secondToSecond],
-      label: "a group link of the open group",
-      selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
-    },
-    {
-      edgeIds: [THREE_GROUPS.memberLink.secondToSecond],
-      label: "a pair with an outside group",
-      selection: { id: THREE_GROUPS.pair.crossGroup, kind: "connection" },
-    },
-    {
-      edgeIds: [],
-      label: "a link between two groups outside the open one",
-      selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
-    },
-    {
-      edgeIds: [],
-      label: "a member of the open group",
-      selection: { id: "a1", kind: "character" },
-    },
-    { edgeIds: [], label: "an outside group", selection: group(THREE_GROUPS.bucket.second) },
-  ])("marks the edges drawn for $label as selected", ({ edgeIds, selection }) => {
-    const selected = toNetworkSelectedEdgeIds({ ...FIRST_OF_THREE_FOCUS, selection });
-
-    expect(selected).toEqual(new Set(edgeIds));
-  });
-});
-
-describe("toNetworkSelectionIds in an open group", () => {
-  it.each<{ ids: string[]; label: string; selection: NonNullable<GraphSceneSelection> }>([
-    {
-      ids: ["a1", "a2", THREE_GROUPS.bucket.second],
-      label: "a group link of the open group",
-      selection: { id: THREE_GROUPS.groupLink.firstSecond, kind: "aggregate" },
-    },
-    {
-      ids: ["a1", "a2"],
-      label: "a pair inside the open group",
-      selection: { id: THREE_GROUPS.pair.internal, kind: "connection" },
-    },
-    {
-      ids: ["a1"],
-      label: "a member of the open group",
-      selection: { id: "a1", kind: "character" },
-    },
-    {
-      ids: [],
-      label: "a link between two groups outside the open one",
-      selection: { id: THREE_GROUPS.groupLink.secondThird, kind: "aggregate" },
-    },
-  ])("centres on what $label draws", ({ ids, selection }) => {
-    const centred = toNetworkSelectionIds({ ...FIRST_OF_THREE_FOCUS, selection });
-
-    expect([...centred].sort()).toEqual(ids);
-  });
-});
-
-function emphasisOf({
-  hover,
-  network = OVERVIEW,
-  selection,
-}: {
-  hover: Nullable<NetworkHighlightTarget>;
-  network?: ReturnType<typeof networkOf>;
-  selection: GraphSceneSelection;
-}) {
-  return toNetworkEmphasis({ hover, ...network, selection });
-}
-
 function group(id: string): NonNullable<GraphSceneSelection> {
   return { id, kind: "group", tab: "members" };
 }
@@ -502,4 +517,16 @@ function relation(source: string, target: string) {
 
 function toGroupCluster(id: string): CharacterGraphClusterView {
   return { groupType: "family", id, kind: "group", name: id, size: 1 };
+}
+
+function viewOf({
+  hover,
+  network = OVERVIEW,
+  selection,
+}: {
+  hover: Nullable<NetworkHighlightTarget>;
+  network?: ReturnType<typeof networkOf>;
+  selection: GraphSceneSelection;
+}) {
+  return toNetworkSelectionView({ hover, ...network, selection });
 }

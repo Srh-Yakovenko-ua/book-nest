@@ -18,7 +18,7 @@ import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const CHARACTER_NODE_STYLES = {
   avatar: "size-12 zoom-overview:size-16 zoom-details:size-9",
-  avatarFallback: "bg-primary/15 text-base font-semibold text-primary",
+  avatarFallback: "bg-primary/15 text-base font-semibold text-accent-foreground",
   avatarImage: "object-cover transition-opacity motion-reduce:transition-none",
   card: "flex h-28 w-36 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border p-2 zoom-details:gap-0.5 text-center shadow-sm transition outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
   dimmedAvatarImage: "opacity-60",

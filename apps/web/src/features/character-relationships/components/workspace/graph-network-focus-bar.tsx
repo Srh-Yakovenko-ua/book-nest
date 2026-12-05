@@ -6,6 +6,7 @@ import { ArrowLeft, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { TooltipHint } from "@/components/tooltip-hint";
 import { TruncatedText } from "@/components/truncated-text";
 import {
   Breadcrumb,
@@ -125,16 +126,18 @@ export function GraphNetworkFocusBar({
         <GraphNetworkFocusStats kind={heading.label.kind} scope={scope} totals={heading.totals} />
       )}
       {onOpenMembers === null ? null : (
-        <Button
-          className={cn(FOCUS_BAR.hitArea, FOCUS_BAR.openMembers)}
-          onClick={onOpenMembers}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <UsersRound aria-hidden />
-          <span className={FOCUS_BAR.openMembersLabel}>{t("openMembers")}</span>
-        </Button>
+        <TooltipHint label={t("openMembers")}>
+          <Button
+            className={cn(FOCUS_BAR.hitArea, FOCUS_BAR.openMembers)}
+            onClick={onOpenMembers}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <UsersRound aria-hidden />
+            <span className={FOCUS_BAR.openMembersLabel}>{t("openMembers")}</span>
+          </Button>
+        </TooltipHint>
       )}
     </div>
   );
