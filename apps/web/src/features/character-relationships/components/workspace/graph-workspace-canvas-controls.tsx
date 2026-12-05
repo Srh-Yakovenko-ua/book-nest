@@ -204,7 +204,9 @@ export function GraphWorkspaceCanvasControls({
     }
     if (networkScene !== null) {
       const started = networkCamera.start(toGraphNetworkCover(networkScene));
-      if (started !== null) networkScene.onCameraChange(started);
+      if (started === null) return;
+      if (cameraStateRef !== null) cameraStateRef.current = { mode: "auto", target: null };
+      networkScene.onCameraChange(started);
       return;
     }
     if (rootId === null) {
@@ -244,7 +246,7 @@ export function GraphWorkspaceCanvasControls({
   function fitAll() {
     if (networkScene !== null) {
       camera.fitAll({ cover: toGraphNetworkCover(networkScene), duration });
-      setCameraMode("auto");
+      setCameraMode("manual");
       return;
     }
     if (treeScene !== null) {

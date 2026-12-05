@@ -13,16 +13,19 @@ export type RelationshipGraphRect = { height: number; width: number; x: number; 
 const EDGE_GEOMETRY = {
   arrowHalfWidth: 5,
   arrowLength: 11,
+  labelAt: 0.5,
   laneGap: 16,
 } as const;
 
 export function toRelationshipGraphEdgeGeometry({
   isDirected,
+  labelAt = EDGE_GEOMETRY.labelAt,
   lane,
   source,
   target,
 }: {
   isDirected: boolean;
+  labelAt?: number;
   lane: number;
   source: RelationshipGraphRect;
   target: RelationshipGraphRect;
@@ -40,7 +43,10 @@ export function toRelationshipGraphEdgeGeometry({
   const shift = scale(normal, lane * EDGE_GEOMETRY.laneGap);
   const start = add(boundaryPoint({ direction, rect: source }), shift);
   const end = add(boundaryPoint({ direction: scale(direction, -1), rect: target }), shift);
-  const label = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const label = {
+    x: start.x + (end.x - start.x) * labelAt,
+    y: start.y + (end.y - start.y) * labelAt,
+  };
 
   if (!isDirected) return { arrow: null, label, path: toLinePath(start, end) };
 

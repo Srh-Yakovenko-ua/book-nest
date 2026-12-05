@@ -200,12 +200,39 @@ describe("useGraphNetworkCamera start", () => {
 
   it("keeps a group map in the middle when its members fit at the lowest focus zoom", () => {
     pane.width = 1031;
-    pane.height = 330;
+    pane.height = 300;
     showCards(TALL_GROUP_MAP);
 
     cameraHook().start(BARE_COVER);
 
-    expect(flow.setViewport).toHaveBeenCalledExactlyOnceWith({ x: 435.5, y: 16, zoom: 0.5 });
+    expect(flow.setViewport).toHaveBeenCalledExactlyOnceWith({ x: 435.5, y: 14, zoom: 0.5 });
+  });
+
+  it("brings every neighbor group into the first view when the whole group map fits at the lowest focus zoom", () => {
+    pane.width = 1001;
+    pane.height = 554;
+    const neighbors: Card[] = [
+      { height: 96, id: "cluster:group:velaryon", width: 208, x: 56, y: -260 },
+      { height: 96, id: "cluster:group:estermont", width: 208, x: 56, y: 704 },
+    ];
+    const cards = [
+      ...TALL_GROUP_MAP.filter((card) => !card.id.startsWith("cluster:")),
+      ...neighbors,
+    ];
+    showCards(cards);
+    const cover: GraphPersonCover = { ...BARE_COVER, right: 64 };
+
+    const viewport = cameraHook().start(cover);
+
+    expect(viewport).not.toBeNull();
+    const { x, y, zoom } = viewport ?? { x: 0, y: 0, zoom: 1 };
+    expect(zoom).toBeGreaterThanOrEqual(FOCUS_ZOOM.min);
+    for (const card of cards) {
+      expect(card.x * zoom + x).toBeGreaterThanOrEqual(0);
+      expect((card.x + card.width) * zoom + x).toBeLessThanOrEqual(pane.width - cover.right);
+      expect(card.y * zoom + y).toBeGreaterThanOrEqual(0);
+      expect((card.y + card.height) * zoom + y).toBeLessThanOrEqual(pane.height);
+    }
   });
 
   it("starts nowhere when no card has been measured yet", () => {

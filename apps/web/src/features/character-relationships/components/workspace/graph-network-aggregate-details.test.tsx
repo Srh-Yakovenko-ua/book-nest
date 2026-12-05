@@ -208,6 +208,45 @@ describe("GraphNetworkAggregateDetails", () => {
     expect(screen.getByText(pairCountText(7))).toBeInTheDocument();
   });
 
+  it("says how many of the 7 pairs match the typed name", async () => {
+    renderDetails();
+
+    await userEvent.type(searchBox(), "Lannister 3");
+
+    expect(
+      within(pairList()).getByText(
+        translate("networkPanel.list.matched", { matches: 1, total: 7 }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("tells the shown pairs, the matches and all pairs apart when the matches fill more than a page", async () => {
+    renderDetails({ pairCount: 45, pairs: pairsOf(45) });
+
+    await userEvent.type(searchBox(), "Lannister");
+
+    expect(pairRows()).toHaveLength(40);
+    expect(
+      within(pairList()).getByText(
+        translate("networkPanel.list.matchedShown", { matches: 45, shown: 40, total: 45 }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("lists all 7 pairs again once the typed name is cleared", async () => {
+    renderDetails();
+
+    await userEvent.type(searchBox(), "Lannister 3");
+    await userEvent.clear(searchBox());
+
+    expect(pairRows()).toHaveLength(7);
+    expect(
+      within(pairList()).queryByText(
+        translate("networkPanel.list.matched", { matches: 1, total: 7 }),
+      ),
+    ).not.toBeInTheDocument();
+  });
+
   it("restores the search query the list was left with", () => {
     renderDetails({
       initial: {

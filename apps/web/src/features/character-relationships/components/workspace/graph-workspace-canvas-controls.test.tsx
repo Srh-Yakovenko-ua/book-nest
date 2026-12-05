@@ -205,6 +205,7 @@ function makeNetworkScene({
 }): GraphNetworkCanvasScene {
   return {
     aggregates: new Map(),
+    badgeSpots: new Map(),
     connectionsList,
     cover: GRAPH_PERSON_CONTROLS_COVER["top-right"],
     emphasis: null,

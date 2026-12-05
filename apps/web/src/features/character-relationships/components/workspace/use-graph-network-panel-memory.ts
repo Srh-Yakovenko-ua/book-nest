@@ -4,6 +4,7 @@ import type { Nullable } from "@app/shared";
 
 import { useEffect, useState } from "react";
 
+import type { GraphNetworkGroupEntry } from "../../model/workspace/graph-network-focus-memory";
 import type {
   GraphNetworkListSnapshot,
   GraphNetworkPanelEntry,
@@ -14,6 +15,11 @@ import type { GraphReaderKey } from "../../model/workspace/graph-workspace-reque
 import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
 import type { GraphNetworkPanelTarget } from "./graph-network-panel-target";
 
+import {
+  createGraphNetworkFocusLists,
+  reconcileGraphNetworkFocusLists,
+  recordGraphNetworkFocusList,
+} from "../../model/workspace/graph-network-focus-memory";
 import {
   isSameGraphNetworkPanelEntry,
   reconcileGraphNetworkPanelMemory,
@@ -35,13 +41,17 @@ export type GraphNetworkPanelBack = {
 export type GraphNetworkPanelMemoryView = {
   back: Nullable<GraphNetworkPanelBack>;
   characterList: GraphGroupedConnectionsMemory;
+  focusList: Nullable<GraphNetworkListSnapshot>;
   record: (input: { child: GraphNetworkPanelEntry; list: GraphNetworkListSnapshot }) => void;
+  recordFocusList: (list: GraphNetworkListSnapshot) => void;
   restored: Nullable<GraphNetworkListSnapshot>;
 };
 
 export function useGraphNetworkPanelMemory({
   bookId,
+  details,
   focusBucketId,
+  isFocusRestored,
   onOpenEntry,
   panelId,
   reader,
@@ -49,7 +59,9 @@ export function useGraphNetworkPanelMemory({
   target,
 }: {
   bookId: string;
+  details: Nullable<GraphNetworkPanelTarget>;
   focusBucketId: Nullable<string>;
+  isFocusRestored: boolean;
   onOpenEntry: (entry: GraphNetworkPanelEntry) => void;
   panelId: string;
   reader: GraphReaderKey;
@@ -83,6 +95,16 @@ export function useGraphNetworkPanelMemory({
   }
   const restored = memory?.restored ?? null;
   const frameToRestore = restored !== null && restored === pendingRestore ? restored : null;
+  const focusedGroup = toFocusedGroup(details);
+  const [storedLists, setStoredLists] = useState(() => createGraphNetworkFocusLists(scope));
+  const focusLists = reconcileGraphNetworkFocusLists({
+    group: focusedGroup,
+    isRestored: isFocusRestored,
+    lists: storedLists,
+    scope,
+    seed: restored?.list ?? null,
+  });
+  if (focusLists !== storedLists) setStoredLists(focusLists);
 
   useEffect(() => {
     if (frameToRestore === null) return;
@@ -110,11 +132,25 @@ export function useGraphNetworkPanelMemory({
   return {
     back: toBack(),
     characterList: shared.list,
+    focusList: focusLists.current?.list ?? null,
     record: ({ child, list }) => {
       const parent = entry === null ? null : toGraphNetworkPanelParent(entry);
       if (parent === null) return;
       setStored(recordGraphNetworkPanelChild({ child, list, memory, parent, scope }));
     },
+    recordFocusList: (list) => {
+      if (focusedGroup === null) return;
+      setStoredLists((current) =>
+        recordGraphNetworkFocusList({ group: focusedGroup, list, lists: current }),
+      );
+    },
     restored: restored?.list ?? null,
   };
+}
+
+function toFocusedGroup(
+  details: Nullable<GraphNetworkPanelTarget>,
+): Nullable<GraphNetworkGroupEntry> {
+  if (details?.kind !== "group" || details.context !== "focused") return null;
+  return { id: details.bucket.id, kind: "group", tab: details.tab };
 }

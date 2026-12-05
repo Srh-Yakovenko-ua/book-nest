@@ -11,6 +11,7 @@ import type {
   NetworkFilterKind,
   NetworkGroupFilterOption,
 } from "../../model/workspace/graph-network-filters";
+import type { GraphNetworkFocusMemory } from "../../model/workspace/graph-network-focus-memory";
 import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
 import type { GraphNetworkGroupTab } from "../../model/workspace/graph-network-panel-memory";
 import type {
@@ -35,6 +36,11 @@ import {
   toNetworkGroupFilterOptions,
   withoutNetworkFilters,
 } from "../../model/workspace/graph-network-filters";
+import {
+  createGraphNetworkFocusMemory,
+  leaveGraphNetworkFocus,
+  settleGraphNetworkFocusRestore,
+} from "../../model/workspace/graph-network-focus-memory";
 import { toNetworkBucketId } from "../../model/workspace/graph-network-index";
 import { toNetworkFocusState } from "../../model/workspace/graph-network-scope";
 import { toGraphSceneKey } from "../../model/workspace/graph-workspace-signature";
@@ -76,6 +82,7 @@ type NetworkLocalState = {
   cameras: Readonly<Record<string, CharacterGraphViewport>>;
   carriedSelection: GraphSceneSelection;
   focusKey: Nullable<string>;
+  focusMemory: GraphNetworkFocusMemory;
   identityKey: string;
   isFocusMissing: boolean;
   layoutNotice: NetworkLayoutNotice;
@@ -245,17 +252,47 @@ export function useGraphNetworkWorkspace({
 
   if (isCurrent && network !== null && state.focusKey !== params.networkFocus) {
     const isBackToOverview = state.focusKey !== null && params.networkFocus === null;
-    local.update((current) => ({ ...current, focusKey: params.networkFocus }));
+    const left = selection.raw;
+    local.update((current) => ({
+      ...current,
+      focusKey: params.networkFocus,
+      focusMemory: leaveGraphNetworkFocus({
+        from: current.focusKey,
+        memory: current.focusMemory,
+        scope: identityKey,
+        selection: left,
+        to: params.networkFocus,
+        via: "history",
+      }),
+    }));
     if (isBackToOverview) {
       const restored = toLiveSelection({ network, selection: state.overviewSelection });
       selection.onChange(() => restored);
     }
-    const left = selection.raw;
     const isLeftBehind =
       !isBackToOverview &&
       left !== null &&
       !isSelectionOnLevel({ network, presentation, selection: left });
     if (isLeftBehind) selection.onChange((current) => (current === left ? null : current));
+  }
+  if (
+    isCurrent &&
+    network !== null &&
+    !isPlaceholder &&
+    state.focusKey === params.networkFocus &&
+    state.focusMemory.restore.kind === "pending"
+  ) {
+    const settled = settleGraphNetworkFocusRestore({
+      focusKey: params.networkFocus,
+      isRestorable: (candidate) =>
+        isNetworkSelectionLive({ network, selection: candidate }) &&
+        isSelectionOnLevel({ network, presentation, selection: candidate }),
+      memory: state.focusMemory,
+      scope: identityKey,
+    });
+    local.update((current) => ({ ...current, focusMemory: settled.memory }));
+    const { restored } = settled;
+    if (restored !== null) selection.onChange(() => restored.selection);
   }
   const isOverviewSettled =
     isCurrent && network !== null && params.networkFocus === null && state.focusKey === null;
@@ -343,7 +380,20 @@ export function useGraphNetworkWorkspace({
   }
 
   function navigate(key: Nullable<string>) {
-    local.update((current) => ({ ...current, focusKey: key, isFocusMissing: false }));
+    const left = selection.raw;
+    local.update((current) => ({
+      ...current,
+      focusKey: key,
+      focusMemory: leaveGraphNetworkFocus({
+        from: current.focusKey,
+        memory: current.focusMemory,
+        scope: identityKey,
+        selection: left,
+        to: key,
+        via: "explicit",
+      }),
+      isFocusMissing: false,
+    }));
     if (key !== params.networkFocus) urlActions.focusNetworkGroup(key);
   }
 
@@ -489,6 +539,7 @@ export function useGraphNetworkWorkspace({
       cameras: {},
       carriedSelection: null,
       focusKey: null,
+      focusMemory: createGraphNetworkFocusMemory(current.identityKey),
       isFocusMissing: false,
       overviewSelection: null,
       resetEpoch: current.resetEpoch + 1,
@@ -501,6 +552,7 @@ export function useGraphNetworkWorkspace({
   const isMapChanged = hasActiveFilters || params.networkFocus !== null || selection.raw !== null;
   const panels: GraphNetworkPanels = {
     active: auxPanel.active,
+    isFocusRestored: state.focusMemory.restore.kind !== "none",
     onClose: () => auxPanel.onChange(null),
     onOpen: auxPanel.onChange,
     onRestoreFocus: (panel) => focusElementSoon(auxPanel.triggerIds[panel]),
@@ -617,6 +669,7 @@ function createNetworkLocalState({
     cameras: returning?.cameras ?? {},
     carriedSelection: null,
     focusKey: networkFocus,
+    focusMemory: createGraphNetworkFocusMemory(identityKey),
     identityKey,
     isFocusMissing: false,
     layoutNotice: returning?.layoutNotice ?? { kind: "unseen" },

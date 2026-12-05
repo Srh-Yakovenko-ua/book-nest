@@ -73,6 +73,7 @@ import { GraphTreeGenerationRail } from "./graph-tree-generation-rail";
 import { GraphTreeMiniMap } from "./graph-tree-mini-map";
 import { GraphTreeNode } from "./graph-tree-node";
 import { GraphTreeSceneContext } from "./graph-tree-scene-context";
+import { toGraphCanvasA11yCopy } from "./graph-workspace-canvas-a11y";
 import { GraphWorkspaceCanvasControls } from "./graph-workspace-canvas-controls";
 
 const WORKSPACE_CANVAS = {
@@ -168,6 +169,10 @@ export function GraphWorkspaceCanvas({
   const [zoomBand, setZoomBand] = useState<NetworkZoomBand>(NETWORK_ZOOM.initialBand);
   const mode = toCanvasMode({ person, tree });
   const capturesWheel = mode === "network";
+  const a11yCopy = toGraphCanvasA11yCopy({
+    clusters: value.clusters,
+    isNetwork: network !== null,
+  });
   const [synced, setSynced] = useState<SyncedNodes>(() => ({
     anchorShift: null,
     layoutKey,
@@ -265,9 +270,9 @@ export function GraphWorkspaceCanvas({
               <ReactFlow
                 aria-label={t("label")}
                 ariaLabelConfig={{
-                  "edge.a11yDescription.default": t("a11yEdge"),
-                  "node.a11yDescription.default": t("a11yNode"),
-                  "node.a11yDescription.keyboardDisabled": t("a11yNode"),
+                  "edge.a11yDescription.default": t(a11yCopy.edge),
+                  "node.a11yDescription.default": t(a11yCopy.node),
+                  "node.a11yDescription.keyboardDisabled": t(a11yCopy.node),
                 }}
                 colorMode={resolvedTheme === "dark" ? "dark" : "light"}
                 data-zoom-band={network === null ? undefined : zoomBand}

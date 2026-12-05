@@ -81,6 +81,7 @@ function FocusedGroup({
     <GraphNetworkGroupDetails
       kind="group"
       members={MEMBERS}
+      onListChange={vi.fn()}
       onOpenAggregate={vi.fn()}
       onOpenMember={vi.fn()}
       related={RELATED}

@@ -30,6 +30,7 @@ export type GraphNetworkAuxPanel = "help";
 
 export type GraphNetworkPanels = {
   active: Nullable<GraphNetworkAuxPanel>;
+  isFocusRestored: boolean;
   onClose: () => void;
   onOpen: (panel: GraphNetworkAuxPanel) => void;
   onRestoreFocus: (panel: GraphNetworkAuxPanel) => void;
@@ -81,7 +82,9 @@ export function GraphNetworkPanel({
   const details = view?.kind === "details" ? view.target : null;
   const memory = useGraphNetworkPanelMemory({
     bookId: content.bookId,
+    details,
     focusBucketId: content.focusBucketId,
+    isFocusRestored: panels.isFocusRestored,
     onOpenEntry,
     panelId: GRAPH_NETWORK_PANEL.id,
     reader: content.reader,

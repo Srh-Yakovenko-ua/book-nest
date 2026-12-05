@@ -25,6 +25,10 @@ const CHARACTER_NODE_STYLES = {
   },
   emphasized: "border-primary/60",
   handle: "opacity-0",
+  highlighted: {
+    avatar: "zoom-overview:size-10",
+    name: "zoom-overview:flex zoom-overview:text-lg zoom-exploration:text-sm",
+  },
   name: "flex w-full min-w-0 items-start justify-center gap-1 text-xs leading-tight font-medium zoom-overview:hidden",
   pairs: "hidden text-xs text-muted-foreground zoom-details:block",
   selected: "border-primary ring-2 ring-primary/30",
@@ -44,6 +48,7 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const isSelected = selection?.kind === "character" && selection.id === id;
   const isEmphasized = emphasis?.characterIds.has(id) ?? false;
   const isDimmed = emphasis !== null && !isEmphasized && !isSelected;
+  const isHighlighted = isSelected || isEmphasized;
 
   return (
     <div className="relative">
@@ -70,7 +75,12 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
         onPointerLeave={() => onHoverChange(null)}
         type="button"
       >
-        <Avatar className={CHARACTER_NODE_STYLES.avatar}>
+        <Avatar
+          className={cn(
+            CHARACTER_NODE_STYLES.avatar,
+            isHighlighted && CHARACTER_NODE_STYLES.highlighted.avatar,
+          )}
+        >
           {node.displayMedia === null ? null : (
             <AvatarImage
               alt=""
@@ -83,7 +93,13 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
           )}
           <AvatarFallback>{name.trim().charAt(0).toUpperCase()}</AvatarFallback>
         </Avatar>
-        <span aria-hidden className={CHARACTER_NODE_STYLES.name}>
+        <span
+          aria-hidden
+          className={cn(
+            CHARACTER_NODE_STYLES.name,
+            isHighlighted && CHARACTER_NODE_STYLES.highlighted.name,
+          )}
+        >
           {node.isFavorite ? (
             <UiIcon className="mt-0.5 shrink-0 text-favorite" name="heart-fill" size={10} />
           ) : null}

@@ -6,11 +6,11 @@ import type { GraphWorkspacePositions } from "../../model/workspace/graph-worksp
 import type { GraphPersonCover } from "./use-graph-person-camera";
 
 import { isNetworkClusterId } from "../../model/workspace/graph-network-index";
-import { toGraphPersonBounds } from "../../model/workspace/graph-person-camera";
 import { GRAPH_NODE_BOX } from "../../model/workspace/graph-workspace-layout";
 import {
   fitsGraphNetworkArea,
   toGraphNetworkArea,
+  toGraphNetworkBounds,
   toGraphNetworkCameraLevel,
 } from "./use-graph-network-camera";
 
@@ -27,7 +27,7 @@ export function fitsNetworkPane({
     const box = isNetworkClusterId(id) ? GRAPH_NODE_BOX.cluster : GRAPH_NODE_BOX.character;
     return { ...box, hop: null, x: point.x - box.width / 2, y: point.y - box.height / 2 };
   });
-  const bounds = toGraphPersonBounds({ boxes, ring: null });
+  const bounds = toGraphNetworkBounds(boxes);
   if (bounds === null) return true;
   return fitsGraphNetworkArea({
     area: toGraphNetworkArea({ cover, ...pane }),

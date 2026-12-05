@@ -40,6 +40,7 @@ type GraphNetworkGroupLinkRowProps = {
 type GraphNetworkGroupLinksProps = {
   initial: Nullable<GraphNetworkListSnapshot>;
   kind: NetworkBucketLabel["kind"];
+  onListChange?: (list: GraphNetworkListSnapshot) => void;
   onOpen: GraphNetworkOpenAggregate;
   preview: Nullable<number>;
   related: GraphNetworkGroupRelated;
@@ -49,6 +50,7 @@ type GraphNetworkGroupLinksProps = {
 export function GraphNetworkGroupLinks({
   initial,
   kind,
+  onListChange,
   onOpen,
   preview,
   related,
@@ -81,6 +83,7 @@ export function GraphNetworkGroupLinks({
       items={related.groups}
       keyOf={(item) => item.aggregateId}
       namesOf={(item) => [item.label]}
+      onListChange={onListChange}
       preview={preview}
       renderItem={(item, row) => (
         <GraphNetworkGroupLinkRow

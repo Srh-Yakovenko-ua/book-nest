@@ -3,7 +3,7 @@ import type { CharacterGraphClusterView, CharacterGraphEdgeView, Nullable } from
 import { describe, expect, it } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type { NetworkScene } from "../../model/workspace/graph-network-scene";
 
@@ -77,8 +77,16 @@ function legendItems(): HTMLElement[] {
   return within(screen.getByRole("list", { name: copy.title })).getAllByRole("listitem");
 }
 
+function legendList(): Nullable<HTMLElement> {
+  return screen.queryByRole("list", { name: copy.title });
+}
+
+function legendTrigger(): HTMLElement {
+  return screen.getByRole("button", { name: copy.title });
+}
+
 function renderLegend(scene: NetworkScene) {
-  renderWithProviders(<GraphNetworkLegend items={toNetworkLegendItems(scene)} />);
+  return renderWithProviders(<GraphNetworkLegend items={toNetworkLegendItems(scene)} />);
 }
 
 function sampleLine(label: string): Element {
@@ -140,11 +148,67 @@ describe("GraphNetworkLegend", () => {
     expect(legendEntries()).toEqual([copy.character, copy.pair]);
   });
 
-  it("stays open without a button to collapse it", () => {
+  it("starts expanded behind a trigger that controls the entries", () => {
     renderLegend(SCENES.focus);
 
-    expect(screen.getByRole("list", { name: copy.title })).toBeVisible();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    const trigger = legendTrigger();
+    const controlled = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(controlled).toContainElement(legendList());
+  });
+
+  it("collapses to the trigger alone on click and keeps focus on it", async () => {
+    renderLegend(SCENES.focus);
+
+    await userEvent.click(legendTrigger());
+
+    expect(legendTrigger()).toHaveAttribute("aria-expanded", "false");
+    expect(legendTrigger()).toHaveFocus();
+    expect(legendList()).not.toBeInTheDocument();
+  });
+
+  it("toggles from the keyboard with Enter and Space and keeps focus on the trigger", async () => {
+    renderLegend(SCENES.focus);
+
+    await userEvent.tab();
+    expect(legendTrigger()).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
+    expect(legendTrigger()).toHaveAttribute("aria-expanded", "false");
+    expect(legendTrigger()).toHaveFocus();
+    expect(legendList()).not.toBeInTheDocument();
+
+    await userEvent.keyboard("[Space]");
+    expect(legendTrigger()).toHaveAttribute("aria-expanded", "true");
+    expect(legendTrigger()).toHaveFocus();
+    expect(legendList()).toBeVisible();
+  });
+
+  it.each([
+    ["overview", SCENES.overview, [copy.group, copy.groupLink, copy.count]],
+    [
+      "group map",
+      SCENES.focus,
+      [copy.character, copy.pair, copy.memberLink, copy.neighbor, copy.count],
+    ],
+  ] as const)("keeps the %s entries after reopening", async (_, scene, labels) => {
+    renderLegend(scene);
+
+    await userEvent.click(legendTrigger());
+    await userEvent.click(legendTrigger());
+
+    expect(legendTrigger()).toHaveAttribute("aria-expanded", "true");
+    expect(legendEntries()).toEqual(labels.map((label) => expect.stringContaining(label)));
+  });
+
+  it("stays collapsed when the overview gives way to a group map", async () => {
+    const { rerender } = renderLegend(SCENES.overview);
+
+    await userEvent.click(legendTrigger());
+    rerender(<GraphNetworkLegend items={toNetworkLegendItems(SCENES.focus)} />);
+
+    expect(legendTrigger()).toHaveAttribute("aria-expanded", "false");
+    expect(legendList()).not.toBeInTheDocument();
   });
 
   it("draws the external link sample dashed", () => {

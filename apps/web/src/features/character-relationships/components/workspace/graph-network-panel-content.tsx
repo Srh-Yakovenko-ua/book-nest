@@ -271,6 +271,7 @@ function GroupContent({
     <GraphNetworkGroupDetails
       kind={bucket.label.kind}
       members={members}
+      onListChange={memory.recordFocusList}
       onOpenAggregate={openAggregate}
       onOpenMember={({ characterId, list }) => {
         memory.record({ child: { id: characterId, kind: "character" }, list });
@@ -278,7 +279,7 @@ function GroupContent({
       }}
       onTabChange={onGroupTab}
       related={related}
-      restored={memory.restored}
+      restored={memory.focusList}
       tab={target.tab}
     />
   );

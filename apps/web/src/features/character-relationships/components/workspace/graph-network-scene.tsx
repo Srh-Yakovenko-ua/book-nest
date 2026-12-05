@@ -38,6 +38,7 @@ import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-contro
 import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
+import { toNetworkBadgeSpotsOnce } from "../../model/workspace/graph-network-badges";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
 import {
   GraphNetworkEmptyState,
@@ -314,6 +315,11 @@ export function GraphNetworkScene({
                 layoutKey={layoutKey}
                 network={{
                   aggregates,
+                  badgeSpots: toNetworkBadgeSpotsOnce({
+                    links: scene.links,
+                    positions: presentation.positions,
+                    restore,
+                  }),
                   connectionsList:
                     presentation.aggregates.length + presentation.connections.length === 0
                       ? null
@@ -459,8 +465,10 @@ function toMiniMapAuto({
   sceneKey: string;
 }): Nullable<NetworkMiniMapAuto> {
   if (pane === null) return current;
+  const fits = (measured: GraphPersonPaneSize) =>
+    fitsNetworkPane({ cover, pane: measured, positions });
   const decide = (measured: GraphPersonPaneSize): NetworkMiniMapAuto => ({
-    isOpen: !fitsNetworkPane({ cover, pane: measured, positions }),
+    isOpen: !fits(measured),
     layoutKey,
     narrowedPane: isPaneNarrowed ? measured : null,
     pane: isPaneNarrowed ? null : measured,
@@ -469,6 +477,8 @@ function toMiniMapAuto({
   if (current === null || current.sceneKey !== sceneKey || current.layoutKey !== layoutKey) {
     return decide(pane);
   }
+  const decidedPane = isPaneNarrowed ? current.narrowedPane : current.pane;
+  if (current.isOpen && decidedPane !== pane && fits(pane)) return decide(pane);
   if (isPaneNarrowed) {
     return current.narrowedPane === pane ? current : { ...current, narrowedPane: pane };
   }

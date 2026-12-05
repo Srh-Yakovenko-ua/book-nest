@@ -15,6 +15,7 @@ import type { GraphPersonCover } from "./use-graph-person-camera";
 
 export type GraphNetworkCanvasScene = {
   aggregates: ReadonlyMap<string, NetworkAggregateLink>;
+  badgeSpots: ReadonlyMap<string, number>;
   connectionsList: Nullable<GraphNetworkConnectionsList>;
   cover: GraphPersonCover;
   emphasis: Nullable<GraphPersonEmphasis>;
