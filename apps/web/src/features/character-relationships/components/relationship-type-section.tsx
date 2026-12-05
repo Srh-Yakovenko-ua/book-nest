@@ -1,28 +1,37 @@
 "use client";
 
-import type { SafeRelationshipEdgeView } from "@app/shared";
+import type { Nullable, SafeRelationshipEdgeView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
 import { SpoilerGate } from "@/components/spoiler-gate";
 import { Badge } from "@/components/ui/badge";
 
+import {
+  orderRelationshipParticipants,
+  toRelationshipRoleEdge,
+} from "../model/relationship-pair-presentation";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
+import { useRelationshipSideRoles } from "../model/use-relationship-pair-sides";
 import { RelationshipRevealButton } from "./relationship-reveal-button";
+import { RelationshipSideRoleText } from "./relationship-side-role-text";
 
 type RelationshipTypeSectionProps = {
+  focusCharacterId: Nullable<string>;
   isRevealPending: boolean;
   onReveal: () => void;
   relationship: SafeRelationshipEdgeView;
 };
 
 export function RelationshipTypeSection({
+  focusCharacterId,
   isRevealPending,
   onReveal,
   relationship,
 }: RelationshipTypeSectionProps) {
   const t = useTranslations("relationships");
   const labels = useRelationshipLabels();
+  const toSideRoles = useRelationshipSideRoles();
 
   if (relationship.typeHidden) {
     return (
@@ -40,10 +49,17 @@ export function RelationshipTypeSection({
   }
 
   const typeLabel = labels.edgeType(relationship);
-  const roles = [
-    { label: relationship.sourceLabel, name: relationship.source.name },
-    { label: relationship.targetLabel, name: relationship.target.name },
-  ].flatMap(({ label, name }) => (label === null ? [] : [{ label, name }]));
+  const [first, second] = orderRelationshipParticipants({
+    focusCharacterId,
+    source: relationship.source,
+    target: relationship.target,
+  });
+  const sides = toSideRoles({ edge: toRelationshipRoleEdge(relationship), first, second });
+  const roles = sides.flatMap((side) => {
+    if (side.role === null && side.note === null) return [];
+    const name = side.participantId === first.id ? first.name : second.name;
+    return [{ name, note: side.note, participantId: side.participantId, role: side.role }];
+  });
 
   return (
     <section className="flex flex-col gap-3">
@@ -73,10 +89,15 @@ export function RelationshipTypeSection({
       {roles.length === 0 ? null : (
         <div className="flex flex-col gap-1">
           <h4 className="text-xs font-semibold text-muted-foreground">{t("details.labels")}</h4>
-          <ul className="flex flex-col gap-0.5 text-sm text-foreground">
-            {roles.map((role) => (
-              <li className="wrap-anywhere" key={role.name}>
-                {t("card.participantLabel", role)}
+          <ul className="flex flex-col gap-1.5 text-sm text-foreground">
+            {roles.map(({ name, note, participantId, role }) => (
+              <li className="flex min-w-0 flex-col gap-0.5" key={participantId}>
+                {role === null ? null : <RelationshipSideRoleText name={name} role={role} />}
+                {note === null ? null : (
+                  <span className="text-xs wrap-anywhere text-muted-foreground">
+                    {t("card.participantLabel", { label: note, name })}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -65,12 +65,16 @@ export function RelationshipPositionFields({
   const ids = {
     audio: `relationship-${edge}-audio`,
     chapter: `relationship-${edge}-chapter`,
+    hint: `relationship-${edge}-hint`,
     page: `relationship-${edge}-page`,
   };
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-3 text-sm font-medium text-foreground">{t(edge)}</legend>
+    <fieldset aria-describedby={ids.hint} className="flex min-w-0 flex-col gap-3">
+      <legend className="mb-1 text-sm font-medium text-foreground">{t(edge)}</legend>
+      <p className="text-xs text-muted-foreground" id={ids.hint}>
+        {t(`${edge}Hint` as const)}
+      </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor={ids.chapter}>{t("chapter")}</Label>

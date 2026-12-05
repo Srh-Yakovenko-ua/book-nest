@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
 import {
@@ -22,6 +24,7 @@ type RelationshipDetailsDialogProps = {
   onEdit?: RelationshipAction;
   open: boolean;
   relationshipId: string;
+  returnFocusTo?: Nullable<HTMLElement>;
   scope: RelationshipScope;
 };
 
@@ -31,10 +34,19 @@ export function RelationshipDetailsDialog({
   onEdit,
   open,
   relationshipId,
+  returnFocusTo,
   scope,
 }: RelationshipDetailsDialogProps) {
   const t = useTranslations("relationships.details");
   const contentKey = JSON.stringify([relationshipId, toRelationshipScopeKey(scope)]);
+
+  function returnFocusToOpener(event: Event) {
+    if (!returnFocusTo) return;
+    event.preventDefault();
+    const wasUnmountedWhileOpen = open;
+    if (wasUnmountedWhileOpen || !returnFocusTo.isConnected) return;
+    returnFocusTo.focus({ preventScroll: true });
+  }
 
   return (
     <Dialog
@@ -43,7 +55,11 @@ export function RelationshipDetailsDialog({
       }}
       open={open}
     >
-      <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent
+        className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl"
+        closeLabel={t("close")}
+        onCloseAutoFocus={returnFocusToOpener}
+      >
         <DialogHeader className="min-w-0 pr-8 text-left">
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("description")}</DialogDescription>

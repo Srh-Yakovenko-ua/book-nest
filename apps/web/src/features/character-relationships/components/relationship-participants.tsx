@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
+import { orderRelationshipParticipants } from "../model/relationship-pair-presentation";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 
 const PARTICIPANTS_SIZE = {
@@ -41,7 +42,11 @@ export function RelationshipParticipants({
 }: RelationshipParticipantsProps) {
   const labels = useRelationshipLabels();
   const isSourceFocused = edge.source.id === focusCharacterId;
-  const [first, second] = isSourceFocused ? [edge.target, edge.source] : [edge.source, edge.target];
+  const [first, second] = orderRelationshipParticipants({
+    focusCharacterId,
+    source: edge.source,
+    target: edge.target,
+  });
 
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

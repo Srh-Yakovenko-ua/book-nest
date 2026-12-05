@@ -15,9 +15,15 @@ import { Badge } from "@/components/ui/badge";
 import type { RelationshipActions } from "../model/relationship-adapter";
 
 import { hasRelationshipActions } from "../model/relationship-adapter";
+import {
+  orderRelationshipParticipants,
+  toRelationshipRoleEdge,
+} from "../model/relationship-pair-presentation";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
+import { useRelationshipSideRoles } from "../model/use-relationship-pair-sides";
 import { RelationshipActionsMenu } from "./relationship-actions-menu";
 import { RelationshipParticipants } from "./relationship-participants";
+import { RelationshipSideRoleText } from "./relationship-side-role-text";
 import { RelationshipStateBadges } from "./relationship-state-badges";
 
 const RELATIONSHIP_CARD = {
@@ -77,7 +83,7 @@ export function RelationshipCard({
         <RelationshipStateBadges state={effectiveState} />
       </ul>
 
-      <RelationshipRoleLabels relationship={relationship} />
+      <RelationshipSideRoleLines focusCharacterId={focusCharacterId} relationship={relationship} />
 
       {effectiveState === null ? null : <RelationshipDescriptionExcerpt state={effectiveState} />}
 
@@ -139,22 +145,44 @@ function RelationshipDescriptionExcerpt({ state }: { state: SafeBookStateView })
   );
 }
 
-function RelationshipRoleLabels({ relationship }: { relationship: SafeRelationshipEdgeView }) {
+function RelationshipSideRoleLines({
+  focusCharacterId,
+  relationship,
+}: {
+  focusCharacterId: Nullable<string>;
+  relationship: SafeRelationshipEdgeView;
+}) {
   const t = useTranslations("relationships.card");
-  const roles = (
-    [
-      { label: relationship.sourceLabel, name: relationship.source.name, side: "source" },
-      { label: relationship.targetLabel, name: relationship.target.name, side: "target" },
-    ] as const
-  ).flatMap(({ label, name, side }) => (label === null ? [] : [{ label, name, side }]));
+  const toSideRoles = useRelationshipSideRoles();
+  const [first, second] = orderRelationshipParticipants({
+    focusCharacterId,
+    source: relationship.source,
+    target: relationship.target,
+  });
+  const sides = toSideRoles({ edge: toRelationshipRoleEdge(relationship), first, second });
+  const lines = sides.flatMap((side) => {
+    const role = side.participantId === focusCharacterId ? null : side.role;
+    if (role === null && side.note === null) return [];
+    const name = side.participantId === first.id ? first.name : second.name;
+    return [{ name, note: side.note, participantId: side.participantId, role }];
+  });
 
-  if (roles.length === 0) return null;
+  if (lines.length === 0) return null;
 
   return (
-    <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-      {roles.map(({ label, name, side }) => (
-        <li className="wrap-anywhere" key={side}>
-          {t("participantLabel", { label, name })}
+    <ul className="flex flex-col gap-1">
+      {lines.map(({ name, note, participantId, role }) => (
+        <li className="flex min-w-0 flex-col gap-0.5" key={participantId}>
+          {role === null ? null : (
+            <span className="text-sm text-foreground">
+              <RelationshipSideRoleText name={name} role={role} />
+            </span>
+          )}
+          {note === null ? null : (
+            <span className="text-xs wrap-anywhere text-muted-foreground">
+              {t("participantLabel", { label: note, name })}
+            </span>
+          )}
         </li>
       ))}
     </ul>

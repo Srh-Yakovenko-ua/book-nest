@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
@@ -13,11 +15,17 @@ import {
 } from "@/components/ui/dialog";
 import { useCloseGuard } from "@/hooks/use-close-guard";
 
+import type { RelationshipDetailsOpener } from "../model/relationship-adapter";
 import type {
   RelationshipAuthoringContext,
   RelationshipDraftState,
   RelationshipEditorTarget,
 } from "../model/relationship-authoring";
+import type {
+  RelationshipExistingAction,
+  RelationshipExistingActionHandler,
+  RelationshipExistingNavigation,
+} from "../model/relationship-existing-action";
 
 import { toRelationshipAuthoringSubject } from "../model/relationship-authoring";
 import { focusFirstRelationshipControl } from "../model/relationship-editor-focus";
@@ -28,16 +36,21 @@ const CLEAN_DRAFT: RelationshipDraftState = { isDirty: false, isPending: false }
 
 export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
   onClose: () => void;
+  onOpenDetails?: RelationshipDetailsOpener;
+  onOpenExisting?: RelationshipExistingActionHandler;
   open: boolean;
+  returnFocusTo?: Nullable<HTMLElement>;
   target: RelationshipEditorTarget;
 };
 
 export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
-  const { onClose, open, target } = props;
+  const { onClose, onOpenDetails, onOpenExisting, open, returnFocusTo, target } = props;
   const subject = toRelationshipAuthoringSubject(props);
   const t = useTranslations("relationships.editor");
   const tDiscardChanges = useTranslations("common.discardChanges");
   const [draft, setDraft] = useState<RelationshipDraftState>(CLEAN_DRAFT);
+  const [existingAfterDiscard, setExistingAfterDiscard] =
+    useState<Nullable<RelationshipExistingAction>>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const isEdit = target.mode === "edit";
 
@@ -52,7 +65,31 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
     isOpen: open,
     isPending: draft.isPending,
     onClose,
+    onLeave:
+      existingAfterDiscard === null || onOpenExisting === undefined
+        ? undefined
+        : () => onOpenExisting(existingAfterDiscard),
   });
+
+  function returnFocusToOpener(event: Event) {
+    event.preventDefault();
+    const wasUnmountedWhileOpen = open;
+    if (wasUnmountedWhileOpen || !returnFocusTo?.isConnected) return;
+    returnFocusTo.focus({ preventScroll: true });
+  }
+
+  const openExisting =
+    onOpenExisting === undefined
+      ? undefined
+      : ({ action, hasUnsavedDetails }: RelationshipExistingNavigation) => {
+          if (draft.isPending) return;
+          if (!hasUnsavedDetails) {
+            onOpenExisting(action);
+            return;
+          }
+          setExistingAfterDiscard(action);
+          guard.requestClose();
+        };
 
   return (
     <>
@@ -64,6 +101,8 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
       >
         <DialogContent
           className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl"
+          closeLabel={t("actions.close")}
+          onCloseAutoFocus={returnFocusToOpener}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             focusDraft();
@@ -80,6 +119,8 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
             <RelationshipCreateForm
               onCancel={guard.requestClose}
               onDraftChange={setDraft}
+              onOpenDetails={onOpenDetails}
+              onOpenExisting={openExisting}
               onSaved={onClose}
               subject={subject}
             />
@@ -88,6 +129,7 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
               onCancel={guard.requestClose}
               onDraftChange={setDraft}
               onSaved={onClose}
+              presetBookId={target.bookId}
               relationshipId={target.relationshipId}
               subject={subject}
             />
@@ -101,6 +143,10 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
         description={t("discard.description")}
         title={t("discard.title")}
         {...guard.discardDialog}
+        onOpenChange={(isPromptOpen) => {
+          guard.discardDialog.onOpenChange(isPromptOpen);
+          if (!isPromptOpen) setExistingAfterDiscard(null);
+        }}
       />
     </>
   );

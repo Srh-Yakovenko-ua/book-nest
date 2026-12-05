@@ -1,6 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
+import type {
+  CharacterRelationshipListItemView,
+  Nullable,
+  SafeRelationshipEdgeView,
+} from "@app/shared";
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -47,6 +51,20 @@ const SERIES_BOOKS = [
   "Хрещення вогнем",
 ] as const;
 
+const STEP_FAMILY = {
+  alicent: makeRelationshipParticipant({
+    gender: "female",
+    id: "alicent-hightower",
+    name: "Alicent Hightower",
+  }),
+  labels: { sourceLabel: "Королева-мачуха", targetLabel: "Спадкоємиця Залізного трону" },
+  rhaenyra: makeRelationshipParticipant({
+    gender: "female",
+    id: "rhaenyra-targaryen",
+    name: "Rhaenyra Targaryen",
+  }),
+};
+
 function bookSummaries() {
   return SERIES_BOOKS.map((title, index) =>
     makeRelationshipBookState({
@@ -75,6 +93,15 @@ function renderCard({
       showBookSummaries={showBookSummaries}
     />,
   );
+}
+
+function stepEdge(overrides: Partial<SafeRelationshipEdgeView> = {}): SafeRelationshipEdgeView {
+  return makeRelationshipEdge({
+    source: STEP_FAMILY.alicent,
+    target: STEP_FAMILY.rhaenyra,
+    type: "step_parent_of",
+    ...overrides,
+  });
 }
 
 describe("RelationshipCard type", () => {
@@ -243,6 +270,72 @@ describe("RelationshipCard participants", () => {
     expect(screen.getByText(`${NAMES.source}: син`)).toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
   });
+});
+
+describe("RelationshipCard roles", () => {
+  it.each([
+    {
+      profile: STEP_FAMILY.rhaenyra.id,
+      shown: "Alicent Hightower — мачуха",
+      view: "the profile of Rhaenyra",
+      withheld: "Rhaenyra Targaryen — падчерка",
+    },
+    {
+      profile: STEP_FAMILY.alicent.id,
+      shown: "Rhaenyra Targaryen — падчерка",
+      view: "the profile of Alicent",
+      withheld: "Alicent Hightower — мачуха",
+    },
+  ])("names the other character with her role toward $view", ({ profile, shown, withheld }) => {
+    renderCard({
+      focusCharacterId: profile,
+      item: makeRelationshipListItem({ relationship: stepEdge() }),
+    });
+
+    const card = screen.getByRole("article");
+    expect(card).toHaveTextContent(shown);
+    expect(card).not.toHaveTextContent(withheld);
+  });
+
+  it("keeps a legacy label as a note under the role it belongs to", () => {
+    renderCard({
+      focusCharacterId: STEP_FAMILY.rhaenyra.id,
+      item: makeRelationshipListItem({
+        relationship: stepEdge({ sourceLabel: STEP_FAMILY.labels.sourceLabel }),
+      }),
+    });
+
+    expect(screen.getByText("Alicent Hightower: Королева-мачуха")).toBeInTheDocument();
+    expect(screen.getByRole("article")).toHaveTextContent(
+      /Alicent Hightower — мачуха\s*Alicent Hightower: Королева-мачуха/,
+    );
+  });
+
+  it.each([
+    { type: null, typeState: "withheld" },
+    { type: "step_parent_of", typeState: "still attached" },
+  ] as const)(
+    "shows no role or legacy note of a hidden-type relationship whose type is $typeState",
+    ({ type }) => {
+      renderCard({
+        item: makeRelationshipListItem({
+          relationship: makeMaskedRelationshipEdge({
+            ...STEP_FAMILY.labels,
+            source: STEP_FAMILY.alicent,
+            target: STEP_FAMILY.rhaenyra,
+            type,
+          }),
+        }),
+      });
+
+      expect(screen.getByText(copy.card.typeHidden)).toBeInTheDocument();
+      expect(screen.queryByText("Alicent Hightower: Королева-мачуха")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Rhaenyra Targaryen: Спадкоємиця Залізного трону"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("article")).not.toHaveTextContent(/мачуха|падчерка/);
+    },
+  );
 });
 
 describe("RelationshipCard book summaries", () => {

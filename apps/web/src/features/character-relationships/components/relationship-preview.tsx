@@ -62,7 +62,13 @@ export function RelationshipPreview({ announcedSemantics, semantics }: Relations
   );
 }
 
-export function RelationshipPreviewPair({ semantics }: { semantics: RelationshipCreateSemantics }) {
+function previewArrow(semantics: RelationshipCreateSemantics): PreviewArrow {
+  if (semantics.directionality === "symmetric") return "both";
+  const { source } = toEffectiveCreateEndpoints(semantics);
+  return source.id === semantics.participantA.id ? "forward" : "backward";
+}
+
+function RelationshipPreviewPair({ semantics }: { semantics: RelationshipCreateSemantics }) {
   const Arrow = RELATIONSHIP_PREVIEW.arrows[previewArrow(semantics)];
 
   return (
@@ -75,10 +81,4 @@ export function RelationshipPreviewPair({ semantics }: { semantics: Relationship
       <TruncatedText text={semantics.participantB.name} />
     </div>
   );
-}
-
-function previewArrow(semantics: RelationshipCreateSemantics): PreviewArrow {
-  if (semantics.directionality === "symmetric") return "both";
-  const { source } = toEffectiveCreateEndpoints(semantics);
-  return source.id === semantics.participantA.id ? "forward" : "backward";
 }

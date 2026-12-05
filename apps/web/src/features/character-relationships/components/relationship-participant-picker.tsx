@@ -158,7 +158,10 @@ export function RelationshipParticipantPicker({
           <ParticipantClearButton clear={visibleClear} disabled={bookId === null} />
         )}
       </div>
-      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
+      <PopoverContent
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) min-w-64 p-0"
+      >
         <ParticipantSearchPanel
           bookId={bookId}
           excludedIds={excludedIds}

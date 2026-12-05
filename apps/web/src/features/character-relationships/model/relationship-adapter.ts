@@ -1,3 +1,5 @@
+import type { Nullable } from "@app/shared";
+
 export type RelationshipAction = (relationshipId: string) => void;
 
 export type RelationshipActions = {
@@ -17,6 +19,14 @@ export type RelationshipDeleteAction = (
 
 export type RelationshipDeleteOptions = {
   onCloseAutoFocus: (event: Event) => void;
+};
+
+export type RelationshipDetailsOpener = (target: RelationshipDetailsTarget) => void;
+
+export type RelationshipDetailsTarget = {
+  bookId: Nullable<string>;
+  relationshipId: string;
+  returnFocusTo: Nullable<HTMLElement>;
 };
 
 export function hasRelationshipActions(actions: RelationshipActions): boolean {

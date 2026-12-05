@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 
 import type {
-  RelationshipAuthoringActions,
+  RelationshipListAuthoringActions,
   RelationshipScope,
 } from "@/features/character-relationships";
 
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import {
   getBookGraphWorkspacePath,
   RelationshipList,
-  useRelationshipAuthoring,
+  useRelationshipListAuthoring,
 } from "@/features/character-relationships";
 import { Link, useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
@@ -39,7 +39,7 @@ export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
   const [view, setView] = useCharactersViewMode();
   const router = useRouter();
   const scope: BookRelationshipScope = { bookId: book.id, kind: "book" };
-  const authoring = useRelationshipAuthoring({
+  const authoring = useRelationshipListAuthoring({
     bookOptions: [{ id: book.id, title: book.title }],
     scope,
   });
@@ -79,7 +79,7 @@ function renderView({
   scope,
   view,
 }: {
-  actions: RelationshipAuthoringActions;
+  actions: RelationshipListAuthoringActions;
   book: BookView;
   scope: BookRelationshipScope;
   view: Exclude<CharactersViewMode, "graph">;

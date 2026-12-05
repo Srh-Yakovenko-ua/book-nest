@@ -1,9 +1,7 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
@@ -13,20 +11,15 @@ import { isGlobalCharacterScope, toRelationshipScopeKey } from "../model/relatio
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useRelationshipListQuery } from "../model/use-relationship-list-query";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
-import { RelationshipDetailsDialog } from "./relationship-details-dialog";
 import { RelationshipListContent, toRelationshipListView } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
-
-type DetailsTarget = {
-  open: boolean;
-  relationshipId: string;
-};
 
 type RelationshipListProps = {
   bookOptions?: readonly RelationshipBookOption[];
   onCreate?: () => void;
   onDelete?: RelationshipAction;
   onEdit?: RelationshipAction;
+  onOpen: RelationshipAction;
   scope: RelationshipScope;
 };
 
@@ -35,12 +28,12 @@ export function RelationshipList({
   onCreate,
   onDelete,
   onEdit,
+  onOpen,
   scope,
 }: RelationshipListProps) {
   const t = useTranslations("relationships.list");
   const query = useRelationshipListQuery(scope);
   const list = useRelationshipList({ criteria: query.criteria, scope });
-  const [details, setDetails] = useState<Nullable<DetailsTarget>>(null);
   const resultsStartRef = useRef<HTMLDivElement>(null);
 
   const items = list.data?.items ?? [];
@@ -65,19 +58,7 @@ export function RelationshipList({
 
   function openDetails(relationshipId: string) {
     captureScrollPosition();
-    setDetails({ open: true, relationshipId });
-  }
-
-  function closeDetails() {
-    setDetails((current) => (current === null ? null : { ...current, open: false }));
-  }
-
-  function runFromDetails(action: RelationshipAction | undefined) {
-    if (action === undefined) return undefined;
-    return (relationshipId: string) => {
-      closeDetails();
-      action(relationshipId);
-    };
+    onOpen(relationshipId);
   }
 
   return (
@@ -104,17 +85,6 @@ export function RelationshipList({
         totalCount={totalCount}
         view={view}
       />
-
-      {details === null ? null : (
-        <RelationshipDetailsDialog
-          onClose={closeDetails}
-          onDelete={runFromDetails(onDelete)}
-          onEdit={runFromDetails(onEdit)}
-          open={details.open}
-          relationshipId={details.relationshipId}
-          scope={scope}
-        />
-      )}
     </section>
   );
 }

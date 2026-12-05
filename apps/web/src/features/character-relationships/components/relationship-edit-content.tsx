@@ -20,6 +20,7 @@ type RelationshipEditContentProps = {
   onCancel: () => void;
   onDraftChange: (draft: RelationshipDraftState) => void;
   onSaved: () => void;
+  presetBookId?: string;
   relationshipId: string;
   subject: RelationshipAuthoringSubject;
 };
@@ -28,6 +29,7 @@ export function RelationshipEditContent({
   onCancel,
   onDraftChange,
   onSaved,
+  presetBookId,
   relationshipId,
   subject,
 }: RelationshipEditContentProps) {
@@ -77,6 +79,7 @@ export function RelationshipEditContent({
       onCancel={onCancel}
       onDraftChange={onDraftChange}
       onSaved={onSaved}
+      presetBookId={presetBookId}
       relationship={editable.data}
       subject={subject}
     />

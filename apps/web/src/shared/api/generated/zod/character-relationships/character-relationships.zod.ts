@@ -35,6 +35,9 @@ export const characterRelationshipsControllerListQueryContextBookIdRegExp = new 
 );
 export const characterRelationshipsControllerListQueryIntensitiesMax = 100;
 
+export const characterRelationshipsControllerListQueryOtherCharacterIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
 export const characterRelationshipsControllerListQueryRelationshipTypesMax = 100;
 
 export const characterRelationshipsControllerListQueryScopeIdRegExp = new RegExp(
@@ -107,6 +110,13 @@ export const CharacterRelationshipsControllerListQueryParams = zod.object({
     .optional()
     .describe("Comma-separated or repeated"),
   isCanonical: zod.string().optional(),
+  otherCharacterId: zod
+    .uuid()
+    .regex(characterRelationshipsControllerListQueryOtherCharacterIdRegExp)
+    .optional()
+    .describe(
+      "Only relationships between the scope character and this character, in either direction (character scope only, must differ from scopeId)",
+    ),
   q: zod
     .string()
     .optional()
@@ -432,6 +442,17 @@ export const CharacterRelationshipsControllerListResponse = zod.object({
               width: zod.number(),
             })
             .nullable(),
+          gender: zod
+            .union([
+              zod.literal("female"),
+              zod.literal("male"),
+              zod.literal("non_binary"),
+              zod.literal("agender_or_na"),
+              zod.literal("unknown"),
+              zod.literal("custom"),
+              zod.literal(null),
+            ])
+            .nullish(),
           id: zod.string(),
           name: zod.string(),
         }),
@@ -454,6 +475,17 @@ export const CharacterRelationshipsControllerListResponse = zod.object({
               width: zod.number(),
             })
             .nullable(),
+          gender: zod
+            .union([
+              zod.literal("female"),
+              zod.literal("male"),
+              zod.literal("non_binary"),
+              zod.literal("agender_or_na"),
+              zod.literal("unknown"),
+              zod.literal("custom"),
+              zod.literal(null),
+            ])
+            .nullish(),
           id: zod.string(),
           name: zod.string(),
         }),
@@ -1538,6 +1570,17 @@ export const CharacterRelationshipsControllerGetByIdResponse = zod.object({
           width: zod.number(),
         })
         .nullable(),
+      gender: zod
+        .union([
+          zod.literal("female"),
+          zod.literal("male"),
+          zod.literal("non_binary"),
+          zod.literal("agender_or_na"),
+          zod.literal("unknown"),
+          zod.literal("custom"),
+          zod.literal(null),
+        ])
+        .nullish(),
       id: zod.string(),
       name: zod.string(),
     }),
@@ -1560,6 +1603,17 @@ export const CharacterRelationshipsControllerGetByIdResponse = zod.object({
           width: zod.number(),
         })
         .nullable(),
+      gender: zod
+        .union([
+          zod.literal("female"),
+          zod.literal("male"),
+          zod.literal("non_binary"),
+          zod.literal("agender_or_na"),
+          zod.literal("unknown"),
+          zod.literal("custom"),
+          zod.literal(null),
+        ])
+        .nullish(),
       id: zod.string(),
       name: zod.string(),
     }),

@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { CharacterRelationshipSafeDetailsView } from "@app/shared";
+import type { CharacterRelationshipSafeDetailsView, Nullable } from "@app/shared";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { act } from "react";
+import { act, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -24,6 +24,7 @@ import {
 } from "../model/relationships.fixtures";
 import { RelationshipDetailsDialog } from "./relationship-details-dialog";
 import { RelationshipList } from "./relationship-list";
+import { useRelationshipListAuthoring } from "./use-relationship-list-authoring";
 
 type DetailsReply = (url: URL) => Promise<Response>;
 
@@ -37,7 +38,7 @@ const copy = messages.relationships;
 
 const BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 
-const BOOK_SCOPE: RelationshipScope = { bookId: BOOK_ID, kind: "book" };
+const BOOK_SCOPE: Extract<RelationshipScope, { kind: "book" }> = { bookId: BOOK_ID, kind: "book" };
 
 const DETAILS_PATH = `/api/character-relationships/${RELATIONSHIP_FIXTURE.relationshipId}`;
 
@@ -105,6 +106,27 @@ function lastDetailsParams(): Record<string, string> {
   return Object.fromEntries(request.searchParams);
 }
 
+async function openDetails(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole("button", { name: OPEN_LABEL }));
+  const dialog = await screen.findByRole("dialog", { name: copy.details.title });
+  await within(dialog).findByText(copy.details.type.hiddenTitle);
+  return dialog;
+}
+
+function RelationshipsPanel() {
+  const authoring = useRelationshipListAuthoring({
+    bookOptions: [RELATIONSHIP_FIXTURE.book],
+    scope: BOOK_SCOPE,
+  });
+
+  return (
+    <NuqsTestingAdapter hasMemory>
+      <RelationshipList onOpen={authoring.actions.onOpen} scope={BOOK_SCOPE} />
+      {authoring.dialogs}
+    </NuqsTestingAdapter>
+  );
+}
+
 function renderDialog({ onDelete, onEdit, scope = BOOK_SCOPE }: DialogRender = {}) {
   return renderWithProviders(
     <RelationshipDetailsDialog
@@ -120,6 +142,39 @@ function renderDialog({ onDelete, onEdit, scope = BOOK_SCOPE }: DialogRender = {
 
 function requestedUrls(): URL[] {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://localhost"));
+}
+
+function ReturnFocusHost({ withReturnTarget }: { withReturnTarget: boolean }) {
+  const createRef = useRef<HTMLButtonElement>(null);
+  const [isCreateShown, setIsCreateShown] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
+  const [returnFocusTo, setReturnFocusTo] = useState<Nullable<HTMLElement>>(null);
+
+  function openWithReturnTarget() {
+    setReturnFocusTo(createRef.current);
+    setIsOpen(true);
+  }
+
+  return (
+    <>
+      {isCreateShown ? (
+        <button ref={createRef} type="button">
+          {copy.toolbar.create}
+        </button>
+      ) : null}
+      <button onClick={openWithReturnTarget} type="button">
+        {OPEN_LABEL}
+      </button>
+      <RelationshipDetailsDialog
+        onClose={() => setIsOpen(false)}
+        onDelete={() => setIsCreateShown(false)}
+        open={isOpen}
+        relationshipId={RELATIONSHIP_FIXTURE.relationshipId}
+        returnFocusTo={withReturnTarget ? returnFocusTo : undefined}
+        scope={BOOK_SCOPE}
+      />
+    </>
+  );
 }
 
 function serverDetails(url: URL): CharacterRelationshipSafeDetailsView {
@@ -379,13 +434,20 @@ describe("RelationshipDetailsDialog actions", () => {
   });
 });
 
+describe("RelationshipDetailsDialog close button", () => {
+  it("names the close button in the reader's language", async () => {
+    renderDialog();
+
+    const dialog = await screen.findByRole("dialog", { name: copy.details.title });
+
+    expect(within(dialog).getByRole("button", { name: copy.details.close })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+});
+
 describe("RelationshipDetailsDialog reset", () => {
   it("opens masked again after a reveal once the dialog is closed and reopened", async () => {
-    renderWithProviders(
-      <NuqsTestingAdapter hasMemory>
-        <RelationshipList scope={BOOK_SCOPE} />
-      </NuqsTestingAdapter>,
-    );
+    renderWithProviders(<RelationshipsPanel />);
 
     await userEvent.click(await screen.findByRole("button", { name: OPEN_LABEL }));
     const dialog = await screen.findByRole("dialog", { name: copy.details.title });
@@ -405,5 +467,55 @@ describe("RelationshipDetailsDialog reset", () => {
     ).toBeInTheDocument();
     expect(within(reopened).queryByText(copy.types.guardian_of)).not.toBeInTheDocument();
     await waitFor(() => expect(lastDetailsParams()).toEqual({ scope: "book", scopeId: BOOK_ID }));
+  });
+});
+
+describe("RelationshipDetailsDialog return focus", () => {
+  it("focuses the return target instead of the opener after Escape", async () => {
+    renderWithProviders(<ReturnFocusHost withReturnTarget />);
+    const returnTarget = screen.getByRole("button", { name: copy.toolbar.create });
+    await openDetails();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(returnTarget).toHaveFocus());
+  });
+
+  it("focuses the return target instead of the opener after the close button", async () => {
+    renderWithProviders(<ReturnFocusHost withReturnTarget />);
+    const returnTarget = screen.getByRole("button", { name: copy.toolbar.create });
+    const dialog = await openDetails();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.details.close }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(returnTarget).toHaveFocus());
+  });
+
+  it("closes without focusing a return target that left the page while it was open", async () => {
+    renderWithProviders(<ReturnFocusHost withReturnTarget />);
+    const returnTarget = screen.getByRole("button", { name: copy.toolbar.create });
+    const dialog = await openDetails();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: copy.details.actions.delete }),
+    );
+    expect(returnTarget).not.toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(returnTarget).not.toHaveFocus();
+  });
+
+  it("returns focus to the opener when no return target is given", async () => {
+    renderWithProviders(<ReturnFocusHost withReturnTarget={false} />);
+    const opener = screen.getByRole("button", { name: OPEN_LABEL });
+    await openDetails();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 });

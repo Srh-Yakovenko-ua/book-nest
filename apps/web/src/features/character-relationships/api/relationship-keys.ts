@@ -30,6 +30,7 @@ const RELATIONSHIP_KEY_SEGMENTS = {
   graph: "graph",
   graphLayout: "graph-layout",
   list: "list",
+  pair: "pair",
   path: "path",
   roster: "relationship-roster",
   workspace: "workspace",
@@ -88,6 +89,14 @@ export const relationshipKeys = {
     criteria: RelationshipListCriteria;
     scopeKey: RelationshipScopeKey;
   }) => [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.list, scopeKey, criteria] as const,
+  pair: ({
+    participantAId,
+    participantBId,
+  }: {
+    participantAId: Nullable<string>;
+    participantBId: Nullable<string>;
+  }) =>
+    [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.pair, participantAId, participantBId] as const,
   path: (pathQuery: RelationshipGraphPathQuery) =>
     [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.path, pathQuery] as const,
   roleSuggestions: (term: string) => [RELATIONSHIP_KEY_ROOTS.roleSuggestions, term] as const,

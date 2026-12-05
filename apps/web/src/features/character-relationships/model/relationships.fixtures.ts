@@ -7,6 +7,7 @@ import type {
   CharacterRelationshipDetailsView,
   CharacterRelationshipListItemView,
   CharacterRelationshipSafeDetailsView,
+  MediaView,
   PaginatedCharacterRelationshipListView,
   SafeBookStateView,
   SafeParticipantView,
@@ -24,6 +25,8 @@ type RelationshipPageMeta = Partial<
 >;
 
 export const RELATIONSHIP_FIXTURE = {
+  avatarUrl:
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   book: { id: "8f2d5c3a-1b4e-4c6d-9a7b-2e3f4a5b6c7d", title: "Останнє бажання" },
   ciri: { id: "c1c1c1c1-0000-4000-8000-000000000001", name: "Цірі" },
   description: "Ґеральт обіцяє забрати дитину, про яку ще не знає.",
@@ -121,6 +124,21 @@ export function makeNumberedRelationshipItem(number: number): CharacterRelations
       }),
     }),
   });
+}
+
+export function makeRelationshipAvatar(): MediaView {
+  const { avatarUrl, timestamp } = RELATIONSHIP_FIXTURE;
+  return {
+    contentType: "image/png",
+    createdAt: timestamp,
+    height: 1,
+    id: "media-avatar-1",
+    kind: "avatar",
+    name: "avatar.png",
+    sizeBytes: 68,
+    urls: { card: avatarUrl, full: avatarUrl, thumb: avatarUrl },
+    width: 1,
+  };
 }
 
 export function makeRelationshipBookState(

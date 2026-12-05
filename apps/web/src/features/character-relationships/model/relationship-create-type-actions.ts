@@ -15,6 +15,8 @@ export type RelationshipCustomTypeChoice = Pick<
   "directionality" | "name"
 >;
 
+export type RelationshipTypeActions = ReturnType<typeof createRelationshipTypeActions>;
+
 export function createRelationshipTypeActions({
   form,
   onOrientationReset,

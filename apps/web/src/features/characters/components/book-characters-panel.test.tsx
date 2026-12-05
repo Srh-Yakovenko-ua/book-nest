@@ -261,12 +261,9 @@ describe("BookCharactersPanel relationships mode", () => {
     await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
     await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
     await pickType(copy.types.guardian_of);
-    await userEvent.click(within(dialog).getByRole("button", { name: editor.actions.next }));
-    const create = await within(dialog).findByRole("button", { name: editor.actions.create });
+    const create = within(dialog).getByRole("button", { name: editor.actions.create });
 
-    expect(
-      within(dialog).getByRole("heading", { name: `${editor.steps.bookHeading} ${BOOK.title}` }),
-    ).toBeVisible();
+    expect(within(dialog).getByText(BOOK.title)).toBeVisible();
     expect(
       within(dialog).queryByRole("combobox", { name: editor.book.label }),
     ).not.toBeInTheDocument();
