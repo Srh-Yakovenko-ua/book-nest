@@ -40,6 +40,18 @@ describe("toRelationshipGraphEdgeGeometry", () => {
     ).toEqual({ arrow: null, label: { x: 260, y: 20 }, path: "M 120,20 L 400,20" });
   });
 
+  it("puts the label at the given share of the line between the borders", () => {
+    expect(
+      toRelationshipGraphEdgeGeometry({
+        isDirected: false,
+        labelAt: 0.25,
+        lane: 0,
+        source: NODE_BOXES.left,
+        target: NODE_BOXES.right,
+      })?.label,
+    ).toEqual({ x: 190, y: 20 });
+  });
+
   it("draws nothing between two nodes in the same spot", () => {
     expect(
       toRelationshipGraphEdgeGeometry({

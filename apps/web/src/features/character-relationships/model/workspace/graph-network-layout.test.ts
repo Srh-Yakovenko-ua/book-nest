@@ -112,6 +112,31 @@ const HOME = groupedGraph({
   ],
 });
 
+const KEEP_BUCKET = "cluster:group:keep";
+
+const KEEP_LINKS: [string, string][] = [
+  ["keep-02", "keep-03"],
+  ["keep-06", "keep-01"],
+  ["keep-04", "keep-03"],
+  ["keep-08", "keep-01"],
+  ["keep-01", "keep-07"],
+  ["keep-01", "keep-05"],
+  ["keep-02", "dragon-01"],
+  ["keep-02", "dragon-02"],
+  ["keep-02", "dragon-03"],
+  ["keep-01", "dragon-04"],
+  ["keep-05", "dragon-05"],
+  ["keep-02", "tide-01"],
+  ["keep-04", "tide-02"],
+  ["keep-03", "tide-03"],
+  ["keep-06", "stone-01"],
+  ["keep-08", "stone-01"],
+  ["keep-01", "stone-01"],
+  ["keep-07", "stone-01"],
+];
+
+const KEEP = groupedGraph({ links: KEEP_LINKS, memberIds: [...new Set(KEEP_LINKS.flat())] });
+
 const STAR_LINKS = range(1, 8).map((position): [string, string] => [
   `hub-${pad(position)}`,
   `leaf${pad(position)}-01`,
@@ -428,6 +453,17 @@ describe("layoutNetworkScene focus", () => {
       insideRing: ["cluster:group:spire", ROW.neighborId],
       overlaps: [],
     });
+  });
+
+  it("keeps a group with neighbours paired from several sides apart and outside its member zone", () => {
+    const scene = focusOf({ bucketId: KEEP_BUCKET, index: indexOf(KEEP) });
+    const positions = layoutNetworkScene(scene);
+
+    expect({
+      intrusions: intrusionsOf(scene, positions),
+      overlaps: overlapsOf(positions),
+      placed: positions.size,
+    }).toEqual({ intrusions: [], overlaps: [], placed: 11 });
   });
 
   it("places a neighbour of a focused group the same way on every run", () => {

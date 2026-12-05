@@ -24,6 +24,7 @@ import { GraphNetworkGroupMembers } from "./graph-network-group-members";
 type GraphNetworkGroupDetailsProps = {
   kind: NetworkBucketLabel["kind"];
   members: readonly GraphNetworkGroupMember[];
+  onListChange: (list: GraphNetworkListSnapshot) => void;
   onOpenAggregate: GraphNetworkOpenAggregate;
   onOpenMember: (input: { characterId: string; list: GraphNetworkListSnapshot }) => void;
   onTabChange: (tab: GraphNetworkGroupTab) => void;
@@ -35,6 +36,7 @@ type GraphNetworkGroupDetailsProps = {
 export function GraphNetworkGroupDetails({
   kind,
   members,
+  onListChange,
   onOpenAggregate,
   onOpenMember,
   onTabChange,
@@ -62,6 +64,7 @@ export function GraphNetworkGroupDetails({
           initial={restored}
           kind={kind}
           members={members}
+          onListChange={onListChange}
           onOpen={onOpenMember}
         />
       </TabsContent>
@@ -69,6 +72,7 @@ export function GraphNetworkGroupDetails({
         <GraphNetworkGroupLinks
           initial={restored}
           kind={kind}
+          onListChange={onListChange}
           onOpen={onOpenAggregate}
           preview={null}
           related={related}

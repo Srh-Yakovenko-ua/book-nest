@@ -23,6 +23,7 @@ type GraphNetworkGroupMembersProps = {
   initial: Nullable<GraphNetworkListSnapshot>;
   kind: NetworkBucketLabel["kind"];
   members: readonly GraphNetworkGroupMember[];
+  onListChange: (list: GraphNetworkListSnapshot) => void;
   onOpen: (input: { characterId: string; list: GraphNetworkListSnapshot }) => void;
 };
 
@@ -35,6 +36,7 @@ export function GraphNetworkGroupMembers({
   initial,
   kind,
   members,
+  onListChange,
   onOpen,
 }: GraphNetworkGroupMembersProps) {
   const t = useTranslations("relationships.workspace.networkGroup.members");
@@ -46,6 +48,7 @@ export function GraphNetworkGroupMembers({
       items={members}
       keyOf={(member) => member.node.id}
       namesOf={(member) => [member.node.displayName, member.node.name]}
+      onListChange={onListChange}
       preview={null}
       renderItem={(member, row) => (
         <GraphNetworkMemberRow

@@ -82,9 +82,12 @@ export function GraphNetworkCameraFocus({
     if (selectedNodeId === null) {
       const isFrameChanged = previous.frameKey !== frameKey;
       const isFocusPending = focusRequest !== null && handled.current !== focusRequest.nonce;
-      if (!isFrameChanged || isFocusPending) return;
-      const kept = camera.keepInView({ cover: focusCover, viewport: flow.getViewport() });
-      if (kept !== null) onCameraChange(kept);
+      if (!isFrameChanged || isFocusPending || !isPaneMeasured(store.getState())) return;
+      const framed =
+        cameraStateRef.current.mode === "auto"
+          ? camera.start(focusCover)
+          : camera.keepInView({ cover: focusCover, viewport: flow.getViewport() });
+      if (framed !== null) onCameraChange(framed);
       return;
     }
     const isAwaitingFocus =
@@ -93,9 +96,12 @@ export function GraphNetworkCameraFocus({
       focusRequest.ids.includes(selectedNodeId);
     if (isAwaitingFocus) return;
     const revealed = camera.reveal({ cover: focusCover, id: selectedNodeId });
-    if (revealed !== null) onCameraChange(revealed);
+    if (revealed === null) return;
+    cameraStateRef.current = { mode: "manual", target: null };
+    onCameraChange(revealed);
   }, [
     camera,
+    cameraStateRef,
     flow,
     focusCover,
     focusRequest,
@@ -104,6 +110,7 @@ export function GraphNetworkCameraFocus({
     onCameraChange,
     sceneKey,
     selectedNodeId,
+    store,
   ]);
 
   useEffect(() => {
@@ -117,10 +124,14 @@ export function GraphNetworkCameraFocus({
     if (!isPending || !initialized || !store.getState().nodesInitialized) return;
     layoutCheck.current = { isPending: false, layoutKey, sceneKey };
     if (focusRequest !== null && handled.current !== focusRequest.nonce) return;
-    const kept = camera.keepInView({ cover: focusCover, viewport: flow.getViewport() });
-    if (kept !== null) onCameraChange(kept);
+    const framed =
+      cameraStateRef.current.mode === "auto"
+        ? camera.start(focusCover)
+        : camera.keepInView({ cover: focusCover, viewport: flow.getViewport() });
+    if (framed !== null) onCameraChange(framed);
   }, [
     camera,
+    cameraStateRef,
     flow,
     focusCover,
     focusRequest,
@@ -178,6 +189,18 @@ export function GraphNetworkCameraFocus({
   ]);
 
   return null;
+}
+
+function isPaneMeasured({
+  domNode,
+  height,
+  width,
+}: {
+  domNode: Nullable<HTMLDivElement>;
+  height: number;
+  width: number;
+}): boolean {
+  return domNode === null || (domNode.offsetWidth === width && domNode.offsetHeight === height);
 }
 
 function isRevealDue({

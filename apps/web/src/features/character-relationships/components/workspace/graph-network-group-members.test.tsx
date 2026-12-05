@@ -86,6 +86,7 @@ function renderMembers(overrides: Partial<ComponentProps<typeof GraphNetworkGrou
       initial={null}
       kind="group"
       members={FAMILY}
+      onListChange={vi.fn()}
       onOpen={vi.fn()}
       {...overrides}
     />,
@@ -222,6 +223,30 @@ describe("GraphNetworkGroupMembers", () => {
     expect(
       screen.queryByRole("button", { name: translate("networkPanel.list.showMore", { count: 5 }) }),
     ).not.toBeInTheDocument();
+  });
+
+  it("reports the search as the list changes", async () => {
+    const onListChange = vi.fn();
+    renderMembers({ members: HOUSEHOLD, onListChange });
+
+    await userEvent.type(screen.getByRole("searchbox", { name: SEARCH.group }), "snow");
+
+    expect(onListChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expanded: true, limit: 40, query: "snow" }),
+    );
+  });
+
+  it("reports how many characters are shown once show more is chosen", async () => {
+    const onListChange = vi.fn();
+    renderMembers({ members: GARRISON, onListChange });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: translate("networkPanel.list.showMore", { count: 5 }) }),
+    );
+
+    expect(onListChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ expanded: true, limit: 80, query: "" }),
+    );
   });
 
   it("restores how many characters were shown", () => {

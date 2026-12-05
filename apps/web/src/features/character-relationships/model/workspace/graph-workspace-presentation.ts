@@ -29,7 +29,7 @@ import { layoutGenealogyScene } from "./graph-genealogy-layout";
 import { buildGenealogyScene } from "./graph-genealogy-scene";
 import { filterNetworkGraph } from "./graph-network-filters";
 import { buildNetworkIndex, toNetworkBucketId } from "./graph-network-index";
-import { layoutNetworkScene } from "./graph-network-layout";
+import { layoutNetworkSceneOnce } from "./graph-network-layout-cache";
 import { buildNetworkScene } from "./graph-network-scene";
 import { filterPersonGraphByRole } from "./graph-person-role-filter";
 import { buildPersonLayoutScene, buildPersonScene } from "./graph-person-scene";
@@ -281,7 +281,7 @@ function buildNetworkPresentation({
       ...(hiddenContent.hasLockedEdges ? (["locked"] as const) : []),
     ],
     person: null,
-    positions: layoutNetworkScene(scene),
+    positions: layoutNetworkSceneOnce({ graph: data.graph, scene }),
     rootId: null,
     tree: null,
   };

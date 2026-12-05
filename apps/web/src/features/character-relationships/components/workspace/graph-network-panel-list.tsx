@@ -22,6 +22,7 @@ import { readGraphNeighborScrollTop } from "./graph-neighbor-focus";
 
 const NETWORK_PANEL_LIST = {
   batch: 40,
+  noRow: "",
   preview: 5,
 } as const;
 
@@ -40,6 +41,7 @@ type GraphNetworkPanelListProps<Item> = {
   items: readonly Item[];
   keyOf: (item: Item) => string;
   namesOf: (item: Item) => readonly string[];
+  onListChange?: (list: GraphNetworkListSnapshot) => void;
   preview?: Nullable<number>;
   renderItem: (item: Item, row: GraphNetworkListRow) => ReactNode;
   searchLabel?: string;
@@ -71,6 +73,7 @@ export function GraphNetworkPanelList<Item>({
   items,
   keyOf,
   namesOf,
+  onListChange,
   preview = NETWORK_PANEL_LIST.preview,
   renderItem,
   searchLabel,
@@ -106,25 +109,36 @@ export function GraphNetworkPanelList<Item>({
       (mode.kind === "all" && mode.query !== ""));
   const filterLabel = searchLabel ?? t("filter");
 
+  function changeMode(next: PanelListMode) {
+    setMode(next);
+    onListChange?.(toListSnapshot({ mode: next, rowKey: NETWORK_PANEL_LIST.noRow, section }));
+  }
+
   function showMore() {
     if (mode.kind === "preview") return;
     pendingFocus.current = visible.length;
-    setMode({ ...mode, limit: mode.limit + NETWORK_PANEL_LIST.batch });
+    changeMode({ ...mode, limit: mode.limit + NETWORK_PANEL_LIST.batch });
   }
 
   function clearFilter() {
-    setMode(firstBatch);
+    changeMode(firstBatch);
     filterRef.current?.focus();
   }
 
+  function describeMatches(): string {
+    if (matches.length === 0) return t("noMatches");
+    const total = items.length;
+    if (mode.kind === "preview" || mode.query === "") {
+      return t("shown", { shown: visible.length, total });
+    }
+    if (visible.length < matches.length) {
+      return t("matchedShown", { matches: matches.length, shown: visible.length, total });
+    }
+    return t("matched", { matches: matches.length, total });
+  }
+
   function snapshotOf(rowKey: string): GraphNetworkListSnapshot {
-    return {
-      expanded: mode.kind === "all",
-      limit: mode.kind === "all" ? mode.limit : NETWORK_PANEL_LIST.batch,
-      query: mode.kind === "all" ? mode.query : "",
-      rowKey,
-      scrollTop: section === null ? 0 : readGraphNeighborScrollTop(section),
-    };
+    return toListSnapshot({ mode, rowKey, section });
   }
 
   function toRow(item: Item): GraphNetworkListRow {
@@ -149,7 +163,7 @@ export function GraphNetworkPanelList<Item>({
               aria-controls={itemsId}
               aria-expanded={mode.kind === "all"}
               className="ml-auto shrink-0"
-              onClick={() => setMode(mode.kind === "all" ? { kind: "preview" } : firstBatch)}
+              onClick={() => changeMode(mode.kind === "all" ? { kind: "preview" } : firstBatch)}
               size="sm"
               type="button"
               variant="link"
@@ -168,11 +182,11 @@ export function GraphNetworkPanelList<Item>({
           <InputGroupInput
             aria-controls={itemsId}
             aria-label={filterLabel}
-            onChange={(event) => setMode(toFirstBatch(event.target.value))}
+            onChange={(event) => changeMode(toFirstBatch(event.target.value))}
             onKeyDown={(event) => {
               if (event.key !== "Escape" || mode.query === "") return;
               event.preventDefault();
-              setMode(firstBatch);
+              changeMode(firstBatch);
             }}
             placeholder={filterLabel}
             ref={filterRef}
@@ -190,9 +204,7 @@ export function GraphNetworkPanelList<Item>({
       ) : null}
       {mode.kind === "all" && canSearch ? (
         <p aria-live="polite" className="text-xs text-muted-foreground">
-          {matches.length === 0
-            ? t("noMatches")
-            : t("shown", { shown: visible.length, total: matches.length })}
+          {describeMatches()}
         </p>
       ) : null}
       {items.length === 0 ? null : (
@@ -258,5 +270,23 @@ function toInitialMode({
     kind: "all",
     limit: Math.max(initial.limit, NETWORK_PANEL_LIST.batch),
     query: initial.query,
+  };
+}
+
+function toListSnapshot({
+  mode,
+  rowKey,
+  section,
+}: {
+  mode: PanelListMode;
+  rowKey: string;
+  section: Nullable<HTMLElement>;
+}): GraphNetworkListSnapshot {
+  return {
+    expanded: mode.kind === "all",
+    limit: mode.kind === "all" ? mode.limit : NETWORK_PANEL_LIST.batch,
+    query: mode.kind === "all" ? mode.query : "",
+    rowKey,
+    scrollTop: section === null ? 0 : readGraphNeighborScrollTop(section),
   };
 }

@@ -11041,7 +11041,7 @@
         "lead": {
           "person": "A character’s closest circle: family, allies, rivals and other connections at your point in the book.",
           "tree": "A character’s family by generation: parents, children, marriages and other family ties at your point in the book.",
-          "network": "Explore groups of characters and the connections between them"
+          "network": "Explore character groups, their members and the connections between them"
         }
       },
       "views": {
@@ -11361,6 +11361,11 @@
       },
       "canvas": {
         "a11yEdge": "Click to open the connection details.",
+        "a11yNetwork": {
+          "edge": "To open connection details from the keyboard, use the connections list among the map controls.",
+          "focusNode": "Press Enter to open the details of the selected node.",
+          "overviewNode": "Press Enter to open the group details."
+        },
         "a11yNode": "Press Enter to open the character details.",
         "cancelOverwrite": "Cancel",
         "confirmOverwrite": "Replace",
@@ -11788,6 +11793,8 @@
         "list": {
           "clearFilter": "Clear filter",
           "filter": "Filter by name",
+          "matched": "{matches, plural, one {# match} other {# matches}} of {total}",
+          "matchedShown": "Showing {shown} · {matches, plural, one {# match} other {# matches}} of {total}",
           "noMatches": "Nothing found",
           "showAll": "Show all ({count})",
           "showLess": "Show fewer",

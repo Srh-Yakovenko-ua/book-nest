@@ -167,6 +167,7 @@ function makeNetwork(overrides: Partial<GraphToolbarNetwork> = {}): GraphToolbar
 function makeNetworkPanels(overrides: Partial<GraphNetworkPanels> = {}): GraphNetworkPanels {
   return {
     active: null,
+    isFocusRestored: false,
     onClose: vi.fn(),
     onOpen: vi.fn(),
     onRestoreFocus: vi.fn(),

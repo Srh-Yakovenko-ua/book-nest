@@ -1,8 +1,11 @@
 "use client";
 
+import { ChevronUp } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
 import type { NetworkEdgeKind } from "../../model/workspace/graph-network-edge-stroke";
@@ -14,6 +17,9 @@ import {
 } from "../../model/workspace/graph-network-edge-stroke";
 
 const NETWORK_LEGEND = {
+  bar: "flex shrink-0 items-start gap-2 border-t border-border bg-card/80 px-2 py-1.5 sm:gap-3 sm:px-3",
+  chevron:
+    "transition-transform group-data-[state=open]/button:rotate-180 motion-reduce:transition-none",
   item: "flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-foreground",
   order: {
     focus: ["character", "pair", "memberLink", "groupLink", "neighbor", "count"],
@@ -27,6 +33,7 @@ const NETWORK_LEGEND = {
     group: "w-6 border-border bg-card",
     neighbor: "w-6 border-dashed border-muted-foreground bg-card",
   },
+  trigger: "text-xs font-semibold text-muted-foreground",
 } as const;
 
 export type NetworkLegendItem = NetworkEdgeKind | NetworkLegendSwatch;
@@ -42,20 +49,25 @@ export function GraphNetworkLegend({ items }: GraphNetworkLegendProps) {
   const titleId = useId();
 
   return (
-    <div className="flex shrink-0 items-start gap-3 border-t border-border bg-card/80 p-3">
-      <p className="shrink-0 text-xs font-semibold text-muted-foreground" id={titleId}>
-        {t("title")}
-      </p>
-      <ul aria-labelledby={titleId} className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1.5">
-        {items.map((item) =>
-          isSwatch(item) ? (
-            <LegendSwatchItem key={item} kind={item} label={t(item)} />
-          ) : (
-            <LegendLineItem key={item} kind={item} label={t(item)} />
-          ),
-        )}
-      </ul>
-    </div>
+    <Collapsible className={NETWORK_LEGEND.bar} defaultOpen>
+      <CollapsibleTrigger asChild>
+        <Button className={NETWORK_LEGEND.trigger} size="sm" type="button" variant="ghost">
+          <span id={titleId}>{t("title")}</span>
+          <ChevronUp aria-hidden className={NETWORK_LEGEND.chevron} />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="min-w-0 flex-1 py-1.5">
+        <ul aria-labelledby={titleId} className="flex flex-wrap gap-x-4 gap-y-1.5">
+          {items.map((item) =>
+            isSwatch(item) ? (
+              <LegendSwatchItem key={item} kind={item} label={t(item)} />
+            ) : (
+              <LegendLineItem key={item} kind={item} label={t(item)} />
+            ),
+          )}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

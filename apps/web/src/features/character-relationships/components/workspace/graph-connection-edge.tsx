@@ -51,8 +51,13 @@ const CONNECTION_EDGE_STYLES = {
 
 export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
   const { selection } = useGraphScene();
-  const { aggregates, emphasis, onHoverChange } = useGraphNetworkScene();
-  const geometry = useEdgeGeometry({ isDirected: false, source, target });
+  const { aggregates, badgeSpots, emphasis, onHoverChange } = useGraphNetworkScene();
+  const geometry = useEdgeGeometry({
+    isDirected: false,
+    labelAt: badgeSpots.get(id),
+    source,
+    target,
+  });
   const aggregate = aggregates.get(id);
   if (geometry === null || aggregate === undefined) return null;
 
@@ -182,10 +187,12 @@ function toRect(node: InternalNode<GraphSceneFlowNode>): Nullable<RelationshipGr
 
 function useEdgeGeometry({
   isDirected,
+  labelAt,
   source,
   target,
 }: {
   isDirected: boolean;
+  labelAt?: number;
   source: string;
   target: string;
 }) {
@@ -197,6 +204,7 @@ function useEdgeGeometry({
   if (sourceRect === null || targetRect === null) return null;
   return toRelationshipGraphEdgeGeometry({
     isDirected,
+    labelAt,
     lane: 0,
     source: sourceRect,
     target: targetRect,

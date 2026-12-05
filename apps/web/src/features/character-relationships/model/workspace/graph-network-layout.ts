@@ -24,7 +24,7 @@ export const NETWORK_LAYOUT = {
   },
   originPull: 0.25,
   overview: { bucketGap: 64, unlinkedAspect: 2, verticalCost: 2 },
-  revision: "network-7",
+  revision: "network-8",
   tolerance: 1e-6,
 } as const;
 
@@ -53,6 +53,8 @@ type CompactionContext = {
   neighborSpacing: CellSize;
 };
 
+type ConflictedSpot = { conflicts: SpotConflicts; cost: number; point: RelationshipGraphPoint };
+
 type FocusScene = Extract<NetworkScene, { kind: "focus" }>;
 
 type GridCell = { column: number; row: number };
@@ -71,6 +73,8 @@ type RingNeighbor = {
 type ScoredCell = { cell: GridCell; score: number };
 
 type Segment = { end: RelationshipGraphPoint; start: RelationshipGraphPoint };
+
+type SpotConflicts = { crossings: number; nearMisses: number };
 
 type WeightedPair = { leftId: string; rightId: string; weight: number };
 
@@ -230,6 +234,48 @@ function countOcclusions({
   return count;
 }
 
+function countSpotConflicts({
+  context,
+  id,
+  limit,
+  linked,
+  obstacles,
+  point,
+}: {
+  context: CompactionContext;
+  id: string;
+  limit: number;
+  linked: ReadonlyMap<string, number>;
+  obstacles: { cluster: CellSize; member: CellSize };
+  point: RelationshipGraphPoint;
+}): number {
+  const { linkedById, memberPositions, neighborPositions } = context;
+  let conflicts = 0;
+  const crossesNeighbor = (segment: Segment) =>
+    [...neighborPositions].some(
+      ([otherId, other]) =>
+        otherId !== id && segmentCrossesBox({ box: obstacles.cluster, center: other, segment }),
+    );
+  for (const link of toLinkSegments({ point, positions: memberPositions, weights: linked })) {
+    const isBlocked =
+      isLinkObstructed({ link, obstacle: obstacles.member, positions: memberPositions }) ||
+      crossesNeighbor(link);
+    if (isBlocked) conflicts += 1;
+    if (conflicts > limit) return conflicts;
+  }
+  for (const [otherId, other] of neighborPositions) {
+    if (otherId === id) continue;
+    for (const memberId of linkedById.get(otherId)?.keys() ?? []) {
+      const member = memberPositions.get(memberId);
+      if (member === undefined) continue;
+      const segment = { end: member, start: other };
+      if (segmentCrossesBox({ box: obstacles.cluster, center: point, segment })) conflicts += 1;
+      if (conflicts > limit) return conflicts;
+    }
+  }
+  return conflicts;
+}
+
 function crowdsNeighbor({
   context,
   id,
@@ -290,8 +336,9 @@ function findCompactSpot({
     !crowdsNeighbor({ context, id, point }) &&
     !hasBlockedLink({ context, id, linked, point }) &&
     !blocksNeighborLink({ context, id, point });
+  const ringCost = toLinkCost({ linked, memberPositions, point: neighbor.point });
   let best: Nullable<RelationshipGraphPoint> = null;
-  let bestCost = toLinkCost({ linked, memberPositions, point: neighbor.point });
+  let bestCost = ringCost;
   for (const angle of toCandidateAngles(neighbor.desired)) {
     const spot = findClearSpot({ angle, center, isClear, radius, reach });
     if (spot === null) continue;
@@ -300,7 +347,50 @@ function findCompactSpot({
     best = spot;
     bestCost = cost;
   }
-  return best;
+  const isLargeGroup = memberPositions.size > NETWORK_LAYOUT.avoidance.maxNodes;
+  if (best !== null || isLargeGroup || isClear(neighbor.point)) return best;
+  return findLeastConflictedSpot({ center, context, neighbor, radius, reach, ringCost });
+}
+
+function findLeastConflictedSpot({
+  center,
+  context,
+  neighbor,
+  radius,
+  reach,
+  ringCost,
+}: {
+  center: RelationshipGraphPoint;
+  context: CompactionContext;
+  neighbor: RingNeighbor;
+  radius: number;
+  reach: { x: number; y: number };
+  ringCost: number;
+}): Nullable<RelationshipGraphPoint> {
+  const { id, linked } = neighbor;
+  const { memberPositions } = context;
+  const step = NETWORK_LAYOUT.focus.neighborGap;
+  const limit = radius - NETWORK_LAYOUT.tolerance;
+  const conflictsAt = (point: RelationshipGraphPoint, bound: Nullable<SpotConflicts>) =>
+    toSpotConflicts({ bound, context, id, linked, point });
+  let best: Nullable<ConflictedSpot> = null;
+  let bound = conflictsAt(neighbor.point, null);
+  for (const angle of toCandidateAngles(neighbor.desired)) {
+    for (let distance = toClearanceDistance({ angle, reach }); distance < limit; distance += step) {
+      const point = toRingPoint({ angle, center, radius: distance });
+      if (bound === null || crowdsNeighbor({ context, id, point })) continue;
+      const conflicts = conflictsAt(point, bound);
+      if (conflicts === null) continue;
+      const cost = toLinkCost({ linked, memberPositions, point });
+      if (cost >= ringCost - NETWORK_LAYOUT.tolerance) continue;
+      const candidate = { conflicts, cost, point };
+      if (best === null || isLessConflicted({ candidate, current: best })) {
+        best = candidate;
+        bound = conflicts;
+      }
+    }
+  }
+  return best === null ? null : best.point;
 }
 
 function hasBlockedLink({
@@ -338,6 +428,19 @@ function isBetterCell({
   if (Math.abs(delta) > NETWORK_LAYOUT.tolerance) return delta < 0;
   if (candidate.cell.row !== current.cell.row) return candidate.cell.row < current.cell.row;
   return candidate.cell.column < current.cell.column;
+}
+
+function isLessConflicted({
+  candidate,
+  current,
+}: {
+  candidate: ConflictedSpot;
+  current: ConflictedSpot;
+}): boolean {
+  const { crossings, nearMisses } = candidate.conflicts;
+  if (crossings !== current.conflicts.crossings) return crossings < current.conflicts.crossings;
+  if (nearMisses !== current.conflicts.nearMisses) return nearMisses < current.conflicts.nearMisses;
+  return candidate.cost < current.cost - NETWORK_LAYOUT.tolerance;
 }
 
 function isLinkObstructed({
@@ -885,6 +988,36 @@ function toRingPoint({
   radius: number;
 }): RelationshipGraphPoint {
   return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
+}
+
+function toSpotConflicts({
+  bound,
+  context,
+  id,
+  linked,
+  point,
+}: {
+  bound: Nullable<SpotConflicts>;
+  context: CompactionContext;
+  id: string;
+  linked: ReadonlyMap<string, number>;
+  point: RelationshipGraphPoint;
+}): Nullable<SpotConflicts> {
+  const input = { context, id, linked, point };
+  const crossings = countSpotConflicts({
+    ...input,
+    limit: bound?.crossings ?? Number.POSITIVE_INFINITY,
+    obstacles: { cluster: GRAPH_NODE_BOX.cluster, member: GRAPH_NODE_BOX.character },
+  });
+  if (bound !== null && crossings > bound.crossings) return null;
+  const nearMisses = countSpotConflicts({
+    ...input,
+    limit:
+      bound === null || crossings < bound.crossings ? Number.POSITIVE_INFINITY : bound.nearMisses,
+    obstacles: { cluster: context.clusterObstacle, member: context.memberObstacle },
+  });
+  if (bound !== null && crossings === bound.crossings && nearMisses > bound.nearMisses) return null;
+  return { crossings, nearMisses };
 }
 
 function toWeightMap(pairs: readonly WeightedPair[]): WeightMap {

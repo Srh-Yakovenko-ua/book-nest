@@ -109,6 +109,48 @@ const TARGETS = {
   north: targetOf({ entry: NORTH_ENTRY, focusBucketId: null }),
 } as const;
 
+const CROWDED_NORTH = buildNetworkIndex({
+  graph: makeRelationshipGraph({
+    clusterBy: "group",
+    clusters: [
+      { groupType: "family", id: GROUP_IDS.north, kind: "group", name: GROUP_NAMES.north, size: 6 },
+    ],
+    edges: [],
+    nodes: Array.from({ length: 6 }, (_, index) =>
+      makeRelationshipGraphNode({
+        clusterId: GROUP_IDS.north,
+        id: `0f0f0f0f-0000-4000-8000-00000000000${index + 1}`,
+        name: `Stark ${index + 1}`,
+      }),
+    ),
+  }),
+});
+
+const NORTH_SEARCH = translate("networkGroup.members.search", { kind: "group" });
+
+function crowdedNorthPanel({
+  focusBucketId,
+  isFocusRestored = false,
+}: {
+  focusBucketId: Nullable<string>;
+  isFocusRestored?: boolean;
+}) {
+  const target = toGraphNetworkPanelTarget({
+    focusBucketId,
+    index: CROWDED_NORTH,
+    labelOf,
+    linkById: new Map(CROWDED_NORTH.bucketLinks.map((link) => [link.id, link])),
+    selection: NORTH_ENTRY,
+  });
+  if (target === null) throw new Error("the crowded fixture network lacks the north group");
+  return panelOf({
+    focusBucketId,
+    index: CROWDED_NORTH,
+    panels: makePanels({ isFocusRestored }),
+    view: { kind: "details", target },
+  });
+}
+
 function labelOf(bucket: NetworkBucket): string {
   return bucket.label.kind === "group" && bucket.label.name !== null
     ? bucket.label.name
@@ -118,6 +160,7 @@ function labelOf(bucket: NetworkBucket): string {
 function makePanels(overrides: Partial<GraphNetworkPanels> = {}): GraphNetworkPanels {
   return {
     active: null,
+    isFocusRestored: false,
     onClose: vi.fn(),
     onOpen: vi.fn(),
     onRestoreFocus: vi.fn(),
@@ -346,6 +389,32 @@ describe("GraphNetworkPanel with a group selected", () => {
       translate("networkGroup.tabs.links", { count: 1 }),
     ]);
     expect(screen.queryByRole("button", { name: copy.group.openMap })).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphNetworkPanel when a group map is entered again", () => {
+  it("brings back the character search the restored map was left with", async () => {
+    const { rerender } = renderWithProviders(
+      crowdedNorthPanel({ focusBucketId: BUCKET_IDS.north }),
+    );
+    await userEvent.type(screen.getByRole("searchbox", { name: NORTH_SEARCH }), "stark 2");
+    rerender(crowdedNorthPanel({ focusBucketId: null }));
+
+    rerender(crowdedNorthPanel({ focusBucketId: BUCKET_IDS.north, isFocusRestored: true }));
+
+    expect(screen.getByRole("searchbox", { name: NORTH_SEARCH })).toHaveValue("stark 2");
+  });
+
+  it("starts the character search over when the map is opened anew", async () => {
+    const { rerender } = renderWithProviders(
+      crowdedNorthPanel({ focusBucketId: BUCKET_IDS.north }),
+    );
+    await userEvent.type(screen.getByRole("searchbox", { name: NORTH_SEARCH }), "stark 2");
+    rerender(crowdedNorthPanel({ focusBucketId: null }));
+
+    rerender(crowdedNorthPanel({ focusBucketId: BUCKET_IDS.north }));
+
+    expect(screen.getByRole("searchbox", { name: NORTH_SEARCH })).toHaveValue("");
   });
 });
 

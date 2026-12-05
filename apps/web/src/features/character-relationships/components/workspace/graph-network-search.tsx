@@ -109,7 +109,7 @@ export function GraphNetworkSearch({
 
   return (
     <CommandPrimitive
-      className="w-full min-w-0 @3xl/workspace:w-80"
+      className="min-w-0 flex-1 basis-48 @3xl/workspace:w-80 @3xl/workspace:flex-none @3xl/workspace:basis-auto"
       label={t("label")}
       shouldFilter={false}
     >
