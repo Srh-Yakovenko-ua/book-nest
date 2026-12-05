@@ -9,7 +9,6 @@ import {
   makeRelationshipGraphEdge,
   makeRelationshipGraphNode,
 } from "../../model/relationships.fixtures";
-import { EMPTY_NETWORK_EXPANSION } from "../../model/workspace/graph-network-scene";
 import { EMPTY_PERSON_EXPANSION } from "../../model/workspace/graph-person-scene";
 import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { loadGraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
@@ -70,8 +69,8 @@ function branchesWithLordCollapsed() {
   const presentation = buildGraphWorkspacePresentation({
     data: { genealogy: housesTree(), kind: "genealogy" },
     genealogy: { collapsedIds: new Set([MEMBER.lord]) },
-    network: EMPTY_NETWORK_EXPANSION,
     networkFocus: null,
+    networkGroups: "unknown",
     params: loadGraphWorkspaceParams(new URLSearchParams({ treeScope: "full", view: "tree" })),
     person: EMPTY_PERSON_EXPANSION,
     treeOptions: TREE_SCENE.defaultOptions,

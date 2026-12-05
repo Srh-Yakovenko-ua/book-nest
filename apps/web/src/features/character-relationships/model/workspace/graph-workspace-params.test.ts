@@ -7,11 +7,13 @@ import type { GraphWorkspaceParams } from "./graph-workspace-params";
 
 import {
   canonicalizeGraphWorkspaceParams,
+  countGraphNetworkFilters,
   countGraphWorkspaceFilters,
   GRAPH_WORKSPACE_RESET,
   graphWorkspaceParsers,
   isGraphWorkspaceMapChanged,
   needsGraphWorkspaceCanonicalReplace,
+  normalizeGraphNetworkFilters,
   normalizeGraphWorkspaceFilters,
   toAllowedGraphWorkspaceTypes,
   toTreeLinks,
@@ -169,7 +171,7 @@ describe("canonicalizeGraphWorkspaceParams", () => {
     },
   );
 
-  it("leaves the other params alone while it resets the person mode", () => {
+  it("leaves the other params alone while it resets the person mode and legacy grouping", () => {
     const params: GraphWorkspaceParams = {
       ...DEFAULT_PARAMS,
       characterId: CHARACTER.geralt,
@@ -182,7 +184,11 @@ describe("canonicalizeGraphWorkspaceParams", () => {
       view: "tree",
     };
 
-    expect(canonicalizeGraphWorkspaceParams(params)).toEqual({ ...params, personMode: "map" });
+    expect(canonicalizeGraphWorkspaceParams(params)).toEqual({
+      ...params,
+      networkGroup: null,
+      personMode: "map",
+    });
   });
 
   it("keeps all person lines in the person view", () => {
@@ -267,6 +273,109 @@ describe("networkFocus", () => {
   );
 });
 
+describe("network group and role filters", () => {
+  it("reads no group or role filter when the URL names none", () => {
+    const params = loadGraphWorkspaceParams(new URLSearchParams("view=network"));
+
+    expect(params).toMatchObject({ networkGroups: [], networkRoles: [] });
+  });
+
+  it("reads the group keys in lower case and sorted, without duplicates or invalid keys", () => {
+    const canonical = canonicalOf("networkGroups=South,north,a.b,NORTH,none,a:b&view=network");
+
+    expect(canonical.networkGroups).toEqual(["none", "north", "south"]);
+  });
+
+  it("reads the roles in the shared role order, without duplicates or unknown roles", () => {
+    const canonical = canonicalOf(
+      "networkRoles=not_specified,major,hero,central,major&view=network",
+    );
+
+    expect(canonical.networkRoles).toEqual(["central", "major", "not_specified"]);
+  });
+
+  it("reads a group key of 64 characters and drops one of 65", () => {
+    const params = loadGraphWorkspaceParams(
+      new URLSearchParams({
+        networkGroups: `${"a".repeat(64)},${"b".repeat(65)}`,
+        view: "network",
+      }),
+    );
+
+    expect(params.networkGroups).toEqual(["a".repeat(64)]);
+  });
+
+  it("reads no group filter when every group key is invalid", () => {
+    const params = loadGraphWorkspaceParams(
+      new URLSearchParams({ networkGroups: "a.b,has space,a:b,", view: "network" }),
+    );
+
+    expect(params.networkGroups).toEqual([]);
+  });
+
+  it("reads no role filter when every role is unknown", () => {
+    const params = loadGraphWorkspaceParams(
+      new URLSearchParams({ networkRoles: "hero,Major,villain", view: "network" }),
+    );
+
+    expect(params.networkRoles).toEqual([]);
+  });
+
+  it.each(["person", "tree"] as const)("drops the groups and roles in the %s view", (view) => {
+    const canonical = canonicalizeGraphWorkspaceParams({
+      ...DEFAULT_PARAMS,
+      networkGroups: ["north"],
+      networkRoles: ["major"],
+      view,
+    });
+
+    expect(canonical).toMatchObject({ networkGroups: [], networkRoles: [] });
+  });
+});
+
+describe("legacy networkGroup", () => {
+  it("reads no legacy grouping when the URL names none", () => {
+    expect(loadGraphWorkspaceParams(new URLSearchParams("view=network")).networkGroup).toBeNull();
+  });
+
+  it.each(["group", "components", "importance"] as const)(
+    "reads the legacy %s grouping",
+    (networkGroup) => {
+      const params = loadGraphWorkspaceParams(
+        new URLSearchParams({ networkGroup, view: "network" }),
+      );
+
+      expect(params.networkGroup).toBe(networkGroup);
+    },
+  );
+
+  it.each(["bogus", "Group", "roles"])("reads no legacy grouping for '%s'", (networkGroup) => {
+    const params = loadGraphWorkspaceParams(new URLSearchParams({ networkGroup, view: "network" }));
+
+    expect(params.networkGroup).toBeNull();
+  });
+
+  it.each(["components", "importance"] as const)(
+    "drops the legacy %s grouping together with the focused group",
+    (networkGroup) => {
+      const canonical = canonicalizeGraphWorkspaceParams({
+        ...DEFAULT_PARAMS,
+        networkFocus: "north",
+        networkGroup,
+        view: "network",
+      });
+
+      expect(canonical).toMatchObject({ networkFocus: null, networkGroup: null });
+    },
+  );
+
+  it("drops the legacy group grouping but keeps the focused group", () => {
+    const canonical = canonicalOf("networkFocus=north&networkGroup=group&view=network");
+
+    expect(canonical).toMatchObject({ networkFocus: "north", networkGroup: null });
+  });
+});
+
 describe("needsGraphWorkspaceCanonicalReplace", () => {
   it.each([
     "depth=7",
@@ -285,6 +394,18 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "networkFocus=North&view=network",
     "networkFocus=a.b&view=network",
     "networkFocus=north&path=1&view=tree",
+    "networkGroup=group&view=network",
+    "networkFocus=north&networkGroup=group&view=network",
+    "networkFocus=north&networkGroup=importance&view=network",
+    "networkGroup=bogus&view=network",
+    "networkGroups=south,north&view=network",
+    "networkGroups=North&view=network",
+    "networkGroups=north,north&view=network",
+    "networkGroups=a.b&view=network",
+    "networkGroups=north",
+    "networkRoles=major,central&view=network",
+    "networkRoles=hero&view=network",
+    "networkRoles=major&view=tree",
     "personMode=map",
     "personMode=list&view=tree",
     "personMode=list&view=network",
@@ -306,6 +427,9 @@ describe("needsGraphWorkspaceCanonicalReplace", () => {
     "treeScope=full&view=tree",
     "networkFocus=north&view=network",
     "networkFocus=north&path=1&view=network",
+    "networkGroups=none,north&view=network",
+    "networkRoles=central,major,not_specified&view=network",
+    "networkFocus=north&networkGroups=north&networkRoles=major&view=network",
     "personMode=list",
     "lines=all",
   ])("leaves the canonical URL '%s' alone", (query) => {
@@ -414,14 +538,25 @@ describe("isGraphWorkspaceMapChanged", () => {
     expect(GRAPH_WORKSPACE_RESET.filters).toEqual({ categories: [], types: [] });
   });
 
-  it("resets the whole network to groups with no filters, path or focused group", () => {
+  it("resets the whole network to no filters, path, focused group or legacy grouping", () => {
     expect(GRAPH_WORKSPACE_RESET.network).toEqual({
       categories: [],
       from: null,
       networkFocus: null,
-      networkGroup: "group",
+      networkGroup: null,
+      networkGroups: [],
+      networkRoles: [],
       path: false,
       to: null,
+      types: [],
+    });
+  });
+
+  it("resets the network filters to no categories, types, groups or roles", () => {
+    expect(GRAPH_WORKSPACE_RESET.networkFilters).toEqual({
+      categories: [],
+      networkGroups: [],
+      networkRoles: [],
       types: [],
     });
   });
@@ -472,6 +607,55 @@ describe("countGraphWorkspaceFilters", () => {
     expect(countGraphWorkspaceFilters(params)).toBe(0);
   });
 });
+
+describe("countGraphNetworkFilters", () => {
+  it("counts the selected categories, types, groups and roles", () => {
+    const params: GraphWorkspaceParams = {
+      ...DEFAULT_PARAMS,
+      categories: ["family"],
+      networkGroups: ["none", "north"],
+      networkRoles: ["major"],
+      types: ["spouse_of"],
+      view: "network",
+    };
+
+    expect(countGraphNetworkFilters(params)).toBe(5);
+  });
+
+  it("counts a group filter alone", () => {
+    const params: GraphWorkspaceParams = { ...DEFAULT_PARAMS, networkGroups: ["none"] };
+
+    expect(countGraphNetworkFilters(params)).toBe(1);
+  });
+
+  it("leaves the groups and roles out of the relationship filter count", () => {
+    const params: GraphWorkspaceParams = {
+      ...DEFAULT_PARAMS,
+      networkGroups: ["north"],
+      networkRoles: ["major"],
+    };
+
+    expect(countGraphWorkspaceFilters(params)).toBe(0);
+  });
+});
+
+describe("normalizeGraphNetworkFilters", () => {
+  it("sorts the group keys and puts the roles in the shared role order, deduped", () => {
+    const filters = normalizeGraphNetworkFilters({
+      networkGroups: ["south", "north", "south", "none"],
+      networkRoles: ["not_specified", "central", "major", "central"],
+    });
+
+    expect(filters).toEqual({
+      networkGroups: ["none", "north", "south"],
+      networkRoles: ["central", "major", "not_specified"],
+    });
+  });
+});
+
+function canonicalOf(query: string): GraphWorkspaceParams {
+  return canonicalizeGraphWorkspaceParams(loadGraphWorkspaceParams(new URLSearchParams(query)));
+}
 
 function needsReplaceFor(query: string): boolean {
   const search = new URLSearchParams(query);

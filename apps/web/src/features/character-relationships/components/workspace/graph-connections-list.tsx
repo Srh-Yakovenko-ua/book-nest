@@ -1,10 +1,19 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import type { Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
-import { UiIcon } from "@/components/icons";
+import { useTranslations } from "next-intl";
+import { useRef } from "react";
+
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 import type { GraphConnection } from "../../model/workspace/graph-connections";
 import type { NetworkAggregateLink } from "../../model/workspace/graph-network-index";
@@ -17,9 +26,10 @@ import { useNetworkBucketLabel } from "./use-network-bucket-label";
 
 const CONNECTIONS_LIST = {
   item: "h-auto w-full justify-start py-2 text-left whitespace-normal",
+  rows: "-mx-2 grid max-h-96 gap-1 overflow-y-auto px-2 py-1",
 } as const;
 
-type GraphConnectionsListProps = {
+export type GraphNetworkConnectionsList = {
   aggregates: readonly NetworkAggregateLink[];
   characters: ReadonlyMap<string, GraphPresentationCharacter>;
   clusters: ReadonlyMap<string, GraphPresentationCluster>;
@@ -28,40 +38,73 @@ type GraphConnectionsListProps = {
   onConnectionOpen: (connectionId: string) => void;
 };
 
-export function GraphConnectionsList({
-  aggregates,
-  characters,
-  clusters,
-  connections,
-  onAggregateOpen,
-  onConnectionOpen,
-}: GraphConnectionsListProps) {
+type ConnectionsListPick = { id: string; kind: "aggregate" | "connection" };
+
+type GraphConnectionsListDialogProps = {
+  fallbackFocusId: string;
+  list: GraphNetworkConnectionsList;
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+  returnFocus: RefObject<Nullable<HTMLElement>>;
+};
+
+export function GraphConnectionsListDialog({
+  fallbackFocusId,
+  list,
+  onOpenChange,
+  open,
+  returnFocus,
+}: GraphConnectionsListDialogProps) {
   const t = useTranslations("relationships.workspace");
   const toBucketLabel = useNetworkBucketLabel();
-  const total = connections.length + aggregates.length;
-  if (total === 0) return null;
+  const picked = useRef<Nullable<ConnectionsListPick>>(null);
+  const total = list.connections.length + list.aggregates.length;
 
   const nameOf = (id: string): string => {
-    const cluster = clusters.get(id);
+    const cluster = list.clusters.get(id);
     if (cluster !== undefined) return toBucketLabel(cluster.bucket.label);
-    return characters.get(id)?.node.displayName ?? "";
+    return list.characters.get(id)?.node.displayName ?? "";
   };
 
+  function pick(next: ConnectionsListPick) {
+    picked.current = next;
+    onOpenChange(false);
+  }
+
+  function settlePick() {
+    const settled = picked.current;
+    picked.current = null;
+    if (settled === null) return;
+    if (settled.kind === "aggregate") {
+      list.onAggregateOpen(settled.id);
+      return;
+    }
+    list.onConnectionOpen(settled.id);
+  }
+
   return (
-    <Collapsible>
-      <CollapsibleTrigger asChild>
-        <Button className="self-start" size="sm" type="button" variant="ghost">
-          <UiIcon name="list" size={14} />
-          {t("list.title", { count: total })}
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul className="grid gap-1 pt-2 sm:grid-cols-2">
-          {aggregates.map((aggregate) => (
+    <Dialog onOpenChange={onOpenChange} open={open}>
+      <DialogContent
+        closeLabel={t("list.close")}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const trigger = returnFocus.current;
+          const target = trigger?.isConnected ? trigger : document.getElementById(fallbackFocusId);
+          target?.focus({ preventScroll: true });
+          settlePick();
+        }}
+        onOpenAutoFocus={() => undefined}
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle className="text-lg">{t("list.title", { count: total })}</DialogTitle>
+          <DialogDescription>{t("list.description")}</DialogDescription>
+        </DialogHeader>
+        <ul className={CONNECTIONS_LIST.rows}>
+          {list.aggregates.map((aggregate) => (
             <li key={aggregate.id}>
               <Button
                 className={CONNECTIONS_LIST.item}
-                onClick={() => onAggregateOpen(aggregate.id)}
+                onClick={() => pick({ id: aggregate.id, kind: "aggregate" })}
                 type="button"
                 variant="outline"
               >
@@ -76,11 +119,11 @@ export function GraphConnectionsList({
               </Button>
             </li>
           ))}
-          {connections.map((connection) => (
+          {list.connections.map((connection) => (
             <li key={connection.id}>
               <Button
                 className={CONNECTIONS_LIST.item}
-                onClick={() => onConnectionOpen(connection.id)}
+                onClick={() => pick({ id: connection.id, kind: "connection" })}
                 type="button"
                 variant="outline"
               >
@@ -95,7 +138,7 @@ export function GraphConnectionsList({
             </li>
           ))}
         </ul>
-      </CollapsibleContent>
-    </Collapsible>
+      </DialogContent>
+    </Dialog>
   );
 }

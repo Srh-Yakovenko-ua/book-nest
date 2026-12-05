@@ -54,7 +54,9 @@ import { GraphGenealogyFrames } from "./graph-genealogy-frames";
 import { GraphGenealogyLandmarks } from "./graph-genealogy-landmarks";
 import { GraphGenealogyNode } from "./graph-genealogy-node";
 import { GraphNetworkCameraFocus } from "./graph-network-camera-focus";
+import { GraphNetworkFocusZone } from "./graph-network-focus-zone";
 import { GraphNetworkMiniMap } from "./graph-network-mini-map";
+import { GraphNetworkPaneSize } from "./graph-network-pane-size";
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
 import { NETWORK_ZOOM, toNetworkZoomBand } from "./graph-network-zoom";
 import { GraphPersonCameraFollow } from "./graph-person-camera-follow";
@@ -330,7 +332,9 @@ export function GraphWorkspaceCanvas({
                 )}
                 {network === null ? null : (
                   <>
-                    <GraphNetworkCameraFocus sceneKey={sceneKey} />
+                    <GraphNetworkFocusZone />
+                    <GraphNetworkCameraFocus layoutKey={layoutKey} sceneKey={sceneKey} />
+                    <GraphNetworkPaneSize />
                     {network.miniMap?.isOpen ? <GraphNetworkMiniMap /> : null}
                   </>
                 )}

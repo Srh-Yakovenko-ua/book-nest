@@ -12,69 +12,73 @@ import {
 import { cn } from "@/lib/utils";
 
 import type { RelationshipGraphRect } from "../../model/relationship-graph-geometry";
+import type { NetworkEdgeState } from "../../model/workspace/graph-network-edge-stroke";
+import type { GraphPersonEmphasis } from "../../model/workspace/graph-person-emphasis";
 import type { GraphSceneFlowEdge, GraphSceneFlowNode } from "./graph-scene-context";
 
 import { toRelationshipGraphEdgeGeometry } from "../../model/relationship-graph-geometry";
-import { isNetworkClusterId } from "../../model/workspace/graph-network-index";
+import {
+  toNetworkAggregateKind,
+  toNetworkEdgeStroke,
+} from "../../model/workspace/graph-network-edge-stroke";
 import { useGraphNetworkScene } from "./graph-network-scene-context";
 import { useGraphScene } from "./graph-scene-context";
+import { isHoverPointer } from "./is-hover-pointer";
 
-export const CONNECTION_EDGE_STYLES = {
-  aggregate: {
-    default: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
-    selected: "fill-none stroke-primary",
-  },
-  aggregateWidth: { max: 6, min: 1.5, perPair: 0.5 },
+const CONNECTION_EDGE_STYLES = {
   arrow: {
-    default: "fill-muted-foreground group-hover/edge:fill-foreground",
-    selected: "fill-primary",
+    accent: "fill-primary",
+    muted: "fill-muted-foreground group-hover/edge:fill-foreground",
+    neutral: "fill-muted-foreground group-hover/edge:fill-foreground",
   },
   badge: {
-    base: "pointer-events-none absolute hidden min-w-6 items-center justify-center rounded-full border bg-card px-1.5 text-xs font-semibold tabular-nums shadow-sm zoom-details:flex zoom-exploration:flex",
-    default: "border-border text-foreground",
-    selected: "border-primary text-primary",
+    accent: "border-primary text-primary",
+    base: "pointer-events-none absolute hidden min-w-6 items-center justify-center rounded-full border bg-card px-1.5 text-xs font-semibold tabular-nums shadow-sm",
+    count: { always: "zoom-details:flex zoom-exploration:flex", details: "zoom-details:flex" },
+    muted: "border-border/60 text-muted-foreground",
+    neutral: "border-border text-foreground",
   },
-  dash: "6 6",
-  dimmed: { opacity: 0.4, width: 1.25 },
   group:
     "group/edge transition-opacity duration-200 hover:opacity-100 motion-reduce:transition-none",
   hit: "cursor-pointer fill-none stroke-transparent outline-none",
   hitWidth: 24,
   line: {
-    default: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
-    selected: "fill-none stroke-primary",
+    accent: "fill-none stroke-primary",
+    muted: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
+    neutral: "fill-none stroke-muted-foreground group-hover/edge:stroke-foreground",
   },
-  opacity: { idle: 1, memberLink: 0.75 },
-  width: { default: 1.75, selected: 3 },
 } as const;
-
-type EdgeStroke = Readonly<{ dash: string | undefined; opacity: number; width: number }>;
 
 export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
   const { selection } = useGraphScene();
-  const { aggregates, emphasis } = useGraphNetworkScene();
+  const { aggregates, emphasis, onHoverChange } = useGraphNetworkScene();
   const geometry = useEdgeGeometry({ isDirected: false, source, target });
   const aggregate = aggregates.get(id);
   if (geometry === null || aggregate === undefined) return null;
 
-  const isSelected = selection?.kind === "aggregate" && selection.id === id;
-  const isEmphasized = isSelected || (emphasis?.connectionIds.has(id) ?? false);
-  const isMemberLink = !isNetworkClusterId(source) || !isNetworkClusterId(target);
-  const tone = isEmphasized ? "selected" : "default";
-  const stroke = toAggregateStroke({
-    hasEmphasis: emphasis !== null,
-    isEmphasized,
-    isMemberLink,
-    isSelected,
+  const stroke = toNetworkEdgeStroke({
+    kind: toNetworkAggregateKind({ sourceId: source, targetId: target }),
     pairCount: aggregate.pairCount,
+    state: toEdgeState({
+      emphasis,
+      id,
+      isSelected: selection?.kind === "aggregate" && selection.id === id,
+    }),
   });
 
   return (
-    <g className={CONNECTION_EDGE_STYLES.group} opacity={stroke.opacity}>
+    <g
+      className={CONNECTION_EDGE_STYLES.group}
+      onPointerEnter={(event) => {
+        if (isHoverPointer(event)) onHoverChange({ id, kind: "aggregate" });
+      }}
+      onPointerLeave={() => onHoverChange(null)}
+      opacity={stroke.opacity}
+    >
       <path
-        className={CONNECTION_EDGE_STYLES.aggregate[tone]}
+        className={CONNECTION_EDGE_STYLES.line[stroke.tone]}
         d={geometry.path}
-        strokeDasharray={stroke.dash}
+        strokeDasharray={stroke.dash ?? undefined}
         strokeLinecap="round"
         strokeWidth={stroke.width}
       />
@@ -83,11 +87,15 @@ export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneF
         d={geometry.path}
         strokeWidth={CONNECTION_EDGE_STYLES.hitWidth}
       />
-      {isMemberLink && !isEmphasized ? null : (
+      {stroke.count === "hidden" ? null : (
         <EdgeLabelRenderer>
           <span
             aria-hidden
-            className={cn(CONNECTION_EDGE_STYLES.badge.base, CONNECTION_EDGE_STYLES.badge[tone])}
+            className={cn(
+              CONNECTION_EDGE_STYLES.badge.base,
+              CONNECTION_EDGE_STYLES.badge.count[stroke.count],
+              CONNECTION_EDGE_STYLES.badge[stroke.tone],
+            )}
             style={{
               transform: `translate(-50%, -50%) translate(${geometry.label.x}px, ${geometry.label.y}px)`,
             }}
@@ -102,7 +110,7 @@ export function GraphAggregateEdge({ id, source, target }: EdgeProps<GraphSceneF
 
 export function GraphConnectionEdge({ id, source, target }: EdgeProps<GraphSceneFlowEdge>) {
   const { connections, selection } = useGraphScene();
-  const { emphasis } = useGraphNetworkScene();
+  const { emphasis, onHoverChange } = useGraphNetworkScene();
   const connection = connections.get(id);
   const isDirected = connection?.direction.kind === "directed";
   const reversed =
@@ -114,28 +122,33 @@ export function GraphConnectionEdge({ id, source, target }: EdgeProps<GraphScene
   });
   if (connection === undefined || geometry === null) return null;
 
-  const isSelected = selection?.kind === "connection" && selection.id === id;
-  const isEmphasized = isSelected || (emphasis?.connectionIds.has(id) ?? false);
-  const tone = isEmphasized ? "selected" : "default";
-  const isDimmed = emphasis !== null && !isEmphasized;
-  const stroke: EdgeStroke = isDimmed
-    ? { dash: undefined, ...CONNECTION_EDGE_STYLES.dimmed }
-    : {
-        dash: undefined,
-        opacity: CONNECTION_EDGE_STYLES.opacity.idle,
-        width: CONNECTION_EDGE_STYLES.width[tone],
-      };
+  const stroke = toNetworkEdgeStroke({
+    kind: "pair",
+    pairCount: 1,
+    state: toEdgeState({
+      emphasis,
+      id,
+      isSelected: selection?.kind === "connection" && selection.id === id,
+    }),
+  });
 
   return (
-    <g className={CONNECTION_EDGE_STYLES.group} opacity={stroke.opacity}>
+    <g
+      className={CONNECTION_EDGE_STYLES.group}
+      onPointerEnter={(event) => {
+        if (isHoverPointer(event)) onHoverChange({ id, kind: "connection" });
+      }}
+      onPointerLeave={() => onHoverChange(null)}
+      opacity={stroke.opacity}
+    >
       <path
-        className={CONNECTION_EDGE_STYLES.line[tone]}
+        className={CONNECTION_EDGE_STYLES.line[stroke.tone]}
         d={geometry.path}
-        strokeDasharray={stroke.dash}
+        strokeDasharray={stroke.dash ?? undefined}
         strokeWidth={stroke.width}
       />
       {geometry.arrow === null ? null : (
-        <polygon className={CONNECTION_EDGE_STYLES.arrow[tone]} points={geometry.arrow} />
+        <polygon className={CONNECTION_EDGE_STYLES.arrow[stroke.tone]} points={geometry.arrow} />
       )}
       <path
         className={CONNECTION_EDGE_STYLES.hit}
@@ -146,26 +159,18 @@ export function GraphConnectionEdge({ id, source, target }: EdgeProps<GraphScene
   );
 }
 
-function toAggregateStroke({
-  hasEmphasis,
-  isEmphasized,
-  isMemberLink,
+function toEdgeState({
+  emphasis,
+  id,
   isSelected,
-  pairCount,
 }: {
-  hasEmphasis: boolean;
-  isEmphasized: boolean;
-  isMemberLink: boolean;
+  emphasis: Nullable<GraphPersonEmphasis>;
+  id: string;
   isSelected: boolean;
-  pairCount: number;
-}): EdgeStroke {
-  const { dash, opacity } = CONNECTION_EDGE_STYLES;
-  const { max, min, perPair } = CONNECTION_EDGE_STYLES.aggregateWidth;
-  const width = Math.min(max, min + (pairCount - 1) * perPair);
-  if (isEmphasized) return { dash, opacity: opacity.idle, width: isSelected ? width + 1 : width };
-  if (hasEmphasis) return { dash, ...CONNECTION_EDGE_STYLES.dimmed };
-  if (isMemberLink) return { dash, opacity: opacity.memberLink, width: min };
-  return { dash, opacity: opacity.idle, width };
+}): NetworkEdgeState {
+  if (isSelected) return "selected";
+  if (emphasis === null) return "idle";
+  return emphasis.connectionIds.has(id) ? "emphasized" : "dimmed";
 }
 
 function toRect(node: InternalNode<GraphSceneFlowNode>): Nullable<RelationshipGraphRect> {

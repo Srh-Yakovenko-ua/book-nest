@@ -22,6 +22,7 @@ import {
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import type { GraphNetworkConnectionsList } from "./graph-connections-list";
 import type { GraphPersonCanvasFocus } from "./graph-person-scene-context";
 import type { GraphSceneValue } from "./graph-scene-context";
 
@@ -48,15 +49,22 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
 
+const canvasClasses = vi.hoisted(() => ({ node: "react-flow__node" }));
+
 const canvasMounts = vi.hoisted(() => ({ count: 0 }));
+
+const canvasNodes = vi.hoisted(() => ({ characters: "Characters on the canvas" }));
 
 const canvasPane = vi.hoisted(() => ({ label: "Empty canvas" }));
 
 const canvasPointer = vi.hoisted(() => ({ hover: "Pointer over", leave: "Pointer off the map" }));
 
 vi.mock("./graph-workspace-canvas-lazy", async () => {
-  const { useEffect } = await import("react");
+  const { useEffect, useRef, useState } = await import("react");
   const { default: catalog } = await import("@/messages/uk.json");
+  const { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } =
+    await import("@/components/ui/dropdown-menu");
+  const { GraphConnectionsListDialog } = await import("./graph-connections-list");
   const { useNetworkBucketLabel } = await import("./use-network-bucket-label");
   const canvasCopy = catalog.relationships.workspace.canvas;
   const networkControlsCopy = catalog.relationships.workspace.network.controls;
@@ -69,7 +77,11 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
     value,
   }: {
     controls: { immersive: boolean; onToggleImmersive: () => void };
-    network?: { onResetMap: Nullable<() => void> };
+    network?: {
+      connectionsList: Nullable<GraphNetworkConnectionsList>;
+      onResetMap: Nullable<() => void>;
+      statusId: string;
+    };
     onPaneClick: () => void;
     person: Nullable<{
       focus: Pick<GraphPersonCanvasFocus, "onFocusChange">;
@@ -78,6 +90,9 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
     value: GraphSceneValue;
   }) {
     const toBucketLabel = useNetworkBucketLabel();
+    const [isListOpen, setListOpen] = useState(false);
+    const listTrigger = useRef<HTMLButtonElement>(null);
+    const connectionsList = network?.connectionsList ?? null;
     const resetMap = network?.onResetMap ?? person?.onResetMap ?? null;
     const onFocusChange = person?.focus.onFocusChange ?? null;
 
@@ -98,9 +113,30 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
             {networkControlsCopy.resetMap}
           </button>
         )}
-        <ul>
+        {network === undefined || connectionsList === null ? null : (
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button aria-label={canvasCopy.more} ref={listTrigger} type="button" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onSelect={() => setListOpen(true)}>
+                  {networkControlsCopy.openList}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <GraphConnectionsListDialog
+              fallbackFocusId={network.statusId}
+              list={connectionsList}
+              onOpenChange={setListOpen}
+              open={isListOpen}
+              returnFocus={listTrigger}
+            />
+          </>
+        )}
+        <ul aria-label={canvasNodes.characters}>
           {[...value.characters.values()].map(({ node }) => (
-            <li key={node.id}>
+            <li className={canvasClasses.node} data-id={node.id} key={node.id}>
               <button onClick={() => value.onCharacterOpen(node.id)} type="button">
                 {node.displayName}
               </button>
@@ -124,7 +160,7 @@ vi.mock("./graph-workspace-canvas-lazy", async () => {
         )}
         <ul>
           {[...value.clusters.values()].map(({ bucket }) => (
-            <li key={bucket.id}>
+            <li className={canvasClasses.node} data-id={bucket.id} key={bucket.id}>
               <button onClick={() => value.onClusterOpen(bucket.id)} type="button">
                 {toBucketLabel(bucket.label)}
               </button>
@@ -146,6 +182,7 @@ type GraphRoutes = {
 
 type WorkspaceSetup = {
   book?: BookDetailsView;
+  resetUrlUpdateQueueOnMount?: boolean;
   search?: string;
 };
 
@@ -162,8 +199,6 @@ const { book: BOOK, ciri: CIRI, geralt: GERALT, yennefer: YENNEFER } = RELATIONS
 const GROUPS = {
   lastGuild: "Guild 25",
   lodge: "Ложа чародійок",
-  major: messages.characters.importance.major,
-  revealedGuild: "Guild 13",
   witchers: "Школа Вовка",
 } as const;
 
@@ -179,6 +214,7 @@ const IDS = {
   geraltYennefer: "a3a3a3a3-0000-4000-8000-000000000013",
   geraltYenneferMarriage: "a5a5a5a5-0000-4000-8000-000000000015",
   lodge: "b1b1b1b1-0000-4000-8000-000000000021",
+  missingGroup: "b3b3b3b3-0000-4000-8000-000000000023",
   witchers: "b2b2b2b2-0000-4000-8000-000000000022",
   yenneferCiri: "a4a4a4a4-0000-4000-8000-000000000014",
 } as const;
@@ -202,7 +238,13 @@ const SEARCH = {
   network: "?view=network",
   networkAfterGenealogy: "?view=network&treeScope=full",
   networkFamily: "?view=network&categories=family",
+  networkFamilyMajor: "?view=network&categories=family&networkRoles=major",
   networkImportanceFamily: "?view=network&networkGroup=importance&categories=family",
+  networkLegacyGroupFocus: `?view=network&networkGroup=group&networkFocus=${IDS.witchers}`,
+  networkLodgeFamily: `?view=network&categories=family&networkFocus=${IDS.lodge}`,
+  networkMissingFocus: `?view=network&networkFocus=${IDS.missingGroup}`,
+  networkWitchers: `?view=network&networkGroups=${IDS.witchers}`,
+  networkWitchersMajor: `?view=network&networkGroups=${IDS.witchers}&networkRoles=major`,
   path: `?path=1&from=${GERALT.id}&to=${CIRI.id}`,
   pathNetwork: `?path=1&from=${GERALT.id}&to=${CIRI.id}&view=network`,
   pathStart: "?path=1",
@@ -228,13 +270,6 @@ const SEARCH = {
 const PAGE = { current: 120, next: 200 } as const;
 
 const EXPECTED_TEXT = {
-  componentsCounter: translate("counters.networkOverview", {
-    characters: 3,
-    groups: 1,
-    pairs: 2,
-    relations: 2,
-    shownGroups: 1,
-  }),
   filteredEmptyAnnouncement: `${copy.network.states.filtered.title} ${copy.network.states.filtered.description}`,
   genealogyCounter: translate("counters.genealogy", { generations: 2, nodes: 2 }),
   genealogyHelpHeadings: [
@@ -245,24 +280,15 @@ const EXPECTED_TEXT = {
     copy.help.genealogy.steps.lines.title,
     copy.help.panel.legend.title,
   ],
-  groupsCounter: translate("counters.networkOverview", {
-    characters: 3,
-    groups: 2,
-    pairs: 2,
-    relations: 2,
-    shownGroups: 2,
-  }),
-  guildsShown: translate("network.overview.shown", { shown: 25, total: 25 }),
+  groupsCounter: translate("counters.networkOverview", { characters: 3, groups: 2, pairs: 2 }),
   networkHelpSteps: [
-    copy.networkControls.help.steps.explore.title,
     copy.networkControls.help.steps.groups.title,
-    copy.networkControls.help.steps.search.title,
     copy.networkControls.help.steps.links.title,
-    copy.networkControls.help.steps.view.title,
+    copy.networkControls.help.steps.explore.title,
+    copy.networkControls.help.steps.groupMap.title,
+    copy.networkControls.help.steps.search.title,
     copy.networkControls.help.steps.filters.title,
-    copy.networkControls.help.steps.path.title,
     copy.networkControls.help.steps.zoom.title,
-    copy.networkControls.help.steps.spoilers.title,
   ],
   networkStats: [
     `${copy.network.stats.characters}3`,
@@ -289,24 +315,19 @@ const EXPECTED_TEXT = {
     group: GROUPS.witchers,
     members: 2,
     neighborGroups: 1,
-    pairs: 1,
-    shownMembers: 2,
   }),
   witchersFamilyCounter: translate("counters.networkFocus", {
     group: GROUPS.witchers,
     members: 2,
     neighborGroups: 0,
-    pairs: 1,
-    shownMembers: 2,
   }),
 } as const;
 
 const LABELS = {
-  allGuilds: translate("network.overview.showAll", { count: 12 }),
-  allWitchers: translate("network.focus.allMembers", { count: 2 }),
   ciriYenneferPair: copy.personList.pair
     .replace("{first}", CIRI.name)
     .replace("{second}", YENNEFER.name),
+  exploreWitchers: translate("networkPanel.aggregate.explore", { group: GROUPS.witchers }),
   familyChip: copy.filters.remove.replace("{label}", messages.relationships.categories.family),
   filtersTrigger: new RegExp(`^${copy.filters.trigger}`),
   friendChip: copy.filters.remove.replace("{label}", messages.relationships.types.friend_of),
@@ -325,6 +346,7 @@ const LABELS = {
     source: GROUPS.lodge,
     target: GROUPS.witchers,
   }),
+  lodgeWitchersPairs: translate("networkPanel.aggregate.count", { count: 1 }),
   lodgeWitchersPanel: translate("networkPanel.aggregate.title", {
     source: GROUPS.lodge,
     target: GROUPS.witchers,
@@ -348,7 +370,18 @@ const LABELS = {
         .replace("{source}", GERALT.name)
         .replace("{target}", CIRI.name),
     ),
-  resetYennefer: translate("network.notices.resetBlockedLabel", { name: YENNEFER.name }),
+  resetLodge: translate("network.notices.resetBlockedLabel", {
+    action: translate("network.notices.resetBlocked", { count: 1 }),
+    filters: copy.network.notices.blockedFilters.groups,
+    name: GROUPS.lodge,
+    target: "group",
+  }),
+  resetYennefer: translate("network.notices.resetBlockedLabel", {
+    action: translate("network.notices.resetBlocked", { count: 1 }),
+    filters: copy.network.notices.blockedFilters.relationships,
+    name: YENNEFER.name,
+    target: "character",
+  }),
   socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
   treeDistantChip: translate("filters.remove", {
     label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.distant }),
@@ -359,8 +392,14 @@ const LABELS = {
   treeSiblingsChip: translate("filters.remove", {
     label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.siblings }),
   }),
+  witchersChip: copy.filters.remove.replace("{label}", GROUPS.witchers),
+  witchersLinksTab: translate("networkGroup.tabs.links", { count: 1 }),
   witchersMembersTab: translate("networkGroup.tabs.members", { count: 2 }),
-  yenneferFilteredOut: translate("network.notices.blocked", { name: YENNEFER.name }),
+  yenneferFilteredOut: translate("network.notices.blocked", {
+    filters: copy.network.notices.blockedFilters.relationships,
+    name: YENNEFER.name,
+    target: "character",
+  }),
   yenneferRelative: copy.genealogy.panel.openRelative
     .replace("{name}", YENNEFER.name)
     .replace("{role}", "")
@@ -384,14 +423,6 @@ const NETWORK_PANELS = {
     close: copy.networkControls.help.close,
     title: copy.networkControls.help.title,
     trigger: copy.help.trigger,
-  },
-  view: {
-    close: copy.networkControls.view.close,
-    title: copy.networkControls.view.title,
-    trigger: translate("networkControls.toolbar.viewCurrent", {
-      label: copy.networkControls.toolbar.view,
-      mode: copy.networkControls.view.options.group.title,
-    }),
   },
 } as const;
 
@@ -502,6 +533,13 @@ const GRAPHS = {
     edges: [EDGES.geraltCiri, EDGES.geraltYennefer, EDGES.geraltYenneferMarriage],
     nodes: [NETWORK_NODES.geralt, NETWORK_NODES.ciri, NETWORK_NODES.yennefer],
   }),
+  networkPartial: makeRelationshipGraph({
+    clusterBy: "group",
+    clusters: [CLUSTERS.witchers, CLUSTERS.lodge],
+    edges: [EDGES.geraltCiri, EDGES.geraltYennefer],
+    hiddenContent: { hasHiddenEdges: false, hasLockedEdges: false, truncated: true },
+    nodes: [NETWORK_NODES.geralt, NETWORK_NODES.ciri, NETWORK_NODES.yennefer],
+  }),
   nextPage: makeRelationshipGraph({
     edges: [EDGES.geraltJaskier],
     nodes: [GERALT, JASKIER].map((character) => makeRelationshipGraphNode(character)),
@@ -599,6 +637,10 @@ class WideWidthResizeObserver extends FixedWidthResizeObserver {
   protected readonly width = CONTAINER_WIDTH.wide;
 }
 
+function canvasCharacters(): HTMLElement {
+  return screen.getByRole("list", { name: canvasNodes.characters });
+}
+
 async function checkFilter(
   panel: HTMLElement,
   { field, option }: { field: string; option: string },
@@ -650,6 +692,14 @@ function getRequests(pathname: string): URL[] {
     .filter((url) => url.pathname === pathname);
 }
 
+function goToHistoryEntry(
+  view: Pick<ReturnType<typeof renderWorkspace>, "rerender">,
+  search: URLSearchParams,
+) {
+  urlState.search = search;
+  view.rerender(workspace({ search: search.toString() }));
+}
+
 function holdResponse() {
   let release: (body: unknown) => void = () => undefined;
   const promise = new Promise<Response>((resolve) => {
@@ -683,7 +733,7 @@ async function openFiltersPanel(): Promise<HTMLElement> {
 
 async function openGeraltOnGroupMap(): Promise<HTMLElement> {
   await openGroup(GROUPS.witchers);
-  await userEvent.click(screen.getByRole("button", { name: GERALT.name }));
+  await userEvent.click(within(canvasCharacters()).getByRole("button", { name: GERALT.name }));
   return screen.findByRole("complementary", { name: GERALT.name });
 }
 
@@ -699,8 +749,12 @@ async function openGroupDetails(name: string): Promise<HTMLElement> {
 }
 
 async function openGroupLink(): Promise<HTMLElement> {
-  await userEvent.click(await screen.findByRole("button", { name: LABELS.networkLinks }));
-  await userEvent.click(await screen.findByRole("button", { name: LABELS.lodgeWitchersLink }));
+  await userEvent.click(await screen.findByRole("button", { name: copy.canvas.more }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: copy.network.controls.openList }),
+  );
+  const list = await screen.findByRole("dialog", { name: LABELS.networkLinks });
+  await userEvent.click(within(list).getByRole("button", { name: LABELS.lodgeWitchersLink }));
   return screen.findByRole("complementary", { name: LABELS.lodgeWitchersPanel });
 }
 
@@ -893,9 +947,18 @@ function treeOptionsTrigger(changed: number): HTMLElement {
   });
 }
 
-function workspace({ book = readingBook(PAGE.current), search = "" }: WorkspaceSetup) {
+function workspace({
+  book = readingBook(PAGE.current),
+  resetUrlUpdateQueueOnMount = true,
+  search = "",
+}: WorkspaceSetup) {
   return (
-    <NuqsTestingAdapter hasMemory onUrlUpdate={recordUrlUpdate} searchParams={search}>
+    <NuqsTestingAdapter
+      hasMemory
+      onUrlUpdate={recordUrlUpdate}
+      resetUrlUpdateQueueOnMount={resetUrlUpdateQueueOnMount}
+      searchParams={search}
+    >
       <GraphWorkspaceShell book={book} />
     </NuqsTestingAdapter>
   );
@@ -2068,20 +2131,46 @@ describe("GraphWorkspaceShell network view", () => {
     expect(requestParams(API.graph)).toEqual([{ clusterBy: "group", mode: "all" }]);
   });
 
-  it("regroups the network on the client without asking for the graph again", async () => {
-    serve({ graph: () => json(GRAPHS.network) });
-    renderWorkspace({ search: SEARCH.network });
-    await screen.findByText(EXPECTED_TEXT.groupsCounter);
-    const view = await openNetworkPanel(NETWORK_PANELS.view);
+  it("asks for the network without its relationship filters too while they are active and the search is closed", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
 
-    await userEvent.click(
-      within(view).getByRole("radio", {
-        name: startingWith(copy.networkControls.view.options.components.title),
-      }),
+    await waitFor(() =>
+      expect(requestParams(API.graph)).toContainEqual({ clusterBy: "group", mode: "all" }),
     );
+  });
 
-    expect(await screen.findByText(EXPECTED_TEXT.componentsCounter)).toBeInTheDocument();
-    expect(getRequests(API.graph)).toHaveLength(1);
+  it("drops a legacy grouping other than by group from the address and keeps the filters", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ resetUrlUpdateQueueOnMount: false, search: SEARCH.networkImportanceFamily });
+
+    await waitFor(() => expect(urlState.search.get("networkGroup")).toBeNull());
+    expect(urlState.search.get("categories")).toBe("family");
+  });
+
+  it("opens the group map of a legacy link grouped by group", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkLegacyGroupFocus });
+
+    const breadcrumb = await screen.findByRole("navigation", {
+      name: copy.network.focus.breadcrumb,
+    });
+
+    expect(within(breadcrumb).getByRole("link", { name: GROUPS.witchers })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("shows every group on the overview at once", async () => {
+    serve({ graph: () => json(GRAPHS.networkGuilds) });
+    renderWorkspace({ search: SEARCH.network });
+
+    await screen.findByRole("button", { name: GROUPS.lastGuild });
+
+    expect(screen.getAllByRole("button", { name: startingWith("Guild ") })).toHaveLength(
+      GUILDS.length,
+    );
   });
 
   it("starts on an overview of group cards without any character card", async () => {
@@ -2099,19 +2188,41 @@ describe("GraphWorkspaceShell network view", () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
 
+    await openGroupDetails(GROUPS.witchers);
+
+    expect(
+      within(canvasCharacters()).queryByRole("button", { name: GERALT.name }),
+    ).not.toBeInTheDocument();
+    expect(urlState.search.get("networkFocus")).toBeNull();
+  });
+
+  it("opens a clicked group's short details without tabs and with a way into its map", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
     const details = await openGroupDetails(GROUPS.witchers);
 
+    expect(within(details).queryByRole("tablist")).not.toBeInTheDocument();
+    expect(
+      within(details).getByRole("button", { name: copy.networkGroup.openMap }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the open group's details on its members tab next to its linked groups", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+
+    await openGroup(GROUPS.witchers);
+
+    const details = screen.getByRole("complementary", { name: GROUPS.witchers });
     expect(
       within(details)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual([
-      copy.networkGroup.tabs.overview,
+    ).toEqual([LABELS.witchersMembersTab, LABELS.witchersLinksTab]);
+    expect(within(details).getByRole("tab", { selected: true })).toHaveAccessibleName(
       LABELS.witchersMembersTab,
-      copy.networkGroup.tabs.links,
-    ]);
-    expect(screen.queryByRole("button", { name: GERALT.name })).not.toBeInTheDocument();
-    expect(urlState.search.get("networkFocus")).toBeNull();
+    );
   });
 
   it("enters a group's map from its details as a new history entry that stays in the network", async () => {
@@ -2142,9 +2253,20 @@ describe("GraphWorkspaceShell network view", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("button", { name: GERALT.name })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: CIRI.name })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: YENNEFER.name })).not.toBeInTheDocument();
+    const characters = within(canvasCharacters());
+    expect(characters.getByRole("button", { name: GERALT.name })).toBeInTheDocument();
+    expect(characters.getByRole("button", { name: CIRI.name })).toBeInTheDocument();
+    expect(characters.queryByRole("button", { name: YENNEFER.name })).not.toBeInTheDocument();
+  });
+
+  it("drops the whole-network counters on a group map", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await screen.findByRole("list", { name: copy.network.stats.label });
+
+    await openGroup(GROUPS.witchers);
+
+    expect(screen.queryByRole("list", { name: copy.network.stats.label })).not.toBeInTheDocument();
   });
 
   it("counts the opened group's shown members, their pairs and its linked groups", async () => {
@@ -2185,14 +2307,21 @@ describe("GraphWorkspaceShell network view", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("opens the members tab of the open group from the map's all-characters button", async () => {
+  it("opens the members tab of the open group from the map's character list button", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
     await openGroup(GROUPS.witchers);
+    await userEvent.click(
+      within(screen.getByRole("complementary", { name: GROUPS.witchers })).getByRole("button", {
+        name: copy.panel.close,
+      }),
+    );
 
-    await userEvent.click(screen.getByRole("button", { name: LABELS.allWitchers }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.network.focus.openMembers }),
+    );
 
-    const details = screen.getByRole("complementary", { name: GROUPS.witchers });
+    const details = await screen.findByRole("complementary", { name: GROUPS.witchers });
     expect(within(details).getByRole("tab", { selected: true })).toHaveAccessibleName(
       LABELS.witchersMembersTab,
     );
@@ -2228,23 +2357,44 @@ describe("GraphWorkspaceShell network view", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens a link between groups with relation records and pairs counted apart", async () => {
+  it("opens a link between groups counting a pair with several relation records once", async () => {
     serve({ graph: () => json(GRAPHS.networkLinked) });
     renderWorkspace({ search: SEARCH.network });
 
     const panel = await openGroupLink();
 
-    const stats = within(panel).getByRole("region", {
-      name: copy.networkPanel.aggregate.stats.label,
-    });
+    expect(within(panel).getByText(LABELS.lodgeWitchersPairs)).toBeInTheDocument();
+  });
+
+  it("opens the group's members once the link between groups is explored from its side", async () => {
+    serve({ graph: () => json(GRAPHS.networkLinked) });
+    renderWorkspace({ search: SEARCH.network });
+    const panel = await openGroupLink();
+
+    await userEvent.click(within(panel).getByRole("button", { name: LABELS.exploreWitchers }));
+
+    const details = await screen.findByRole("complementary", { name: GROUPS.witchers });
+    const membersTab = await within(details).findByRole("tab", { selected: true });
+    expect(membersTab).toHaveAccessibleName(LABELS.witchersMembersTab);
+    await waitFor(() => expect(membersTab).toHaveFocus());
+    await waitFor(() => expect(urlState.search.get("networkFocus")).toBe(IDS.witchers));
+  });
+
+  it("drops the overview link between groups once history returns to a group map", async () => {
+    serve({ graph: () => json(GRAPHS.networkLinked) });
+    const view = renderWorkspace({ search: SEARCH.network });
+    const panel = await openGroupLink();
+    await userEvent.click(within(panel).getByRole("button", { name: LABELS.exploreWitchers }));
+    await screen.findByRole("navigation", { name: copy.network.focus.breadcrumb });
+    goToHistoryEntry(view, new URLSearchParams({ view: "network" }));
+    await screen.findByRole("complementary", { name: LABELS.lodgeWitchersPanel });
+
+    goToHistoryEntry(view, new URLSearchParams({ networkFocus: IDS.witchers, view: "network" }));
+
+    await screen.findByRole("navigation", { name: copy.network.focus.breadcrumb });
     expect(
-      within(stats)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual([
-      `${copy.networkPanel.aggregate.stats.relations}2`,
-      `${copy.networkPanel.aggregate.stats.pairs}1`,
-    ]);
+      screen.queryByRole("complementary", { name: LABELS.lodgeWitchersPanel }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps both groups collapsed on the overview while their link is open", async () => {
@@ -2260,7 +2410,7 @@ describe("GraphWorkspaceShell network view", () => {
     expect(urlState.search.get("networkFocus")).toBeNull();
   });
 
-  it("explains that a searched character is filtered out and offers a filter reset", async () => {
+  it("names the filters hiding a searched character and offers their reset", async () => {
     serve({ graph: networkByFilters });
     renderWorkspace({ search: SEARCH.networkFamily });
 
@@ -2296,6 +2446,66 @@ describe("GraphWorkspaceShell network view", () => {
     await waitFor(() => expect(urlState.search.get("categories")).toBeNull());
   });
 
+  it("keeps the filters that do not hide the searched character once its reset is clicked", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamilyMajor });
+    await pickFilteredOutCharacter(YENNEFER.name);
+
+    await userEvent.click(await screen.findByRole("button", { name: LABELS.resetYennefer }));
+
+    await waitFor(() => expect(urlState.search.get("categories")).toBeNull());
+    expect(urlState.search.get("networkRoles")).toBe("major");
+  });
+
+  it("shows the hidden character on its group map once its reset is clicked", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkFamily });
+    await pickFilteredOutCharacter(YENNEFER.name);
+
+    await userEvent.click(await screen.findByRole("button", { name: LABELS.resetYennefer }));
+
+    expect(await screen.findByRole("complementary", { name: YENNEFER.name })).toBeInTheDocument();
+    await waitFor(() => expect(urlState.search.get("networkFocus")).toBe(IDS.lodge));
+  });
+
+  it("drops the group map's character once the blocked group's reset leads back to the whole network", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkWitchers });
+    await openGeraltOnGroupMap();
+    await pickSearchResult({ name: GROUPS.lodge, section: copy.networkSearch.blocked });
+
+    await userEvent.click(await screen.findByRole("button", { name: LABELS.resetLodge }));
+
+    await screen.findByRole("complementary", { name: GROUPS.lodge });
+    expect(screen.queryByRole("complementary", { name: GERALT.name })).not.toBeInTheDocument();
+    await waitFor(() => expect(urlState.search.get("networkFocus")).toBeNull());
+  });
+
+  it("removes only the group filter from its chip", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkWitchersMajor });
+
+    await userEvent.click(await screen.findByRole("button", { name: LABELS.witchersChip }));
+
+    await waitFor(() => expect(urlState.search.get("networkGroups")).toBeNull());
+    expect(urlState.search.get("networkRoles")).toBe("major");
+  });
+
+  it("clears the group and role filters together from clear all", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkWitchersMajor });
+    const active = await screen.findByRole("group", { name: copy.filters.active });
+
+    await userEvent.click(within(active).getByRole("button", { name: copy.filters.clearAll }));
+
+    await waitFor(() =>
+      expect(["networkGroups", "networkRoles"].map((key) => urlState.search.get(key))).toEqual([
+        null,
+        null,
+      ]),
+    );
+  });
+
   it("opens the map help from the page header as its steps in the side panel", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
@@ -2314,31 +2524,16 @@ describe("GraphWorkspaceShell network view", () => {
     ).toEqual(EXPECTED_TEXT.networkHelpSteps);
   });
 
-  it("brings the group details back once the map view opened over them closes", async () => {
+  it("brings the group details back once the help opened over them closes", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
     await openGroupDetails(GROUPS.witchers);
-    const view = await openNetworkPanel(NETWORK_PANELS.view);
+    const help = await openNetworkPanel(NETWORK_PANELS.help);
     expect(screen.queryByRole("complementary", { name: GROUPS.witchers })).not.toBeInTheDocument();
 
-    await userEvent.click(within(view).getByRole("button", { name: NETWORK_PANELS.view.close }));
+    await userEvent.click(within(help).getByRole("button", { name: NETWORK_PANELS.help.close }));
 
     expect(await screen.findByRole("complementary", { name: GROUPS.witchers })).toBeInTheDocument();
-  });
-
-  it("applies a map view at once and keeps the filters", async () => {
-    serve({ graph: networkByFilters });
-    renderWorkspace({ search: SEARCH.networkFamily });
-    const view = await openNetworkPanel(NETWORK_PANELS.view);
-
-    await userEvent.click(
-      within(view).getByRole("radio", {
-        name: startingWith(copy.networkControls.view.options.importance.title),
-      }),
-    );
-
-    await waitFor(() => expect(urlState.search.get("networkGroup")).toBe("importance"));
-    expect(urlState.search.get("categories")).toBe("family");
   });
 
   it("keeps the current network on screen until applied filters bring the new one", async () => {
@@ -2372,6 +2567,143 @@ describe("GraphWorkspaceShell network view", () => {
     await waitFor(() => expect(urlState.search.get("networkFocus")).toBeNull());
   });
 
+  it("leaves the group map for a group picked in the search as a new history entry", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroup(GROUPS.witchers);
+
+    await pickSearchResult({ name: GROUPS.lodge, section: copy.networkSearch.groups });
+
+    await waitFor(() =>
+      expect(
+        urlState.updates.map(({ options, searchParams }) => ({
+          focus: searchParams.get("networkFocus"),
+          history: options.history,
+        })),
+      ).toContainEqual({ focus: null, history: "push" }),
+    );
+  });
+
+  it("adds no history entry when a member of the open group is picked in the search", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGroup(GROUPS.witchers);
+    await waitFor(() => expect(urlState.search.get("networkFocus")).toBe(IDS.witchers));
+    const entriesBefore = urlState.updates.length;
+
+    await pickSearchResult({ name: CIRI.name, section: copy.networkSearch.characters });
+
+    await screen.findByRole("complementary", { name: CIRI.name });
+    expect(
+      urlState.updates.slice(entriesBefore).filter(({ options }) => options.history === "push"),
+    ).toEqual([]);
+  });
+
+  it("brings the overview group details back once history returns from its group map", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    const view = renderWorkspace({ search: SEARCH.network });
+    await openGeraltOnGroupMap();
+
+    goToHistoryEntry(view, new URLSearchParams({ view: "network" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("navigation", { name: copy.network.focus.breadcrumb }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      within(screen.getByRole("complementary", { name: GROUPS.witchers })).getByRole("button", {
+        name: copy.networkGroup.openMap,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("returns the focus to the group opened over another selection once the details close", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    await openGeraltOnGroupMap();
+    const lodge = screen.getByRole("button", { name: GROUPS.lodge });
+    await userEvent.click(lodge);
+    await screen.findByRole("complementary", { name: GROUPS.lodge });
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(lodge).toHaveFocus());
+  });
+
+  it("returns the focus to the character picked from the open group's members once its details close", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.network });
+    const group = await openGroupDetails(GROUPS.witchers);
+    const members = within(group).getByRole("region", { name: copy.networkGroup.members.title });
+    await userEvent.click(within(members).getByRole("button", { name: GERALT.name }));
+    await screen.findByRole("complementary", { name: GERALT.name });
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(within(canvasCharacters()).getByRole("button", { name: GERALT.name })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the group map the filters emptied under its name", async () => {
+    serve({ graph: networkByFilters });
+    renderWorkspace({ search: SEARCH.networkLodgeFamily });
+
+    await screen.findByRole("heading", { name: copy.network.states.filtered.title });
+
+    const breadcrumb = screen.getByRole("navigation", { name: copy.network.focus.breadcrumb });
+    expect(within(breadcrumb).getByRole("link", { name: GROUPS.lodge })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(urlState.search.get("networkFocus")).toBe(IDS.lodge);
+  });
+
+  it("keeps a group map missing from a partial network in the address", async () => {
+    serve({ graph: () => json(GRAPHS.networkPartial) });
+    renderWorkspace({ search: SEARCH.networkMissingFocus });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.network.states.focusUnconfirmed.title }),
+    ).toBeInTheDocument();
+    expect(urlState.search.get("networkFocus")).toBe(IDS.missingGroup);
+  });
+
+  it("keeps a group map in the address while the whole network fails to confirm it", async () => {
+    serve({
+      graph: (url) =>
+        url.searchParams.has("categories")
+          ? json(GRAPHS.networkFamily)
+          : json({ message: "Graph unavailable" }, 500),
+    });
+    renderWorkspace({ search: SEARCH.networkLodgeFamily });
+
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: copy.network.states.error.title },
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+    expect(urlState.search.get("networkFocus")).toBe(IDS.lodge);
+  });
+
+  it("replaces a group map missing from the whole network with the overview and says so", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkMissingFocus });
+
+    expect(await screen.findByText(copy.network.notices.focusMissing)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        urlState.updates.map(({ options, searchParams }) => ({
+          focus: searchParams.get("networkFocus"),
+          history: options.history,
+        })),
+      ).toContainEqual({ focus: null, history: "replace" }),
+    );
+  });
+
   it("opens the group map of a character picked in the search and selects the character", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
@@ -2401,14 +2733,14 @@ describe("GraphWorkspaceShell network view", () => {
 
   it("resets the map to the whole network by group without deleting the saved layout", async () => {
     serve({ graph: networkByFilters });
-    renderWorkspace({ search: SEARCH.networkImportanceFamily });
-    await openGroup(GROUPS.major);
+    renderWorkspace({ search: SEARCH.networkFamilyMajor });
+    await openGroup(GROUPS.witchers);
 
     await userEvent.click(screen.getByRole("button", { name: copy.network.controls.resetMap }));
 
     expect(await screen.findByRole("button", { name: GROUPS.lodge })).toBeInTheDocument();
     expect(
-      ["categories", "networkFocus", "networkGroup"].map((key) => urlState.search.get(key)),
+      ["categories", "networkFocus", "networkRoles"].map((key) => urlState.search.get(key)),
     ).toEqual([null, null, null]);
     expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET")).not.toContain("DELETE");
   });
@@ -2503,80 +2835,6 @@ describe("GraphWorkspaceShell network view", () => {
     );
   });
 
-  it("closes a chosen group's details without a stale notice once the map view regroups the network", async () => {
-    serve({ graph: () => json(GRAPHS.network) });
-    renderWorkspace({ search: SEARCH.network });
-    await openGroupDetails(GROUPS.witchers);
-    const view = await openNetworkPanel(NETWORK_PANELS.view);
-    await userEvent.click(
-      within(view).getByRole("radio", {
-        name: startingWith(copy.networkControls.view.options.components.title),
-      }),
-    );
-    await screen.findByText(EXPECTED_TEXT.componentsCounter);
-
-    await userEvent.click(screen.getByRole("button", { name: NETWORK_PANELS.view.close }));
-
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
-    expect(screen.queryByText(copy.network.notices.staleSelection.group)).not.toBeInTheDocument();
-  });
-
-  it("does not bring a dropped group selection back once the map view returns to groups", async () => {
-    serve({ graph: () => json(GRAPHS.network) });
-    renderWorkspace({ search: SEARCH.network });
-    await openGroupDetails(GROUPS.witchers);
-    const view = await openNetworkPanel(NETWORK_PANELS.view);
-    await userEvent.click(
-      within(view).getByRole("radio", {
-        name: startingWith(copy.networkControls.view.options.components.title),
-      }),
-    );
-    await screen.findByText(EXPECTED_TEXT.componentsCounter);
-    await userEvent.click(
-      screen.getByRole("radio", {
-        name: startingWith(copy.networkControls.view.options.group.title),
-      }),
-    );
-    await screen.findByText(EXPECTED_TEXT.groupsCounter);
-
-    await userEvent.click(screen.getByRole("button", { name: NETWORK_PANELS.view.close }));
-
-    expect(await screen.findByRole("button", { name: GROUPS.witchers })).toBeInTheDocument();
-    expect(screen.queryByRole("complementary", { name: GROUPS.witchers })).not.toBeInTheDocument();
-  });
-
-  it("keeps a chosen character's details without a notice once the map view regroups the network", async () => {
-    serve({ graph: () => json(GRAPHS.network) });
-    renderWorkspace({ search: SEARCH.network });
-    await openGeraltOnGroupMap();
-    const view = await openNetworkPanel(NETWORK_PANELS.view);
-    await userEvent.click(
-      within(view).getByRole("radio", {
-        name: startingWith(copy.networkControls.view.options.components.title),
-      }),
-    );
-    await screen.findByText(EXPECTED_TEXT.componentsCounter);
-
-    await userEvent.click(screen.getByRole("button", { name: NETWORK_PANELS.view.close }));
-
-    expect(await screen.findByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
-    expect(
-      screen.queryByText(copy.network.notices.staleSelection.character),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows every group from show all once the search revealed a group beyond the budget", async () => {
-    serve({ graph: () => json(GRAPHS.networkGuilds) });
-    renderWorkspace({ search: SEARCH.network });
-    await pickSearchResult({ name: GROUPS.revealedGuild, section: copy.networkSearch.groups });
-    await screen.findByRole("complementary", { name: GROUPS.revealedGuild });
-
-    await userEvent.click(screen.getByRole("button", { name: LABELS.allGuilds }));
-
-    expect(await screen.findByText(EXPECTED_TEXT.guildsShown)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: GROUPS.lastGuild })).toBeInTheDocument();
-  });
-
   it("links the notice of a network without links to the book's character list", async () => {
     serve({ graph: () => json(GRAPHS.networkGuilds) });
     renderWorkspace({ search: SEARCH.network });
@@ -2624,31 +2882,16 @@ describe("GraphWorkspaceShell network view", () => {
     },
   );
 
-  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
-    "points the $trigger button at its panel while the panel is open",
-    async (panel) => {
-      serve({ graph: () => json(GRAPHS.network) });
-      renderWorkspace({ search: SEARCH.network });
-
-      const opened = await openNetworkPanel(panel);
-
-      expect(opened).toHaveAttribute("id", "graph-network-panel");
-      expect(screen.getByRole("button", { name: panel.trigger })).toHaveAttribute(
-        "aria-controls",
-        "graph-network-panel",
-      );
-    },
-  );
-
-  it("drops the panel reference from the map view button once its panel closes", async () => {
+  it("points the help button at the help panel while it is open", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
-    const opened = await openNetworkPanel(NETWORK_PANELS.view);
 
-    await userEvent.click(within(opened).getByRole("button", { name: NETWORK_PANELS.view.close }));
+    const opened = await openNetworkPanel(NETWORK_PANELS.help);
 
-    expect(screen.getByRole("button", { name: NETWORK_PANELS.view.trigger })).not.toHaveAttribute(
+    expect(opened).toHaveAttribute("id", "graph-network-panel");
+    expect(screen.getByRole("button", { name: NETWORK_PANELS.help.trigger })).toHaveAttribute(
       "aria-controls",
+      "graph-network-panel",
     );
   });
 
@@ -2803,25 +3046,25 @@ describe("GraphWorkspaceShell network view", () => {
     );
   });
 
-  it("closes the map view once the filters dialog opens over it", async () => {
+  it("closes the help once the filters dialog opens over it", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
-    await openNetworkPanel(NETWORK_PANELS.view);
+    await openNetworkPanel(NETWORK_PANELS.help);
 
     await openFiltersPanel();
 
     expect(
-      screen.getByRole("button", { hidden: true, name: NETWORK_PANELS.view.trigger }),
+      screen.getByRole("button", { hidden: true, name: NETWORK_PANELS.help.trigger }),
     ).toHaveAttribute("aria-expanded", "false");
     expect(
-      screen.queryByRole("radiogroup", { hidden: true, name: NETWORK_PANELS.view.title }),
+      screen.queryByRole("complementary", { hidden: true, name: NETWORK_PANELS.help.title }),
     ).not.toBeInTheDocument();
   });
 
-  it("returns the focus to the filters button once the filters dialog opened over the map view closes", async () => {
+  it("returns the focus to the filters button once the filters dialog opened over the help closes", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.network });
-    await openNetworkPanel(NETWORK_PANELS.view);
+    await openNetworkPanel(NETWORK_PANELS.help);
     const filters = await openFiltersPanel();
 
     await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.close }));
@@ -2857,7 +3100,7 @@ describe("GraphWorkspaceShell network panels at different widths", () => {
     serve({ graph: () => json(GRAPHS.network) });
   });
 
-  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+  it.each([NETWORK_PANELS.help])(
     "returns the focus to the $trigger button once its close button closes the panel at phone width",
     async (panel) => {
       vi.stubGlobal("ResizeObserver", PhoneWidthResizeObserver);
@@ -2873,7 +3116,7 @@ describe("GraphWorkspaceShell network panels at different widths", () => {
     },
   );
 
-  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+  it.each([NETWORK_PANELS.help])(
     "returns the focus to the $trigger button once Escape closes the panel at phone width",
     async (panel) => {
       vi.stubGlobal("ResizeObserver", PhoneWidthResizeObserver);
@@ -2889,7 +3132,7 @@ describe("GraphWorkspaceShell network panels at different widths", () => {
     },
   );
 
-  it.each([NETWORK_PANELS.view, NETWORK_PANELS.help])(
+  it.each([NETWORK_PANELS.help])(
     "returns the focus to the $trigger button once its close button closes the panel at wide width",
     async (panel) => {
       vi.stubGlobal("ResizeObserver", WideWidthResizeObserver);

@@ -8,12 +8,12 @@ import { useEffect, useRef } from "react";
 
 import type { TreeOptions } from "./graph-tree-scene";
 import type {
+  GraphNetworkFilterValues,
   GraphPersonLines,
   GraphPersonMode,
   GraphTreeScope,
   GraphWorkspaceParams,
   GraphWorkspaceView,
-  NetworkGrouping,
 } from "./graph-workspace-params";
 
 import {
@@ -22,6 +22,7 @@ import {
   graphWorkspaceParsers,
   loadGraphWorkspaceParams,
   needsGraphWorkspaceCanonicalReplace,
+  normalizeGraphNetworkFilters,
   normalizeGraphWorkspaceFilters,
   toTreeLinks,
   TREE_LINKS_DEFAULT,
@@ -55,12 +56,13 @@ type GraphWorkspaceActions = {
   openTree: (characterId: string) => void;
   resetFilters: () => void;
   resetMap: () => void;
+  resetNetworkFilters: () => void;
   resetNetworkMap: () => void;
   resetTreeLinks: () => void;
   setDepth: (depth: number) => void;
   setFilters: (filters: { categories: RelationshipCategory[]; types: RelationshipType[] }) => void;
   setGenerations: (generations: { treeDown: number; treeUp: number }) => void;
-  setNetworkGroup: (grouping: NetworkGrouping) => void;
+  setNetworkFilters: (filters: GraphNetworkFilterValues) => void;
   setPathEndpoints: (endpoints: { from: Nullable<string>; to: Nullable<string> }) => void;
   setPersonLines: (lines: GraphPersonLines) => void;
   setPersonMode: (personMode: GraphPersonMode) => void;
@@ -113,14 +115,19 @@ export function useGraphWorkspaceState(): GraphWorkspaceState {
       void setParams({ characterId, treeScope: "branch", view: "tree" }, HISTORY.push),
     resetFilters: () => void setParams(GRAPH_WORKSPACE_RESET.filters, HISTORY.replace),
     resetMap: () => void setParams(GRAPH_WORKSPACE_RESET.map, HISTORY.push),
+    resetNetworkFilters: () =>
+      void setParams(GRAPH_WORKSPACE_RESET.networkFilters, HISTORY.replace),
     resetNetworkMap: () => void setParams(GRAPH_WORKSPACE_RESET.network, HISTORY.push),
     resetTreeLinks: () => void setParams({ treeLinks: TREE_LINKS_DEFAULT }, HISTORY.replace),
     setDepth: (depth) => void setParams({ depth }, HISTORY.replace),
     setFilters: (filters) =>
       void setParams(normalizeGraphWorkspaceFilters(filters), HISTORY.replace),
     setGenerations: (generations) => void setParams(generations, HISTORY.replace),
-    setNetworkGroup: (networkGroup) =>
-      void setParams({ networkFocus: null, networkGroup }, HISTORY.replace),
+    setNetworkFilters: (filters) =>
+      void setParams(
+        { ...normalizeGraphWorkspaceFilters(filters), ...normalizeGraphNetworkFilters(filters) },
+        HISTORY.replace,
+      ),
     setPathEndpoints: (endpoints) => void setParams(endpoints, HISTORY.replace),
     setPersonLines: (lines) => void setParams({ lines }, HISTORY.replace),
     setPersonMode: (personMode) => void setParams({ personMode }, HISTORY.replace),

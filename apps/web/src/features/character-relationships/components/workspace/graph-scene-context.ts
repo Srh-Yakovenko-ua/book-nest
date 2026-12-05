@@ -6,6 +6,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { createContext, use } from "react";
 
 import type { GraphConnection } from "../../model/workspace/graph-connections";
+import type { GraphNetworkGroupTab } from "../../model/workspace/graph-network-panel-memory";
 import type {
   GraphPresentationCharacter,
   GraphPresentationCluster,
@@ -22,10 +23,6 @@ export const GRAPH_SCENE_FLOW = {
   treeEdge: "tree-connection",
   treeNode: "workspace-tree",
 } as const;
-
-export const GRAPH_NETWORK_GROUP_TABS = ["overview", "members", "links"] as const;
-
-export type GraphNetworkGroupTab = (typeof GRAPH_NETWORK_GROUP_TABS)[number];
 
 export type GraphSceneFlowEdge = Edge<
   GraphSceneEdgeData,
@@ -64,6 +61,8 @@ export type GraphSceneValue = {
   onConnectionOpen: (connectionId: string) => void;
   selection: GraphSceneSelection;
 };
+
+export type GraphSelectionTrigger = (() => Nullable<HTMLElement>) | Nullable<Element>;
 
 type GraphSceneEdgeData = Record<string, never>;
 

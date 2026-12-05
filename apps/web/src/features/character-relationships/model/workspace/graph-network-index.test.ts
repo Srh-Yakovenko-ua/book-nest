@@ -1,5 +1,4 @@
 import type {
-  BookCharacterImportance,
   CharacterGraphClusterView,
   CharacterGraphEdgeView,
   CharacterGraphNodeView,
@@ -9,15 +8,12 @@ import type {
 
 import { describe, expect, it } from "vitest";
 
-import type { NetworkGrouping } from "./graph-workspace-params";
-
 import {
   makeRelationshipGraph,
   makeRelationshipGraphEdge,
   makeRelationshipGraphNode,
 } from "../relationships.fixtures";
-import { buildNetworkIndex, toNetworkBucketId } from "./graph-network-index";
-import { NETWORK_GROUPINGS } from "./graph-workspace-params";
+import { buildNetworkIndex, toNetworkBucketId, toNetworkGroupKeyOf } from "./graph-network-index";
 
 const IMPORTANCE_CLUSTER: CharacterGraphClusterView = {
   id: "importance-major",
@@ -51,6 +47,23 @@ const TWO_GROUPS = makeRelationshipGraph({
     character("north-02", { clusterId: "north" }),
     character("south-01", { clusterId: "south" }),
     character("south-02", { clusterId: "south" }),
+  ],
+});
+
+const MIXED_GROUPS = makeRelationshipGraph({
+  clusters: [group("north"), group("south")],
+  edges: [
+    relation("north-01", "south-01"),
+    relation("north-01", "stray-01"),
+    relation("north-01", "stray-02"),
+    relation("stray-01", "stray-02"),
+  ],
+  nodes: [
+    character("north-01", { clusterId: "north" }),
+    character("north-02", { clusterId: "north" }),
+    character("south-01", { clusterId: "south" }),
+    character("stray-01", { clusterId: null }),
+    character("stray-02", { clusterId: null }),
   ],
 });
 
@@ -110,154 +123,166 @@ describe("buildNetworkIndex by group", () => {
     });
   });
 
-  it("falls back to connected fragments when the graph has no named group", () => {
+  it("keeps every character in one ungrouped bucket when the graph has no named group", () => {
     const index = indexOf(
       makeRelationshipGraph({
         clusters: [IMPORTANCE_CLUSTER],
-        edges: [relation("ann", "bob")],
-        nodes: [character("ann", { clusterId: IMPORTANCE_CLUSTER.id }), character("bob")],
+        edges: [relation("ann", "bob"), relation("cid", "dan")],
+        nodes: [
+          character("ann", { clusterId: IMPORTANCE_CLUSTER.id }),
+          character("bob"),
+          character("cid"),
+          character("dan"),
+        ],
+      }),
+    );
+
+    expect({ buckets: index.buckets, groups: index.totals.groups }).toEqual({
+      buckets: [
+        {
+          id: "cluster:group:none",
+          key: "none",
+          label: { kind: "ungrouped" },
+          memberIds: ["ann", "bob", "cid", "dan"],
+        },
+      ],
+      groups: 0,
+    });
+  });
+
+  it("puts every character of a mixed network into exactly one bucket", () => {
+    const index = indexOf(MIXED_GROUPS);
+
+    expect({
+      bucketIdByNodeId: Object.fromEntries(index.bucketIdByNodeId),
+      memberIds: index.buckets.flatMap((bucket) => bucket.memberIds).sort(),
+    }).toEqual({
+      bucketIdByNodeId: {
+        "north-01": "cluster:group:north",
+        "north-02": "cluster:group:north",
+        "south-01": "cluster:group:south",
+        "stray-01": "cluster:group:none",
+        "stray-02": "cluster:group:none",
+      },
+      memberIds: ["north-01", "north-02", "south-01", "stray-01", "stray-02"],
+    });
+  });
+
+  it("counts the real groups of a mixed network without the ungrouped bucket", () => {
+    const index = indexOf(MIXED_GROUPS);
+
+    expect({ buckets: index.buckets.length, groups: index.totals.groups }).toEqual({
+      buckets: 3,
+      groups: 2,
+    });
+  });
+
+  it("keeps two groups that share a name but not an id apart", () => {
+    const index = indexOf(
+      makeRelationshipGraph({
+        clusters: [group("house-a", "Stark"), group("house-b", "Stark")],
+        edges: [],
+        nodes: [
+          character("stark-a", { clusterId: "house-a" }),
+          character("stark-b", { clusterId: "house-b" }),
+        ],
       }),
     );
 
     expect({
-      bucketIds: index.buckets.map((bucket) => bucket.id),
-      effectiveGrouping: index.effectiveGrouping,
-      grouping: index.grouping,
-      usedFallback: index.usedFallback,
+      buckets: index.buckets.map(({ id, label, memberIds }) => ({ id, label, memberIds })),
+      groups: index.totals.groups,
     }).toEqual({
-      bucketIds: ["cluster:components:ann"],
-      effectiveGrouping: "components",
-      grouping: "group",
-      usedFallback: true,
+      buckets: [
+        {
+          id: "cluster:group:house-a",
+          label: { kind: "group", name: "Stark" },
+          memberIds: ["stark-a"],
+        },
+        {
+          id: "cluster:group:house-b",
+          label: { kind: "group", name: "Stark" },
+          memberIds: ["stark-b"],
+        },
+      ],
+      groups: 2,
     });
   });
 
-  it.each<{ graph: CharacterGraphView; grouping: NetworkGrouping }>([
-    { graph: TWO_GROUPS, grouping: "group" },
-    { graph: makeRelationshipGraph(), grouping: "components" },
-    { graph: makeRelationshipGraph(), grouping: "importance" },
-  ])("keeps the $grouping grouping it was asked for", ({ graph, grouping }) => {
-    const { effectiveGrouping, usedFallback } = indexOf(graph, grouping);
-
-    expect({ effectiveGrouping, usedFallback }).toEqual({
-      effectiveGrouping: grouping,
-      usedFallback: false,
-    });
-  });
-});
-
-describe("buildNetworkIndex by fragment", () => {
-  it("numbers the connected fragments from the largest and keys each by its anchor", () => {
+  it("counts a character the response lists twice once", () => {
     const index = indexOf(
       makeRelationshipGraph({
-        clusters: [],
-        edges: [relation("c3", "c2"), relation("c2", "c1"), relation("d2", "d1")],
-        nodes: ["c1", "c2", "c3", "d1", "d2", "e1"].map((id) => character(id)),
+        clusters: [group("north")],
+        edges: [],
+        nodes: [
+          character("north-01", { clusterId: "north" }),
+          character("north-01", { clusterId: "north" }),
+          character("north-02", { clusterId: "north" }),
+        ],
       }),
-      "components",
     );
 
-    expect(index.buckets.map(({ id, key, label }) => ({ id, key, label }))).toEqual([
-      { id: "cluster:components:c1", key: "c1", label: { index: 1, kind: "fragment" } },
-      { id: "cluster:components:d1", key: "d1", label: { index: 2, kind: "fragment" } },
-      { id: "cluster:components:e1", key: "e1", label: { index: 3, kind: "fragment" } },
-    ]);
+    expect({
+      characters: index.totals.characters,
+      memberIds: index.bucketById.get("cluster:group:north")?.memberIds,
+    }).toEqual({ characters: 2, memberIds: ["north-01", "north-02"] });
   });
+});
 
-  it("lowercases the fragment anchor into the bucket key", () => {
+describe("buildNetworkIndex pairs", () => {
+  it("counts several relations in both directions between two characters as one pair", () => {
     const index = indexOf(
       makeRelationshipGraph({
-        clusters: [],
-        edges: [relation("AB-1", "AB-2")],
-        nodes: [character("AB-1"), character("AB-2")],
+        clusters: [group("north"), group("south")],
+        edges: [
+          relation("north-01", "south-01"),
+          relation("north-01", "south-01", { id: "edge:north-01:south-01:again" }),
+          relation("south-01", "north-01"),
+        ],
+        nodes: [
+          character("north-01", { clusterId: "north" }),
+          character("south-01", { clusterId: "south" }),
+        ],
       }),
-      "components",
     );
 
-    expect(index.buckets.map(({ id, key }) => ({ id, key }))).toEqual([
-      { id: "cluster:components:ab-1", key: "ab-1" },
-    ]);
-  });
-});
-
-describe("buildNetworkIndex by importance", () => {
-  it("makes a bucket per importance and one for characters without importance", () => {
-    const graph = graphOfImportances(["central", "major", null, "central", "not_specified"]);
-    const index = indexOf(graph, "importance");
-
-    expect(index.buckets.map(({ key, label }) => ({ key, label }))).toEqual([
-      { key: "central", label: { importance: "central", kind: "importance" } },
-      { key: "major", label: { importance: "major", kind: "importance" } },
-      { key: "not_specified", label: { importance: "not_specified", kind: "importance" } },
-      { key: "unassigned", label: { importance: null, kind: "importance" } },
-    ]);
-  });
-
-  it.each<{
-    expected: boolean;
-    grouping: NetworkGrouping;
-    importances: Nullable<BookCharacterImportance>[];
-    label: string;
-  }>([
-    {
-      expected: true,
-      grouping: "importance",
-      importances: [null, "not_specified"],
-      label: "no character has a known importance",
-    },
-    {
-      expected: false,
-      grouping: "importance",
-      importances: [null, "major"],
-      label: "one character has a known importance",
-    },
-    {
-      expected: false,
-      grouping: "group",
-      importances: [null, null],
-      label: "the map is grouped otherwise",
-    },
-    { expected: false, grouping: "importance", importances: [], label: "the map is empty" },
-  ])("reports unknown importance as $expected when $label", (row) => {
-    const index = indexOf(graphOfImportances(row.importances), row.grouping);
-
-    expect(index.isImportanceUnknown).toBe(row.expected);
-  });
-});
-
-describe("buildNetworkIndex single fragment", () => {
-  it.each<{
-    edges: CharacterGraphEdgeView[];
-    expected: boolean;
-    grouping: NetworkGrouping;
-    label: string;
-  }>([
-    {
-      edges: [relation("ann", "bob"), relation("bob", "cid")],
-      expected: true,
-      grouping: "components",
-      label: "every character is connected",
-    },
-    {
-      edges: [relation("ann", "bob")],
-      expected: false,
-      grouping: "components",
-      label: "a character stands apart",
-    },
-    {
-      edges: [relation("ann", "bob"), relation("bob", "cid")],
-      expected: false,
-      grouping: "group",
-      label: "the map is grouped by one named group",
-    },
-  ])("reports a single fragment as $expected when $label", ({ edges, expected, grouping }) => {
-    const graph = makeRelationshipGraph({
-      clusters: [group("north")],
-      edges,
-      nodes: ["ann", "bob", "cid"].map((id) => character(id, { clusterId: "north" })),
+    expect({
+      links: index.bucketLinks.map(({ edgeCount, pairCount }) => ({ edgeCount, pairCount })),
+      totals: index.totals,
+    }).toEqual({
+      links: [{ edgeCount: 3, pairCount: 1 }],
+      totals: { characters: 2, groups: 2, pairs: 1, relations: 3 },
     });
+  });
 
-    expect(indexOf(graph, grouping).isSingleComponent).toBe(expected);
+  it("drops a relation whose other end is missing from the response", () => {
+    const index = indexOf(
+      makeRelationshipGraph({
+        clusters: [group("north"), group("south")],
+        edges: [
+          relation("north-01", "north-02"),
+          relation("north-01", "ghost"),
+          relation("ghost", "south-01"),
+        ],
+        nodes: [
+          character("north-01", { clusterId: "north" }),
+          character("north-02", { clusterId: "north" }),
+          character("south-01", { clusterId: "south" }),
+        ],
+      }),
+    );
+
+    expect({
+      bucketLinks: index.bucketLinks,
+      edgeIds: [...index.edgeById.keys()],
+      hasGhost: index.bucketIdByNodeId.has("ghost"),
+      totals: index.totals,
+    }).toEqual({
+      bucketLinks: [],
+      edgeIds: ["edge:north-01:north-02"],
+      hasGhost: false,
+      totals: { characters: 3, groups: 2, pairs: 1, relations: 1 },
+    });
   });
 });
 
@@ -323,9 +348,47 @@ describe("buildNetworkIndex aggregates", () => {
     );
 
     expect(Object.fromEntries(index.summaryByBucketId)).toEqual({
-      "cluster:group:east": { externalPairCount: 1, internalPairCount: 0, linkedBucketCount: 1 },
-      "cluster:group:north": { externalPairCount: 3, internalPairCount: 1, linkedBucketCount: 2 },
-      "cluster:group:south": { externalPairCount: 2, internalPairCount: 0, linkedBucketCount: 1 },
+      "cluster:group:east": {
+        externalPairCount: 1,
+        internalPairCount: 0,
+        isLinkedToUngrouped: false,
+        linkedGroupCount: 1,
+      },
+      "cluster:group:north": {
+        externalPairCount: 3,
+        internalPairCount: 1,
+        isLinkedToUngrouped: false,
+        linkedGroupCount: 2,
+      },
+      "cluster:group:south": {
+        externalPairCount: 2,
+        internalPairCount: 0,
+        isLinkedToUngrouped: false,
+        linkedGroupCount: 1,
+      },
+    });
+  });
+
+  it("flags a link to the ungrouped bucket apart from the linked groups it counts", () => {
+    expect(Object.fromEntries(indexOf(MIXED_GROUPS).summaryByBucketId)).toEqual({
+      "cluster:group:none": {
+        externalPairCount: 2,
+        internalPairCount: 1,
+        isLinkedToUngrouped: false,
+        linkedGroupCount: 1,
+      },
+      "cluster:group:north": {
+        externalPairCount: 3,
+        internalPairCount: 0,
+        isLinkedToUngrouped: true,
+        linkedGroupCount: 1,
+      },
+      "cluster:group:south": {
+        externalPairCount: 1,
+        internalPairCount: 0,
+        isLinkedToUngrouped: false,
+        linkedGroupCount: 1,
+      },
     });
   });
 });
@@ -387,25 +450,48 @@ describe("buildNetworkIndex member priority", () => {
 });
 
 describe("toNetworkBucketId", () => {
-  it("joins the grouping and the key into the bucket id", () => {
-    expect(toNetworkBucketId({ grouping: "importance", key: "unassigned" })).toBe(
-      "cluster:importance:unassigned",
-    );
+  it.each([
+    { bucketId: "cluster:group:north", key: "north" },
+    { bucketId: "cluster:group:none", key: "none" },
+  ])("turns the key $key into the bucket id $bucketId", ({ bucketId, key }) => {
+    expect(toNetworkBucketId(key)).toBe(bucketId);
   });
 
-  it.each(NETWORK_GROUPINGS)("finds every %s bucket again from its key", (grouping) => {
-    const index = indexOf(MIXED_CASE, grouping);
-    const bucketIds = index.buckets.map((bucket) =>
-      toNetworkBucketId({ grouping: index.effectiveGrouping, key: bucket.key }),
-    );
+  it("finds every bucket again from its key", () => {
+    const { buckets } = indexOf(MIXED_CASE);
 
-    expect(bucketIds).toEqual(index.buckets.map((bucket) => bucket.id));
+    expect(buckets.map((bucket) => toNetworkBucketId(bucket.key))).toEqual([
+      "cluster:group:none",
+      "cluster:group:f2f2f2f2-0000-4000-8000-00000000000a",
+    ]);
   });
 
-  it.each(NETWORK_GROUPINGS)("keys every %s bucket with a value the URL accepts", (grouping) => {
-    const keys = indexOf(MIXED_CASE, grouping).buckets.map((bucket) => bucket.key);
+  it("keys every bucket with a value the URL accepts", () => {
+    const keys = indexOf(MIXED_CASE).buckets.map((bucket) => bucket.key);
 
     expect(keys).toEqual(keys.map(() => expect.stringMatching(/^[a-z0-9_-]{1,64}$/)));
+  });
+});
+
+describe("toNetworkGroupKeyOf", () => {
+  const groupKeyOf = toNetworkGroupKeyOf([
+    group("north"),
+    group(SHOUTING_GROUP),
+    IMPORTANCE_CLUSTER,
+  ]);
+
+  it.each<{ clusterId: Nullable<string>; key: string; label: string }>([
+    { clusterId: "north", key: "north", label: "a group of the response" },
+    {
+      clusterId: SHOUTING_GROUP,
+      key: "f2f2f2f2-0000-4000-8000-00000000000a",
+      label: "a group id in upper case",
+    },
+    { clusterId: null, key: "none", label: "no cluster" },
+    { clusterId: "lost-cluster", key: "none", label: "a cluster missing from the response" },
+    { clusterId: IMPORTANCE_CLUSTER.id, key: "none", label: "a cluster that is not a group" },
+  ])("keys a character with $label as $key", ({ clusterId, key }) => {
+    expect(groupKeyOf({ clusterId })).toBe(key);
   });
 });
 
@@ -416,24 +502,12 @@ function character(
   return makeRelationshipGraphNode({ id, ...overrides });
 }
 
-function graphOfImportances(
-  importances: readonly Nullable<BookCharacterImportance>[],
-): CharacterGraphView {
-  return makeRelationshipGraph({
-    clusters: [],
-    edges: [],
-    nodes: importances.map((importance, position) =>
-      character(`person-${position + 1}`, { importance }),
-    ),
-  });
-}
-
 function group(id: string, name = id): CharacterGraphClusterView {
   return { groupType: "family", id, kind: "group", name, size: 1 };
 }
 
-function indexOf(graph: CharacterGraphView, grouping: NetworkGrouping = "group") {
-  return buildNetworkIndex({ graph, grouping });
+function indexOf(graph: CharacterGraphView) {
+  return buildNetworkIndex({ graph });
 }
 
 function relation(

@@ -1,12 +1,18 @@
-import type { Nullable } from "@app/shared";
+import type { CharacterGraphViewport, Nullable } from "@app/shared";
+import type { Node as FlowNode } from "@xyflow/react";
 
 import { ReactFlowProvider } from "@xyflow/react";
 import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import type {
+  GraphPresentationCharacter,
+  GraphPresentationCluster,
+} from "../../model/workspace/graph-workspace-presentation";
+import type { GraphNetworkConnectionsList } from "./graph-connections-list";
 import type { GraphNetworkCanvasScene } from "./graph-network-scene-context";
 import type { GraphPersonMiniMapState, GraphPersonSceneValue } from "./graph-person-scene-context";
 import type { GraphSceneValue } from "./graph-scene-context";
@@ -14,7 +20,12 @@ import type { GraphTreeCanvasScene } from "./graph-tree-scene-context";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
 import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
 
-import { makeRelationshipGraph } from "../../model/relationships.fixtures";
+import {
+  makeRelationshipGraph,
+  makeRelationshipGraphNode,
+  RELATIONSHIP_FIXTURE,
+} from "../../model/relationships.fixtures";
+import { toGraphConnectionId } from "../../model/workspace/graph-connections";
 import { buildNetworkIndex } from "../../model/workspace/graph-network-index";
 import { createGraphPersonLabels } from "../../model/workspace/graph-person-labels";
 import { GraphNetworkSceneContext } from "./graph-network-scene-context";
@@ -55,17 +66,157 @@ const ZOOM_READOUT = {
   percent: "100%",
 } as const;
 
-function makeNetworkScene(onResetMap: Nullable<() => void>): GraphNetworkCanvasScene {
+const NETWORK_GROUPS = {
+  mages: { id: "cluster:group:mages", key: "mages", name: "Чародійки" },
+  wolves: { id: "cluster:group:wolves", key: "wolves", name: "Відьмаки" },
+} as const;
+
+const CONNECTIONS_LIST = {
+  rows: {
+    aggregate: {
+      id: "aggregate:cluster:group:mages:cluster:group:wolves",
+      name: translate("network.list.aggregate", {
+        pairs: 2,
+        relations: 3,
+        source: NETWORK_GROUPS.wolves.name,
+        target: NETWORK_GROUPS.mages.name,
+      }),
+    },
+    connection: {
+      id: toGraphConnectionId(RELATIONSHIP_FIXTURE.geralt.id, RELATIONSHIP_FIXTURE.ciri.id),
+      name: translate("network.list.pair", {
+        relations: 1,
+        source: RELATIONSHIP_FIXTURE.geralt.name,
+        target: RELATIONSHIP_FIXTURE.ciri.name,
+      }),
+    },
+  },
+  title: translate("list.title", { count: 2 }),
+} as const;
+
+const NETWORK_CAMERA = {
+  cards: [
+    {
+      data: {},
+      id: NETWORK_GROUPS.wolves.id,
+      measured: { height: 96, width: 220 },
+      position: { x: 0, y: 0 },
+    },
+    {
+      data: {},
+      id: NETWORK_GROUPS.mages.id,
+      measured: { height: 96, width: 220 },
+      position: { x: 3000, y: 3000 },
+    },
+  ] satisfies FlowNode[],
+  stored: {
+    offscreen: { x: -6000, y: -6000, zoom: 1 },
+    onscreen: { x: 40, y: 40, zoom: 1 },
+  } satisfies Record<string, CharacterGraphViewport>,
+};
+
+const NETWORK_STATUS = { id: "graph-network-status", text: translate("states.loading") } as const;
+
+type ControlsSetup = {
+  connectionsList?: Nullable<GraphNetworkConnectionsList>;
+  layout?: Nullable<GraphWorkspaceCanvasLayout>;
+  miniMap?: Nullable<GraphPersonMiniMapState>;
+  nodes?: FlowNode[];
+  onCameraChange?: GraphNetworkCanvasScene["onCameraChange"];
+  onResetMap: Nullable<() => void>;
+  onResetView?: () => void;
+  pane: Pane;
+  position?: GraphPersonControlsPosition;
+  scene?: "branch" | "genealogy" | "network" | "person";
+  viewport?: Nullable<CharacterGraphViewport>;
+};
+
+function makeConnectionsList(): GraphNetworkConnectionsList {
+  return {
+    aggregates: [
+      {
+        connectionIds: [],
+        edgeCount: 3,
+        id: CONNECTIONS_LIST.rows.aggregate.id,
+        pairCount: 2,
+        sourceId: NETWORK_GROUPS.wolves.id,
+        targetId: NETWORK_GROUPS.mages.id,
+      },
+    ],
+    characters: new Map(
+      [RELATIONSHIP_FIXTURE.geralt, RELATIONSHIP_FIXTURE.ciri].map(
+        (character): [string, GraphPresentationCharacter] => [
+          character.id,
+          {
+            branchSize: 1,
+            canCollapse: false,
+            canExpand: false,
+            hop: null,
+            isRoot: false,
+            node: makeRelationshipGraphNode(character),
+          },
+        ],
+      ),
+    ),
+    clusters: new Map(
+      Object.values(NETWORK_GROUPS).map((group): [string, GraphPresentationCluster] => [
+        group.id,
+        {
+          bucket: {
+            id: group.id,
+            key: group.key,
+            label: { kind: "group", name: group.name },
+            memberIds: [],
+          },
+          focusPairCount: null,
+          role: "overview",
+          summary: {
+            externalPairCount: 2,
+            internalPairCount: 0,
+            isLinkedToUngrouped: false,
+            linkedGroupCount: 1,
+          },
+        },
+      ]),
+    ),
+    connections: [
+      {
+        direction: { kind: "symmetric" },
+        edgeIds: [RELATIONSHIP_FIXTURE.relationshipId],
+        hasMaskedSemantics: false,
+        id: CONNECTIONS_LIST.rows.connection.id,
+        sourceId: RELATIONSHIP_FIXTURE.geralt.id,
+        targetId: RELATIONSHIP_FIXTURE.ciri.id,
+      },
+    ],
+    onAggregateOpen: vi.fn(),
+    onConnectionOpen: vi.fn(),
+  };
+}
+
+function makeNetworkScene({
+  connectionsList,
+  onCameraChange,
+  onResetMap,
+}: {
+  connectionsList: Nullable<GraphNetworkConnectionsList>;
+  onCameraChange: GraphNetworkCanvasScene["onCameraChange"];
+  onResetMap: Nullable<() => void>;
+}): GraphNetworkCanvasScene {
   return {
     aggregates: new Map(),
+    connectionsList,
     cover: GRAPH_PERSON_CONTROLS_COVER["top-right"],
     emphasis: null,
     focusRequest: null,
-    index: buildNetworkIndex({ graph: makeRelationshipGraph(), grouping: "group" }),
+    index: buildNetworkIndex({ graph: makeRelationshipGraph() }),
     miniMap: null,
-    onCameraChange: vi.fn(),
+    onCameraChange,
     onFocusSelected: null,
+    onHoverChange: vi.fn(),
+    onPaneSizeChange: vi.fn(),
     onResetMap,
+    statusId: NETWORK_STATUS.id,
   };
 }
 
@@ -133,23 +284,24 @@ async function openCanvasMenu() {
   await screen.findByRole("menu");
 }
 
-function renderControls({
+function renderControls(setup: ControlsSetup) {
+  const view = renderWithProviders(toControlsTree(setup));
+  return { rerender: (next: ControlsSetup) => view.rerender(toControlsTree(next)) };
+}
+
+function toControlsTree({
+  connectionsList = null,
   layout = null,
   miniMap = null,
+  nodes = [],
+  onCameraChange = vi.fn(),
   onResetMap,
   onResetView = vi.fn(),
   pane,
   position = "top-right",
   scene = "network",
-}: {
-  layout?: Nullable<GraphWorkspaceCanvasLayout>;
-  miniMap?: Nullable<GraphPersonMiniMapState>;
-  onResetMap: Nullable<() => void>;
-  onResetView?: () => void;
-  pane: Pane;
-  position?: GraphPersonControlsPosition;
-  scene?: "branch" | "genealogy" | "network" | "person";
-}) {
+  viewport = null,
+}: ControlsSetup) {
   const controls = (
     <GraphWorkspaceCanvasControls
       immersive={false}
@@ -158,7 +310,7 @@ function renderControls({
       position={position}
       rootId={scene === "network" ? null : ROOT_ID}
       sceneKey={`${scene}:overview`}
-      viewport={null}
+      viewport={viewport}
     />
   );
   const sceneValue: GraphSceneValue = {
@@ -175,17 +327,23 @@ function renderControls({
   const treeScene = scene === "branch" || scene === "genealogy" ? makeTreeScene(scene) : null;
   const personScene =
     scene === "person" ? makePersonScene({ miniMap, onResetMap, onResetView }) : null;
-  const networkScene = scene === "network" ? makeNetworkScene(onResetMap) : null;
-  renderWithProviders(
-    <ReactFlowProvider initialHeight={pane.height} initialWidth={pane.width}>
+  const networkScene =
+    scene === "network" ? makeNetworkScene({ connectionsList, onCameraChange, onResetMap }) : null;
+  return (
+    <ReactFlowProvider initialHeight={pane.height} initialNodes={nodes} initialWidth={pane.width}>
       <GraphSceneContext value={sceneValue}>
         <GraphTreeSceneContext value={treeScene}>
           <GraphPersonSceneContext value={personScene}>
-            <GraphNetworkSceneContext value={networkScene}>{controls}</GraphNetworkSceneContext>
+            <GraphNetworkSceneContext value={networkScene}>
+              <p id={NETWORK_STATUS.id} tabIndex={-1}>
+                {NETWORK_STATUS.text}
+              </p>
+              {controls}
+            </GraphNetworkSceneContext>
           </GraphPersonSceneContext>
         </GraphTreeSceneContext>
       </GraphSceneContext>
-    </ReactFlowProvider>,
+    </ReactFlowProvider>
   );
 }
 
@@ -231,6 +389,196 @@ describe("GraphWorkspaceCanvasControls on the network", () => {
     renderControls({ onResetMap: null, pane: PANES.tall });
 
     expect(screen.queryByText(ZOOM_READOUT.label)).not.toBeInTheDocument();
+  });
+});
+
+describe("GraphWorkspaceCanvasControls connections list on the network", () => {
+  async function openListFromCanvasMenu() {
+    await openCanvasMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: copy.network.controls.openList }));
+    return screen.findByRole("dialog", { name: CONNECTIONS_LIST.title });
+  }
+
+  it("opens the connections list from its own control on a tall canvas", async () => {
+    renderControls({ connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.tall });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.openList }));
+
+    expect(await screen.findByRole("dialog", { name: CONNECTIONS_LIST.title })).toBeInTheDocument();
+  });
+
+  it("returns the focus to its own control when Escape closes the connections list", async () => {
+    renderControls({ connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.tall });
+    const listControl = screen.getByRole("button", { name: copy.network.controls.openList });
+
+    await userEvent.click(listControl);
+    await screen.findByRole("dialog", { name: CONNECTIONS_LIST.title });
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(listControl).toHaveFocus());
+  });
+
+  it("moves the connections list into the canvas menu of a short canvas", async () => {
+    renderControls({ connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.short });
+
+    expect(
+      screen.queryByRole("button", { name: copy.network.controls.openList }),
+    ).not.toBeInTheDocument();
+    await openCanvasMenu();
+    expect(
+      screen.getByRole("menuitem", { name: copy.network.controls.openList }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the group link chosen in the connections list", async () => {
+    const list = makeConnectionsList();
+    renderControls({ connectionsList: list, onResetMap: null, pane: PANES.short });
+
+    const dialog = await openListFromCanvasMenu();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: CONNECTIONS_LIST.rows.aggregate.name }),
+    );
+
+    await waitFor(() => expect(list.onAggregateOpen).toHaveBeenCalled());
+    expect(list.onAggregateOpen).toHaveBeenCalledExactlyOnceWith(
+      CONNECTIONS_LIST.rows.aggregate.id,
+    );
+    expect(list.onConnectionOpen).not.toHaveBeenCalled();
+  });
+
+  it("opens the character pair chosen in the connections list", async () => {
+    const list = makeConnectionsList();
+    renderControls({ connectionsList: list, onResetMap: null, pane: PANES.short });
+
+    const dialog = await openListFromCanvasMenu();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: CONNECTIONS_LIST.rows.connection.name }),
+    );
+
+    await waitFor(() => expect(list.onConnectionOpen).toHaveBeenCalled());
+    expect(list.onConnectionOpen).toHaveBeenCalledExactlyOnceWith(
+      CONNECTIONS_LIST.rows.connection.id,
+    );
+    expect(list.onAggregateOpen).not.toHaveBeenCalled();
+  });
+
+  it("closes the connections list and returns the focus to the canvas menu once a row is chosen", async () => {
+    renderControls({ connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.short });
+    const menuTrigger = screen.getByRole("button", { name: copy.canvas.more });
+
+    const dialog = await openListFromCanvasMenu();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: CONNECTIONS_LIST.rows.connection.name }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(menuTrigger).toHaveFocus());
+  });
+
+  it("moves the focus to the map status once the open connections list loses its connections on a tall canvas", async () => {
+    const setup = { connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.tall };
+    const view = renderControls(setup);
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.openList }));
+    await screen.findByRole("dialog", { name: CONNECTIONS_LIST.title });
+
+    view.rerender({ ...setup, connectionsList: null });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(NETWORK_STATUS.text)).toHaveFocus());
+  });
+
+  it("keeps the connections list closed once the connections it lost come back", async () => {
+    const setup = { connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.tall };
+    const view = renderControls(setup);
+    await userEvent.click(screen.getByRole("button", { name: copy.network.controls.openList }));
+    await screen.findByRole("dialog", { name: CONNECTIONS_LIST.title });
+    view.rerender({ ...setup, connectionsList: null });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    view.rerender(setup);
+
+    expect(
+      screen.getByRole("button", { name: copy.network.controls.openList }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("returns the focus to the canvas menu once the open connections list loses its connections on a short canvas", async () => {
+    const setup = { connectionsList: makeConnectionsList(), onResetMap: null, pane: PANES.short };
+    const view = renderControls(setup);
+    const menuTrigger = screen.getByRole("button", { name: copy.canvas.more });
+    await openListFromCanvasMenu();
+
+    view.rerender({ ...setup, connectionsList: null });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(menuTrigger).toHaveFocus());
+  });
+
+  it("shows no connections list control on a tall canvas without connections", () => {
+    renderControls({ connectionsList: null, onResetMap: null, pane: PANES.tall });
+
+    expect(
+      screen.queryByRole("button", { name: copy.network.controls.openList }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves the connections list out of the canvas menu of a short canvas without connections", async () => {
+    renderControls({ connectionsList: null, onResetMap: null, pane: PANES.short });
+
+    await openCanvasMenu();
+
+    expect(
+      screen.queryByRole("menuitem", { name: copy.network.controls.openList }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["branch", "genealogy", "person"] as const)(
+    "leaves the connections list off the %s rail",
+    (scene) => {
+      renderControls({ onResetMap: null, pane: PANES.tall, scene });
+
+      expect(
+        screen.queryByRole("button", { name: copy.network.controls.openList }),
+      ).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe("GraphWorkspaceCanvasControls stored camera on the network", () => {
+  it("keeps a stored camera that shows one of the groups", () => {
+    const onCameraChange = vi.fn();
+    renderControls({
+      nodes: NETWORK_CAMERA.cards,
+      onCameraChange,
+      onResetMap: null,
+      pane: PANES.tall,
+      viewport: NETWORK_CAMERA.stored.onscreen,
+    });
+
+    expect(onCameraChange).not.toHaveBeenCalled();
+  });
+
+  it("refits a stored camera that shows no group to the first overview camera", () => {
+    const firstOverview = vi.fn<GraphNetworkCanvasScene["onCameraChange"]>();
+    const restored = vi.fn<GraphNetworkCanvasScene["onCameraChange"]>();
+    renderControls({
+      nodes: NETWORK_CAMERA.cards,
+      onCameraChange: firstOverview,
+      onResetMap: null,
+      pane: PANES.tall,
+    });
+    renderControls({
+      nodes: NETWORK_CAMERA.cards,
+      onCameraChange: restored,
+      onResetMap: null,
+      pane: PANES.tall,
+      viewport: NETWORK_CAMERA.stored.offscreen,
+    });
+
+    expect(firstOverview).toHaveBeenCalledOnce();
+    expect(restored).toHaveBeenCalledExactlyOnceWith(firstOverview.mock.calls[0]?.[0]);
   });
 });
 

@@ -1,125 +1,100 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { CONNECTION_EDGE_STYLES } from "./graph-connection-edge";
+import type { NetworkEdgeKind } from "../../model/workspace/graph-network-edge-stroke";
+import type { NetworkScene } from "../../model/workspace/graph-network-scene";
+
+import {
+  toNetworkAggregateKind,
+  toNetworkEdgeStroke,
+} from "../../model/workspace/graph-network-edge-stroke";
 
 const NETWORK_LEGEND = {
-  item: "flex items-center gap-1.5 text-xs text-foreground",
-  lines: {
-    aggregate: { dash: CONNECTION_EDGE_STYLES.dash, opacity: 1, width: 3 },
-    dimmed: { dash: undefined, opacity: CONNECTION_EDGE_STYLES.dimmed.opacity, width: 1.5 },
-    memberLink: { dash: CONNECTION_EDGE_STYLES.dash, opacity: 1, width: 1.5 },
-    pair: { dash: undefined, opacity: 1, width: 2 },
+  item: "flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-foreground",
+  order: {
+    focus: ["character", "pair", "memberLink", "groupLink", "neighbor", "count"],
+    overview: ["group", "groupLink", "memberLink", "count"],
   },
-  sampleCount: 3,
+  samplePairs: 3,
   swatch: "flex h-4 shrink-0 items-center justify-center rounded border text-xs",
   swatches: {
     character: "size-4 rounded-full border-border bg-muted",
     count: "min-w-5 rounded-full border-border bg-card px-1 font-semibold",
     group: "w-6 border-border bg-card",
-    neighbor: "w-6 border-dashed border-border bg-card",
-    selected: "w-6 border-2 border-primary bg-card",
+    neighbor: "w-6 border-dashed border-muted-foreground bg-card",
   },
 } as const;
 
-export type GraphNetworkLegendScene =
-  { hasLinks: boolean; kind: "overview" } | { hasNeighbors: boolean; kind: "focus" };
+export type NetworkLegendItem = NetworkEdgeKind | NetworkLegendSwatch;
 
 type GraphNetworkLegendProps = {
-  hasSelection: boolean;
-  scene: GraphNetworkLegendScene;
+  items: readonly NetworkLegendItem[];
 };
-
-type NetworkLegendLine = keyof typeof NETWORK_LEGEND.lines;
 
 type NetworkLegendSwatch = keyof typeof NETWORK_LEGEND.swatches;
 
-export function GraphNetworkLegend({ hasSelection, scene }: GraphNetworkLegendProps) {
+export function GraphNetworkLegend({ items }: GraphNetworkLegendProps) {
   const t = useTranslations("relationships.workspace.network.legend");
-  const [isOpen, setOpen] = useState(false);
-  const listId = useId();
-  const showsCount =
-    scene.kind === "overview" ? scene.hasLinks : hasSelection && scene.hasNeighbors;
+  const titleId = useId();
 
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 border-t border-border bg-card/80 px-3 py-2 @3xl/workspace:flex-row @3xl/workspace:items-center @3xl/workspace:gap-4">
-      <button
-        aria-controls={listId}
-        aria-expanded={isOpen}
-        className="flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-sm text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @3xl/workspace:hidden"
-        onClick={() => setOpen((current) => !current)}
-        type="button"
-      >
-        {t("title")}
-        <ChevronDown
-          aria-hidden
-          className={cn("size-4 transition-transform", isOpen && "rotate-180")}
-        />
-      </button>
-      <p className="hidden shrink-0 text-xs font-semibold text-muted-foreground @3xl/workspace:block">
+    <div className="flex shrink-0 items-start gap-3 border-t border-border bg-card/80 p-3">
+      <p className="shrink-0 text-xs font-semibold text-muted-foreground" id={titleId}>
         {t("title")}
       </p>
-      <ul
-        aria-label={t("title")}
-        className={cn(
-          "min-w-0 flex-wrap gap-x-4 gap-y-1.5 @3xl/workspace:flex",
-          isOpen ? "flex" : "hidden",
+      <ul aria-labelledby={titleId} className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1.5">
+        {items.map((item) =>
+          isSwatch(item) ? (
+            <LegendSwatchItem key={item} kind={item} label={t(item)} />
+          ) : (
+            <LegendLineItem key={item} kind={item} label={t(item)} />
+          ),
         )}
-        id={listId}
-      >
-        {scene.kind === "overview" ? (
-          <>
-            <LegendSwatchItem kind="group" label={t("group")} />
-            {scene.hasLinks ? (
-              <>
-                <LegendLineItem kind="aggregate" label={t("aggregate")} />
-                <li className="text-xs text-muted-foreground">{t("thickness")}</li>
-              </>
-            ) : (
-              <li className="text-xs text-muted-foreground">{t("noGroupLinks")}</li>
-            )}
-          </>
-        ) : (
-          <>
-            <LegendSwatchItem kind="character" label={t("character")} />
-            <LegendLineItem kind="pair" label={t("pair")} />
-            {scene.hasNeighbors ? (
-              <>
-                <LegendLineItem kind="memberLink" label={t("memberLink")} />
-                <LegendSwatchItem kind="neighbor" label={t("neighbor")} />
-              </>
-            ) : null}
-          </>
-        )}
-        {showsCount ? <LegendSwatchItem kind="count" label={t("count")} /> : null}
-        {hasSelection ? (
-          <>
-            <LegendSwatchItem kind="selected" label={t("selected")} />
-            <LegendLineItem kind="dimmed" label={t("dimmed")} />
-          </>
-        ) : null}
       </ul>
     </div>
   );
 }
 
-function LegendLineItem({ kind, label }: { kind: NetworkLegendLine; label: string }) {
-  const line = NETWORK_LEGEND.lines[kind];
+export function toNetworkLegendItems(scene: NetworkScene): readonly NetworkLegendItem[] {
+  const linkKinds = new Set(scene.links.map((link) => toNetworkAggregateKind(link)));
+  const isFocus = scene.kind === "focus";
+  const present = {
+    character: isFocus,
+    count: scene.links.length > 0,
+    group: !isFocus,
+    groupLink: linkKinds.has("groupLink"),
+    memberLink: linkKinds.has("memberLink"),
+    neighbor: isFocus && scene.neighbors.length > 0,
+    pair: isFocus && scene.connections.length > 0,
+  } satisfies Record<NetworkLegendItem, boolean>;
+  const order: readonly NetworkLegendItem[] = NETWORK_LEGEND.order[scene.kind];
+  return order.filter((item) => present[item]);
+}
+
+function isSwatch(item: NetworkLegendItem): item is NetworkLegendSwatch {
+  return item in NETWORK_LEGEND.swatches;
+}
+
+function LegendLineItem({ kind, label }: { kind: NetworkEdgeKind; label: string }) {
+  const stroke = toNetworkEdgeStroke({
+    kind,
+    pairCount: NETWORK_LEGEND.samplePairs,
+    state: "idle",
+  });
 
   return (
     <li className={NETWORK_LEGEND.item}>
       <svg aria-hidden className="h-2 w-7 shrink-0 overflow-visible" viewBox="0 0 28 8">
         <line
           className="stroke-muted-foreground"
-          opacity={line.opacity}
-          strokeDasharray={line.dash}
+          opacity={stroke.opacity}
+          strokeDasharray={stroke.dash ?? undefined}
           strokeLinecap="round"
-          strokeWidth={line.width}
+          strokeWidth={stroke.width}
           x1={1}
           x2={27}
           y1={4}
@@ -135,7 +110,7 @@ function LegendSwatchItem({ kind, label }: { kind: NetworkLegendSwatch; label: s
   return (
     <li className={NETWORK_LEGEND.item}>
       <span aria-hidden className={cn(NETWORK_LEGEND.swatch, NETWORK_LEGEND.swatches[kind])}>
-        {kind === "count" ? NETWORK_LEGEND.sampleCount : null}
+        {kind === "count" ? NETWORK_LEGEND.samplePairs : null}
       </span>
       <span>{label}</span>
     </li>

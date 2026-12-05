@@ -7,36 +7,66 @@ import type { NetworkAggregateLink, NetworkBucket } from "./graph-network-index"
 import type { NetworkScene } from "./graph-network-scene";
 import type { GraphWorkspacePositions } from "./graph-workspace-layout";
 
-import { NETWORK_SCENE_BUDGET } from "./graph-network-scene";
 import { GRAPH_NODE_BOX } from "./graph-workspace-layout";
 
 export const NETWORK_LAYOUT = {
+  avoidance: { crossingReach: 1, maxNodes: 48, occlusionMargin: 8, occlusionReach: 3 },
   firstAngle: -Math.PI / 2,
-  focus: { memberGap: 32, neighborClearance: 64, neighborGap: 24, verticalCost: 1 },
-  originPull: 0.25,
-  overview: {
-    bucketGap: 64,
-    occlusionMargin: 8,
-    occlusionMaxBuckets: 48,
-    occlusionReach: 3,
-    pageSize: NETWORK_SCENE_BUDGET.clusters,
-    verticalCost: 2,
+  focus: {
+    angleStep: Math.PI / 12,
+    maxAngleOffset: Math.PI / 2,
+    memberGap: 32,
+    neighborClearance: 96,
+    neighborGap: 24,
+    unlinkedAspect: 1.5,
+    verticalCost: 1,
+    zonePadding: 32,
   },
-  revision: "network-4",
+  originPull: 0.25,
+  overview: { bucketGap: 64, unlinkedAspect: 2, verticalCost: 2 },
+  revision: "network-7",
   tolerance: 1e-6,
 } as const;
 
-type Bounds = { maxX: number; maxY: number; minX: number; minY: number };
+export type NetworkLayoutBounds = { maxX: number; maxY: number; minX: number; minY: number };
+
+type Avoidance = { kind: "avoid"; obstacle: CellSize } | { kind: "ignore" };
+
+type BlockInput = {
+  aspect: number;
+  box: CellSize;
+  cellSize: CellSize;
+  ids: readonly string[];
+  rankOf: (id: string) => number;
+  verticalCost: number;
+  weights: WeightMap;
+};
 
 type CellSize = { height: number; width: number };
+
+type CompactionContext = {
+  clusterObstacle: CellSize;
+  linkedById: WeightMap;
+  memberObstacle: CellSize;
+  memberPositions: ReadonlyMap<string, RelationshipGraphPoint>;
+  neighborPositions: ReadonlyMap<string, RelationshipGraphPoint>;
+  neighborSpacing: CellSize;
+};
 
 type FocusScene = Extract<NetworkScene, { kind: "focus" }>;
 
 type GridCell = { column: number; row: number };
 
-type Occlusion = { kind: "avoid"; obstacle: CellSize; reach: number } | { kind: "ignore" };
+type LinkSegment = Segment & { targetId: string };
 
 type OverviewScene = Extract<NetworkScene, { kind: "overview" }>;
+
+type RingNeighbor = {
+  desired: number;
+  id: string;
+  linked: ReadonlyMap<string, number>;
+  point: RelationshipGraphPoint;
+};
 
 type ScoredCell = { cell: GridCell; score: number };
 
@@ -55,6 +85,41 @@ export function layoutNetworkScene(scene: NetworkScene): GraphWorkspacePositions
     default:
       return assertNever(scene);
   }
+}
+
+export function toNetworkMemberZone(
+  points: readonly RelationshipGraphPoint[],
+): Nullable<NetworkLayoutBounds> {
+  if (points.length === 0) return null;
+  const bounds = toBounds({ box: GRAPH_NODE_BOX.character, points });
+  const { zonePadding } = NETWORK_LAYOUT.focus;
+  return {
+    maxX: bounds.maxX + zonePadding,
+    maxY: bounds.maxY + zonePadding,
+    minX: bounds.minX - zonePadding,
+    minY: bounds.minY - zonePadding,
+  };
+}
+
+function blocksNeighborLink({
+  context,
+  id,
+  point,
+}: {
+  context: CompactionContext;
+  id: string;
+  point: RelationshipGraphPoint;
+}): boolean {
+  for (const [otherId, other] of context.neighborPositions) {
+    if (otherId === id) continue;
+    for (const memberId of context.linkedById.get(otherId)?.keys() ?? []) {
+      const member = context.memberPositions.get(memberId);
+      if (member === undefined) continue;
+      const segment = { end: member, start: other };
+      if (segmentCrossesBox({ box: context.clusterObstacle, center: point, segment })) return true;
+    }
+  }
+  return false;
 }
 
 function chooseCell({
@@ -87,30 +152,179 @@ function chooseCell({
   return best === null ? null : best.cell;
 }
 
+function compactNeighbors({
+  bounds,
+  center,
+  memberPositions,
+  radius,
+  ring,
+}: {
+  bounds: NetworkLayoutBounds;
+  center: RelationshipGraphPoint;
+  memberPositions: ReadonlyMap<string, RelationshipGraphPoint>;
+  radius: number;
+  ring: readonly RingNeighbor[];
+}): Map<string, RelationshipGraphPoint> {
+  const { neighborClearance, neighborGap } = NETWORK_LAYOUT.focus;
+  const { occlusionMargin } = NETWORK_LAYOUT.avoidance;
+  const neighborPositions = new Map(ring.map((neighbor) => [neighbor.id, neighbor.point]));
+  const context: CompactionContext = {
+    clusterObstacle: toCellSize({ box: GRAPH_NODE_BOX.cluster, gap: 2 * occlusionMargin }),
+    linkedById: new Map(ring.map((neighbor) => [neighbor.id, neighbor.linked])),
+    memberObstacle: toCellSize({ box: GRAPH_NODE_BOX.character, gap: 2 * occlusionMargin }),
+    memberPositions,
+    neighborPositions,
+    neighborSpacing: toCellSize({ box: GRAPH_NODE_BOX.cluster, gap: neighborGap }),
+  };
+  const reach = {
+    x: (bounds.maxX - bounds.minX + GRAPH_NODE_BOX.cluster.width) / 2 + neighborClearance,
+    y: (bounds.maxY - bounds.minY + GRAPH_NODE_BOX.cluster.height) / 2 + neighborClearance,
+  };
+  const order = [...ring].sort(
+    (left, right) =>
+      toPairTotal(right.linked) - toPairTotal(left.linked) || left.id.localeCompare(right.id),
+  );
+  for (const neighbor of order) {
+    const spot = findCompactSpot({ center, context, neighbor, radius, reach });
+    if (spot !== null) neighborPositions.set(neighbor.id, spot);
+  }
+  return neighborPositions;
+}
+
+function countCrossings({
+  links,
+  segments,
+}: {
+  links: readonly Segment[];
+  segments: readonly Segment[];
+}): number {
+  let count = 0;
+  for (const link of links) {
+    for (const segment of segments) {
+      if (segmentsCross({ left: link, right: segment })) count += 1;
+    }
+  }
+  return count;
+}
+
 function countOcclusions({
   links,
   obstacle,
   point,
   positions,
-  weights,
+  segments,
 }: {
-  links: readonly Segment[];
+  links: readonly LinkSegment[];
   obstacle: CellSize;
   point: RelationshipGraphPoint;
   positions: ReadonlyMap<string, RelationshipGraphPoint>;
-  weights: ReadonlyMap<string, number>;
+  segments: readonly Segment[];
 }): number {
   let count = 0;
-  for (const segment of links) {
+  for (const segment of segments) {
     if (segmentCrossesBox({ box: obstacle, center: point, segment })) count += 1;
   }
-  for (const otherId of weights.keys()) {
-    const other = positions.get(otherId);
-    if (other === undefined) continue;
-    const segment = { end: other, start: point };
-    if (isLinkObstructed({ obstacle, positions, segment, targetId: otherId })) count += 1;
+  for (const link of links) {
+    if (isLinkObstructed({ link, obstacle, positions })) count += 1;
   }
   return count;
+}
+
+function crowdsNeighbor({
+  context,
+  id,
+  point,
+}: {
+  context: CompactionContext;
+  id: string;
+  point: RelationshipGraphPoint;
+}): boolean {
+  const { neighborSpacing } = context;
+  for (const [otherId, other] of context.neighborPositions) {
+    if (otherId === id) continue;
+    const overlapsX = Math.abs(other.x - point.x) < neighborSpacing.width;
+    if (overlapsX && Math.abs(other.y - point.y) < neighborSpacing.height) return true;
+  }
+  return false;
+}
+
+function findClearSpot({
+  angle,
+  center,
+  isClear,
+  radius,
+  reach,
+}: {
+  angle: number;
+  center: RelationshipGraphPoint;
+  isClear: (point: RelationshipGraphPoint) => boolean;
+  radius: number;
+  reach: { x: number; y: number };
+}): Nullable<RelationshipGraphPoint> {
+  const limit = radius - NETWORK_LAYOUT.tolerance;
+  const step = NETWORK_LAYOUT.focus.neighborGap;
+  for (let distance = toClearanceDistance({ angle, reach }); distance < limit; distance += step) {
+    const point = toRingPoint({ angle, center, radius: distance });
+    if (isClear(point)) return point;
+  }
+  const outer = toRingPoint({ angle, center, radius });
+  return isClear(outer) ? outer : null;
+}
+
+function findCompactSpot({
+  center,
+  context,
+  neighbor,
+  radius,
+  reach,
+}: {
+  center: RelationshipGraphPoint;
+  context: CompactionContext;
+  neighbor: RingNeighbor;
+  radius: number;
+  reach: { x: number; y: number };
+}): Nullable<RelationshipGraphPoint> {
+  const { id, linked } = neighbor;
+  const { memberPositions } = context;
+  const isClear = (point: RelationshipGraphPoint) =>
+    !crowdsNeighbor({ context, id, point }) &&
+    !hasBlockedLink({ context, id, linked, point }) &&
+    !blocksNeighborLink({ context, id, point });
+  let best: Nullable<RelationshipGraphPoint> = null;
+  let bestCost = toLinkCost({ linked, memberPositions, point: neighbor.point });
+  for (const angle of toCandidateAngles(neighbor.desired)) {
+    const spot = findClearSpot({ angle, center, isClear, radius, reach });
+    if (spot === null) continue;
+    const cost = toLinkCost({ linked, memberPositions, point: spot });
+    if (cost >= bestCost - NETWORK_LAYOUT.tolerance) continue;
+    best = spot;
+    bestCost = cost;
+  }
+  return best;
+}
+
+function hasBlockedLink({
+  context,
+  id,
+  linked,
+  point,
+}: {
+  context: CompactionContext;
+  id: string;
+  linked: ReadonlyMap<string, number>;
+  point: RelationshipGraphPoint;
+}): boolean {
+  const { clusterObstacle, memberObstacle, memberPositions, neighborPositions } = context;
+  for (const link of toLinkSegments({ point, positions: memberPositions, weights: linked })) {
+    if (isLinkObstructed({ link, obstacle: memberObstacle, positions: memberPositions })) {
+      return true;
+    }
+    for (const [otherId, other] of neighborPositions) {
+      if (otherId === id) continue;
+      if (segmentCrossesBox({ box: clusterObstacle, center: other, segment: link })) return true;
+    }
+  }
+  return false;
 }
 
 function isBetterCell({
@@ -127,27 +341,62 @@ function isBetterCell({
 }
 
 function isLinkObstructed({
+  link,
   obstacle,
   positions,
-  segment,
-  targetId,
 }: {
+  link: LinkSegment;
   obstacle: CellSize;
   positions: ReadonlyMap<string, RelationshipGraphPoint>;
-  segment: Segment;
-  targetId: string;
 }): boolean {
   for (const [id, center] of positions) {
-    if (id !== targetId && segmentCrossesBox({ box: obstacle, center, segment })) return true;
+    if (id !== link.targetId && segmentCrossesBox({ box: obstacle, center, segment: link })) {
+      return true;
+    }
   }
   return false;
 }
 
+function layoutBlock({
+  aspect,
+  box,
+  cellSize,
+  ids,
+  rankOf,
+  verticalCost,
+  weights,
+}: BlockInput): Map<string, RelationshipGraphPoint> {
+  const linkedIds = ids.filter((id) => weights.has(id));
+  const { maxNodes, occlusionMargin } = NETWORK_LAYOUT.avoidance;
+  const linked = placeOnGrid({
+    avoidance:
+      linkedIds.length > maxNodes
+        ? { kind: "ignore" }
+        : { kind: "avoid", obstacle: toCellSize({ box, gap: 2 * occlusionMargin }) },
+    cellSize,
+    ids: toPlacementOrder({ ids: linkedIds, rankOf, weights }),
+    verticalCost,
+    weights,
+  });
+  const unlinked = placeUnlinked({
+    aspect,
+    cellSize,
+    ids: ids.filter((id) => !weights.has(id)),
+    placed: linked,
+  });
+  return new Map([...linked, ...unlinked]);
+}
+
 function layoutFocusScene(scene: FocusScene): GraphWorkspacePositions {
-  const memberPositions = placeOnGrid({
+  const rankById = new Map(
+    scene.memberIds.map((id, position) => [id, scene.memberIds.length - position]),
+  );
+  const memberPositions = layoutBlock({
+    aspect: NETWORK_LAYOUT.focus.unlinkedAspect,
+    box: GRAPH_NODE_BOX.character,
     cellSize: toCellSize({ box: GRAPH_NODE_BOX.character, gap: NETWORK_LAYOUT.focus.memberGap }),
     ids: scene.memberIds,
-    occlusion: { kind: "ignore" },
+    rankOf: (id) => rankById.get(id) ?? 0,
     verticalCost: NETWORK_LAYOUT.focus.verticalCost,
     weights: toWeightMap(
       scene.connections.map((connection) => ({
@@ -166,19 +415,21 @@ function layoutFocusScene(scene: FocusScene): GraphWorkspacePositions {
 }
 
 function layoutOverviewScene(scene: OverviewScene): GraphWorkspacePositions {
-  const weights = toWeightMap(
-    scene.links.map((link) => ({
-      leftId: link.sourceId,
-      rightId: link.targetId,
-      weight: link.pairCount,
-    })),
-  );
-  return placeOnGrid({
+  const sizeById = new Map(scene.buckets.map((bucket) => [bucket.id, bucket.memberIds.length]));
+  return layoutBlock({
+    aspect: NETWORK_LAYOUT.overview.unlinkedAspect,
+    box: GRAPH_NODE_BOX.cluster,
     cellSize: toCellSize({ box: GRAPH_NODE_BOX.cluster, gap: NETWORK_LAYOUT.overview.bucketGap }),
-    ids: toOverviewOrder({ buckets: scene.buckets, weights }),
-    occlusion: toOverviewOcclusion(scene.buckets.length),
+    ids: scene.buckets.map((bucket) => bucket.id),
+    rankOf: (id) => sizeById.get(id) ?? 0,
     verticalCost: NETWORK_LAYOUT.overview.verticalCost,
-    weights,
+    weights: toWeightMap(
+      scene.links.map((link) => ({
+        leftId: link.sourceId,
+        rightId: link.targetId,
+        weight: link.pairCount,
+      })),
+    ),
   });
 }
 
@@ -187,19 +438,28 @@ function normalizeAngle(angle: number): number {
   return ((angle % turn) + turn) % turn;
 }
 
+function orientationOf({
+  point,
+  segment,
+}: {
+  point: RelationshipGraphPoint;
+  segment: Segment;
+}): number {
+  const { end, start } = segment;
+  return (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x);
+}
+
 function pickStrongest({
   candidates,
+  rankOf,
   scoreOf,
-  sizeById,
 }: {
   candidates: Iterable<string>;
+  rankOf: (id: string) => number;
   scoreOf: (id: string) => number;
-  sizeById: ReadonlyMap<string, number>;
 }): Nullable<string> {
   const isStronger = (id: string, than: string) =>
-    (scoreOf(id) - scoreOf(than) ||
-      (sizeById.get(id) ?? 0) - (sizeById.get(than) ?? 0) ||
-      than.localeCompare(id)) > 0;
+    (scoreOf(id) - scoreOf(than) || rankOf(id) - rankOf(than) || than.localeCompare(id)) > 0;
   let best: Nullable<string> = null;
   for (const id of candidates) {
     if (best === null || isStronger(id, best)) best = id;
@@ -227,45 +487,55 @@ function placeNeighborRing({
       NETWORK_LAYOUT.focus.neighborClearance,
     neighbors.length > 1 ? chord / (2 * Math.sin(Math.PI / neighbors.length)) : 0,
   );
-  const desiredById = toDesiredAngles({
-    center,
-    links,
-    memberPositions,
-    neighborIds: new Set(neighbors.map((neighbor) => neighbor.id)),
-  });
+  const weights = toWeightMap(
+    links.map((link) => ({
+      leftId: link.sourceId,
+      rightId: link.targetId,
+      weight: link.pairCount,
+    })),
+  );
   const ring = neighbors
-    .map((neighbor, index) => ({
-      angle:
-        desiredById.get(neighbor.id) ??
-        normalizeAngle(NETWORK_LAYOUT.firstAngle + (2 * Math.PI * index) / neighbors.length),
-      id: neighbor.id,
-    }))
+    .map((neighbor, index) => {
+      const linked = weights.get(neighbor.id) ?? new Map<string, number>();
+      const desired =
+        toDesiredAngle({ center, linked, memberPositions }) ??
+        normalizeAngle(NETWORK_LAYOUT.firstAngle + (2 * Math.PI * index) / neighbors.length);
+      return {
+        angle: toClearAngle({ center, desired, linked, memberPositions, radius }),
+        desired,
+        id: neighbor.id,
+        linked,
+      };
+    })
     .sort((left, right) => left.angle - right.angle || left.id.localeCompare(right.id));
   const angles = spreadRing({
     angles: ring.map((entry) => entry.angle),
     minStep: 2 * Math.asin(Math.min(1, chord / (2 * radius))),
   });
-  return new Map(
-    ring.map((entry, index): [string, RelationshipGraphPoint] => {
-      const angle = angles[index] ?? entry.angle;
-      return [
-        entry.id,
-        { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius },
-      ];
-    }),
-  );
+  return compactNeighbors({
+    bounds,
+    center,
+    memberPositions,
+    radius,
+    ring: ring.map((entry, index) => ({
+      desired: entry.desired,
+      id: entry.id,
+      linked: entry.linked,
+      point: toRingPoint({ angle: angles[index] ?? entry.angle, center, radius }),
+    })),
+  });
 }
 
 function placeOnGrid({
+  avoidance,
   cellSize,
   ids,
-  occlusion,
   verticalCost,
   weights,
 }: {
+  avoidance: Avoidance;
   cellSize: CellSize;
   ids: readonly string[];
-  occlusion: Occlusion;
   verticalCost: number;
   weights: WeightMap;
 }): Map<string, RelationshipGraphPoint> {
@@ -273,17 +543,17 @@ function placeOnGrid({
   const positions = new Map<string, RelationshipGraphPoint>();
   const occupied = new Set<string>();
   const frontier = new Map<string, GridCell>([[toCellKey(origin), origin]]);
-  const links: Segment[] = [];
+  const segments: Segment[] = [];
   for (const id of ids) {
     const linkWeights = weights.get(id) ?? new Map<string, number>();
     const cell = chooseCell({
       candidates: frontier.values(),
       cellSize,
-      penaltyOf: toOcclusionPenalty({
+      penaltyOf: toAvoidancePenalty({
+        avoidance,
         cellSize,
-        links,
-        occlusion,
         positions,
+        segments,
         weights: linkWeights,
       }),
       positions,
@@ -295,12 +565,7 @@ function placeOnGrid({
     const point = toPoint({ cell, cellSize });
     frontier.delete(key);
     occupied.add(key);
-    if (occlusion.kind === "avoid") {
-      for (const otherId of linkWeights.keys()) {
-        const other = positions.get(otherId);
-        if (other !== undefined) links.push({ end: other, start: point });
-      }
-    }
+    segments.push(...toLinkSegments({ point, positions, weights: linkWeights }));
     positions.set(id, point);
     for (const neighbor of toNeighborCells(cell)) {
       const neighborKey = toCellKey(neighbor);
@@ -308,6 +573,39 @@ function placeOnGrid({
     }
   }
   return positions;
+}
+
+function placeUnlinked({
+  aspect,
+  cellSize,
+  ids,
+  placed,
+}: {
+  aspect: number;
+  cellSize: CellSize;
+  ids: readonly string[];
+  placed: ReadonlyMap<string, RelationshipGraphPoint>;
+}): Map<string, RelationshipGraphPoint> {
+  if (ids.length === 0) return new Map();
+  const points = [...placed.values()];
+  const centers = toBounds({ box: { height: 0, width: 0 }, points });
+  const placedColumns =
+    points.length === 0 ? 0 : Math.round((centers.maxX - centers.minX) / cellSize.width) + 1;
+  const columns = Math.min(
+    ids.length,
+    Math.max(placedColumns, Math.ceil(Math.sqrt(ids.length * aspect))),
+  );
+  const centerX = (centers.minX + centers.maxX) / 2;
+  const top = points.length === 0 ? 0 : centers.maxY + cellSize.height;
+  return new Map(
+    ids.map((id, position): [string, RelationshipGraphPoint] => [
+      id,
+      {
+        x: centerX + ((position % columns) - (columns - 1) / 2) * cellSize.width,
+        y: top + Math.floor(position / columns) * cellSize.height,
+      },
+    ]),
+  );
 }
 
 function segmentCrossesBox({
@@ -332,6 +630,10 @@ function segmentCrossesBox({
   return offset <= halfWidth * Math.abs(dy) + halfHeight * Math.abs(dx);
 }
 
+function segmentsCross({ left, right }: { left: Segment; right: Segment }): boolean {
+  return straddles({ points: left, segment: right }) && straddles({ points: right, segment: left });
+}
+
 function spreadRing({ angles, minStep }: { angles: readonly number[]; minStep: number }): number[] {
   const spread = [...angles];
   for (let index = 1; index < spread.length; index += 1) {
@@ -346,13 +648,49 @@ function spreadRing({ angles, minStep }: { angles: readonly number[]; minStep: n
   return spread.map((_, index) => first + (2 * Math.PI * index) / spread.length);
 }
 
+function straddles({ points, segment }: { points: Segment; segment: Segment }): boolean {
+  const { tolerance } = NETWORK_LAYOUT;
+  const before = orientationOf({ point: points.start, segment });
+  const after = orientationOf({ point: points.end, segment });
+  return (before > tolerance && after < -tolerance) || (before < -tolerance && after > tolerance);
+}
+
+function toAvoidancePenalty({
+  avoidance,
+  cellSize,
+  positions,
+  segments,
+  weights,
+}: {
+  avoidance: Avoidance;
+  cellSize: CellSize;
+  positions: ReadonlyMap<string, RelationshipGraphPoint>;
+  segments: readonly Segment[];
+  weights: ReadonlyMap<string, number>;
+}): (point: RelationshipGraphPoint) => number {
+  if (avoidance.kind === "ignore") return () => 0;
+  const { obstacle } = avoidance;
+  const { crossingReach, occlusionReach } = NETWORK_LAYOUT.avoidance;
+  let pull = NETWORK_LAYOUT.originPull;
+  for (const [otherId, weight] of weights) {
+    if (positions.has(otherId)) pull += weight;
+  }
+  const unit = Math.hypot(cellSize.width, cellSize.height) * pull;
+  return (point) => {
+    const links = toLinkSegments({ point, positions, weights });
+    const occlusions = countOcclusions({ links, obstacle, point, positions, segments });
+    const crossings = countCrossings({ links, segments });
+    return unit * (occlusionReach * occlusions + crossingReach * crossings);
+  };
+}
+
 function toBounds({
   box,
   points,
 }: {
   box: CellSize;
   points: readonly RelationshipGraphPoint[];
-}): Bounds {
+}): NetworkLayoutBounds {
   if (points.length === 0) return { maxX: 0, maxY: 0, minX: 0, minY: 0 };
   return {
     maxX: Math.max(...points.map((point) => point.x)) + box.width / 2,
@@ -360,6 +698,17 @@ function toBounds({
     minX: Math.min(...points.map((point) => point.x)) - box.width / 2,
     minY: Math.min(...points.map((point) => point.y)) - box.height / 2,
   };
+}
+
+function toCandidateAngles(desired: number): number[] {
+  const { angleStep, maxAngleOffset } = NETWORK_LAYOUT.focus;
+  const stepCount = Math.round(maxAngleOffset / angleStep);
+  const candidates = [desired];
+  for (let step = 1; step <= stepCount; step += 1) {
+    const offset = step * angleStep;
+    candidates.push(normalizeAngle(desired + offset), normalizeAngle(desired - offset));
+  }
+  return candidates;
 }
 
 function toCellKey(cell: GridCell): string {
@@ -370,39 +719,104 @@ function toCellSize({ box, gap }: { box: CellSize; gap: number }): CellSize {
   return { height: box.height + gap, width: box.width + gap };
 }
 
-function toDesiredAngles({
+function toClearanceDistance({
+  angle,
+  reach,
+}: {
+  angle: number;
+  reach: { x: number; y: number };
+}): number {
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const alongX = cos <= NETWORK_LAYOUT.tolerance ? Number.POSITIVE_INFINITY : reach.x / cos;
+  const alongY = sin <= NETWORK_LAYOUT.tolerance ? Number.POSITIVE_INFINITY : reach.y / sin;
+  return Math.min(alongX, alongY);
+}
+
+function toClearAngle({
   center,
-  links,
+  desired,
+  linked,
   memberPositions,
-  neighborIds,
+  radius,
 }: {
   center: RelationshipGraphPoint;
-  links: readonly NetworkAggregateLink[];
+  desired: number;
+  linked: ReadonlyMap<string, number>;
   memberPositions: ReadonlyMap<string, RelationshipGraphPoint>;
-  neighborIds: ReadonlySet<string>;
-}): Map<string, number> {
-  const vectorById = new Map<string, RelationshipGraphPoint>();
-  for (const link of links) {
-    const neighborId = neighborIds.has(link.sourceId) ? link.sourceId : link.targetId;
-    const memberId = neighborId === link.sourceId ? link.targetId : link.sourceId;
+  radius: number;
+}): number {
+  let best = { angle: desired, crossings: Number.POSITIVE_INFINITY };
+  for (const angle of toCandidateAngles(desired)) {
+    const links = toLinkSegments({
+      point: toRingPoint({ angle, center, radius }),
+      positions: memberPositions,
+      weights: linked,
+    });
+    const crossings = links.filter((link) =>
+      isLinkObstructed({ link, obstacle: GRAPH_NODE_BOX.character, positions: memberPositions }),
+    ).length;
+    if (crossings === 0) return angle;
+    if (crossings < best.crossings) best = { angle, crossings };
+  }
+  return best.angle;
+}
+
+function toDesiredAngle({
+  center,
+  linked,
+  memberPositions,
+}: {
+  center: RelationshipGraphPoint;
+  linked: ReadonlyMap<string, number>;
+  memberPositions: ReadonlyMap<string, RelationshipGraphPoint>;
+}): Nullable<number> {
+  const vector = { x: 0, y: 0 };
+  for (const [memberId, pairCount] of linked) {
     const member = memberPositions.get(memberId);
-    if (member === undefined || !neighborIds.has(neighborId)) continue;
+    if (member === undefined) continue;
     const dx = member.x - center.x;
     const dy = member.y - center.y;
     const length = Math.hypot(dx, dy);
     if (length <= NETWORK_LAYOUT.tolerance) continue;
-    const vector = vectorById.get(neighborId) ?? { x: 0, y: 0 };
-    vectorById.set(neighborId, {
-      x: vector.x + (link.pairCount * dx) / length,
-      y: vector.y + (link.pairCount * dy) / length,
-    });
+    vector.x += (pairCount * dx) / length;
+    vector.y += (pairCount * dy) / length;
   }
-  const angleById = new Map<string, number>();
-  for (const [id, vector] of vectorById) {
-    if (Math.hypot(vector.x, vector.y) <= NETWORK_LAYOUT.tolerance) continue;
-    angleById.set(id, normalizeAngle(Math.atan2(vector.y, vector.x)));
+  if (Math.hypot(vector.x, vector.y) <= NETWORK_LAYOUT.tolerance) return null;
+  return normalizeAngle(Math.atan2(vector.y, vector.x));
+}
+
+function toLinkCost({
+  linked,
+  memberPositions,
+  point,
+}: {
+  linked: ReadonlyMap<string, number>;
+  memberPositions: ReadonlyMap<string, RelationshipGraphPoint>;
+  point: RelationshipGraphPoint;
+}): number {
+  let cost = 0;
+  for (const [memberId, pairCount] of linked) {
+    const member = memberPositions.get(memberId);
+    if (member !== undefined)
+      cost += pairCount * Math.hypot(member.x - point.x, member.y - point.y);
   }
-  return angleById;
+  return cost;
+}
+
+function toLinkSegments({
+  point,
+  positions,
+  weights,
+}: {
+  point: RelationshipGraphPoint;
+  positions: ReadonlyMap<string, RelationshipGraphPoint>;
+  weights: ReadonlyMap<string, number>;
+}): LinkSegment[] {
+  return [...weights.keys()].flatMap((targetId) => {
+    const target = positions.get(targetId);
+    return target === undefined ? [] : [{ end: target, start: point, targetId }];
+  });
 }
 
 function toNeighborCells(cell: GridCell): GridCell[] {
@@ -415,88 +829,32 @@ function toNeighborCells(cell: GridCell): GridCell[] {
   );
 }
 
-function toOcclusionPenalty({
-  cellSize,
-  links,
-  occlusion,
-  positions,
-  weights,
-}: {
-  cellSize: CellSize;
-  links: readonly Segment[];
-  occlusion: Occlusion;
-  positions: ReadonlyMap<string, RelationshipGraphPoint>;
-  weights: ReadonlyMap<string, number>;
-}): (point: RelationshipGraphPoint) => number {
-  if (occlusion.kind === "ignore") return () => 0;
-  const { obstacle, reach } = occlusion;
-  let pull = NETWORK_LAYOUT.originPull;
-  for (const [otherId, weight] of weights) {
-    if (positions.has(otherId)) pull += weight;
-  }
-  const penalty = reach * Math.hypot(cellSize.width, cellSize.height) * pull;
-  return (point) => penalty * countOcclusions({ links, obstacle, point, positions, weights });
+function toPairTotal(linked: ReadonlyMap<string, number>): number {
+  let total = 0;
+  for (const pairCount of linked.values()) total += pairCount;
+  return total;
 }
 
-function toOverviewOcclusion(bucketCount: number): Occlusion {
-  const { occlusionMargin, occlusionMaxBuckets, occlusionReach } = NETWORK_LAYOUT.overview;
-  if (bucketCount > occlusionMaxBuckets) return { kind: "ignore" };
-  return {
-    kind: "avoid",
-    obstacle: toCellSize({ box: GRAPH_NODE_BOX.cluster, gap: 2 * occlusionMargin }),
-    reach: occlusionReach,
-  };
-}
-
-function toOverviewOrder({
-  buckets,
+function toPlacementOrder({
+  ids,
+  rankOf,
   weights,
 }: {
-  buckets: readonly NetworkBucket[];
+  ids: readonly string[];
+  rankOf: (id: string) => number;
   weights: WeightMap;
 }): string[] {
-  const { pageSize } = NETWORK_LAYOUT.overview;
-  const order: string[] = [];
-  for (let start = 0; start < buckets.length; start += pageSize) {
-    order.push(
-      ...toPageOrder({ buckets: buckets.slice(start, start + pageSize), placed: order, weights }),
-    );
-  }
-  return order;
-}
-
-function toPageOrder({
-  buckets,
-  placed,
-  weights,
-}: {
-  buckets: readonly NetworkBucket[];
-  placed: readonly string[];
-  weights: WeightMap;
-}): string[] {
-  const sizeById = new Map(buckets.map((bucket) => [bucket.id, bucket.memberIds.length]));
-  const pending = new Set(sizeById.keys());
-  const totalWeightById = new Map<string, number>();
-  for (const id of pending) {
-    let total = 0;
-    for (const [otherId, weight] of weights.get(id) ?? new Map<string, number>()) {
-      if (pending.has(otherId)) total += weight;
-    }
-    totalWeightById.set(id, total);
-  }
+  const pending = new Set(ids);
   const pullById = new Map<string, number>();
-  for (const placedId of placed) {
-    for (const [otherId, weight] of weights.get(placedId) ?? new Map<string, number>()) {
-      if (pending.has(otherId)) pullById.set(otherId, (pullById.get(otherId) ?? 0) + weight);
-    }
-  }
+  const totalWeightOf = (id: string) =>
+    [...(weights.get(id)?.values() ?? [])].reduce((sum, weight) => sum + weight, 0);
   const order: string[] = [];
   while (pending.size > 0) {
-    const scoreOf =
-      order.length === 0 && placed.length === 0
-        ? (id: string) => totalWeightById.get(id) ?? 0
-        : (id: string) => pullById.get(id) ?? 0;
-    const next = pickStrongest({ candidates: pending, scoreOf, sizeById });
+    const pulled = [...pending].filter((id) => (pullById.get(id) ?? 0) > 0);
+    const next =
+      pulled.length > 0
+        ? pickStrongest({ candidates: pulled, rankOf, scoreOf: (id) => pullById.get(id) ?? 0 })
+        : pickStrongest({ candidates: pending, rankOf, scoreOf: totalWeightOf });
     if (next === null) break;
     pending.delete(next);
     order.push(next);
@@ -515,6 +873,18 @@ function toPoint({
   cellSize: CellSize;
 }): RelationshipGraphPoint {
   return { x: cell.column * cellSize.width, y: cell.row * cellSize.height };
+}
+
+function toRingPoint({
+  angle,
+  center,
+  radius,
+}: {
+  angle: number;
+  center: RelationshipGraphPoint;
+  radius: number;
+}): RelationshipGraphPoint {
+  return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
 }
 
 function toWeightMap(pairs: readonly WeightedPair[]): WeightMap {

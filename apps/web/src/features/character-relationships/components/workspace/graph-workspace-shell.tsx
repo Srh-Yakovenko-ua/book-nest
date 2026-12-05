@@ -26,7 +26,11 @@ import type {
 import type { GraphPathOrigin } from "../../model/workspace/use-graph-workspace-state";
 import type { GraphHelpTopic } from "./graph-help-panel";
 import type { GraphNetworkAuxPanel } from "./graph-network-panel";
-import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
+import type {
+  GraphSceneSelection,
+  GraphSceneValue,
+  GraphSelectionTrigger,
+} from "./graph-scene-context";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
 import type { GraphHiddenSelection } from "./graph-tree-status";
 import type { GraphToolbarGenealogy } from "./graph-workspace-toolbar";
@@ -43,6 +47,7 @@ import {
 } from "../../model/workspace/graph-genealogy-navigation";
 import { EMPTY_GENEALOGY_EXPANSION } from "../../model/workspace/graph-genealogy-scene";
 import { NETWORK_LAYOUT } from "../../model/workspace/graph-network-layout";
+import { toNetworkGroupsAvailability } from "../../model/workspace/graph-network-scope";
 import { toGraphNetworkStats } from "../../model/workspace/graph-network-stats";
 import { NO_DISMISSED_PERSON_HINTS } from "../../model/workspace/graph-person-hint-view";
 import { EMPTY_PERSON_EXPANSION, withPersonBranch } from "../../model/workspace/graph-person-scene";
@@ -51,6 +56,7 @@ import { TREE_SCENE } from "../../model/workspace/graph-tree-scene";
 import { toGraphTreeStats } from "../../model/workspace/graph-tree-stats";
 import { PERSON_LAYOUT } from "../../model/workspace/graph-workspace-layout";
 import {
+  countGraphNetworkFilters,
   GRAPH_WORKSPACE_RESET,
   GRAPH_WORKSPACE_VIEWS,
   toTreeOptions,
@@ -76,6 +82,7 @@ import {
 } from "./graph-genealogy-branches";
 import { GraphGuidedStart } from "./graph-guided-start";
 import { GraphHelpPanel } from "./graph-help-panel";
+import { GraphNetworkActiveFilters } from "./graph-network-active-filters";
 import { GRAPH_NETWORK_PANEL } from "./graph-network-panel";
 import { isNetworkSelectionLive } from "./graph-network-selection";
 import { GraphNetworkStatsRow } from "./graph-network-stats-row";
@@ -89,6 +96,7 @@ import { GraphTreeStatsRow } from "./graph-tree-stats-row";
 import { GraphWorkspaceHeader } from "./graph-workspace-header";
 import { GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
 import { useGraphCounterText } from "./use-graph-counter-text";
+import { useGraphNetworkUnfilteredScope } from "./use-graph-network-unfiltered-scope";
 import {
   type GraphNetworkReturn,
   toGraphNetworkReturn,
@@ -176,7 +184,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   } = useWorkspaceWidthClass();
   const [immersive, setImmersive] = useState(false);
   const [isStartPickerFocusRequested, setIsStartPickerFocusRequested] = useState(false);
-  const lastTrigger = useRef<Nullable<HTMLElement>>(null);
+  const lastTrigger = useRef<GraphSelectionTrigger>(null);
   const focusNonce = useRef(0);
   const focusSceneStatus = useRef(false);
   const handledReturnFocus = useRef<Nullable<PathReturnFocus>>(null);
@@ -187,7 +195,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const helpTriggerId = useId();
   const branchesTriggerId = useId();
   const networkHelpTriggerId = useId();
-  const networkViewTriggerId = useId();
   const [networkAux, setNetworkAux] = useState<Nullable<GraphNetworkAuxPanel>>(null);
   const scope: RelationshipScope = { bookId, kind: "book" };
   const authoring = useRelationshipAuthoring({
@@ -199,7 +206,13 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     sceneRequest?.kind === "person"
       ? { ...sceneRequest, filters: { categories: params.categories, types: params.types } }
       : sceneRequest;
-  const identityKey = toGraphSceneKey([bookId, reader, identityRequest, params.networkGroup]);
+  const identityKey = toGraphSceneKey([
+    bookId,
+    reader,
+    identityRequest,
+    params.networkGroups,
+    params.networkRoles,
+  ]);
   const filterScopeKey = toGraphSceneKey([
     bookId,
     reader,
@@ -219,7 +232,12 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const isPanelScene = isPersonScene || isTreeScene;
   const isNetworkScene = params.view === "network" && !params.path;
   const usesStatusFallback = isPanelScene || isNetworkScene;
-  const hasActiveFilters = params.categories.length > 0 || params.types.length > 0;
+  const hasActiveFilters = countGraphNetworkFilters(params) > 0;
+  const networkUnfiltered = useGraphNetworkUnfilteredScope({
+    bookId,
+    isEnabled: isNetworkScene,
+    reader,
+  });
   const treeOptions = isTreeScene ? toTreeOptions(params.treeLinks) : TREE_SCENE.defaultOptions;
   const personCamera = useGraphPersonCameraCarry(
     toGraphSceneKey([bookId, reader, params.characterId]),
@@ -238,7 +256,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const carriesNetwork = isNetworkScene && local.view === "network";
   const landsOnScene = !params.path;
   const landingReturn = landsOnScene && pathReturn?.identityKey === identityKey ? pathReturn : null;
-  const networkScopeKey = toGraphSceneKey([bookId, reader, params.networkGroup]);
+  const networkScopeKey = toGraphSceneKey([bookId, reader]);
   const networkLocal = useGraphNetworkLocal({
     carriesNetwork,
     identityKey,
@@ -340,8 +358,8 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       : buildGraphWorkspacePresentation({
           data: scene.data,
           genealogy: local.genealogy,
-          network: networkLocal.state.expansion,
           networkFocus: params.networkFocus,
+          networkGroups: toNetworkGroupsAvailability(networkUnfiltered),
           params,
           person: local.person,
           treeOptions,
@@ -364,7 +382,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const network = isNetworkScene ? (presentation?.network ?? null) : null;
   const networkFocusBucketId = toNetworkFocusBucketId(network);
   const networkStats =
-    isNetworkScene && !immersive
+    isNetworkScene && !immersive && params.networkFocus === null
       ? toGraphNetworkStats({ hasActiveFilters, isError: isSceneError, presentation })
       : null;
   const treeStats =
@@ -452,7 +470,6 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
   const hasPersonPanel = isPanelScene && isSceneReady && isPersonPanelOpen;
   const networkTriggerIds = {
     help: networkHelpTriggerId,
-    view: networkViewTriggerId,
   } as const satisfies Record<GraphNetworkAuxPanel, string>;
   const openNetworkAux = isNetworkScene ? networkAux : null;
   const networkAuxTriggerId = openNetworkAux === null ? null : networkTriggerIds[openNetworkAux];
@@ -480,7 +497,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
         focusTrigger(
           toRestoreTarget({
             fallbackId: statusId,
-            trigger: hasSelection ? lastTrigger.current : null,
+            trigger: hasSelection ? toTriggerElement(lastTrigger.current) : null,
             useFallback: usesStatusFallback,
           }),
         );
@@ -540,9 +557,11 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     trigger,
   }: {
     selection: NonNullable<GraphSceneSelection>;
-    trigger: Nullable<Element>;
+    trigger: GraphSelectionTrigger;
   }) {
-    if (trigger instanceof HTMLElement) lastTrigger.current = trigger;
+    if (trigger instanceof HTMLElement || typeof trigger === "function") {
+      lastTrigger.current = trigger;
+    }
     changeSelection(() => next);
     setIsHelpPanelOpen(false);
     setNetworkAux(null);
@@ -634,7 +653,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     focusTrigger(
       toRestoreTarget({
         fallbackId: statusId,
-        trigger: lastTrigger.current,
+        trigger: toTriggerElement(lastTrigger.current),
         useFallback: usesStatusFallback,
       }),
     );
@@ -694,22 +713,20 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
 
   const networkWorkspace = useGraphNetworkWorkspace({
     auxPanel: { active: openNetworkAux, onChange: setNetworkAux, triggerIds: networkTriggerIds },
-    bookId,
     camera: {
       focusRequest: local.focusRequest,
       nextNonce: nextFocusNonce,
       request: setFocusRequest,
     },
+    fetched: isNetworkScene && scene.data?.kind === "graph" ? scene.data.graph : null,
     hasActiveFilters,
     identityKey,
     isLayoutStale: (savedLayout.layout.data ?? null) !== null && restore === null,
-    isNetworkScene,
     isPlaceholder: scene.isPlaceholderData,
     local: networkLocal,
     network,
     params,
     presentation,
-    reader,
     selection: {
       live: selection,
       onChange: changeSelection,
@@ -717,6 +734,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
       raw: local.selection,
     },
     statusId,
+    unfiltered: networkUnfiltered,
     urlActions,
   });
   const sceneValue: Nullable<GraphSceneValue> =
@@ -959,6 +977,19 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
                 onChange={actions.setTreeOptions}
                 onReset={actions.resetTreeLinks}
                 options={treeOptions}
+              />
+            ) : isNetworkScene ? (
+              <GraphNetworkActiveFilters
+                filtersTriggerId={filtersTriggerId}
+                groups={networkWorkspace.filterGroups}
+                onChange={actions.setNetworkFilters}
+                onReset={actions.resetNetworkFilters}
+                values={{
+                  categories: params.categories,
+                  networkGroups: params.networkGroups,
+                  networkRoles: params.networkRoles,
+                  types: params.types,
+                }}
               />
             ) : (
               <GraphRelationshipActiveFilters
@@ -1286,4 +1317,9 @@ function toRootParticipant({
 function toSceneNodes(data: GraphWorkspaceSceneData) {
   if (data.kind === "genealogy") return data.genealogy.nodes;
   return data.kind === "tree" ? data.tree.nodes : data.graph.nodes;
+}
+
+function toTriggerElement(trigger: GraphSelectionTrigger): Nullable<HTMLElement> {
+  if (typeof trigger === "function") return trigger();
+  return trigger instanceof HTMLElement ? trigger : null;
 }

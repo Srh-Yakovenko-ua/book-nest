@@ -28,6 +28,7 @@ type MultiselectOption = {
 };
 
 type MultiselectProps = {
+  "aria-describedby"?: string;
   "aria-labelledby"?: string;
   className?: string;
   disabled?: boolean;

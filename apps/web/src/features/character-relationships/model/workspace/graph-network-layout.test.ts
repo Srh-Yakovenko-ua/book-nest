@@ -2,8 +2,9 @@ import type { CharacterGraphClusterView, CharacterGraphView } from "@app/shared"
 
 import { describe, expect, it } from "vitest";
 
+import type { RelationshipGraphPoint } from "../relationship-graph-layout";
 import type { NetworkIndex } from "./graph-network-index";
-import type { NetworkExpansion, NetworkScene } from "./graph-network-scene";
+import type { NetworkScene } from "./graph-network-scene";
 import type { GraphWorkspacePositions } from "./graph-workspace-layout";
 
 import {
@@ -12,16 +13,19 @@ import {
   makeRelationshipGraphNode,
 } from "../relationships.fixtures";
 import { buildNetworkIndex, isNetworkClusterId } from "./graph-network-index";
-import { layoutNetworkScene, NETWORK_LAYOUT } from "./graph-network-layout";
-import {
-  buildNetworkScene,
-  EMPTY_NETWORK_EXPANSION,
-  withMoreNetworkMembers,
-  withNetworkFocus,
-} from "./graph-network-scene";
+import { layoutNetworkScene, NETWORK_LAYOUT, toNetworkMemberZone } from "./graph-network-layout";
+import { buildNetworkScene } from "./graph-network-scene";
 import { GRAPH_NODE_BOX } from "./graph-workspace-layout";
 
 type FocusScene = Extract<NetworkScene, { kind: "focus" }>;
+
+type LinkLine = {
+  end: RelationshipGraphPoint;
+  id: string;
+  sourceId: string;
+  start: RelationshipGraphPoint;
+  targetId: string;
+};
 
 const LARGE = {
   characters: 176,
@@ -76,18 +80,71 @@ const TWELVE_UNLINKED = groupedGraph({
   memberIds: range(1, 12).map((position) => `solo${pad(position)}-01`),
 });
 
+const CHAIN = groupedGraph({
+  links: [
+    ["delta-01", "alpha-01"],
+    ["alpha-01", "echo-01"],
+    ["echo-01", "bravo-01"],
+    ["bravo-01", "charlie-01"],
+  ],
+  memberIds: ["alpha-01", "bravo-01", "charlie-01", "delta-01", "echo-01"],
+});
+
+const HOME_BUCKET = "cluster:group:home";
+
+const HOME = groupedGraph({
+  links: [
+    ["home-01", "home-02"],
+    ["home-02", "home-03"],
+    ["home-03", "home-01"],
+    ["home-04", "home-01"],
+    ["home-05", "away-01"],
+  ],
+  memberIds: [
+    "away-01",
+    "home-01",
+    "home-02",
+    "home-03",
+    "home-04",
+    "home-05",
+    "home-06",
+    "home-07",
+  ],
+});
+
+const STAR_LINKS = range(1, 8).map((position): [string, string] => [
+  `hub-${pad(position)}`,
+  `leaf${pad(position)}-01`,
+]);
+
+const STAR = groupedGraph({ links: STAR_LINKS, memberIds: STAR_LINKS.flat() });
+
+const STAR_WITH_LONERS = groupedGraph({
+  links: STAR_LINKS,
+  memberIds: [
+    ...STAR_LINKS.flat(),
+    ...range(1, 5).flatMap((group) => range(1, 3).map((member) => `loner${group}-${pad(member)}`)),
+  ],
+});
+
+const ROW = {
+  bucketId: "cluster:group:row",
+  memberIds: ["row-a", "row-c", "row-g"],
+  neighborId: "cluster:group:tower",
+  neighborMemberIds: ["tower-01", "tower-02", "tower-03"],
+} as const;
+
+const LEFT_LEANING_LINKS: [string, string][] = [
+  ["row-a", "tower-01"],
+  ["row-a", "tower-02"],
+  ["row-a", "tower-03"],
+  ["row-c", "tower-01"],
+  ["row-g", "tower-01"],
+];
+
 describe("layoutNetworkScene overview", () => {
-  it("keeps the twelve shown group cards of a large map apart", () => {
-    const positions = layoutNetworkScene(overviewOf(indexOf(largeGraph()), 0));
-
-    expect({ overlaps: overlapsOf(positions), placed: positions.size }).toEqual({
-      overlaps: [],
-      placed: 12,
-    });
-  });
-
   it("keeps every group card of a large map apart once all groups are shown", () => {
-    const positions = layoutNetworkScene(overviewOf(indexOf(largeGraph()), 1));
+    const positions = layoutNetworkScene(overviewOf(indexOf(largeGraph())));
 
     expect({ overlaps: overlapsOf(positions), placed: positions.size }).toEqual({
       overlaps: [],
@@ -96,13 +153,13 @@ describe("layoutNetworkScene overview", () => {
   });
 
   it("puts the group with the most pairs at the origin", () => {
-    const positions = layoutNetworkScene(overviewOf(indexOf(TOPOLOGY), 0));
+    const positions = layoutNetworkScene(overviewOf(indexOf(TOPOLOGY)));
 
     expect(positions.get("cluster:group:kilo")).toEqual({ x: 0, y: 0 });
   });
 
   it("puts the group most paired with the first one in a neighbouring cell", () => {
-    const positions = layoutNetworkScene(overviewOf(indexOf(TOPOLOGY), 0));
+    const positions = layoutNetworkScene(overviewOf(indexOf(TOPOLOGY)));
     const hub = positions.get("cluster:group:kilo") ?? { x: Infinity, y: Infinity };
     const partner = positions.get("cluster:group:alpha") ?? { x: -Infinity, y: -Infinity };
     const cell = {
@@ -119,44 +176,21 @@ describe("layoutNetworkScene overview", () => {
   });
 
   it("places the groups the same way on every run", () => {
-    const first = layoutNetworkScene(overviewOf(indexOf(largeGraph()), 1));
-    const second = layoutNetworkScene(overviewOf(indexOf(largeGraph()), 1));
+    const first = layoutNetworkScene(overviewOf(indexOf(largeGraph())));
+    const second = layoutNetworkScene(overviewOf(indexOf(largeGraph())));
 
     expect(second).toEqual(first);
   });
 
   it("places the groups the same way whatever order the response lists them in", () => {
-    const listed = layoutNetworkScene(overviewOf(indexOf(largeGraph()), 1));
-    const reordered = layoutNetworkScene(overviewOf(indexOf(reversed(largeGraph())), 1));
+    const listed = layoutNetworkScene(overviewOf(indexOf(largeGraph())));
+    const reordered = layoutNetworkScene(overviewOf(indexOf(reversed(largeGraph()))));
 
     expect(reordered).toEqual(listed);
   });
 
-  it.each<{ expansion: NetworkExpansion; label: string; placed: number }>([
-    {
-      expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters: 1 },
-      label: "the second page of groups is shown",
-      placed: 22,
-    },
-    {
-      expansion: { ...EMPTY_NETWORK_EXPANSION, revealedBucketIds: ["cluster:group:g20"] },
-      label: "a group past the first page is revealed",
-      placed: 13,
-    },
-  ])("keeps every group of the first page in place when $label", ({ expansion, placed }) => {
-    const index = indexOf(largeGraph());
-    const before = layoutNetworkScene(overviewOf(index, 0));
-    const after = layoutNetworkScene(buildNetworkScene({ expansion, focusBucketId: null, index }));
-    const firstPageIds = [...before.keys()];
-
-    expect({ placed: after.size, positions: firstPageIds.map((id) => after.get(id)) }).toEqual({
-      placed,
-      positions: firstPageIds.map((id) => before.get(id)),
-    });
-  });
-
-  it("lays twelve groups out wider than tall, in more columns than rows", () => {
-    const positions = layoutNetworkScene(overviewOf(indexOf(TWELVE_UNLINKED), 0));
+  it("lays twelve groups out wider than tall, in five columns and three rows", () => {
+    const positions = layoutNetworkScene(overviewOf(indexOf(TWELVE_UNLINKED)));
     const points = [...positions.values()];
     const xs = points.map((point) => point.x);
     const ys = points.map((point) => point.y);
@@ -164,10 +198,78 @@ describe("layoutNetworkScene overview", () => {
     const height = Math.max(...ys) - Math.min(...ys) + GRAPH_NODE_BOX.cluster.height;
 
     expect({
+      columns: new Set(xs).size,
       isWider: width > height,
       placed: positions.size,
-      spansMoreColumns: new Set(xs).size > new Set(ys).size,
-    }).toEqual({ isWider: true, placed: 12, spansMoreColumns: true });
+      rows: new Set(ys).size,
+    }).toEqual({ columns: 5, isWider: true, placed: 12, rows: 3 });
+  });
+
+  it("puts every group without links in rows below every linked group", () => {
+    const positions = [...layoutNetworkScene(overviewOf(indexOf(STAR_WITH_LONERS)))];
+    const ysOf = (isLoner: boolean) =>
+      positions
+        .filter(([id]) => id.startsWith("cluster:group:loner") === isLoner)
+        .map(([, point]) => point.y);
+    const linkedYs = ysOf(false);
+    const lonerYs = ysOf(true);
+
+    expect({
+      isBelow: Math.min(...lonerYs) - Math.max(...linkedYs) >= 160,
+      linked: linkedYs.length,
+      loners: lonerYs.length,
+    }).toEqual({ isBelow: true, linked: 9, loners: 5 });
+  });
+
+  it("keeps the linked groups in place when a group without links is added", () => {
+    const loner = groupedGraph({
+      links: [],
+      memberIds: range(1, 4).map((member) => `aaa-${pad(member)}`),
+    });
+    const grown = {
+      ...TOPOLOGY,
+      clusters: [...TOPOLOGY.clusters, ...loner.clusters],
+      nodes: [...TOPOLOGY.nodes, ...loner.nodes],
+    };
+    const before = layoutNetworkScene(overviewOf(indexOf(TOPOLOGY)));
+    const after = layoutNetworkScene(overviewOf(indexOf(grown)));
+    const linkedIds = ["cluster:group:alpha", "cluster:group:bravo", "cluster:group:kilo"];
+
+    expect({
+      placed: [before.size, after.size],
+      positions: linkedIds.map((id) => after.get(id)),
+    }).toEqual({ placed: [4, 5], positions: linkedIds.map((id) => before.get(id)) });
+  });
+
+  it.each([
+    { graph: STAR, label: "a hub with eight groups around it", links: 8 },
+    { graph: CHAIN, label: "a chain of five groups", links: 4 },
+    { graph: TOPOLOGY, label: "a hub with two partners", links: 2 },
+  ])("draws $label without crossing links or links through cards", ({ graph, links }) => {
+    const scene = overviewOf(indexOf(graph));
+    const positions = layoutNetworkScene(scene);
+    const lines = linesOf(scene, positions);
+
+    expect({
+      cardsCrossed: cardsCrossedOf({ lines, positions }),
+      crossings: crossingsOf(lines),
+      links: lines.length,
+    }).toEqual({ cardsCrossed: [], crossings: [], links });
+  });
+});
+
+describe("toNetworkMemberZone", () => {
+  it("draws no zone without members", () => {
+    expect(toNetworkMemberZone([])).toBeNull();
+  });
+
+  it("pads the card of a single member by 32 px on every side", () => {
+    expect(toNetworkMemberZone([{ x: 0, y: 0 }])).toEqual({
+      maxX: 104,
+      maxY: 88,
+      minX: -104,
+      minY: -88,
+    });
   });
 });
 
@@ -186,60 +288,40 @@ describe("layoutNetworkScene focus", () => {
     expect({ buckets: index.buckets.length, problems }).toEqual({ buckets: 22, problems: [] });
   });
 
-  it("keeps the cards of a crowded group apart once all its pages are shown", () => {
-    const expansion = withMoreNetworkMembers(withMoreNetworkMembers(focusing(CROWD_BUCKET)));
+  it("keeps the cards of a crowded group apart", () => {
     const positions = layoutNetworkScene(
-      focusOf({ bucketId: CROWD_BUCKET, expansion, index: indexOf(CROWD) }),
+      focusOf({ bucketId: CROWD_BUCKET, index: indexOf(CROWD) }),
     );
 
     expect({ overlaps: overlapsOf(positions), placed: positions.size }).toEqual({
       overlaps: [],
-      placed: 40,
+      placed: 42,
     });
   });
 
-  it("places neighbour cards outside the box around the members", () => {
+  it("places neighbour cards outside the zone drawn around the members", () => {
     const index = indexOf(largeGraph());
     const scenes = index.buckets.map((bucket) => focusOf({ bucketId: bucket.id, index }));
     const intrusions = scenes.flatMap((scene) => intrusionsOf(scene, layoutNetworkScene(scene)));
     const checked = scenes.reduce((sum, scene) => sum + scene.neighbors.length, 0);
 
-    expect({ checked, intrusions }).toEqual({ checked: 220, intrusions: [] });
-  });
-
-  it("keeps placed members in place when twelve more are shown", () => {
-    const index = indexOf(CROWD);
-    const shown = focusOf({ bucketId: CROWD_BUCKET, index });
-    const expansion = withMoreNetworkMembers(focusing(CROWD_BUCKET));
-    const grown = focusOf({ bucketId: CROWD_BUCKET, expansion, index });
-    const before = layoutNetworkScene(shown);
-    const after = layoutNetworkScene(grown);
-
-    expect(shown.memberIds.map((id) => after.get(id))).toEqual(
-      shown.memberIds.map((id) => before.get(id)),
-    );
-    expect({ grown: grown.memberIds.length, placedBefore: before.size }).toEqual({
-      grown: 24,
-      placedBefore: 22,
+    expect({ checked, intrusions }).toEqual({
+      checked: neighbourTotalOf(largeGraph()),
+      intrusions: [],
     });
   });
 
-  it("keeps placed members in place when a member is revealed", () => {
-    const index = indexOf(CROWD);
-    const shown = focusOf({ bucketId: CROWD_BUCKET, index });
-    const expansion = focusing(CROWD_BUCKET, ["crowd-30"]);
-    const revealed = focusOf({ bucketId: CROWD_BUCKET, expansion, index });
-    const before = layoutNetworkScene(shown);
-    const after = layoutNetworkScene(revealed);
-    const isRevealed = revealed.memberIds.includes("crowd-30");
+  it("puts members without pairs inside the group in rows below those with them", () => {
+    const positions = layoutNetworkScene(focusOf({ bucketId: HOME_BUCKET, index: indexOf(HOME) }));
+    const ysOf = (ids: readonly string[]) => ids.flatMap((id) => positions.get(id)?.y ?? []);
+    const linkedYs = ysOf(["home-01", "home-02", "home-03", "home-04"]);
+    const looseYs = ysOf(["home-05", "home-06", "home-07"]);
 
-    expect(shown.memberIds.map((id) => after.get(id))).toEqual(
-      shown.memberIds.map((id) => before.get(id)),
-    );
-    expect({ isRevealed, placedBefore: before.size }).toEqual({
-      isRevealed: true,
-      placedBefore: 22,
-    });
+    expect({
+      isBelow: Math.min(...looseYs) - Math.max(...linkedYs) >= 144,
+      linked: linkedYs.length,
+      loose: looseYs.length,
+    }).toEqual({ isBelow: true, linked: 4, loose: 3 });
   });
 
   it("places a focused group the same way whatever order the response lists it in", () => {
@@ -251,26 +333,145 @@ describe("layoutNetworkScene focus", () => {
       layoutNetworkScene(focusOf({ bucketId, index: listed })),
     );
   });
+
+  it("keeps every link of a neighbour leaning to an end member clear of the other members", () => {
+    const scene = rowSceneOf(LEFT_LEANING_LINKS);
+    const positions = layoutNetworkScene(scene);
+    const lines = linesOf(scene, positions);
+
+    expect({ cardsCrossed: cardsCrossedOf({ lines, positions }), links: lines.length }).toEqual({
+      cardsCrossed: [],
+      links: 3,
+    });
+  });
+
+  it("puts a neighbour leaning to the left end member above the row on that side", () => {
+    const tower = layoutNetworkScene(rowSceneOf(LEFT_LEANING_LINKS)).get(ROW.neighborId);
+
+    expect({ isAbove: (tower?.y ?? 0) < 0, isLeft: (tower?.x ?? 0) < 0 }).toEqual({
+      isAbove: true,
+      isLeft: true,
+    });
+    expect(tower?.x).toBeCloseTo(-115.47, 2);
+    expect(tower?.y).toBeCloseTo(-200, 2);
+  });
+
+  it("puts a neighbour paired only with an end member diagonally off the row on that side", () => {
+    const positions = layoutNetworkScene(rowSceneOf([["row-g", "tower-01"]]));
+    const row = memberRowOf(positions);
+    const tower = positions.get(ROW.neighborId) ?? { x: row.centerX, y: row.y };
+    const paired = positions.get("row-g") ?? { x: row.centerX, y: row.y };
+    const side = Math.sign(paired.x - row.centerX);
+
+    expect({
+      isEnd: row.endIds.includes("row-g"),
+      isOnPairedSide: Math.sign(tower.x - row.centerX) === side,
+    }).toEqual({ isEnd: true, isOnPairedSide: true });
+    expect(tower.x - row.centerX).toBeCloseTo(200 * side, 2);
+    expect(tower.y - row.y).toBeCloseTo(200 * side, 2);
+  });
+
+  it("centres a neighbour paired equally with the whole row on the perpendicular of it", () => {
+    const positions = layoutNetworkScene(
+      rowSceneOf([
+        ["row-a", "tower-01"],
+        ["row-c", "tower-01"],
+        ["row-g", "tower-01"],
+      ]),
+    );
+    const row = memberRowOf(positions);
+    const tower = positions.get(ROW.neighborId) ?? { x: row.centerX, y: row.y };
+
+    expect({
+      areEndsPaired: ["row-a", "row-g"].every((id) => row.endIds.includes(id)),
+      isOffAxis: Math.abs(tower.y - row.y) > 1,
+    }).toEqual({ areEndsPaired: true, isOffAxis: true });
+    expect(tower.x).toBeCloseTo(row.centerX, 2);
+    expect(tower.y).toBeCloseTo(-200, 2);
+  });
+
+  it("keeps a group of three members and its one neighbour within 600 units of width", () => {
+    const positions = layoutNetworkScene(rowSceneOf(LEFT_LEANING_LINKS));
+    const sides = [...positions].flatMap(([id, center]) => [
+      center.x - boxOf(id).width / 2,
+      center.x + boxOf(id).width / 2,
+    ]);
+
+    expect({
+      isNeighbourPlaced: positions.has(ROW.neighborId),
+      width: Math.round(Math.max(...sides) - Math.min(...sides)),
+    }).toEqual({ isNeighbourPlaced: true, width: 496 });
+  });
+
+  it("brings two neighbours of one end member inside the ring without overlaps or crossed cards", () => {
+    const scene = rowSceneOf([
+      ["row-a", "tower-01"],
+      ["row-a", "tower-02"],
+      ["row-a", "spire-01"],
+    ]);
+    const positions = layoutNetworkScene(scene);
+    const row = memberRowOf(positions);
+    const insideRing = scene.neighbors
+      .filter(({ id }) => {
+        const point = positions.get(id);
+        return point !== undefined && Math.hypot(point.x - row.centerX, point.y - row.y) < 464;
+      })
+      .map(({ id }) => id)
+      .sort((left, right) => left.localeCompare(right));
+
+    expect({
+      cardsCrossed: cardsCrossedOf({ lines: linesOf(scene, positions), positions }),
+      insideRing,
+      overlaps: overlapsOf(positions),
+    }).toEqual({
+      cardsCrossed: [],
+      insideRing: ["cluster:group:spire", ROW.neighborId],
+      overlaps: [],
+    });
+  });
+
+  it("places a neighbour of a focused group the same way on every run", () => {
+    expect(layoutNetworkScene(rowSceneOf(LEFT_LEANING_LINKS))).toEqual(
+      layoutNetworkScene(rowSceneOf(LEFT_LEANING_LINKS)),
+    );
+  });
 });
 
 function boxOf(id: string) {
   return isNetworkClusterId(id) ? GRAPH_NODE_BOX.cluster : GRAPH_NODE_BOX.character;
 }
 
-function focusing(bucketId: string, revealIds: readonly string[] = []): NetworkExpansion {
-  return withNetworkFocus({ bucketId, expansion: EMPTY_NETWORK_EXPANSION, revealIds });
+function cardsCrossedOf({
+  lines,
+  positions,
+}: {
+  lines: readonly LinkLine[];
+  positions: GraphWorkspacePositions;
+}): string[] {
+  return lines.flatMap((line) =>
+    [...positions].flatMap(([id, center]) => {
+      if (id === line.sourceId || id === line.targetId) return [];
+      return passesThrough({ box: boxOf(id), center, line }) ? [`${line.id} crosses ${id}`] : [];
+    }),
+  );
 }
 
-function focusOf({
-  bucketId,
-  expansion = EMPTY_NETWORK_EXPANSION,
-  index,
-}: {
-  bucketId: string;
-  expansion?: NetworkExpansion;
-  index: NetworkIndex;
-}): FocusScene {
-  const scene = buildNetworkScene({ expansion, focusBucketId: bucketId, index });
+function crossingsOf(lines: readonly LinkLine[]): string[] {
+  return lines.flatMap((left, position) =>
+    lines.slice(position + 1).flatMap((right) => {
+      const sharesEnd = [left.sourceId, left.targetId].some(
+        (id) => id === right.sourceId || id === right.targetId,
+      );
+      const isCrossing =
+        sideOf(right.start, left) * sideOf(right.end, left) < 0 &&
+        sideOf(left.start, right) * sideOf(left.end, right) < 0;
+      return !sharesEnd && isCrossing ? [`${left.id} crosses ${right.id}`] : [];
+    }),
+  );
+}
+
+function focusOf({ bucketId, index }: { bucketId: string; index: NetworkIndex }): FocusScene {
+  const scene = buildNetworkScene({ focusBucketId: bucketId, index });
   if (scene.kind !== "focus") throw new Error(`no focus scene for ${bucketId}`);
   return scene;
 }
@@ -293,28 +494,22 @@ function groupedGraph({
 }
 
 function indexOf(graph: CharacterGraphView): NetworkIndex {
-  return buildNetworkIndex({ graph, grouping: "group" });
+  return buildNetworkIndex({ graph });
 }
 
 function intrusionsOf(scene: FocusScene, positions: GraphWorkspacePositions): string[] {
-  const members = scene.memberIds.flatMap((id) => positions.get(id) ?? []);
-  const member = GRAPH_NODE_BOX.character;
+  const zone = toNetworkMemberZone(scene.memberIds.flatMap((id) => positions.get(id) ?? []));
+  if (zone === null) return [`${scene.bucket.id} has no placed members`];
   const card = GRAPH_NODE_BOX.cluster;
-  const box = {
-    maxX: Math.max(...members.map((point) => point.x)) + member.width / 2,
-    maxY: Math.max(...members.map((point) => point.y)) + member.height / 2,
-    minX: Math.min(...members.map((point) => point.x)) - member.width / 2,
-    minY: Math.min(...members.map((point) => point.y)) - member.height / 2,
-  };
   return scene.neighbors.flatMap((neighbor) => {
     const point = positions.get(neighbor.id);
     if (point === undefined) return [`${neighbor.id} is not placed`];
     const isApart =
-      point.x + card.width / 2 <= box.minX ||
-      point.x - card.width / 2 >= box.maxX ||
-      point.y + card.height / 2 <= box.minY ||
-      point.y - card.height / 2 >= box.maxY;
-    return isApart ? [] : [`${neighbor.id} sits among the members of ${scene.bucket.id}`];
+      point.x + card.width / 2 <= zone.minX ||
+      point.x - card.width / 2 >= zone.maxX ||
+      point.y + card.height / 2 <= zone.minY ||
+      point.y - card.height / 2 >= zone.maxY;
+    return isApart ? [] : [`${neighbor.id} sits in the member zone of ${scene.bucket.id}`];
   });
 }
 
@@ -341,6 +536,45 @@ function largeGraph(): CharacterGraphView {
   });
 }
 
+function linesOf(scene: NetworkScene, positions: GraphWorkspacePositions): LinkLine[] {
+  return scene.links.flatMap((link) => {
+    const start = positions.get(link.sourceId);
+    const end = positions.get(link.targetId);
+    if (start === undefined || end === undefined) return [];
+    return [{ end, id: link.id, sourceId: link.sourceId, start, targetId: link.targetId }];
+  });
+}
+
+function memberRowOf(positions: GraphWorkspacePositions): {
+  centerX: number;
+  endIds: string[];
+  y: number;
+} {
+  const members = ROW.memberIds
+    .flatMap((id) => {
+      const point = positions.get(id);
+      return point === undefined ? [] : [{ id, x: point.x, y: point.y }];
+    })
+    .sort((left, right) => left.x - right.x);
+  const first = members[0];
+  const last = members.at(-1);
+  if (first === undefined || last === undefined) throw new Error("the member row is not placed");
+  return { centerX: (first.x + last.x) / 2, endIds: [first.id, last.id], y: first.y };
+}
+
+function neighbourTotalOf(graph: CharacterGraphView): number {
+  const groupById = new Map(graph.nodes.map((node) => [node.id, node.clusterId ?? "ungrouped"]));
+  const groupPairs = new Set(
+    graph.edges.flatMap((edge) => {
+      const source = groupById.get(edge.source);
+      const target = groupById.get(edge.target);
+      if (source === undefined || target === undefined || source === target) return [];
+      return [source < target ? `${source}|${target}` : `${target}|${source}`];
+    }),
+  );
+  return 2 * groupPairs.size;
+}
+
 function overlapsOf(positions: GraphWorkspacePositions): string[] {
   const placed = [...positions];
   return placed.flatMap(([leftId, left], position) =>
@@ -355,16 +589,39 @@ function overlapsOf(positions: GraphWorkspacePositions): string[] {
   );
 }
 
-function overviewOf(index: NetworkIndex, extraClusters: number): NetworkScene {
-  return buildNetworkScene({
-    expansion: { ...EMPTY_NETWORK_EXPANSION, extraClusters },
-    focusBucketId: null,
-    index,
-  });
+function overviewOf(index: NetworkIndex): NetworkScene {
+  return buildNetworkScene({ focusBucketId: null, index });
 }
 
 function pad(value: number, length = 2): string {
   return String(value).padStart(length, "0");
+}
+
+function passesThrough({
+  box,
+  center,
+  line,
+}: {
+  box: { height: number; width: number };
+  center: RelationshipGraphPoint;
+  line: LinkLine;
+}): boolean {
+  const dx = line.end.x - line.start.x;
+  const dy = line.end.y - line.start.y;
+  const limits: [number, number][] = [
+    [-dx, line.start.x - (center.x - box.width / 2)],
+    [dx, center.x + box.width / 2 - line.start.x],
+    [-dy, line.start.y - (center.y - box.height / 2)],
+    [dy, center.y + box.height / 2 - line.start.y],
+  ];
+  let enter = 0;
+  let exit = 1;
+  for (const [step, room] of limits) {
+    if (step === 0 && room <= 0) return false;
+    if (step < 0) enter = Math.max(enter, room / step);
+    if (step > 0) exit = Math.min(exit, room / step);
+  }
+  return enter < exit;
 }
 
 function range(first: number, last: number): number[] {
@@ -378,6 +635,22 @@ function reversed(graph: CharacterGraphView): CharacterGraphView {
     edges: [...graph.edges].reverse(),
     nodes: [...graph.nodes].reverse(),
   };
+}
+
+function rowSceneOf(links: readonly (readonly [string, string])[]): FocusScene {
+  const memberIds = new Set([...ROW.memberIds, ...ROW.neighborMemberIds, ...links.flat()]);
+  const graph = groupedGraph({ links, memberIds: [...memberIds] });
+  return focusOf({ bucketId: ROW.bucketId, index: indexOf(graph) });
+}
+
+function sideOf(
+  point: RelationshipGraphPoint,
+  line: { end: RelationshipGraphPoint; start: RelationshipGraphPoint },
+): number {
+  return Math.sign(
+    (line.end.x - line.start.x) * (point.y - line.start.y) -
+      (line.end.y - line.start.y) * (point.x - line.start.x),
+  );
 }
 
 function toGroupCluster(id: string): CharacterGraphClusterView {

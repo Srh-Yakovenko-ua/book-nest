@@ -11,7 +11,9 @@ import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toCharacterBookContext, useBookCharacterSummary } from "@/features/characters";
 import { useRouter } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 
+import type { NetworkFocusUnconfirmedReason } from "../../model/workspace/graph-network-scope";
 import type { GraphPresentationEmpty } from "../../model/workspace/graph-workspace-presentation";
 
 import { getBookCharactersListPath } from "../../model/workspace/graph-workspace-routes";
@@ -19,6 +21,7 @@ import { getBookCharactersListPath } from "../../model/workspace/graph-workspace
 const GRAPH_NETWORK_EMPTY = {
   illustration: {
     noCharacters: "empty-characters",
+    noGroups: "empty-characters",
     noLinks: "character-relationships/connection",
   },
 } as const satisfies { illustration: Record<string, EmptyStateIllustration> };
@@ -52,6 +55,8 @@ export function GraphNetworkEmptyState({
     );
   }
 
+  if (empty === "networkNoGroups") return <NoGroupsState bookId={book.id} />;
+
   return <BookEmptyState book={book} />;
 }
 
@@ -60,17 +65,44 @@ export function GraphNetworkErrorState({ onRetry }: { onRetry: () => void }) {
 
   return (
     <EmptyFrame announcement={`${t("title")} ${t("description")}`}>
-      <EmptyState
-        onPrimary={onRetry}
-        state={{
-          desc: t("description"),
-          illu: "error-generic",
-          primary: { icon: "refresh", label: t("retry") },
-          title: t("title"),
-        }}
-      />
+      <NetworkErrorBody onRetry={onRetry} />
     </EmptyFrame>
   );
+}
+
+export function GraphNetworkFocusUnconfirmedState({
+  reason,
+}: {
+  reason: NetworkFocusUnconfirmedReason;
+}) {
+  const t = useTranslations("relationships.workspace.network.states.focusUnconfirmed");
+  const tError = useTranslations("relationships.workspace.network.states.error");
+
+  switch (reason.kind) {
+    case "error":
+      return (
+        <EmptyFrame announcement={`${tError("title")} ${tError("description")}`}>
+          <NetworkErrorBody onRetry={reason.retry} />
+        </EmptyFrame>
+      );
+    case "loading":
+      return (
+        <EmptyFrame announcement={t("loading")}>
+          <Skeleton aria-hidden className="flex-1 self-stretch rounded-2xl" />
+        </EmptyFrame>
+      );
+    case "partial":
+      return (
+        <EmptyFrame announcement={`${t("title")} ${t("description")}`}>
+          <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-10 text-center">
+            <h2 className="font-heading text-lg font-medium">{t("title")}</h2>
+            <p className="text-sm text-muted-foreground">{t("description")}</p>
+          </div>
+        </EmptyFrame>
+      );
+    default:
+      return assertNever(reason);
+  }
 }
 
 function BookEmptyState({ book }: { book: BookView }) {
@@ -79,7 +111,13 @@ function BookEmptyState({ book }: { book: BookView }) {
   const summary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
   const openCharacters = () => router.push(getBookCharactersListPath(book.id));
 
-  if (summary.isError) return <GraphNetworkErrorState onRetry={() => void summary.refetch()} />;
+  if (summary.isError) {
+    return (
+      <EmptyFrame announcement={`${t("error.title")} ${t("error.description")}`}>
+        <NetworkErrorBody onRetry={() => void summary.refetch()} />
+      </EmptyFrame>
+    );
+  }
 
   if (summary.data === undefined) {
     return (
@@ -121,5 +159,40 @@ function EmptyFrame({
       </p>
       {children}
     </div>
+  );
+}
+
+function NetworkErrorBody({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("relationships.workspace.network.states.error");
+
+  return (
+    <EmptyState
+      onPrimary={onRetry}
+      state={{
+        desc: t("description"),
+        illu: "error-generic",
+        primary: { icon: "refresh", label: t("retry") },
+        title: t("title"),
+      }}
+    />
+  );
+}
+
+function NoGroupsState({ bookId }: { bookId: string }) {
+  const t = useTranslations("relationships.workspace.states.networkNoGroups");
+  const router = useRouter();
+
+  return (
+    <EmptyFrame announcement={`${t("title")} ${t("description")}`}>
+      <EmptyState
+        onPrimary={() => router.push(getBookCharactersListPath(bookId))}
+        state={{
+          desc: t("description"),
+          illu: GRAPH_NETWORK_EMPTY.illustration.noGroups,
+          primary: { icon: "arrow-left", label: t("action") },
+          title: t("title"),
+        }}
+      />
+    </EmptyFrame>
   );
 }

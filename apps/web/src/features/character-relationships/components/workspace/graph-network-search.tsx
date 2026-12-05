@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
 
@@ -32,23 +33,29 @@ const SEARCH_FIELD = {
 } as const;
 
 export type GraphNetworkSearchProps = {
+  blockedBuckets: readonly NetworkBucket[];
+  blockedGroupOf: (characterId: string) => Nullable<string>;
   blockedNodes: readonly CharacterGraphNodeView[];
   index: NetworkIndex;
   inputRef: RefObject<Nullable<HTMLInputElement>>;
+  isPartial: boolean;
   labelOf: (bucket: NetworkBucket) => string;
-  onOpenChange: (open: boolean) => void;
   onPickBlocked: (node: CharacterGraphNodeView) => void;
+  onPickBlockedGroup: (bucket: NetworkBucket) => void;
   onPickCharacter: (characterId: string) => void;
   onPickGroup: (bucketId: string) => void;
 };
 
 export function GraphNetworkSearch({
+  blockedBuckets,
+  blockedGroupOf,
   blockedNodes,
   index,
   inputRef,
+  isPartial,
   labelOf,
-  onOpenChange,
   onPickBlocked,
+  onPickBlockedGroup,
   onPickCharacter,
   onPickGroup,
 }: GraphNetworkSearchProps) {
@@ -60,18 +67,28 @@ export function GraphNetworkSearch({
   const hasQuery = query.trim().length > 0;
   const found =
     open && hasQuery
-      ? searchNetwork({ blockedNodes, index, labelOf, limit: NETWORK_SEARCH.limit + 1, query })
+      ? searchNetwork({
+          blockedBuckets,
+          blockedNodes,
+          index,
+          labelOf,
+          limit: NETWORK_SEARCH.limit + 1,
+          query,
+        })
       : [];
   const results = found.slice(0, NETWORK_SEARCH.limit);
   const isCut = found.length > NETWORK_SEARCH.limit;
   const groups = results.flatMap((result) => (result.kind === "group" ? [result] : []));
   const characters = results.flatMap((result) => (result.kind === "character" ? [result] : []));
+  const blockedGroups = results.flatMap((result) =>
+    result.kind === "blockedGroup" ? [result] : [],
+  );
   const blocked = results.flatMap((result) => (result.kind === "blocked" ? [result] : []));
+  const hasBlocked = blockedGroups.length > 0 || blocked.length > 0;
 
   function changeOpen(next: boolean) {
     if (next === open) return;
     setOpen(next);
-    onOpenChange(next);
   }
 
   function pick(choose: () => void) {
@@ -147,6 +164,9 @@ export function GraphNetworkSearch({
               <CommandEmpty className="flex flex-col gap-1 px-3 py-4 text-left text-sm">
                 <span className="font-medium">{t("empty")}</span>
                 <span className="text-muted-foreground">{t("emptyHint")}</span>
+                {isPartial ? (
+                  <span className="text-muted-foreground">{t("partialHint")}</span>
+                ) : null}
               </CommandEmpty>
             ) : null}
             {groups.length === 0 ? null : (
@@ -158,12 +178,7 @@ export function GraphNetworkSearch({
                     onSelect={() => pick(() => onPickGroup(bucket.id))}
                     value={bucket.id}
                   >
-                    <span
-                      aria-hidden
-                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-icon"
-                    >
-                      <UsersRound className="size-3.5" />
-                    </span>
+                    <GroupMark />
                     <ResultText
                       meta={t("groupMeta", { count: bucket.memberIds.length })}
                       name={labelOf(bucket)}
@@ -195,23 +210,42 @@ export function GraphNetworkSearch({
                 })}
               </CommandGroup>
             )}
-            {blocked.length === 0 ? null : (
+            {hasBlocked ? (
               <CommandGroup heading={t("blocked")}>
-                <p className="px-2 pb-1 text-xs text-muted-foreground">{t("blockedHint")}</p>
-                {blocked.map(({ node }) => (
+                {blockedGroups.map(({ bucket }) => (
                   <CommandItem
                     className="cursor-pointer"
-                    key={node.id}
-                    onSelect={() => pick(() => onPickBlocked(node))}
-                    value={node.id}
+                    key={bucket.id}
+                    onSelect={() => pick(() => onPickBlockedGroup(bucket))}
+                    value={bucket.id}
                   >
-                    <ResultAvatar className="opacity-60" node={node} />
-                    <ResultText meta={t("blockedMeta")} name={node.displayName} />
+                    <GroupMark className="opacity-60" />
+                    <ResultText meta={t("blockedGroupMeta")} name={labelOf(bucket)} />
                     <EyeOff aria-hidden className="size-4 text-muted-foreground" />
                   </CommandItem>
                 ))}
+                {blocked.map(({ node }) => {
+                  const group = blockedGroupOf(node.id);
+                  return (
+                    <CommandItem
+                      className="cursor-pointer"
+                      key={node.id}
+                      onSelect={() => pick(() => onPickBlocked(node))}
+                      value={node.id}
+                    >
+                      <ResultAvatar className="opacity-60" node={node} />
+                      <ResultText
+                        meta={
+                          group === null ? t("blockedMeta") : t("blockedInGroupMeta", { group })
+                        }
+                        name={node.displayName}
+                      />
+                      <EyeOff aria-hidden className="size-4 text-muted-foreground" />
+                    </CommandItem>
+                  );
+                })}
               </CommandGroup>
-            )}
+            ) : null}
           </CommandList>
           {isCut ? (
             <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
@@ -222,9 +256,24 @@ export function GraphNetworkSearch({
       </Popover>
       <p className="sr-only" role="status">
         {open && hasQuery ? t("found", { count: results.length }) : ""}
+        {open && hasQuery && isPartial && results.length === 0 ? ` ${t("partialHint")}` : ""}
         {isCut ? ` ${t("refine", { count: NETWORK_SEARCH.limit })}` : ""}
       </p>
     </CommandPrimitive>
+  );
+}
+
+function GroupMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-icon",
+        className,
+      )}
+    >
+      <UsersRound className="size-3.5" />
+    </span>
   );
 }
 

@@ -1,17 +1,12 @@
 import type {
-  BookCharacterImportance,
+  CharacterGraphClusterView,
   CharacterGraphEdgeView,
   CharacterGraphNodeView,
   CharacterGraphView,
   Nullable,
 } from "@app/shared";
 
-import { BOOK_CHARACTER_UNSPECIFIED } from "@app/shared";
-
-import { assertNever } from "@/lib/assert-never";
-
 import type { GraphConnection } from "./graph-connections";
-import type { NetworkGrouping } from "./graph-workspace-params";
 
 import { toGraphConnections } from "./graph-connections";
 
@@ -31,16 +26,13 @@ export type NetworkBucket = {
   memberIds: readonly string[];
 };
 
-export type NetworkBucketLabel =
-  | { importance: Nullable<BookCharacterImportance>; kind: "importance" }
-  | { index: number; kind: "fragment" }
-  | { kind: "group"; name: Nullable<string> }
-  | { kind: "ungrouped" };
+export type NetworkBucketLabel = { kind: "group"; name: Nullable<string> } | { kind: "ungrouped" };
 
 export type NetworkBucketSummary = {
   externalPairCount: number;
   internalPairCount: number;
-  linkedBucketCount: number;
+  isLinkedToUngrouped: boolean;
+  linkedGroupCount: number;
 };
 
 export type NetworkIndex = {
@@ -52,14 +44,9 @@ export type NetworkIndex = {
   connectionIdsByNodeId: ReadonlyMap<string, readonly string[]>;
   connections: readonly GraphConnection[];
   edgeById: ReadonlyMap<string, CharacterGraphEdgeView>;
-  effectiveGrouping: NetworkGrouping;
-  grouping: NetworkGrouping;
-  isImportanceUnknown: boolean;
-  isSingleComponent: boolean;
   nodeById: ReadonlyMap<string, CharacterGraphNodeView>;
   summaryByBucketId: ReadonlyMap<string, NetworkBucketSummary>;
   totals: { characters: number; groups: number; pairs: number; relations: number };
-  usedFallback: boolean;
 };
 
 export type NetworkLinkPair = { connection: GraphConnection; leftId: string; rightId: string };
@@ -77,28 +64,22 @@ type PairTally = {
 const NETWORK_INDEX = {
   aggregatePrefix: "aggregate",
   clusterPrefix: "cluster",
+  groupSegment: "group",
   nameLocale: "uk",
-  unassignedKey: "unassigned",
   ungroupedKey: "none",
 } as const;
 
-export function buildNetworkIndex({
-  graph,
-  grouping,
-}: {
-  graph: CharacterGraphView;
-  grouping: NetworkGrouping;
-}): NetworkIndex {
+export function buildNetworkIndex({ graph }: { graph: CharacterGraphView }): NetworkIndex {
   const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
-  const connections = toGraphConnections(graph.edges);
+  const edges = graph.edges.filter(
+    (edge) => nodeById.has(edge.source) && nodeById.has(edge.target),
+  );
+  const connections = toGraphConnections(edges);
   const connectionIdsByNodeId = toConnectionIdsByNodeId(connections);
-  const usedFallback =
-    grouping === "group" && !graph.clusters.some((cluster) => cluster.kind === "group");
-  const effectiveGrouping: NetworkGrouping = usedFallback ? "components" : grouping;
-  const drafts = toBucketDrafts({ effectiveGrouping, graph });
+  const drafts = toGroupDrafts({ clusters: graph.clusters, nodes: [...nodeById.values()] });
   const bucketIdByNodeId = new Map<string, string>();
   for (const draft of drafts) {
-    const bucketId = toNetworkBucketId({ grouping: effectiveGrouping, key: draft.key });
+    const bucketId = toNetworkBucketId(draft.key);
     for (const memberId of draft.memberIds) bucketIdByNodeId.set(memberId, bucketId);
   }
   const tally = tallyPairs({ bucketIdByNodeId, connections });
@@ -109,7 +90,7 @@ export function buildNetworkIndex({
   });
   const buckets = drafts
     .map((draft): NetworkBucket => ({
-      id: toNetworkBucketId({ grouping: effectiveGrouping, key: draft.key }),
+      id: toNetworkBucketId(draft.key),
       key: draft.key,
       label: draft.label,
       memberIds: [...draft.memberIds].sort(compareMembers),
@@ -128,17 +109,7 @@ export function buildNetworkIndex({
     connectionById: new Map(connections.map((connection) => [connection.id, connection])),
     connectionIdsByNodeId,
     connections,
-    edgeById: new Map(graph.edges.map((edge) => [edge.id, edge])),
-    effectiveGrouping,
-    grouping,
-    isImportanceUnknown:
-      effectiveGrouping === "importance" &&
-      graph.nodes.length > 0 &&
-      graph.nodes.every(
-        (node) =>
-          node.importance === null || node.importance === BOOK_CHARACTER_UNSPECIFIED.importance,
-      ),
-    isSingleComponent: effectiveGrouping === "components" && buckets.length === 1,
+    edgeById: new Map(edges.map((edge) => [edge.id, edge])),
     nodeById,
     summaryByBucketId: toBucketSummaries({
       bucketLinks,
@@ -146,17 +117,20 @@ export function buildNetworkIndex({
       internalPairsByBucketId: tally.internalPairsByBucketId,
     }),
     totals: {
-      characters: graph.nodes.length,
-      groups: buckets.length,
+      characters: nodeById.size,
+      groups: buckets.filter((bucket) => bucket.label.kind === "group").length,
       pairs: connections.length,
       relations: countEdges(connections),
     },
-    usedFallback,
   };
 }
 
 export function isNetworkClusterId(id: string): boolean {
   return id.startsWith(`${NETWORK_INDEX.clusterPrefix}:`);
+}
+
+export function isNetworkUngroupedKey(key: string): boolean {
+  return key === NETWORK_INDEX.ungroupedKey;
 }
 
 export function toNetworkAggregateLinks(pairs: readonly NetworkLinkPair[]): NetworkAggregateLink[] {
@@ -182,14 +156,20 @@ export function toNetworkAggregateLinks(pairs: readonly NetworkLinkPair[]): Netw
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
-export function toNetworkBucketId({
-  grouping,
-  key,
-}: {
-  grouping: NetworkGrouping;
-  key: string;
-}): string {
-  return `${NETWORK_INDEX.clusterPrefix}:${grouping}:${key}`;
+export function toNetworkBucketId(key: string): string {
+  return `${NETWORK_INDEX.clusterPrefix}:${NETWORK_INDEX.groupSegment}:${key}`;
+}
+
+export function toNetworkGroupKeyOf(
+  clusters: readonly CharacterGraphClusterView[],
+): (node: Pick<CharacterGraphNodeView, "clusterId">) => string {
+  const groupIds = new Set(
+    clusters.flatMap((cluster) => (cluster.kind === "group" ? [cluster.id] : [])),
+  );
+  return ({ clusterId }) =>
+    clusterId !== null && groupIds.has(clusterId)
+      ? clusterId.toLowerCase()
+      : NETWORK_INDEX.ungroupedKey;
 }
 
 function countEdges(connections: readonly GraphConnection[]): number {
@@ -225,25 +205,6 @@ function tallyPairs({
   return { externalPairsByNodeId, internalPairsByBucketId, linkPairs };
 }
 
-function toBucketDrafts({
-  effectiveGrouping,
-  graph,
-}: {
-  effectiveGrouping: NetworkGrouping;
-  graph: CharacterGraphView;
-}): BucketDraft[] {
-  switch (effectiveGrouping) {
-    case "components":
-      return toComponentDrafts(graph);
-    case "group":
-      return toGroupDrafts(graph);
-    case "importance":
-      return toImportanceDrafts(graph);
-    default:
-      return assertNever(effectiveGrouping);
-  }
-}
-
 function toBucketSummaries({
   bucketLinks,
   buckets,
@@ -253,13 +214,29 @@ function toBucketSummaries({
   buckets: readonly NetworkBucket[];
   internalPairsByBucketId: ReadonlyMap<string, number>;
 }): Map<string, NetworkBucketSummary> {
+  const kindById = new Map(buckets.map((bucket) => [bucket.id, bucket.label.kind]));
   const externalPairs = new Map<string, number>();
-  const linkedBuckets = new Map<string, number>();
-  for (const link of bucketLinks) {
-    for (const bucketId of [link.sourceId, link.targetId]) {
-      externalPairs.set(bucketId, (externalPairs.get(bucketId) ?? 0) + link.pairCount);
-      linkedBuckets.set(bucketId, (linkedBuckets.get(bucketId) ?? 0) + 1);
+  const linkedGroups = new Map<string, number>();
+  const linkedToUngrouped = new Set<string>();
+  const recordLink = ({
+    bucketId,
+    otherId,
+    pairCount,
+  }: {
+    bucketId: string;
+    otherId: string;
+    pairCount: number;
+  }) => {
+    externalPairs.set(bucketId, (externalPairs.get(bucketId) ?? 0) + pairCount);
+    if (kindById.get(otherId) === "ungrouped") {
+      linkedToUngrouped.add(bucketId);
+      return;
     }
+    linkedGroups.set(bucketId, (linkedGroups.get(bucketId) ?? 0) + 1);
+  };
+  for (const link of bucketLinks) {
+    recordLink({ bucketId: link.sourceId, otherId: link.targetId, pairCount: link.pairCount });
+    recordLink({ bucketId: link.targetId, otherId: link.sourceId, pairCount: link.pairCount });
   }
   return new Map(
     buckets.map((bucket): [string, NetworkBucketSummary] => [
@@ -267,52 +244,11 @@ function toBucketSummaries({
       {
         externalPairCount: externalPairs.get(bucket.id) ?? 0,
         internalPairCount: internalPairsByBucketId.get(bucket.id) ?? 0,
-        linkedBucketCount: linkedBuckets.get(bucket.id) ?? 0,
+        isLinkedToUngrouped: linkedToUngrouped.has(bucket.id),
+        linkedGroupCount: linkedGroups.get(bucket.id) ?? 0,
       },
     ]),
   );
-}
-
-function toComponentDrafts(graph: CharacterGraphView): BucketDraft[] {
-  const parentById = new Map(graph.nodes.map((node) => [node.id, node.id]));
-  const find = (id: string): string => {
-    let current = id;
-    let parent = parentById.get(current) ?? current;
-    while (parent !== current) {
-      const grandparent = parentById.get(parent) ?? parent;
-      parentById.set(current, grandparent);
-      current = parent;
-      parent = grandparent;
-    }
-    return current;
-  };
-  for (const edge of graph.edges) {
-    if (!parentById.has(edge.source) || !parentById.has(edge.target)) continue;
-    const left = find(edge.source);
-    const right = find(edge.target);
-    if (left !== right) parentById.set(left < right ? right : left, left < right ? left : right);
-  }
-  const membersByRoot = new Map<string, string[]>();
-  for (const node of graph.nodes) {
-    const root = find(node.id);
-    const members = membersByRoot.get(root) ?? [];
-    members.push(node.id);
-    membersByRoot.set(root, members);
-  }
-  return [...membersByRoot.values()]
-    .map((memberIds) => ({
-      anchor: memberIds.reduce((lowest, id) => (id < lowest ? id : lowest)),
-      memberIds,
-    }))
-    .sort(
-      (left, right) =>
-        right.memberIds.length - left.memberIds.length || left.anchor.localeCompare(right.anchor),
-    )
-    .map(({ anchor, memberIds }, index): BucketDraft => ({
-      key: anchor.toLowerCase(),
-      label: { index: index + 1, kind: "fragment" },
-      memberIds,
-    }));
 }
 
 function toConnectionIdsByNodeId(connections: readonly GraphConnection[]): Map<string, string[]> {
@@ -327,36 +263,25 @@ function toConnectionIdsByNodeId(connections: readonly GraphConnection[]): Map<s
   return idsByNodeId;
 }
 
-function toGroupDrafts(graph: CharacterGraphView): BucketDraft[] {
-  const nameById = new Map<string, Nullable<string>>();
-  for (const cluster of graph.clusters) {
-    if (cluster.kind === "group") nameById.set(cluster.id, cluster.name);
+function toGroupDrafts({
+  clusters,
+  nodes,
+}: {
+  clusters: readonly CharacterGraphClusterView[];
+  nodes: readonly CharacterGraphNodeView[];
+}): BucketDraft[] {
+  const nameByKey = new Map<string, Nullable<string>>();
+  for (const cluster of clusters) {
+    if (cluster.kind === "group") nameByKey.set(cluster.id.toLowerCase(), cluster.name);
   }
+  const groupKeyOf = toNetworkGroupKeyOf(clusters);
   const draftByKey = new Map<string, BucketDraft>();
-  for (const node of graph.nodes) {
-    const groupId = node.clusterId !== null && nameById.has(node.clusterId) ? node.clusterId : null;
-    const key = groupId === null ? NETWORK_INDEX.ungroupedKey : groupId.toLowerCase();
+  for (const node of nodes) {
+    const key = groupKeyOf(node);
+    const name = nameByKey.get(key);
     const draft: BucketDraft = draftByKey.get(key) ?? {
       key,
-      label:
-        groupId === null
-          ? { kind: "ungrouped" }
-          : { kind: "group", name: nameById.get(groupId) ?? null },
-      memberIds: [],
-    };
-    draft.memberIds.push(node.id);
-    draftByKey.set(key, draft);
-  }
-  return [...draftByKey.values()];
-}
-
-function toImportanceDrafts(graph: CharacterGraphView): BucketDraft[] {
-  const draftByKey = new Map<string, BucketDraft>();
-  for (const node of graph.nodes) {
-    const key = node.importance ?? NETWORK_INDEX.unassignedKey;
-    const draft: BucketDraft = draftByKey.get(key) ?? {
-      key,
-      label: { importance: node.importance, kind: "importance" },
+      label: name === undefined ? { kind: "ungrouped" } : { kind: "group", name },
       memberIds: [],
     };
     draft.memberIds.push(node.id);

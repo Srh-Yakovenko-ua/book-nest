@@ -5,38 +5,48 @@ import type { BookDetailsView, CharacterGraphViewport, Nullable } from "@app/sha
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
-import type { NetworkBucket } from "../../model/workspace/graph-network-index";
-import type { GraphWorkspaceParams } from "../../model/workspace/graph-workspace-params";
+import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
+import type {
+  GraphNetworkGroupTab,
+  GraphNetworkPanelEntry,
+} from "../../model/workspace/graph-network-panel-memory";
+import type {
+  NetworkFocusState,
+  NetworkFocusUnconfirmedReason,
+} from "../../model/workspace/graph-network-scope";
+import type { GraphPersonPaneSize } from "../../model/workspace/graph-person-camera";
+import type { GraphWorkspacePositions } from "../../model/workspace/graph-workspace-layout";
 import type {
   GraphNetworkPresentation,
+  GraphPresentationEmpty,
   GraphWorkspacePresentation,
 } from "../../model/workspace/graph-workspace-presentation";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
 import type { GraphWorkspaceLayoutRestore } from "../../model/workspace/graph-workspace-signature";
 import type { GraphWorkspaceState } from "../../model/workspace/use-graph-workspace-state";
+import type { GraphNetworkFocusHeading } from "./graph-network-focus-bar";
 import type { GraphNetworkNotice, GraphNetworkNoticeKind } from "./graph-network-notices";
 import type { GraphNetworkPanels } from "./graph-network-panel";
-import type {
-  GraphNetworkGroupTab,
-  GraphSceneSelection,
-  GraphSceneValue,
-} from "./graph-scene-context";
+import type { NetworkHighlightTarget } from "./graph-network-selection";
+import type { GraphSceneSelection, GraphSceneValue } from "./graph-scene-context";
 import type { GraphGenealogyFocusRequest } from "./graph-tree-scene-context";
 import type { GraphWorkspaceCanvasLayout } from "./graph-workspace-canvas-controls";
-import type { GraphPersonControlsPosition } from "./use-graph-person-camera";
+import type { GraphPersonControlsPosition, GraphPersonCover } from "./use-graph-person-camera";
 import type { WorkspaceWidthClass } from "./use-workspace-width-class";
 
-import { countGraphWorkspaceFilters } from "../../model/workspace/graph-workspace-params";
 import { withRestoredPositions } from "../../model/workspace/graph-workspace-signature";
-import { GraphConnectionsList } from "./graph-connections-list";
-import { GraphNetworkEmptyState } from "./graph-network-empty-state";
+import {
+  GraphNetworkEmptyState,
+  GraphNetworkFocusUnconfirmedState,
+} from "./graph-network-empty-state";
 import { GraphNetworkFocusBar } from "./graph-network-focus-bar";
-import { GraphNetworkLegend } from "./graph-network-legend";
+import { GraphNetworkLegend, toNetworkLegendItems } from "./graph-network-legend";
 import { GraphNetworkNotices } from "./graph-network-notices";
-import { GraphNetworkOverviewBudget } from "./graph-network-overview-budget";
+import { fitsNetworkPane } from "./graph-network-pane-fit";
 import { GraphNetworkPanel, toNetworkPanelView } from "./graph-network-panel";
 import { toGraphNetworkPanelTarget } from "./graph-network-panel-target";
 import { toNetworkEmphasis, toNetworkSelectionIds } from "./graph-network-selection";
@@ -46,16 +56,17 @@ import { GRAPH_PERSON_CONTROLS_COVER } from "./use-graph-person-camera";
 import { useNetworkBucketLabel } from "./use-network-bucket-label";
 
 const NETWORK_SCENE = {
-  budgetCover: { compact: 80, regular: 64 },
   canvas: {
     compact: "graph-person-canvas-compact",
     immersive: "graph-person-canvas-immersive",
     regular: "graph-person-canvas",
   },
+  miniMapResizeMargin: 0.15,
   overlayCover: 392,
 } as const;
 
 export type GraphNetworkNavigation = {
+  focus: NetworkFocusState;
   focusRequest: Nullable<GraphGenealogyFocusRequest>;
   notices: readonly GraphNetworkNotice[];
   onCameraChange: (viewport: CharacterGraphViewport) => void;
@@ -63,9 +74,8 @@ export type GraphNetworkNavigation = {
   onExplore: (target: { aggregateId: string; bucketId: string }) => void;
   onFocusGroup: (bucketId: Nullable<string>) => void;
   onGroupTab: (tab: GraphNetworkGroupTab) => void;
-  onMoreClusters: () => void;
-  onMoreMembers: () => void;
-  onOpenGroup: (bucketId: string) => void;
+  onOpenEntry: (entry: GraphNetworkPanelEntry) => void;
+  onOpenGroupMembers: (bucketId: string) => void;
   onOpenMembers: () => void;
   onPickCharacter: (characterId: string) => void;
   onRequestFocus: (ids: readonly string[]) => void;
@@ -90,7 +100,6 @@ type GraphNetworkSceneProps = {
   onDismissOverwrite: () => void;
   onRestoreFocus: () => void;
   onToggleImmersive: () => void;
-  params: GraphWorkspaceParams;
   pendingOverwrite: boolean;
   placementKey: string;
   presentation: GraphWorkspacePresentation;
@@ -100,8 +109,26 @@ type GraphNetworkSceneProps = {
   sceneKey: string;
   sceneValue: GraphSceneValue;
   selection: GraphSceneSelection;
+  statusId: string;
   widthClass: WorkspaceWidthClass;
 };
+
+type NetworkMiniMapAuto = {
+  isOpen: boolean;
+  layoutKey: string;
+  narrowedPane: Nullable<GraphPersonPaneSize>;
+  pane: Nullable<GraphPersonPaneSize>;
+  sceneKey: string;
+};
+
+type NetworkMiniMapMode = "auto" | "hidden" | "shown";
+
+type NetworkSceneBody =
+  | { empty: GraphPresentationEmpty; kind: "empty" }
+  | { kind: "canvas" }
+  | { kind: "unconfirmed"; reason: NetworkFocusUnconfirmedReason };
+
+type SceneHover = { sceneKey: string; target: NetworkHighlightTarget };
 
 export function GraphNetworkScene({
   actions,
@@ -117,7 +144,6 @@ export function GraphNetworkScene({
   onDismissOverwrite,
   onRestoreFocus,
   onToggleImmersive,
-  params,
   pendingOverwrite,
   placementKey,
   presentation,
@@ -127,65 +153,87 @@ export function GraphNetworkScene({
   sceneKey,
   sceneValue,
   selection,
+  statusId,
   widthClass,
 }: GraphNetworkSceneProps) {
   const tStates = useTranslations("relationships.workspace.network.states");
   const toBucketLabel = useNetworkBucketLabel();
-  const [isMiniMapOpen, setMiniMapOpen] = useState(true);
+  const [miniMapMode, setMiniMapMode] = useState<NetworkMiniMapMode>("auto");
+  const [miniMapAuto, setMiniMapAuto] = useState<Nullable<NetworkMiniMapAuto>>(null);
+  const [paneSize, setPaneSize] = useState<Nullable<GraphPersonPaneSize>>(null);
+  const [hovered, setHovered] = useState<Nullable<SceneHover>>(null);
+  const hover = hovered?.sceneKey === sceneKey ? hovered.target : null;
   const { index, scene } = network;
   const labelOf = (bucket: NetworkBucket) => toBucketLabel(bucket.label);
   const aggregates = new Map(scene.links.map((link) => [link.id, link] as const));
   const linkById = new Map([
-    ...index.bucketLinks.map((link) => [link.id, link] as const),
     ...aggregates,
+    ...index.bucketLinks.map((link) => [link.id, link] as const),
   ]);
-  const target = toGraphNetworkPanelTarget({ index, labelOf, linkById, selection });
+  const focusBucketId = scene.kind === "focus" ? scene.bucket.id : null;
+  const toPanelTarget = (entry: GraphSceneSelection) =>
+    toGraphNetworkPanelTarget({ focusBucketId, index, labelOf, linkById, selection: entry });
+  const target = toPanelTarget(selection);
   const view = toNetworkPanelView({ aux: networkNav.panels.active, target });
   const isCompact = widthClass === "compact";
-  const hasCanvas = presentation.empty === null;
+  const body = toNetworkSceneBody({ empty: presentation.empty, focus: networkNav.focus });
+  const isGlobalEmpty = body.kind === "empty" && body.empty !== "filteredEmpty";
+  const heading = isGlobalEmpty ? null : toFocusHeading({ focus: networkNav.focus, index });
+  const hasCanvas = body.kind === "canvas";
   const fitRef = useCanvasFitHeight(hasCanvas && (immersive || !isCompact));
   const controlsPosition = toControlsPosition({ hasPanel: view !== null, widthClass });
   const isOverlayOpen = widthClass === "medium" && view !== null;
   const isInlinePanelOpen = !isCompact && view !== null;
   const focusIds = toNetworkSelectionIds({ aggregates, sceneValue, selection });
   const controlsCover = GRAPH_PERSON_CONTROLS_COVER[controlsPosition];
+  const canvasCover = {
+    ...controlsCover,
+    right: isOverlayOpen ? NETWORK_SCENE.overlayCover : controlsCover.right,
+  };
+  const positions = withRestoredPositions({ positions: presentation.positions, restore });
+  const decidedMiniMap = toMiniMapAuto({
+    cover: GRAPH_PERSON_CONTROLS_COVER[toControlsPosition({ hasPanel: false, widthClass })],
+    current: miniMapAuto,
+    isPaneNarrowed: widthClass === "wide" && view !== null,
+    layoutKey,
+    pane: paneSize,
+    positions,
+    sceneKey,
+  });
+  if (decidedMiniMap !== miniMapAuto) setMiniMapAuto(decidedMiniMap);
+  const isMiniMapOpen =
+    miniMapMode === "auto" ? decidedMiniMap?.isOpen === true : miniMapMode === "shown";
 
   const panel = (
     <GraphNetworkPanel
       bookId={bookId}
-      focusBucketId={scene.kind === "focus" ? scene.bucket.id : null}
+      focusBucketId={focusBucketId}
       hasSelection={selection !== null}
       index={index}
       isCharacterOnMap={(characterId) => sceneValue.characters.has(characterId)}
-      isConnectionOnMap={(connectionId) => sceneValue.connections.has(connectionId)}
+      isPartial={presentation.notices.includes("networkTruncated")}
       labelOf={labelOf}
       onClose={onClearSelection}
       onExplore={networkNav.onExplore}
       onExploreAround={actions.makeCenter}
       onFindPath={(characterId) => actions.openPath({ from: characterId, origin: "details" })}
-      onFocusOnMap={(characterId) => networkNav.onRequestFocus([characterId])}
       onGroupTab={networkNav.onGroupTab}
       onOpenAggregate={sceneValue.onAggregateOpen}
-      onOpenCharacter={sceneValue.onCharacterOpen}
       onOpenConnection={sceneValue.onConnectionOpen}
-      onOpenGroup={networkNav.onOpenGroup}
+      onOpenEntry={networkNav.onOpenEntry}
       onOpenGroupMap={(bucketId) => {
         if (isCompact) onClearSelection();
         networkNav.onFocusGroup(bucketId);
       }}
+      onOpenGroupMembers={networkNav.onOpenGroupMembers}
       onOpenTree={actions.openTree}
       onPickCharacter={networkNav.onPickCharacter}
       onRestoreFocus={onRestoreFocus}
       panels={networkNav.panels}
       reader={reader}
       relationshipActions={relationshipActions}
+      resolveEntry={toPanelTarget}
       view={view}
-      visibleConnectionIds={
-        new Set([
-          ...scene.links.flatMap((link) => link.connectionIds),
-          ...presentation.connections.map((connection) => connection.id),
-        ])
-      }
       widthClass={widthClass}
     />
   );
@@ -193,24 +241,30 @@ export function GraphNetworkScene({
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <GraphNetworkNotices
-        bookId={bookId}
-        hasActiveFilters={countGraphWorkspaceFilters(params) > 0}
         notices={networkNav.notices}
         onConfirmOverwrite={onConfirmOverwrite}
         onDismiss={networkNav.onDismissNotice}
         onDismissOverwrite={onDismissOverwrite}
-        onOpenMapView={() => networkNav.panels.onOpen("view")}
         onResetBlocked={networkNav.onResetBlocked}
         onResetFilters={networkNav.onResetFilters}
         pendingOverwrite={pendingOverwrite}
         presentation={presentation}
       />
       <p className="sr-only" role="status">
-        {presentation.empty === "filteredEmpty"
+        {body.kind === "empty" && body.empty === "filteredEmpty"
           ? `${tStates("filtered.title")} ${tStates("filtered.description")}`
           : null}
       </p>
-      {presentation.empty === null ? null : (
+      {heading === null ? null : (
+        <GraphNetworkFocusBar
+          heading={heading}
+          onBack={() => networkNav.onFocusGroup(null)}
+          onOpenMembers={
+            heading.kind === "group" && view === null ? networkNav.onOpenMembers : null
+          }
+        />
+      )}
+      {body.kind === "canvas" ? null : (
         <div
           className={cn(
             "flex gap-3",
@@ -220,11 +274,15 @@ export function GraphNetworkScene({
           )}
         >
           <div className="relative flex min-w-0 flex-1 flex-col">
-            <GraphNetworkEmptyState
-              book={book}
-              empty={presentation.empty}
-              onResetFilters={networkNav.onResetFilters}
-            />
+            {body.kind === "empty" ? (
+              <GraphNetworkEmptyState
+                book={book}
+                empty={body.empty}
+                onResetFilters={networkNav.onResetFilters}
+              />
+            ) : (
+              <GraphNetworkFocusUnconfirmedState reason={body.reason} />
+            )}
             {widthClass === "medium" ? panel : null}
           </div>
           {isCompact ? panel : null}
@@ -234,102 +292,103 @@ export function GraphNetworkScene({
         </div>
       )}
       {hasCanvas ? (
-        <>
-          {scene.kind === "focus" ? (
-            <GraphNetworkFocusBar
-              onFocusGroup={networkNav.onFocusGroup}
-              onMoreMembers={networkNav.onMoreMembers}
-              onOpenMembers={networkNav.onOpenMembers}
-              scene={scene}
-            />
-          ) : null}
-          <div className="flex gap-3">
-            <div
-              className={cn(
-                "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-soft",
-                NETWORK_SCENE.canvas[toCanvasSize({ immersive, isCompact })],
-              )}
-              ref={fitRef}
-            >
-              <div className="relative min-h-0 flex-1 bg-radial from-card from-35% to-secondary/70">
-                {scene.kind === "overview" ? (
-                  <GraphNetworkOverviewBudget
-                    controlsPosition={controlsPosition}
-                    onMoreClusters={networkNav.onMoreClusters}
-                    scene={scene}
-                  />
-                ) : null}
-                <GraphWorkspaceCanvasLazy
-                  aggregates={presentation.aggregates}
-                  connections={presentation.connections}
-                  controls={{
-                    immersive,
-                    layout,
-                    onToggleImmersive,
-                    position: controlsPosition,
-                    rootId: null,
-                  }}
-                  layoutKey={layoutKey}
-                  network={{
+        <div className="flex gap-3">
+          <div
+            className={cn(
+              "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-soft",
+              NETWORK_SCENE.canvas[toCanvasSize({ immersive, isCompact })],
+            )}
+            ref={fitRef}
+          >
+            <div className="relative min-h-0 flex-1 bg-radial from-card from-35% to-secondary/70">
+              <GraphWorkspaceCanvasLazy
+                aggregates={presentation.aggregates}
+                connections={presentation.connections}
+                controls={{
+                  immersive,
+                  layout,
+                  onToggleImmersive,
+                  position: controlsPosition,
+                  rootId: null,
+                }}
+                layoutKey={layoutKey}
+                network={{
+                  aggregates,
+                  connectionsList:
+                    presentation.aggregates.length + presentation.connections.length === 0
+                      ? null
+                      : {
+                          aggregates: presentation.aggregates,
+                          characters: presentation.characters,
+                          clusters: presentation.clusters,
+                          connections: presentation.connections,
+                          onAggregateOpen: sceneValue.onAggregateOpen,
+                          onConnectionOpen: sceneValue.onConnectionOpen,
+                        },
+                  cover: canvasCover,
+                  emphasis: toNetworkEmphasis({
                     aggregates,
-                    cover: {
-                      ...controlsCover,
-                      right: isOverlayOpen ? NETWORK_SCENE.overlayCover : controlsCover.right,
-                      top:
-                        scene.kind === "overview"
-                          ? NETWORK_SCENE.budgetCover[isCompact ? "compact" : "regular"]
-                          : controlsCover.top,
-                    },
-                    emphasis: toNetworkEmphasis({ aggregates, presentation, scene, selection }),
-                    focusRequest: networkNav.focusRequest,
-                    index,
-                    miniMap:
-                      isCompact || isOverlayOpen
-                        ? null
-                        : {
-                            isOpen: isMiniMapOpen,
-                            onToggle: () => setMiniMapOpen((current) => !current),
-                          },
-                    onCameraChange: networkNav.onCameraChange,
-                    onFocusSelected:
-                      focusIds.length === 0 ? null : () => networkNav.onRequestFocus(focusIds),
-                    onResetMap: networkNav.onResetMap,
-                  }}
-                  onPaneClick={onClearSelection}
-                  person={null}
-                  placementKey={placementKey}
-                  positions={withRestoredPositions({ positions: presentation.positions, restore })}
-                  sceneKey={sceneKey}
-                  value={sceneValue}
-                  viewport={networkNav.viewport ?? restore?.viewport ?? null}
-                />
-                {widthClass === "medium" ? panel : null}
-              </div>
-              <GraphNetworkLegend
-                hasSelection={selection !== null}
-                scene={
-                  scene.kind === "overview"
-                    ? { hasLinks: scene.links.length > 0, kind: "overview" }
-                    : { hasNeighbors: scene.neighbors.length > 0, kind: "focus" }
-                }
+                    hover,
+                    presentation,
+                    scene,
+                    selection,
+                  }),
+                  focusRequest: networkNav.focusRequest,
+                  index,
+                  miniMap:
+                    isCompact || isOverlayOpen
+                      ? null
+                      : {
+                          isOpen: isMiniMapOpen,
+                          onToggle: () => setMiniMapMode(isMiniMapOpen ? "hidden" : "shown"),
+                        },
+                  onCameraChange: networkNav.onCameraChange,
+                  onFocusSelected:
+                    focusIds.length === 0 ? null : () => networkNav.onRequestFocus(focusIds),
+                  onHoverChange: (target) =>
+                    setHovered(target === null ? null : { sceneKey, target }),
+                  onPaneSizeChange: (next) =>
+                    setPaneSize((current) =>
+                      current?.width === next.width && current.height === next.height
+                        ? current
+                        : next,
+                    ),
+                  onResetMap: networkNav.onResetMap,
+                  statusId,
+                }}
+                onPaneClick={onClearSelection}
+                person={null}
+                placementKey={placementKey}
+                positions={positions}
+                sceneKey={sceneKey}
+                value={sceneValue}
+                viewport={networkNav.viewport ?? restore?.viewport ?? null}
               />
+              {widthClass === "medium" ? panel : null}
             </div>
-            {isCompact ? panel : null}
-            {widthClass === "wide" && view !== null ? (
-              <div className="relative w-90 shrink-0">{panel}</div>
-            ) : null}
+            <GraphNetworkLegend items={toNetworkLegendItems(scene)} />
           </div>
-          <GraphConnectionsList
-            aggregates={presentation.aggregates}
-            characters={presentation.characters}
-            clusters={presentation.clusters}
-            connections={presentation.connections}
-            onAggregateOpen={sceneValue.onAggregateOpen}
-            onConnectionOpen={sceneValue.onConnectionOpen}
-          />
-        </>
+          {isCompact ? panel : null}
+          {widthClass === "wide" && view !== null ? (
+            <div className="relative w-90 shrink-0">{panel}</div>
+          ) : null}
+        </div>
       ) : null}
     </section>
+  );
+}
+
+function isPaneResized({
+  from,
+  to,
+}: {
+  from: GraphPersonPaneSize;
+  to: GraphPersonPaneSize;
+}): boolean {
+  const margin = NETWORK_SCENE.miniMapResizeMargin;
+  return (
+    Math.abs(to.width - from.width) > from.width * margin ||
+    Math.abs(to.height - from.height) > from.height * margin
   );
 }
 
@@ -353,4 +412,82 @@ function toControlsPosition({
 }): GraphPersonControlsPosition {
   if (widthClass === "compact") return "bottom-center";
   return widthClass === "medium" && hasPanel ? "top-left" : "top-right";
+}
+
+function toFocusHeading({
+  focus,
+  index,
+}: {
+  focus: NetworkFocusState;
+  index: NetworkIndex;
+}): Nullable<GraphNetworkFocusHeading> {
+  switch (focus.kind) {
+    case "confirmedMissing":
+    case "none":
+      return null;
+    case "filteredEmpty":
+      return { kind: "filtered", label: focus.bucket.label };
+    case "present":
+      return {
+        kind: "group",
+        label: focus.bucket.label,
+        linkedGroups: index.summaryByBucketId.get(focus.bucket.id)?.linkedGroupCount ?? 0,
+        members: focus.bucket.memberIds.length,
+      };
+    case "unconfirmed":
+      return { kind: "unconfirmed" };
+    default:
+      return assertNever(focus);
+  }
+}
+
+function toMiniMapAuto({
+  cover,
+  current,
+  isPaneNarrowed,
+  layoutKey,
+  pane,
+  positions,
+  sceneKey,
+}: {
+  cover: GraphPersonCover;
+  current: Nullable<NetworkMiniMapAuto>;
+  isPaneNarrowed: boolean;
+  layoutKey: string;
+  pane: Nullable<GraphPersonPaneSize>;
+  positions: GraphWorkspacePositions;
+  sceneKey: string;
+}): Nullable<NetworkMiniMapAuto> {
+  if (pane === null) return current;
+  const decide = (measured: GraphPersonPaneSize): NetworkMiniMapAuto => ({
+    isOpen: !fitsNetworkPane({ cover, pane: measured, positions }),
+    layoutKey,
+    narrowedPane: isPaneNarrowed ? measured : null,
+    pane: isPaneNarrowed ? null : measured,
+    sceneKey,
+  });
+  if (current === null || current.sceneKey !== sceneKey || current.layoutKey !== layoutKey) {
+    return decide(pane);
+  }
+  if (isPaneNarrowed) {
+    return current.narrowedPane === pane ? current : { ...current, narrowedPane: pane };
+  }
+  if (current.narrowedPane === pane) return current;
+  const settled = current.narrowedPane === null ? current : { ...current, narrowedPane: null };
+  if (settled.pane === null) return { ...settled, pane };
+  return isPaneResized({ from: settled.pane, to: pane }) ? decide(pane) : settled;
+}
+
+function toNetworkSceneBody({
+  empty,
+  focus,
+}: {
+  empty: Nullable<GraphPresentationEmpty>;
+  focus: NetworkFocusState;
+}): NetworkSceneBody {
+  if (empty !== null && empty !== "filteredEmpty") return { empty, kind: "empty" };
+  if (focus.kind === "filteredEmpty") return { empty: "filteredEmpty", kind: "empty" };
+  if (focus.kind === "unconfirmed") return { kind: "unconfirmed", reason: focus.reason };
+  if (empty !== null) return { empty, kind: "empty" };
+  return { kind: "canvas" };
 }

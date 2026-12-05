@@ -14,7 +14,6 @@ const copy = {
   controls: messages.relationships.graph.controls,
   filters: messages.relationships.workspace.filters,
   lead: messages.relationships.workspace.help.filters,
-  networkFilters: messages.relationships.workspace.networkControls.filters,
   types: messages.relationships.types,
 };
 
@@ -262,29 +261,6 @@ describe("GraphPersonFiltersPanel draft", () => {
   });
 });
 
-describe("GraphPersonFiltersPanel open callback", () => {
-  it("reports the sheet opened from its trigger and closed once the filters are applied", async () => {
-    const onOpenChange = vi.fn();
-    renderPanel({ onOpenChange });
-    const dialog = await openFilters();
-    expect(onOpenChange.mock.calls).toEqual([[true]]);
-
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
-
-    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
-  });
-
-  it("reports the sheet opened and then closed from its close button", async () => {
-    const onOpenChange = vi.fn();
-    renderPanel({ onOpenChange });
-    const dialog = await openFilters();
-
-    await closeFilters(dialog);
-
-    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
-  });
-});
-
 describe("GraphPersonFiltersPanel type list", () => {
   it("narrows the type options to the types whose label matches the search", async () => {
     renderPanel();
@@ -383,12 +359,12 @@ describe("GraphPersonFiltersPanel type list", () => {
     expect(within(list).getByRole("option", { name: copy.types.sibling_of })).toBeInTheDocument();
   });
 
-  it("describes the type list with what a type means on the map", async () => {
+  it("describes the type list trigger with what a type means on the map", async () => {
     renderPanel();
     const dialog = await openFilters();
 
     expect(
-      within(dialog).getByRole("group", { name: copy.filters.panel.types }),
+      within(dialog).getByRole("button", { name: copy.filters.panel.types }),
     ).toHaveAccessibleDescription(copy.filters.panel.explanation);
   });
 
@@ -396,7 +372,7 @@ describe("GraphPersonFiltersPanel type list", () => {
     renderPanel();
     const dialog = await openFilters();
 
-    const types = within(dialog).getByRole("group", { name: copy.filters.panel.types });
+    const types = within(dialog).getByRole("button", { name: copy.filters.panel.types });
 
     expect(types).toHaveAccessibleDescription(
       expect.stringContaining(`«${copy.types.biological_child_of}»`),
@@ -405,32 +381,6 @@ describe("GraphPersonFiltersPanel type list", () => {
     expect(
       within(list).getByRole("option", { name: copy.types.biological_child_of }),
     ).toBeInTheDocument();
-  });
-});
-
-describe("GraphPersonFiltersPanel network copy", () => {
-  it("describes the sheet with the description it is given", async () => {
-    renderPanel({
-      description: copy.networkFilters.lead,
-      typesHint: copy.networkFilters.typesHint,
-    });
-
-    const dialog = await openFilters();
-
-    expect(dialog).toHaveAccessibleDescription(copy.networkFilters.lead);
-  });
-
-  it("describes the type list with the types hint it is given", async () => {
-    renderPanel({
-      description: copy.networkFilters.lead,
-      typesHint: copy.networkFilters.typesHint,
-    });
-
-    const dialog = await openFilters();
-
-    expect(
-      within(dialog).getByRole("group", { name: copy.filters.panel.types }),
-    ).toHaveAccessibleDescription(copy.networkFilters.typesHint);
   });
 });
 

@@ -32,6 +32,7 @@ const copy = {
   importance: messages.characters.importance,
   kin: messages.relationships.kinRoles,
   panel: messages.relationships.workspace.panel,
+  scope: messages.relationships.workspace.network.stats.scope,
   types: messages.relationships.types,
 };
 
@@ -73,7 +74,7 @@ const ROLES = {
 const CONNECTIONS = [
   connectionOf(CAST.jon, [ROLES.sibling, ROLES.ally]),
   connectionOf(CAST.beric, [ROLES.ally], { otherGroupLabel: GROUPS.outside }),
-  connectionOf(CAST.sandor, [ROLES.enemy], { isOnMap: false }),
+  connectionOf(CAST.sandor, [ROLES.enemy]),
 ];
 
 function connectionOf(
@@ -83,7 +84,6 @@ function connectionOf(
 ): GraphNetworkCharacterConnection {
   return {
     connectionId: `connection-${other.id}`,
-    isOnMap: true,
     other,
     otherGroupLabel: null,
     roles,
@@ -96,10 +96,8 @@ function openPair(label: string, name: string) {
   return translate.workspace("networkPanel.character.pairs.open", { label, name });
 }
 
-async function openStatsAbout() {
-  const name = copy.panel.statsAbout.title;
-  await userEvent.click(within(statsRegion()).getByRole("button", { name }));
-  return screen.findByRole("dialog", { name });
+function relatedCount(count: number) {
+  return translate.workspace("networkPanel.character.related", { count });
 }
 
 function renderDetails(
@@ -109,12 +107,11 @@ function renderDetails(
     <GraphNetworkCharacterDetails
       bookId={BOOK_ID}
       connections={CONNECTIONS}
-      counts={{ pairsAvailable: 6, pairsOnMap: 2, relationsAvailable: 9 }}
       groupLabel={GROUPS.home}
+      isPartial={false}
       node={NODE}
       onExploreAround={vi.fn()}
       onFindPath={vi.fn()}
-      onFocusOnMap={vi.fn()}
       onOpenConnection={vi.fn()}
       onOpenTree={vi.fn()}
       {...overrides}
@@ -139,61 +136,55 @@ function rowIn(groupId: GraphNeighborGroupId, other: CharacterGraphNodeView) {
   return within(group).getByRole("button", { name: (name) => name.includes(other.displayName) });
 }
 
-function statsRegion() {
-  return screen.getByRole("region", { name: copy.character.stats.label });
-}
-
-function textsOf(elements: readonly HTMLElement[]) {
-  return elements.map((element) => element.textContent);
-}
-
 describe("GraphNetworkCharacterDetails", () => {
-  it("shows only the three counters, labelled by fixed terms, with no caption", () => {
+  it("heads the panel with the character's name", () => {
     renderDetails();
 
-    const cards = textsOf(within(statsRegion()).getAllByRole("listitem"));
-    expect(cards).toEqual([
-      `${copy.character.stats.pairsOnMap}2`,
-      `${copy.character.stats.pairsAvailable}6`,
-      `${copy.character.stats.relationsAvailable}9`,
-    ]);
-    expect(statsRegion().textContent).toBe(cards.join(""));
+    expect(screen.getByRole("heading", { level: 3, name: NODE.displayName })).toBeInTheDocument();
   });
 
-  it("gives the counters one info button named by the popover title", () => {
+  it("shows the character's initial where the character has no portrait", () => {
     renderDetails();
 
-    const name = copy.panel.statsAbout.title;
-    expect(within(statsRegion()).getByRole("button")).toHaveAccessibleName(name);
+    expect(screen.getByText("A")).toBeInTheDocument();
   });
 
-  it("defines the three counters by their fixed terms in the info popover", async () => {
+  it("counts three distinct neighbours as 3 related characters", () => {
     renderDetails();
 
-    const dialog = await openStatsAbout();
+    expect(screen.getByText(relatedCount(3))).toBeInTheDocument();
+  });
 
-    const { stats } = copy.character;
-    expect(textsOf(within(dialog).getAllByRole("term"))).toEqual([
-      stats.pairsOnMap,
-      stats.pairsAvailable,
-      stats.relationsAvailable,
-    ]);
-    expect(textsOf(within(dialog).getAllByRole("definition"))).toEqual([
-      stats.explain.pairsOnMap,
-      stats.explain.pairsAvailable,
-      stats.explain.relationsAvailable,
+  it("counts a neighbour reached through two pair records once", () => {
+    renderDetails({
+      connections: [
+        connectionOf(CAST.jon, [ROLES.sibling]),
+        connectionOf(CAST.jon, [ROLES.ally], { connectionId: "connection-jon-second" }),
+        connectionOf(CAST.beric, [ROLES.ally]),
+      ],
+    });
+
+    expect(screen.getByText(relatedCount(2))).toBeInTheDocument();
+  });
+
+  it("shows no counter region beside the direct connections", () => {
+    renderDetails();
+
+    expect(screen.getAllByRole("region")).toEqual([
+      screen.getByRole("region", { name: copy.groups.titles.direct }),
     ]);
   });
 
-  it("illustrates the counters with a brother who is also an enemy", async () => {
+  it("notes a partial network that the count covers only the received part", () => {
+    renderDetails({ isPartial: true });
+
+    expect(screen.getByText(copy.scope.partial)).toBeInTheDocument();
+  });
+
+  it("leaves the partial network note out when the whole network was received", () => {
     renderDetails();
 
-    const dialog = await openStatsAbout();
-
-    const brother = translate.kin("sibling", { gender: "male" });
-    expect(within(dialog).getByText(brother)).toBeInTheDocument();
-    expect(within(dialog).getByText(copy.types.enemy_of)).toBeInTheDocument();
-    expect(within(dialog).getByText(copy.character.stats.explain.example)).toBeInTheDocument();
+    expect(screen.queryByText(copy.scope.partial)).not.toBeInTheDocument();
   });
 
   it("names the character's group in a badge", () => {
@@ -232,22 +223,15 @@ describe("GraphNetworkCharacterDetails", () => {
     expect(screen.queryAllByText(copy.panel.character.favorite)).toHaveLength(example.badges);
   });
 
-  it("focuses the character on the map when asked", async () => {
-    const onFocusOnMap = vi.fn();
-    renderDetails({ onFocusOnMap });
+  it("offers exploring around first, then the tree and the path, and no map focus", () => {
+    renderDetails({ connections: [] });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.character.actions.focus }));
-
-    expect(onFocusOnMap).toHaveBeenCalledOnce();
-  });
-
-  it("offers no map focus for a character that is not on the map", () => {
-    renderDetails({ onFocusOnMap: null });
-
-    expect(
-      screen.queryByRole("button", { name: copy.character.actions.focus }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.character.actions.around })).toBeInTheDocument();
+    const { actions } = copy.character;
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      actions.around,
+      actions.tree,
+      actions.path,
+    ]);
   });
 
   it("explores the map around the character", async () => {
@@ -308,12 +292,11 @@ describe("GraphNetworkCharacterDetails", () => {
     ).toBeInTheDocument();
   });
 
-  it("ends the name of a pair that is off the map with the off-map note", () => {
+  it("names a pair by the neighbour and the relation alone, with no map note", () => {
     renderDetails();
 
-    const pair = openPair(copy.types.enemy_of, CAST.sandor.displayName);
     expect(
-      screen.getByRole("button", { name: `${pair}, ${copy.character.pairs.offMap}` }),
+      screen.getByRole("button", { name: openPair(copy.types.enemy_of, CAST.sandor.displayName) }),
     ).toBeInTheDocument();
   });
 

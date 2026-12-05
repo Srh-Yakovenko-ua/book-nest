@@ -12,15 +12,16 @@ import type { GraphSceneFlowNode } from "./graph-scene-context";
 
 import { useGraphNetworkScene } from "./graph-network-scene-context";
 import { useGraphScene } from "./graph-scene-context";
+import { isHoverPointer } from "./is-hover-pointer";
 import { useRevealOnFocus } from "./use-reveal-on-focus";
 
 const CHARACTER_NODE_STYLES = {
-  avatar:
-    "size-12 transition-opacity zoom-overview:size-16 zoom-details:size-10 motion-reduce:transition-none",
+  avatar: "size-12 zoom-overview:size-16 zoom-details:size-10",
+  avatarImage: "object-cover transition-opacity motion-reduce:transition-none",
   card: "flex h-28 w-36 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card p-2 text-center text-foreground shadow-sm transition outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
   dimmed: {
-    avatar: "opacity-50",
-    card: "border-border/50 bg-card/50 text-muted-foreground shadow-none",
+    avatarImage: "opacity-50",
+    card: "border-border/50 bg-card/70 text-muted-foreground shadow-none hover:bg-card hover:text-foreground",
   },
   emphasized: "border-primary/60",
   handle: "opacity-0",
@@ -32,7 +33,7 @@ const CHARACTER_NODE_STYLES = {
 export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
   const t = useTranslations("relationships.workspace.network.node");
   const { characters, onCharacterOpen, selection } = useGraphScene();
-  const { emphasis, index } = useGraphNetworkScene();
+  const { emphasis, index, onHoverChange } = useGraphNetworkScene();
   const revealOnFocus = useRevealOnFocus(id);
   const presentation = characters.get(id);
   if (presentation === undefined) return null;
@@ -63,16 +64,22 @@ export function GraphCharacterNode({ id }: NodeProps<GraphSceneFlowNode>) {
         )}
         onClick={() => onCharacterOpen(id)}
         onFocus={revealOnFocus}
+        onPointerEnter={(event) => {
+          if (isHoverPointer(event)) onHoverChange({ id, kind: "character" });
+        }}
+        onPointerLeave={() => onHoverChange(null)}
         type="button"
       >
-        <Avatar
-          className={cn(
-            CHARACTER_NODE_STYLES.avatar,
-            isDimmed && CHARACTER_NODE_STYLES.dimmed.avatar,
-          )}
-        >
+        <Avatar className={CHARACTER_NODE_STYLES.avatar}>
           {node.displayMedia === null ? null : (
-            <AvatarImage alt="" className="object-cover" src={node.displayMedia.urls.thumb} />
+            <AvatarImage
+              alt=""
+              className={cn(
+                CHARACTER_NODE_STYLES.avatarImage,
+                isDimmed && CHARACTER_NODE_STYLES.dimmed.avatarImage,
+              )}
+              src={node.displayMedia.urls.thumb}
+            />
           )}
           <AvatarFallback>{name.trim().charAt(0).toUpperCase()}</AvatarFallback>
         </Avatar>

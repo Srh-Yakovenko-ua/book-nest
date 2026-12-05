@@ -1,6 +1,13 @@
+import type { Nullable } from "@app/shared";
+
 import type { NetworkAggregateLink, NetworkBucket, NetworkIndex } from "./graph-network-index";
 
 export type NetworkGroupLink = { bucket: NetworkBucket; link: NetworkAggregateLink };
+
+export type NetworkGroupLinks = {
+  groups: readonly NetworkGroupLink[];
+  ungrouped: Nullable<NetworkGroupLink>;
+};
 
 export function toNetworkGroupLinks({
   bucketId,
@@ -8,10 +15,10 @@ export function toNetworkGroupLinks({
 }: {
   bucketId: string;
   index: NetworkIndex;
-}): NetworkGroupLink[] {
+}): NetworkGroupLinks {
   const orderById = new Map(index.buckets.map((bucket, order) => [bucket.id, order] as const));
   const orderOf = (id: string) => orderById.get(id) ?? index.buckets.length;
-  return index.bucketLinks
+  const links = index.bucketLinks
     .flatMap((link): NetworkGroupLink[] => {
       if (link.sourceId !== bucketId && link.targetId !== bucketId) return [];
       const otherId = link.sourceId === bucketId ? link.targetId : link.sourceId;
@@ -23,4 +30,8 @@ export function toNetworkGroupLinks({
         right.link.pairCount - left.link.pairCount ||
         orderOf(left.bucket.id) - orderOf(right.bucket.id),
     );
+  return {
+    groups: links.filter(({ bucket }) => bucket.label.kind === "group"),
+    ungrouped: links.find(({ bucket }) => bucket.label.kind === "ungrouped") ?? null,
+  };
 }

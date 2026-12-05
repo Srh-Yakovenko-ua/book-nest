@@ -8,15 +8,13 @@ import { GraphNetworkHelp } from "./graph-network-help";
 const steps = messages.relationships.workspace.networkControls.help.steps;
 
 const SPEC_ORDER = [
-  steps.explore,
   steps.groups,
-  steps.search,
   steps.links,
-  steps.view,
+  steps.explore,
+  steps.groupMap,
+  steps.search,
   steps.filters,
-  steps.path,
   steps.zoom,
-  steps.spoilers,
 ];
 
 function listedSteps() {
@@ -29,7 +27,7 @@ function listedSteps() {
 }
 
 describe("GraphNetworkHelp", () => {
-  it("lists the nine map steps in order, each a level 3 title with its text", () => {
+  it("lists the seven map steps in order, each a level 3 title with its text", () => {
     renderWithProviders(<GraphNetworkHelp />);
 
     expect(listedSteps()).toEqual(SPEC_ORDER);

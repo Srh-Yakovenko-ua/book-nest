@@ -7,21 +7,24 @@ import { assertNever } from "@/lib/assert-never";
 
 import type { RelationshipActions } from "../../model/relationship-adapter";
 import type { NetworkBucket, NetworkIndex } from "../../model/workspace/graph-network-index";
+import type { GraphNetworkGroupTab } from "../../model/workspace/graph-network-panel-memory";
 import type { GraphReaderKey } from "../../model/workspace/graph-workspace-request";
-import type { GraphGroupedConnectionsMemory } from "./graph-grouped-connections";
 import type {
   GraphNetworkAggregateExplore,
   GraphNetworkAggregatePair,
 } from "./graph-network-aggregate-details";
 import type { GraphNetworkCharacterConnection } from "./graph-network-character-details";
-import type { GraphNetworkGroupLinkItem } from "./graph-network-group-links";
+import type {
+  GraphNetworkGroupRelated,
+  GraphNetworkOpenAggregate,
+} from "./graph-network-group-links";
 import type { GraphNetworkGroupMember } from "./graph-network-group-members";
 import type { GraphNetworkPanelTarget } from "./graph-network-panel-target";
-import type { GraphNetworkGroupTab } from "./graph-scene-context";
+import type { GraphNetworkPanelMemoryView } from "./use-graph-network-panel-memory";
 
 import { toGraphNeighborRoles } from "../../model/workspace/graph-neighbor-role";
 import { toNetworkGroupLinks } from "../../model/workspace/graph-network-group-links";
-import { summarizeNetworkLink } from "../../model/workspace/graph-network-scene";
+import { hasMaskedNetworkLinkDetails } from "../../model/workspace/graph-network-scene";
 import {
   toGraphPairEdges,
   toGraphPairSemantics,
@@ -30,10 +33,10 @@ import { GraphConnectionDetails } from "./graph-connection-details";
 import { GraphNetworkAggregateDetails } from "./graph-network-aggregate-details";
 import { GraphNetworkCharacterDetails } from "./graph-network-character-details";
 import { GraphNetworkGroupDetails } from "./graph-network-group-details";
+import { GraphNetworkGroupSummary } from "./graph-network-group-summary";
 import { GraphPersonEdgeRow } from "./graph-person-edge-row";
 
 const PANEL_CONTENT = {
-  linkCategories: 2,
   nameLocale: "uk",
 } as const;
 
@@ -42,30 +45,29 @@ export type GraphNetworkPanelContentProps = {
   focusBucketId: Nullable<string>;
   index: NetworkIndex;
   isCharacterOnMap: (characterId: string) => boolean;
-  isConnectionOnMap: (connectionId: string) => boolean;
+  isPartial: boolean;
   labelOf: (bucket: NetworkBucket) => string;
-  listMemory?: GraphGroupedConnectionsMemory;
   onExplore: (target: { aggregateId: string; bucketId: string }) => void;
   onExploreAround: (characterId: string) => void;
   onFindPath: (characterId: string) => void;
-  onFocusOnMap: (characterId: string) => void;
   onGroupTab: (tab: GraphNetworkGroupTab) => void;
   onOpenAggregate: (aggregateId: string) => void;
   onOpenConnection: (connectionId: string) => void;
-  onOpenGroup: (bucketId: string) => void;
   onOpenGroupMap: (bucketId: string) => void;
+  onOpenGroupMembers: (bucketId: string) => void;
   onOpenTree: (characterId: string) => void;
   onPickCharacter: (characterId: string) => void;
   reader: GraphReaderKey;
   relationshipActions: RelationshipActions;
-  visibleConnectionIds: ReadonlySet<string>;
 };
+
+type PanelContentProps = GraphNetworkPanelContentProps & { memory: GraphNetworkPanelMemoryView };
 
 export function GraphNetworkPanelContent({
   pairBackAction,
   target,
   ...props
-}: GraphNetworkPanelContentProps & {
+}: PanelContentProps & {
   pairBackAction?: ReactNode;
   target: GraphNetworkPanelTarget;
 }) {
@@ -91,64 +93,58 @@ export function GraphNetworkPanelContent({
 }
 
 function AggregateContent({
+  focusBucketId,
   index,
-  labelOf,
+  isPartial,
+  memory,
   onExplore,
   onOpenConnection,
   target,
-  visibleConnectionIds,
-}: GraphNetworkPanelContentProps & {
+}: PanelContentProps & {
   target: Extract<GraphNetworkPanelTarget, { kind: "aggregate" }>;
 }) {
-  const { link } = target;
-  const summary = summarizeNetworkLink({ index, link });
-  const isSourceSide = (nodeId: string) =>
-    nodeId === link.sourceId || index.bucketIdByNodeId.get(nodeId) === link.sourceId;
-  const explore = [link.sourceId, link.targetId].flatMap(
-    (bucketId): GraphNetworkAggregateExplore[] => {
-      const bucket = index.bucketById.get(bucketId);
-      if (bucket === undefined) return [];
-      return [
-        {
-          label: labelOf(bucket),
-          onExplore: () => onExplore({ aggregateId: link.id, bucketId: bucket.id }),
-        },
-      ];
-    },
-  );
-  const pairs = link.connectionIds.flatMap((connectionId): GraphNetworkAggregatePair[] => {
-    const connection = index.connectionById.get(connectionId);
-    if (connection === undefined) return [];
-    const [firstId, secondId] = isSourceSide(connection.sourceId)
-      ? [connection.sourceId, connection.targetId]
-      : [connection.targetId, connection.sourceId];
-    const first = index.nodeById.get(firstId);
-    const second = index.nodeById.get(secondId);
-    if (first === undefined || second === undefined) return [];
-    return [
-      {
-        connectionId,
-        first,
-        second,
-        semantics: toGraphPairSemantics({ connection, edgeById: index.edgeById }),
-      },
-    ];
+  const { ends, link } = target;
+  const firstSideId = ends.first.kind === "group" ? ends.first.bucket.id : ends.first.node.id;
+  const isFirstSide = (nodeId: string) =>
+    nodeId === firstSideId || index.bucketIdByNodeId.get(nodeId) === firstSideId;
+  const explore = [ends.first, ends.second].flatMap((end): GraphNetworkAggregateExplore[] => {
+    if (end.kind !== "group" || end.bucket.id === focusBucketId) return [];
+    const bucketId = end.bucket.id;
+    return [{ label: end.label, onExplore: () => onExplore({ aggregateId: link.id, bucketId }) }];
   });
+  const pairs = link.connectionIds
+    .flatMap((connectionId): GraphNetworkAggregatePair[] => {
+      const connection = index.connectionById.get(connectionId);
+      if (connection === undefined) return [];
+      const [firstId, secondId] = isFirstSide(connection.sourceId)
+        ? [connection.sourceId, connection.targetId]
+        : [connection.targetId, connection.sourceId];
+      const first = index.nodeById.get(firstId);
+      const second = index.nodeById.get(secondId);
+      if (first === undefined || second === undefined) return [];
+      const edges = toGraphPairEdges({ connection, edgeById: index.edgeById });
+      return [{ connectionId, edges, first, second }];
+    })
+    .sort(
+      (left, right) =>
+        left.first.displayName.localeCompare(right.first.displayName, PANEL_CONTENT.nameLocale) ||
+        left.second.displayName.localeCompare(right.second.displayName, PANEL_CONTENT.nameLocale) ||
+        left.connectionId.localeCompare(right.connectionId),
+    );
 
   return (
     <GraphNetworkAggregateDetails
-      categories={summary.categories}
-      edgeCount={link.edgeCount}
+      ends={ends}
       explore={explore}
-      hasMaskedDetails={summary.hasMaskedDetails}
-      onOpenConnection={onOpenConnection}
+      hasMaskedDetails={hasMaskedNetworkLinkDetails({ index, link })}
+      initial={memory.restored}
+      isPartial={isPartial}
+      onOpenConnection={({ connectionId, list }) => {
+        memory.record({ child: { id: connectionId, kind: "connection" }, list });
+        onOpenConnection(connectionId);
+      }}
       pairCount={link.pairCount}
       pairs={pairs}
-      sourceLabel={target.sourceLabel}
-      targetLabel={target.targetLabel}
-      visiblePairCount={
-        link.connectionIds.filter((connectionId) => visibleConnectionIds.has(connectionId)).length
-      }
     />
   );
 }
@@ -156,22 +152,19 @@ function AggregateContent({
 function CharacterContent({
   bookId,
   index,
-  isCharacterOnMap,
-  isConnectionOnMap,
+  isPartial,
   labelOf,
-  listMemory,
+  memory,
   onExploreAround,
   onFindPath,
-  onFocusOnMap,
   onOpenConnection,
   onOpenTree,
   target,
-}: GraphNetworkPanelContentProps & {
+}: PanelContentProps & {
   target: Extract<GraphNetworkPanelTarget, { kind: "character" }>;
 }) {
   const { node } = target;
   const groupLabelOf = (nodeId: string) => {
-    if (index.effectiveGrouping !== "group") return null;
     const bucketId = index.bucketIdByNodeId.get(nodeId);
     const bucket = bucketId === undefined ? undefined : index.bucketById.get(bucketId);
     if (bucket === undefined) return null;
@@ -190,7 +183,6 @@ function CharacterContent({
       return [
         {
           connectionId,
-          isOnMap: isConnectionOnMap(connectionId),
           other,
           otherGroupLabel: groupLabelOf(otherId),
           roles: toGraphNeighborRoles({ edges, selectedId: node.id }),
@@ -200,7 +192,6 @@ function CharacterContent({
     })
     .sort(
       (left, right) =>
-        Number(right.isOnMap) - Number(left.isOnMap) ||
         right.semantics.relationshipCount - left.semantics.relationshipCount ||
         left.other.displayName.localeCompare(right.other.displayName, PANEL_CONTENT.nameLocale) ||
         left.connectionId.localeCompare(right.connectionId),
@@ -210,20 +201,12 @@ function CharacterContent({
     <GraphNetworkCharacterDetails
       bookId={bookId}
       connections={connections}
-      counts={{
-        pairsAvailable: connections.length,
-        pairsOnMap: connections.filter((connection) => connection.isOnMap).length,
-        relationsAvailable: connections.reduce(
-          (sum, connection) => sum + connection.semantics.relationshipCount,
-          0,
-        ),
-      }}
       groupLabel={groupLabelOf(node.id)}
-      listMemory={listMemory}
+      isPartial={isPartial}
+      listMemory={memory.characterList}
       node={node}
       onExploreAround={() => onExploreAround(node.id)}
       onFindPath={() => onFindPath(node.id)}
-      onFocusOnMap={isCharacterOnMap(node.id) ? () => onFocusOnMap(node.id) : null}
       onOpenConnection={onOpenConnection}
       onOpenTree={() => onOpenTree(node.id)}
     />
@@ -231,55 +214,71 @@ function CharacterContent({
 }
 
 function GroupContent({
-  focusBucketId,
   index,
   isCharacterOnMap,
   labelOf,
+  memory,
   onGroupTab,
   onOpenAggregate,
-  onOpenGroup,
   onOpenGroupMap,
+  onOpenGroupMembers,
   onPickCharacter,
   target,
-}: GraphNetworkPanelContentProps & {
+}: PanelContentProps & {
   target: Extract<GraphNetworkPanelTarget, { kind: "group" }>;
 }) {
   const { bucket } = target;
+  const isFocused = target.context === "focused";
   const members = bucket.memberIds.flatMap((memberId): GraphNetworkGroupMember[] => {
     const node = index.nodeById.get(memberId);
     if (node === undefined) return [];
-    return [
-      {
-        isOnMap: isCharacterOnMap(memberId),
-        node,
-        pairCount: index.connectionIdsByNodeId.get(memberId)?.length ?? 0,
-      },
-    ];
+    return [{ isOffMap: isFocused && !isCharacterOnMap(memberId), node }];
   });
-  const links = toNetworkGroupLinks({ bucketId: bucket.id, index }).map(
-    ({ bucket: other, link }): GraphNetworkGroupLinkItem => ({
+  const links = toNetworkGroupLinks({ bucketId: bucket.id, index });
+  const related: GraphNetworkGroupRelated = {
+    groups: links.groups.map(({ bucket: other, link }) => ({
       aggregateId: link.id,
-      bucketId: other.id,
-      categories: summarizeNetworkLink({ index, link })
-        .categories.slice(0, PANEL_CONTENT.linkCategories)
-        .map((entry) => entry.category),
       label: labelOf(other),
       pairCount: link.pairCount,
-    }),
-  );
+    })),
+    ungrouped:
+      links.ungrouped === null
+        ? null
+        : { aggregateId: links.ungrouped.link.id, pairCount: links.ungrouped.link.pairCount },
+  };
+  const openAggregate: GraphNetworkOpenAggregate = ({ aggregateId, list }) => {
+    memory.record({ child: { id: aggregateId, kind: "aggregate" }, list });
+    onOpenAggregate(aggregateId);
+  };
+
+  if (!isFocused) {
+    return (
+      <GraphNetworkGroupSummary
+        kind={bucket.label.kind}
+        members={members}
+        name={target.label}
+        onOpenAggregate={openAggregate}
+        onOpenMap={() => onOpenGroupMap(bucket.id)}
+        onOpenMembers={() => onOpenGroupMembers(bucket.id)}
+        onPickCharacter={onPickCharacter}
+        related={related}
+        restored={memory.restored}
+      />
+    );
+  }
 
   return (
     <GraphNetworkGroupDetails
-      canOpenMap={focusBucketId !== bucket.id}
-      groupLabel={target.label}
-      internalPairCount={index.summaryByBucketId.get(bucket.id)?.internalPairCount ?? 0}
-      links={links}
+      kind={bucket.label.kind}
       members={members}
-      onOpenAggregate={onOpenAggregate}
-      onOpenGroup={onOpenGroup}
-      onOpenMap={() => onOpenGroupMap(bucket.id)}
-      onPickCharacter={onPickCharacter}
+      onOpenAggregate={openAggregate}
+      onOpenMember={({ characterId, list }) => {
+        memory.record({ child: { id: characterId, kind: "character" }, list });
+        onPickCharacter(characterId);
+      }}
       onTabChange={onGroupTab}
+      related={related}
+      restored={memory.restored}
       tab={target.tab}
     />
   );
@@ -292,7 +291,7 @@ function PairContent({
   reader,
   relationshipActions,
   target,
-}: GraphNetworkPanelContentProps & {
+}: PanelContentProps & {
   backAction: ReactNode;
   target: Extract<GraphNetworkPanelTarget, { kind: "connection" }>;
 }) {

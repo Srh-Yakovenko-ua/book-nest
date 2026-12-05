@@ -14,7 +14,8 @@ import type {
   NetworkBucketSummary,
   NetworkIndex,
 } from "./graph-network-index";
-import type { NetworkExpansion, NetworkScene } from "./graph-network-scene";
+import type { NetworkScene } from "./graph-network-scene";
+import type { NetworkGroupsAvailability } from "./graph-network-scope";
 import type { PersonExpansion } from "./graph-person-scene";
 import type { TreeLayoutRow } from "./graph-tree-layout";
 import type { TreePairSemantics } from "./graph-tree-pairs";
@@ -26,6 +27,7 @@ import type { GraphWorkspaceSceneData } from "./graph-workspace-request";
 import { toGraphConnections } from "./graph-connections";
 import { layoutGenealogyScene } from "./graph-genealogy-layout";
 import { buildGenealogyScene } from "./graph-genealogy-scene";
+import { filterNetworkGraph } from "./graph-network-filters";
 import { buildNetworkIndex, toNetworkBucketId } from "./graph-network-index";
 import { layoutNetworkScene } from "./graph-network-layout";
 import { buildNetworkScene } from "./graph-network-scene";
@@ -36,6 +38,7 @@ import { layoutTreeScene } from "./graph-tree-layout";
 import { toTreePairSemanticsById } from "./graph-tree-pairs";
 import { buildTreeScene } from "./graph-tree-scene";
 import { layoutPersonScene } from "./graph-workspace-layout";
+import { countGraphNetworkFilters } from "./graph-workspace-params";
 
 export type GraphGenealogyPresentation = {
   allLineage: readonly TreeLineageLink[];
@@ -48,7 +51,6 @@ export type GraphGenealogyPresentation = {
 };
 
 export type GraphNetworkPresentation = {
-  focusMissing: boolean;
   index: NetworkIndex;
   scene: NetworkScene;
 };
@@ -76,38 +78,34 @@ export type GraphPresentationCounters =
       kind: "networkOverview";
       pairs: number;
       relations: number;
-      shownGroups: number;
     }
   | { edges: number; kind: "person"; neighbors: number; nodes: number; pairs: number }
   | { edges: number; kind: "tree"; nodes: number; pairs: number }
   | { generations: number; kind: "genealogy"; nodes: number }
-  | {
-      kind: "networkFocus";
-      members: number;
-      neighborGroups: number;
-      pairs: number;
-      shownMembers: number;
-    };
+  | { kind: "networkFocus"; members: number; neighborGroups: number };
 
 export type GraphPresentationEmpty =
   | "filteredEmpty"
   | "genealogyEmpty"
   | "genealogyFiltered"
   | "networkEmpty"
+  | "networkNoGroups"
   | "noRelations"
   | "treeFiltered"
   | "treeRootOnly";
 
 export type GraphPresentationNotice =
-  | "fallbackComponents"
   | "genealogyComponents"
   | "genealogyTruncated"
-  | "importanceUnknown"
   | "locked"
+  | "networkNoGroupLinks"
+  | "networkNoGroupLinksFiltered"
+  | "networkNoInternalLinks"
+  | "networkNoInternalLinksFiltered"
   | "networkTruncated"
   | "networkUnlinked"
+  | "networkUnlinkedFiltered"
   | "noAncestry"
-  | "singleComponent"
   | "treeConflicts"
   | "treeFewerAncestors"
   | "treeFewerDescendants"
@@ -141,8 +139,8 @@ export type GraphWorkspacePresentation = {
 type BuildPresentationInput = {
   data: GraphWorkspaceSceneData;
   genealogy: GenealogyExpansion;
-  network: NetworkExpansion;
   networkFocus: Nullable<string>;
+  networkGroups: NetworkGroupsAvailability;
   params: GraphWorkspaceParams;
   person: PersonExpansion;
   treeOptions: TreeOptions;
@@ -224,20 +222,19 @@ function buildGenealogyPresentation({
 
 function buildNetworkPresentation({
   data,
-  network,
   networkFocus,
+  networkGroups,
   params,
 }: BuildPresentationInput): Nullable<GraphWorkspacePresentation> {
   if (data.kind !== "graph") return null;
-  const { hiddenContent } = data.graph;
-  const index = buildNetworkIndex({ graph: data.graph, grouping: params.networkGroup });
-  const focusBucketId =
-    networkFocus === null
-      ? null
-      : toNetworkBucketId({ grouping: index.effectiveGrouping, key: networkFocus });
-  const scene = buildNetworkScene({ expansion: network, focusBucketId, index });
+  const graph = filterNetworkGraph({ filters: params, graph: data.graph });
+  const { hiddenContent } = graph;
+  const index = buildNetworkIndex({ graph });
+  const focusBucketId = networkFocus === null ? null : toNetworkBucketId(networkFocus);
+  const scene = buildNetworkScene({ focusBucketId, index });
   const connections: readonly GraphConnection[] = scene.kind === "focus" ? scene.connections : [];
   const memberIds: readonly string[] = scene.kind === "focus" ? scene.memberIds : [];
+  const empty = toNetworkEmpty({ characters: index.totals.characters, networkGroups, params });
   return {
     aggregates: scene.links,
     characters: new Map(
@@ -268,24 +265,20 @@ function buildNetworkPresentation({
         return edge === undefined ? [] : [edge];
       }),
     ),
-    empty: data.graph.nodes.length === 0 ? toEmptyReason({ empty: "networkEmpty", params }) : null,
+    empty,
     genealogy: null,
-    network: {
-      focusMissing: focusBucketId !== null && !index.bucketById.has(focusBucketId),
-      index,
-      scene,
-    },
+    network: { index, scene },
     notices: [
       ...(hiddenContent.truncated ? (["networkTruncated"] as const) : []),
-      ...(data.graph.nodes.length > 0 && data.graph.edges.length === 0
-        ? (["networkUnlinked"] as const)
-        : []),
+      ...toNetworkSceneNotices({
+        hasEmptyState: empty !== null,
+        hasFilters: countGraphNetworkFilters(params) > 0,
+        index,
+        isFocusFallback: focusBucketId !== null && scene.kind === "overview",
+        isPartial: hiddenContent.truncated,
+        scene,
+      }),
       ...(hiddenContent.hasLockedEdges ? (["locked"] as const) : []),
-      ...(index.usedFallback && data.graph.nodes.length > 0
-        ? (["fallbackComponents"] as const)
-        : []),
-      ...(index.isImportanceUnknown ? (["importanceUnknown"] as const) : []),
-      ...(index.isSingleComponent ? (["singleComponent"] as const) : []),
     ],
     person: null,
     positions: layoutNetworkScene(scene),
@@ -449,7 +442,8 @@ function toNetworkClusters({
     index.summaryByBucketId.get(bucketId) ?? {
       externalPairCount: 0,
       internalPairCount: 0,
-      linkedBucketCount: 0,
+      isLinkedToUngrouped: false,
+      linkedGroupCount: 0,
     };
   if (scene.kind === "overview") {
     return new Map(
@@ -491,16 +485,52 @@ function toNetworkCounters({
       kind: "networkOverview",
       pairs: index.totals.pairs,
       relations: index.totals.relations,
-      shownGroups: scene.buckets.length,
     };
   }
   return {
     kind: "networkFocus",
-    members: scene.bucket.memberIds.length,
-    neighborGroups: scene.neighbors.length + scene.hiddenNeighborCount,
-    pairs: scene.connections.length,
-    shownMembers: scene.memberIds.length,
+    members: scene.memberIds.length,
+    neighborGroups: index.summaryByBucketId.get(scene.bucket.id)?.linkedGroupCount ?? 0,
   };
+}
+
+function toNetworkEmpty({
+  characters,
+  networkGroups,
+  params,
+}: {
+  characters: number;
+  networkGroups: NetworkGroupsAvailability;
+  params: GraphWorkspaceParams;
+}): Nullable<GraphPresentationEmpty> {
+  if (networkGroups === "none") return "networkNoGroups";
+  if (characters > 0) return null;
+  return countGraphNetworkFilters(params) > 0 ? "filteredEmpty" : "networkEmpty";
+}
+
+function toNetworkSceneNotices({
+  hasEmptyState,
+  hasFilters,
+  index,
+  isFocusFallback,
+  isPartial,
+  scene,
+}: {
+  hasEmptyState: boolean;
+  hasFilters: boolean;
+  index: NetworkIndex;
+  isFocusFallback: boolean;
+  isPartial: boolean;
+  scene: NetworkScene;
+}): GraphPresentationNotice[] {
+  if (hasEmptyState || isFocusFallback || isPartial) return [];
+  if (index.totals.pairs === 0) return [hasFilters ? "networkUnlinkedFiltered" : "networkUnlinked"];
+  if (scene.kind === "focus") {
+    if (scene.memberIds.length < 2 || scene.connections.length > 0) return [];
+    return [hasFilters ? "networkNoInternalLinksFiltered" : "networkNoInternalLinks"];
+  }
+  if (scene.buckets.length < 2 || scene.links.length > 0) return [];
+  return [hasFilters ? "networkNoGroupLinksFiltered" : "networkNoGroupLinks"];
 }
 
 function toTreeEmpty({
