@@ -88,7 +88,7 @@ function layOutCardsInOneColumn() {
 function list({ scope, search = "" }: ListRender) {
   return (
     <NuqsTestingAdapter hasMemory key={search} searchParams={search}>
-      <RelationshipList scope={scope} />
+      <RelationshipList onOpen={vi.fn()} scope={scope} />
     </NuqsTestingAdapter>
   );
 }

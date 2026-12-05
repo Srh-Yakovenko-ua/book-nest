@@ -1507,12 +1507,9 @@ describe("CharacterDetailsPage relationships tab", () => {
     await userEvent.click(
       await screen.findByRole("option", { name: new RegExp(`^${copy.types.guardian_of}`) }),
     );
-    await userEvent.click(editor.getByRole("button", { name: copy.editor.actions.next }));
-    const create = await editor.findByRole("button", { name: copy.editor.actions.create });
+    const create = editor.getByRole("button", { name: copy.editor.actions.create });
 
-    expect(
-      editor.getByRole("heading", { name: `${copy.editor.steps.bookHeading} ${book.title}` }),
-    ).toBeInTheDocument();
+    expect(editor.getByText(book.title)).toBeInTheDocument();
     expect(
       editor.queryByRole("combobox", { name: copy.editor.book.label }),
     ).not.toBeInTheDocument();

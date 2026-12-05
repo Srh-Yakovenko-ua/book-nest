@@ -93,6 +93,7 @@ function RelationshipsPanel() {
       <RelationshipList
         onDelete={authoring.actions.onDelete}
         onEdit={authoring.actions.onEdit}
+        onOpen={vi.fn()}
         scope={BOOK_SCOPE}
       />
       {authoring.dialogs}

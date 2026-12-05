@@ -39,16 +39,19 @@ type ScopedCreateBooks = {
 };
 
 export function defaultRelationshipBookId({
+  presetBookId,
   relationship,
   scope,
   step,
 }: {
+  presetBookId?: string;
   relationship: Nullable<CharacterRelationshipDetailsView>;
   scope: RelationshipScope;
   step: RelationshipBookStep;
 }): Nullable<string> {
   if (step.kind === "fixed") return step.book.id;
   const optionIds = step.options.map((option) => option.id);
+  if (presetBookId !== undefined && optionIds.includes(presetBookId)) return presetBookId;
   const contextBookId = scope.kind === "series" ? scope.contextBookId : null;
   if (contextBookId !== null && optionIds.includes(contextBookId)) return contextBookId;
   return (
@@ -57,24 +60,14 @@ export function defaultRelationshipBookId({
   );
 }
 
-export function findRelationshipCreateBookTitle({
+export function isRelationshipEditBookOption({
   bookId,
-  context,
-}: {
-  bookId: Nullable<string>;
-  context: RelationshipCreateBookContext;
-}): Nullable<string> {
-  switch (context.kind) {
-    case "auto":
-    case "fixed":
-      return context.book.title;
-    case "blocked":
-      return null;
-    case "choice":
-      return context.options.find((option) => option.id === bookId)?.title ?? null;
-    default:
-      return assertNever(context);
-  }
+  bookOptions,
+  scope,
+}: BookStepSource & { bookId: string }): boolean {
+  const step = toRelationshipCreateBookStep({ bookOptions, scope });
+  if (step.kind === "fixed") return step.book.id === bookId;
+  return step.options.some((option) => option.id === bookId);
 }
 
 export function resolveRelationshipCreateBookContext({

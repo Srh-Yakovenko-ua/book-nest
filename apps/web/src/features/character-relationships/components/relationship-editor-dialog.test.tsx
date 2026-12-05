@@ -15,6 +15,7 @@ import {
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
 import { RelationshipEditorDialog } from "./relationship-editor-dialog";
+import { useRelationshipAuthoring } from "./use-relationship-authoring";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
@@ -38,6 +39,19 @@ const BOOK_SCOPE: Extract<RelationshipScope, { kind: "book" }> = {
 const ROSTER_PATH = `/api/books/${BOOK.id}/characters`;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+
+function AuthoringPanel() {
+  const authoring = useRelationshipAuthoring({ bookOptions: [BOOK], scope: BOOK_SCOPE });
+
+  return (
+    <>
+      <button onClick={authoring.actions.onCreate} type="button">
+        {copy.toolbar.create}
+      </button>
+      {authoring.dialogs}
+    </>
+  );
+}
 
 async function changeDraft() {
   await userEvent.click(sourceField());
@@ -144,5 +158,50 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
     );
 
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("returns focus to the button that opened the editor once leaving by Escape is confirmed", async () => {
+    renderWithProviders(<AuthoringPanel />);
+    const trigger = screen.getByRole("button", { name: copy.toolbar.create });
+
+    await userEvent.click(trigger);
+    await screen.findByRole("dialog", { name: editor.createTitle });
+    await changeDraft();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(
+      within(await findDiscardPrompt()).getByRole("button", { name: discardChanges.confirm }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});
+
+describe("RelationshipEditorDialog close button", () => {
+  it("names the close button in the reader's language", async () => {
+    renderEditor();
+
+    const dialog = await screen.findByRole("dialog", { name: editor.createTitle });
+
+    expect(within(dialog).getByRole("button", { name: editor.actions.close })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+});
+
+describe("RelationshipEditorDialog focus return", () => {
+  it.each([
+    { button: editor.actions.cancel, case: "Cancel" },
+    { button: editor.actions.close, case: "the close button" },
+  ])("returns focus to the opener after $case on a clean draft", async ({ button }) => {
+    renderWithProviders(<AuthoringPanel />);
+    const trigger = screen.getByRole("button", { name: copy.toolbar.create });
+
+    await userEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: editor.createTitle });
+    await userEvent.click(within(dialog).getByRole("button", { name: button }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });

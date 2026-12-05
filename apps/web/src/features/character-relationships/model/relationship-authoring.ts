@@ -28,7 +28,7 @@ export type RelationshipDraftState = {
 };
 
 export type RelationshipEditorTarget =
-  { mode: "create" } | { mode: "edit"; relationshipId: string };
+  { bookId?: string; mode: "edit"; relationshipId: string } | { mode: "create" };
 
 export function toRelationshipAuthoringSubject(
   context: RelationshipAuthoringContext,

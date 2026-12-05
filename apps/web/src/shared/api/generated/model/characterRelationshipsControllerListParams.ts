@@ -63,6 +63,11 @@ export type CharacterRelationshipsControllerListParams = {
   intensities?: CharacterRelationshipsControllerListIntensitiesItem[];
   isCanonical?: string;
   /**
+   * Only relationships between the scope character and this character, in either direction (character scope only, must differ from scopeId)
+   * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+   */
+  otherCharacterId?: string;
+  /**
    * Search over visible names, labels and descriptions, 2 to 100 characters
    */
   q?: string;

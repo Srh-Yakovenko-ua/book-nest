@@ -130,8 +130,7 @@ async function createForChosenBook(dialog: HTMLElement) {
   await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
   await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
   await pickType(copy.types.guardian_of);
-  await userEvent.click(within(dialog).getByRole("button", { name: editor.actions.next }));
-  await userEvent.click(await within(dialog).findByRole("button", { name: editor.actions.create }));
+  await userEvent.click(within(dialog).getByRole("button", { name: editor.actions.create }));
   await waitFor(() => expect(createBodies()).toHaveLength(1));
 }
 

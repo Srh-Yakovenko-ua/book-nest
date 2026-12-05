@@ -3,10 +3,8 @@
 import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useId } from "react";
 
 import { UiIcon } from "@/components/icons";
-import { FieldError } from "@/components/ui/field-error";
 import { assertNever } from "@/lib/assert-never";
 
 import type {
@@ -34,12 +32,12 @@ export function RelationshipCreateBookSection({
   onBookChange,
 }: RelationshipCreateBookSectionProps) {
   const t = useTranslations("relationships.editor.book");
-  const errorId = useId();
   const field = { control, error, noBookLabel: t("placeholder"), onBookChange };
 
   switch (context.kind) {
     case "auto":
-      return <FieldError error={error} id={errorId} />;
+    case "fixed":
+      return <RelationshipBookField {...field} step={{ book: context.book, kind: "fixed" }} />;
     case "blocked":
       return <BlockedBookContext reason={context.reason} />;
     case "choice":
@@ -50,8 +48,6 @@ export function RelationshipCreateBookSection({
           step={{ kind: "required", options: context.options }}
         />
       );
-    case "fixed":
-      return <RelationshipBookField {...field} step={{ book: context.book, kind: "fixed" }} />;
     default:
       return assertNever(context);
   }

@@ -1,4 +1,8 @@
-import type { CharacterRelationshipSafeDetailsView, Nullable } from "@app/shared";
+import type {
+  CharacterRelationshipSafeDetailsView,
+  Nullable,
+  SafeRelationshipEdgeView,
+} from "@app/shared";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +18,7 @@ import {
   makeRelationshipBookState,
   makeRelationshipDetails,
   makeRelationshipEdge,
+  makeRelationshipParticipant,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
 import { RelationshipDetailsContent } from "./relationship-details-content";
@@ -51,6 +56,20 @@ const SERIES_SCOPE: RelationshipScope = {
   seriesId: "5e5e5e5e-0000-4000-8000-000000000005",
 };
 
+const STEP_FAMILY = {
+  alicent: makeRelationshipParticipant({
+    gender: "female",
+    id: "alicent-hightower",
+    name: "Alicent Hightower",
+  }),
+  labels: { sourceLabel: "Королева-мачуха", targetLabel: "Спадкоємиця Залізного трону" },
+  rhaenyra: makeRelationshipParticipant({
+    gender: "female",
+    id: "rhaenyra-targaryen",
+    name: "Rhaenyra Targaryen",
+  }),
+};
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let respondToDetails: DetailsReply;
@@ -65,6 +84,12 @@ function detailsParams(relationshipId: string): Record<string, string>[] {
     .map(([input]) => new URL(String(input), "http://localhost"))
     .filter((url) => url.pathname === `${DETAILS_ROOT}${relationshipId}`)
     .map((url) => Object.fromEntries(url.searchParams));
+}
+
+function dialogFor(scope: RelationshipScope) {
+  return (
+    <RelationshipDetailsContent actions={{}} relationshipId={RELATIONSHIP_ID.first} scope={scope} />
+  );
 }
 
 function isSummaryCard(_: string, element: Nullable<Element>) {
@@ -130,8 +155,21 @@ function serverDetails(url: URL): CharacterRelationshipSafeDetailsView {
   });
 }
 
+function stepEdge(overrides: Partial<SafeRelationshipEdgeView> = {}): SafeRelationshipEdgeView {
+  return makeRelationshipEdge({
+    source: STEP_FAMILY.alicent,
+    target: STEP_FAMILY.rhaenyra,
+    type: "step_parent_of",
+    ...overrides,
+  });
+}
+
 function textsOf(elements: readonly HTMLElement[]) {
   return elements.map((element) => element.textContent);
+}
+
+function underRolesHeading(...lines: string[]): RegExp {
+  return new RegExp(`${copy.details.labels}.*${lines.join("\\s*")}`);
 }
 
 beforeEach(() => {
@@ -258,6 +296,87 @@ describe("RelationshipDetailsContent panel side roles", () => {
     expect(screen.queryByText(isSummarySides)).not.toBeInTheDocument();
     expect(screen.queryByText(geralt.name)).not.toBeInTheDocument();
   });
+});
+
+describe("RelationshipDetailsContent dialog roles", () => {
+  it("lists both roles under the roles heading, each followed by its legacy note", async () => {
+    respondToDetails = () =>
+      json(makeRelationshipDetails({ relationship: stepEdge(STEP_FAMILY.labels) }));
+    renderWithProviders(dialogFor(BOOK_SCOPE));
+
+    const details = await screen.findByRole("region", { name: copy.details.title });
+    expect(details).toHaveTextContent(
+      underRolesHeading("Alicent Hightower — мачуха", "Alicent Hightower: Королева-мачуха"),
+    );
+    expect(details).toHaveTextContent(
+      underRolesHeading(
+        "Rhaenyra Targaryen — падчерка",
+        "Rhaenyra Targaryen: Спадкоємиця Залізного трону",
+      ),
+    );
+  });
+
+  it("lists the role of the profile character too, not only the other one", async () => {
+    respondToDetails = () => json(makeRelationshipDetails({ relationship: stepEdge() }));
+    renderWithProviders(
+      dialogFor({ characterId: STEP_FAMILY.alicent.id, contextBookId: null, kind: "character" }),
+    );
+
+    const details = await screen.findByRole("region", { name: copy.details.title });
+    expect(details).toHaveTextContent(underRolesHeading("Rhaenyra Targaryen — падчерка"));
+    expect(details).toHaveTextContent(underRolesHeading("Alicent Hightower — мачуха"));
+  });
+
+  it("names both roles in neutral words when the participants have no gender", async () => {
+    respondToDetails = () =>
+      json(
+        makeRelationshipDetails({
+          relationship: stepEdge({
+            source: makeRelationshipParticipant({
+              id: STEP_FAMILY.alicent.id,
+              name: STEP_FAMILY.alicent.name,
+            }),
+            target: makeRelationshipParticipant({
+              id: STEP_FAMILY.rhaenyra.id,
+              name: STEP_FAMILY.rhaenyra.name,
+            }),
+          }),
+        }),
+      );
+    renderWithProviders(dialogFor(BOOK_SCOPE));
+
+    const details = await screen.findByRole("region", { name: copy.details.title });
+    expect(details).toHaveTextContent(underRolesHeading("Alicent Hightower — вітчим чи мачуха"));
+    expect(details).toHaveTextContent(
+      underRolesHeading("Rhaenyra Targaryen — пасинок чи падчерка"),
+    );
+  });
+
+  it.each([
+    { type: null, typeState: "withheld" },
+    { type: "step_parent_of", typeState: "still attached" },
+  ] as const)(
+    "keeps the spoiler gate and shows no role or legacy note when the hidden type is $typeState",
+    async ({ type }) => {
+      respondToDetails = () =>
+        json(
+          makeRelationshipDetails({
+            relationship: makeMaskedRelationshipEdge({
+              ...STEP_FAMILY.labels,
+              source: STEP_FAMILY.alicent,
+              target: STEP_FAMILY.rhaenyra,
+              type,
+            }),
+          }),
+        );
+      renderWithProviders(dialogFor(BOOK_SCOPE));
+
+      const details = await screen.findByRole("region", { name: copy.details.title });
+      expect(within(details).getByText(copy.details.type.hiddenTitle)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: copy.details.labels })).not.toBeInTheDocument();
+      expect(details).not.toHaveTextContent(/мачуха|падчерка|Спадкоємиця Залізного трону/);
+    },
+  );
 });
 
 describe("RelationshipDetailsContent panel history", () => {

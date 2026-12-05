@@ -1,6 +1,7 @@
 import type {
   CreateCharacterRelationship,
   InitialRelationshipBookState,
+  RelationshipDuplicateCandidate,
   UpdateCharacterRelationship,
 } from "@app/shared";
 
@@ -17,6 +18,10 @@ import type { RelationshipRoleSuggestionsRepository } from "../infrastructure/re
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
+import {
+  buildRelationshipLockKey,
+  buildRelationshipPairLockKey,
+} from "../domain/character-relationship-graph.js";
 import { CharacterAccessAsserter } from "./character-access.asserter.js";
 import { CharacterRelationshipsService } from "./character-relationships.service.js";
 import { RelationshipContextService } from "./relationship-context.service.js";
@@ -35,7 +40,7 @@ type BookLink = { bookId: string; characterId: string };
 type Config = {
   ancestryEdges?: { sourceCharacterId: string; targetCharacterId: string; type: string }[];
   bookLinks?: BookLink[];
-  duplicates?: { customType: null | string; id: string }[];
+  duplicates?: RelationshipDuplicateCandidate[];
   existing?: ExistingEdge;
   ownedCharacters?: number;
 };
@@ -76,9 +81,11 @@ function bookState(bookId: string): InitialRelationshipBookState {
 }
 
 function createService(config: Config = {}): {
+  acquireRelationshipLock: ReturnType<typeof vi.fn>;
   assertCharactersLinkedToBooks: ReturnType<typeof vi.fn>;
   createBookStates: ReturnType<typeof vi.fn>;
   createRelationship: ReturnType<typeof vi.fn>;
+  findDuplicateCandidates: ReturnType<typeof vi.fn>;
   service: CharacterRelationshipsService;
   updateRelationship: ReturnType<typeof vi.fn>;
   upsertRoleSuggestionUsage: ReturnType<typeof vi.fn>;
@@ -162,9 +169,11 @@ function createService(config: Config = {}): {
     roleSuggestionsRepository,
   );
   return {
+    acquireRelationshipLock,
     assertCharactersLinkedToBooks,
     createBookStates,
     createRelationship,
+    findDuplicateCandidates,
     service,
     updateRelationship,
     upsertRoleSuggestionUsage,
@@ -258,7 +267,16 @@ describe("CharacterRelationshipsService create validation", () => {
 
   it("rejects a duplicate non-custom edge", async () => {
     const { createRelationship, service } = createService({
-      duplicates: [{ customType: null, id: "existing" }],
+      duplicates: [
+        {
+          customType: null,
+          directionality: "symmetric",
+          id: "existing",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "friend_of",
+        },
+      ],
     });
 
     await expect(service.create({ input: baseInput(), userId: USER_ID })).rejects.toMatchObject({
@@ -533,7 +551,16 @@ describe("CharacterRelationshipsService custom type dictionary on create", () =>
 
   it("T10 writes no dictionary entry when the custom edge is a duplicate", async () => {
     const { service, upsertUsage } = createService({
-      duplicates: [{ customType: "побратими", id: "existing" }],
+      duplicates: [
+        {
+          customType: "побратими",
+          directionality: "symmetric",
+          id: "existing",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "custom",
+        },
+      ],
     });
 
     await expect(
@@ -703,7 +730,16 @@ describe("CharacterRelationshipsService role suggestions", () => {
 
   it("E09 upserts no role when the patch is rejected as a duplicate", async () => {
     const { service, upsertRoleSuggestionUsage } = createService({
-      duplicates: [{ customType: "sworn kin", id: "other-edge" }],
+      duplicates: [
+        {
+          customType: "sworn kin",
+          directionality: "directed",
+          id: "other-edge",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "custom",
+        },
+      ],
       existing: customEdge(),
     });
 
@@ -726,5 +762,250 @@ describe("CharacterRelationshipsService role suggestions", () => {
     });
 
     expect(upsertRoleSuggestionUsage).not.toHaveBeenCalled();
+  });
+});
+
+describe("CharacterRelationshipsService duplicate rule on create", () => {
+  const mentorInput = baseInput({
+    category: "mentorship",
+    directionality: "directed",
+    sourceCharacterId: BOB,
+    targetCharacterId: ALICE,
+    type: "mentor_of",
+  });
+
+  it("looks up a symmetric edge by its canonical pair and its own type inside the transaction", async () => {
+    const { findDuplicateCandidates, service } = createService();
+
+    await service.create({
+      input: baseInput({ sourceCharacterId: BOB, targetCharacterId: ALICE }),
+      userId: USER_ID,
+    });
+
+    expect(findDuplicateCandidates).toHaveBeenCalledWith(
+      { firstCharacterId: ALICE, secondCharacterId: BOB, types: ["friend_of"], userId: USER_ID },
+      TX,
+    );
+  });
+
+  it("looks up a directed type together with its inverse in the stored direction", async () => {
+    const { findDuplicateCandidates, service } = createService();
+
+    await service.create({ input: mentorInput, userId: USER_ID });
+
+    expect(findDuplicateCandidates).toHaveBeenCalledWith(
+      {
+        firstCharacterId: BOB,
+        secondCharacterId: ALICE,
+        types: ["mentor_of", "pupil_of"],
+        userId: USER_ID,
+      },
+      TX,
+    );
+  });
+
+  it("rejects a directed edge whose inverse already exists in the opposite direction", async () => {
+    const { createRelationship, service } = createService({
+      duplicates: [
+        {
+          customType: null,
+          directionality: "directed",
+          id: "existing",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "pupil_of",
+        },
+      ],
+    });
+
+    await expect(service.create({ input: mentorInput, userId: USER_ID })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate,
+    });
+    expect(createRelationship).not.toHaveBeenCalled();
+  });
+
+  it("creates a directed edge when the same type exists only in the opposite direction", async () => {
+    const { createRelationship, service } = createService({
+      duplicates: [
+        {
+          customType: null,
+          directionality: "directed",
+          id: "existing",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "mentor_of",
+        },
+      ],
+    });
+
+    await service.create({ input: mentorInput, userId: USER_ID });
+
+    expect(createRelationship).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the pair lock first and the identity lock second, both inside the transaction", async () => {
+    const { acquireRelationshipLock, service } = createService();
+
+    await service.create({
+      input: baseInput({ sourceCharacterId: BOB, targetCharacterId: ALICE }),
+      userId: USER_ID,
+    });
+
+    expect(acquireRelationshipLock.mock.calls).toEqual([
+      [
+        {
+          key: buildRelationshipPairLockKey({
+            firstCharacterId: ALICE,
+            secondCharacterId: BOB,
+            userId: USER_ID,
+          }),
+        },
+        TX,
+      ],
+      [
+        {
+          key: buildRelationshipLockKey({
+            directionality: "symmetric",
+            normalizedCustomType: null,
+            sourceCharacterId: ALICE,
+            targetCharacterId: BOB,
+            type: "friend_of",
+            userId: USER_ID,
+          }),
+        },
+        TX,
+      ],
+    ]);
+  });
+
+  it("takes both locks before it looks up duplicates", async () => {
+    const { acquireRelationshipLock, findDuplicateCandidates, service } = createService();
+
+    await service.create({ input: baseInput(), userId: USER_ID });
+
+    const lockOrders = acquireRelationshipLock.mock.invocationCallOrder;
+    const lookupOrders = findDuplicateCandidates.mock.invocationCallOrder;
+    expect(lockOrders).toHaveLength(2);
+    expect(lookupOrders).toHaveLength(1);
+    expect(Math.max(...lockOrders)).toBeLessThan(Math.min(...lookupOrders));
+  });
+
+  it("serializes every type between the same two characters on one pair lock", async () => {
+    const friendship = createService();
+    const mentorship = createService();
+
+    await friendship.service.create({ input: baseInput(), userId: USER_ID });
+    await mentorship.service.create({ input: mentorInput, userId: USER_ID });
+
+    const pairLock = {
+      key: buildRelationshipPairLockKey({
+        firstCharacterId: ALICE,
+        secondCharacterId: BOB,
+        userId: USER_ID,
+      }),
+    };
+    expect(friendship.acquireRelationshipLock).toHaveBeenNthCalledWith(1, pairLock, TX);
+    expect(mentorship.acquireRelationshipLock).toHaveBeenNthCalledWith(1, pairLock, TX);
+  });
+});
+
+describe("CharacterRelationshipsService duplicate rule on update", () => {
+  const friendship = customEdge({
+    category: "social",
+    customType: null,
+    directionality: "symmetric",
+    type: "friend_of",
+  });
+  const enmityBetweenAliceAndBob = {
+    customType: null,
+    directionality: "symmetric",
+    sourceCharacterId: ALICE,
+    targetCharacterId: BOB,
+    type: "enemy_of",
+  };
+
+  it("ignores the relationship itself among the duplicate candidates", async () => {
+    const { service, updateRelationship } = createService({
+      duplicates: [{ ...enmityBetweenAliceAndBob, id: REL_ID }],
+      existing: friendship,
+    });
+
+    await service.update({
+      input: patchInput({ category: "conflict", type: "enemy_of" }),
+      relationshipId: REL_ID,
+      userId: USER_ID,
+    });
+
+    expect(updateRelationship).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a type change into a relationship that exists under another id", async () => {
+    const { service, updateRelationship } = createService({
+      duplicates: [{ ...enmityBetweenAliceAndBob, id: "other-edge" }],
+      existing: friendship,
+    });
+
+    await expect(
+      service.update({
+        input: patchInput({ category: "conflict", type: "enemy_of" }),
+        relationshipId: REL_ID,
+        userId: USER_ID,
+      }),
+    ).rejects.toMatchObject({ code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("rejects a type change into the inverse of an existing relationship", async () => {
+    const { service, updateRelationship } = createService({
+      duplicates: [
+        {
+          customType: null,
+          directionality: "directed",
+          id: "other-edge",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "mentor_of",
+        },
+      ],
+      existing: customEdge({
+        category: "social",
+        customType: null,
+        directionality: "directed",
+        sourceCharacterId: BOB,
+        targetCharacterId: ALICE,
+        type: "distrusts",
+      }),
+    });
+
+    await expect(
+      service.update({
+        input: patchInput({ category: "mentorship", type: "pupil_of" }),
+        relationshipId: REL_ID,
+        userId: USER_ID,
+      }),
+    ).rejects.toMatchObject({ code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("takes no lock and looks up no duplicates on a label-only patch", async () => {
+    const { acquireRelationshipLock, findDuplicateCandidates, service, updateRelationship } =
+      createService({
+        existing: customEdge({
+          category: "mentorship",
+          customType: null,
+          directionality: "directed",
+          type: "mentor_of",
+        }),
+      });
+
+    await service.update({
+      input: patchInput({ sourceLabel: "Master" }),
+      relationshipId: REL_ID,
+      userId: USER_ID,
+    });
+
+    expect(acquireRelationshipLock).not.toHaveBeenCalled();
+    expect(findDuplicateCandidates).not.toHaveBeenCalled();
+    expect(updateRelationship).toHaveBeenCalledTimes(1);
   });
 });

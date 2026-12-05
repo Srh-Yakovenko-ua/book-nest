@@ -28,6 +28,17 @@ export function isGlobalCharacterScope(scope: RelationshipScope): boolean {
   return scope.kind === "character" && scope.contextBookId === null;
 }
 
+export function narrowRelationshipScopeToBook({
+  bookId,
+  scope,
+}: {
+  bookId: Nullable<string>;
+  scope: RelationshipScope;
+}): RelationshipScope {
+  if (bookId === null || scope.kind === "book") return scope;
+  return { ...scope, contextBookId: bookId };
+}
+
 export function toRelationshipFocusCharacterId(scope: RelationshipScope): Nullable<string> {
   return scope.kind === "character" ? scope.characterId : null;
 }

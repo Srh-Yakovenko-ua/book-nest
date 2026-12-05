@@ -1,33 +1,29 @@
 "use client";
 
-import type { Nullable, RelationshipType } from "@app/shared";
+import type { RelationshipDirectionality, RelationshipType } from "@app/shared";
+import type { ReactNode } from "react";
 
-import { isCatalogRelationshipType } from "@app/shared";
-import { ArrowRight } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { collapseSpaces } from "@app/shared";
+import { useTranslations } from "next-intl";
 import { useId } from "react";
 
-import { TruncatedText } from "@/components/truncated-text";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 import type { CreateOrientation } from "../model/relationship-create-semantics";
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
+import type {
+  RelationshipRoleLinesView,
+  RelationshipRoleSentenceView,
+} from "../model/use-relationship-semantics-text";
 
-import {
-  CREATE_ORIENTATIONS,
-  toCreateOrientation,
-  toEffectiveCreateEndpoints,
-} from "../model/relationship-create-semantics";
+import { toCreateOrientation } from "../model/relationship-create-semantics";
 import { useRelationshipSemanticsText } from "../model/use-relationship-semantics-text";
-
-type OrientationEndpointValue = {
-  name: string;
-  role: Nullable<string>;
-};
+import { RelationshipSideRoleText } from "./relationship-side-role-text";
 
 type RelationshipOrientationFieldProps = {
   customType: string;
+  directionality: RelationshipDirectionality;
   onOrientationChange: (orientation: CreateOrientation) => void;
   orientation: CreateOrientation;
   participantA: RelationshipParticipant;
@@ -35,8 +31,15 @@ type RelationshipOrientationFieldProps = {
   type: RelationshipType;
 };
 
+type RoleOptionCardProps = {
+  children: ReactNode;
+  fieldId: string;
+  option: RelationshipRoleLinesView | RelationshipRoleSentenceView;
+};
+
 export function RelationshipOrientationField({
   customType,
+  directionality,
   onOrientationChange,
   orientation,
   participantA,
@@ -44,26 +47,35 @@ export function RelationshipOrientationField({
   type,
 }: RelationshipOrientationFieldProps) {
   const t = useTranslations("relationships.editor.orientation");
-  const locale = useLocale();
   const text = useRelationshipSemanticsText();
   const fieldId = useId();
   const legendId = `${fieldId}-legend`;
   const hintId = `${fieldId}-hint`;
+  const choice = text.roleChoice({
+    customName: collapseSpaces(customType),
+    directionality,
+    participantA,
+    participantB,
+    type,
+  });
 
-  function endpointText({ name, role }: OrientationEndpointValue): string {
-    if (role === null) return name;
-    return t.markup("endpoint", {
-      name,
-      nameText: (chunks) => chunks,
-      role,
-      roleText: (chunks) => chunks,
-    });
+  if (choice.kind === "statement") {
+    return (
+      <div aria-labelledby={legendId} className="flex min-w-0 flex-col gap-2" role="group">
+        <span className="text-sm font-medium text-foreground" id={legendId}>
+          {t("rolesLegend")}
+        </span>
+        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border px-3 py-2 text-sm">
+          <RoleLines view={choice.option} />
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="text-sm font-medium text-foreground" id={legendId}>
-        {t("legend")}
+        {choice.kind === "roles" ? t("rolesLegend") : t("legend")}
       </span>
       <RadioGroup
         aria-describedby={hintId}
@@ -74,70 +86,57 @@ export function RelationshipOrientationField({
         }}
         value={orientation}
       >
-        {CREATE_ORIENTATIONS.map((option) => {
-          const { source, target } = toEffectiveCreateEndpoints({
-            directionality: "directed",
-            orientation: option,
-            participantA,
-            participantB,
-          });
-          const roles = text.endpointRoles({ customName: customType, source, target, type });
-          const sourceEndpoint = {
-            name: source.name,
-            role: isCatalogRelationshipType(type)
-              ? roles.source.toLocaleLowerCase(locale)
-              : roles.source,
-          };
-          const targetEndpoint = {
-            name: target.name,
-            role: roles.target?.toLocaleLowerCase(locale) ?? null,
-          };
-          const optionId = `${fieldId}-${option}`;
-          return (
-            <Label
-              className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 font-normal sm:min-h-10"
-              htmlFor={optionId}
-              key={option}
-            >
-              <RadioGroupItem
-                aria-label={t("option", {
-                  source: endpointText(sourceEndpoint),
-                  target: endpointText(targetEndpoint),
-                })}
-                id={optionId}
-                value={option}
-              />
-              <span
-                aria-hidden
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
-              >
-                <OrientationEndpoint {...sourceEndpoint} />
-                <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
-                <OrientationEndpoint {...targetEndpoint} />
-              </span>
-            </Label>
-          );
-        })}
+        {choice.kind === "roles"
+          ? choice.options.map((option) => (
+              <RoleOptionCard fieldId={fieldId} key={option.orientation} option={option}>
+                <RoleLines view={option} />
+              </RoleOptionCard>
+            ))
+          : choice.options.map((option) => (
+              <RoleOptionCard fieldId={fieldId} key={option.orientation} option={option}>
+                <span className="wrap-anywhere text-foreground">{option.text}</span>
+              </RoleOptionCard>
+            ))}
       </RadioGroup>
       <p className="text-xs text-muted-foreground" id={hintId}>
-        {t("hint")}
+        {choice.kind === "roles" ? t("rolesHint") : t("hint")}
       </p>
     </div>
   );
 }
 
-function OrientationEndpoint({ name, role }: OrientationEndpointValue) {
-  const t = useTranslations("relationships.editor.orientation");
+function RoleLines({ view }: { view: RelationshipRoleLinesView }) {
+  const [first, second] = view.lines;
 
-  if (role === null) return <TruncatedText text={name} />;
   return (
-    <span className="flex max-w-full min-w-0 flex-wrap gap-x-1">
-      {t.rich("endpoint", {
-        name,
-        nameText: () => <TruncatedText text={name} />,
-        role,
-        roleText: (chunks) => <span className="min-w-0 break-words">{chunks}</span>,
-      })}
-    </span>
+    <>
+      <span className="text-foreground">
+        <RelationshipSideRoleText name={first.name} role={first.role} />
+      </span>
+      <span className="text-foreground">
+        <RelationshipSideRoleText name={second.name} role={second.role} />
+      </span>
+    </>
+  );
+}
+
+function RoleOptionCard({ children, fieldId, option }: RoleOptionCardProps) {
+  const optionId = `${fieldId}-${option.orientation}`;
+
+  return (
+    <Label
+      className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2 leading-snug font-normal transition-colors has-data-checked:border-primary has-data-checked:bg-primary/5 sm:min-h-10"
+      htmlFor={optionId}
+    >
+      <RadioGroupItem
+        aria-label={option.text}
+        className="mt-0.5"
+        id={optionId}
+        value={option.orientation}
+      />
+      <span aria-hidden className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {children}
+      </span>
+    </Label>
   );
 }

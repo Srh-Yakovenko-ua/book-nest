@@ -1,3 +1,4 @@
+import type { MediaView } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import type { RelationshipPickerValueViewProps } from "./relationship-participan
 
 import {
   makeCharacterPage,
+  makeRelationshipAvatar,
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
@@ -21,7 +23,7 @@ type PickerProps = ComponentProps<typeof RelationshipParticipantPicker>;
 
 type RosterMatches = ReadonlyMap<string, readonly RosterPerson[]>;
 
-type RosterPerson = Pick<RelationshipParticipant, "id" | "name">;
+type RosterPerson = Pick<RelationshipParticipant, "id" | "name"> & { avatar?: MediaView };
 
 const picker = messages.relationships.editor.picker;
 
@@ -46,6 +48,7 @@ const AEGON = {
   },
   sonOfRhaegar: {
     id: "a0a0a0a0-0000-4000-8000-000000000002",
+    initial: "A",
     line: "Aegon Targaryen",
     name: "Aegon Targaryen (son of Rhaegar)",
     qualifier: "son of Rhaegar",
@@ -127,11 +130,15 @@ function serveRoster(people: readonly RosterPerson[], matches: RosterMatches = n
     }
     const term = url.searchParams.get("search");
     const found = term === null ? people : (matches.get(term) ?? []);
+    const items = found.map((person) => ({
+      ...makeRosterCharacter(person),
+      avatar: person.avatar ?? null,
+    }));
     return Promise.resolve(
-      new Response(
-        JSON.stringify(makeCharacterPage(found.map((person) => makeRosterCharacter(person)))),
-        { headers: { "Content-Type": "application/json" }, status: 200 },
-      ),
+      new Response(JSON.stringify(makeCharacterPage(items)), {
+        headers: { "Content-Type": "application/json" },
+        status: 200,
+      }),
     );
   });
 }
@@ -269,6 +276,37 @@ describe("RelationshipParticipantPicker qualified names", () => {
       "data-slot",
       PICKER.qualifierSlot,
     );
+  });
+});
+
+describe("RelationshipParticipantPicker avatars", () => {
+  it("T7 shows the avatar of a character beside its qualifier in the list", async () => {
+    serveRoster([{ ...AEGON.conqueror, avatar: makeRelationshipAvatar() }]);
+    renderPicker();
+
+    await userEvent.click(trigger());
+    const conqueror = await screen.findByRole("option", {
+      name: endingWith(AEGON.conqueror.name),
+    });
+
+    expect(await within(conqueror).findByRole("presentation")).toHaveAttribute(
+      "src",
+      RELATIONSHIP_FIXTURE.avatarUrl,
+    );
+    expect(within(conqueror).getByText(AEGON.conqueror.qualifier)).toBeInTheDocument();
+  });
+
+  it("T7 shows the initial of a character without an avatar beside its qualifier in the list", async () => {
+    renderPicker();
+
+    await userEvent.click(trigger());
+    const sonOfRhaegar = await screen.findByRole("option", {
+      name: endingWith(AEGON.sonOfRhaegar.name),
+    });
+
+    expect(within(sonOfRhaegar).getByText(AEGON.sonOfRhaegar.initial)).toBeInTheDocument();
+    expect(within(sonOfRhaegar).queryByRole("presentation")).not.toBeInTheDocument();
+    expect(within(sonOfRhaegar).getByText(AEGON.sonOfRhaegar.qualifier)).toBeInTheDocument();
   });
 });
 

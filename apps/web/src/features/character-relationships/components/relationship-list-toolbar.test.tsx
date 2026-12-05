@@ -104,7 +104,7 @@ function renderList({
 }: ListRender = {}) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <RelationshipList bookOptions={bookOptions} scope={scope} />
+      <RelationshipList bookOptions={bookOptions} onOpen={vi.fn()} scope={scope} />
     </NuqsTestingAdapter>,
   );
 }

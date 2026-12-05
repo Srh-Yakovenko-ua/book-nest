@@ -57,6 +57,7 @@ const ITEMS = {
 } as const;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+const openDetails = vi.fn<(relationshipId: string) => void>();
 const viewport = mockIntersectionObserver();
 
 let respondToList: ListReply;
@@ -111,7 +112,7 @@ function pageNumberOf(url: URL): number {
 function renderList({ onCreate, onUrlUpdate, scope = SCOPES.book, search = "" }: ListRender = {}) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <RelationshipList onCreate={onCreate} scope={scope} />
+      <RelationshipList onCreate={onCreate} onOpen={openDetails} scope={scope} />
     </NuqsTestingAdapter>,
   );
 }
@@ -345,5 +346,18 @@ describe("RelationshipList pages", () => {
         .filter((url) => url.searchParams.getAll("categories").includes("family"))
         .map(pageNumberOf),
     ).toEqual([1]);
+  });
+});
+
+describe("RelationshipList details", () => {
+  it("hands the opened card's relationship id to the page and leaves the rel keys alone", async () => {
+    const events: UrlUpdateEvent[] = [];
+    respondToList = () => json(makeRelationshipPage([ITEMS.first, ITEMS.second]));
+    renderList({ onUrlUpdate: (event) => events.push(event), search: "?relQ=Персонаж" });
+
+    await userEvent.click(await screen.findByRole("button", { name: openLabel(ITEMS.second) }));
+
+    expect(openDetails).toHaveBeenCalledExactlyOnceWith(ITEMS.second.relationship.id);
+    expect(events).toEqual([]);
   });
 });
