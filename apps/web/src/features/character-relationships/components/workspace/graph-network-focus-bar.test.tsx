@@ -185,4 +185,15 @@ describe("GraphNetworkFocusBar character list", () => {
 
     expect(onOpenMembers).toHaveBeenCalledOnce();
   });
+
+  it("names the character list in a tooltip once its button takes keyboard focus", async () => {
+    renderBar({ onOpenMembers: vi.fn() });
+    const button = screen.getByRole("button", { name: copy.focus.openMembers });
+
+    await userEvent.tab({ shift: true });
+
+    expect(button).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(copy.focus.openMembers);
+    expect(button).toHaveAccessibleName(copy.focus.openMembers);
+  });
 });
