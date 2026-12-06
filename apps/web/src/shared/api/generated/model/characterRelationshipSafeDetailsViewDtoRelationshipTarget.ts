@@ -6,10 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 import type { CharacterRelationshipSafeDetailsViewDtoRelationshipTargetAvatar } from "./characterRelationshipSafeDetailsViewDtoRelationshipTargetAvatar";
+import type { CharacterRelationshipSafeDetailsViewDtoRelationshipTargetGender } from "./characterRelationshipSafeDetailsViewDtoRelationshipTargetGender";
 
 export type CharacterRelationshipSafeDetailsViewDtoRelationshipTarget = {
   /** @nullable */
   avatar: CharacterRelationshipSafeDetailsViewDtoRelationshipTargetAvatar;
+  /** @nullable */
+  gender?: CharacterRelationshipSafeDetailsViewDtoRelationshipTargetGender;
   id: string;
   name: string;
 };

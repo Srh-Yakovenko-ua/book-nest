@@ -118,9 +118,9 @@ describe("character relationship CRUD", () => {
         category: "mentorship",
         directionality: "directed",
         id: created.body.id,
-        source: { avatar: null, id: mentor, name: "Dumbledore" },
+        source: { avatar: null, gender: "unknown", id: mentor, name: "Dumbledore" },
         sourceLabel: "mentor",
-        target: { avatar: null, id: student, name: "Harry" },
+        target: { avatar: null, gender: "unknown", id: student, name: "Harry" },
         targetLabel: "student",
         type: "mentor_of",
         typeHidden: false,
@@ -775,5 +775,270 @@ describe("character relationship spoiler masking", () => {
       description: "enemies",
       status: "ended",
     });
+  });
+});
+
+describe("character relationship duplicate rule", () => {
+  const EDGE = {
+    distrusts: { category: "social", directionality: "directed", type: "distrusts" },
+    mentorOf: { category: "mentorship", directionality: "directed", type: "mentor_of" },
+    pupilOf: { category: "mentorship", directionality: "directed", type: "pupil_of" },
+    stepChildOf: { category: "family", directionality: "directed", type: "step_child_of" },
+    stepParentOf: { category: "family", directionality: "directed", type: "step_parent_of" },
+  } as const;
+
+  type Pair = { accessToken: string; alice: string; bob: string };
+
+  async function seedPair(): Promise<Pair> {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    return { accessToken, alice, bob };
+  }
+
+  function between(source: string, target: string): Record<string, string> {
+    return { sourceCharacterId: source, targetCharacterId: target };
+  }
+
+  function customType(
+    name: string,
+    directionality: "directed" | "symmetric",
+  ): Record<string, string> {
+    return { category: "custom", customType: name, directionality, type: "custom" };
+  }
+
+  function orderedIds(first: string, second: string): { greater: string; smaller: string } {
+    if (first > second) {
+      return { greater: first, smaller: second };
+    }
+    return { greater: second, smaller: first };
+  }
+
+  it("rejects the inverse of an existing directed relationship", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const mentorship = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(alice, bob),
+    });
+    expect(mentorship.status).toBe(HttpStatus.CREATED);
+
+    const inverse = await createRelationship(accessToken, {
+      ...EDGE.pupilOf,
+      ...between(bob, alice),
+    });
+    expect(inverse.status).toBe(HttpStatus.CONFLICT);
+    expect(inverse.body.code).toBe("relationship_duplicate");
+  });
+
+  it("allows the reverse of a one-way relationship that has no inverse", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const forward = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(alice, bob),
+    });
+    expect(forward.status).toBe(HttpStatus.CREATED);
+
+    const reverse = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(bob, alice),
+    });
+    expect(reverse.status).toBe(HttpStatus.CREATED);
+  });
+
+  it("rejects a one-way relationship repeated in the same direction", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const forward = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(alice, bob),
+    });
+    expect(forward.status).toBe(HttpStatus.CREATED);
+    const reverse = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(bob, alice),
+    });
+    expect(reverse.status).toBe(HttpStatus.CREATED);
+
+    const repeat = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(alice, bob),
+    });
+    expect(repeat.status).toBe(HttpStatus.CONFLICT);
+    expect(repeat.body.code).toBe("relationship_duplicate");
+  });
+
+  it("allows the same directed type in the reverse direction as a different relationship", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const forward = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(alice, bob),
+    });
+    expect(forward.status).toBe(HttpStatus.CREATED);
+
+    const reverse = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(bob, alice),
+    });
+    expect(reverse.status).toBe(HttpStatus.CREATED);
+  });
+
+  it("allows another directed type between the pair in the opposite direction", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const mentorship = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(alice, bob),
+    });
+    expect(mentorship.status).toBe(HttpStatus.CREATED);
+
+    const distrust = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(bob, alice),
+    });
+    expect(distrust.status).toBe(HttpStatus.CREATED);
+  });
+
+  it("rejects a patch that turns a relationship into the inverse of an existing one", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const mentorship = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(alice, bob),
+    });
+    expect(mentorship.status).toBe(HttpStatus.CREATED);
+    const distrust = await createRelationship(accessToken, {
+      ...EDGE.distrusts,
+      ...between(bob, alice),
+    });
+    expect(distrust.status).toBe(HttpStatus.CREATED);
+
+    const patched = await authed(
+      "patch",
+      `/api/character-relationships/${distrust.body.id}`,
+      accessToken,
+    ).send({ category: "mentorship", type: "pupil_of" });
+    expect(patched.status).toBe(HttpStatus.CONFLICT);
+    expect(patched.body.code).toBe("relationship_duplicate");
+  });
+
+  it("accepts a label-only patch of a relationship", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const mentorship = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(alice, bob),
+    });
+    expect(mentorship.status).toBe(HttpStatus.CREATED);
+
+    const patched = await authed(
+      "patch",
+      `/api/character-relationships/${mentorship.body.id}`,
+      accessToken,
+    ).send({ sourceLabel: "Headmaster" });
+    expect(patched.status).toBe(HttpStatus.OK);
+    expect(patched.body).toMatchObject({
+      id: mentorship.body.id,
+      sourceLabel: "Headmaster",
+      type: "mentor_of",
+    });
+  });
+
+  it("accepts a patch that sends the relationship's own type again", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const mentorship = await createRelationship(accessToken, {
+      ...EDGE.mentorOf,
+      ...between(alice, bob),
+    });
+    expect(mentorship.status).toBe(HttpStatus.CREATED);
+
+    const patched = await authed(
+      "patch",
+      `/api/character-relationships/${mentorship.body.id}`,
+      accessToken,
+    ).send({ category: "mentorship", type: "mentor_of" });
+    expect(patched.status).toBe(HttpStatus.OK);
+    expect(patched.body).toMatchObject({ id: mentorship.body.id, type: "mentor_of" });
+  });
+
+  it("allows the same directed custom name in both directions", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const forward = await createRelationship(accessToken, {
+      ...customType("Sworn rival", "directed"),
+      ...between(alice, bob),
+    });
+    expect(forward.status).toBe(HttpStatus.CREATED);
+
+    const reverse = await createRelationship(accessToken, {
+      ...customType("Sworn rival", "directed"),
+      ...between(bob, alice),
+    });
+    expect(reverse.status).toBe(HttpStatus.CREATED);
+  });
+
+  it("rejects a symmetric custom name repeated in the reversed order with another case", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const first = await createRelationship(accessToken, {
+      ...customType("Oath kin", "symmetric"),
+      ...between(alice, bob),
+    });
+    expect(first.status).toBe(HttpStatus.CREATED);
+
+    const reversed = await createRelationship(accessToken, {
+      ...customType("oath kin", "symmetric"),
+      ...between(bob, alice),
+    });
+    expect(reversed.status).toBe(HttpStatus.CONFLICT);
+    expect(reversed.body.code).toBe("relationship_duplicate");
+  });
+
+  it("rejects a symmetric custom name that reverses an existing directed one", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const { greater, smaller } = orderedIds(alice, bob);
+    const directed = await createRelationship(accessToken, {
+      ...customType("Sworn rival", "directed"),
+      ...between(greater, smaller),
+    });
+    expect(directed.status).toBe(HttpStatus.CREATED);
+
+    const symmetric = await createRelationship(accessToken, {
+      ...customType("sworn rival", "symmetric"),
+      ...between(smaller, greater),
+    });
+    expect(symmetric.status).toBe(HttpStatus.CONFLICT);
+    expect(symmetric.body.code).toBe("relationship_duplicate");
+  });
+
+  it("rejects a directed custom name that reverses an existing symmetric one", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+    const { greater, smaller } = orderedIds(alice, bob);
+    const symmetric = await createRelationship(accessToken, {
+      ...customType("Sworn rival", "symmetric"),
+      ...between(smaller, greater),
+    });
+    expect(symmetric.status).toBe(HttpStatus.CREATED);
+
+    const directed = await createRelationship(accessToken, {
+      ...customType("sworn rival", "directed"),
+      ...between(greater, smaller),
+    });
+    expect(directed.status).toBe(HttpStatus.CONFLICT);
+    expect(directed.body.code).toBe("relationship_duplicate");
+  });
+
+  it("stores exactly one of two concurrent equivalent creates", async () => {
+    const { accessToken, alice, bob } = await seedPair();
+
+    const responses = await Promise.all([
+      createRelationship(accessToken, { ...EDGE.stepParentOf, ...between(alice, bob) }),
+      createRelationship(accessToken, { ...EDGE.stepChildOf, ...between(bob, alice) }),
+    ]);
+
+    const statuses = responses.map((res) => res.status).sort((left, right) => left - right);
+    expect(statuses).toEqual([HttpStatus.CREATED, HttpStatus.CONFLICT]);
+    const rejected = responses.find((res) => res.status === HttpStatus.CONFLICT);
+    expect(rejected?.body.code).toBe("relationship_duplicate");
+    const pair = await authed("get", "/api/character-relationships", accessToken).query({
+      otherCharacterId: bob,
+      scope: "character",
+      scopeId: alice,
+    });
+    expect(pair.status).toBe(HttpStatus.OK);
+    expect(pair.body.totalCount).toBe(1);
   });
 });

@@ -15,6 +15,7 @@ export * from "./character-groups.js";
 export * from "./character-path.js";
 export * from "./character-portability.js";
 export * from "./character-relationship-custom-types.js";
+export * from "./character-relationship-duplicate.js";
 export * from "./character-relationship-role-suggestions.js";
 export * from "./character-relationships-list.js";
 export * from "./character-relationships.js";

@@ -35,6 +35,7 @@ const CATALOG = {
   acquaintance_of: { category: "social", directionality: "symmetric" },
   ally_of: { category: "social", directionality: "symmetric" },
   companion_of: { category: "social", directionality: "symmetric" },
+  distrusts: { category: "social", directionality: "directed" },
   enemy_of: { category: "conflict", directionality: "symmetric" },
   engaged_to: { category: "romantic", directionality: "symmetric" },
   friend_of: { category: "social", directionality: "symmetric" },
@@ -940,9 +941,9 @@ describe("GET /api/character-relationships masking", () => {
       directionality: null,
       id: fixture.edgeId,
       isCanonical: null,
-      source: { avatar: null, id: fixture.ogion, name: "Ogion" },
+      source: { avatar: null, gender: "unknown", id: fixture.ogion, name: "Ogion" },
       sourceLabel: null,
-      target: { avatar: null, id: fixture.ged, name: "Ged" },
+      target: { avatar: null, gender: "unknown", id: fixture.ged, name: "Ged" },
       targetLabel: null,
       type: null,
       typeHidden: true,
@@ -1980,5 +1981,310 @@ describe("authoring CRUD reflected in GET /api/character-relationships", () => {
     const page = await listPage(accessToken, characterScope(fixture.hub));
 
     expect(page.totalCount).toBe(0);
+  });
+});
+
+describe("GET /api/character-relationships participant gender", () => {
+  async function createGenderedCharacter(
+    token: string,
+    character: { customGender?: string; gender: string; name: string },
+  ): Promise<string> {
+    const res = await authed("post", "/api/characters", token).send({ character });
+    expect(res.status).toBe(HttpStatus.CREATED);
+    return res.body.id;
+  }
+
+  it("returns each participant's gender on a list item", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const tenar = await createGenderedCharacter(accessToken, { gender: "female", name: "Tenar" });
+    const ged = await createCharacter(accessToken, "Ged");
+    const edgeId = await createEdge(accessToken, { source: tenar, target: ged, type: "mentor_of" });
+
+    const page = await listPage(accessToken, characterScope(tenar));
+
+    const { relationship } = itemOf(page, edgeId);
+    expect(relationship.source).toMatchObject({ gender: "female", id: tenar });
+    expect(relationship.target).toMatchObject({ gender: "unknown", id: ged });
+  });
+
+  it("returns each participant's gender in the safe details", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const tenar = await createGenderedCharacter(accessToken, { gender: "female", name: "Tenar" });
+    const ged = await createCharacter(accessToken, "Ged");
+    const edgeId = await createEdge(accessToken, { source: tenar, target: ged, type: "mentor_of" });
+
+    const details = await readDetails(accessToken, edgeId, characterScope(tenar));
+
+    expect(details.relationship.source).toMatchObject({ gender: "female", id: tenar });
+    expect(details.relationship.target).toMatchObject({ gender: "unknown", id: ged });
+  });
+
+  it("returns a custom gender as custom", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const orm = await createGenderedCharacter(accessToken, {
+      customGender: "Dragonkind",
+      gender: "custom",
+      name: "Orm Embar",
+    });
+    const ged = await createCharacter(accessToken, "Ged");
+    const edgeId = await createEdge(accessToken, { source: orm, target: ged, type: "mentor_of" });
+
+    const page = await listPage(accessToken, characterScope(ged));
+
+    expect(itemOf(page, edgeId).relationship.source).toMatchObject({ gender: "custom", id: orm });
+  });
+
+  it("keeps the participant gender on a type-hidden relationship", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createStandaloneBook(accessToken, "The Tombs of Atuan", { page: 60 });
+    const tenar = await createGenderedCharacter(accessToken, { gender: "female", name: "Tenar" });
+    const manan = await createCharacter(accessToken, "Manan");
+    const edgeId = await createEdge(accessToken, {
+      source: tenar,
+      states: [{ bookId, isTypeSpoiler: true }],
+      target: manan,
+      type: "mentor_of",
+    });
+
+    const page = await listPage(accessToken, bookScope(bookId));
+
+    expect(itemOf(page, edgeId).relationship).toMatchObject({
+      source: { gender: "female", id: tenar },
+      type: null,
+      typeHidden: true,
+    });
+  });
+});
+
+describe("GET /api/character-relationships pair filter", () => {
+  type PairEdges = { backward: string; forward: string; hub: string; other: string };
+
+  type PairInBook = {
+    bookId: string;
+    hub: string;
+    other: string;
+    typeHidden: string;
+    visible: string;
+  };
+
+  async function seedPairEdges(token: string): Promise<PairEdges> {
+    const [hub, other, outsider] = await createCast(token, ["Ogion", "Ged", "Vetch"]);
+    const forward = await createEdge(token, {
+      source: hub,
+      sourceLabel: "master",
+      target: other,
+      type: "mentor_of",
+    });
+    const backward = await createEdge(token, { source: other, target: hub, type: "distrusts" });
+    await createEdge(token, {
+      source: hub,
+      sourceLabel: "master",
+      target: outsider,
+      type: "distrusts",
+    });
+    await createEdge(token, { source: other, target: outsider, type: "rival_of" });
+    return { backward, forward, hub, other };
+  }
+
+  async function seedPairInBook(token: string): Promise<PairInBook> {
+    const bookId = await createStandaloneBook(token, "Tehanu", { page: 50 });
+    const [hub, other, outsider] = await createCast(token, ["Ogion", "Ged", "Vetch"]);
+    const visible = await createEdge(token, {
+      source: hub,
+      states: [{ bookId }],
+      target: other,
+      type: "mentor_of",
+    });
+    await createEdge(token, {
+      source: other,
+      states: [{ bookId, hideRelationshipAsSpoiler: true }],
+      target: hub,
+      type: "distrusts",
+    });
+    await createEdge(token, {
+      source: hub,
+      states: [{ bookId, introducedPage: 200 }],
+      target: other,
+      type: "rival_of",
+    });
+    const typeHidden = await createEdge(token, {
+      source: hub,
+      states: [{ bookId, isTypeSpoiler: true }],
+      target: other,
+      type: "partner_of",
+    });
+    await createEdge(token, { source: hub, states: [{ bookId }], target: outsider });
+    return { bookId, hub, other, typeHidden, visible };
+  }
+
+  function pairInBookQuery(fixture: PairInBook): ListQuery {
+    return characterScope(fixture.hub, {
+      contextBookId: fixture.bookId,
+      otherCharacterId: fixture.other,
+    });
+  }
+
+  it("returns only the relationships between the two characters in either direction", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairEdges(accessToken);
+
+    const page = await listPage(
+      accessToken,
+      characterScope(fixture.hub, { otherCharacterId: fixture.other }),
+    );
+
+    expect(sorted(idsOf(page.items))).toEqual(sorted([fixture.forward, fixture.backward]));
+    expect(page.totalCount).toBe(2);
+  });
+
+  it("returns the same relationships when the two characters swap places", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairEdges(accessToken);
+
+    const ids = await listIds(
+      accessToken,
+      characterScope(fixture.other, { otherCharacterId: fixture.hub }),
+    );
+
+    expect(sorted(ids)).toEqual(sorted([fixture.forward, fixture.backward]));
+  });
+
+  it("filters the pair before paging so every one-item page reports the pair total", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairEdges(accessToken);
+    const query = characterScope(fixture.hub, { otherCharacterId: fixture.other, pageSize: 1 });
+
+    const first = await listPage(accessToken, query);
+    const second = await listPage(accessToken, { ...query, pageNumber: 2 });
+
+    expect(first).toMatchObject({ pagesCount: 2, totalCount: 2 });
+    expect(second).toMatchObject({ pagesCount: 2, totalCount: 2 });
+    expect(first.items).toHaveLength(1);
+    expect(second.items).toHaveLength(1);
+    expect(sorted([...idsOf(first.items), ...idsOf(second.items)])).toEqual(
+      sorted([fixture.forward, fixture.backward]),
+    );
+  });
+
+  it("narrows the pair by relationship type", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairEdges(accessToken);
+
+    const page = await listPage(
+      accessToken,
+      characterScope(fixture.hub, {
+        otherCharacterId: fixture.other,
+        relationshipTypes: "distrusts",
+      }),
+    );
+
+    expect(idsOf(page.items)).toEqual([fixture.backward]);
+    expect(page.totalCount).toBe(1);
+  });
+
+  it("narrows the pair by a search term", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairEdges(accessToken);
+
+    const page = await listPage(
+      accessToken,
+      characterScope(fixture.hub, { otherCharacterId: fixture.other, q: "master" }),
+    );
+
+    expect(idsOf(page.items)).toEqual([fixture.forward]);
+    expect(page.totalCount).toBe(1);
+  });
+
+  it("omits a pair relationship whose only state hides it in the global view", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createStandaloneBook(accessToken, "Tehanu", { finished: true });
+    const [hub, other] = await createCast(accessToken, ["Ogion", "Ged"]);
+    const visible = await createEdge(accessToken, {
+      source: hub,
+      target: other,
+      type: "mentor_of",
+    });
+    await createEdge(accessToken, {
+      source: other,
+      states: [{ bookId, hideRelationshipAsSpoiler: true }],
+      target: hub,
+      type: "distrusts",
+    });
+
+    const page = await listPage(accessToken, characterScope(hub, { otherCharacterId: other }));
+
+    expect(idsOf(page.items)).toEqual([visible]);
+    expect(page.totalCount).toBe(1);
+  });
+
+  it("omits spoiler-hidden and not yet introduced pair relationships from a context book view and its count", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairInBook(accessToken);
+
+    const page = await listPage(accessToken, pairInBookQuery(fixture));
+
+    expect(sorted(idsOf(page.items))).toEqual(sorted([fixture.visible, fixture.typeHidden]));
+    expect(page.totalCount).toBe(2);
+  });
+
+  it("returns a type-hidden pair relationship with its type masked in a context book view", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPairInBook(accessToken);
+
+    const page = await listPage(accessToken, pairInBookQuery(fixture));
+
+    expect(itemOf(page, fixture.typeHidden).relationship).toMatchObject({
+      type: null,
+      typeHidden: true,
+    });
+  });
+
+  it("returns an empty page when the other character belongs to another user", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const [hub, other] = await createCast(owner.accessToken, ["Ogion", "Ged"]);
+    await createEdge(owner.accessToken, { source: hub, target: other, type: "mentor_of" });
+    const stranger = await context.registerVerifyAndLogin();
+    const foreign = await createCharacter(stranger.accessToken, "Cob");
+
+    const res = await listRequest(
+      owner.accessToken,
+      characterScope(hub, { otherCharacterId: foreign }),
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body).toMatchObject({ items: [], totalCount: 0 });
+  });
+
+  it("rejects otherCharacterId on the book scope", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const [ged] = await createCast(accessToken, ["Ged"]);
+
+    const res = await listRequest(accessToken, bookScope(MISSING_ID, { otherCharacterId: ged }));
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.body.errorsMessages).toEqual(includesErrorOn("otherCharacterId"));
+  });
+
+  it("rejects otherCharacterId equal to the scope character", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const [ged] = await createCast(accessToken, ["Ged"]);
+
+    const res = await listRequest(accessToken, characterScope(ged, { otherCharacterId: ged }));
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.body.errorsMessages).toEqual(includesErrorOn("otherCharacterId"));
+  });
+
+  it("rejects an otherCharacterId that is not a UUID", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const [ged] = await createCast(accessToken, ["Ged"]);
+
+    const res = await listRequest(
+      accessToken,
+      characterScope(ged, { otherCharacterId: "not-a-uuid" }),
+    );
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.body.errorsMessages).toEqual(includesErrorOn("otherCharacterId"));
   });
 });

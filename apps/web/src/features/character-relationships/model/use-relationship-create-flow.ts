@@ -5,7 +5,6 @@ import type { UseFormReturn } from "react-hook-form";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import { assertNever } from "@/lib/assert-never";
@@ -15,7 +14,7 @@ import type {
   RelationshipCreateBookContextKind,
   RelationshipCreateFocusTarget,
   RelationshipCreateSection,
-  RelationshipCreateStep,
+  RelationshipCreateSections,
 } from "./relationship-create-step";
 import type {
   RelationshipFormField,
@@ -26,9 +25,6 @@ import type { RelationshipFieldErrorReason } from "./relationship-save-error";
 
 import { toVisibleCreateParticipantField } from "./relationship-create-semantics";
 import {
-  CREATE_STEP1_FIELDS,
-  hasCreatePositionValues,
-  hasCreateSpoilerFlags,
   isCreatePairError,
   planCreateErrorReveal,
   toCreateErrorFields,
@@ -36,13 +32,12 @@ import {
 import { focusFirstRelationshipControl } from "./relationship-editor-focus";
 import { toRelationshipSaveError } from "./relationship-save-error";
 
-const CREATE_FLOW_ERRORS = {
-  pair: "root.pair",
-  root: "root.server",
-} as const;
-
-type CreateSectionsState = Record<RelationshipCreateSection, boolean> & {
-  hasEnteredBookStep: boolean;
+const CREATE_FLOW = {
+  closedSections: { details: false, positions: false, spoilers: false },
+  errors: { pair: "root.pair", root: "root.server" },
+} as const satisfies {
+  closedSections: RelationshipCreateSections;
+  errors: Record<string, `root.${string}`>;
 };
 
 type UseRelationshipCreateFlowArgs = {
@@ -51,12 +46,6 @@ type UseRelationshipCreateFlowArgs = {
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
   onFamilyCycle: (overridable: boolean) => void;
   orientation: CreateOrientation;
-};
-
-const INITIAL_CREATE_SECTIONS: CreateSectionsState = {
-  hasEnteredBookStep: false,
-  positions: false,
-  spoilers: false,
 };
 
 export function useRelationshipCreateFlow({
@@ -68,14 +57,10 @@ export function useRelationshipCreateFlow({
 }: UseRelationshipCreateFlowArgs) {
   const t = useTranslations("relationships.editor.errors");
   const tToast = useTranslations("relationships.toast");
-  const [step, setStep] = useState<RelationshipCreateStep>("edge");
-  const [sections, setSections] = useState<CreateSectionsState>(INITIAL_CREATE_SECTIONS);
+  const [sections, setSections] = useState<RelationshipCreateSections>(CREATE_FLOW.closedSections);
   const [, setFocusRevision] = useState(0);
   const pendingFocus = useRef<Nullable<RelationshipCreateFocusTarget>>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const bookStepHeadingRef = useRef<HTMLHeadingElement>(null);
-  const edgeStepRef = useRef<HTMLDivElement>(null);
-  const isSettlingBookStep = useRef(false);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const pairErrorRef = useRef<HTMLParagraphElement>(null);
   const rootErrorRef = useRef<HTMLDivElement>(null);
 
@@ -83,13 +68,9 @@ export function useRelationshipCreateFlow({
     const target = pendingFocus.current;
     if (target === null) return;
     pendingFocus.current = null;
-    isSettlingBookStep.current = false;
     switch (target.kind) {
-      case "book-step":
-        bookStepHeadingRef.current?.focus();
-        return;
-      case "edge-step":
-        focusFirstRelationshipControl(edgeStepRef.current);
+      case "details":
+        focusFirstRelationshipControl(detailsRef.current);
         return;
       case "field":
         form.setFocus(target.field);
@@ -110,16 +91,10 @@ export function useRelationshipCreateFlow({
     setFocusRevision((revision) => revision + 1);
   }
 
-  function showStep(next: RelationshipCreateStep) {
-    if (next === step) return;
-    flushSync(() => setStep(next));
-    bodyRef.current?.scrollTo({ top: 0 });
-  }
-
   function openSections(toOpen: readonly RelationshipCreateSection[]) {
     if (toOpen.length === 0) return;
     setSections((current) => ({
-      ...current,
+      details: current.details || toOpen.includes("details"),
       positions: current.positions || toOpen.includes("positions"),
       spoilers: current.spoilers || toOpen.includes("spoilers"),
     }));
@@ -131,44 +106,12 @@ export function useRelationshipCreateFlow({
       requestFocus({ kind: "root" });
       return;
     }
-    showStep(reveal.step);
     openSections(reveal.sections);
     requestFocus(reveal.focus);
   }
 
   function collectErrorFields(): RelationshipFormField[] {
     return toCreateErrorFields((field) => form.getFieldState(field).error !== undefined);
-  }
-
-  function enterBookStep() {
-    isSettlingBookStep.current = true;
-    const bookState = form.getValues("bookState");
-    setSections((current) =>
-      current.hasEnteredBookStep
-        ? current
-        : {
-            hasEnteredBookStep: true,
-            positions: current.positions || hasCreatePositionValues(bookState),
-            spoilers: current.spoilers || hasCreateSpoilerFlags(bookState),
-          },
-    );
-    showStep("book");
-    requestFocus({ kind: "book-step" });
-  }
-
-  async function goToBookStep() {
-    const isStepValid = await form.trigger(CREATE_STEP1_FIELDS);
-    if (!isStepValid) {
-      revealErrors(collectErrorFields());
-      return;
-    }
-    form.clearErrors("root");
-    enterBookStep();
-  }
-
-  function goToEdgeStep() {
-    showStep("edge");
-    requestFocus({ kind: "edge-step" });
   }
 
   function reportFieldError({
@@ -180,8 +123,7 @@ export function useRelationshipCreateFlow({
   }) {
     const message = reason === "duplicate" ? t("duplicateCreate") : t(reason);
     if (isCreatePairError({ bookContextKind, field, reason })) {
-      form.setError(CREATE_FLOW_ERRORS.pair, { message });
-      showStep("edge");
+      form.setError(CREATE_FLOW.errors.pair, { message });
       requestFocus({ kind: "pair" });
       return;
     }
@@ -195,7 +137,7 @@ export function useRelationshipCreateFlow({
       toVisibleCreateParticipantField({ directionality, field, orientation }),
     );
     for (const field of fields) form.setError(field, { message: t("invalidValue") });
-    form.setError(CREATE_FLOW_ERRORS.root, { message: t("validation") });
+    form.setError(CREATE_FLOW.errors.root, { message: t("validation") });
     revealErrors(fields);
   }
 
@@ -221,24 +163,16 @@ export function useRelationshipCreateFlow({
   }
 
   return {
-    bodyRef,
-    bookStepHeadingRef,
-    canSubmitBookStep: () => !isSettlingBookStep.current,
-    clearPairError: () => form.clearErrors(CREATE_FLOW_ERRORS.pair),
-    edgeStepRef,
-    goToBookStep,
-    goToEdgeStep,
+    clearPairError: () => form.clearErrors(CREATE_FLOW.errors.pair),
+    detailsRef,
     openPositions: () => openSections(["positions"]),
     pairErrorRef,
     rejectSubmit: () => revealErrors(collectErrorFields()),
     reportSaveError,
-    resetSections: () => setSections(INITIAL_CREATE_SECTIONS),
+    resetSections: () => setSections(CREATE_FLOW.closedSections),
     rootErrorRef,
-    sections: { positions: sections.positions, spoilers: sections.spoilers },
+    sections,
     setSectionOpen: (section: RelationshipCreateSection, open: boolean) =>
-      setSections((current) =>
-        section === "positions" ? { ...current, positions: open } : { ...current, spoilers: open },
-      ),
-    step,
+      setSections((current) => ({ ...current, [section]: open })),
   };
 }

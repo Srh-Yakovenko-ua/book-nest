@@ -114,6 +114,12 @@ export class CharacterRelationshipsController {
     required: false,
   })
   @ApiQuery({
+    description:
+      "Only relationships between the scope character and this character, in either direction (character scope only, must differ from scopeId)",
+    name: "otherCharacterId",
+    required: false,
+  })
+  @ApiQuery({
     description: "Search over visible names, labels and descriptions, 2 to 100 characters",
     name: "q",
     required: false,

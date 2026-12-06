@@ -47,6 +47,22 @@ export function buildRelationshipLockKey({
   return `crel:${userId}:${prefix}:${sourceCharacterId}:${targetCharacterId}:${suffix}`;
 }
 
+export function buildRelationshipPairLockKey({
+  firstCharacterId,
+  secondCharacterId,
+  userId,
+}: {
+  firstCharacterId: string;
+  secondCharacterId: string;
+  userId: string;
+}): string {
+  const [lowerId, higherId] =
+    firstCharacterId <= secondCharacterId
+      ? [firstCharacterId, secondCharacterId]
+      : [secondCharacterId, firstCharacterId];
+  return `crel-pair:${userId}:${lowerId}:${higherId}`;
+}
+
 export function canonicalizeRelationshipEndpoints({
   directionality,
   sourceCharacterId,

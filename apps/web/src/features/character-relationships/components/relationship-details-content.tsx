@@ -196,6 +196,7 @@ export function RelationshipDetailsContent({
         ) : (
           <>
             <RelationshipTypeSection
+              focusCharacterId={toRelationshipFocusCharacterId(scope)}
               isRevealPending={isTypeRevealPending}
               onReveal={() => requestReveal({ kind: "type" })}
               relationship={details.relationship}

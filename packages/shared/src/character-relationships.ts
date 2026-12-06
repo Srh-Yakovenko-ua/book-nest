@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { CHARACTER_INT4_MAX } from "./characters.js";
+import { CHARACTER_INT4_MAX, CharacterGenderSchema } from "./characters.js";
 import { type Nullable, readingPositionQueryFields } from "./common.js";
 import { MediaViewSchema } from "./media.js";
 
@@ -621,6 +621,7 @@ export type CharacterRelationshipDetailsView = z.infer<
 
 export const SafeParticipantViewSchema = z.object({
   avatar: MediaViewSchema.nullable(),
+  gender: CharacterGenderSchema.nullish(),
   id: z.string(),
   name: z.string(),
 });

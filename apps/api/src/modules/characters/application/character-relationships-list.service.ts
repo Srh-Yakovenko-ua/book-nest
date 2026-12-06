@@ -7,7 +7,11 @@ import type {
   SafeParticipantView,
 } from "@app/shared";
 
-import { CHARACTER_RELATIONSHIP_ERROR_CODES, readingPositionFromQuery } from "@app/shared";
+import {
+  CHARACTER_RELATIONSHIP_ERROR_CODES,
+  CharacterGenderSchema,
+  readingPositionFromQuery,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type {
@@ -59,7 +63,10 @@ export class CharacterRelationshipsListService {
     }
     const { ids, totalCount } = await this.listRepository.searchVisible({
       ...pageSlice({ pageNumber, pageSize }),
-      characterId: query.scope === "character" ? query.scopeId : null,
+      characterFocus:
+        query.scope === "character"
+          ? { characterId: query.scopeId, otherCharacterId: query.otherCharacterId ?? null }
+          : null,
       filters: {
         bookId: query.bookId,
         categories: query.categories,
@@ -176,6 +183,7 @@ export class CharacterRelationshipsListService {
   private toParticipantView(character: ListParticipantRow): SafeParticipantView {
     return {
       avatar: this.viewMapper.mediaViewOf(character.avatarMedia),
+      gender: CharacterGenderSchema.parse(character.gender),
       id: character.id,
       name: character.name,
     };

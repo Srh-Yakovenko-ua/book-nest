@@ -57,6 +57,10 @@ export type RelationshipSaveError =
 
 type ServerField = keyof typeof SERVER_FIELD_TO_FORM_FIELD;
 
+export function isRelationshipDuplicateError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate;
+}
+
 export function isRelationshipGone(error: unknown): boolean {
   return isApiErrorStatus(error, HTTP_STATUS.notFound);
 }

@@ -1,0 +1,804 @@
+{
+  "spec": "docs/specs/relationship-creation/spec.md",
+  "generatedAt": "2026-12-05T18:45:58Z",
+  "worktree": "relationship-panel",
+  "base": "2ddd1096 (origin/dev)",
+  "scope": {
+    "included": [
+      "Stage 1 items 1-5",
+      "Stage 2 items 1-4",
+      "Stage 3 items 1-6",
+      "Здача кожного етапу (tests + typecheck per stage)"
+    ],
+    "excluded": [
+      {
+        "item": "Changing the create API contract (type, sourceCharacterId, targetCharacterId)",
+        "reason": "Spec Stage 1 'Точки опори': API keeps accepting the catalog type and side ids; the pair item is UI-only."
+      },
+      {
+        "item": "Changing RelationshipBookStateStatus enum",
+        "reason": "Spec Stage 3.1: 'Залиш чинний enum'."
+      },
+      {
+        "item": "Implementing an independent secrecy flag",
+        "reason": "Spec Stage 3.1 asks only to evaluate it; T25 records the verdict. Implementation would be a new spec (shared + prisma + BE)."
+      },
+      {
+        "item": "Merging inverse pairs in the edit-form type picker (relationship-type-fields.tsx / relationship-type-picker.tsx)",
+        "reason": "Stage 1 targets the create select; edit cannot change participants or direction (uk editor.editDescription). Pending D6."
+      }
+    ]
+  },
+  "paths": {
+    "W": "apps/web/src/features/character-relationships",
+    "MSG": "apps/web/src/messages/{uk,en}.json"
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "stage": 1,
+      "title": "Picker entries: one entry per inverse pair, symmetric type or one-way type",
+      "specRef": "Stage 1.2",
+      "layer": "web-model",
+      "files": [
+        "W/model/relationship-type-options.ts (new)",
+        "W/model/relationship-type-options.test.ts (new)"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Entries are derived from RELATIONSHIP_CATEGORY_TYPES + getInverseRelationshipType, no hand-written pair list",
+        "Exactly 52 entries: 19 inverse-pair entries, 26 symmetric, 7 one-way directed (catalog has 71 types)",
+        "Each pair entry carries both member types and a stable canonical member (the one first in RelationshipTypeSchema order)",
+        "Search returns the step pair entry for both 'мачуха' and 'падчерка' (and en 'stepmother' / 'stepdaughter'), matching any member label and any gendered kinRoles variant",
+        "Category filter still narrows entries; every pair stays in its single category (all 19 pairs share a category, verified)"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T2",
+      "stage": 1,
+      "title": "i18n for pair entries, role choice and custom directionality",
+      "specRef": "Stage 1.2, 1.3, 1.5",
+      "layer": "i18n",
+      "files": ["MSG"],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Pair entry label is composed from the two existing localized type names through one template key \"{roleA} ↔ {roleB}\" (uk and en), no per-pair keys",
+        "editor.customType options read 'Однаковий для обох' / 'Від одного персонажа до іншого' (en equivalents), replacing 'Взаємний' / 'В одному напрямку'",
+        "Every new key exists in both uk.json and en.json, no hardcoded Cyrillic in TSX"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T3",
+      "stage": 1,
+      "title": "RelationshipTypeSearchPicker renders T1 entries",
+      "specRef": "Stage 1.2",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-type-search-picker.tsx",
+        "W/components/relationship-create-type-fields.tsx",
+        "W/model/relationship-create-type-actions.ts"
+      ],
+      "dependsOn": ["T1", "T2"],
+      "mandatory": true,
+      "doneWhen": [
+        "Picker lists one item per pair; picking it sets form type to the pair's canonical member and resets orientation to forward",
+        "Trigger shows the pair label while a pair member is selected; data-checked marks the pair item for either member",
+        "Category chips, search input and 'Власний тип' button still present"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T4",
+      "stage": 1,
+      "title": "Role-choice model with stable name order",
+      "specRef": "Stage 1.3, Точки опори (existing mapping)",
+      "layer": "web-model",
+      "files": [
+        "W/model/relationship-create-semantics.ts",
+        "W/model/use-relationship-semantics-text.ts",
+        "W/model/relationship-create-semantics.test.ts"
+      ],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "doneWhen": [
+        "Model returns a discriminated union: symmetric -> one statement, no options; inverse pair or custom directed -> two options; one-way directed -> two full sentences with swapped names",
+        "Both options list participantA first and participantB second; only the role assignment differs between them",
+        "Choosing an option maps through toEffectiveCreateEndpoints to exactly one edge {type, sourceCharacterId, targetCharacterId}; toCreateRelationshipRequest output unchanged in shape",
+        "Unknown gender (undefined or 'other') yields the neutral catalog/kinRoles 'other' label",
+        "Test: picking 'Rhaenyra is падчерка' with step pair yields source=Alicent, target=Rhaenyra, type=step_parent_of (or the equivalent canonical edge), asserted from the spec, not from the implementation"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T5",
+      "stage": 1,
+      "title": "RelationshipOrientationField: vertical radio cards, names in stable order",
+      "specRef": "Stage 1.3, 3.5 (vertical radio cards)",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-orientation-field.tsx",
+        "W/components/relationship-orientation-field.test.tsx",
+        "W/components/relationship-create-form.tsx"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "Each card shows both names in the same order (A then B) with each one's role; arrow keys move between cards (Radix RadioGroup)",
+        "Symmetric type renders one statement and no radiogroup",
+        "One-way directed type renders two full sentences with swapped names as the two options",
+        "Each option is one radio with an accessible name containing both names and roles"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T6",
+      "stage": 1,
+      "title": "Custom type: name + 'Однаковий для обох' / 'Від одного персонажа до іншого'",
+      "specRef": "Stage 1.5",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-type-fields.tsx",
+        "W/components/relationship-preview.tsx"
+      ],
+      "dependsOn": ["T2", "T5"],
+      "mandatory": true,
+      "doneWhen": [
+        "'Власний тип' stays in the select; custom block shows the name field and a Segmented with the two new labels bound to the existing directionality field",
+        "Directed custom shows the T5 role choice; symmetric custom shows one statement",
+        "Exactly one aria-live preview region in the dialog (relationship-preview.tsx keeps its single sr-only live node)"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T7",
+      "stage": 1,
+      "title": "Short book context block with full title accessible; keep preselect and picker",
+      "specRef": "Stage 1.1",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-book-field.tsx",
+        "W/components/relationship-create-book-section.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "For 'fixed' and 'auto' book contexts a compact block shows the book title truncated, with the full title reachable (tooltip on focus/hover and in the accessible name)",
+        "'auto' context no longer renders only the error slot",
+        "Profile character stays preselected (RelationshipFocusParticipant) and the second picker still shows avatar + qualifier (regression test)"
+      ],
+      "status": "implemented, verified (A2; auto-title and avatar regression tests written, CI pending)"
+    },
+    {
+      "id": "T8",
+      "stage": 1,
+      "title": "One role formatter shared by preview, card and details",
+      "specRef": "Stage 1.4",
+      "layer": "web-model",
+      "files": [
+        "W/model/use-relationship-pair-sides.ts",
+        "W/model/use-relationship-semantics-text.ts",
+        "W/model/use-relationship-role-label.ts",
+        "W/model/relationship-pair-presentation.test.ts"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "Preview (relationship-preview.tsx), card (relationship-card.tsx) and details (relationship-type-section.tsx) all get role text from one formatter",
+        "Formatter returns per side: role (derived from type) and note (legacy sourceLabel/targetLabel, deduped as in toSideNote)",
+        "typeHidden or type === null returns no role for either side (no role text derived)"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T9",
+      "stage": 1,
+      "title": "Profile card: accent the other character and their role toward the profile",
+      "specRef": "Stage 1.4",
+      "layer": "web-component",
+      "files": ["W/components/relationship-card.tsx", "W/components/relationship-card.test.tsx"],
+      "dependsOn": ["T8"],
+      "mandatory": true,
+      "doneWhen": [
+        "On Rhaenyra's profile the card for the step pair reads 'Alicent Hightower — мачуха' (gendered per D2) with the other character emphasised",
+        "Legacy labels still render as notes; typeHidden card shows no role text and keeps 'Тип зв’язку приховано'"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T10",
+      "stage": 1,
+      "title": "Details dialog shows both roles",
+      "specRef": "Stage 1.4",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-type-section.tsx",
+        "W/components/relationship-details-content.test.tsx"
+      ],
+      "dependsOn": ["T8"],
+      "mandatory": true,
+      "doneWhen": [
+        "Details list 'Rhaenyra Targaryen — падчерка' and 'Alicent Hightower — мачуха' (gendered per D2)",
+        "Legacy labels preserved; hidden type renders SpoilerGate and no role text"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T11",
+      "stage": 1,
+      "title": "BE: participant gender in reader views",
+      "specRef": "Stage 1.3/1.4 (gendered roles)",
+      "layer": "contract",
+      "files": [
+        "packages/shared/src/character-relationships.ts (SafeParticipantViewSchema)",
+        "apps/api/src/modules/characters/application/character-relationships-list.service.ts",
+        "apps/api/src/modules/characters/application/relationship-context.service.ts",
+        "apps/api/src/modules/characters/infrastructure/character-relationships-list.repository.ts",
+        "apps/api/src/modules/characters/api/character-relationships.controller.test.ts",
+        "apps/web/src/shared/api/generated/** (pnpm gen:api)"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "SafeParticipantViewSchema has gender nullable/optional (backward compatible), both toParticipantView mappers (list and details) fill it from the character",
+        "Controller test asserts gender on list item and details participants",
+        "/blast-radius run; change reaches dev through a PR",
+        "FE treats missing, null or unknown gender as neutral catalog label"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T12",
+      "stage": 1,
+      "title": "Stage 1 regression tests",
+      "specRef": "Здача кожного етапу",
+      "layer": "test",
+      "files": [
+        "W/model/relationship-type-options.test.ts",
+        "W/model/relationship-create-semantics.test.ts",
+        "W/components/relationship-orientation-field.test.tsx",
+        "W/components/relationship-card.test.tsx",
+        "W/components/relationship-details-content.test.tsx"
+      ],
+      "dependsOn": ["T1", "T4", "T5", "T8", "T9", "T10"],
+      "mandatory": true,
+      "doneWhen": [
+        "A test fails if the saved edge assigns the wrong role (swapped source/target)",
+        "A test fails if role text appears for a typeHidden relationship in card or details",
+        "Search-by-both-names, symmetric single statement and one-way two sentences each have a test"
+      ],
+      "status": "implemented, CI pending (tests written, not run locally per the project test policy)"
+    },
+    {
+      "id": "T13",
+      "stage": 2,
+      "title": "Single create dialog with collapsible 'Подробиці для цієї книги'",
+      "specRef": "Stage 2.1",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-form.tsx",
+        "W/components/relationship-create-footer.tsx",
+        "W/components/relationship-create-book-state-step.tsx",
+        "W/model/use-relationship-create-flow.ts",
+        "W/model/relationship-create-step.ts",
+        "MSG"
+      ],
+      "dependsOn": ["T5", "T7"],
+      "mandatory": true,
+      "doneWhen": [
+        "No Stepper and no 'Далі'/'Назад'; one submit button 'Створити зв’язок'",
+        "Main path: book context, participants, type, roles when needed, preview, submit",
+        "'Подробиці для цієї книги' collapsible holds description, status, intensity, positions, spoilers; collapsed by default",
+        "Values typed into the section survive collapse and re-expand and are sent on submit (test)"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T14",
+      "stage": 2,
+      "title": "Error in a collapsed field: expand, show message, move focus",
+      "specRef": "Stage 2.1",
+      "layer": "web-model",
+      "files": [
+        "W/model/relationship-create-step.ts",
+        "W/model/use-relationship-create-flow.ts",
+        "W/model/relationship-create-step.test.ts"
+      ],
+      "dependsOn": ["T13"],
+      "mandatory": true,
+      "doneWhen": [
+        "planCreateErrorReveal plans sections (details, positions, spoilers) instead of steps",
+        "Client or server error on e.g. bookState.introducedPage expands details and positions, renders FieldError next to the input and focuses it (test)"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T15",
+      "stage": 2,
+      "title": "BE: list filter by counterpart character",
+      "specRef": "Stage 2.2",
+      "layer": "contract",
+      "files": [
+        "packages/shared/src/character-relationships-list.ts",
+        "apps/api/src/modules/characters/infrastructure/character-relationships-list.repository.ts",
+        "apps/api/src/modules/characters/application/character-relationships-list.service.ts",
+        "apps/api/src/modules/characters/api/character-relationships.controller.test.ts",
+        "apps/web/src/shared/api/generated/**"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "CharacterRelationshipListQuerySchema accepts optional otherCharacterId (uuid); with scopeId it restricts to edges between exactly this pair in either source/target order, applied in the query before pagination",
+        "Reader projection still applies (hidden relationships omitted, typeHidden masked)",
+        "Controller test covers both endpoint orders"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T33",
+      "stage": 2,
+      "title": "BE: duplicate rule covers inverse and symmetric orders on create and update, race-safe",
+      "specRef": "Stage 2.4, D5",
+      "layer": "backend",
+      "files": [
+        "apps/api/src/modules/characters/infrastructure/character-relationships.repository.ts",
+        "apps/api/src/modules/characters/application/character-relationships.service.ts",
+        "apps/api/src/modules/characters/**/*.test.ts",
+        "packages/shared/src/character-relationship-duplicate.ts (rule moved to shared so FE match and BE check share one source)"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Duplicate when (s,t,type) or (t,s,inverseType) exists for types with an inverse; symmetric types both orders; one-way directed respects direction; custom types keep current normalizeName identity",
+        "A different type between the same pair is allowed (201)",
+        "Rule applies on update when type or sides change, excluding the record itself",
+        "Two concurrent equivalent creates: exactly one 201, the other 409 relationship_duplicate (transaction-scoped lock or equivalent; no unique index that existing duplicate rows would break)",
+        "Service and controller tests cover inverse duplicate 409, symmetric reversed 409, one-way reversed 201, other type 201, update into a duplicate 409, update of itself 200"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T16",
+      "stage": 2,
+      "title": "Hook: existing relationships of the selected pair in the current view mode",
+      "specRef": "Stage 2.2",
+      "layer": "web-api",
+      "files": ["W/api/use-relationship-pair.ts (new)", "W/api/relationship-keys.ts"],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Uses the generated fetcher, parses with the @app/shared schema, keys under relationshipKeys.all so create invalidation refreshes it",
+        "Uses the dialog's RelationshipScope params so reader-mode visibility matches the list",
+        "Enabled only when both participants are chosen",
+        "Shows results only for the currently selected pair even when an earlier request resolves later (key includes both ids)",
+        "Duplicate hint considers all results of the pair (no first-page truncation)"
+      ],
+      "status": "implemented, verified locally (A1 applied)"
+    },
+    {
+      "id": "T17",
+      "stage": 2,
+      "title": "Match model mirroring identity rules",
+      "specRef": "Stage 2.2",
+      "layer": "web-model",
+      "files": [
+        "W/model/relationship-pair-match.ts (new)",
+        "W/model/relationship-pair-match.test.ts (new)"
+      ],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "Uses isDuplicateRelationship / duplicateCandidateTypes from @app/shared (same rule as the server), mapping SafeRelationshipEdgeView to RelationshipDuplicateCandidate",
+        "Symmetric catalog type matches in both endpoint orders",
+        "Inverse pair: A step_parent_of B matches B step_child_of A",
+        "One-way directed (e.g. distrusts): A->B does not match B->A",
+        "Custom: match iff normalizeName(customType) equal and same directionality rule (symmetric both orders, directed same direction)",
+        "Existing item with typeHidden or type null never counts as a match",
+        "Different catalog types between the same pair never match"
+      ],
+      "status": "implemented, verified locally (A1 applied)"
+    },
+    {
+      "id": "T18",
+      "stage": 2,
+      "title": "Existing-relationships block with 'Відкрити наявний зв’язок' / 'Додати подробиці для цієї книги'",
+      "specRef": "Stage 2.2, 2.3",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-existing.tsx (new)",
+        "W/components/relationship-create-form.tsx",
+        "MSG"
+      ],
+      "dependsOn": ["T16", "T17", "T19", "T20"],
+      "mandatory": true,
+      "doneWhen": [
+        "After both participants are chosen the dialog lists the pair's visible relationships",
+        "A match shows 'Відкрити наявний зв’язок'; if the match has a book state for the dialog's book it opens details for that book",
+        "If the current book is applicable and the match has no state for it, 'Додати подробиці для цієї книги' opens the edit flow with that book preselected",
+        "Choosing a non-matching type for the same pair keeps submit available"
+      ],
+      "status": "implemented, verified locally",
+      "evidence": "2026-12-05 headless browser, global Rhaenyra profile: book chosen in the dialog (World of Ice & Fire), Alicent + step pair matching the existing record, «Відкрити наявний зв’язок» opened details with GET ?scope=character&scopeId=<rhaenyra>&contextBookId=<bookA>; earlier: «Додати подробиці для цієї книги» opened the edit form on bookA for the daemon spouse record that only had a bookB state."
+    },
+    {
+      "id": "T19",
+      "stage": 2,
+      "title": "Edit target accepts a preset book",
+      "specRef": "Stage 2.3",
+      "layer": "web-model",
+      "files": [
+        "W/model/relationship-authoring.ts",
+        "W/components/use-relationship-authoring.tsx",
+        "W/components/relationship-edit-content.tsx",
+        "W/model/relationship-book-step.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "RelationshipEditorTarget edit variant has optional bookId; defaultRelationshipBookId prefers it when it is among the step options",
+        "Existing edit entry points (card menu, details) unchanged when bookId is absent"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T20",
+      "stage": 2,
+      "title": "Channel to open relationship details from the create dialog and the toast",
+      "specRef": "Stage 2.3, 3.4",
+      "layer": "web-component",
+      "files": [
+        "W/components/use-relationship-authoring.tsx",
+        "W/components/relationship-list.tsx",
+        "apps/web/src/features/characters/components/character-relationships-tab.tsx",
+        "apps/web/src/features/characters/components/book-characters-panel.tsx",
+        "apps/web/src/features/series/components/series-characters-tab.tsx"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "A single openDetails(relationshipId) reachable from the authoring dialog and from a toast callback opens RelationshipDetailsDialog by id",
+        "Opening does not touch nuqs list state (relQ, relCat, relSort, advanced filters stay as they were)"
+      ],
+      "status": "implemented, review pending"
+    },
+    {
+      "id": "T21",
+      "stage": 2,
+      "title": "Server stays final: pending lock, 409 resolution, values kept on other errors",
+      "specRef": "Stage 2.4",
+      "layer": "web-model",
+      "files": [
+        "W/model/use-relationship-create-flow.ts",
+        "W/components/relationship-create-form.tsx",
+        "W/components/relationship-create-footer.tsx"
+      ],
+      "dependsOn": ["T16", "T17", "T18", "T33"],
+      "mandatory": true,
+      "doneWhen": [
+        "Submit button disabled/loading and form submit ignored while the mutation is pending",
+        "On relationship_duplicate the pair query is refetched; if exactly one match exists the error offers to open it, otherwise the generic duplicate message stays",
+        "On any other error form values are unchanged (test asserts a typed description survives a 500)"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T22",
+      "stage": 2,
+      "title": "Success refresh through the existing effects module",
+      "specRef": "Stage 2.4",
+      "layer": "web-api",
+      "files": ["W/api/use-create-relationship.ts", "W/api/relationship-mutation-effects.ts"],
+      "dependsOn": ["T16"],
+      "mandatory": true,
+      "doneWhen": [
+        "No new invalidation code: create still calls refreshRelationshipsAndDictionaries, which invalidates relationshipKeys.all (list, count, graph, T16 pair query)",
+        "Dialog closes on success without navigating away"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T23",
+      "stage": 2,
+      "title": "Stage 2 regression tests",
+      "specRef": "Здача кожного етапу",
+      "layer": "test",
+      "files": [
+        "W/model/relationship-pair-match.test.ts",
+        "W/model/relationship-create-step.test.ts",
+        "W/components/relationship-create-form.test.tsx (1496 lines: brief the agent with line ranges)"
+      ],
+      "dependsOn": ["T13", "T14", "T17", "T18", "T21"],
+      "mandatory": true,
+      "doneWhen": [
+        "Inverse-type match, other-type addition, open existing, record for another book, save error each have a test",
+        "A test fails on a false duplicate match (one-way reverse direction, different custom name)"
+      ],
+      "status": "implemented, CI pending (tests written, not run locally per the project test policy)"
+    },
+    {
+      "id": "T24",
+      "stage": 3,
+      "title": "Status labelled 'Стан зв’язку в цій книзі' with in-plot explanation of 'Таємний'",
+      "specRef": "Stage 3.1",
+      "layer": "i18n",
+      "files": [
+        "MSG",
+        "W/components/relationship-create-book-state-step.tsx",
+        "W/components/relationship-book-state-fields.tsx"
+      ],
+      "dependsOn": ["T13"],
+      "mandatory": true,
+      "doneWhen": [
+        "Create and edit show the label 'Стан зв’язку в цій книзі' (en equivalent)",
+        "Explanation that 'Таємний' describes the plot situation is visible in both create and edit",
+        "RelationshipBookStateStatusSchema untouched"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T25",
+      "stage": 3,
+      "title": "Evaluate an independent secrecy flag (verdict only)",
+      "specRef": "Stage 3.1",
+      "layer": "evaluation",
+      "files": ["docs/specs/relationship-creation/audit.md"],
+      "dependsOn": [],
+      "mandatory": false,
+      "doneWhen": [
+        "audit.md records whether 'active and secret' is needed, what it costs (shared schema, prisma migration, reader projection, filters) and a recommendation; no code"
+      ],
+      "status": "done: verdict in audit.md (not needed now; separate spec if requested)"
+    },
+    {
+      "id": "T26",
+      "stage": 3,
+      "title": "'Позиції в книзі' section",
+      "specRef": "Stage 3.2",
+      "layer": "web-component",
+      "files": [
+        "MSG",
+        "W/components/relationship-create-positions-section.tsx",
+        "W/components/relationship-position-fields.tsx"
+      ],
+      "dependsOn": ["T13"],
+      "mandatory": true,
+      "doneWhen": [
+        "Section heading reads 'Позиції в книзі' in create and edit",
+        "Each boundary (start, end) is labelled as a place in the book",
+        "Chapter, page and audio inputs and parseAudioPosition/schema rules unchanged"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T27",
+      "stage": 3,
+      "title": "Spoiler summary in the section header",
+      "specRef": "Stage 3.3",
+      "layer": "web-component",
+      "files": ["MSG", "W/components/relationship-create-spoilers-section.tsx"],
+      "dependsOn": ["T13"],
+      "mandatory": true,
+      "doneWhen": [
+        "Summary is one of 'Тип приховано', 'Опис приховано', 'Тип і опис приховано', 'Увесь зв’язок приховано', or the existing none text",
+        "hideRelationshipAsSpoiler wins over the other two flags",
+        "Test covers all 5 outcomes"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T28",
+      "stage": 3,
+      "title": "Reader-mode spoiler application in list, details and map",
+      "specRef": "Stage 3.3",
+      "layer": "test",
+      "files": [
+        "W/components/relationship-card.test.tsx",
+        "W/components/relationship-details-content.test.tsx",
+        "W/components/workspace/graph-connection-details.test.tsx"
+      ],
+      "dependsOn": ["T9", "T10"],
+      "mandatory": true,
+      "doneWhen": [
+        "Tests (or recorded existing ones) show typeHidden hides type and roles, descriptionHidden hides text, omitted relationships are absent, in list, details and graph",
+        "EXTERNAL browser check on dev Rhaenyra profile in reader mode recorded"
+      ],
+      "status": "implemented, verified locally",
+      "evidence": "2026-12-05 headless browser on the local scratch stack (not dev): Aegon profile card and details for the aegon-helaena sibling_of row with isTypeSpoiler+isDescriptionSpoiler show «Тип зв’язку приховано» / «Опис приховано» with reveal buttons, no role text; create dialog existing block shows the masked entry with no roles and no match after choosing «Брат чи сестра». Dev check on Rhaenyra not run."
+    },
+    {
+      "id": "T29",
+      "stage": 3,
+      "title": "Toast action 'Відкрити зв’язок'",
+      "specRef": "Stage 3.4",
+      "layer": "web-component",
+      "files": ["W/components/relationship-create-form.tsx", "MSG"],
+      "dependsOn": ["T20"],
+      "mandatory": true,
+      "doneWhen": [
+        "toast.success after create carries an action 'Відкрити зв’язок' that opens details of the returned id",
+        "Works with an active relQ or category filter that excludes the new item; filters unchanged afterwards (test)"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T30",
+      "stage": 3,
+      "title": "Dialog + AlertDialog, localized closeLabel, keyboard",
+      "specRef": "Stage 3.5",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-editor-dialog.tsx",
+        "W/components/relationship-details-dialog.tsx",
+        "W/components/relationship-editor-dialog.test.tsx"
+      ],
+      "dependsOn": ["T13"],
+      "mandatory": true,
+      "doneWhen": [
+        "DialogContent gets closeLabel={t('actions.close')} (editor) and a localized label in the details dialog; no English 'Close' in uk",
+        "Exit confirmation stays the AlertDialog-based DiscardChangesDialog",
+        "Test or browser check: Tab/Shift+Tab order, arrows in the role radiogroup, Escape opens discard confirm when dirty, focus returns to the trigger"
+      ],
+      "status": "implemented, verified locally",
+      "evidence": "2026-12-05 headless browser: one «Закрити», no English Close; Tab/Shift+Tab cycle inside the dialog; ArrowDown/ArrowUp switch role cards; Escape on dirty form opens the discard AlertDialog; focus returns to «Додати зв’язок» after confirm, Cancel and X."
+    },
+    {
+      "id": "T31",
+      "stage": 3,
+      "title": "Segmented for short toggles, vertical radio cards for long name pairs",
+      "specRef": "Stage 3.5",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-type-fields.tsx",
+        "W/components/relationship-orientation-field.tsx"
+      ],
+      "dependsOn": ["T5", "T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "Custom directionality uses Segmented; role choice uses vertical radio cards; status/intensity per D8"
+      ],
+      "status": "implemented, verified (main-loop VERIFY walk 2026-12-05, see verify.md addendum)"
+    },
+    {
+      "id": "T32",
+      "stage": 3,
+      "title": "Viewport check 1366x768 and 390x844",
+      "specRef": "Stage 3.6",
+      "layer": "verification",
+      "files": [],
+      "dependsOn": ["T13", "T18", "T29", "T30"],
+      "mandatory": true,
+      "doneWhen": [
+        "Screenshots at both sizes: long names and book titles readable, type/participant popovers inside the viewport, submit reachable with the mobile keyboard open (footer outside the scroll body)"
+      ],
+      "status": "implemented, verified locally",
+      "evidence": "2026-12-05 headless browser 390x844 and 1366x768: dialog, both picker popovers and the submit button inside the viewport after fix round 2 (popovers bounded by --radix-popover-content-available-height); type trigger wraps the full pair label; long book title clamps to two lines with «Показати всю назву»; footer stays outside the scroll body at reduced height."
+    }
+  ],
+  "openDecisions": [
+    {
+      "id": "D1",
+      "question": "Pair entry label format",
+      "options": [
+        "A: compose from existing types.* labels with one template key ('Вітчим чи мачуха ↔ Пасинок чи падчерка')",
+        "B: 19 new per-pair keys per locale in the spec's slash format ('Вітчим / мачуха ↔ пасинок / падчерка')"
+      ],
+      "cheaper": "A: zero per-pair keys, follows the catalog automatically",
+      "recommendation": "A; the spec example differs only in separator wording",
+      "specRef": "Stage 1.2",
+      "blocks": ["T2", "T3"],
+      "answer": "User 2026-12-05: one item per inverse pair composed from the two existing localized type names via a shared template {roleA} ↔ {roleB}; search finds it by either name; stable name order; the slash example in the spec is an illustration only."
+    },
+    {
+      "id": "D2",
+      "question": "Where gender for card/details roles comes from",
+      "options": [
+        "A: BE adds gender to SafeParticipantView (shared + 2 mappers + gen:api)",
+        "B: FE only: profile character gendered from character.gender, other side neutral",
+        "C: neutral labels on both sides"
+      ],
+      "cheaper": "C, then B (no contract change)",
+      "recommendation": "A: the acceptance example 'Rhaenyra Targaryen — падчерка' needs the other side's gender; additive field",
+      "specRef": "Stage 1.3, 1.4",
+      "blocks": ["T9", "T10", "T11"],
+      "answer": "User 2026-12-05: A. Add gender to the relationship participant in the shared schema, filled from character data in both mappers (list and details). Backward compatible: missing, null or unknown gender falls back to the neutral catalog label. Gendered form affects display only; type, direction and save rules unchanged. One shared role formatter in form, card and details; spoiler hiding rules kept. Regenerate the client; verify Rhaenyra ↔ Alicent from both profiles."
+    },
+    {
+      "id": "D3",
+      "question": "Source for the pair's existing relationships",
+      "options": [
+        "A: list endpoint scope=character scopeId=A, q=<B name>, client filter by B id (name collisions, paging, q min 2)",
+        "B: page through all of A's relationships client-side",
+        "C: BE adds counterpartId filter to the list query"
+      ],
+      "cheaper": "A (FE only)",
+      "recommendation": "C: exact, one request, server applies reader projection ('allowed in the current view mode')",
+      "specRef": "Stage 2.2",
+      "blocks": ["T15", "T16"],
+      "answer": "User 2026-12-05: C, param name otherCharacterId (optional). With the current character id it returns relationships between exactly this pair regardless of which side is source or target; filter applied on the server before pagination; existing access and spoiler rules kept. Form loads after both participants are chosen and shows results only for the current pair even if an earlier request resolves later. Duplicate hint considers all pair results; server check on save stays final."
+    },
+    {
+      "id": "D4",
+      "question": "How the create dialog and the toast open relationship details",
+      "options": [
+        "A: lift the details target into useRelationshipAuthoring and give RelationshipList an onOpen",
+        "B: nuqs URL param (deep-linkable)",
+        "C: Zustand store"
+      ],
+      "cheaper": "A: state stays local, list filters untouched",
+      "recommendation": "A",
+      "specRef": "Stage 2.3, 3.4",
+      "blocks": ["T18", "T20", "T29"],
+      "answer": "Default taken (no user objection): A."
+    },
+    {
+      "id": "D5",
+      "question": "What a FE-detected match does to submit",
+      "options": [
+        "A: advisory only (server decides)",
+        "B: FE blocks submit on a match",
+        "C: also extend server duplicate check to inverse types with swapped ends"
+      ],
+      "cheaper": "A",
+      "recommendation": "A now, C as a separate BE ticket. Today the server allows an inverse duplicate, so with A it can still be created",
+      "specRef": "Stage 2.2, 2.4",
+      "blocks": ["T18", "T21"],
+      "answer": "User 2026-12-05: C in this branch. Reuse the existing inverse mapping. Duplicate = (source,target,type) or (target,source,inverseType) when the type has an inverse; symmetric types checked in both orders; directed types without inverse respect direction; a different type between the same pair is allowed. Apply on create AND on update when type or sides change, excluding the record itself. Protect against two concurrent equivalent creates: one succeeds, the other gets 409. In the dialog after 409 keep the typed values and offer to open the existing record when available."
+    },
+    {
+      "id": "D6",
+      "question": "Merge inverse pairs in the edit-form type picker too?",
+      "options": ["A: no, create only", "B: yes, edit too"],
+      "cheaper": "A",
+      "recommendation": "A: edit locks participants and direction, so a pair item there cannot change roles",
+      "specRef": "Spec intro (edit entry points), Stage 1.2",
+      "blocks": [],
+      "answer": "Default taken: A (create only)."
+    },
+    {
+      "id": "D7",
+      "question": "Toast and 'Open existing' when creating from the graph workspace (no list mounted)",
+      "options": [
+        "A: actions only where RelationshipList is mounted",
+        "B: open the graph details panel for the edge"
+      ],
+      "cheaper": "A",
+      "recommendation": "A",
+      "specRef": "Stage 3.4",
+      "blocks": ["T20", "T29"],
+      "answer": "Default taken: A."
+    },
+    {
+      "id": "D8",
+      "question": "Status and intensity: keep ChipGroup or switch to Segmented",
+      "options": ["A: keep ChipGroup (wraps at 390px)", "B: Segmented"],
+      "cheaper": "A",
+      "recommendation": "A: 4 status labels plus 'Не вказано' do not fit a Segmented at 390px; Segmented only for custom directionality",
+      "specRef": "Stage 3.5",
+      "blocks": ["T31"],
+      "answer": "Default taken: A (ChipGroup for status/intensity; Segmented only for custom directionality)."
+    }
+  ],
+  "deliveryGates": [
+    "MAIN: the gates script (per stage)",
+    "CI: changed test files per stage",
+    "MAIN: /blast-radius if T11 or T15 land",
+    "EXTERNAL: browser on dev Rhaenyra profile, tab=relationships, both profiles, 1366x768 and 390x844"
+  ],
+  "assumptions": [
+    {
+      "id": "A1",
+      "date": "2026-12-05",
+      "text": "The create dialog loads the pair in the global character view (no contextBookId, no reading position). In a book context the server omits relationships without a state in that book, which made the spec 2.3 path (record for another book, «Додати подробиці для цієї книги») unreachable. Spoiler rules still apply server-side in the global view (whole-relationship hidden omitted, hidden type masked), so the block shows no hidden data.",
+      "source": "browser QA on local stack: Rhaenyra-Daemon spouse_of recorded only for Fire & Blood was invisible in the World of Ice & Fire context"
+    },
+    {
+      "id": "A2",
+      "date": "2026-12-05",
+      "text": "T7: the full clamped book title is reached through a «Показати всю назву» disclosure button (aria-expanded) instead of a tooltip. A focusable non-interactive span for the tooltip failed jsx-a11y/no-noninteractive-tabindex and a tooltip is not reachable by touch; the full title stays in the DOM text.",
+      "source": "lint gate and a11y audit 2026-12-05"
+    }
+  ]
+}

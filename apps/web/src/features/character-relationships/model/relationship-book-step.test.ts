@@ -8,7 +8,6 @@ import type { RelationshipScope } from "./relationship-scope";
 
 import {
   defaultRelationshipBookId,
-  findRelationshipCreateBookTitle,
   resolveRelationshipCreateBookContext,
   toRelationshipCreateInitialBookId,
   toRelationshipEditBookStep,
@@ -36,6 +35,9 @@ const THIRD_BOOK: RelationshipBookOption = {
 const SERIES_BOOKS = [FIRST_BOOK, SECOND_BOOK, THIRD_BOOK];
 const CHARACTER_ID = RELATIONSHIP_FIXTURE.geralt.id;
 const SERIES_ID = "5a5a5a5a-0000-4000-8000-000000000003";
+const STORED_IN_SECOND_BOOK = makeEditableRelationship({
+  bookStates: [makeEditableBookState({ bookId: SECOND_BOOK.id })],
+});
 
 describe("resolveRelationshipCreateBookContext", () => {
   it.each<CreateBookCase>([
@@ -105,17 +107,6 @@ describe("resolveRelationshipCreateBookContext", () => {
   });
 });
 
-describe("findRelationshipCreateBookTitle", () => {
-  it("names the series book the author picked rather than the first one offered", () => {
-    expect(
-      findRelationshipCreateBookTitle({
-        bookId: SECOND_BOOK.id,
-        context: { defaultBookId: null, kind: "choice", options: SERIES_BOOKS },
-      }),
-    ).toBe("Меч призначення");
-  });
-});
-
 describe("defaultRelationshipBookId for edit", () => {
   it("keeps preselecting the first listed book the edited relationship already has a state in", () => {
     const relationship = makeEditableRelationship({
@@ -132,5 +123,82 @@ describe("defaultRelationshipBookId for edit", () => {
     const step = toRelationshipEditBookStep({ bookOptions: SERIES_BOOKS, relationship, scope });
 
     expect(defaultRelationshipBookId({ relationship, scope, step })).toBe(SECOND_BOOK.id);
+  });
+
+  it.each<{ name: string; scope: RelationshipScope }>([
+    {
+      name: "the series context book",
+      scope: { contextBookId: FIRST_BOOK.id, kind: "series", seriesId: SERIES_ID },
+    },
+    {
+      name: "a book the relationship already has a state in",
+      scope: { characterId: CHARACTER_ID, contextBookId: null, kind: "character" },
+    },
+  ])("preselects the preset book over $name", ({ scope }) => {
+    const step = toRelationshipEditBookStep({
+      bookOptions: SERIES_BOOKS,
+      relationship: STORED_IN_SECOND_BOOK,
+      scope,
+    });
+
+    expect(
+      defaultRelationshipBookId({
+        presetBookId: THIRD_BOOK.id,
+        relationship: STORED_IN_SECOND_BOOK,
+        scope,
+        step,
+      }),
+    ).toBe(THIRD_BOOK.id);
+  });
+
+  it.each<{ expected: string; name: string; scope: RelationshipScope }>([
+    {
+      expected: FIRST_BOOK.id,
+      name: "the series context book",
+      scope: { contextBookId: FIRST_BOOK.id, kind: "series", seriesId: SERIES_ID },
+    },
+    {
+      expected: SECOND_BOOK.id,
+      name: "the book the relationship already has a state in",
+      scope: { characterId: CHARACTER_ID, contextBookId: null, kind: "character" },
+    },
+  ])("falls back to $name when the preset book is not offered", ({ expected, scope }) => {
+    const step = toRelationshipEditBookStep({
+      bookOptions: [FIRST_BOOK, SECOND_BOOK],
+      relationship: STORED_IN_SECOND_BOOK,
+      scope,
+    });
+
+    expect(
+      defaultRelationshipBookId({
+        presetBookId: THIRD_BOOK.id,
+        relationship: STORED_IN_SECOND_BOOK,
+        scope,
+        step,
+      }),
+    ).toBe(expected);
+  });
+
+  it.each<{ name: string; scope: RelationshipScope }>([
+    { name: "a book page", scope: { bookId: FIRST_BOOK.id, kind: "book" } },
+    {
+      name: "a character opened inside a book",
+      scope: { characterId: CHARACTER_ID, contextBookId: FIRST_BOOK.id, kind: "character" },
+    },
+  ])("keeps the fixed book of $name and ignores the preset", ({ scope }) => {
+    const step = toRelationshipEditBookStep({
+      bookOptions: SERIES_BOOKS,
+      relationship: STORED_IN_SECOND_BOOK,
+      scope,
+    });
+
+    expect(
+      defaultRelationshipBookId({
+        presetBookId: SECOND_BOOK.id,
+        relationship: STORED_IN_SECOND_BOOK,
+        scope,
+        step,
+      }),
+    ).toBe(FIRST_BOOK.id);
   });
 });

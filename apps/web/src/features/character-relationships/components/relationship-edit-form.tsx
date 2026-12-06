@@ -62,6 +62,7 @@ type RelationshipEditFormProps = {
   onCancel: () => void;
   onDraftChange: (draft: RelationshipDraftState) => void;
   onSaved: () => void;
+  presetBookId?: string;
   relationship: CharacterRelationshipDetailsView;
   subject: RelationshipAuthoringSubject;
 };
@@ -75,6 +76,7 @@ export function RelationshipEditForm({
   onCancel,
   onDraftChange,
   onSaved,
+  presetBookId,
   relationship,
   subject,
 }: RelationshipEditFormProps) {
@@ -86,7 +88,12 @@ export function RelationshipEditForm({
 
   const form = useForm<RelationshipFormInput, unknown, RelationshipFormValues>({
     defaultValues: relationshipEditDefaults({
-      bookId: defaultRelationshipBookId({ relationship, scope: subject.scope, step: bookStep }),
+      bookId: defaultRelationshipBookId({
+        presetBookId,
+        relationship,
+        scope: subject.scope,
+        step: bookStep,
+      }),
       relationship,
     }),
     mode: "onTouched",

@@ -6,10 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 import type { PaginatedCharacterRelationshipListViewDtoItemsItemRelationshipTargetAvatar } from "./paginatedCharacterRelationshipListViewDtoItemsItemRelationshipTargetAvatar";
+import type { PaginatedCharacterRelationshipListViewDtoItemsItemRelationshipTargetGender } from "./paginatedCharacterRelationshipListViewDtoItemsItemRelationshipTargetGender";
 
 export type PaginatedCharacterRelationshipListViewDtoItemsItemRelationshipTarget = {
   /** @nullable */
   avatar: PaginatedCharacterRelationshipListViewDtoItemsItemRelationshipTargetAvatar;
+  /** @nullable */
+  gender?: PaginatedCharacterRelationshipListViewDtoItemsItemRelationshipTargetGender;
   id: string;
   name: string;
 };

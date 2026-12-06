@@ -20,6 +20,11 @@ import { PrismaService } from "../../../core/database/prisma.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { ACTIVE_PARTICIPANTS_SCOPE } from "./character-relationships.repository.js";
 
+export type RelationshipListCharacterFocus = {
+  characterId: string;
+  otherCharacterId: Nullable<string>;
+};
+
 export type RelationshipListFilters = Pick<
   CharacterRelationshipListQuery,
   "bookId" | "categories" | "intensities" | "isCanonical" | "q" | "relationshipTypes" | "statuses"
@@ -30,7 +35,7 @@ export type RelationshipListItemRow = Prisma.CharacterRelationshipGetPayload<{
 }>;
 
 export type RelationshipListSearchInput = {
-  characterId: Nullable<string>;
+  characterFocus: Nullable<RelationshipListCharacterFocus>;
   filters: RelationshipListFilters;
   readerBooks: ReaderBook[];
   scope: ReaderScope;
@@ -53,7 +58,7 @@ type ContentMarkerColumns = {
   page: Prisma.Sql;
 };
 
-type EdgeScopeInput = Pick<CandidateQueryInput, "characterId" | "userId">;
+type EdgeScopeInput = Pick<CandidateQueryInput, "characterFocus" | "userId">;
 
 type ReaderUnits = {
   audioSeconds: Nullable<number>;
@@ -63,6 +68,7 @@ type ReaderUnits = {
 
 const readerParticipantSelect = {
   avatarMedia: true,
+  gender: true,
   id: true,
   name: true,
 } satisfies Prisma.CharacterSelect;
@@ -249,7 +255,7 @@ function buildEffectiveStateCtes(input: CandidateQueryInput): Prisma.Sql {
       SELECT
         rel.id,
         rel.created_at,
-        ${participantNameColumns(input.characterId)},
+        ${participantNameColumns(input.characterFocus)},
         eff.is_type_spoiler AS type_hidden,
         ${maskedEdgeColumns(Prisma.sql`eff.is_type_spoiler`)},
         CASE
@@ -294,7 +300,7 @@ function buildGlobalCtes(input: CandidateQueryInput): Prisma.Sql {
       SELECT
         rel.id,
         rel.created_at,
-        ${participantNameColumns(input.characterId)},
+        ${participantNameColumns(input.characterFocus)},
         ${typeHidden} AS type_hidden,
         ${maskedEdgeColumns(typeHidden)},
         summaries.state_filter_match,
@@ -356,15 +362,12 @@ function chapterDeclaredSql(chapter: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`COALESCE(${chapter} ~ '[^[:space:]]', false)`;
 }
 
-function edgeScopeCondition({ characterId, userId }: EdgeScopeInput): Prisma.Sql {
-  if (characterId === null) {
+function edgeScopeCondition({ characterFocus, userId }: EdgeScopeInput): Prisma.Sql {
+  if (characterFocus === null) {
     return Prisma.sql`rel.user_id = ${userId}::uuid`;
   }
   return Prisma.sql`rel.user_id = ${userId}::uuid
-    AND (
-      rel.source_character_id = ${characterId}::uuid
-      OR rel.target_character_id = ${characterId}::uuid
-    )`;
+    AND ${focusedEdgeCondition({ edge: Prisma.sql`rel`, focus: characterFocus })}`;
 }
 
 function effectiveStateConditions(filters: RelationshipListFilters): Prisma.Sql[] {
@@ -384,6 +387,26 @@ function effectiveStateConditions(filters: RelationshipListFilters): Prisma.Sql[
     );
   }
   return conditions;
+}
+
+function focusedEdgeCondition({
+  edge,
+  focus,
+}: {
+  edge: Prisma.Sql;
+  focus: RelationshipListCharacterFocus;
+}): Prisma.Sql {
+  const sourceId = Prisma.sql`${edge}.source_character_id`;
+  const targetId = Prisma.sql`${edge}.target_character_id`;
+  const characterId = Prisma.sql`${focus.characterId}::uuid`;
+  if (focus.otherCharacterId === null) {
+    return Prisma.sql`(${sourceId} = ${characterId} OR ${targetId} = ${characterId})`;
+  }
+  const otherCharacterId = Prisma.sql`${focus.otherCharacterId}::uuid`;
+  return Prisma.sql`(
+    (${sourceId} = ${characterId} AND ${targetId} = ${otherCharacterId})
+    OR (${sourceId} = ${otherCharacterId} AND ${targetId} = ${characterId})
+  )`;
 }
 
 function globalStateConditions(filters: RelationshipListFilters): Prisma.Sql[] {
@@ -415,8 +438,8 @@ function hasStateValueFilter(filters: RelationshipListFilters): boolean {
   );
 }
 
-function incidentStatesFilter({ characterId, userId }: EdgeScopeInput): Prisma.Sql {
-  if (characterId === null) {
+function incidentStatesFilter({ characterFocus, userId }: EdgeScopeInput): Prisma.Sql {
+  if (characterFocus === null) {
     return Prisma.empty;
   }
   return Prisma.sql`
@@ -424,10 +447,7 @@ function incidentStatesFilter({ characterId, userId }: EdgeScopeInput): Prisma.S
       SELECT incident.id
       FROM character_relationships incident
       WHERE incident.user_id = ${userId}::uuid
-        AND (
-          incident.source_character_id = ${characterId}::uuid
-          OR incident.target_character_id = ${characterId}::uuid
-        )
+        AND ${focusedEdgeCondition({ edge: Prisma.sql`incident`, focus: characterFocus })}
     )
   `;
 }
@@ -452,13 +472,16 @@ function maskedEdgeColumns(typeHidden: Prisma.Sql): Prisma.Sql {
   `;
 }
 
-function participantNameColumns(characterId: Nullable<string>): Prisma.Sql {
-  if (characterId === null) {
+function participantNameColumns(
+  characterFocus: Nullable<RelationshipListCharacterFocus>,
+): Prisma.Sql {
+  if (characterFocus === null) {
     return Prisma.sql`
       LEAST(source_character.name, target_character.name) AS primary_name,
       GREATEST(source_character.name, target_character.name) AS secondary_name
     `;
   }
+  const { characterId } = characterFocus;
   const otherName = Prisma.sql`CASE
     WHEN rel.source_character_id = ${characterId}::uuid THEN target_character.name
     ELSE source_character.name

@@ -44,6 +44,7 @@ export function RelationshipBookStateFields({
   register,
 }: RelationshipBookStateFieldsProps) {
   const t = useTranslations("relationships.editor.state");
+  const tPositions = useTranslations("relationships.editor.positions");
   const tSpoilers = useTranslations("relationships.editor.spoilers");
   const labels = useRelationshipLabels();
   const descriptionError = errors.bookState?.description;
@@ -73,7 +74,7 @@ export function RelationshipBookStateFields({
           )}
         />
         <p className="text-xs text-muted-foreground" id={BOOK_STATE_FIELD.statusHint}>
-          {t("statusHint")}
+          {t("statusHint", { secret: labels.status("hidden") })}
         </p>
       </div>
 
@@ -122,18 +123,23 @@ export function RelationshipBookStateFields({
         <FieldError error={descriptionError} id={BOOK_STATE_FIELD.descriptionError} />
       </div>
 
-      <RelationshipPositionFields
-        control={control}
-        edge="introduced"
-        errors={errors}
-        register={register}
-      />
-      <RelationshipPositionFields
-        control={control}
-        edge="ended"
-        errors={errors}
-        register={register}
-      />
+      <fieldset className="flex min-w-0 flex-col gap-5 rounded-lg border border-border p-4">
+        <legend className="px-1 text-sm font-medium text-foreground">
+          {tPositions("section")}
+        </legend>
+        <RelationshipPositionFields
+          control={control}
+          edge="introduced"
+          errors={errors}
+          register={register}
+        />
+        <RelationshipPositionFields
+          control={control}
+          edge="ended"
+          errors={errors}
+          register={register}
+        />
+      </fieldset>
 
       <fieldset className="flex min-w-0 flex-col gap-4 rounded-lg border border-border p-4">
         <legend className="px-1 text-sm font-medium text-foreground">{tSpoilers("heading")}</legend>

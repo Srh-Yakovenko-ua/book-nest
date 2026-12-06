@@ -1,35 +1,47 @@
+import type { CharacterRelationshipDetailsView } from "@app/shared";
+
 import { expect, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import type { RelationshipDetailsOpener } from "../model/relationship-adapter";
 import type { RelationshipAuthoringContext } from "../model/relationship-authoring";
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
 
 import {
   makeCharacterPage,
   makeEditableRelationship,
+  makeRelationshipPage,
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
 import { RelationshipEditorDialog } from "./relationship-editor-dialog";
+import { useRelationshipAuthoring } from "./use-relationship-authoring";
 
-type CreateReply = Promise<Response> | Response;
+type Reply = Promise<Response> | Response;
+
+type RoleLine = { name: string; role?: string };
+
+type TypeChoice = { option: string; search: string };
 
 const editor = messages.relationships.editor;
+const types = messages.relationships.types;
 
-const ORIENTATION_ROLES = {
-  guardian_of: {
-    source: messages.relationships.types.guardian_of,
-    target: messages.relationships.types.ward_of,
-  },
-  ward_of: {
-    source: messages.relationships.types.ward_of,
-    target: messages.relationships.types.guardian_of,
-  },
+export const CREATE_ROLES = {
+  guardian: types.guardian_of.toLocaleLowerCase("uk"),
+  ward: types.ward_of.toLocaleLowerCase("uk"),
 } as const;
 
-export type OrientationType = keyof typeof ORIENTATION_ROLES | { customName: string };
+export const CREATE_TYPES = {
+  distrust: { option: types.distrusts, search: types.distrusts },
+  friendship: { option: types.friend_of, search: types.friend_of },
+  guardianship: {
+    option: typePairLabel(types.guardian_of, types.ward_of),
+    search: types.guardian_of,
+  },
+  mentorship: { option: typePairLabel(types.mentor_of, types.pupil_of), search: types.mentor_of },
+} as const satisfies Record<string, TypeChoice>;
 
 const SERIES_ID = "5a5a5a5a-0000-4000-8000-000000000003";
 
@@ -109,19 +121,19 @@ export const CREATE_DEFAULT_BOOK_STATE = {
 
 export const CREATE_DESCRIPTION = "Ґеральт забирає Цірі з Цинтри.";
 
-export const HIDDEN_STEP_CONTENT = "[hidden] *, script, style";
-
 const createApi = {
-  createReplies: new Array<CreateReply>(),
+  createReplies: new Array<Reply>(),
   customTypes: (): Response => jsonResponse(makeCharacterPage([])),
+  editables: new Array<CharacterRelationshipDetailsView>(),
   fetchMock: vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(),
+  pairReplies: new Array<Reply>(),
   rosterReplies: new Array<Response>(),
 };
 
 export async function chooseGuardianship() {
   await pickParticipant({ name: CREATE_PEOPLE.geralt.name, slot: editor.participants.source });
   await pickParticipant({ name: CREATE_PEOPLE.ciri.name, slot: editor.participants.target });
-  await pickType(messages.relationships.types.guardian_of);
+  await pickType(CREATE_TYPES.guardianship);
 }
 
 export function combobox(name: string): HTMLElement {
@@ -147,6 +159,10 @@ export function descriptionField(): HTMLElement {
   });
 }
 
+export function detailsTrigger(): HTMLElement {
+  return screen.getByRole("button", { name: new RegExp(`^${editor.details.section}`) });
+}
+
 export function directedSentence({
   source,
   target,
@@ -166,26 +182,23 @@ export function endingWith(text: string): RegExp {
   return new RegExp(`${text}$`);
 }
 
+export async function expandDetails() {
+  await userEvent.click(detailsTrigger());
+  await waitFor(() => expect(detailsTrigger()).toHaveAttribute("aria-expanded", "true"));
+}
+
 export function getRequests(): URL[] {
   return createApi.fetchMock.mock.calls
     .filter(([, init]) => (init?.method ?? "GET").toUpperCase() === "GET")
     .map(([input]) => new URL(String(input), "http://localhost"));
 }
 
-export async function goBackToEdgeStep() {
-  await userEvent.click(screen.getByRole("button", { name: editor.actions.back }));
-  await screen.findByRole("button", { name: editor.actions.next });
-}
-
-export async function goToBookStep() {
-  await userEvent.click(screen.getByRole("button", { name: editor.actions.next }));
-  await screen.findByRole("button", { name: editor.actions.create });
-}
-
 export function installCreateApi() {
   Element.prototype.scrollIntoView = vi.fn();
   createApi.createReplies = [];
   createApi.customTypes = () => jsonResponse(makeCharacterPage([]));
+  createApi.editables = [];
+  createApi.pairReplies = [];
   createApi.rosterReplies = [];
   createApi.fetchMock.mockReset();
   createApi.fetchMock.mockImplementation(respond);
@@ -199,15 +212,8 @@ export function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-export function orientationOption(
-  source: RelationshipParticipant,
-  target: RelationshipParticipant,
-  type: OrientationType,
-): string {
-  const endpoints = orientationEndpoints({ source, target, type });
-  return editor.orientation.option
-    .replace("{source}", endpoints.source)
-    .replace("{target}", endpoints.target);
+export function pairRequests(): URL[] {
+  return getRequests().filter((url) => url.pathname === CREATE_API.relationships);
 }
 
 export async function pickParticipant({ name, slot }: { name: string; slot: string }) {
@@ -215,18 +221,22 @@ export async function pickParticipant({ name, slot }: { name: string; slot: stri
   await userEvent.click(await screen.findByRole("option", { name: endingWith(name) }));
 }
 
-export async function pickType(label: string) {
+export async function pickType({ option, search }: TypeChoice) {
   await userEvent.click(combobox(editor.type.label));
-  await userEvent.type(screen.getByPlaceholderText(editor.type.search), label);
-  await userEvent.click(await screen.findByRole("option", { name: label }));
+  await userEvent.type(screen.getByPlaceholderText(editor.type.search), search);
+  await userEvent.click(await screen.findByRole("option", { name: option }));
 }
 
 export function positionsTrigger(): HTMLElement {
   return screen.getByRole("button", { name: editor.positions.section });
 }
 
-export function queueCreateReplies(...replies: CreateReply[]) {
+export function queueCreateReplies(...replies: Reply[]) {
   createApi.createReplies.push(...replies);
+}
+
+export function queuePairReplies(...replies: Reply[]) {
+  createApi.pairReplies.push(...replies);
 }
 
 export function queueRosterReplies(...replies: Response[]) {
@@ -241,8 +251,36 @@ export function renderCreate(context: RelationshipAuthoringContext) {
   return { onClose };
 }
 
+export async function renderCreateFromAuthoring(context: RelationshipAuthoringContext) {
+  const onOpenDetails = vi.fn<RelationshipDetailsOpener>();
+  renderWithProviders(<CreateAuthoringHost context={context} onOpenDetails={onOpenDetails} />);
+  await userEvent.click(
+    screen.getByRole("button", { name: messages.relationships.toolbar.create }),
+  );
+  await screen.findByRole("dialog", { name: editor.createTitle });
+  return { onOpenDetails };
+}
+
 export function respondToCustomTypes(reply: () => Response) {
   createApi.customTypes = reply;
+}
+
+export function respondToEditable(relationship: CharacterRelationshipDetailsView) {
+  createApi.editables.push(relationship);
+}
+
+export function rolesOption(first: RoleLine, second: RoleLine): string {
+  return editor.orientation.rolesOption
+    .replace("{first}", sideRole(first))
+    .replace("{second}", sideRole(second));
+}
+
+export function rosterPaths(): string[] {
+  return [...new Set(getRequests().map((url) => url.pathname))].filter(isRosterPath);
+}
+
+export function sideRole({ name, role }: RoleLine): string {
+  return role === undefined ? name : `${name} — ${role}`;
 }
 
 export function spoilersTrigger(): HTMLElement {
@@ -254,6 +292,10 @@ export async function submitAndWaitForClose(onClose: () => void) {
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 }
 
+export function typePairLabel(roleA: string, roleB: string): string {
+  return editor.type.pair.replace("{roleA}", roleA).replace("{roleB}", roleB);
+}
+
 export function writeRequests(): string[] {
   return createApi.fetchMock.mock.calls.flatMap(([input, init]) => {
     const method = (init?.method ?? "GET").toUpperCase();
@@ -262,27 +304,27 @@ export function writeRequests(): string[] {
   });
 }
 
-function isRosterPath(pathname: string): boolean {
-  return /^\/api\/books\/[^/]+\/characters$/.test(pathname);
+function CreateAuthoringHost({
+  context,
+  onOpenDetails,
+}: {
+  context: RelationshipAuthoringContext;
+  onOpenDetails: RelationshipDetailsOpener;
+}) {
+  const authoring = useRelationshipAuthoring({ ...context, onOpenDetails });
+
+  return (
+    <>
+      <button onClick={authoring.actions.onCreate} type="button">
+        {messages.relationships.toolbar.create}
+      </button>
+      {authoring.dialogs}
+    </>
+  );
 }
 
-function orientationEndpoints({
-  source,
-  target,
-  type,
-}: {
-  source: RelationshipParticipant;
-  target: RelationshipParticipant;
-  type: OrientationType;
-}): { source: string; target: string } {
-  if (typeof type !== "string") {
-    return { source: `${source.name} — ${type.customName}`, target: target.name };
-  }
-  const roles = ORIENTATION_ROLES[type];
-  return {
-    source: `${source.name} — ${roles.source.toLocaleLowerCase("uk")}`,
-    target: `${target.name} — ${roles.target.toLocaleLowerCase("uk")}`,
-  };
+function isRosterPath(pathname: string): boolean {
+  return /^\/api\/books\/[^/]+\/characters$/.test(pathname);
 }
 
 function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -290,6 +332,15 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
   const method = (init?.method ?? "GET").toUpperCase();
   if (method === "GET" && url.pathname === CREATE_API.customTypes) {
     return Promise.resolve(createApi.customTypes());
+  }
+  if (method === "GET" && url.pathname === CREATE_API.relationships) {
+    return Promise.resolve(createApi.pairReplies.shift() ?? jsonResponse(makeRelationshipPage([])));
+  }
+  const editable = createApi.editables.find(
+    (relationship) => url.pathname === `${CREATE_API.relationships}/${relationship.id}/edit`,
+  );
+  if (method === "GET" && editable !== undefined) {
+    return Promise.resolve(jsonResponse(editable));
   }
   if (method === "GET" && isRosterPath(url.pathname)) {
     const roster = [CREATE_PEOPLE.geralt, CREATE_PEOPLE.ciri, CREATE_PEOPLE.yennefer];

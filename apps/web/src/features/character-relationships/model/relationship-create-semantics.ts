@@ -10,6 +10,7 @@ import {
   CHARACTER_RELATIONSHIP_CUSTOM_TYPE_LIMITS,
   collapseSpaces,
   CreateCharacterRelationshipSchema,
+  getInverseRelationshipType,
   getRelationshipTypeCategory,
   getRelationshipTypeDirectionality,
   isCatalogRelationshipType,
@@ -22,8 +23,12 @@ import type {
   RelationshipFormInput,
   RelationshipParticipant,
 } from "./relationship-form-schema";
+import type { RelationshipRoleEdge } from "./relationship-pair-presentation";
 
-import { toRelationshipBookStateInput } from "./relationship-form-input";
+import {
+  resolveRelationshipDirectionality,
+  toRelationshipBookStateInput,
+} from "./relationship-form-input";
 
 export const CREATE_ORIENTATIONS = ["forward", "reverse"] as const;
 
@@ -33,6 +38,8 @@ export type RelationshipCreateDraft = Pick<
   RelationshipFormInput,
   "bookId" | "customType" | "directionality" | "source" | "target" | "type"
 >;
+
+export type RelationshipCreateEdge = Omit<RelationshipCreateSemantics, "bookId">;
 
 export type RelationshipCreateSemantics = {
   bookId: string;
@@ -44,6 +51,26 @@ export type RelationshipCreateSemantics = {
   participantB: RelationshipParticipant;
   type: RelationshipType;
 };
+
+export type RelationshipRoleChoice =
+  | { kind: "roles"; options: RelationshipRoleOptions }
+  | { kind: "sentences"; options: RelationshipRoleOptions }
+  | { kind: "statement"; option: RelationshipRoleOption };
+
+export type RelationshipRoleChoiceInput = {
+  customName: Nullable<string>;
+  directionality: RelationshipDirectionality;
+  participantA: RelationshipParticipant;
+  participantB: RelationshipParticipant;
+  type: RelationshipType;
+};
+
+export type RelationshipRoleOption = {
+  edge: RelationshipRoleEdge;
+  orientation: CreateOrientation;
+};
+
+export type RelationshipRoleOptions = readonly [RelationshipRoleOption, RelationshipRoleOption];
 
 type EffectiveCreateEndpoints<TParticipant> = {
   source: TParticipant;
@@ -120,19 +147,17 @@ export function toEffectiveCreateEndpoints<TParticipant>({
     : { source: participantA, target: participantB };
 }
 
-export function toRelationshipCreateSemantics({
+export function toRelationshipCreateEdge({
   draft,
   orientation,
 }: {
-  draft: RelationshipCreateDraft;
+  draft: Omit<RelationshipCreateDraft, "bookId">;
   orientation: CreateOrientation;
-}): Nullable<RelationshipCreateSemantics> {
-  const { bookId, source: participantA, target: participantB, type } = draft;
-  if (bookId === null || participantA === null || participantB === null || type === null) {
-    return null;
-  }
+}): Nullable<RelationshipCreateEdge> {
+  const { source: participantA, target: participantB, type } = draft;
+  if (participantA === null || participantB === null || type === null) return null;
   if (participantA.id === participantB.id) return null;
-  const pair = { bookId, orientation, participantA, participantB };
+  const pair = { orientation, participantA, participantB };
   if (isCatalogRelationshipType(type)) {
     return {
       ...pair,
@@ -152,6 +177,37 @@ export function toRelationshipCreateSemantics({
   return { ...pair, category: "custom", customName, directionality: draft.directionality, type };
 }
 
+export function toRelationshipCreateSemantics({
+  draft,
+  orientation,
+}: {
+  draft: RelationshipCreateDraft;
+  orientation: CreateOrientation;
+}): Nullable<RelationshipCreateSemantics> {
+  if (draft.bookId === null) return null;
+  const edge = toRelationshipCreateEdge({ draft, orientation });
+  return edge === null ? null : { ...edge, bookId: draft.bookId };
+}
+
+export function toRelationshipRoleChoice(
+  input: RelationshipRoleChoiceInput,
+): RelationshipRoleChoice {
+  const directionality = resolveRelationshipDirectionality({
+    directionality: input.directionality,
+    type: input.type,
+  });
+  if (directionality === "symmetric") {
+    return { kind: "statement", option: toRoleOption({ input, orientation: "forward" }) };
+  }
+  const options = [
+    toRoleOption({ input, orientation: "forward" }),
+    toRoleOption({ input, orientation: "reverse" }),
+  ] as const;
+  return isOneWayRelationshipType(input.type)
+    ? { kind: "sentences", options }
+    : { kind: "roles", options };
+}
+
 export function toVisibleCreateParticipantField({
   directionality,
   field,
@@ -169,4 +225,42 @@ export function toVisibleCreateParticipantField({
     participantB: "target",
   });
   return field === "source" ? visibleSlots.source : visibleSlots.target;
+}
+
+function isOneWayRelationshipType(type: RelationshipType): boolean {
+  return isCatalogRelationshipType(type) && getInverseRelationshipType(type) === null;
+}
+
+function toRoleOption({
+  input,
+  orientation,
+}: {
+  input: RelationshipRoleChoiceInput;
+  orientation: CreateOrientation;
+}): RelationshipRoleOption {
+  const { customName, participantA, participantB, type } = input;
+  const directionality = resolveRelationshipDirectionality({
+    directionality: input.directionality,
+    type,
+  });
+  const { source, target } = toEffectiveCreateEndpoints({
+    directionality,
+    orientation,
+    participantA,
+    participantB,
+  });
+  return {
+    edge: {
+      category: isCatalogRelationshipType(type) ? getRelationshipTypeCategory(type) : "custom",
+      customType: customName,
+      directionality,
+      sourceId: source.id,
+      sourceLabel: null,
+      targetId: target.id,
+      targetLabel: null,
+      type,
+      typeHidden: false,
+    },
+    orientation,
+  };
 }

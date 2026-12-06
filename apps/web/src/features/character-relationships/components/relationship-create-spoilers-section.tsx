@@ -12,14 +12,28 @@ import type {
   RelationshipFormControl,
   RelationshipFormErrors,
 } from "../model/relationship-form-schema";
+import type { RelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
 
+import { toRelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
 import { RelationshipSwitchField } from "./relationship-switch-field";
 
-const CREATE_SPOILER_FIELDS = {
-  descriptionSpoiler: "relationship-create-description-spoiler",
-  hideRelationship: "relationship-create-hide-relationship",
-  typeSpoiler: "relationship-create-type-spoiler",
-} as const;
+const CREATE_SPOILERS_SECTION = {
+  ids: {
+    descriptionSpoiler: "relationship-create-description-spoiler",
+    hideRelationship: "relationship-create-hide-relationship",
+    typeSpoiler: "relationship-create-type-spoiler",
+  },
+  summaryKeys: {
+    description: "summaryDescription",
+    none: "summaryNone",
+    type: "summaryType",
+    typeAndDescription: "summaryTypeAndDescription",
+    wholeRelationship: "summaryWholeRelationship",
+  },
+} as const satisfies {
+  ids: Record<string, string>;
+  summaryKeys: Record<RelationshipSpoilerSummary, string>;
+};
 
 type RelationshipCreateSpoilersSectionProps = {
   control: RelationshipFormControl;
@@ -27,8 +41,6 @@ type RelationshipCreateSpoilersSectionProps = {
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
-
-type SpoilerSummary = "summaryHidden" | "summaryNone" | "summarySome";
 
 export function RelationshipCreateSpoilersSection({
   control,
@@ -46,7 +58,8 @@ export function RelationshipCreateSpoilersSection({
     ],
   });
   const spoilerErrors = errors.bookState;
-  const summary = toSpoilerSummary({
+  const { ids, summaryKeys } = CREATE_SPOILERS_SECTION;
+  const summary = toRelationshipSpoilerSummary({
     hideRelationshipAsSpoiler,
     isDescriptionSpoiler,
     isTypeSpoiler,
@@ -66,11 +79,9 @@ export function RelationshipCreateSpoilersSection({
         >
           <span className="flex min-w-0 flex-col items-start gap-0.5">
             <span>{t("section")}</span>
-            {open ? null : (
-              <span className="text-xs font-normal whitespace-normal text-muted-foreground">
-                {t(summary)}
-              </span>
-            )}
+            <span className="text-xs font-normal whitespace-normal text-muted-foreground">
+              {t(summaryKeys[summary])}
+            </span>
           </span>
           <ChevronDown
             aria-hidden
@@ -84,7 +95,7 @@ export function RelationshipCreateSpoilersSection({
           control={control}
           description={t("typeHint")}
           error={spoilerErrors?.isTypeSpoiler}
-          id={CREATE_SPOILER_FIELDS.typeSpoiler}
+          id={ids.typeSpoiler}
           label={t("type")}
           name="bookState.isTypeSpoiler"
         />
@@ -92,7 +103,7 @@ export function RelationshipCreateSpoilersSection({
           control={control}
           description={t("descriptionHint")}
           error={spoilerErrors?.isDescriptionSpoiler}
-          id={CREATE_SPOILER_FIELDS.descriptionSpoiler}
+          id={ids.descriptionSpoiler}
           label={t("description")}
           name="bookState.isDescriptionSpoiler"
         />
@@ -101,24 +112,11 @@ export function RelationshipCreateSpoilersSection({
           control={control}
           description={t("relationshipHint")}
           error={spoilerErrors?.hideRelationshipAsSpoiler}
-          id={CREATE_SPOILER_FIELDS.hideRelationship}
+          id={ids.hideRelationship}
           label={t("relationship")}
           name="bookState.hideRelationshipAsSpoiler"
         />
       </CollapsibleContent>
     </Collapsible>
   );
-}
-
-function toSpoilerSummary({
-  hideRelationshipAsSpoiler,
-  isDescriptionSpoiler,
-  isTypeSpoiler,
-}: {
-  hideRelationshipAsSpoiler: boolean;
-  isDescriptionSpoiler: boolean;
-  isTypeSpoiler: boolean;
-}): SpoilerSummary {
-  if (hideRelationshipAsSpoiler) return "summaryHidden";
-  return isTypeSpoiler || isDescriptionSpoiler ? "summarySome" : "summaryNone";
 }

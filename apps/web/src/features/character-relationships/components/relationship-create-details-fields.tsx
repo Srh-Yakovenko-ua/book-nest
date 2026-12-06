@@ -1,7 +1,5 @@
 "use client";
 
-import type { Nullable, RelationshipBookStateStatus } from "@app/shared";
-import type { Ref } from "react";
 import type { UseFormRegister } from "react-hook-form";
 
 import { RelationshipBookStateStatusSchema, RelationshipIntensitySchema } from "@app/shared";
@@ -14,8 +12,10 @@ import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-import type { RelationshipCreateSemantics } from "../model/relationship-create-semantics";
-import type { RelationshipCreateSection } from "../model/relationship-create-step";
+import type {
+  RelationshipCreateSection,
+  RelationshipCreateSections,
+} from "../model/relationship-create-step";
 import type {
   RelationshipFormControl,
   RelationshipFormErrors,
@@ -24,39 +24,30 @@ import type {
 
 import { RELATIONSHIP_FORM_LIMITS } from "../model/relationship-form-schema";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
-import { RelationshipCreateBookSummary } from "./relationship-create-book-summary";
 import { RelationshipCreatePositionsSection } from "./relationship-create-positions-section";
 import { RelationshipCreateSpoilersSection } from "./relationship-create-spoilers-section";
 
-const CREATE_BOOK_STATE_FIELDS = {
+const CREATE_DETAILS_FIELDS = {
   noIntensity: "none",
 } as const;
 
-type RelationshipCreateBookStateStepProps = {
-  bookTitle: Nullable<string>;
+type RelationshipCreateDetailsFieldsProps = {
   control: RelationshipFormControl;
   errors: RelationshipFormErrors;
-  headingRef: Ref<HTMLHeadingElement>;
   onSectionOpenChange: (section: RelationshipCreateSection, open: boolean) => void;
   onStatusEnded: () => void;
   register: UseFormRegister<RelationshipFormInput>;
-  sections: Record<RelationshipCreateSection, boolean>;
-  semantics: Nullable<RelationshipCreateSemantics>;
+  sections: RelationshipCreateSections;
 };
 
-type StatusHintKey = "endedWithoutPositionHint" | "statusHint";
-
-export function RelationshipCreateBookStateStep({
-  bookTitle,
+export function RelationshipCreateDetailsFields({
   control,
   errors,
-  headingRef,
   onSectionOpenChange,
   onStatusEnded,
   register,
   sections,
-  semantics,
-}: RelationshipCreateBookStateStepProps) {
+}: RelationshipCreateDetailsFieldsProps) {
   const t = useTranslations("relationships.editor.state");
   const labels = useRelationshipLabels();
   const fieldsId = useId();
@@ -82,16 +73,10 @@ export function RelationshipCreateBookStateStep({
     ids.descriptionCounter,
     ...(descriptionError === undefined ? [] : [ids.descriptionError]),
   ].join(" ");
-  const statusHint = toStatusHint({ hasEndedPosition, status });
+  const isEndedWithoutPosition = status === "ended" && !hasEndedPosition;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <RelationshipCreateBookSummary
-        bookTitle={bookTitle}
-        headingRef={headingRef}
-        semantics={semantics}
-      />
-
+    <>
       <div className="flex min-w-0 flex-col gap-2">
         <span className="text-sm font-medium text-foreground">{t("status")}</span>
         <Controller
@@ -116,9 +101,13 @@ export function RelationshipCreateBookStateStep({
             />
           )}
         />
-        <p className="text-xs text-muted-foreground empty:-mt-2" role="status">
-          {statusHint === null ? null : t(statusHint)}
+        <p className="text-xs text-muted-foreground">
+          {t("statusHint", { secret: labels.status("hidden") })}
         </p>
+        <p className="text-xs text-muted-foreground empty:-mt-2" role="status">
+          {isEndedWithoutPosition ? t("endedWithoutPositionHint") : null}
+        </p>
+        <FieldError error={errors.bookState?.status} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
@@ -131,7 +120,7 @@ export function RelationshipCreateBookStateStep({
               label={t("intensity")}
               mode="single"
               onValueChange={(next) => {
-                if (next === CREATE_BOOK_STATE_FIELDS.noIntensity) {
+                if (next === CREATE_DETAILS_FIELDS.noIntensity) {
                   field.onChange(null);
                   return;
                 }
@@ -139,17 +128,18 @@ export function RelationshipCreateBookStateStep({
                 if (parsed.success) field.onChange(parsed.data);
               }}
               options={[
-                { label: t("intensityNone"), value: CREATE_BOOK_STATE_FIELDS.noIntensity },
+                { label: t("intensityNone"), value: CREATE_DETAILS_FIELDS.noIntensity },
                 ...RelationshipIntensitySchema.options.map((option) => ({
                   label: labels.intensity(option),
                   value: option,
                 })),
               ]}
               size="sm"
-              value={field.value ?? CREATE_BOOK_STATE_FIELDS.noIntensity}
+              value={field.value ?? CREATE_DETAILS_FIELDS.noIntensity}
             />
           )}
         />
+        <FieldError error={errors.bookState?.intensity} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
@@ -193,18 +183,6 @@ export function RelationshipCreateBookStateStep({
         onOpenChange={(open) => onSectionOpenChange("spoilers", open)}
         open={sections.spoilers}
       />
-    </div>
+    </>
   );
-}
-
-function toStatusHint({
-  hasEndedPosition,
-  status,
-}: {
-  hasEndedPosition: boolean;
-  status: RelationshipBookStateStatus;
-}): Nullable<StatusHintKey> {
-  if (status === "hidden") return "statusHint";
-  if (status === "ended" && !hasEndedPosition) return "endedWithoutPositionHint";
-  return null;
 }

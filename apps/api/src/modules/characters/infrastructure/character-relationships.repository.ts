@@ -1,4 +1,4 @@
-import type { Nullable } from "@app/shared";
+import type { Nullable, RelationshipDuplicateCandidate, RelationshipType } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
 
@@ -20,6 +20,7 @@ const detailsInclude = {
 
 const readerParticipantSelect = {
   avatarMedia: true,
+  gender: true,
   id: true,
   name: true,
 } satisfies Prisma.CharacterSelect;
@@ -66,11 +67,6 @@ export type RelationshipAncestryEdge = {
 export type RelationshipDetailsRow = Prisma.CharacterRelationshipGetPayload<{
   include: typeof detailsInclude;
 }>;
-
-export type RelationshipDuplicateRow = {
-  customType: Nullable<string>;
-  id: string;
-};
 
 @Injectable()
 export class CharacterRelationshipsRepository {
@@ -149,16 +145,35 @@ export class CharacterRelationshipsRepository {
 
   findDuplicateCandidates(
     {
-      sourceCharacterId,
-      targetCharacterId,
-      type,
+      firstCharacterId,
+      secondCharacterId,
+      types,
       userId,
-    }: { sourceCharacterId: string; targetCharacterId: string; type: string; userId: string },
+    }: {
+      firstCharacterId: string;
+      secondCharacterId: string;
+      types: RelationshipType[];
+      userId: string;
+    },
     client: Prisma.TransactionClient = this.prisma,
-  ): Promise<RelationshipDuplicateRow[]> {
+  ): Promise<RelationshipDuplicateCandidate[]> {
     return client.characterRelationship.findMany({
-      select: { customType: true, id: true },
-      where: { sourceCharacterId, targetCharacterId, type, userId },
+      select: {
+        customType: true,
+        directionality: true,
+        id: true,
+        sourceCharacterId: true,
+        targetCharacterId: true,
+        type: true,
+      },
+      where: {
+        OR: [
+          { sourceCharacterId: firstCharacterId, targetCharacterId: secondCharacterId },
+          { sourceCharacterId: secondCharacterId, targetCharacterId: firstCharacterId },
+        ],
+        type: { in: types },
+        userId,
+      },
     });
   }
 

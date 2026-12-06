@@ -1,6 +1,7 @@
 "use client";
 
 import type { CatalogRelationshipType, RelationshipDirectionality } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { RelationshipDirectionalitySchema } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -40,6 +41,7 @@ type RelationshipCreateTypeFieldsProps = {
   onCustomTypePick: (choice: RelationshipCustomTypeChoice) => void;
   onCustomTypeStart: () => void;
   onStandardTypeChange: (type: CatalogRelationshipType) => void;
+  typeErrorAction?: ReactNode;
 };
 
 export function RelationshipCreateTypeFields({
@@ -50,6 +52,7 @@ export function RelationshipCreateTypeFields({
   onCustomTypePick,
   onCustomTypeStart,
   onStandardTypeChange,
+  typeErrorAction,
 }: RelationshipCreateTypeFieldsProps) {
   const t = useTranslations("relationships.editor.type");
   const tCustom = useTranslations("relationships.editor.customType");
@@ -77,6 +80,7 @@ export function RelationshipCreateTypeFields({
           )}
         />
         <FieldError error={errors.type} id={ids.typeError} />
+        {errors.type === undefined ? null : typeErrorAction}
       </div>
 
       {type === "custom" ? (

@@ -41,10 +41,26 @@ const refineCharacterRelationshipListQuery = (
     contextBookId?: string;
     contextChapter?: number;
     contextPage?: number;
+    otherCharacterId?: string;
     scope: RelationshipReaderScope;
+    scopeId: string;
   },
   ctx: z.RefinementCtx,
 ): void => {
+  if (value.otherCharacterId !== undefined && value.scope !== "character") {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "otherCharacterId requires the character scope",
+      path: ["otherCharacterId"],
+    });
+  }
+  if (value.otherCharacterId !== undefined && value.otherCharacterId === value.scopeId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "otherCharacterId must differ from scopeId",
+      path: ["otherCharacterId"],
+    });
+  }
   if (value.scope === "book" && value.contextBookId !== undefined) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -82,6 +98,7 @@ export const CharacterRelationshipListQuerySchema = z
     contextBookId: z.uuid().optional(),
     intensities: queryStringArray(RelationshipIntensitySchema),
     isCanonical: z.stringbool().optional(),
+    otherCharacterId: z.uuid().optional(),
     q: z
       .string()
       .transform(normalizeSearch)

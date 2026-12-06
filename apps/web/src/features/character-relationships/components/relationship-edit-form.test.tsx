@@ -365,10 +365,28 @@ describe("RelationshipEditorDialog edit: fields", () => {
     expect(saveButton()).toBeDisabled();
   });
 
-  it("explains the status with the approved plot-secret hint", async () => {
+  it("labels the status for this book and explains that the secret status is about the plot", async () => {
     renderEditor();
 
-    expect(await screen.findByText(editor.state.statusHint)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("radiogroup", { name: editor.state.status }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(editor.state.statusHint.replace("{secret}", copy.statuses.hidden)),
+    ).toBeInTheDocument();
+  });
+
+  it("groups the beginning and the ending under the book positions, each with its own hint", async () => {
+    renderEditor();
+
+    const positions = await screen.findByRole("group", { name: editor.positions.section });
+
+    expect(
+      within(positions).getByRole("group", { name: editor.positions.introduced }),
+    ).toHaveAccessibleDescription(editor.positions.introducedHint);
+    expect(
+      within(positions).getByRole("group", { name: editor.positions.ended }),
+    ).toHaveAccessibleDescription(editor.positions.endedHint);
   });
 });
 

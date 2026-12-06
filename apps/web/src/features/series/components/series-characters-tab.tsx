@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import type {
-  RelationshipAuthoringActions,
+  RelationshipListAuthoringActions,
   RelationshipScope,
 } from "@/features/character-relationships";
 import type { CharactersViewMode } from "@/features/characters";
@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   RelationshipGraph,
   RelationshipList,
-  useRelationshipAuthoring,
+  useRelationshipListAuthoring,
 } from "@/features/character-relationships";
 import {
   CharactersErrorState,
@@ -90,7 +90,7 @@ function renderView({
   scope,
   view,
 }: {
-  actions: RelationshipAuthoringActions;
+  actions: RelationshipListAuthoringActions;
   scope: SeriesRelationshipScope;
   view: CharactersViewMode;
 }): ReactNode {
@@ -140,7 +140,7 @@ function SeriesCharactersView({ books, contextBook, seriesId, view }: SeriesChar
     kind: "series",
     seriesId,
   };
-  const authoring = useRelationshipAuthoring({
+  const authoring = useRelationshipListAuthoring({
     bookOptions: seriesBooksAsOf({ books, contextBook }),
     createBookOptions: books,
     scope,
