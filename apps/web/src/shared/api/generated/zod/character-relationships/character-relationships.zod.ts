@@ -939,14 +939,6 @@ export const CharacterRelationshipsControllerCreateResponse = zod.object({
       updatedAt: zod.string(),
     }),
   ),
-  diagnostics: zod.array(
-    zod.object({
-      characterIds: zod.array(zod.string()),
-      code: zod.string(),
-      message: zod.string(),
-      severity: zod.enum(["conflict", "warning"]),
-    }),
-  ),
 });
 
 /**
@@ -1926,14 +1918,6 @@ export const CharacterRelationshipsControllerUpdateResponse = zod.object({
       updatedAt: zod.string(),
     }),
   ),
-  diagnostics: zod.array(
-    zod.object({
-      characterIds: zod.array(zod.string()),
-      code: zod.string(),
-      message: zod.string(),
-      severity: zod.enum(["conflict", "warning"]),
-    }),
-  ),
 });
 
 /**
@@ -2120,14 +2104,6 @@ export const CharacterRelationshipsControllerGetForEditResponse = zod.object({
       relationshipId: zod.string(),
       status: zod.enum(["active", "ended", "unknown", "hidden"]),
       updatedAt: zod.string(),
-    }),
-  ),
-  diagnostics: zod.array(
-    zod.object({
-      characterIds: zod.array(zod.string()),
-      code: zod.string(),
-      message: zod.string(),
-      severity: zod.enum(["conflict", "warning"]),
     }),
   ),
 });
@@ -2373,14 +2349,6 @@ export const CharacterRelationshipsControllerUpsertBookStateResponse = zod.objec
       relationshipId: zod.string(),
       status: zod.enum(["active", "ended", "unknown", "hidden"]),
       updatedAt: zod.string(),
-    }),
-  ),
-  diagnostics: zod.array(
-    zod.object({
-      characterIds: zod.array(zod.string()),
-      code: zod.string(),
-      message: zod.string(),
-      severity: zod.enum(["conflict", "warning"]),
     }),
   ),
 });

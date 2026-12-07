@@ -54,6 +54,8 @@ const PAIR_TITLE = {
   motherAndSon: translatePairTitle("biological_parent_of", { first: "female", second: "male" }),
 };
 
+const MATCHED_GUARDIAN_CHIP = `${PAIR_TITLE.guardianAndWard} — ${copy.existing.match}`;
+
 const HIDDEN_TYPE_LABEL = "Таємна присяга";
 
 const RECORD = {
@@ -194,11 +196,14 @@ describe("RelationshipCreateExisting", () => {
 
     const region = recordsRegion(2);
 
-    expect(chipTitled(region, PAIR_TITLE.guardianAndWard)).toHaveAttribute(
-      "data-variant",
-      "warning",
-    );
+    expect(chipTitled(region, MATCHED_GUARDIAN_CHIP)).toHaveAttribute("data-variant", "warning");
     expect(chipTitled(region, PAIR_TITLE.friends)).toHaveAttribute("data-variant", "outline");
+  });
+
+  it("names the match in the matching chip's text and leaves it out of the others while folded", () => {
+    renderRecords({ identity: GUARDIAN_IDENTITY, items: [RECORD.friend, RECORD.guardian] });
+
+    expect(listItemTexts(recordsRegion(2))).toEqual([MATCHED_GUARDIAN_CHIP, PAIR_TITLE.friends]);
   });
 
   it("unfolds every relationship into a titled row under a collapse toggle instead of the chips", async () => {

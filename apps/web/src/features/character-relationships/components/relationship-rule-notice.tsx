@@ -22,7 +22,10 @@ import type {
   RelationshipRuleRelated,
 } from "../model/use-relationship-rule-notice-content";
 
-import { toRelationshipRuleNoticeGroups } from "../model/relationship-rule-findings";
+import {
+  isRelationshipRuleAlert,
+  toRelationshipRuleNoticeGroups,
+} from "../model/relationship-rule-findings";
 import { useRelationshipRuleNoticeContent } from "../model/use-relationship-rule-notice-content";
 
 const RULE_NOTICE_TONES = {
@@ -57,11 +60,11 @@ type RelationshipRuleNoticeProps = {
   verdict: RelationshipRuleVerdict;
 };
 
+type RuleAlertAnnouncement = "alert" | "status-summary";
+
 type RuleAlertHeading = {
   ref: Ref<HTMLHeadingElement>;
 };
-
-type RuleAlertLiveRole = "alert" | "status";
 
 export function RelationshipRuleNotice({
   blockTitle,
@@ -80,12 +83,16 @@ export function RelationshipRuleNotice({
     <>
       {toRelationshipRuleNoticeGroups(verdict).map((group, index) => (
         <RuleAlert
+          announcement={
+            isRelationshipRuleAlert({ origin: verdict.origin, severity: group.severity })
+              ? "alert"
+              : "status-summary"
+          }
           checkboxRef={checkboxRef}
           confirmation={group.severity === "warning" ? confirmation : null}
           content={toContent(group)}
           heading={index === 0 ? { ref: headingRef } : null}
           key={group.severity}
-          liveRole={group.severity === "block" || verdict.origin === "server" ? "alert" : "status"}
           reasonId={group.severity === "block" ? reasonId : null}
           severity={group.severity}
           title={group.severity === "block" ? blockTitle : t(`${group.severity}.title`)}
@@ -96,20 +103,20 @@ export function RelationshipRuleNotice({
 }
 
 function RuleAlert({
+  announcement,
   checkboxRef,
   confirmation,
   content,
   heading,
-  liveRole,
   reasonId,
   severity,
   title,
 }: {
+  announcement: RuleAlertAnnouncement;
   checkboxRef: Ref<HTMLButtonElement>;
   confirmation: Nullable<RelationshipRuleConfirmation>;
   content: RelationshipRuleNoticeContent;
   heading: Nullable<RuleAlertHeading>;
-  liveRole: RuleAlertLiveRole;
   reasonId: Nullable<string>;
   severity: RelationshipRuleSeverity;
   title: string;
@@ -126,7 +133,11 @@ function RuleAlert({
       role="region"
     >
       <UiIcon name={tone.icon} size={16} />
-      <div className="col-start-2 flex min-w-0 flex-col gap-1" key={liveRole} role={liveRole}>
+      <div
+        className="col-start-2 flex min-w-0 flex-col gap-1"
+        key={announcement}
+        role={announcement === "alert" ? "alert" : undefined}
+      >
         <AlertTitle>
           <h3
             className={cn(
@@ -161,7 +172,7 @@ function RuleAlert({
 
 function RuleConfirmation({
   checkboxRef,
-  confirmation: { checkboxId, isConfirmed, onConfirmedChange },
+  confirmation: { checkboxId, isConfirmed, labelId, onConfirmedChange },
   reasonsId,
 }: {
   checkboxRef: Ref<HTMLButtonElement>;
@@ -183,6 +194,7 @@ function RuleConfirmation({
       <Label
         className="min-w-0 flex-1 cursor-pointer py-1 leading-snug font-normal text-foreground max-sm:min-h-11"
         htmlFor={checkboxId}
+        id={labelId}
       >
         {t("confirm")}
       </Label>

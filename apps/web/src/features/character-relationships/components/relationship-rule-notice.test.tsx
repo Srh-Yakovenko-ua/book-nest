@@ -102,6 +102,16 @@ const FINDINGS = {
   cycle: { relationshipId: null, rule: "lineage_cycle", severity: "warning" },
   masked: { relationshipId: RELATED_IDS.masked, rule: "mutual_parenthood", severity: "warning" },
   missing: { relationshipId: RELATED_IDS.missing, rule: "mutual_parenthood", severity: "warning" },
+  missingBlock: {
+    relationshipId: RELATED_IDS.missing,
+    rule: "mutual_biological_parent",
+    severity: "block",
+  },
+  missingInfo: {
+    relationshipId: RELATED_IDS.missing,
+    rule: "parent_implies_ancestor",
+    severity: "info",
+  },
   parent: {
     relationshipId: RELATED_IDS.parent,
     rule: "mutual_biological_parent",
@@ -123,6 +133,7 @@ const FINDINGS = {
     severity: "warning",
   },
   withheldRule: { relationshipId: RELATED_IDS.parent, rule: null, severity: "block" },
+  withheldWarning: { relationshipId: RELATED_IDS.stepParent, rule: null, severity: "warning" },
 } as const satisfies Record<string, RelationshipRuleFindingView>;
 
 const PAIR_TITLES = {
@@ -143,6 +154,9 @@ const REASONS = {
     candidate: CANDIDATE,
     existing: PAIR_TITLES.sonAndMother,
   }),
+  unnamedBlock: translateFinding("unnamed", { candidate: CANDIDATE, severity: "block" }),
+  unnamedInfo: translateFinding("unnamed", { candidate: CANDIDATE, severity: "info" }),
+  unnamedWarning: translateFinding("unnamed", { candidate: CANDIDATE, severity: "warning" }),
 } as const;
 
 function showNotice({
@@ -169,6 +183,7 @@ function showNotice({
         confirmation={{
           checkboxId: "relationship-rule-confirmation",
           isConfirmed,
+          labelId: "relationship-rule-confirmation-label",
           onConfirmedChange,
         }}
         headingRef={createRef<HTMLHeadingElement>()}
@@ -264,68 +279,58 @@ describe("RelationshipRuleNotice: levels", () => {
 
 describe("RelationshipRuleNotice: announcements", () => {
   it.each([
-    {
-      finding: FINDINGS.parent,
-      origin: "check",
-      quiet: "status",
-      reason: REASONS.parentBlock,
-      role: "alert",
-      severity: "block",
-    },
-    {
-      finding: FINDINGS.parent,
-      origin: "server",
-      quiet: "status",
-      reason: REASONS.parentBlock,
-      role: "alert",
-      severity: "block",
-    },
+    { finding: FINDINGS.parent, origin: "check", reason: REASONS.parentBlock, severity: "block" },
+    { finding: FINDINGS.parent, origin: "server", reason: REASONS.parentBlock, severity: "block" },
     {
       finding: FINDINGS.stepParent,
       origin: "server",
-      quiet: "status",
       reason: PAIR_TITLES.stepfatherAndStepdaughter,
-      role: "alert",
       severity: "warning",
     },
     {
       finding: FINDINGS.ancestor,
       origin: "server",
-      quiet: "status",
       reason: REASONS.ancestorInfo,
-      role: "alert",
-      severity: "info",
-    },
-    {
-      finding: FINDINGS.stepParent,
-      origin: "check",
-      quiet: "alert",
-      reason: PAIR_TITLES.stepfatherAndStepdaughter,
-      role: "status",
-      severity: "warning",
-    },
-    {
-      finding: FINDINGS.ancestor,
-      origin: "check",
-      quiet: "alert",
-      reason: REASONS.ancestorInfo,
-      role: "status",
       severity: "info",
     },
   ] as const)(
-    "announces a $severity from the $origin through a live $role",
-    ({ finding, origin, quiet, reason, role, severity }) => {
+    "announces a $severity from the $origin through a live alert",
+    ({ finding, origin, reason, severity }) => {
       showNotice({ findings: [finding], origin, severity });
 
-      expect(screen.getByRole(role)).toHaveTextContent(reason);
-      expect(screen.queryByRole(quiet)).not.toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(reason);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    {
+      finding: FINDINGS.stepParent,
+      reason: PAIR_TITLES.stepfatherAndStepdaughter,
+      severity: "warning",
+      title: rules.warning.title,
+    },
+    {
+      finding: FINDINGS.ancestor,
+      reason: REASONS.ancestorInfo,
+      severity: "info",
+      title: rules.info.title,
+    },
+  ] as const)(
+    "shows a $severity from the client check with no live role of its own",
+    ({ finding, reason, severity, title }) => {
+      showNotice({ findings: [finding], severity });
+
+      expect(screen.getByRole("region", { name: title })).toHaveTextContent(reason);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
     },
   );
 
   it("keeps the confirmation outside the live announcement", () => {
-    showNotice({ findings: [FINDINGS.stepParent], severity: "warning" });
+    showNotice({ findings: [FINDINGS.stepParent], origin: "server", severity: "warning" });
 
-    expect(within(screen.getByRole("status")).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("alert")).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: rules.confirm })).toBeInTheDocument();
   });
 });
@@ -412,14 +417,14 @@ describe("RelationshipRuleNotice: reasons", () => {
       severity: "block",
     },
     {
-      finding: FINDINGS.masked,
-      name: "the related relationship is masked",
+      finding: FINDINGS.withheldWarning,
+      name: "the server withholds the rule of a warning about a visible relationship",
       reason: REASONS.hiddenWarning,
       severity: "warning",
     },
     {
-      finding: FINDINGS.missing,
-      name: "the related relationship is missing from the pair list",
+      finding: FINDINGS.masked,
+      name: "the related relationship is masked",
       reason: REASONS.hiddenWarning,
       severity: "warning",
     },
@@ -431,6 +436,37 @@ describe("RelationshipRuleNotice: reasons", () => {
       expect(shownReasons(screen.getByRole("region"))).toEqual([reason]);
     },
   );
+
+  it("names the candidate in a warning, not the hidden type, while the related relationship is missing from the pair list", () => {
+    showNotice({ findings: [FINDINGS.missing], severity: "warning" });
+
+    const alert = screen.getByRole("region", { name: rules.warning.title });
+    expect(shownReasons(alert)).toEqual([
+      `Зв’язок «${CANDIDATE}» може суперечити іншому зв’язку між ними.`,
+    ]);
+    expect(within(alert).queryByText(REASONS.hiddenWarning)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { finding: FINDINGS.missingBlock, reason: REASONS.unnamedBlock, severity: "block" },
+    { finding: FINDINGS.missingInfo, reason: REASONS.unnamedInfo, severity: "info" },
+  ] as const)(
+    "names the candidate in a $severity, not the hidden type, while the related relationship is missing from the pair list",
+    ({ finding, reason, severity }) => {
+      showNotice({ findings: [finding], severity });
+
+      expect(shownReasons(screen.getByRole("region"))).toEqual([reason]);
+    },
+  );
+
+  it("keeps a relationship missing from the pair list out of the existing ones and among the notes", () => {
+    showNotice({ findings: [FINDINGS.stepParent, FINDINGS.missing], severity: "warning" });
+
+    const alert = screen.getByRole("region", { name: rules.warning.title });
+    expect(within(alert).getByText(translateWarning("lead", { count: 1 }))).toBeInTheDocument();
+    expect(shownTitles(alert)).toEqual([[PAIR_TITLES.stepfatherAndStepdaughter], [CANDIDATE]]);
+    expect(shownReasons(alert)).toEqual([REASONS.unnamedWarning]);
+  });
 
   it("never names the pair of a relationship whose rule the server withholds", () => {
     showNotice({ findings: [FINDINGS.withheldRule], severity: "block" });
@@ -447,7 +483,7 @@ describe("RelationshipRuleNotice: reasons", () => {
   });
 
   it("shows an identical hidden sentence once for two hidden relationships", () => {
-    showNotice({ findings: [FINDINGS.masked, FINDINGS.missing], severity: "warning" });
+    showNotice({ findings: [FINDINGS.masked, FINDINGS.withheldWarning], severity: "warning" });
 
     expect(shownReasons(screen.getByRole("region", { name: rules.warning.title }))).toEqual([
       REASONS.hiddenWarning,

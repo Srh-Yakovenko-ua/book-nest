@@ -10410,6 +10410,7 @@
         "cancel": "Cancel",
         "close": "Close",
         "create": "Create relationship",
+        "incompleteHint": "To create the relationship, fill in the Characters and Relationship cards.",
         "save": "Save"
       },
       "book": {
@@ -10688,6 +10689,7 @@
           "hidden": "{severity, select, block {The new relationship contradicts another relationship between them whose type is hidden for now.} other {The new relationship may contradict another relationship between them whose type is hidden for now.}}",
           "info": "They already have “{existing}”. The additional relationship may not be needed.",
           "lineageCycle": "“{candidate}” would close the family line into a loop: a character would become their own ancestor.",
+          "unnamed": "{severity, select, block {“{candidate}” contradicts another relationship between them, so it cannot be added.} warning {“{candidate}” may contradict another relationship between them.} other {They already have a similar relationship. “{candidate}” may not be needed.}}",
           "warning": "They already have “{existing}”. An additional “{candidate}” is unusual."
         },
         "info": {

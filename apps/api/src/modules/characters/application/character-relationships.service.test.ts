@@ -437,13 +437,12 @@ describe("CharacterRelationshipsService pair rules on create", () => {
   it("creates the relationship when the same warning is confirmed", async () => {
     const { createRelationship, service } = createService({ pairRelationships: [bobAdoptsAlice] });
 
-    const result = await service.create({
+    await service.create({
       input: { ...aliceAdoptsBob, confirmWarnings: true },
       userId: USER_ID,
     });
 
     expect(createRelationship).toHaveBeenCalledTimes(1);
-    expect(result.diagnostics).toEqual([]);
   });
 
   it("returns a pair warning and a lineage cycle together in one response", async () => {
@@ -663,14 +662,13 @@ describe("CharacterRelationshipsService pair rules on update", () => {
       pairRelationships: [bobAdoptsAlice],
     });
 
-    const result = await service.update({
+    await service.update({
       input: patchInput({ category: "family", confirmWarnings: true, type: "adoptive_parent_of" }),
       relationshipId: REL_ID,
       userId: USER_ID,
     });
 
     expect(updateRelationship).toHaveBeenCalledTimes(1);
-    expect(result.diagnostics).toEqual([]);
   });
 
   it("leaves the edited relationship out of the pair and lineage lookups", async () => {

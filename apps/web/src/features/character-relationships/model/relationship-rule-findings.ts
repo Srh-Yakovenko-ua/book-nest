@@ -53,6 +53,16 @@ export function findRelationshipPairRuleFindings({
   return evaluateRelationshipPairRules({ candidate, existing });
 }
 
+export function isRelationshipRuleAlert({
+  origin,
+  severity,
+}: {
+  origin: RelationshipRuleVerdictOrigin;
+  severity: RelationshipRuleSeverity;
+}): boolean {
+  return severity === "block" || origin === "server";
+}
+
 export function toRelationshipRuleConfirmationKey({
   identity,
   verdict,

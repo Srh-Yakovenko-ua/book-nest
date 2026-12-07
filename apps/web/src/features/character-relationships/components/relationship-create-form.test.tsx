@@ -536,7 +536,9 @@ function existingRetryButton(): HTMLElement {
 }
 
 function existingStatus(): HTMLElement {
-  return screen.getByRole("status");
+  const [pairStatus] = screen.getAllByRole("status");
+  if (pairStatus === undefined) throw new Error("the dialog shows no status");
+  return pairStatus;
 }
 
 function existingSummary(count: number): string {
@@ -1554,7 +1556,7 @@ describe("RelationshipEditorDialog create: role question", () => {
     expect(queryRolePreview(ROLE_TEXT.ciriGuardsGeralt)).not.toBeInTheDocument();
   });
 
-  it("D3 keeps Create inactive yet focusable and undescribed while the role is missing", async () => {
+  it("D3 keeps Create inactive yet focusable and described by the incomplete hint while the role is missing", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseBothParticipants();
@@ -1562,7 +1564,7 @@ describe("RelationshipEditorDialog create: role question", () => {
 
     expect(createButton()).toHaveAttribute("aria-disabled", "true");
     expect(createButton()).toBeEnabled();
-    expect(createButton()).not.toHaveAccessibleDescription();
+    expect(createButton()).toHaveAccessibleDescription(editor.actions.incompleteHint);
   });
 
   it("D3 makes Create active once a role is chosen", async () => {
@@ -1628,6 +1630,28 @@ describe("RelationshipEditorDialog create: role question", () => {
 
     expect(screen.queryByText(editor.role.required)).not.toBeInTheDocument();
     expect(roleGroup(CREATE_QUESTIONS.guardianship)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("D3 shows the role and field errors on the first Create, focuses the question and opens the field's section", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.guardianship);
+    await openSection("positions");
+    await userEvent.type(introducedPosition("textbox", editor.positions.audio), "abc");
+    await userEvent.click(positionsTrigger());
+    await waitFor(() => expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false"));
+
+    await userEvent.click(createButton());
+
+    expect(await screen.findByText(editor.role.required)).toBeVisible();
+    expect(screen.getByText(editor.errors.audioInvalid)).toBeVisible();
+    await waitFor(() =>
+      expect(
+        roleOption({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship }),
+      ).toHaveFocus(),
+    );
+    expect(positionsTrigger()).toHaveAttribute("aria-expanded", "true");
+    expect(writeRequests()).toEqual([]);
   });
 
   it.each([
@@ -3053,14 +3077,15 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
 
     await chooseBothParticipants();
     await waitFor(() => expect(pairRequests()).toHaveLength(1));
-    expect(existingStatus()).toHaveClass("sr-only");
-    expect(existingStatus()).toBeEmptyDOMElement();
+    const status = existingStatus();
+    expect(status).toHaveClass("sr-only");
+    expect(status).toBeEmptyDOMElement();
     answerPair(jsonResponse(SERVER_REPLIES.serverError, 500));
 
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+    await waitFor(() => expect(status).toHaveTextContent(editor.existing.error));
     expect(existingRetryButton()).toBeInTheDocument();
     expect(
-      within(existingStatus()).queryByRole("button", { name: messages.common.retry }),
+      within(status).queryByRole("button", { name: messages.common.retry }),
     ).not.toBeInTheDocument();
   });
 
@@ -3194,12 +3219,18 @@ describe("RelationshipEditorDialog create: pair rules", () => {
   });
 
   it("warns about half siblings of a biological parent in a status with one unticked checkbox", async () => {
-    await chooseHalfSiblingsBesideParenthood();
+    queuePairReplies(pairReplyOf(RULE_PAIR_ITEMS.parenthood));
+    renderCreate(CREATE_CONTEXTS.book);
+    const ruleStatus = screen.getByRole("status");
+    expect(ruleStatus).toBeEmptyDOMElement();
 
-    const notice = ruleNotice("warning");
-    const status = within(notice).getByRole("status");
+    await chooseBothParticipants();
+    await pickType(PAIR_RULES.halfSiblings);
+
+    const notice = await findRuleNotice("warning");
+    expect(ruleStatus).toHaveTextContent(ruleCopy.warning.title);
     expect(
-      within(status)
+      within(notice)
         .getAllByRole("strong")
         .map((title) => title.textContent),
     ).toEqual([PAIR_RULES.titles.geraltFatherOfCiri, PAIR_RULES.halfSiblings.option]);
@@ -3207,12 +3238,12 @@ describe("RelationshipEditorDialog create: pair rules", () => {
     expect(screen.getAllByRole("checkbox", { name: ruleCopy.confirm })).toHaveLength(1);
   });
 
-  it("keeps Create inactive and described by the checkbox while the warning is unticked", async () => {
+  it("keeps Create inactive and described by the confirmation label while the warning is unticked", async () => {
     await chooseHalfSiblingsBesideParenthood();
 
     expect(createButton()).toHaveAttribute("aria-disabled", "true");
     expect(createButton()).toBeEnabled();
-    expect(createButton()).toHaveAttribute("aria-describedby", confirmationBox().id);
+    expect(createButton()).toHaveAccessibleDescription(ruleCopy.confirm);
   });
 
   it("sends nothing on Create over an unticked warning and moves focus to the checkbox", async () => {
@@ -3248,12 +3279,14 @@ describe("RelationshipEditorDialog create: pair rules", () => {
   it("hints that an ancestor in the parent's direction is redundant and offers no checkbox", async () => {
     queuePairReplies(pairReplyOf(RULE_PAIR_ITEMS.parenthood));
     renderCreate(CREATE_CONTEXTS.book);
+    const ruleStatus = screen.getByRole("status");
+    expect(ruleStatus).toBeEmptyDOMElement();
 
     await chooseAncestry(GERALT);
 
     const notice = await findRuleNotice("info");
-    const status = within(notice).getByRole("status");
-    expect(within(status).getByText(RULE_REASONS.ancestryRedundant)).toBeInTheDocument();
+    expect(ruleStatus).toHaveTextContent(ruleCopy.info.title);
+    expect(within(notice).getByText(RULE_REASONS.ancestryRedundant)).toBeInTheDocument();
     expect(within(notice).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(createButton()).not.toHaveAttribute("aria-disabled");
   });
@@ -3322,15 +3355,18 @@ describe("RelationshipEditorDialog create: submit gate", () => {
       },
       missing: "an own type name",
     },
-  ])("keeps Create inactive yet focusable and undescribed without $missing", async ({ fill }) => {
-    renderCreate(CREATE_CONTEXTS.book);
+  ])(
+    "keeps Create inactive yet focusable and described by the incomplete hint without $missing",
+    async ({ fill }) => {
+      renderCreate(CREATE_CONTEXTS.book);
 
-    await fill();
+      await fill();
 
-    expect(createButton()).toHaveAttribute("aria-disabled", "true");
-    expect(createButton()).toBeEnabled();
-    expect(createButton()).not.toHaveAccessibleDescription();
-  });
+      expect(createButton()).toHaveAttribute("aria-disabled", "true");
+      expect(createButton()).toBeEnabled();
+      expect(createButton()).toHaveAccessibleDescription(editor.actions.incompleteHint);
+    },
+  );
 
   it("sends nothing on Enter in a field of an incomplete draft and focuses the first missing field", async () => {
     renderCreate(CREATE_CONTEXTS.book);

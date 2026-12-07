@@ -102,7 +102,6 @@ export class RelationshipContextService {
     }
     return toRelationshipDetailsView({
       bookStates: row.bookStates,
-      diagnostics: [],
       relationship: row,
     });
   }

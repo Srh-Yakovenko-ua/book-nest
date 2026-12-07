@@ -80,7 +80,6 @@ export function makeEditableRelationship(
     category: "family",
     createdAt: RELATIONSHIP_FIXTURE.timestamp,
     customType: null,
-    diagnostics: [],
     directionality: "directed",
     id: RELATIONSHIP_FIXTURE.relationshipId,
     isCanonical: false,

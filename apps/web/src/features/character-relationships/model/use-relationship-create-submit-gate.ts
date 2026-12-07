@@ -12,11 +12,14 @@ import type { RelationshipRuleVerdict } from "./relationship-rule-findings";
 import type { RelationshipCreateDuplicate } from "./use-relationship-create-existing";
 import type { RelationshipRuleConfirmation } from "./use-relationship-rule-findings";
 
+export type RelationshipCreateSubmitInactive =
+  { kind: "held"; reasonId: Nullable<string> } | { kind: "incomplete" };
+
 type CreateSubmitBlocker =
-  | { checkboxId: string; kind: "unconfirmed" }
   | { kind: "duplicate" }
   | { kind: "incomplete" }
-  | { kind: "rule" };
+  | { kind: "rule" }
+  | { kind: "unconfirmed"; labelId: string };
 
 type UseRelationshipCreateSubmitGateArgs = {
   duplicate: Nullable<RelationshipCreateDuplicate>;
@@ -80,16 +83,16 @@ export function useRelationshipCreateSubmitGate({
     }
   }
 
-  function toReasonId(current: CreateSubmitBlocker): Nullable<string> {
+  function toInactive(current: CreateSubmitBlocker): RelationshipCreateSubmitInactive {
     switch (current.kind) {
       case "duplicate":
-        return noticeDuplicate === null ? null : duplicateMessageId;
+        return { kind: "held", reasonId: noticeDuplicate === null ? null : duplicateMessageId };
       case "incomplete":
-        return null;
+        return { kind: "incomplete" };
       case "rule":
-        return ruleReasonId;
+        return { kind: "held", reasonId: ruleReasonId };
       case "unconfirmed":
-        return current.checkboxId;
+        return { kind: "held", reasonId: current.labelId };
       default:
         return assertNever(current);
     }
@@ -110,7 +113,7 @@ export function useRelationshipCreateSubmitGate({
     },
     focusBlocker,
     holdsSubmit: blocker !== null && blocker.kind !== "incomplete",
-    inactive: blocker === null ? null : { reasonId: toReasonId(blocker) },
+    inactive: blocker === null ? null : toInactive(blocker),
     isRoleMissing,
     revealRoleError,
     role: { errorId: shownRoleErrorId, groupRef: roleGroupRef, questionId: roleQuestionId },
@@ -136,5 +139,5 @@ function toSubmitBlocker({
   if (isRuleBlocked) return { kind: "rule" };
   if (isIncomplete) return { kind: "incomplete" };
   if (confirmation === null || confirmation.isConfirmed) return null;
-  return { checkboxId: confirmation.checkboxId, kind: "unconfirmed" };
+  return { kind: "unconfirmed", labelId: confirmation.labelId };
 }

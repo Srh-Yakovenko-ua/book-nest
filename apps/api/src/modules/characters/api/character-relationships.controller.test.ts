@@ -103,7 +103,7 @@ describe("character relationship CRUD", () => {
       type: "mentor_of",
       typeHidden: false,
     });
-    expect(created.body.diagnostics).toEqual([]);
+    expect(created.body).not.toHaveProperty("diagnostics");
 
     const read = await authed(
       "get",
@@ -162,7 +162,6 @@ describe("character relationship CRUD", () => {
     expect(edit.status).toBe(HttpStatus.OK);
     expect(edit.body).toMatchObject({
       category: "family",
-      diagnostics: [],
       directionality: "directed",
       id: created.body.id,
       sourceCharacterId: alice,
@@ -594,7 +593,6 @@ describe("character relationship pair rules", () => {
     });
     expect(confirmed.status).toBe(HttpStatus.CREATED);
     expect(confirmed.body.type).toBe("biological_parent_of");
-    expect(confirmed.body.diagnostics).toEqual([]);
   });
 
   it("rejects a create body that still carries the retired allowFamilyCycle field", async () => {

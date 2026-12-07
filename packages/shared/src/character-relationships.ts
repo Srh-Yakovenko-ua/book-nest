@@ -128,19 +128,17 @@ export type RelationshipType = z.infer<typeof RelationshipTypeSchema>;
 type RelationshipTypeMeta = {
   category: Exclude<RelationshipCategory, "custom">;
   directionality: RelationshipDirectionality;
-  familyRole?: FamilyAncestryRole;
   lineageRole?: FamilyAncestryRole;
 };
 
 const CATALOG_TYPE_META = {
   acquaintance_of: { category: "social", directionality: "symmetric" },
-  adoptive_child_of: { category: "family", directionality: "directed", familyRole: "descendant" },
-  adoptive_parent_of: { category: "family", directionality: "directed", familyRole: "ancestor" },
+  adoptive_child_of: { category: "family", directionality: "directed" },
+  adoptive_parent_of: { category: "family", directionality: "directed" },
   ally_of: { category: "social", directionality: "symmetric" },
   ancestor_of: {
     category: "family",
     directionality: "directed",
-    familyRole: "ancestor",
     lineageRole: "ancestor",
   },
   best_friend_of: { category: "social", directionality: "symmetric" },
@@ -149,13 +147,11 @@ const CATALOG_TYPE_META = {
   biological_child_of: {
     category: "family",
     directionality: "directed",
-    familyRole: "descendant",
     lineageRole: "descendant",
   },
   biological_parent_of: {
     category: "family",
     directionality: "directed",
-    familyRole: "ancestor",
     lineageRole: "ancestor",
   },
   blood_bonded_to: { category: "supernatural", directionality: "symmetric" },
@@ -167,7 +163,6 @@ const CATALOG_TYPE_META = {
   descendant_of: {
     category: "family",
     directionality: "directed",
-    familyRole: "descendant",
     lineageRole: "descendant",
   },
   distrusts: { category: "social", directionality: "directed" },
@@ -179,7 +174,7 @@ const CATALOG_TYPE_META = {
   ex_spouse_of: { category: "family", directionality: "symmetric" },
   feud_with: { category: "conflict", directionality: "symmetric" },
   friend_of: { category: "social", directionality: "symmetric" },
-  guardian_of: { category: "family", directionality: "directed", familyRole: "ancestor" },
+  guardian_of: { category: "family", directionality: "directed" },
   half_sibling_of: { category: "family", directionality: "symmetric" },
   healer_of: { category: "mentorship", directionality: "directed" },
   hunted_by: { category: "conflict", directionality: "directed" },
@@ -211,8 +206,8 @@ const CATALOG_TYPE_META = {
   sibling_of: { category: "family", directionality: "symmetric" },
   soulmate_of: { category: "supernatural", directionality: "symmetric" },
   spouse_of: { category: "family", directionality: "symmetric" },
-  step_child_of: { category: "family", directionality: "directed", familyRole: "descendant" },
-  step_parent_of: { category: "family", directionality: "directed", familyRole: "ancestor" },
+  step_child_of: { category: "family", directionality: "directed" },
+  step_parent_of: { category: "family", directionality: "directed" },
   step_sibling_of: { category: "family", directionality: "symmetric" },
   student_of: { category: "mentorship", directionality: "directed" },
   subject_of: { category: "hierarchy", directionality: "directed" },
@@ -223,7 +218,7 @@ const CATALOG_TYPE_META = {
   trusted_by: { category: "social", directionality: "directed" },
   twin_of: { category: "family", directionality: "symmetric" },
   unrequited_love_for: { category: "romantic", directionality: "directed" },
-  ward_of: { category: "family", directionality: "directed", familyRole: "descendant" },
+  ward_of: { category: "family", directionality: "directed" },
 } as const satisfies Record<CatalogRelationshipType, RelationshipTypeMeta>;
 
 type CatalogTypeMeta = typeof CATALOG_TYPE_META;
@@ -284,14 +279,6 @@ const DIRECTED_TYPE_INVERSES = {
   DirectedCatalogRelationshipType,
   Nullable<DirectedCatalogRelationshipType>
 >;
-
-export function getFamilyAncestryRole(type: RelationshipType): FamilyAncestryRole | undefined {
-  if (type === "custom") {
-    return undefined;
-  }
-  const meta: RelationshipTypeMeta = CATALOG_TYPE_META[type];
-  return meta.familyRole;
-}
 
 export function getInverseRelationshipType(
   type: CatalogRelationshipType,
@@ -637,7 +624,6 @@ export type CharacterRelationshipDiagnosticView = z.infer<
 
 export const CharacterRelationshipDetailsViewSchema = CharacterRelationshipViewSchema.extend({
   bookStates: z.array(CharacterRelationshipBookStateViewSchema),
-  diagnostics: z.array(CharacterRelationshipDiagnosticViewSchema),
 });
 
 export type CharacterRelationshipDetailsView = z.infer<

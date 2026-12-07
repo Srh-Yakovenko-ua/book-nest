@@ -162,7 +162,6 @@ export class CharacterRelationshipsService {
 
     return toRelationshipDetailsView({
       bookStates: row.bookStates,
-      diagnostics: [],
       relationship: row,
     });
   }
@@ -278,7 +277,6 @@ export class CharacterRelationshipsService {
 
     return toRelationshipDetailsView({
       bookStates: row.bookStates,
-      diagnostics: [],
       relationship: row,
     });
   }
