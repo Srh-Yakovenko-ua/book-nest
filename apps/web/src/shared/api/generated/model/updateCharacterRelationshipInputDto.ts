@@ -9,8 +9,8 @@ import type { UpdateCharacterRelationshipInputDtoCategory } from "./updateCharac
 import type { UpdateCharacterRelationshipInputDtoType } from "./updateCharacterRelationshipInputDtoType";
 
 export interface UpdateCharacterRelationshipInputDto {
-  allowFamilyCycle?: boolean;
   category?: UpdateCharacterRelationshipInputDtoCategory;
+  confirmWarnings?: boolean;
   /**
    * @maxLength 60
    * @nullable

@@ -1,5 +1,6 @@
-import type { CharacterRelationshipDetailsView } from "@app/shared";
+import type { CharacterRelationshipDetailsView, Nullable } from "@app/shared";
 
+import { createTranslator } from "next-intl";
 import { expect, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -19,9 +20,15 @@ import {
 import { RelationshipEditorDialog } from "./relationship-editor-dialog";
 import { useRelationshipAuthoring } from "./use-relationship-authoring";
 
+type CreateSection = "positions" | "spoilers" | "state";
+
 type Reply = Promise<Response> | Response;
 
 type RoleChoice = { name: string; question: string };
+
+type RoleSummaryGender = "female" | "male" | "other";
+
+type RoleSummaryType = "ancestor_of" | "guardian_of" | "mentor_of";
 
 type TypeChoice = { option: string; search: string };
 
@@ -29,25 +36,38 @@ const editor = messages.relationships.editor;
 const types = messages.relationships.types;
 const roleCopy = editor.role;
 
+const translateRole = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.editor.role",
+});
+
+const ROLE_PREVIEW_TEXT = { ignore: "[aria-live]", selector: "p" } as const;
+
 export const CREATE_QUESTIONS = {
   ancestry: roleCopy.types.ancestor_of.question,
   distrust: roleCopy.types.distrusts.question,
   guardianship: roleCopy.types.guardian_of.question,
+  kinship: roleCopy.kinQuestion,
   mentorship: roleCopy.types.mentor_of.question,
 } as const;
 
 export const CREATE_TYPES = {
   ancestry: {
-    option: typePairLabel(types.ancestor_of, types.descendant_of),
+    option: editor.type.catalogLabels.ancestor_of,
     search: types.ancestor_of,
   },
   distrust: { option: types.distrusts, search: types.distrusts },
   friendship: { option: types.friend_of, search: types.friend_of },
   guardianship: {
-    option: typePairLabel(types.guardian_of, types.ward_of),
+    option: editor.type.catalogLabels.guardian_of,
     search: types.guardian_of,
   },
   mentorship: { option: typePairLabel(types.mentor_of, types.pupil_of), search: types.mentor_of },
+  parenthood: {
+    option: editor.type.catalogLabels.biological_parent_of,
+    search: types.biological_parent_of,
+  },
   siblings: { option: types.sibling_of, search: types.sibling_of },
 } as const satisfies Record<string, TypeChoice>;
 
@@ -118,7 +138,6 @@ export const CREATE_DEFAULT_BOOK_STATE = {
   endedChapter: null,
   endedPage: null,
   hideRelationshipAsSpoiler: false,
-  intensity: null,
   introducedAudioSeconds: null,
   introducedChapter: null,
   introducedPage: null,
@@ -168,17 +187,8 @@ export function descriptionField(): HTMLElement {
   });
 }
 
-export function detailsTrigger(): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(`^${editor.details.section}`) });
-}
-
 export function endingWith(text: string): RegExp {
   return new RegExp(`${text}$`);
-}
-
-export async function expandDetails() {
-  await userEvent.click(detailsTrigger());
-  await waitFor(() => expect(detailsTrigger()).toHaveAttribute("aria-expanded", "true"));
 }
 
 export function getRequests(): URL[] {
@@ -204,6 +214,13 @@ export function jsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
     status,
   });
+}
+
+export async function openSection(section: CreateSection) {
+  if (sectionTrigger(section).getAttribute("aria-expanded") === "false") {
+    await userEvent.click(sectionTrigger(section));
+  }
+  await waitFor(() => expect(sectionTrigger(section)).toHaveAttribute("aria-expanded", "true"));
 }
 
 export function pairRequests(): URL[] {
@@ -241,7 +258,11 @@ export async function pickType({ option, search }: TypeChoice) {
 }
 
 export function positionsTrigger(): HTMLElement {
-  return screen.getByRole("button", { name: editor.positions.section });
+  return sectionTrigger("positions");
+}
+
+export function queryRolePreview(summary: string): Nullable<HTMLElement> {
+  return screen.queryByText((_, element) => element?.textContent === summary, ROLE_PREVIEW_TEXT);
 }
 
 export function queueCreateReplies(...replies: Reply[]) {
@@ -290,24 +311,43 @@ export function roleOption({ name, question }: RoleChoice): HTMLElement {
   return within(roleGroup(question)).getByRole("radio", { name });
 }
 
+export function rolePreview(summary: string): HTMLElement {
+  return screen.getByText((_, element) => element?.textContent === summary, ROLE_PREVIEW_TEXT);
+}
+
 export function roleSummary({
+  gender = "other",
   source,
   target,
-  template,
+  type,
 }: {
+  gender?: RoleSummaryGender;
   source: RelationshipParticipant;
   target: RelationshipParticipant;
-  template: string;
+  type: RoleSummaryType;
 }): string {
-  return template.replace("{source}", source.name).replace("{target}", target.name);
+  return translateRole.markup(`types.${type}.summary`, {
+    gender,
+    source: source.name,
+    strong: (chunks: string) => chunks,
+    target: target.name,
+  });
 }
 
 export function rosterPaths(): string[] {
   return [...new Set(getRequests().map((url) => url.pathname))].filter(isRosterPath);
 }
 
+export function sectionTrigger(section: CreateSection): HTMLElement {
+  return screen.getByRole("button", { name: new RegExp(`^${editor[section].section}`) });
+}
+
 export function spoilersTrigger(): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(`^${editor.spoilers.section}`) });
+  return sectionTrigger("spoilers");
+}
+
+export function stateTrigger(): HTMLElement {
+  return sectionTrigger("state");
 }
 
 export async function submitAndWaitForClose(onClose: () => void) {

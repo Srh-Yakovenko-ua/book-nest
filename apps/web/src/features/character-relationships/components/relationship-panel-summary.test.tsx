@@ -36,7 +36,7 @@ const EXPECTED = {
   parentAndChild: "Батько чи мати та дитина",
 } as const;
 
-const ENDED_STRONG: RelationshipPanelShownState = { intensity: "high", status: "ended" };
+const ENDED: RelationshipPanelShownState = { status: "ended" };
 
 const USER_LABEL = {
   source: "Названий батько",
@@ -162,7 +162,7 @@ describe("RelationshipPanelSummary visible type", () => {
 describe("RelationshipPanelSummary current state", () => {
   it("closes the card with the state under the label it is given", () => {
     renderSummary({
-      currentState: ENDED_STRONG,
+      currentState: ENDED,
       relationship: PARENT_EDGE,
       stateLabel: copy.details.stateInBook,
     });
@@ -173,7 +173,6 @@ describe("RelationshipPanelSummary current state", () => {
       footer.getByRole("heading", { level: 4, name: copy.details.stateInBook }),
     ).toBeInTheDocument();
     expect(footer.getByText(copy.statuses.ended)).toBeInTheDocument();
-    expect(footer.getByText(copy.intensities.high)).toBeInTheDocument();
   });
 
   it("leaves the state out of the card when there is none", () => {
@@ -187,7 +186,7 @@ describe("RelationshipPanelSummary current state", () => {
   });
 
   it("shows the state on its own right after the spoiler gate of a hidden type", () => {
-    renderSummary({ currentState: ENDED_STRONG, relationship: makeMaskedRelationshipEdge() });
+    renderSummary({ currentState: ENDED, relationship: makeMaskedRelationshipEdge() });
 
     const gateTitle = screen.getByText(copy.details.type.hiddenTitle);
     const standalone = screen.getByText(isStatePlacedAt("standalone"));
@@ -196,7 +195,6 @@ describe("RelationshipPanelSummary current state", () => {
       within(standalone).getByRole("heading", { level: 3, name: copy.details.state }),
     ).toBeInTheDocument();
     expect(within(standalone).getByText(copy.statuses.ended)).toBeInTheDocument();
-    expect(within(standalone).getByText(copy.intensities.high)).toBeInTheDocument();
     expect(screen.queryByText(isSummaryCard)).not.toBeInTheDocument();
   });
 

@@ -36,8 +36,13 @@ export function RelationshipCreateBookSection({
 
   switch (context.kind) {
     case "auto":
-    case "fixed":
-      return <RelationshipCreateBookRow error={error} title={context.book.title ?? t("current")} />;
+      return (
+        <RelationshipCreateBookRow
+          error={error}
+          label={t("label")}
+          title={context.book.title ?? t("untitled")}
+        />
+      );
     case "blocked":
       return <BlockedBookContext reason={context.reason} />;
     case "choice":
@@ -49,6 +54,14 @@ export function RelationshipCreateBookSection({
           onBookChange={onBookChange}
           preferInitialFocus
           step={{ kind: "required", options: context.options }}
+        />
+      );
+    case "fixed":
+      return (
+        <RelationshipCreateBookRow
+          error={error}
+          label={t("current")}
+          title={context.book.title ?? t("untitled")}
         />
       );
     default:

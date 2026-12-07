@@ -1,24 +1,17 @@
 import type {
   Nullable,
-  RelationshipDiagnosticSeverity,
   RelationshipDirectionality,
+  RelationshipRuleFinding,
   RelationshipType,
 } from "@app/shared";
 
-import { CHARACTER_RELATIONSHIP_ERROR_CODES, getFamilyAncestryRole } from "@app/shared";
+import { getLineageAncestryRole, RelationshipTypeSchema } from "@app/shared";
 
 export type CanonicalEndpoints = {
   sourceCharacterId: string;
   sourceLabel: Nullable<string>;
   targetCharacterId: string;
   targetLabel: Nullable<string>;
-};
-
-export type FamilyDiagnostic = {
-  characterIds: string[];
-  code: string;
-  message: string;
-  severity: RelationshipDiagnosticSeverity;
 };
 
 export type RelationshipEdgeEndpoints = {
@@ -87,64 +80,48 @@ export function canonicalizeRelationshipEndpoints({
   };
 }
 
-export function detectFamilyDiagnostics({
+export function detectLineageCycleFindings({
   candidate,
   existingEdges,
 }: {
   candidate: RelationshipEdgeEndpoints;
   existingEdges: RelationshipEdgeEndpoints[];
-}): FamilyDiagnostic[] {
-  const candidateAncestry = toAncestryEdge(candidate);
-  if (candidateAncestry === null) {
+}): RelationshipRuleFinding[] {
+  const candidateLineage = toLineageEdge(candidate);
+  if (candidateLineage === null) {
     return [];
   }
-
-  const adjacency = buildAncestryAdjacency(existingEdges);
-  const reach = shortestAncestryDistance({
-    adjacency,
-    from: candidateAncestry.descendantId,
-    to: candidateAncestry.ancestorId,
+  const closesCycle = reachesThroughIntermediate({
+    adjacency: buildLineageAdjacency(existingEdges),
+    from: candidateLineage.descendantId,
+    to: candidateLineage.ancestorId,
   });
-  if (reach === null) {
-    return [];
-  }
-
-  const characterIds = [candidateAncestry.ancestorId, candidateAncestry.descendantId];
-  if (reach === 1) {
-    return [
-      {
-        characterIds,
-        code: CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected,
-        message: "These characters are already recorded as each other's direct ancestor",
-        severity: "conflict",
-      },
-    ];
-  }
-  return [
-    {
-      characterIds,
-      code: CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected,
-      message: "This relationship closes a family ancestry cycle",
-      severity: "warning",
-    },
-  ];
+  return closesCycle ? [{ relationshipId: null, rule: "lineage_cycle", severity: "warning" }] : [];
 }
 
-function buildAncestryAdjacency(edges: RelationshipEdgeEndpoints[]): Map<string, string[]> {
+export function isLineageRelationshipType(type: RelationshipType): boolean {
+  return getLineageAncestryRole(type) !== undefined;
+}
+
+export function listLineageRelationshipTypes(): RelationshipType[] {
+  return RelationshipTypeSchema.options.filter(isLineageRelationshipType);
+}
+
+function buildLineageAdjacency(edges: RelationshipEdgeEndpoints[]): Map<string, string[]> {
   const adjacency = new Map<string, string[]>();
   for (const edge of edges) {
-    const ancestry = toAncestryEdge(edge);
-    if (ancestry === null) {
+    const lineage = toLineageEdge(edge);
+    if (lineage === null) {
       continue;
     }
-    const descendants = adjacency.get(ancestry.ancestorId) ?? [];
-    descendants.push(ancestry.descendantId);
-    adjacency.set(ancestry.ancestorId, descendants);
+    const descendants = adjacency.get(lineage.ancestorId) ?? [];
+    descendants.push(lineage.descendantId);
+    adjacency.set(lineage.ancestorId, descendants);
   }
   return adjacency;
 }
 
-function shortestAncestryDistance({
+function reachesThroughIntermediate({
   adjacency,
   from,
   to,
@@ -152,17 +129,16 @@ function shortestAncestryDistance({
   adjacency: Map<string, string[]>;
   from: string;
   to: string;
-}): Nullable<number> {
-  const visited = new Set<string>([from]);
-  let frontier = [from];
-  let distance = 0;
+}): boolean {
+  const firstSteps = (adjacency.get(from) ?? []).filter((node) => node !== to);
+  const visited = new Set<string>([from, ...firstSteps]);
+  let frontier = [...new Set(firstSteps)];
   while (frontier.length > 0) {
-    distance += 1;
     const next: string[] = [];
     for (const node of frontier) {
       for (const descendant of adjacency.get(node) ?? []) {
         if (descendant === to) {
-          return distance;
+          return true;
         }
         if (!visited.has(descendant)) {
           visited.add(descendant);
@@ -172,13 +148,13 @@ function shortestAncestryDistance({
     }
     frontier = next;
   }
-  return null;
+  return false;
 }
 
-function toAncestryEdge(
+function toLineageEdge(
   edge: RelationshipEdgeEndpoints,
 ): Nullable<{ ancestorId: string; descendantId: string }> {
-  const role = getFamilyAncestryRole(edge.type);
+  const role = getLineageAncestryRole(edge.type);
   if (role === undefined) {
     return null;
   }

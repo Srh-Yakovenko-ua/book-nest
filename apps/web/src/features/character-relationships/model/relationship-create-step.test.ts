@@ -45,44 +45,39 @@ describe("planCreateErrorReveal", () => {
   it.each<ErrorRevealCase>([
     {
       fields: ["bookState.introducedPage"],
-      name: "opens the extra block and positions without the endings for a start page error",
+      name: "opens the positions without the endings for a start page error",
       reveal: {
         focus: { field: "bookState.introducedPage", kind: "field" },
-        sections: ["details", "positions"],
+        sections: ["positions"],
       },
     },
     {
       fields: ["bookState.endedAudio"],
-      name: "opens the extra block, positions and endings for an end audio error",
+      name: "opens the positions and endings for an end audio error",
       reveal: {
         focus: { field: "bookState.endedAudio", kind: "field" },
-        sections: ["details", "positions", "endings"],
+        sections: ["positions", "endings"],
       },
     },
     {
       fields: ["bookState.isTypeSpoiler"],
-      name: "opens the extra block and spoilers for a type spoiler error",
+      name: "opens the spoilers for a type spoiler error",
       reveal: {
         focus: { field: "bookState.isTypeSpoiler", kind: "field" },
-        sections: ["details", "spoilers"],
+        sections: ["spoilers"],
       },
     },
     {
       fields: ["bookState.status"],
-      name: "opens the extra block and state and focuses the status for a status error",
-      reveal: { focus: { kind: "status" }, sections: ["details", "state"] },
-    },
-    {
-      fields: ["bookState.intensity"],
-      name: "opens the extra block and state and focuses the intensity for an intensity error",
-      reveal: { focus: { kind: "intensity" }, sections: ["details", "state"] },
+      name: "opens the state and focuses the status for a status error",
+      reveal: { focus: { kind: "status" }, sections: ["state"] },
     },
     {
       fields: ["bookState.endedAudio", "bookState.hideRelationshipAsSpoiler"],
       name: "opens endings and spoilers together and focuses the position error first",
       reveal: {
         focus: { field: "bookState.endedAudio", kind: "field" },
-        sections: ["details", "positions", "endings", "spoilers"],
+        sections: ["positions", "endings", "spoilers"],
       },
     },
   ])("$name", ({ fields, reveal }) => {
@@ -97,7 +92,7 @@ describe("planCreateErrorReveal", () => {
     ({ fields }) => {
       expect(planCreateErrorReveal({ bookContextKind: "choice", fields })).toEqual({
         focus: { field: "type", kind: "field" },
-        sections: ["details", "state"],
+        sections: ["state"],
       });
     },
   );

@@ -74,6 +74,6 @@ function toCurrentState({
     type: relationship.type,
     typeHidden: relationship.typeHidden,
   });
-  if (status === null && effectiveState.intensity === null) return null;
-  return { intensity: effectiveState.intensity, status };
+  if (status === null) return null;
+  return { status };
 }

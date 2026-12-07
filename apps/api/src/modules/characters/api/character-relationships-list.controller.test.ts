@@ -725,14 +725,14 @@ describe("GET /api/character-relationships filters over masked fields", () => {
     const hiddenEdge = await createEdge(token, {
       isCanonical: true,
       source: hub,
-      states: [{ bookId, intensity: "high", isTypeSpoiler: true }],
+      states: [{ bookId, isTypeSpoiler: true }],
       target: secret,
       type: "partner_of",
     });
     const visibleEdge = await createEdge(token, {
       isCanonical: true,
       source: hub,
-      states: [{ bookId, intensity: "high" }],
+      states: [{ bookId }],
       target: open,
       type: "engaged_to",
     });
@@ -767,15 +767,6 @@ describe("GET /api/character-relationships filters over masked fields", () => {
     const fixture = await seedRomanticPair(accessToken);
 
     const ids = await listIds(accessToken, bookScope(fixture.bookId, { isCanonical: true }));
-
-    expect(ids).toEqual([fixture.visibleEdge]);
-  });
-
-  it("never matches a type-hidden edge by the intensity the type mask hides", async () => {
-    const { accessToken } = await context.registerVerifyAndLogin();
-    const fixture = await seedRomanticPair(accessToken);
-
-    const ids = await listIds(accessToken, bookScope(fixture.bookId, { intensities: "high" }));
 
     expect(ids).toEqual([fixture.visibleEdge]);
   });
@@ -927,7 +918,7 @@ describe("GET /api/character-relationships masking", () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedMentorship(accessToken, {
       progress: { page: 60 },
-      state: { intensity: "high", isTypeSpoiler: true },
+      state: { isTypeSpoiler: true },
     });
 
     const res = await listRequest(accessToken, bookScope(fixture.bookId));
@@ -951,11 +942,11 @@ describe("GET /api/character-relationships masking", () => {
     });
   });
 
-  it("nulls the intensity of a type-hidden effective state but keeps its status and description", async () => {
+  it("keeps the status and description of a type-hidden effective state", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedMentorship(accessToken, {
       progress: { page: 60 },
-      state: { description: "Teaches silence", intensity: "high", isTypeSpoiler: true },
+      state: { description: "Teaches silence", isTypeSpoiler: true },
     });
 
     const page = await listPage(accessToken, bookScope(fixture.bookId));
@@ -963,16 +954,15 @@ describe("GET /api/character-relationships masking", () => {
     expect(page.items[0]?.effectiveState).toMatchObject({
       description: "Teaches silence",
       descriptionHidden: false,
-      intensity: null,
       status: "active",
     });
   });
 
-  it("returns an unmasked edge with its type fields and intensity", async () => {
+  it("returns an unmasked edge with its type fields", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedMentorship(accessToken, {
       progress: { page: 60 },
-      state: { intensity: "high" },
+      state: {},
     });
 
     const page = await listPage(accessToken, bookScope(fixture.bookId));
@@ -987,7 +977,6 @@ describe("GET /api/character-relationships masking", () => {
       type: "mentor_of",
       typeHidden: false,
     });
-    expect(page.items[0]?.effectiveState?.intensity).toBe("high");
   });
 
   it("hides a spoiler description and flags it without hiding the type", async () => {
@@ -1457,10 +1446,7 @@ describe("GET /api/character-relationships global character scope", () => {
     const [ged, tenar] = await createCast(accessToken, ["Ged", "Tenar"]);
     const edgeId = await createEdge(accessToken, {
       source: ged,
-      states: [
-        { bookId: trilogy.part1, intensity: "low" },
-        { bookId: trilogy.part2, intensity: "high", isTypeSpoiler: true },
-      ],
+      states: [{ bookId: trilogy.part1 }, { bookId: trilogy.part2, isTypeSpoiler: true }],
       target: tenar,
       type: "partner_of",
     });
@@ -1469,7 +1455,6 @@ describe("GET /api/character-relationships global character scope", () => {
 
     const item = itemOf(page, edgeId);
     expect(item.relationship).toMatchObject({ category: null, type: null, typeHidden: true });
-    expect(item.bookSummaries.map((summary) => summary.intensity)).toEqual([null, null]);
   });
 
   it("keeps the type when the only type spoiler sits in a future part", async () => {
@@ -1478,10 +1463,7 @@ describe("GET /api/character-relationships global character scope", () => {
     const [ged, tenar] = await createCast(accessToken, ["Ged", "Tenar"]);
     const edgeId = await createEdge(accessToken, {
       source: ged,
-      states: [
-        { bookId: trilogy.part1, intensity: "low" },
-        { bookId: trilogy.part2, isTypeSpoiler: true },
-      ],
+      states: [{ bookId: trilogy.part1 }, { bookId: trilogy.part2, isTypeSpoiler: true }],
       target: tenar,
       type: "partner_of",
     });
@@ -1491,10 +1473,9 @@ describe("GET /api/character-relationships global character scope", () => {
     const item = itemOf(page, edgeId);
     expect(item.relationship).toMatchObject({ type: "partner_of", typeHidden: false });
     expect(item.bookSummaries.map((summary) => summary.bookId)).toEqual([trilogy.part1]);
-    expect(item.bookSummaries[0]?.intensity).toBe("low");
   });
 
-  describe("status and intensity filters", () => {
+  describe("status filter", () => {
     async function seedSplitSummaries(
       token: string,
     ): Promise<{ hub: string; sameSummary: string; splitSummaries: string }> {
@@ -1504,41 +1485,35 @@ describe("GET /api/character-relationships global character scope", () => {
       const splitSummaries = await createEdge(token, {
         source: hub,
         states: [
-          { bookId: first, intensity: "low", status: "ended" },
-          { bookId: second, intensity: "high", status: "active" },
+          { bookId: first, status: "ended" },
+          { bookId: second, status: "active" },
         ],
         target: split,
       });
       const sameSummary = await createEdge(token, {
         source: hub,
-        states: [{ bookId: first, intensity: "low", status: "active" }],
+        states: [{ bookId: first, status: "active" }],
         target: same,
       });
       return { hub, sameSummary, splitSummaries };
     }
 
-    it("requires one summary to satisfy both the status and the intensity", async () => {
+    it("matches an edge by the status of any one of its book summaries", async () => {
       const { accessToken } = await context.registerVerifyAndLogin();
       const fixture = await seedSplitSummaries(accessToken);
 
-      const ids = await listIds(
-        accessToken,
-        characterScope(fixture.hub, { intensities: "low", statuses: "active" }),
-      );
-
-      expect(ids).toEqual([fixture.sameSummary]);
-    });
-
-    it("matches an edge whose single summary carries both values", async () => {
-      const { accessToken } = await context.registerVerifyAndLogin();
-      const fixture = await seedSplitSummaries(accessToken);
-
-      const ids = await listIds(
-        accessToken,
-        characterScope(fixture.hub, { intensities: "high", statuses: "active" }),
-      );
+      const ids = await listIds(accessToken, characterScope(fixture.hub, { statuses: "ended" }));
 
       expect(ids).toEqual([fixture.splitSummaries]);
+    });
+
+    it("ignores the retired intensities parameter and returns the unfiltered set", async () => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const fixture = await seedSplitSummaries(accessToken);
+
+      const ids = await listIds(accessToken, characterScope(fixture.hub, { intensities: "high" }));
+
+      expect(sorted(ids)).toEqual(sorted([fixture.sameSummary, fixture.splitSummaries]));
     });
   });
 });
@@ -1770,8 +1745,8 @@ describe("GET /api/character-relationships parity with safe details", () => {
       source: hub,
       sourceLabel: "husband",
       states: [
-        { bookId: trilogy.part1, endedPage: 100, intensity: "medium", status: "ended" },
-        { bookId: trilogy.part2, description: "Bound", intensity: "high", isTypeSpoiler: true },
+        { bookId: trilogy.part1, endedPage: 100, status: "ended" },
+        { bookId: trilogy.part2, description: "Bound", isTypeSpoiler: true },
       ],
       target: tenar,
       targetLabel: "wife",
@@ -1787,7 +1762,7 @@ describe("GET /api/character-relationships parity with safe details", () => {
           isDescriptionSpoiler: true,
           status: "ended",
         },
-        { bookId: alphaBookId, description: "Visits", intensity: "low" },
+        { bookId: alphaBookId, description: "Visits" },
       ],
       target: tehanu,
     });
@@ -1903,7 +1878,7 @@ describe("authoring CRUD reflected in GET /api/character-relationships", () => {
     const [hub, tenar] = await createCast(token, ["Ged", "Tenar"]);
     const edgeId = await createEdge(token, {
       source: hub,
-      states: [{ bookId: firstBook, description: "Meet in the tombs", intensity: "medium" }],
+      states: [{ bookId: firstBook, description: "Meet in the tombs" }],
       target: tenar,
     });
     return { edgeId, firstBook, hub, secondBook, tenar };
@@ -1920,7 +1895,6 @@ describe("authoring CRUD reflected in GET /api/character-relationships", () => {
       bookId: fixture.firstBook,
       bookTitle: "Alpha Tale",
       description: "Meet in the tombs",
-      intensity: "medium",
       status: "active",
     });
   });

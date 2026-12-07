@@ -1397,7 +1397,6 @@ model CharacterRelationshipBookState {
   bookId                    String                @map("book_id") @db.Uuid
   status                    String                @default("active")
   description               String?
-  intensity                 String?
   isTypeSpoiler             Boolean               @default(false) @map("is_type_spoiler")
   isDescriptionSpoiler      Boolean               @default(false) @map("is_description_spoiler")
   hideRelationshipAsSpoiler Boolean               @default(false) @map("hide_relationship_as_spoiler")

@@ -7,7 +7,6 @@
  */
 import type { BookFamilyTreeViewDtoEdgesItemCategory } from "./bookFamilyTreeViewDtoEdgesItemCategory";
 import type { BookFamilyTreeViewDtoEdgesItemDirectionality } from "./bookFamilyTreeViewDtoEdgesItemDirectionality";
-import type { BookFamilyTreeViewDtoEdgesItemIntensity } from "./bookFamilyTreeViewDtoEdgesItemIntensity";
 import type { BookFamilyTreeViewDtoEdgesItemStatus } from "./bookFamilyTreeViewDtoEdgesItemStatus";
 import type { BookFamilyTreeViewDtoEdgesItemType } from "./bookFamilyTreeViewDtoEdgesItemType";
 
@@ -20,8 +19,6 @@ export type BookFamilyTreeViewDtoEdgesItem = {
   /** @nullable */
   directionality: BookFamilyTreeViewDtoEdgesItemDirectionality;
   id: string;
-  /** @nullable */
-  intensity: BookFamilyTreeViewDtoEdgesItemIntensity;
   revealed: boolean;
   source: string;
   /** @nullable */

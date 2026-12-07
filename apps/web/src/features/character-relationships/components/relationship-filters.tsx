@@ -2,7 +2,7 @@
 
 import type { Nullable } from "@app/shared";
 
-import { RelationshipBookStateStatusSchema, RelationshipIntensitySchema } from "@app/shared";
+import { RelationshipBookStateStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -109,26 +109,6 @@ export function RelationshipFilters({
               }))}
               size="sm"
               value={draft.relStatus}
-            />
-          </FilterSection>
-
-          <FilterSection title={t("intensities")}>
-            <ChipGroup
-              label={t("intensities")}
-              mode="multi"
-              onValueChange={(next) =>
-                patchDraft({
-                  relIntensity: RelationshipIntensitySchema.options.filter((intensity) =>
-                    next.includes(intensity),
-                  ),
-                })
-              }
-              options={RelationshipIntensitySchema.options.map((intensity) => ({
-                label: labels.intensity(intensity),
-                value: intensity,
-              }))}
-              size="sm"
-              value={draft.relIntensity}
             />
           </FilterSection>
 

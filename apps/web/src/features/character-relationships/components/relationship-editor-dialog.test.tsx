@@ -189,13 +189,13 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
 });
 
 describe("RelationshipEditorDialog description", () => {
-  it("keeps the create description for screen readers only", async () => {
+  it("shows the create description under the title", async () => {
     renderEditor();
 
     const dialog = await screen.findByRole("dialog", { name: editor.createTitle });
 
     expect(dialog).toHaveAccessibleDescription(editor.createDescription);
-    expect(within(dialog).getByText(editor.createDescription)).toHaveClass("sr-only");
+    expect(within(dialog).getByText(editor.createDescription)).not.toHaveClass("sr-only");
   });
 
   it("shows the edit description under the title", async () => {

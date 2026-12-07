@@ -52,8 +52,8 @@ function createInput(overrides: Partial<RelationshipFormValues>): CreateCharacte
   const semantics = toRelationshipCreateSemantics({ draft: values, orientation: "forward" });
   if (semantics === null) throw new Error("The create draft is incomplete");
   return toCreateRelationshipRequest({
-    allowFamilyCycle: false,
     bookState: values.bookState,
+    confirmWarnings: false,
     semantics,
   });
 }

@@ -3,6 +3,7 @@ import type {
   Nullable,
   RelationshipCategory,
   RelationshipDirectionality,
+  RelationshipIdentity,
   RelationshipType,
   UpdateCharacterRelationship,
   UpsertRelationshipBookState,
@@ -34,7 +35,6 @@ export type UpdateBookStateData = {
   endedChapter: Nullable<string>;
   endedPage: Nullable<number>;
   hideRelationshipAsSpoiler: boolean;
-  intensity: Nullable<string>;
   introducedAudioSeconds: Nullable<number>;
   introducedChapter: Nullable<string>;
   introducedPage: Nullable<number>;
@@ -64,7 +64,6 @@ export function buildBookStateData(
     endedChapter: emptyToNull(input.endedChapter),
     endedPage: input.endedPage ?? null,
     hideRelationshipAsSpoiler: input.hideRelationshipAsSpoiler,
-    intensity: input.intensity ?? null,
     introducedAudioSeconds: input.introducedAudioSeconds ?? null,
     introducedChapter: emptyToNull(input.introducedChapter),
     introducedPage: input.introducedPage ?? null,
@@ -156,6 +155,40 @@ export function dedupeBookStates(
     seen.add(state.bookId);
     return true;
   });
+}
+
+export function hasRelationshipIdentityChanged({
+  next,
+  stored,
+}: {
+  next: RelationshipIdentity;
+  stored: {
+    customType: Nullable<string>;
+    directionality: string;
+    sourceCharacterId: string;
+    targetCharacterId: string;
+    type: string;
+  };
+}): boolean {
+  const storedNormalizedCustomType =
+    stored.customType === null ? null : normalizeName(stored.customType);
+  const edgeKindChanged =
+    next.type !== stored.type ||
+    next.directionality !== stored.directionality ||
+    next.normalizedCustomType !== storedNormalizedCustomType;
+  if (edgeKindChanged) {
+    return true;
+  }
+  const keepsEndpointOrder =
+    next.sourceCharacterId === stored.sourceCharacterId &&
+    next.targetCharacterId === stored.targetCharacterId;
+  const swapsEndpointOrder =
+    next.sourceCharacterId === stored.targetCharacterId &&
+    next.targetCharacterId === stored.sourceCharacterId;
+  if (next.directionality === "directed") {
+    return !keepsEndpointOrder;
+  }
+  return !keepsEndpointOrder && !swapsEndpointOrder;
 }
 
 export function resolveDirectionality({

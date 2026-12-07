@@ -3,13 +3,16 @@ import "@testing-library/jest-dom/vitest";
 import type {
   CharacterRelationshipCustomTypeView,
   CharacterRelationshipDetailsView,
+  CharacterRelationshipListItemView,
   CharacterRelationshipRoleSuggestionView,
   Nullable,
+  RelationshipRuleFinding,
   UpdateCharacterRelationship,
 } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { UpdateCharacterRelationshipSchema } from "@app/shared";
+import { createTranslator } from "next-intl";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +24,10 @@ import type { RelationshipScope } from "../model/relationship-scope";
 import {
   makeEditableBookState,
   makeEditableRelationship,
+  makeMaskedRelationshipEdge,
+  makeRelationshipEdge,
+  makeRelationshipListItem,
+  makeRelationshipPage,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
 import { RelationshipEditorDialog } from "./relationship-editor-dialog";
@@ -36,11 +43,29 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }));
 
+type RuleRefusal = {
+  code: "relationship_rule_conflict" | "relationship_rule_warning";
+  findings: RelationshipRuleFinding[];
+};
+
 type WriteRequest = { body: unknown; method: string; path: string };
 
 const copy = messages.relationships;
 const editor = copy.editor;
 const labels = editor.labels;
+const rules = editor.rules;
+
+const translateFinding = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.editor.rules.finding",
+});
+
+const translatePairTitle = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.pairTitles",
+});
 
 const BOOK = RELATIONSHIP_FIXTURE.book;
 const RELATIONSHIP_ID = RELATIONSHIP_FIXTURE.relationshipId;
@@ -54,6 +79,7 @@ const PATHS = {
   bookState: `/api/character-relationships/${RELATIONSHIP_ID}/books/${BOOK.id}`,
   customTypes: "/api/character-relationship-custom-types",
   editable: `/api/character-relationships/${RELATIONSHIP_ID}/edit`,
+  pair: "/api/character-relationships",
   relationship: `/api/character-relationships/${RELATIONSHIP_ID}`,
   roleSuggestions: "/api/character-relationship-role-suggestions",
 } as const;
@@ -92,11 +118,28 @@ const STORED_STATE = makeEditableBookState({
 
 const NEW_DESCRIPTION = "Ґеральт знаходить Цірі в Брокілоні.";
 
+const PAIR_RELATIONSHIP_IDS = {
+  hidden: "rel-hidden",
+  siblings: "rel-siblings",
+} as const;
+
+const SIBLINGS_ITEM = makeRelationshipListItem({
+  relationship: makeRelationshipEdge({
+    directionality: "symmetric",
+    id: PAIR_RELATIONSHIP_IDS.siblings,
+    type: "sibling_of",
+  }),
+});
+
+const SIBLINGS_PAIR_TITLE = translatePairTitle("sibling_of", { first: "other", second: "other" });
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let failingPatches: number;
 let failingSuggestions: number;
 let failingUpserts: number;
+let pairItems: CharacterRelationshipListItemView[];
+let ruleRefusals: RuleRefusal[];
 let savedCustomTypes: CharacterRelationshipCustomTypeView[];
 let stored: CharacterRelationshipDetailsView;
 
@@ -120,6 +163,11 @@ function applyUpdate({
 
 function canonicalSwitch(): HTMLElement {
   return screen.getByRole("switch", { name: editor.type.canonical });
+}
+
+async function chooseType(typeLabel: string) {
+  await userEvent.click(await screen.findByRole("combobox", { name: editor.type.label }));
+  await userEvent.click(await screen.findByRole("option", { name: new RegExp(`^${typeLabel}`) }));
 }
 
 function customTypePage() {
@@ -254,6 +302,8 @@ beforeEach(() => {
   failingPatches = 0;
   failingSuggestions = 0;
   failingUpserts = 0;
+  pairItems = [makeRelationshipListItem()];
+  ruleRefusals = [];
   savedCustomTypes = [];
   stored = makeEditableRelationship({ bookStates: [STORED_STATE] });
 
@@ -270,7 +320,23 @@ beforeEach(() => {
     if (method === "GET" && pathname === PATHS.customTypes) {
       return serveSuggestions(customTypePage());
     }
+    if (method === "GET" && pathname === PATHS.pair) {
+      return Promise.resolve(jsonResponse(makeRelationshipPage(pairItems)));
+    }
     if (method === "PATCH" && pathname === PATHS.relationship) {
+      const refusal = ruleRefusals.shift();
+      if (refusal !== undefined) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              code: refusal.code,
+              details: { findings: refusal.findings },
+              message: "The relationship rules refused this save",
+            },
+            409,
+          ),
+        );
+      }
       if (failingPatches > 0) {
         failingPatches -= 1;
         return Promise.resolve(jsonResponse({ message: "Internal server error" }, 500));
@@ -406,7 +472,6 @@ describe("RelationshipEditorDialog edit: saving", () => {
           endedChapter: null,
           endedPage: null,
           hideRelationshipAsSpoiler: false,
-          intensity: "medium",
           introducedAudioSeconds: 3930,
           introducedChapter: "Розділ 3",
           introducedPage: null,
@@ -430,7 +495,7 @@ describe("RelationshipEditorDialog edit: saving", () => {
 
     expect(writeRequests()).toEqual([
       {
-        body: { allowFamilyCycle: false, isCanonical: true },
+        body: { confirmWarnings: false, isCanonical: true },
         method: "PATCH",
         path: PATHS.relationship,
       },
@@ -447,7 +512,7 @@ describe("RelationshipEditorDialog edit: saving", () => {
 
     expect(writeRequests()).toEqual([
       {
-        body: { allowFamilyCycle: false, isCanonical: true },
+        body: { confirmWarnings: false, isCanonical: true },
         method: "PATCH",
         path: PATHS.relationship,
       },
@@ -518,11 +583,159 @@ describe("RelationshipEditorDialog edit: saving", () => {
 
     expect(writeRequests().slice(2)).toEqual([
       {
-        body: { allowFamilyCycle: false, isCanonical: false },
+        body: { confirmWarnings: false, isCanonical: false },
         method: "PATCH",
         path: PATHS.relationship,
       },
       expect.objectContaining({ method: "PUT", path: PATHS.bookState }),
+    ]);
+  });
+});
+
+describe("RelationshipEditorDialog edit: pair rules", () => {
+  it("saves a type change the server warns about after one confirmation, sending confirmWarnings: true exactly once", async () => {
+    ruleRefusals = [
+      {
+        code: "relationship_rule_warning",
+        findings: [{ relationshipId: null, rule: "lineage_cycle", severity: "warning" }],
+      },
+    ];
+    const { onClose } = renderEditor();
+
+    await chooseType(copy.types.ancestor_of);
+    await userEvent.click(saveButton());
+    const warning = await screen.findByRole("region", { name: rules.warning.title });
+    const confirmation = within(warning).getByRole("checkbox", { name: rules.confirm });
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+
+    expect(confirmation).not.toBeChecked();
+
+    await userEvent.click(confirmation);
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: expect.objectContaining({ confirmWarnings: false, type: "ancestor_of" }),
+        method: "PATCH",
+        path: PATHS.relationship,
+      },
+      {
+        body: expect.objectContaining({ confirmWarnings: true, type: "ancestor_of" }),
+        method: "PATCH",
+        path: PATHS.relationship,
+      },
+    ]);
+  });
+
+  it("shows a server conflict with the hidden-type sentence, offers no confirmation and saves nothing on another click", async () => {
+    pairItems = [
+      makeRelationshipListItem(),
+      makeRelationshipListItem({
+        relationship: makeMaskedRelationshipEdge({ id: PAIR_RELATIONSHIP_IDS.hidden }),
+      }),
+    ];
+    ruleRefusals = [
+      {
+        code: "relationship_rule_conflict",
+        findings: [{ relationshipId: PAIR_RELATIONSHIP_IDS.hidden, rule: null, severity: "block" }],
+      },
+    ];
+    const { onClose } = renderEditor();
+
+    await chooseType(copy.types.half_sibling_of);
+    await userEvent.click(saveButton());
+    const notice = await screen.findByRole("region", { name: rules.block.saveTitle });
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await userEvent.click(saveButton());
+
+    expect(
+      within(notice).getByText(translateFinding("hidden", { severity: "block" })),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: rules.confirm })).not.toBeInTheDocument();
+    expect(writeMethods()).toEqual(["PATCH"]);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("asks for no pair list and shows no rule notice when only the book details of a rule-breaking relationship change", async () => {
+    stored = makeEditableRelationship({
+      bookStates: [STORED_STATE],
+      directionality: "symmetric",
+      type: "half_sibling_of",
+    });
+    pairItems = [
+      makeRelationshipListItem({
+        relationship: makeRelationshipEdge({
+          directionality: "symmetric",
+          type: "half_sibling_of",
+        }),
+      }),
+      SIBLINGS_ITEM,
+    ];
+    const { onClose } = renderEditor();
+
+    await rewriteDescription();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(requestsTo(PATHS.pair)).toEqual([]);
+    expect(writeMethods()).toEqual(["PUT"]);
+    expect(screen.queryByRole("region", { name: rules.block.saveTitle })).not.toBeInTheDocument();
+  });
+
+  it("keeps Save aria-disabled for a type that the pair list blocks, and a click focuses the notice instead of saving", async () => {
+    pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
+    renderEditor();
+
+    await chooseType(copy.types.half_sibling_of);
+    const heading = await screen.findByRole("heading", { name: rules.block.saveTitle });
+
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+    expect(saveButton()).toHaveAccessibleDescription(
+      translateFinding("block", {
+        candidate: copy.types.half_sibling_of,
+        existing: SIBLINGS_PAIR_TITLE,
+      }),
+    );
+
+    await userEvent.click(saveButton());
+
+    expect(heading).toHaveFocus();
+    expect(writeRequests()).toEqual([]);
+  });
+
+  it("keeps Save aria-disabled for a type that the pair list warns about until the warning is confirmed, and a click focuses the confirmation instead of saving", async () => {
+    pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
+    renderEditor();
+
+    await chooseType(copy.types.ancestor_of);
+    const confirmation = await screen.findByRole("checkbox", { name: rules.confirm });
+
+    expect(confirmation).not.toBeChecked();
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(saveButton());
+
+    expect(confirmation).toHaveFocus();
+    expect(writeRequests()).toEqual([]);
+  });
+
+  it("saves a type that the pair list warns about with exactly one PATCH carrying confirmWarnings: true once the warning is confirmed", async () => {
+    pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
+    const { onClose } = renderEditor();
+
+    await chooseType(copy.types.ancestor_of);
+    await userEvent.click(await screen.findByRole("checkbox", { name: rules.confirm }));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: expect.objectContaining({ confirmWarnings: true, type: "ancestor_of" }),
+        method: "PATCH",
+        path: PATHS.relationship,
+      },
     ]);
   });
 });
@@ -556,7 +769,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
     expect(writeRequests()).toEqual([
       {
-        body: { allowFamilyCycle: false, sourceLabel: "охоронець", targetLabel: "підопічна" },
+        body: { confirmWarnings: false, sourceLabel: "охоронець", targetLabel: "підопічна" },
         method: "PATCH",
         path: PATHS.relationship,
       },
@@ -703,7 +916,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
     expect(writeRequests()).toEqual([
       {
-        body: { allowFamilyCycle: false, sourceLabel: "охоронець" },
+        body: { confirmWarnings: false, sourceLabel: "охоронець" },
         method: "PATCH",
         path: PATHS.relationship,
       },

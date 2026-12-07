@@ -7,9 +7,9 @@ export function RelationshipFormRootError({ message }: { message: string | undef
   if (message === undefined || message === "") return null;
 
   return (
-    <Alert variant="destructive">
-      <UiIcon name="alert-triangle" size={16} />
-      <AlertDescription>{message}</AlertDescription>
+    <Alert className="rounded-xl border-error bg-error-soft px-3 py-2.5 text-error">
+      <UiIcon name="alert-circle" size={16} />
+      <AlertDescription className="wrap-break-word text-foreground">{message}</AlertDescription>
     </Alert>
   );
 }

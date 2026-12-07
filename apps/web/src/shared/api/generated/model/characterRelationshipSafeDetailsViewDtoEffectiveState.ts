@@ -5,7 +5,6 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
-import type { CharacterRelationshipSafeDetailsViewDtoEffectiveStateIntensity } from "./characterRelationshipSafeDetailsViewDtoEffectiveStateIntensity";
 import type { CharacterRelationshipSafeDetailsViewDtoEffectiveStateStatus } from "./characterRelationshipSafeDetailsViewDtoEffectiveStateStatus";
 
 /**
@@ -32,8 +31,6 @@ export type CharacterRelationshipSafeDetailsViewDtoEffectiveState = {
    */
   endedPage: number | null;
   id: string;
-  /** @nullable */
-  intensity: CharacterRelationshipSafeDetailsViewDtoEffectiveStateIntensity;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991

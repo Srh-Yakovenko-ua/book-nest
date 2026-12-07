@@ -40,7 +40,6 @@ export function RelationshipPanelHistory({
 
   function toShownState(state: SafeBookStateView): RelationshipPanelShownState {
     return {
-      intensity: state.intensity,
       status: toVisibleRelationshipStatus({
         status: state.status,
         type: relationship.type,
@@ -131,7 +130,6 @@ function omitCurrentValues({
 }): RelationshipPanelShownState {
   if (current === null) return shown;
   return {
-    intensity: shown.intensity === current.intensity ? null : shown.intensity,
     status: shown.status === current.status ? null : shown.status,
   };
 }

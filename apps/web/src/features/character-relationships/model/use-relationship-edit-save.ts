@@ -29,7 +29,7 @@ type RelationshipEditSaveOptions = {
 };
 
 type SaveOptions = {
-  allowFamilyCycle: boolean;
+  confirmWarnings: boolean;
 };
 
 export function useRelationshipEditSave({
@@ -44,12 +44,12 @@ export function useRelationshipEditSave({
   const [savedEdge, setSavedEdge] = useState<Nullable<CharacterRelationshipDetailsView>>(null);
 
   async function saveEdge({
-    allowFamilyCycle,
+    confirmWarnings,
     values,
   }: SaveOptions & { values: RelationshipFormValues }): Promise<EdgeSaveResult> {
     try {
       const update = toUpdateRelationshipInput({
-        allowFamilyCycle,
+        confirmWarnings,
         relationship: savedEdge ?? relationship,
         values,
       });
@@ -77,8 +77,8 @@ export function useRelationshipEditSave({
     if (toRelationshipSaveError(error).kind !== "unknown") reportSaveError(error);
   }
 
-  async function save(values: RelationshipFormValues, { allowFamilyCycle }: SaveOptions) {
-    const edgeSave = await saveEdge({ allowFamilyCycle, values });
+  async function save(values: RelationshipFormValues, { confirmWarnings }: SaveOptions) {
+    const edgeSave = await saveEdge({ confirmWarnings, values });
     if (edgeSave.kind === "failed") return;
     try {
       const bookStateChange = toRelationshipBookStateChange({ relationship, values });
@@ -93,5 +93,9 @@ export function useRelationshipEditSave({
     onSaved();
   }
 
-  return { isPartiallySaved: savedEdge !== null, save };
+  return {
+    isPartiallySaved: savedEdge !== null,
+    save,
+    storedRelationship: savedEdge ?? relationship,
+  };
 }

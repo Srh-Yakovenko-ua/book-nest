@@ -19,6 +19,7 @@ const CHIP_LINE_FIT = {
 export type RelationshipParticipantLineFit = keyof typeof CHIP_LINE_FIT;
 
 type RelationshipParticipantChipProps = {
+  avatarSize?: "default" | "sm";
   lineFit?: RelationshipParticipantLineFit;
   participant: RelationshipParticipant;
   textRef?: Ref<HTMLSpanElement>;
@@ -32,6 +33,7 @@ export function hasClampedParticipantName(nameColumn: Nullable<HTMLElement>): bo
 }
 
 export function RelationshipParticipantChip({
+  avatarSize = "sm",
   lineFit = "truncate",
   participant,
   textRef,
@@ -41,7 +43,7 @@ export function RelationshipParticipantChip({
 
   return (
     <span className="flex min-w-0 items-center gap-2" data-slot="relationship-participant-chip">
-      <Avatar size="sm">
+      <Avatar size={avatarSize}>
         {participant.avatarUrl === null ? null : <AvatarImage alt="" src={participant.avatarUrl} />}
         <AvatarFallback>{participant.name.trim().charAt(0).toUpperCase()}</AvatarFallback>
       </Avatar>

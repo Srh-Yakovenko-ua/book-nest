@@ -5,7 +5,6 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
-import type { PaginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItemIntensity } from "./paginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItemIntensity";
 import type { PaginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItemStatus } from "./paginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItemStatus";
 
 export type PaginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItem = {
@@ -29,8 +28,6 @@ export type PaginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItem 
    */
   endedPage: number | null;
   id: string;
-  /** @nullable */
-  intensity: PaginatedCharacterRelationshipListViewDtoItemsItemBookSummariesItemIntensity;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991

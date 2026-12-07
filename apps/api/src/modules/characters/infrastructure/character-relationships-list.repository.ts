@@ -27,7 +27,7 @@ export type RelationshipListCharacterFocus = {
 
 export type RelationshipListFilters = Pick<
   CharacterRelationshipListQuery,
-  "bookId" | "categories" | "intensities" | "isCanonical" | "q" | "relationshipTypes" | "statuses"
+  "bookId" | "categories" | "isCanonical" | "q" | "relationshipTypes" | "statuses"
 >;
 
 export type RelationshipListItemRow = Prisma.CharacterRelationshipGetPayload<{
@@ -206,7 +206,6 @@ function buildCandidatesQuery(input: CandidateQueryInput): Prisma.Sql {
         st.relationship_id,
         st.book_id,
         st.status,
-        st.intensity,
         st.description,
         st.is_type_spoiler,
         st.is_description_spoiler,
@@ -262,7 +261,6 @@ function buildEffectiveStateCtes(input: CandidateQueryInput): Prisma.Sql {
           WHEN eff.status = ${ENDED_STATUS} AND NOT eff.end_reached THEN NULL
           ELSE eff.status
         END AS status,
-        CASE WHEN eff.is_type_spoiler THEN NULL ELSE eff.intensity END AS intensity,
         CASE WHEN eff.is_description_spoiler THEN NULL ELSE eff.description END AS description,
         GREATEST(
           rel.created_at,
@@ -375,9 +373,6 @@ function effectiveStateConditions(filters: RelationshipListFilters): Prisma.Sql[
   if (filters.statuses !== undefined && filters.statuses.length > 0) {
     conditions.push(Prisma.sql`status = ANY(${filters.statuses}::text[])`);
   }
-  if (filters.intensities !== undefined && filters.intensities.length > 0) {
-    conditions.push(Prisma.sql`intensity = ANY(${filters.intensities}::text[])`);
-  }
   if (filters.q !== undefined) {
     conditions.push(
       searchCondition({
@@ -414,9 +409,6 @@ function globalStateConditions(filters: RelationshipListFilters): Prisma.Sql[] {
   if (hasStateValueFilter(filters)) {
     conditions.push(Prisma.sql`state_filter_match IS TRUE`);
   }
-  if (filters.intensities !== undefined && filters.intensities.length > 0) {
-    conditions.push(Prisma.sql`NOT type_hidden`);
-  }
   if (filters.bookId !== undefined) {
     conditions.push(Prisma.sql`book_match IS TRUE`);
   }
@@ -432,10 +424,7 @@ function globalStateConditions(filters: RelationshipListFilters): Prisma.Sql[] {
 }
 
 function hasStateValueFilter(filters: RelationshipListFilters): boolean {
-  return (
-    (filters.statuses !== undefined && filters.statuses.length > 0) ||
-    (filters.intensities !== undefined && filters.intensities.length > 0)
-  );
+  return filters.statuses !== undefined && filters.statuses.length > 0;
 }
 
 function incidentStatesFilter({ characterFocus, userId }: EdgeScopeInput): Prisma.Sql {
@@ -570,19 +559,11 @@ function summaryDescriptionMatch(filters: RelationshipListFilters): Prisma.Sql {
 }
 
 function summaryStateFilterMatch(filters: RelationshipListFilters): Prisma.Sql {
-  if (!hasStateValueFilter(filters)) {
+  if (filters.statuses === undefined || filters.statuses.length === 0) {
     return Prisma.sql`true`;
   }
-  const statusMatch =
-    filters.statuses !== undefined && filters.statuses.length > 0
-      ? Prisma.sql`(CASE
-          WHEN gated.status = ${ENDED_STATUS} AND NOT gated.end_reached THEN NULL
-          ELSE gated.status
-        END) = ANY(${filters.statuses}::text[])`
-      : Prisma.sql`true`;
-  const intensityMatch =
-    filters.intensities !== undefined && filters.intensities.length > 0
-      ? Prisma.sql`gated.intensity = ANY(${filters.intensities}::text[])`
-      : Prisma.sql`true`;
-  return Prisma.sql`bool_or((${statusMatch}) AND (${intensityMatch}))`;
+  return Prisma.sql`bool_or((CASE
+      WHEN gated.status = ${ENDED_STATUS} AND NOT gated.end_reached THEN NULL
+      ELSE gated.status
+    END) = ANY(${filters.statuses}::text[]))`;
 }

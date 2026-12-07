@@ -1480,7 +1480,7 @@ describe("CharacterDetailsPage relationships tab", () => {
       editor.queryByRole("combobox", { name: copy.editor.participants.source }),
     ).not.toBeInTheDocument();
     expect(
-      editor.getByRole("combobox", { name: copy.editor.participants.with }),
+      editor.getByRole("combobox", { name: copy.editor.participants.target }),
     ).toBeInTheDocument();
   });
 
@@ -1501,7 +1501,7 @@ describe("CharacterDetailsPage relationships tab", () => {
     );
 
     const editor = within(await openCreateEditor());
-    await userEvent.click(editor.getByRole("combobox", { name: copy.editor.participants.with }));
+    await userEvent.click(editor.getByRole("combobox", { name: copy.editor.participants.target }));
     await userEvent.click(await screen.findByRole("option", { name: new RegExp(`${ciri.name}$`) }));
     await userEvent.click(editor.getByRole("combobox", { name: copy.editor.type.label }));
     await userEvent.click(

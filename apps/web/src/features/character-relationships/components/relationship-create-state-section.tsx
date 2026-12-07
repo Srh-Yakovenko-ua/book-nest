@@ -1,15 +1,17 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
 import type { Ref } from "react";
 import type { UseFormRegister } from "react-hook-form";
 
-import { RelationshipBookStateStatusSchema, RelationshipIntensitySchema } from "@app/shared";
+import { RelationshipBookStateStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useWatch } from "react-hook-form";
 
 import { ChipGroup } from "@/components/ui/chip-group";
 import { FieldError } from "@/components/ui/field-error";
+import { FormSectionCard } from "@/components/ui/form-section-card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -21,16 +23,14 @@ import type {
 
 import { RELATIONSHIP_FORM_LIMITS } from "../model/relationship-form-schema";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
-import { RelationshipCreateSubsection } from "./relationship-create-subsection";
 
-const CREATE_DETAILS_FIELDS = {
-  noIntensity: "none",
+const CREATE_STATE_SECTION = {
+  summarySeparator: " · ",
 } as const;
 
-type RelationshipCreateDetailsFieldsProps = {
+type RelationshipCreateStateSectionProps = {
   control: RelationshipFormControl;
   errors: RelationshipFormErrors;
-  intensityRef: Ref<HTMLDivElement>;
   onOpenChange: (open: boolean) => void;
   onStatusEnded: () => void;
   open: boolean;
@@ -38,16 +38,15 @@ type RelationshipCreateDetailsFieldsProps = {
   statusRef: Ref<HTMLDivElement>;
 };
 
-export function RelationshipCreateDetailsFields({
+export function RelationshipCreateStateSection({
   control,
   errors,
-  intensityRef,
   onOpenChange,
   onStatusEnded,
   open,
   register,
   statusRef,
-}: RelationshipCreateDetailsFieldsProps) {
+}: RelationshipCreateStateSectionProps) {
   const t = useTranslations("relationships.editor.state");
   const labels = useRelationshipLabels();
   const fieldsId = useId();
@@ -73,10 +72,25 @@ export function RelationshipCreateDetailsFields({
     ids.descriptionCounter,
     ...(descriptionError === undefined ? [] : [ids.descriptionError]),
   ].join(" ");
-  const isEndedWithoutPosition = status === "ended" && !hasEndedPosition;
+  const summary = [
+    labels.status(status),
+    description.trim() === "" ? t("summaryNoDescription") : t("summaryHasDescription"),
+  ].join(CREATE_STATE_SECTION.summarySeparator);
+
+  function toStatusNote(): Nullable<string> {
+    if (status === "hidden") return t("statusHint", { secret: labels.status("hidden") });
+    if (status === "ended" && !hasEndedPosition) return t("endedWithoutPositionHint");
+    return null;
+  }
 
   return (
-    <RelationshipCreateSubsection heading={t("section")} onOpenChange={onOpenChange} open={open}>
+    <FormSectionCard
+      collapse={{ onOpenChange, open, summary }}
+      headingLevel={4}
+      icon="note"
+      title={t("section")}
+      variant="row"
+    >
       <div className="flex min-w-0 flex-col gap-2" ref={statusRef}>
         <span className="text-sm font-medium text-foreground">{t("status")}</span>
         <Controller
@@ -101,45 +115,10 @@ export function RelationshipCreateDetailsFields({
             />
           )}
         />
-        <p className="text-xs text-muted-foreground">
-          {t("statusHint", { secret: labels.status("hidden") })}
-        </p>
         <p className="text-xs text-muted-foreground empty:-mt-2" role="status">
-          {isEndedWithoutPosition ? t("endedWithoutPositionHint") : null}
+          {toStatusNote()}
         </p>
         <FieldError error={errors.bookState?.status} />
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-2" ref={intensityRef}>
-        <span className="text-sm font-medium text-foreground">{t("intensity")}</span>
-        <Controller
-          control={control}
-          name="bookState.intensity"
-          render={({ field }) => (
-            <ChipGroup
-              label={t("intensity")}
-              mode="single"
-              onValueChange={(next) => {
-                if (next === CREATE_DETAILS_FIELDS.noIntensity) {
-                  field.onChange(null);
-                  return;
-                }
-                const parsed = RelationshipIntensitySchema.safeParse(next);
-                if (parsed.success) field.onChange(parsed.data);
-              }}
-              options={[
-                { label: t("intensityNone"), value: CREATE_DETAILS_FIELDS.noIntensity },
-                ...RelationshipIntensitySchema.options.map((option) => ({
-                  label: labels.intensity(option),
-                  value: option,
-                })),
-              ]}
-              size="sm"
-              value={field.value ?? CREATE_DETAILS_FIELDS.noIntensity}
-            />
-          )}
-        />
-        <FieldError error={errors.bookState?.intensity} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
@@ -169,6 +148,6 @@ export function RelationshipCreateDetailsFields({
           </p>
         </div>
       </div>
-    </RelationshipCreateSubsection>
+    </FormSectionCard>
   );
 }

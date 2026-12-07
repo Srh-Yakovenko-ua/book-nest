@@ -7,7 +7,6 @@
  */
 import type { FamilyTreeGraphViewDtoEdgesItemCategory } from "./familyTreeGraphViewDtoEdgesItemCategory";
 import type { FamilyTreeGraphViewDtoEdgesItemDirectionality } from "./familyTreeGraphViewDtoEdgesItemDirectionality";
-import type { FamilyTreeGraphViewDtoEdgesItemIntensity } from "./familyTreeGraphViewDtoEdgesItemIntensity";
 import type { FamilyTreeGraphViewDtoEdgesItemStatus } from "./familyTreeGraphViewDtoEdgesItemStatus";
 import type { FamilyTreeGraphViewDtoEdgesItemType } from "./familyTreeGraphViewDtoEdgesItemType";
 
@@ -20,8 +19,6 @@ export type FamilyTreeGraphViewDtoEdgesItem = {
   /** @nullable */
   directionality: FamilyTreeGraphViewDtoEdgesItemDirectionality;
   id: string;
-  /** @nullable */
-  intensity: FamilyTreeGraphViewDtoEdgesItemIntensity;
   revealed: boolean;
   source: string;
   /** @nullable */

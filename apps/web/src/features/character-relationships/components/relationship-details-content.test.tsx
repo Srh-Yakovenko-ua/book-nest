@@ -379,6 +379,27 @@ describe("RelationshipDetailsContent dialog roles", () => {
   );
 });
 
+describe("RelationshipDetailsContent dialog state", () => {
+  it("shows the current state section when the effective state has a status", async () => {
+    const effectiveState = makeRelationshipBookState({ status: "ended" });
+    respondToDetails = () => json(makeRelationshipDetails({ effectiveState }));
+    renderWithProviders(dialogFor(BOOK_SCOPE));
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: copy.details.state }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the current state section out when the effective state has no status", async () => {
+    const effectiveState = makeRelationshipBookState({ status: null });
+    respondToDetails = () => json(makeRelationshipDetails({ effectiveState }));
+    renderWithProviders(dialogFor(BOOK_SCOPE));
+
+    await screen.findByRole("region", { name: copy.details.title });
+    expect(screen.queryByRole("heading", { name: copy.details.state })).not.toBeInTheDocument();
+  });
+});
+
 describe("RelationshipDetailsContent panel history", () => {
   it("falls back to the effective state as the only book record", async () => {
     const details = makeRelationshipDetails({

@@ -5,7 +5,6 @@ import type {
   RelationshipBookStateStatus,
   RelationshipCategory,
   RelationshipDirectionality,
-  RelationshipIntensity,
   RelationshipType,
   SafeBookStateView,
   SafeRelationshipEdgeView,
@@ -54,7 +53,6 @@ export function useRelationshipLabels() {
       const customLabel = customType?.trim() ?? "";
       return customLabel === "" ? t("types.custom") : customLabel;
     },
-    intensity: (intensity: RelationshipIntensity) => t(`intensities.${intensity}`),
     statePosition: ({
       edge,
       state,

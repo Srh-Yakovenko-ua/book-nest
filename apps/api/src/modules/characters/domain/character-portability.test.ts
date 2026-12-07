@@ -1,5 +1,6 @@
 import type {
   BundleAppearance,
+  BundleBookState,
   BundleCharacter,
   BundleFact,
   BundleGroup,
@@ -1163,5 +1164,69 @@ describe("CharacterBundleSchema — retired favorite attitude", () => {
     );
 
     expect(result.success).toBe(true);
+  });
+});
+
+type RawIntensityBundleFixture = {
+  formatVersion: 1 | 2;
+  intensity: Nullable<string>;
+};
+
+function makeBookState(): BundleBookState {
+  return {
+    bookId: BOOK_OWNED,
+    description: "Spice partners",
+    endedAudioSeconds: null,
+    endedChapter: null,
+    endedPage: null,
+    hideRelationshipAsSpoiler: false,
+    introducedAudioSeconds: null,
+    introducedChapter: null,
+    introducedPage: 12,
+    isDescriptionSpoiler: false,
+    isTypeSpoiler: true,
+    status: "active",
+  };
+}
+
+function rawIntensityBundle({
+  formatVersion,
+  intensity,
+}: RawIntensityBundleFixture): Record<string, unknown> {
+  return {
+    ...makeBundle({
+      characters: [makeCharacter({ id: CHAR_A }), makeCharacter({ id: CHAR_B, name: "Chani" })],
+    }),
+    formatVersion,
+    relationships: [{ ...makeRelationship(), bookStates: [{ ...makeBookState(), intensity }] }],
+  };
+}
+
+describe("CharacterBundleImportSchema — retired relationship intensity", () => {
+  it.each([
+    { formatVersion: 1, intensity: "high" },
+    { formatVersion: 1, intensity: null },
+    { formatVersion: 2, intensity: "low" },
+    { formatVersion: 2, intensity: null },
+  ] as const)(
+    "drops a book state intensity of $intensity from a version $formatVersion bundle",
+    ({ formatVersion, intensity }) => {
+      const imported = CharacterBundleImportSchema.parse(
+        rawIntensityBundle({ formatVersion, intensity }),
+      );
+
+      expect(imported.sourceFormatVersion).toBe(formatVersion);
+      expect(imported.bundle.relationships[0]?.bookStates).toEqual([makeBookState()]);
+    },
+  );
+
+  it("rejects an intensity on a book state of an export", () => {
+    const result = CharacterBundleSchema.safeParse(
+      rawIntensityBundle({ formatVersion: 2, intensity: "high" }),
+    );
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+      ["relationships", 0, "bookStates", 0],
+    ]);
   });
 });

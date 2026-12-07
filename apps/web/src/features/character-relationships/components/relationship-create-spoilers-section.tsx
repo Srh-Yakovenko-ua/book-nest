@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useWatch } from "react-hook-form";
 
-import { Separator } from "@/components/ui/separator";
+import { FormSectionCard } from "@/components/ui/form-section-card";
 
 import type {
   RelationshipFormControl,
@@ -12,7 +12,6 @@ import type {
 import type { RelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
 
 import { toRelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
-import { RelationshipCreateSubsection } from "./relationship-create-subsection";
 import { RelationshipSwitchField } from "./relationship-switch-field";
 
 const CREATE_SPOILERS_SECTION = {
@@ -21,6 +20,7 @@ const CREATE_SPOILERS_SECTION = {
     hideRelationship: "relationship-create-hide-relationship",
     typeSpoiler: "relationship-create-type-spoiler",
   },
+  rowClassName: "rounded-lg border border-border bg-field/60 px-3 py-2.5",
   summaryKeys: {
     description: "summaryDescription",
     none: "summaryNone",
@@ -30,6 +30,7 @@ const CREATE_SPOILERS_SECTION = {
   },
 } as const satisfies {
   ids: Record<string, string>;
+  rowClassName: string;
   summaryKeys: Record<RelationshipSpoilerSummary, string>;
 };
 
@@ -56,7 +57,7 @@ export function RelationshipCreateSpoilersSection({
     ],
   });
   const spoilerErrors = errors.bookState;
-  const { ids, summaryKeys } = CREATE_SPOILERS_SECTION;
+  const { ids, rowClassName, summaryKeys } = CREATE_SPOILERS_SECTION;
   const summary = toRelationshipSpoilerSummary({
     hideRelationshipAsSpoiler,
     isDescriptionSpoiler,
@@ -64,38 +65,49 @@ export function RelationshipCreateSpoilersSection({
   });
 
   return (
-    <RelationshipCreateSubsection
-      heading={t("section")}
-      onOpenChange={onOpenChange}
-      open={open}
-      summary={t(summaryKeys[summary])}
+    <FormSectionCard
+      collapse={{ onOpenChange, open, summary: t(summaryKeys[summary]) }}
+      headingLevel={4}
+      icon="eye-off"
+      title={t("section")}
+      variant="row"
     >
       <p className="text-xs text-muted-foreground">{t("hint")}</p>
-      <RelationshipSwitchField
-        control={control}
-        description={t("typeHint")}
-        error={spoilerErrors?.isTypeSpoiler}
-        id={ids.typeSpoiler}
-        label={t("type")}
-        name="bookState.isTypeSpoiler"
-      />
-      <RelationshipSwitchField
-        control={control}
-        description={t("descriptionHint")}
-        error={spoilerErrors?.isDescriptionSpoiler}
-        id={ids.descriptionSpoiler}
-        label={t("description")}
-        name="bookState.isDescriptionSpoiler"
-      />
-      <Separator />
-      <RelationshipSwitchField
-        control={control}
-        description={t("relationshipHint")}
-        error={spoilerErrors?.hideRelationshipAsSpoiler}
-        id={ids.hideRelationship}
-        label={t("relationship")}
-        name="bookState.hideRelationshipAsSpoiler"
-      />
-    </RelationshipCreateSubsection>
+      <div className="flex flex-col gap-2">
+        <div className={rowClassName}>
+          <RelationshipSwitchField
+            control={control}
+            description={t("hideTypeHint")}
+            error={spoilerErrors?.isTypeSpoiler}
+            id={ids.typeSpoiler}
+            label={t("hideType")}
+            name="bookState.isTypeSpoiler"
+          />
+        </div>
+        <div className={rowClassName}>
+          <RelationshipSwitchField
+            control={control}
+            description={t("hideDescriptionHint")}
+            error={spoilerErrors?.isDescriptionSpoiler}
+            id={ids.descriptionSpoiler}
+            label={t("hideDescription")}
+            name="bookState.isDescriptionSpoiler"
+          />
+        </div>
+        <div className={rowClassName}>
+          <RelationshipSwitchField
+            control={control}
+            description={t("hideRelationshipHint")}
+            error={spoilerErrors?.hideRelationshipAsSpoiler}
+            id={ids.hideRelationship}
+            label={t("relationship")}
+            name="bookState.hideRelationshipAsSpoiler"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground empty:-mt-2" role="status">
+          {hideRelationshipAsSpoiler ? t("wholeRelationshipPriority") : null}
+        </p>
+      </div>
+    </FormSectionCard>
   );
 }

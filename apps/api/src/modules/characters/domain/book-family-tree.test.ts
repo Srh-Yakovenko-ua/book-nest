@@ -278,7 +278,6 @@ function stateSource({
     endedPage: null,
     hideRelationshipAsSpoiler: false,
     id: `0000000b-0000-4000-8000-${String(index).padStart(12, "0")}`,
-    intensity: null,
     introducedAudioSeconds: null,
     introducedChapter: null,
     introducedPage: null,

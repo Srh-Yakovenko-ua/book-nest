@@ -1225,3 +1225,92 @@ describe("character import transport", () => {
     expect(res.status).toBe(HttpStatus.UNAUTHORIZED);
   });
 });
+
+describe("character portability — retired relationship intensity", () => {
+  const ExportedBookStatesSchema = z.object({
+    relationships: z.array(z.object({ bookStates: z.array(z.record(z.string(), z.unknown())) })),
+  });
+
+  async function exportedBookStates(token: string): Promise<Record<string, unknown>[]> {
+    const { relationships } = ExportedBookStatesSchema.parse(await exportBundle(token));
+    return relationships.flatMap((relationship) => relationship.bookStates);
+  }
+
+  async function seedRelationshipWithBookState(token: string): Promise<void> {
+    const bookId = await createBook(token, "Dune");
+    const paul = await createCharacter(token, { name: "Paul" });
+    const chani = await createCharacter(token, { name: "Chani" });
+    await linkToBook(token, bookId, paul, {});
+    await linkToBook(token, bookId, chani, {});
+    await authed("post", "/api/character-relationships", token)
+      .send({
+        category: "social",
+        directionality: "symmetric",
+        initialBookStates: [{ bookId, description: "Spice partners", status: "active" }],
+        sourceCharacterId: paul,
+        targetCharacterId: chani,
+        type: "friend_of",
+      })
+      .expect(HttpStatus.CREATED);
+  }
+
+  function withRetiredIntensity({
+    bundle,
+    formatVersion,
+  }: {
+    bundle: CharacterBundle;
+    formatVersion: 1 | 2;
+  }): Record<string, unknown> {
+    const withIntensity = {
+      ...bundle,
+      relationships: bundle.relationships.map((relationship) => ({
+        ...relationship,
+        bookStates: relationship.bookStates.map((bookState) => ({
+          ...bookState,
+          intensity: "high",
+        })),
+      })),
+    };
+    if (formatVersion === 2) {
+      return withIntensity;
+    }
+    return {
+      ...withIntensity,
+      characters: bundle.characters.map((character) => ({
+        ...character,
+        appearances: character.appearances.map(({ facts: _facts, ...appearance }) => appearance),
+      })),
+      formatVersion,
+    };
+  }
+
+  it("exports a relationship book state without an intensity key", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedRelationshipWithBookState(accessToken);
+
+    const bookStates = await exportedBookStates(accessToken);
+
+    expect(bookStates).toEqual([
+      expect.objectContaining({ description: "Spice partners", status: "active" }),
+    ]);
+    expect(bookStates.map((bookState) => "intensity" in bookState)).toEqual([false]);
+  });
+
+  it.each([1, 2] as const)(
+    "imports a version %i bundle whose book states still carry intensity without storing it",
+    async (formatVersion) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      await seedRelationshipWithBookState(accessToken);
+      const exported = await exportParsedBundle(accessToken);
+      const payload = withRetiredIntensity({ bundle: exported, formatVersion });
+
+      const res = await authed("post", "/api/characters/import", accessToken).send(payload);
+
+      expect(res.status).toBe(HttpStatus.OK);
+      expect(res.body.formatVersion).toBe(formatVersion);
+      expect(res.body.created).toMatchObject({ bookStates: 1, relationships: 1 });
+      const bookStates = await exportedBookStates(accessToken);
+      expect(bookStates.map((bookState) => "intensity" in bookState)).toEqual([false, false]);
+    },
+  );
+});

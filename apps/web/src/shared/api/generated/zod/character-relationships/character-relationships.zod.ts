@@ -33,8 +33,6 @@ export const characterRelationshipsControllerListQueryCategoriesMax = 100;
 export const characterRelationshipsControllerListQueryContextBookIdRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
 );
-export const characterRelationshipsControllerListQueryIntensitiesMax = 100;
-
 export const characterRelationshipsControllerListQueryOtherCharacterIdRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
 );
@@ -104,11 +102,6 @@ export const CharacterRelationshipsControllerListQueryParams = zod.object({
     .describe(
       "Selected book: switches the character scope to that book, picks the series reading context; not allowed with the book scope",
     ),
-  intensities: zod
-    .array(zod.enum(["low", "medium", "high"]))
-    .max(characterRelationshipsControllerListQueryIntensitiesMax)
-    .optional()
-    .describe("Comma-separated or repeated"),
   isCanonical: zod.string().optional(),
   otherCharacterId: zod
     .uuid()
@@ -291,14 +284,6 @@ export const CharacterRelationshipsControllerListResponse = zod.object({
             .max(characterRelationshipsControllerListResponseItemsItemBookSummariesItemEndedPageMax)
             .nullable(),
           id: zod.string(),
-          intensity: zod
-            .union([
-              zod.literal("low"),
-              zod.literal("medium"),
-              zod.literal("high"),
-              zod.literal(null),
-            ])
-            .nullable(),
           introducedAudioSeconds: zod
             .int()
             .min(
@@ -360,14 +345,6 @@ export const CharacterRelationshipsControllerListResponse = zod.object({
             .max(characterRelationshipsControllerListResponseItemsItemEffectiveStateEndedPageMax)
             .nullable(),
           id: zod.string(),
-          intensity: zod
-            .union([
-              zod.literal("low"),
-              zod.literal("medium"),
-              zod.literal("high"),
-              zod.literal(null),
-            ])
-            .nullable(),
           introducedAudioSeconds: zod
             .int()
             .min(
@@ -593,7 +570,7 @@ export const CharacterRelationshipsControllerListResponse = zod.object({
 /**
  * @summary Create a relationship edge, optionally with initial per-book states
  */
-export const characterRelationshipsControllerCreateBodyAllowFamilyCycleDefault = false;
+export const characterRelationshipsControllerCreateBodyConfirmWarningsDefault = false;
 export const characterRelationshipsControllerCreateBodyCustomTypeMax = 60;
 
 export const characterRelationshipsControllerCreateBodyInitialBookStatesItemDescriptionMax = 5000;
@@ -637,9 +614,6 @@ export const characterRelationshipsControllerCreateBodyTargetCharacterIdRegExp =
 export const characterRelationshipsControllerCreateBodyTargetLabelMax = 120;
 
 export const CharacterRelationshipsControllerCreateBody = zod.object({
-  allowFamilyCycle: zod
-    .boolean()
-    .default(characterRelationshipsControllerCreateBodyAllowFamilyCycleDefault),
   category: zod.enum([
     "family",
     "romantic",
@@ -650,6 +624,9 @@ export const CharacterRelationshipsControllerCreateBody = zod.object({
     "supernatural",
     "custom",
   ]),
+  confirmWarnings: zod
+    .boolean()
+    .default(characterRelationshipsControllerCreateBodyConfirmWarningsDefault),
   customType: zod.string().max(characterRelationshipsControllerCreateBodyCustomTypeMax).nullish(),
   directionality: zod.enum(["directed", "symmetric"]),
   initialBookStates: zod
@@ -680,14 +657,6 @@ export const CharacterRelationshipsControllerCreateBody = zod.object({
           .default(
             characterRelationshipsControllerCreateBodyInitialBookStatesItemHideRelationshipAsSpoilerDefault,
           ),
-        intensity: zod
-          .union([
-            zod.literal("low"),
-            zod.literal("medium"),
-            zod.literal("high"),
-            zod.literal(null),
-          ])
-          .nullish(),
         introducedAudioSeconds: zod
           .int()
           .gt(
@@ -952,9 +921,6 @@ export const CharacterRelationshipsControllerCreateResponse = zod.object({
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(characterRelationshipsControllerCreateResponseBookStatesItemIntroducedAudioSecondsMin)
@@ -1175,9 +1141,6 @@ export const CharacterRelationshipsControllerFindPathResponse = zod.object({
         .union([zod.literal("directed"), zod.literal("symmetric"), zod.literal(null)])
         .nullable(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       revealed: zod.boolean(),
       source: zod.string(),
       sourceLabel: zod.string().nullable(),
@@ -1453,9 +1416,6 @@ export const CharacterRelationshipsControllerGetByIdResponse = zod.object({
         .max(characterRelationshipsControllerGetByIdResponseEffectiveStateEndedPageMax)
         .nullable(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(characterRelationshipsControllerGetByIdResponseEffectiveStateIntroducedAudioSecondsMin)
@@ -1501,9 +1461,6 @@ export const CharacterRelationshipsControllerGetByIdResponse = zod.object({
         .max(characterRelationshipsControllerGetByIdResponseHistoryItemEndedPageMax)
         .nullable(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(characterRelationshipsControllerGetByIdResponseHistoryItemIntroducedAudioSecondsMin)
@@ -1707,7 +1664,7 @@ export const CharacterRelationshipsControllerUpdateParams = zod.object({
   relationshipId: zod.string().describe("Relationship id"),
 });
 
-export const characterRelationshipsControllerUpdateBodyAllowFamilyCycleDefault = false;
+export const characterRelationshipsControllerUpdateBodyConfirmWarningsDefault = false;
 export const characterRelationshipsControllerUpdateBodyCustomTypeMax = 60;
 
 export const characterRelationshipsControllerUpdateBodySourceLabelMax = 120;
@@ -1715,9 +1672,6 @@ export const characterRelationshipsControllerUpdateBodySourceLabelMax = 120;
 export const characterRelationshipsControllerUpdateBodyTargetLabelMax = 120;
 
 export const CharacterRelationshipsControllerUpdateBody = zod.object({
-  allowFamilyCycle: zod
-    .boolean()
-    .default(characterRelationshipsControllerUpdateBodyAllowFamilyCycleDefault),
   category: zod
     .enum([
       "family",
@@ -1730,6 +1684,9 @@ export const CharacterRelationshipsControllerUpdateBody = zod.object({
       "custom",
     ])
     .optional(),
+  confirmWarnings: zod
+    .boolean()
+    .default(characterRelationshipsControllerUpdateBodyConfirmWarningsDefault),
   customType: zod.string().max(characterRelationshipsControllerUpdateBodyCustomTypeMax).nullish(),
   isCanonical: zod.boolean().optional(),
   sourceLabel: zod.string().max(characterRelationshipsControllerUpdateBodySourceLabelMax).nullish(),
@@ -1951,9 +1908,6 @@ export const CharacterRelationshipsControllerUpdateResponse = zod.object({
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(characterRelationshipsControllerUpdateResponseBookStatesItemIntroducedAudioSecondsMin)
@@ -2146,9 +2100,6 @@ export const CharacterRelationshipsControllerGetForEditResponse = zod.object({
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(
@@ -2234,9 +2185,6 @@ export const CharacterRelationshipsControllerUpsertBookStateBody = zod.object({
   hideRelationshipAsSpoiler: zod
     .boolean()
     .default(characterRelationshipsControllerUpsertBookStateBodyHideRelationshipAsSpoilerDefault),
-  intensity: zod
-    .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-    .nullish(),
   introducedAudioSeconds: zod
     .int()
     .gt(characterRelationshipsControllerUpsertBookStateBodyIntroducedAudioSecondsExclusiveMin)
@@ -2405,9 +2353,6 @@ export const CharacterRelationshipsControllerUpsertBookStateResponse = zod.objec
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(
@@ -2676,9 +2621,6 @@ export const BookCharacterRelationshipsControllerListResponseItem = zod.object({
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(
@@ -2728,9 +2670,6 @@ export const BookCharacterRelationshipsControllerListResponseItem = zod.object({
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(bookCharacterRelationshipsControllerListResponseHistoryItemIntroducedAudioSecondsMin)
@@ -3155,14 +3094,6 @@ export const BookCharacterGraphControllerGetResponse = zod.union([
           .union([zod.literal("directed"), zod.literal("symmetric"), zod.literal(null)])
           .nullable(),
         id: zod.string(),
-        intensity: zod
-          .union([
-            zod.literal("low"),
-            zod.literal("medium"),
-            zod.literal("high"),
-            zod.literal(null),
-          ])
-          .nullable(),
         revealed: zod.boolean(),
         source: zod.string(),
         sourceLabel: zod.string().nullable(),
@@ -3343,14 +3274,6 @@ export const BookCharacterGraphControllerGetResponse = zod.union([
           .union([zod.literal("directed"), zod.literal("symmetric"), zod.literal(null)])
           .nullable(),
         id: zod.string(),
-        intensity: zod
-          .union([
-            zod.literal("low"),
-            zod.literal("medium"),
-            zod.literal("high"),
-            zod.literal(null),
-          ])
-          .nullable(),
         revealed: zod.boolean(),
         source: zod.string(),
         sourceLabel: zod.string().nullable(),
@@ -3602,9 +3525,6 @@ export const BookCharacterGraphControllerGetFamilyTreeResponse = zod.object({
         .union([zod.literal("directed"), zod.literal("symmetric"), zod.literal(null)])
         .nullable(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       revealed: zod.boolean(),
       source: zod.string(),
       sourceLabel: zod.string().nullable(),
@@ -4047,9 +3967,6 @@ export const SeriesCharacterGraphControllerGetResponse = zod.object({
         .union([zod.literal("directed"), zod.literal("symmetric"), zod.literal(null)])
         .nullable(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       revealed: zod.boolean(),
       source: zod.string(),
       sourceLabel: zod.string().nullable(),
@@ -4298,9 +4215,6 @@ export const SeriesCharacterRelationshipsControllerListResponseItem = zod.object
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(
@@ -4350,9 +4264,6 @@ export const SeriesCharacterRelationshipsControllerListResponseItem = zod.object
         .nullable(),
       hideRelationshipAsSpoiler: zod.boolean(),
       id: zod.string(),
-      intensity: zod
-        .union([zod.literal("low"), zod.literal("medium"), zod.literal("high"), zod.literal(null)])
-        .nullable(),
       introducedAudioSeconds: zod
         .int()
         .min(seriesCharacterRelationshipsControllerListResponseHistoryItemIntroducedAudioSecondsMin)

@@ -250,7 +250,11 @@ function ParticipantResults({
               onSelect={() => onPick(participant)}
               value={participant.id}
             >
-              <RelationshipParticipantChip lineFit="wrap" participant={participant} />
+              <RelationshipParticipantChip
+                avatarSize="default"
+                lineFit="wrap"
+                participant={participant}
+              />
             </CommandItem>
           ))
         : null}

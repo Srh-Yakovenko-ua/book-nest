@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
+import { FormSectionCard } from "@/components/ui/form-section-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -79,7 +80,6 @@ import { eventTypeMeta } from "../model/event-type-meta";
 import { importanceMeta } from "../model/importance-meta";
 import { EventRelationEditor } from "./event-relation-editor";
 import { ResolvedByField } from "./resolved-by-field";
-import { TimelineFormSection } from "./timeline-form-section";
 
 const THREAD_CHIP_VALUES = ["none", "open", "resolved"] as const;
 
@@ -351,7 +351,8 @@ function EventForm({
   return (
     <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={onSubmit}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
-        <TimelineFormSection
+        <FormSectionCard
+          headingLevel={3}
           icon="info"
           subtitle={t("sections.basics.subtitle")}
           title={t("sections.basics.title")}
@@ -511,14 +512,15 @@ function EventForm({
               )}
             />
           </div>
-        </TimelineFormSection>
+        </FormSectionCard>
 
-        <TimelineFormSection
+        <FormSectionCard
           collapse={{
-            onToggle: () => toggleSection("place"),
+            onOpenChange: () => toggleSection("place"),
             open: openSections.place,
             summary: placeSummary,
           }}
+          headingLevel={3}
           icon="book"
           subtitle={t("sections.place.subtitle")}
           title={t("sections.place.title")}
@@ -591,14 +593,15 @@ function EventForm({
             />
             <FieldError error={errors.storyTime} id="event-story-time-error" />
           </div>
-        </TimelineFormSection>
+        </FormSectionCard>
 
-        <TimelineFormSection
+        <FormSectionCard
           collapse={{
-            onToggle: () => toggleSection("details"),
+            onOpenChange: () => toggleSection("details"),
             open: openSections.details,
             summary: detailsSummary,
           }}
+          headingLevel={3}
           icon="file-text"
           subtitle={t("sections.details.subtitle")}
           title={t("sections.details.title")}
@@ -669,14 +672,15 @@ function EventForm({
               {...register("personalNote")}
             />
           </FieldWithCounter>
-        </TimelineFormSection>
+        </FormSectionCard>
 
-        <TimelineFormSection
+        <FormSectionCard
           collapse={{
-            onToggle: () => toggleSection("thread"),
+            onOpenChange: () => toggleSection("thread"),
             open: openSections.thread,
             summary: threadSummary,
           }}
+          headingLevel={3}
           icon="help-circle"
           subtitle={t("sections.thread.subtitle")}
           title={t("sections.thread.title")}
@@ -725,20 +729,21 @@ function EventForm({
               />
             </div>
           ) : null}
-        </TimelineFormSection>
+        </FormSectionCard>
 
         {isEdit ? (
-          <TimelineFormSection
+          <FormSectionCard
             collapse={{
-              onToggle: () => toggleSection("relations"),
+              onOpenChange: () => toggleSection("relations"),
               open: openSections.relations,
             }}
+            headingLevel={3}
             icon="link"
             subtitle={t("sections.relations.subtitle")}
             title={t("sections.relations.title")}
           >
             <EventRelationEditor bookId={bookId} eventId={event.id} />
-          </TimelineFormSection>
+          </FormSectionCard>
         ) : null}
       </div>
 

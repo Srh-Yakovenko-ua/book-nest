@@ -5,7 +5,6 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
-import type { UpsertRelationshipBookStateInputDtoIntensity } from "./upsertRelationshipBookStateInputDtoIntensity";
 import type { UpsertRelationshipBookStateInputDtoStatus } from "./upsertRelationshipBookStateInputDtoStatus";
 
 export interface UpsertRelationshipBookStateInputDto {
@@ -32,8 +31,6 @@ export interface UpsertRelationshipBookStateInputDto {
    */
   endedPage?: number | null;
   hideRelationshipAsSpoiler?: boolean;
-  /** @nullable */
-  intensity?: UpsertRelationshipBookStateInputDtoIntensity;
   /**
    * @maximum 2147483647
    * @exclusiveMinimum 0

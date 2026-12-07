@@ -4,12 +4,13 @@ import type { CharacterRelationshipDetailsView, Nullable, RelationshipCategory }
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { assertNever } from "@/lib/assert-never";
 
 import type {
   RelationshipAuthoringSubject,
@@ -20,6 +21,7 @@ import type {
   RelationshipFormInput,
   RelationshipFormValues,
 } from "../model/relationship-form-schema";
+import type { RelationshipRuleConfirmation } from "../model/use-relationship-rule-findings";
 
 import {
   defaultRelationshipBookId,
@@ -33,17 +35,21 @@ import {
   toRelationshipEdgeSignature,
 } from "../model/relationship-form-input";
 import { buildRelationshipFormSchema } from "../model/relationship-form-schema";
+import { toRelationshipRuleVerdict } from "../model/relationship-rule-findings";
 import { toRelationshipFocusCharacterId } from "../model/relationship-scope";
+import { useRelationshipEditRuleCheck } from "../model/use-relationship-edit-rule-check";
 import { useRelationshipEditSave } from "../model/use-relationship-edit-save";
 import { useRelationshipFormMessages } from "../model/use-relationship-form-messages";
+import { useRelationshipLabels } from "../model/use-relationship-labels";
+import { useRelationshipRuleFindings } from "../model/use-relationship-rule-findings";
 import { useRelationshipSaveErrorReporter } from "../model/use-relationship-save-error-reporter";
 import { RelationshipBookField } from "./relationship-book-field";
 import { RelationshipBookStateFields } from "./relationship-book-state-fields";
-import { RelationshipFamilyCycleNotice } from "./relationship-family-cycle-notice";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
 import { RelationshipLabelFields } from "./relationship-label-fields";
 import { RelationshipPartialSaveNotice } from "./relationship-partial-save-notice";
 import { RelationshipParticipants } from "./relationship-participants";
+import { RelationshipRuleNotice } from "./relationship-rule-notice";
 import { RelationshipTypeFields } from "./relationship-type-fields";
 import { RemoveRelationshipBookStateDialog } from "./remove-relationship-book-state-dialog";
 
@@ -53,9 +59,9 @@ const EDIT_FORM_IDS = {
 
 const EDIT_HIDDEN_FIELDS: ReadonlySet<string> = new Set(["directionality", "source", "target"]);
 
-type FamilyCycleNotice = {
-  overridable: boolean;
-  signature: string;
+type EditSaveHold = {
+  kind: "rule" | "unconfirmed";
+  reasonId: string;
 };
 
 type RelationshipEditFormProps = {
@@ -82,8 +88,8 @@ export function RelationshipEditForm({
 }: RelationshipEditFormProps) {
   const t = useTranslations("relationships.editor");
   const messages = useRelationshipFormMessages();
+  const labels = useRelationshipLabels();
   const bookStep = toRelationshipEditBookStep({ ...subject, relationship });
-  const [familyCycle, setFamilyCycle] = useState<Nullable<FamilyCycleNotice>>(null);
   const [removal, setRemoval] = useState<Nullable<StateRemoval>>(null);
 
   const form = useForm<RelationshipFormInput, unknown, RelationshipFormValues>({
@@ -126,7 +132,6 @@ export function RelationshipEditForm({
     target: null,
     type,
   });
-  const isFamilyCycleShown = familyCycle !== null && familyCycle.signature === edgeSignature;
   const storedState = findRelationshipBookState({ bookId, relationship });
   const selectedBookTitle = toBookTitle({ bookId, step: bookStep });
   const formRef = useRef<HTMLFormElement>(null);
@@ -139,18 +144,32 @@ export function RelationshipEditForm({
     onDraftChange({ isDirty, isPending: isSubmitting });
   }, [isDirty, isSubmitting, onDraftChange]);
 
+  const ruleFindings = useRelationshipRuleFindings(edgeSignature);
+  const ruleReasonId = useId();
   const reportSaveError = useRelationshipSaveErrorReporter({
     form,
     mode: "edit",
-    onFamilyCycle: (overridable) => setFamilyCycle({ overridable, signature: edgeSignature }),
     onGone: onSaved,
+    onRuleFindings: ruleFindings.report,
     revealField: (field) => !EDIT_HIDDEN_FIELDS.has(field),
   });
   const editSave = useRelationshipEditSave({
-    onEdgeSaved: () => setFamilyCycle(null),
+    onEdgeSaved: ruleFindings.clear,
     onSaved,
     relationship,
     reportSaveError,
+  });
+  const ruleCheck = useRelationshipEditRuleCheck({ stored: editSave.storedRelationship, type });
+  const ruleVerdict = toRelationshipRuleVerdict({
+    check: ruleCheck.findings,
+    server: ruleFindings.server,
+  });
+  const ruleConfirmation = ruleFindings.toConfirmation(ruleVerdict);
+  const ruleCandidate = type === null ? null : labels.edgeType({ customType, type });
+  const saveHold = toEditSaveHold({
+    confirmation: ruleConfirmation,
+    isRuleBlocked: ruleVerdict?.severity === "block",
+    ruleReasonId,
   });
 
   function changeCategory(next: RelationshipCategory) {
@@ -173,10 +192,22 @@ export function RelationshipEditForm({
     setRemoval((current) => (current === null ? null : { ...current, open: false }));
   }
 
-  const submit = handleSubmit((values) => editSave.save(values, { allowFamilyCycle: false }));
-  const submitAllowingFamilyCycle = handleSubmit((values) =>
-    editSave.save(values, { allowFamilyCycle: true }),
+  const submit = handleSubmit((values) =>
+    editSave.save(values, { confirmWarnings: ruleConfirmation?.isConfirmed === true }),
   );
+
+  function focusSaveHold({ kind }: EditSaveHold) {
+    switch (kind) {
+      case "rule":
+        ruleFindings.focus();
+        return;
+      case "unconfirmed":
+        ruleFindings.focusConfirmation();
+        return;
+      default:
+        assertNever(kind);
+    }
+  }
 
   return (
     <>
@@ -186,6 +217,11 @@ export function RelationshipEditForm({
         onSubmit={(event) => {
           if (isSubmitting) {
             event.preventDefault();
+            return;
+          }
+          if (saveHold !== null) {
+            event.preventDefault();
+            focusSaveHold(saveHold);
             return;
           }
           void submit(event);
@@ -219,6 +255,20 @@ export function RelationshipEditForm({
             errors={errors}
             onCategoryChange={changeCategory}
           />
+          {ruleVerdict === null || ruleCandidate === null ? null : (
+            <div className="flex min-w-0 flex-col gap-2">
+              <RelationshipRuleNotice
+                blockTitle={t("rules.block.saveTitle")}
+                candidate={ruleCandidate}
+                checkboxRef={ruleFindings.checkboxRef}
+                confirmation={ruleConfirmation}
+                headingRef={ruleFindings.headingRef}
+                reasonId={ruleReasonId}
+                related={{ firstId: relationship.sourceCharacterId, items: ruleCheck.items }}
+                verdict={ruleVerdict}
+              />
+            </div>
+          )}
           <RelationshipLabelFields
             control={control}
             defaultOpen={relationship.sourceLabel !== null || relationship.targetLabel !== null}
@@ -271,13 +321,6 @@ export function RelationshipEditForm({
               </>
             )}
           </section>
-          {isFamilyCycleShown ? (
-            <RelationshipFamilyCycleNotice
-              isPending={isSubmitting}
-              onConfirm={() => void submitAllowingFamilyCycle()}
-              overridable={familyCycle.overridable}
-            />
-          ) : null}
           <RelationshipFormRootError message={errors.root?.server?.message} />
         </div>
         {editSave.isPartiallySaved ? (
@@ -287,7 +330,14 @@ export function RelationshipEditForm({
           <Button disabled={isSubmitting} onClick={onCancel} type="button" variant="secondary">
             {t("actions.cancel")}
           </Button>
-          <Button disabled={isSubmitting || !isDirty} loading={isSubmitting} type="submit">
+          <Button
+            aria-describedby={saveHold?.reasonId}
+            aria-disabled={saveHold === null ? undefined : true}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            disabled={isSubmitting || !isDirty}
+            loading={isSubmitting}
+            type="submit"
+          >
             {t("actions.save")}
           </Button>
         </DialogFooter>
@@ -324,4 +374,18 @@ function toBookTitle({
   if (bookId === null) return null;
   if (step.kind === "fixed") return step.book.title;
   return step.options.find((option) => option.id === bookId)?.title ?? null;
+}
+
+function toEditSaveHold({
+  confirmation,
+  isRuleBlocked,
+  ruleReasonId,
+}: {
+  confirmation: Nullable<RelationshipRuleConfirmation>;
+  isRuleBlocked: boolean;
+  ruleReasonId: string;
+}): Nullable<EditSaveHold> {
+  if (isRuleBlocked) return { kind: "rule", reasonId: ruleReasonId };
+  if (confirmation === null || confirmation.isConfirmed) return null;
+  return { kind: "unconfirmed", reasonId: confirmation.checkboxId };
 }

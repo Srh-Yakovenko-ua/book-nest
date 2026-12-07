@@ -1,5 +1,6 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
 import type { UseFormRegister } from "react-hook-form";
 
 import { Plus } from "lucide-react";
@@ -7,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
+import { FormSectionCard } from "@/components/ui/form-section-card";
 
 import type {
   RelationshipFormControl,
@@ -14,8 +16,11 @@ import type {
   RelationshipFormInput,
 } from "../model/relationship-form-schema";
 
-import { RelationshipCreateSubsection } from "./relationship-create-subsection";
 import { RelationshipPositionFields } from "./relationship-position-fields";
+
+const CREATE_POSITIONS_SECTION = {
+  separators: { edge: "; ", part: " · " },
+} as const;
 
 type RelationshipCreatePositionsSectionProps = {
   control: RelationshipFormControl;
@@ -25,6 +30,12 @@ type RelationshipCreatePositionsSectionProps = {
   onOpenChange: (open: boolean) => void;
   open: boolean;
   register: UseFormRegister<RelationshipFormInput>;
+};
+
+type RelationshipPositionDraft = {
+  audio: string;
+  chapter: string;
+  page: Nullable<number>;
 };
 
 export function RelationshipCreatePositionsSection({
@@ -37,9 +48,25 @@ export function RelationshipCreatePositionsSection({
   register,
 }: RelationshipCreatePositionsSectionProps) {
   const t = useTranslations("relationships.editor.positions");
-  const [endedChapter, endedPage, endedAudio] = useWatch({
+  const [
+    status,
+    introducedChapter,
+    introducedPage,
+    introducedAudio,
+    endedChapter,
+    endedPage,
+    endedAudio,
+  ] = useWatch({
     control,
-    name: ["bookState.endedChapter", "bookState.endedPage", "bookState.endedAudio"],
+    name: [
+      "bookState.status",
+      "bookState.introducedChapter",
+      "bookState.introducedPage",
+      "bookState.introducedAudio",
+      "bookState.endedChapter",
+      "bookState.endedPage",
+      "bookState.endedAudio",
+    ],
   });
   const bookStateErrors = errors.bookState;
   const hasEndedValue = endedChapter !== "" || endedPage !== null || endedAudio !== "";
@@ -47,14 +74,46 @@ export function RelationshipCreatePositionsSection({
     bookStateErrors?.endedChapter !== undefined ||
     bookStateErrors?.endedPage !== undefined ||
     bookStateErrors?.endedAudio !== undefined;
-  const showsEndings = endingsRevealed || hasEndedValue || hasEndedError;
+  const showsEndings = endingsRevealed || status === "ended" || hasEndedValue || hasEndedError;
+  const introducedText = toPositionText({
+    audio: introducedAudio,
+    chapter: introducedChapter,
+    page: introducedPage,
+  });
+  const endedText = toPositionText({ audio: endedAudio, chapter: endedChapter, page: endedPage });
+  const summaryEdges = [
+    introducedText === null ? null : t("summaryIntroduced", { position: introducedText }),
+    endedText === null ? null : t("summaryEnded", { position: endedText }),
+  ].filter((edge) => edge !== null);
+  const summary =
+    summaryEdges.length === 0
+      ? t("summaryEmpty")
+      : summaryEdges.join(CREATE_POSITIONS_SECTION.separators.edge);
+
+  function toPositionText({ audio, chapter, page }: RelationshipPositionDraft): Nullable<string> {
+    const parts = [
+      chapter.trim() === "" ? null : t("summaryChapter", { chapter: chapter.trim() }),
+      page === null ? null : t("summaryPage", { page: String(page) }),
+      audio.trim() === "" ? null : t("summaryAudio", { audio: audio.trim() }),
+    ].filter((part) => part !== null);
+    return parts.length === 0 ? null : parts.join(CREATE_POSITIONS_SECTION.separators.part);
+  }
 
   return (
-    <RelationshipCreateSubsection heading={t("section")} onOpenChange={onOpenChange} open={open}>
+    <FormSectionCard
+      collapse={{ onOpenChange, open, summary }}
+      headingLevel={4}
+      icon="bookmark"
+      title={t("section")}
+      variant="row"
+    >
       <RelationshipPositionFields
+        chapterHint={t("chapterHint")}
         control={control}
         edge="introduced"
         errors={errors}
+        hint={t("introducedPrompt")}
+        legend={t("introducedHeading")}
         register={register}
       />
       {showsEndings ? (
@@ -62,6 +121,8 @@ export function RelationshipCreatePositionsSection({
           control={control}
           edge="ended"
           errors={errors}
+          hint={t("endedPrompt")}
+          legend={t("endedHeading")}
           register={register}
         />
       ) : (
@@ -75,7 +136,6 @@ export function RelationshipCreatePositionsSection({
           {t("addEnded")}
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">{t("chapterHint")}</p>
-    </RelationshipCreateSubsection>
+    </FormSectionCard>
   );
 }

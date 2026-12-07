@@ -5,7 +5,6 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
-import type { CharacterBundleDtoRelationshipsItemBookStatesItemIntensity } from "./characterBundleDtoRelationshipsItemBookStatesItemIntensity";
 import type { CharacterBundleDtoRelationshipsItemBookStatesItemStatus } from "./characterBundleDtoRelationshipsItemBookStatesItemStatus";
 
 export type CharacterBundleDtoRelationshipsItemBookStatesItem = {
@@ -34,8 +33,6 @@ export type CharacterBundleDtoRelationshipsItemBookStatesItem = {
    */
   endedPage: number | null;
   hideRelationshipAsSpoiler: boolean;
-  /** @nullable */
-  intensity: CharacterBundleDtoRelationshipsItemBookStatesItemIntensity;
   /**
    * @maximum 2147483647
    * @exclusiveMinimum 0

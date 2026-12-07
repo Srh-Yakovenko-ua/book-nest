@@ -186,21 +186,20 @@ describe("RelationshipCard direction", () => {
 });
 
 describe("RelationshipCard state", () => {
-  it("shows the effective status and intensity", () => {
+  it("shows the effective status", () => {
     renderCard();
 
     expect(screen.getByText(copy.statuses.active)).toBeInTheDocument();
-    expect(screen.getByText(copy.intensities.medium)).toBeInTheDocument();
   });
 
-  it("shows no status or intensity chip when the server withholds both", () => {
+  it("shows no status chip when the server withholds the status", () => {
     renderCard({
       item: makeRelationshipListItem({
-        effectiveState: makeRelationshipBookState({ intensity: null, status: null }),
+        effectiveState: makeRelationshipBookState({ status: null }),
       }),
     });
 
-    for (const label of [...Object.values(copy.statuses), ...Object.values(copy.intensities)]) {
+    for (const label of Object.values(copy.statuses)) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
   });

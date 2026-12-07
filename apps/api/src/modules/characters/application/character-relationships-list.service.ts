@@ -70,7 +70,6 @@ export class CharacterRelationshipsListService {
       filters: {
         bookId: query.bookId,
         categories: query.categories,
-        intensities: query.intensities,
         isCanonical: query.isCanonical,
         q: query.q,
         relationshipTypes: query.relationshipTypes,
@@ -202,7 +201,7 @@ function toListItemView({
   scope: ReaderScope;
 }): CharacterRelationshipListItemView {
   const toStateView = (permitted: PermittedBookState): SafeBookStateView =>
-    toSafeBookStateView({ permitted, revealDescription: false, typeHidden: projection.typeHidden });
+    toSafeBookStateView({ permitted, revealDescription: false });
   return {
     bookSummaries: scope.kind === "global" ? projection.history.map(toStateView) : [],
     effectiveState: projection.effective === null ? null : toStateView(projection.effective),

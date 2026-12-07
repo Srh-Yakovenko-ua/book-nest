@@ -187,8 +187,8 @@ describe("toRelationshipCreateSemantics", () => {
     ({ change }) => {
       expect(
         toCreateRelationshipRequest({
-          allowFamilyCycle: false,
           bookState: relationshipBookStateDefaults(null),
+          confirmWarnings: false,
           semantics: createSemantics(change, null),
         }),
       ).toMatchObject({
@@ -257,13 +257,13 @@ describe("toCreateRelationshipRequest", () => {
   it("E11 §5.1 P16 sends a custom symmetric pair as one state of the selected book with no labels", () => {
     expect(
       toCreateRelationshipRequest({
-        allowFamilyCycle: false,
         bookState: relationshipBookStateDefaults(null),
+        confirmWarnings: false,
         semantics: createSemantics(CUSTOM_SYMMETRIC),
       }),
     ).toEqual({
-      allowFamilyCycle: false,
       category: "custom",
+      confirmWarnings: false,
       customType: "Побратими",
       directionality: "symmetric",
       initialBookStates: [
@@ -274,7 +274,6 @@ describe("toCreateRelationshipRequest", () => {
           endedChapter: null,
           endedPage: null,
           hideRelationshipAsSpoiler: false,
-          intensity: null,
           introducedAudioSeconds: null,
           introducedChapter: null,
           introducedPage: null,
@@ -295,14 +294,13 @@ describe("toCreateRelationshipRequest", () => {
   it("R03 R46 carries the step-2 details into the one state of the chosen book", () => {
     expect(
       toCreateRelationshipRequest({
-        allowFamilyCycle: false,
         bookState: {
           ...relationshipBookStateDefaults(null),
           description: "  Клятва Неочікуваного ",
-          intensity: "high",
           introducedAudio: "05:30",
           introducedPage: 12,
         },
+        confirmWarnings: false,
         semantics: createSemantics({ bookId: SECOND_BOOK_ID }),
       }).initialBookStates,
     ).toEqual([
@@ -313,7 +311,6 @@ describe("toCreateRelationshipRequest", () => {
         endedChapter: null,
         endedPage: null,
         hideRelationshipAsSpoiler: false,
-        intensity: "high",
         introducedAudioSeconds: 330,
         introducedChapter: null,
         introducedPage: 12,
@@ -329,8 +326,8 @@ describe("toCreateRelationshipRequest", () => {
     (type) => {
       expect(
         toCreateRelationshipRequest({
-          allowFamilyCycle: false,
           bookState: relationshipBookStateDefaults(null),
+          confirmWarnings: false,
           semantics: createSemantics({ type }, "reverse"),
         }),
       ).toMatchObject({ sourceCharacterId: CIRI.id, targetCharacterId: GERALT.id, type });
@@ -340,8 +337,8 @@ describe("toCreateRelationshipRequest", () => {
   it("P05 sends the same request after a directed A/B swap that inverts the radio", () => {
     const request = (semantics: RelationshipCreateSemantics) =>
       toCreateRelationshipRequest({
-        allowFamilyCycle: false,
         bookState: relationshipBookStateDefaults(null),
+        confirmWarnings: false,
         semantics,
       });
 
@@ -353,8 +350,8 @@ describe("toCreateRelationshipRequest", () => {
   it("E11 keeps both labels null after the author swaps the pair and reverses a directed type", () => {
     expect(
       toCreateRelationshipRequest({
-        allowFamilyCycle: false,
         bookState: relationshipBookStateDefaults(null),
+        confirmWarnings: false,
         semantics: createSemantics({ source: CIRI, target: GERALT, type: "mentor_of" }, "reverse"),
       }),
     ).toMatchObject({
@@ -368,8 +365,8 @@ describe("toCreateRelationshipRequest", () => {
   it("P01 P06 sends a symmetric pair in the visible order and leaves canonical order to the server", () => {
     expect(
       toCreateRelationshipRequest({
-        allowFamilyCycle: false,
         bookState: relationshipBookStateDefaults(null),
+        confirmWarnings: false,
         semantics: createSemantics({ source: CIRI, target: GERALT, type: "friend_of" }),
       }),
     ).toMatchObject({
@@ -379,14 +376,14 @@ describe("toCreateRelationshipRequest", () => {
     });
   });
 
-  it.each([true, false])("R26 sends allowFamilyCycle %s as given", (allowFamilyCycle) => {
+  it.each([true, false])("R26 sends confirmWarnings %s as given", (confirmWarnings) => {
     expect(
       toCreateRelationshipRequest({
-        allowFamilyCycle,
         bookState: relationshipBookStateDefaults(null),
+        confirmWarnings,
         semantics: createSemantics(),
-      }).allowFamilyCycle,
-    ).toBe(allowFamilyCycle);
+      }).confirmWarnings,
+    ).toBe(confirmWarnings);
   });
 
   it.each<{ change: DraftChange; orientation: CreateOrientation; side: string }>([
@@ -397,8 +394,8 @@ describe("toCreateRelationshipRequest", () => {
     ({ change, orientation }) => {
       expect(
         toCreateRelationshipRequest({
-          allowFamilyCycle: false,
           bookState: relationshipBookStateDefaults(null),
+          confirmWarnings: false,
           semantics: createSemantics({ ...change, type: "ancestor_of" }, orientation),
         }),
       ).toMatchObject({

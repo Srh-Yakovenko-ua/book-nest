@@ -7,7 +7,6 @@
  */
 import type { CharacterGraphViewDtoEdgesItemCategory } from "./characterGraphViewDtoEdgesItemCategory";
 import type { CharacterGraphViewDtoEdgesItemDirectionality } from "./characterGraphViewDtoEdgesItemDirectionality";
-import type { CharacterGraphViewDtoEdgesItemIntensity } from "./characterGraphViewDtoEdgesItemIntensity";
 import type { CharacterGraphViewDtoEdgesItemStatus } from "./characterGraphViewDtoEdgesItemStatus";
 import type { CharacterGraphViewDtoEdgesItemType } from "./characterGraphViewDtoEdgesItemType";
 
@@ -20,8 +19,6 @@ export type CharacterGraphViewDtoEdgesItem = {
   /** @nullable */
   directionality: CharacterGraphViewDtoEdgesItemDirectionality;
   id: string;
-  /** @nullable */
-  intensity: CharacterGraphViewDtoEdgesItemIntensity;
   revealed: boolean;
   source: string;
   /** @nullable */

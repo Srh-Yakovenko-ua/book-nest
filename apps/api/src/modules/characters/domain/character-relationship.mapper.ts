@@ -10,7 +10,6 @@ import {
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipDirectionalitySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "@app/shared";
 import { isBefore } from "date-fns";
@@ -24,7 +23,6 @@ export type RelationshipBookStateSource = {
   endedPage: Nullable<number>;
   hideRelationshipAsSpoiler: boolean;
   id: string;
-  intensity: Nullable<string>;
   introducedAudioSeconds: Nullable<number>;
   introducedChapter: Nullable<string>;
   introducedPage: Nullable<number>;
@@ -85,7 +83,6 @@ export function toRelationshipBookStateView({
     endedPage: state.endedPage,
     hideRelationshipAsSpoiler: state.hideRelationshipAsSpoiler,
     id: state.id,
-    intensity: state.intensity === null ? null : RelationshipIntensitySchema.parse(state.intensity),
     introducedAudioSeconds: state.introducedAudioSeconds,
     introducedChapter: state.introducedChapter,
     introducedPage: state.introducedPage,

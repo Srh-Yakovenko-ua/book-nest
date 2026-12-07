@@ -6,7 +6,6 @@ import type { MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 
 type RelationshipCreateFooterProps = {
   inactive: Nullable<{ reasonId: Nullable<string> }>;
@@ -24,7 +23,7 @@ export function RelationshipCreateFooter({
   const t = useTranslations("relationships.editor.actions");
 
   return (
-    <DialogFooter className="shrink-0">
+    <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-border px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
       <Button className="max-sm:min-h-11" onClick={onCancel} type="button" variant="secondary">
         {t("cancel")}
       </Button>
@@ -39,7 +38,7 @@ export function RelationshipCreateFooter({
       >
         {t("create")}
       </Button>
-    </DialogFooter>
+    </div>
   );
 }
 

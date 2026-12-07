@@ -43,7 +43,6 @@ describe("bookStateChangedFromDefaults", () => {
 
   it.each<BookStateCase>([
     { change: { status: "ended" }, name: "an ended status" },
-    { change: { intensity: "high" }, name: "a chosen intensity" },
     { change: { description: "  Клятва Неочікуваного " }, name: "a description" },
     { change: { introducedChapter: "Розділ 3" }, name: "a start chapter" },
     { change: { endedChapter: "Епілог" }, name: "an end chapter" },

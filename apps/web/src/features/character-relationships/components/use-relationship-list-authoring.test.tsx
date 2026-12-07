@@ -89,8 +89,8 @@ function detailsParams(): Record<string, string>[] {
   });
 }
 
-function existingBlock(): Promise<HTMLElement> {
-  return screen.findByRole("region", { name: editor.existing.title });
+function duplicateNotice(): Promise<HTMLElement> {
+  return screen.findByRole("group", { name: editor.existing.duplicateTitle });
 }
 
 function GlobalCharacterAuthoring() {
@@ -133,7 +133,7 @@ async function openMatchedDetailsFromCreate(): Promise<HTMLElement> {
   ];
   await startGlobalCharacterCreate();
   await userEvent.click(
-    await within(await existingBlock()).findByRole("button", {
+    await within(await duplicateNotice()).findByRole("button", {
       name: editor.existing.actions.openDetails,
     }),
   );
@@ -217,7 +217,7 @@ async function startGlobalCharacterCreate() {
   await screen.findByRole("dialog", { name: editor.createTitle });
   await userEvent.click(screen.getByRole("combobox", { name: editor.book.label }));
   await userEvent.click(await screen.findByRole("option", { name: SECOND_BOOK.title }));
-  await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
+  await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
   await pickType(CREATE_TYPES.guardianship);
   await pickGuardian(GERALT.name);
 }
@@ -292,7 +292,7 @@ describe("useRelationshipListAuthoring details for the book chosen while creatin
     await startGlobalCharacterCreate();
 
     await userEvent.click(
-      await within(await existingBlock()).findByRole("button", {
+      await within(await duplicateNotice()).findByRole("button", {
         name: editor.existing.actions.openDetails,
       }),
     );
@@ -315,7 +315,7 @@ describe("useRelationshipListAuthoring details for the book chosen while creatin
     await startGlobalCharacterCreate();
 
     await userEvent.click(
-      await within(await existingBlock()).findByRole("button", {
+      await within(await duplicateNotice()).findByRole("button", {
         name: editor.existing.actions.openDetails,
       }),
     );
