@@ -9,7 +9,6 @@ import {
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipDirectionalitySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "./character-relationships.js";
 import { CharacterTheoryStatusSchema } from "./character-theories.js";
@@ -292,7 +291,6 @@ const BundleBookStateSchema = z
     endedChapter: nullableText(BUNDLE_CHAPTER_MAX),
     endedPage: nullablePositiveInt,
     hideRelationshipAsSpoiler: z.boolean(),
-    intensity: RelationshipIntensitySchema.nullable(),
     introducedAudioSeconds: nullablePositiveInt,
     introducedChapter: nullableText(BUNDLE_CHAPTER_MAX),
     introducedPage: nullablePositiveInt,
@@ -547,8 +545,10 @@ const LEGACY_UNRELIABLE_NARRATOR_TYPE = "unreliable";
 
 const LEGACY_RECORD_MAX_KEYS = {
   appearance: Object.keys(BundleAppearanceV1Schema.shape).length + 1,
+  bookState: Object.keys(BundleBookStateSchema.shape).length + 1,
   bundle: Object.keys(CharacterBundleV1Schema.shape).length,
   character: Object.keys(BundleCharacterV1Schema.shape).length + 1,
+  relationship: Object.keys(BundleRelationshipSchema.shape).length,
 } as const;
 
 export function upgradeLegacyCharacterBundle(payload: unknown): unknown {
@@ -580,6 +580,62 @@ function boundedItems({
   value: unknown;
 }): Nullable<readonly unknown[]> {
   return Array.isArray(value) && value.length <= maxLength ? value : null;
+}
+
+function dropRetiredBookStateIntensity(payload: unknown): unknown {
+  if (!isPlainRecord(payload)) {
+    return payload;
+  }
+  const relationships = boundedItems({
+    maxLength: CHARACTER_BUNDLE_RELATIONSHIPS_MAX,
+    value: payload.relationships,
+  });
+  if (relationships === null) {
+    return payload;
+  }
+  const upgradedRelationships = relationships.map((relationship) =>
+    dropRetiredRelationshipIntensity(relationship),
+  );
+  if (
+    !replacesAnyItem({ original: relationships, upgraded: upgradedRelationships }) ||
+    !fitsKeyLimit({ maxKeys: LEGACY_RECORD_MAX_KEYS.bundle, record: payload })
+  ) {
+    return payload;
+  }
+  return { ...payload, relationships: upgradedRelationships };
+}
+
+function dropRetiredIntensityKey(bookState: unknown): unknown {
+  if (
+    !isPlainRecord(bookState) ||
+    !("intensity" in bookState) ||
+    !fitsKeyLimit({ maxKeys: LEGACY_RECORD_MAX_KEYS.bookState, record: bookState })
+  ) {
+    return bookState;
+  }
+  const { intensity: _retiredIntensity, ...rest } = bookState;
+  return rest;
+}
+
+function dropRetiredRelationshipIntensity(relationship: unknown): unknown {
+  if (!isPlainRecord(relationship)) {
+    return relationship;
+  }
+  const bookStates = boundedItems({
+    maxLength: CHARACTER_BUNDLE_BOOK_STATES_PER_RELATIONSHIP_MAX,
+    value: relationship.bookStates,
+  });
+  if (bookStates === null) {
+    return relationship;
+  }
+  const upgradedBookStates = bookStates.map((bookState) => dropRetiredIntensityKey(bookState));
+  if (
+    !replacesAnyItem({ original: bookStates, upgraded: upgradedBookStates }) ||
+    !fitsKeyLimit({ maxKeys: LEGACY_RECORD_MAX_KEYS.relationship, record: relationship })
+  ) {
+    return relationship;
+  }
+  return { ...relationship, bookStates: upgradedBookStates };
 }
 
 function fitsKeyLimit({
@@ -661,7 +717,7 @@ const V1FormatVersionProbeSchema = z.looseObject({
 });
 
 export const CharacterBundleImportSchema = z
-  .preprocess(upgradeV1CharacterBundle, CharacterBundleAnyVersionSchema)
+  .preprocess(upgradeImportedCharacterBundle, CharacterBundleAnyVersionSchema)
   .transform((bundle) => ({
     bundle: toCurrentCharacterBundle(bundle),
     sourceFormatVersion: bundle.formatVersion,
@@ -703,10 +759,11 @@ function toCurrentCharacterBundle(
   };
 }
 
-function upgradeV1CharacterBundle(payload: unknown): unknown {
-  return V1FormatVersionProbeSchema.safeParse(payload).success
-    ? upgradeLegacyCharacterBundle(payload)
-    : payload;
+function upgradeImportedCharacterBundle(payload: unknown): unknown {
+  const withoutIntensity = dropRetiredBookStateIntensity(payload);
+  return V1FormatVersionProbeSchema.safeParse(withoutIntensity).success
+    ? upgradeLegacyCharacterBundle(withoutIntensity)
+    : withoutIntensity;
 }
 
 function withEmptyFacts(character: BundleCharacterV1): ImportableBundleCharacter {

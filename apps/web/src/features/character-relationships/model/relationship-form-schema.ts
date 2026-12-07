@@ -7,7 +7,6 @@ import {
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipDirectionalitySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
   UpsertRelationshipBookStateSchema,
 } from "@app/shared";
@@ -125,7 +124,6 @@ export function buildRelationshipFormSchema({
         endedChapter: chapter,
         endedPage: page,
         hideRelationshipAsSpoiler: z.boolean(),
-        intensity: RelationshipIntensitySchema.nullable(),
         introducedAudio: audio,
         introducedChapter: chapter,
         introducedPage: page,

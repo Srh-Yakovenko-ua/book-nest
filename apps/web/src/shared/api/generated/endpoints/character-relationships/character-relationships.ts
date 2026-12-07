@@ -70,7 +70,7 @@ export const getCharacterRelationshipsControllerListUrl = (
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["categories", "intensities", "relationshipTypes", "statuses"];
+    const explodeParameters = ["categories", "relationshipTypes", "statuses"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

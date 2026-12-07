@@ -56,7 +56,6 @@ export function relationshipBookStateDefaults(
     endedChapter: state?.endedChapter ?? "",
     endedPage: state?.endedPage ?? null,
     hideRelationshipAsSpoiler: state?.hideRelationshipAsSpoiler ?? false,
-    intensity: state?.intensity ?? null,
     introducedAudio: toAudioText(state?.introducedAudioSeconds ?? null),
     introducedChapter: state?.introducedChapter ?? "",
     introducedPage: state?.introducedPage ?? null,
@@ -147,7 +146,6 @@ export function toRelationshipBookStateInput(
     endedChapter: emptyToNull(state.endedChapter),
     endedPage: state.endedPage,
     hideRelationshipAsSpoiler: state.hideRelationshipAsSpoiler,
-    intensity: state.intensity,
     introducedAudioSeconds: parseAudioPosition(state.introducedAudio),
     introducedChapter: emptyToNull(state.introducedChapter),
     introducedPage: state.introducedPage,
@@ -174,11 +172,11 @@ export function toRelationshipEdgeSignature({
 }
 
 export function toUpdateRelationshipInput({
-  allowFamilyCycle,
+  confirmWarnings,
   relationship,
   values,
 }: {
-  allowFamilyCycle: boolean;
+  confirmWarnings: boolean;
   relationship: CharacterRelationshipDetailsView;
   values: RelationshipFormValues;
 }): Nullable<UpdateCharacterRelationship> {
@@ -196,7 +194,7 @@ export function toUpdateRelationshipInput({
     ...(targetLabel === relationship.targetLabel ? {} : { targetLabel }),
   };
   if (Object.keys(changes).length === 0) return null;
-  return UpdateCharacterRelationshipSchema.parse({ ...changes, allowFamilyCycle });
+  return UpdateCharacterRelationshipSchema.parse({ ...changes, confirmWarnings });
 }
 
 function toAudioText(seconds: Nullable<number>): string {

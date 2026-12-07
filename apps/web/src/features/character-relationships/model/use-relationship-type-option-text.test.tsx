@@ -20,6 +20,33 @@ import { useRelationshipTypeOptionText } from "./use-relationship-type-option-te
 
 const catalogs = { en: enMessages, uk: ukMessages };
 
+const BIOLOGICAL_PAIR: RelationshipTypeOption = {
+  category: "family",
+  inverse: "biological_child_of",
+  kind: "pair",
+  type: "biological_parent_of",
+};
+
+const GUARDIAN_PAIR: RelationshipTypeOption = {
+  category: "family",
+  inverse: "ward_of",
+  kind: "pair",
+  type: "guardian_of",
+};
+
+const MENTOR_PAIR: RelationshipTypeOption = {
+  category: "mentorship",
+  inverse: "pupil_of",
+  kind: "pair",
+  type: "mentor_of",
+};
+
+const SPOUSE: RelationshipTypeOption = {
+  category: "family",
+  kind: "symmetric",
+  type: "spouse_of",
+};
+
 const STEP_PAIR: RelationshipTypeOption = {
   category: "family",
   inverse: "step_child_of",
@@ -55,11 +82,22 @@ function searchIn({
 }
 
 describe("useRelationshipTypeOptionText label", () => {
+  it.each<{ label: string; locale: keyof typeof catalogs; option: RelationshipTypeOption }>([
+    { label: "Батьки та діти", locale: "uk", option: BIOLOGICAL_PAIR },
+    { label: "Parents and children", locale: "en", option: BIOLOGICAL_PAIR },
+    { label: "Вітчим, мачуха та діти", locale: "uk", option: STEP_PAIR },
+    { label: "Step-parents and children", locale: "en", option: STEP_PAIR },
+    { label: "Подружжя", locale: "uk", option: SPOUSE },
+    { label: "Spouses", locale: "en", option: SPOUSE },
+  ])("gives $option.type its short $locale catalog label", ({ label, locale, option }) => {
+    expect(optionTextIn(locale).label(option)).toBe(label);
+  });
+
   it.each<{ label: string; locale: keyof typeof catalogs }>([
-    { label: "Вітчим чи мачуха ↔ Пасинок чи падчерка", locale: "uk" },
-    { label: "Stepparent of ↔ Stepchild of", locale: "en" },
-  ])("labels the step pair in $locale with both type names", ({ label, locale }) => {
-    expect(optionTextIn(locale).label(STEP_PAIR)).toBe(label);
+    { label: "Наставник ↔ Вихованець", locale: "uk" },
+    { label: "Mentor of ↔ Pupil of", locale: "en" },
+  ])("labels the mentor pair in $locale with both type names", ({ label, locale }) => {
+    expect(optionTextIn(locale).label(MENTOR_PAIR)).toBe(label);
   });
 
   it.each<{ label: string; option: RelationshipTypeOption }>([
@@ -125,5 +163,29 @@ describe("useRelationshipTypeOptionText search", () => {
     { category: "social", found: [] },
   ])("limits a kin word search to $category", ({ category, found }) => {
     expect(searchIn({ category, locale: "uk", query: "мачуха" })).toEqual(found);
+  });
+
+  it.each<{ locale: keyof typeof catalogs; option: RelationshipTypeOption; query: string }>([
+    { locale: "uk", option: BIOLOGICAL_PAIR, query: "Біологічний батько" },
+    { locale: "uk", option: SPOUSE, query: "Чоловік" },
+    { locale: "en", option: GUARDIAN_PAIR, query: "Ward of" },
+  ])("finds $option.type by the old $locale wording $query", ({ locale, option, query }) => {
+    expect(searchIn({ locale, query })).toContainEqual(option);
+  });
+
+  it.each(["Біологічний", "батько", "мати"])(
+    "still finds the pair labelled «Батьки та діти» by the uk query %s",
+    (query) => {
+      expect(searchIn({ locale: "uk", query })).toContainEqual(BIOLOGICAL_PAIR);
+    },
+  );
+
+  it.each<{ locale: keyof typeof catalogs; option: RelationshipTypeOption; query: string }>([
+    { locale: "uk", option: STEP_PAIR, query: "мачуха та діти" },
+    { locale: "en", option: STEP_PAIR, query: "Step-parents" },
+    { locale: "uk", option: SPOUSE, query: "Подружжя" },
+    { locale: "en", option: SPOUSE, query: "Spouses" },
+  ])("finds only $option.type by its short $locale label $query", ({ locale, option, query }) => {
+    expect(searchIn({ locale, query })).toEqual([option]);
   });
 });

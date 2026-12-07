@@ -11,7 +11,11 @@ import {
 } from "@app/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { RelationshipDetailsRow } from "../infrastructure/character-relationships.repository.js";
+import type {
+  RelationshipDetailsRow,
+  RelationshipLineageEdge,
+  RelationshipPairRuleRow,
+} from "../infrastructure/character-relationships.repository.js";
 import type { CharacterRelationshipsRepository } from "../infrastructure/character-relationships.repository.js";
 import type { RelationshipCustomTypesRepository } from "../infrastructure/relationship-custom-types.repository.js";
 import type { RelationshipRoleSuggestionsRepository } from "../infrastructure/relationship-role-suggestions.repository.js";
@@ -38,11 +42,12 @@ const TX = { transaction: "stub" };
 type BookLink = { bookId: string; characterId: string };
 
 type Config = {
-  ancestryEdges?: { sourceCharacterId: string; targetCharacterId: string; type: string }[];
   bookLinks?: BookLink[];
   duplicates?: RelationshipDuplicateCandidate[];
   existing?: ExistingEdge;
+  lineageEdges?: RelationshipLineageEdge[];
   ownedCharacters?: number;
+  pairRelationships?: RelationshipPairRuleRow[];
 };
 
 type ExistingEdge = {
@@ -61,8 +66,8 @@ function baseInput(
   overrides: Partial<CreateCharacterRelationship> = {},
 ): CreateCharacterRelationship {
   return {
-    allowFamilyCycle: false,
     category: "social",
+    confirmWarnings: false,
     customType: undefined,
     directionality: "symmetric",
     initialBookStates: [],
@@ -86,6 +91,8 @@ function createService(config: Config = {}): {
   createBookStates: ReturnType<typeof vi.fn>;
   createRelationship: ReturnType<typeof vi.fn>;
   findDuplicateCandidates: ReturnType<typeof vi.fn>;
+  findLineageEdges: ReturnType<typeof vi.fn>;
+  findPairRelationships: ReturnType<typeof vi.fn>;
   service: CharacterRelationshipsService;
   updateRelationship: ReturnType<typeof vi.fn>;
   upsertRoleSuggestionUsage: ReturnType<typeof vi.fn>;
@@ -94,15 +101,20 @@ function createService(config: Config = {}): {
   const acquireRelationshipLock = vi.fn().mockResolvedValue(undefined);
   const countOwnedCharacters = vi.fn().mockResolvedValue(config.ownedCharacters ?? 2);
   const findDuplicateCandidates = vi.fn().mockResolvedValue(config.duplicates ?? []);
-  const findFamilyAncestryEdges = vi.fn().mockResolvedValue(config.ancestryEdges ?? []);
+  const findPairRelationships = vi.fn().mockResolvedValue(config.pairRelationships ?? []);
+  const findLineageEdges = vi.fn().mockResolvedValue(config.lineageEdges ?? []);
   const createRelationship = vi.fn().mockResolvedValue({ id: REL_ID });
   const createBookStates = vi.fn().mockResolvedValue(undefined);
   const updateRelationship = vi.fn().mockResolvedValue({ id: REL_ID });
-  const findOwnedRelationshipBare = vi
-    .fn()
-    .mockResolvedValue(
-      config.existing ?? { category: "social", customType: null, id: REL_ID, type: "friend_of" },
-    );
+  const findOwnedRelationshipBare = vi.fn().mockResolvedValue(
+    config.existing ??
+      customEdge({
+        category: "social",
+        customType: null,
+        directionality: "symmetric",
+        type: "friend_of",
+      }),
+  );
   const assertCharactersLinkedToBooks = vi
     .fn()
     .mockImplementation(
@@ -131,8 +143,9 @@ function createService(config: Config = {}): {
     createBookStates,
     createRelationship,
     findDuplicateCandidates,
-    findFamilyAncestryEdges,
+    findLineageEdges,
     findOwnedRelationshipBare,
+    findPairRelationships,
     updateRelationship,
   } as unknown as CharacterRelationshipsRepository;
   const accessAsserter = {
@@ -174,6 +187,8 @@ function createService(config: Config = {}): {
     createBookStates,
     createRelationship,
     findDuplicateCandidates,
+    findLineageEdges,
+    findPairRelationships,
     service,
     updateRelationship,
     upsertRoleSuggestionUsage,
@@ -235,8 +250,18 @@ function makeDetailsRow(overrides: Partial<RelationshipDetailsRow> = {}): Relati
   } as RelationshipDetailsRow;
 }
 
+function pairRelationship({
+  bookStates = [{ isTypeSpoiler: false }],
+  id,
+  sourceCharacterId = ALICE,
+  targetCharacterId = BOB,
+  type,
+}: Partial<RelationshipPairRuleRow> & { id: string; type: string }): RelationshipPairRuleRow {
+  return { bookStates, id, sourceCharacterId, targetCharacterId, type };
+}
+
 function patchInput(overrides: Partial<UpdateCharacterRelationship>): UpdateCharacterRelationship {
-  return { allowFamilyCycle: false, ...overrides };
+  return { confirmWarnings: false, ...overrides };
 }
 
 beforeEach(() => {
@@ -309,77 +334,391 @@ describe("CharacterRelationshipsService create validation", () => {
   });
 });
 
-describe("CharacterRelationshipsService family diagnostics", () => {
-  const parentInput = baseInput({
+describe("CharacterRelationshipsService pair rules on create", () => {
+  const aliceParentOfBob = baseInput({
     category: "family",
     directionality: "directed",
     type: "biological_parent_of",
   });
+  const aliceAdoptsBob = baseInput({
+    category: "family",
+    directionality: "directed",
+    type: "adoptive_parent_of",
+  });
+  const bobParentOfAlice = pairRelationship({
+    id: "bob-parent-of-alice",
+    sourceCharacterId: BOB,
+    targetCharacterId: ALICE,
+    type: "biological_parent_of",
+  });
+  const bobAdoptsAlice = pairRelationship({
+    id: "bob-adopts-alice",
+    sourceCharacterId: BOB,
+    targetCharacterId: ALICE,
+    type: "adoptive_parent_of",
+  });
+  const lineageThroughCarol: RelationshipLineageEdge[] = [
+    { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
+    { sourceCharacterId: CAROL, targetCharacterId: ALICE, type: "biological_parent_of" },
+  ];
+  const halfSiblings = pairRelationship({ id: "half-siblings", type: "half_sibling_of" });
 
-  it("hard-blocks a direct parent contradiction", async () => {
-    const { createRelationship, service } = createService({
-      ancestryEdges: [
-        { sourceCharacterId: BOB, targetCharacterId: ALICE, type: "biological_parent_of" },
-      ],
+  it("refuses a block with relationship_rule_conflict and writes nothing", async () => {
+    const { createBookStates, createRelationship, service } = createService({
+      pairRelationships: [bobParentOfAlice],
     });
 
-    await expect(service.create({ input: parentInput, userId: USER_ID })).rejects.toMatchObject({
-      code: CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected,
-      details: { severity: "conflict" },
+    await expect(
+      service.create({
+        input: { ...aliceParentOfBob, initialBookStates: [bookState(BOOK_1)] },
+        userId: USER_ID,
+      }),
+    ).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleConflict,
+      details: {
+        findings: [
+          {
+            relationshipId: "bob-parent-of-alice",
+            rule: "mutual_biological_parent",
+            severity: "block",
+          },
+        ],
+      },
+    });
+    expect(createRelationship).not.toHaveBeenCalled();
+    expect(createBookStates).not.toHaveBeenCalled();
+  });
+
+  it("refuses a block even when warnings are confirmed", async () => {
+    const { createRelationship, service } = createService({
+      pairRelationships: [bobParentOfAlice],
+    });
+
+    await expect(
+      service.create({ input: { ...aliceParentOfBob, confirmWarnings: true }, userId: USER_ID }),
+    ).rejects.toMatchObject({ code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleConflict });
+    expect(createRelationship).not.toHaveBeenCalled();
+  });
+
+  it("reports a duplicate before any pair rule", async () => {
+    const { service } = createService({
+      duplicates: [
+        {
+          customType: null,
+          directionality: "directed",
+          id: "same-parent",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "biological_parent_of",
+        },
+      ],
+      pairRelationships: [bobParentOfAlice],
+    });
+
+    await expect(
+      service.create({ input: aliceParentOfBob, userId: USER_ID }),
+    ).rejects.toMatchObject({ code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate });
+  });
+
+  it("asks to confirm a warning with relationship_rule_warning and writes nothing", async () => {
+    const { createRelationship, service } = createService({ pairRelationships: [bobAdoptsAlice] });
+
+    await expect(service.create({ input: aliceAdoptsBob, userId: USER_ID })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+      details: {
+        findings: [
+          { relationshipId: "bob-adopts-alice", rule: "mutual_parenthood", severity: "warning" },
+        ],
+      },
     });
     expect(createRelationship).not.toHaveBeenCalled();
   });
 
-  it("blocks a deeper cycle without override", async () => {
+  it("creates the relationship when the same warning is confirmed", async () => {
+    const { createRelationship, service } = createService({ pairRelationships: [bobAdoptsAlice] });
+
+    const result = await service.create({
+      input: { ...aliceAdoptsBob, confirmWarnings: true },
+      userId: USER_ID,
+    });
+
+    expect(createRelationship).toHaveBeenCalledTimes(1);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("returns a pair warning and a lineage cycle together in one response", async () => {
     const { createRelationship, service } = createService({
-      ancestryEdges: [
-        { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
-        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
+      lineageEdges: lineageThroughCarol,
+      pairRelationships: [halfSiblings],
+    });
+
+    const failure: unknown = await service
+      .create({ input: aliceParentOfBob, userId: USER_ID })
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+      details: {
+        findings: expect.arrayContaining([
+          {
+            relationshipId: "half-siblings",
+            rule: "lineage_and_half_sibling",
+            severity: "warning",
+          },
+          { relationshipId: null, rule: "lineage_cycle", severity: "warning" },
+        ]),
+      },
+    });
+    expect(failure).toHaveProperty("details.findings.length", 2);
+    expect(createRelationship).not.toHaveBeenCalled();
+  });
+
+  it("saves a pair warning and a lineage cycle with one confirmation", async () => {
+    const { createRelationship, service } = createService({
+      lineageEdges: lineageThroughCarol,
+      pairRelationships: [halfSiblings],
+    });
+
+    await service.create({
+      input: { ...aliceParentOfBob, confirmWarnings: true },
+      userId: USER_ID,
+    });
+
+    expect(createRelationship).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves without confirmation when the pair has only info findings", async () => {
+    const { createRelationship, service } = createService({
+      pairRelationships: [pairRelationship({ id: "best-friends", type: "best_friend_of" })],
+    });
+
+    await service.create({ input: baseInput({ type: "friend_of" }), userId: USER_ID });
+
+    expect(createRelationship).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves info findings out of a warning response", async () => {
+    const { service } = createService({
+      pairRelationships: [
+        pairRelationship({ id: "twins", type: "twin_of" }),
+        pairRelationship({ id: "step-siblings", type: "step_sibling_of" }),
       ],
     });
 
     await expect(
       service.create({
-        input: baseInput({
-          category: "family",
-          directionality: "directed",
-          sourceCharacterId: CAROL,
-          targetCharacterId: ALICE,
-          type: "biological_parent_of",
-        }),
+        input: baseInput({ category: "family", type: "sibling_of" }),
         userId: USER_ID,
       }),
     ).rejects.toMatchObject({
-      code: CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected,
-      details: { severity: "warning" },
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+      details: {
+        findings: [
+          { relationshipId: "step-siblings", rule: "blood_and_step_sibling", severity: "warning" },
+        ],
+      },
+    });
+  });
+
+  it("hides the rule of a related relationship whose type is a spoiler in any of its books", async () => {
+    const { service } = createService({
+      pairRelationships: [
+        pairRelationship({
+          bookStates: [{ isTypeSpoiler: false }, { isTypeSpoiler: true }],
+          id: "hidden-adoption",
+          sourceCharacterId: BOB,
+          targetCharacterId: ALICE,
+          type: "adoptive_parent_of",
+        }),
+      ],
+    });
+
+    await expect(service.create({ input: aliceAdoptsBob, userId: USER_ID })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+      details: {
+        findings: [{ relationshipId: "hidden-adoption", rule: null, severity: "warning" }],
+      },
+    });
+  });
+
+  it("still blocks on a type-spoiler relationship without naming the rule", async () => {
+    const { createRelationship, service } = createService({
+      pairRelationships: [{ ...bobParentOfAlice, bookStates: [{ isTypeSpoiler: true }] }],
+    });
+
+    await expect(
+      service.create({ input: aliceParentOfBob, userId: USER_ID }),
+    ).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleConflict,
+      details: {
+        findings: [{ relationshipId: "bob-parent-of-alice", rule: null, severity: "block" }],
+      },
     });
     expect(createRelationship).not.toHaveBeenCalled();
   });
 
-  it("allows a deeper cycle with an explicit override and returns a warning", async () => {
-    const { createRelationship, service } = createService({
-      ancestryEdges: [
-        { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
-        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
-      ],
+  it("loads the pair and the lineage edges through the transaction client", async () => {
+    const { findLineageEdges, findPairRelationships, service } = createService();
+
+    await service.create({ input: aliceParentOfBob, userId: USER_ID });
+
+    expect(findPairRelationships).toHaveBeenCalledWith(
+      expect.objectContaining({ firstCharacterId: ALICE, secondCharacterId: BOB, userId: USER_ID }),
+      TX,
+    );
+    expect(findLineageEdges).toHaveBeenCalledWith(
+      expect.objectContaining({
+        types: expect.arrayContaining([
+          "biological_parent_of",
+          "biological_child_of",
+          "ancestor_of",
+          "descendant_of",
+        ]),
+        userId: USER_ID,
+      }),
+      TX,
+    );
+  });
+});
+
+describe("CharacterRelationshipsService pair rules on update", () => {
+  const storedFriendship = customEdge({
+    category: "social",
+    customType: null,
+    directionality: "symmetric",
+    type: "friend_of",
+  });
+  const storedParent = customEdge({
+    category: "family",
+    customType: null,
+    directionality: "directed",
+    type: "biological_parent_of",
+  });
+  const bobParentOfAlice = pairRelationship({
+    id: "bob-parent-of-alice",
+    sourceCharacterId: BOB,
+    targetCharacterId: ALICE,
+    type: "biological_parent_of",
+  });
+  const bobAdoptsAlice = pairRelationship({
+    id: "bob-adopts-alice",
+    sourceCharacterId: BOB,
+    targetCharacterId: ALICE,
+    type: "adoptive_parent_of",
+  });
+
+  it("refuses a type change into a blocked combination and writes nothing", async () => {
+    const { service, updateRelationship } = createService({
+      existing: storedFriendship,
+      pairRelationships: [bobParentOfAlice],
     });
 
-    const result = await service.create({
-      input: baseInput({
-        allowFamilyCycle: true,
-        category: "family",
-        directionality: "directed",
-        sourceCharacterId: CAROL,
-        targetCharacterId: ALICE,
-        type: "biological_parent_of",
+    await expect(
+      service.update({
+        input: patchInput({ category: "family", type: "biological_parent_of" }),
+        relationshipId: REL_ID,
+        userId: USER_ID,
       }),
+    ).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleConflict,
+      details: {
+        findings: [
+          {
+            relationshipId: "bob-parent-of-alice",
+            rule: "mutual_biological_parent",
+            severity: "block",
+          },
+        ],
+      },
+    });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("asks to confirm a type change into a warned combination", async () => {
+    const { service, updateRelationship } = createService({
+      existing: storedFriendship,
+      pairRelationships: [bobAdoptsAlice],
+    });
+
+    await expect(
+      service.update({
+        input: patchInput({ category: "family", type: "adoptive_parent_of" }),
+        relationshipId: REL_ID,
+        userId: USER_ID,
+      }),
+    ).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+      details: {
+        findings: [
+          { relationshipId: "bob-adopts-alice", rule: "mutual_parenthood", severity: "warning" },
+        ],
+      },
+    });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("saves a confirmed type change into a warned combination", async () => {
+    const { service, updateRelationship } = createService({
+      existing: storedFriendship,
+      pairRelationships: [bobAdoptsAlice],
+    });
+
+    const result = await service.update({
+      input: patchInput({ category: "family", confirmWarnings: true, type: "adoptive_parent_of" }),
+      relationshipId: REL_ID,
       userId: USER_ID,
     });
 
-    expect(createRelationship).toHaveBeenCalled();
-    expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ severity: "warning" });
+    expect(updateRelationship).toHaveBeenCalledTimes(1);
+    expect(result.diagnostics).toEqual([]);
   });
+
+  it("leaves the edited relationship out of the pair and lineage lookups", async () => {
+    const { findLineageEdges, findPairRelationships, service } = createService({
+      existing: storedFriendship,
+    });
+
+    await service.update({
+      input: patchInput({ category: "family", type: "biological_parent_of" }),
+      relationshipId: REL_ID,
+      userId: USER_ID,
+    });
+
+    expect(findPairRelationships).toHaveBeenCalledWith(
+      {
+        excludeRelationshipId: REL_ID,
+        firstCharacterId: ALICE,
+        secondCharacterId: BOB,
+        userId: USER_ID,
+      },
+      TX,
+    );
+    expect(findLineageEdges).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeRelationshipId: REL_ID, userId: USER_ID }),
+      TX,
+    );
+  });
+
+  it.each<{ label: string; patch: Partial<UpdateCharacterRelationship> }>([
+    { label: "a role label", patch: { sourceLabel: "Mother" } },
+    { label: "the canonical flag", patch: { isCanonical: true } },
+    {
+      label: "the same type sent again",
+      patch: { category: "family", type: "biological_parent_of" },
+    },
+  ])(
+    "saves an edit of $label on a stored relationship that already breaks a rule",
+    async ({ patch }) => {
+      const { service, updateRelationship } = createService({
+        existing: storedParent,
+        pairRelationships: [bobParentOfAlice],
+      });
+
+      await service.update({ input: patchInput(patch), relationshipId: REL_ID, userId: USER_ID });
+
+      expect(updateRelationship).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe("CharacterRelationshipsService update", () => {
@@ -388,8 +727,8 @@ describe("CharacterRelationshipsService update", () => {
 
     await service.update({
       input: {
-        allowFamilyCycle: false,
         category: "conflict",
+        confirmWarnings: false,
         sourceLabel: undefined,
         targetLabel: undefined,
         type: "enemy_of",

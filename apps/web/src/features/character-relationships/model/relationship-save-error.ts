@@ -1,10 +1,13 @@
-import type { Nullable } from "@app/shared";
+import type {
+  Nullable,
+  RelationshipRuleFinding,
+  RelationshipRuleResponseSeverity,
+} from "@app/shared";
 
 import {
   CHARACTER_RELATIONSHIP_ERROR_CODES,
-  RelationshipDiagnosticSeveritySchema,
+  RelationshipRuleFindingsDetailsSchema,
 } from "@app/shared";
-import { z } from "zod";
 
 import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { ApiError } from "@/lib/http-client";
@@ -12,8 +15,6 @@ import { ApiError } from "@/lib/http-client";
 import type { RelationshipFormField } from "./relationship-form-schema";
 
 const INITIAL_BOOK_STATE_PATH = /^initialBookStates\.\d+\./;
-
-const FamilyCycleDetailsSchema = z.object({ severity: RelationshipDiagnosticSeveritySchema });
 
 const SERVER_FIELD_TO_FORM_FIELD = {
   bookId: "bookId",
@@ -25,7 +26,6 @@ const SERVER_FIELD_TO_FORM_FIELD = {
   endedChapter: "bookState.endedChapter",
   endedPage: "bookState.endedPage",
   hideRelationshipAsSpoiler: "bookState.hideRelationshipAsSpoiler",
-  intensity: "bookState.intensity",
   introducedAudioSeconds: "bookState.introducedAudio",
   introducedChapter: "bookState.introducedChapter",
   introducedPage: "bookState.introducedPage",
@@ -51,7 +51,7 @@ export type RelationshipFieldErrorReason =
 export type RelationshipSaveError =
   | { field: RelationshipFormField; kind: "field"; reason: RelationshipFieldErrorReason }
   | { fields: readonly RelationshipFormField[]; kind: "invalid" }
-  | { kind: "familyCycle"; overridable: boolean }
+  | { findings: readonly RelationshipRuleFinding[]; kind: "rules" }
   | { kind: "gone" }
   | { kind: "unknown" };
 
@@ -79,8 +79,16 @@ export function toRelationshipSaveError(error: unknown): RelationshipSaveError {
       return { field: "type", kind: "field", reason: "directionMismatch" };
     case CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate:
       return { field: "type", kind: "field", reason: "duplicate" };
-    case CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected:
-      return { kind: "familyCycle", overridable: isOverridableFamilyCycle(error.details) };
+    case CHARACTER_RELATIONSHIP_ERROR_CODES.ruleConflict:
+      return {
+        findings: toRuleFindings({ details: error.details, fallbackSeverity: "block" }),
+        kind: "rules",
+      };
+    case CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning:
+      return {
+        findings: toRuleFindings({ details: error.details, fallbackSeverity: "warning" }),
+        kind: "rules",
+      };
     case CHARACTER_RELATIONSHIP_ERROR_CODES.selfReference:
       return { field: "target", kind: "field", reason: "selfReference" };
     default:
@@ -100,10 +108,6 @@ export function toRelationshipSaveError(error: unknown): RelationshipSaveError {
   return { kind: "unknown" };
 }
 
-function isOverridableFamilyCycle(details: Record<string, unknown> | undefined): boolean {
-  return FamilyCycleDetailsSchema.safeParse(details).data?.severity === "warning";
-}
-
 function isServerField(field: string): field is ServerField {
   return Object.hasOwn(SERVER_FIELD_TO_FORM_FIELD, field);
 }
@@ -111,4 +115,16 @@ function isServerField(field: string): field is ServerField {
 function toRelationshipFormField(serverField: string): Nullable<RelationshipFormField> {
   const field = serverField.replace(INITIAL_BOOK_STATE_PATH, "");
   return isServerField(field) ? SERVER_FIELD_TO_FORM_FIELD[field] : null;
+}
+
+function toRuleFindings({
+  details,
+  fallbackSeverity,
+}: {
+  details: Record<string, unknown> | undefined;
+  fallbackSeverity: RelationshipRuleResponseSeverity;
+}): readonly RelationshipRuleFinding[] {
+  const parsed = RelationshipRuleFindingsDetailsSchema.safeParse(details);
+  if (parsed.success) return parsed.data.findings;
+  return [{ relationshipId: null, rule: null, severity: fallbackSeverity }];
 }

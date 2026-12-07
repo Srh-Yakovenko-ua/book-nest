@@ -2,7 +2,7 @@
 
 import type { UseFormRegister } from "react-hook-form";
 
-import { RelationshipBookStateStatusSchema, RelationshipIntensitySchema } from "@app/shared";
+import { RelationshipBookStateStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { Controller } from "react-hook-form";
 
@@ -27,7 +27,6 @@ const BOOK_STATE_FIELD = {
   descriptionError: "relationship-state-description-error",
   descriptionSpoiler: "relationship-state-description-spoiler",
   hideRelationship: "relationship-state-hide-relationship",
-  noIntensity: "none",
   statusHint: "relationship-state-status-hint",
   typeSpoiler: "relationship-state-type-spoiler",
 } as const;
@@ -79,37 +78,6 @@ export function RelationshipBookStateFields({
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-sm font-medium text-foreground">{t("intensity")}</span>
-        <Controller
-          control={control}
-          name="bookState.intensity"
-          render={({ field }) => (
-            <ChipGroup
-              label={t("intensity")}
-              mode="single"
-              onValueChange={(next) => {
-                if (next === BOOK_STATE_FIELD.noIntensity) {
-                  field.onChange(null);
-                  return;
-                }
-                const parsed = RelationshipIntensitySchema.safeParse(next);
-                if (parsed.success) field.onChange(parsed.data);
-              }}
-              options={[
-                { label: t("intensityNone"), value: BOOK_STATE_FIELD.noIntensity },
-                ...RelationshipIntensitySchema.options.map((intensity) => ({
-                  label: labels.intensity(intensity),
-                  value: intensity,
-                })),
-              ]}
-              size="sm"
-              value={field.value ?? BOOK_STATE_FIELD.noIntensity}
-            />
-          )}
-        />
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-2">
         <Label htmlFor={BOOK_STATE_FIELD.description}>{t("description")}</Label>
         <Textarea
           aria-describedby={descriptionError ? BOOK_STATE_FIELD.descriptionError : undefined}
@@ -131,12 +99,16 @@ export function RelationshipBookStateFields({
           control={control}
           edge="introduced"
           errors={errors}
+          hint={tPositions("introducedHint")}
+          legend={tPositions("introduced")}
           register={register}
         />
         <RelationshipPositionFields
           control={control}
           edge="ended"
           errors={errors}
+          hint={tPositions("endedHint")}
+          legend={tPositions("ended")}
           register={register}
         />
       </fieldset>

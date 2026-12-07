@@ -4,7 +4,6 @@ import {
   normalizeSearch,
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "@app/shared";
 import {
@@ -37,9 +36,6 @@ export const RELATIONSHIP_LIST_PARSERS = {
   }),
   relCanon: parseAsStringLiteral(RELATIONSHIP_LIST_QUERY.canonicalValues),
   relCat: parseAsArrayOf(parseAsStringLiteral(RelationshipCategorySchema.options)).withDefault([]),
-  relIntensity: parseAsArrayOf(
-    parseAsStringLiteral(RelationshipIntensitySchema.options),
-  ).withDefault([]),
   relQ: parseAsString.withDefault(""),
   relSort: parseAsStringLiteral(RELATIONSHIP_LIST_QUERY.sortOptions).withDefault(
     RELATIONSHIP_LIST_QUERY.sortDefault,
@@ -52,7 +48,7 @@ export const RELATIONSHIP_LIST_PARSERS = {
 
 export type RelationshipAdvancedFilters = Pick<
   RelationshipListQueryState,
-  "relBook" | "relCanon" | "relIntensity" | "relStatus" | "relType"
+  "relBook" | "relCanon" | "relStatus" | "relType"
 >;
 
 export type RelationshipCanonicalFilter = (typeof RELATIONSHIP_LIST_QUERY.canonicalValues)[number];
@@ -72,7 +68,6 @@ export const RELATIONSHIP_LIST_RESET = {
   advanced: {
     relBook: null,
     relCanon: null,
-    relIntensity: [],
     relStatus: [],
     relType: [],
   },
@@ -80,7 +75,6 @@ export const RELATIONSHIP_LIST_RESET = {
     relBook: null,
     relCanon: null,
     relCat: null,
-    relIntensity: null,
     relQ: null,
     relSort: null,
     relStatus: null,
@@ -95,7 +89,6 @@ export function countRelationshipAdvancedFilters(filters: RelationshipAdvancedFi
   return [
     filters.relBook !== null,
     filters.relCanon !== null,
-    filters.relIntensity.length > 0,
     filters.relStatus.length > 0,
     filters.relType.length > 0,
   ].filter(Boolean).length;
@@ -129,7 +122,6 @@ export function toRelationshipAdvancedFilters(
   return {
     relBook: state.relBook,
     relCanon: state.relCanon,
-    relIntensity: state.relIntensity,
     relStatus: state.relStatus,
     relType: state.relType,
   };
@@ -146,7 +138,6 @@ export function toRelationshipListCriteria(
     ...(state.relCat.length === 0 ? {} : { categories: state.relCat }),
     ...(state.relType.length === 0 ? {} : { relationshipTypes: state.relType }),
     ...(state.relStatus.length === 0 ? {} : { statuses: state.relStatus }),
-    ...(state.relIntensity.length === 0 ? {} : { intensities: state.relIntensity }),
     ...(state.relCanon === null ? {} : { isCanonical: state.relCanon }),
     ...(state.relBook === null ? {} : { bookId: state.relBook }),
   };

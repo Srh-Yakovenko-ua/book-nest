@@ -3,6 +3,7 @@ import type {
   Nullable,
   RelationshipCategory,
   RelationshipDirectionality,
+  RelationshipPairRuleEdge,
   RelationshipType,
 } from "@app/shared";
 
@@ -74,18 +75,18 @@ export function toCreateOrientation(value: string): Nullable<CreateOrientation> 
 }
 
 export function toCreateRelationshipRequest({
-  allowFamilyCycle,
   bookState,
+  confirmWarnings,
   semantics,
 }: {
-  allowFamilyCycle: boolean;
   bookState: RelationshipBookStateFormInput;
+  confirmWarnings: boolean;
   semantics: RelationshipCreateSemantics;
 }): CreateCharacterRelationship {
   const { source, target } = toEffectiveCreateEndpoints(semantics);
   return CreateCharacterRelationshipSchema.parse({
-    allowFamilyCycle,
     category: semantics.category,
+    confirmWarnings,
     customType: semantics.customName,
     directionality: semantics.directionality,
     initialBookStates: [{ ...toRelationshipBookStateInput(bookState), bookId: semantics.bookId }],
@@ -167,6 +168,14 @@ export function toRelationshipCreateEdge({
     return null;
   }
   return { ...endpoints, category: "custom", customName, type: pair.type };
+}
+
+export function toRelationshipCreateRuleCandidate(
+  edge: Nullable<RelationshipCreateEdge>,
+): Nullable<RelationshipPairRuleEdge> {
+  if (edge === null) return null;
+  const { source, target } = toEffectiveCreateEndpoints(edge);
+  return { sourceCharacterId: source.id, targetCharacterId: target.id, type: edge.type };
 }
 
 export function toRelationshipCreateSemantics({

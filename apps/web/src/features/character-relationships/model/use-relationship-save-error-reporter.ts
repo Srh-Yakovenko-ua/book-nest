@@ -1,5 +1,6 @@
 "use client";
 
+import type { RelationshipRuleFinding } from "@app/shared";
 import type { UseFormReturn } from "react-hook-form";
 
 import { useTranslations } from "next-intl";
@@ -20,16 +21,16 @@ export const RELATIONSHIP_FORM_ROOT_ERROR = "root.server";
 type RelationshipSaveErrorReporterOptions = {
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
   mode: "create" | "edit";
-  onFamilyCycle: (overridable: boolean) => void;
   onGone: () => void;
+  onRuleFindings: (findings: readonly RelationshipRuleFinding[]) => void;
   revealField: (field: RelationshipFormField) => boolean;
 };
 
 export function useRelationshipSaveErrorReporter({
   form,
   mode,
-  onFamilyCycle,
   onGone,
+  onRuleFindings,
   revealField,
 }: RelationshipSaveErrorReporterOptions) {
   const t = useTranslations("relationships.editor.errors");
@@ -49,9 +50,6 @@ export function useRelationshipSaveErrorReporter({
     const saveError = toRelationshipSaveError(error);
 
     switch (saveError.kind) {
-      case "familyCycle":
-        onFamilyCycle(saveError.overridable);
-        return;
       case "field":
         showFieldError({ field: saveError.field, message: t(saveError.reason) });
         return;
@@ -68,6 +66,9 @@ export function useRelationshipSaveErrorReporter({
           showFieldError({ field, message: t("invalidValue") });
         }
         form.setError(RELATIONSHIP_FORM_ROOT_ERROR, { message: t("validation") });
+        return;
+      case "rules":
+        onRuleFindings(saveError.findings);
         return;
       case "unknown":
         toast.error(saveFailedMessage);

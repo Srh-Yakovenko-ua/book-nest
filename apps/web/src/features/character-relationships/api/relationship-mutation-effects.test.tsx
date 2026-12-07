@@ -109,8 +109,8 @@ describe("relationship saves refresh the suggestion dictionaries", () => {
 
     await act(() =>
       result.current.mutateAsync({
-        allowFamilyCycle: false,
         category: "family",
+        confirmWarnings: false,
         directionality: "directed",
         initialBookStates: [],
         isCanonical: false,
@@ -132,7 +132,7 @@ describe("relationship saves refresh the suggestion dictionaries", () => {
 
     await act(() =>
       result.current.mutateAsync({
-        input: { allowFamilyCycle: false, sourceLabel: "наставник" },
+        input: { confirmWarnings: false, sourceLabel: "наставник" },
         relationshipId: RELATIONSHIP_FIXTURE.relationshipId,
       }),
     );

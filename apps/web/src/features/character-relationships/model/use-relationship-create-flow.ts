@@ -1,6 +1,6 @@
 "use client";
 
-import type { Nullable, RelationshipDirectionality } from "@app/shared";
+import type { Nullable, RelationshipDirectionality, RelationshipRuleFinding } from "@app/shared";
 import type { UseFormReturn } from "react-hook-form";
 
 import { useTranslations } from "next-intl";
@@ -37,11 +37,10 @@ const CREATE_FLOW = {
   errors: { pair: "root.pair", root: "root.server" },
   firstEndedField: "bookState.endedChapter",
   initialSections: {
-    details: false,
     endings: false,
     positions: false,
     spoilers: false,
-    state: true,
+    state: false,
   },
 } as const satisfies {
   duplicateReason: RelationshipFieldErrorReason;
@@ -54,7 +53,7 @@ type UseRelationshipCreateFlowArgs = {
   bookContextKind: RelationshipCreateBookContextKind;
   directionality: RelationshipDirectionality;
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
-  onFamilyCycle: (overridable: boolean) => void;
+  onRuleFindings: (findings: readonly RelationshipRuleFinding[]) => void;
   orientation: CreateOrientation;
 };
 
@@ -62,7 +61,7 @@ export function useRelationshipCreateFlow({
   bookContextKind,
   directionality,
   form,
-  onFamilyCycle,
+  onRuleFindings,
   orientation,
 }: UseRelationshipCreateFlowArgs) {
   const t = useTranslations("relationships.editor.errors");
@@ -73,7 +72,6 @@ export function useRelationshipCreateFlow({
   const pairErrorRef = useRef<HTMLParagraphElement>(null);
   const rootErrorRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
-  const intensityRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const target = pendingFocus.current;
@@ -82,9 +80,6 @@ export function useRelationshipCreateFlow({
     switch (target.kind) {
       case "field":
         form.setFocus(target.field);
-        return;
-      case "intensity":
-        focusFirstRelationshipControl(intensityRef.current);
         return;
       case "pair":
         pairErrorRef.current?.focus();
@@ -158,9 +153,6 @@ export function useRelationshipCreateFlow({
   function reportSaveError(error: unknown) {
     const saveError = toRelationshipSaveError(error);
     switch (saveError.kind) {
-      case "familyCycle":
-        onFamilyCycle(saveError.overridable);
-        return;
       case "field":
         reportFieldError(saveError);
         return;
@@ -170,6 +162,9 @@ export function useRelationshipCreateFlow({
         return;
       case "invalid":
         reportInvalidFields(saveError.fields);
+        return;
+      case "rules":
+        onRuleFindings(saveError.findings);
         return;
       default:
         assertNever(saveError);
@@ -183,7 +178,6 @@ export function useRelationshipCreateFlow({
     },
     clearPairError: () => form.clearErrors(CREATE_FLOW.errors.pair),
     hasDuplicateError: () => form.getFieldState("type").error?.type === CREATE_FLOW.duplicateReason,
-    intensityRef,
     openEndings: () => openSections(["positions", "endings"]),
     pairErrorRef,
     rejectSubmit: () => revealErrors(collectErrorFields()),

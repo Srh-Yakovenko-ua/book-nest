@@ -6,7 +6,6 @@ import {
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipDirectionalitySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "./character-relationships.js";
 import {
@@ -158,7 +157,6 @@ export const CharacterGraphEdgeViewSchema = z.object({
   descriptionHidden: z.boolean(),
   directionality: RelationshipDirectionalitySchema.nullable(),
   id: z.string(),
-  intensity: RelationshipIntensitySchema.nullable(),
   revealed: z.boolean(),
   source: z.string(),
   sourceLabel: z.string().nullable(),

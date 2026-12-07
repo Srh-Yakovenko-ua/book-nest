@@ -42,16 +42,22 @@ const POSITION_ERROR_KEYS = {
 type RelationshipPositionEdge = keyof typeof POSITION_FIELDS;
 
 type RelationshipPositionFieldsProps = {
+  chapterHint?: string;
   control: RelationshipFormControl;
   edge: RelationshipPositionEdge;
   errors: RelationshipFormErrors;
+  hint: string;
+  legend: string;
   register: UseFormRegister<RelationshipFormInput>;
 };
 
 export function RelationshipPositionFields({
+  chapterHint,
   control,
   edge,
   errors,
+  hint,
+  legend,
   register,
 }: RelationshipPositionFieldsProps) {
   const t = useTranslations("relationships.editor.positions");
@@ -65,21 +71,28 @@ export function RelationshipPositionFields({
   const ids = {
     audio: `relationship-${edge}-audio`,
     chapter: `relationship-${edge}-chapter`,
+    chapterHint: `relationship-${edge}-chapter-hint`,
     hint: `relationship-${edge}-hint`,
     page: `relationship-${edge}-page`,
   };
+  const chapterDescriptionIds = [
+    chapterHint === undefined ? null : ids.chapterHint,
+    fieldErrors.chapter ? `${ids.chapter}-error` : null,
+  ].filter((id) => id !== null);
 
   return (
     <fieldset aria-describedby={ids.hint} className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-1 text-sm font-medium text-foreground">{t(edge)}</legend>
+      <legend className="mb-1 text-sm font-medium text-foreground">{legend}</legend>
       <p className="text-xs text-muted-foreground" id={ids.hint}>
-        {t(`${edge}Hint` as const)}
+        {hint}
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor={ids.chapter}>{t("chapter")}</Label>
           <Input
-            aria-describedby={fieldErrors.chapter ? `${ids.chapter}-error` : undefined}
+            aria-describedby={
+              chapterDescriptionIds.length === 0 ? undefined : chapterDescriptionIds.join(" ")
+            }
             aria-invalid={fieldErrors.chapter !== undefined}
             autoComplete="off"
             className="h-10"
@@ -133,6 +146,11 @@ export function RelationshipPositionFields({
           <FieldError error={fieldErrors.audio} id={`${ids.audio}-error`} />
         </div>
       </div>
+      {chapterHint === undefined ? null : (
+        <p className="text-xs text-muted-foreground" id={ids.chapterHint}>
+          {chapterHint}
+        </p>
+      )}
     </fieldset>
   );
 }

@@ -427,12 +427,11 @@ describe("character relationship per-book state", () => {
       "put",
       `/api/character-relationships/${relationshipId}/books/${bookId}`,
       accessToken,
-    ).send({ description: "on speaking terms", intensity: "medium", status: "active" });
+    ).send({ description: "on speaking terms", status: "active" });
     expect(upsert.status).toBe(HttpStatus.OK);
     expect(upsert.body.bookStates).toHaveLength(1);
     expect(upsert.body.bookStates[0]).toMatchObject({
       description: "on speaking terms",
-      intensity: "medium",
       status: "active",
     });
 
@@ -462,68 +461,246 @@ describe("character relationship per-book state", () => {
   });
 });
 
-describe("character relationship family diagnostics", () => {
-  it("hard-blocks a direct parent contradiction", async () => {
+describe("character relationship writes reject the retired intensity field", () => {
+  it("rejects a create body whose initial book state still carries intensity", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    await linkToBook(accessToken, bookId, [alice, bob]);
+
+    const res = await createRelationship(accessToken, {
+      category: "social",
+      directionality: "symmetric",
+      initialBookStates: [{ bookId, intensity: "high", status: "active" }],
+      sourceCharacterId: alice,
+      targetCharacterId: bob,
+      type: "friend_of",
+    });
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          field: "initialBookStates.0",
+          message: expect.stringContaining("intensity"),
+        }),
+      ]),
+    );
+  });
+
+  it("rejects a book-state upsert body that still carries intensity", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    await linkToBook(accessToken, bookId, [alice, bob]);
+    const created = await createRelationship(accessToken, {
+      category: "social",
+      directionality: "symmetric",
+      sourceCharacterId: alice,
+      targetCharacterId: bob,
+      type: "friend_of",
+    });
+    expect(created.status).toBe(HttpStatus.CREATED);
+
+    const res = await authed(
+      "put",
+      `/api/character-relationships/${created.body.id}/books/${bookId}`,
+      accessToken,
+    ).send({ description: "on speaking terms", intensity: "medium", status: "active" });
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringContaining("intensity") }),
+      ]),
+    );
+  });
+});
+
+describe("character relationship pair rules", () => {
+  function familyEdge(
+    type: string,
+    sourceCharacterId: string,
+    targetCharacterId: string,
+  ): Record<string, unknown> {
+    return {
+      category: "family",
+      directionality: "directed",
+      sourceCharacterId,
+      targetCharacterId,
+      type,
+    };
+  }
+
+  it("refuses a direct mutual biological parent pair as a rule conflict", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const alice = await createCharacter(accessToken, "Alice");
     const bob = await createCharacter(accessToken, "Bob");
+    const aliceParentOfBob = await createRelationship(
+      accessToken,
+      familyEdge("biological_parent_of", alice, bob),
+    );
+    expect(aliceParentOfBob.status).toBe(HttpStatus.CREATED);
 
-    const first = await createRelationship(accessToken, {
-      category: "family",
-      directionality: "directed",
-      sourceCharacterId: alice,
-      targetCharacterId: bob,
-      type: "biological_parent_of",
-    });
-    expect(first.status).toBe(HttpStatus.CREATED);
+    const contradiction = await createRelationship(
+      accessToken,
+      familyEdge("biological_parent_of", bob, alice),
+    );
 
-    const contradiction = await createRelationship(accessToken, {
-      category: "family",
-      directionality: "directed",
-      sourceCharacterId: bob,
-      targetCharacterId: alice,
-      type: "biological_parent_of",
-    });
     expect(contradiction.status).toBe(HttpStatus.CONFLICT);
-    expect(contradiction.body.code).toBe("family_cycle_detected");
-    expect(contradiction.body.details).toMatchObject({ severity: "conflict" });
+    expect(contradiction.body.code).toBe("relationship_rule_conflict");
+    expect(contradiction.body.details).toEqual({
+      findings: [
+        {
+          relationshipId: aliceParentOfBob.body.id,
+          rule: "mutual_biological_parent",
+          severity: "block",
+        },
+      ],
+    });
   });
 
-  it("warns on a deeper cycle and allows an explicit override", async () => {
+  it("asks to confirm a deeper biological cycle and creates it once confirmed", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const alice = await createCharacter(accessToken, "Alice");
     const bob = await createCharacter(accessToken, "Bob");
     const carol = await createCharacter(accessToken, "Carol");
-    const parent = (source: string, target: string): Record<string, unknown> => ({
-      category: "family",
-      directionality: "directed",
-      sourceCharacterId: source,
-      targetCharacterId: target,
-      type: "biological_parent_of",
+    const aliceParentOfBob = await createRelationship(
+      accessToken,
+      familyEdge("biological_parent_of", alice, bob),
+    );
+    expect(aliceParentOfBob.status).toBe(HttpStatus.CREATED);
+    const bobParentOfCarol = await createRelationship(
+      accessToken,
+      familyEdge("biological_parent_of", bob, carol),
+    );
+    expect(bobParentOfCarol.status).toBe(HttpStatus.CREATED);
+
+    const unconfirmed = await createRelationship(
+      accessToken,
+      familyEdge("biological_parent_of", carol, alice),
+    );
+    expect(unconfirmed.status).toBe(HttpStatus.CONFLICT);
+    expect(unconfirmed.body.code).toBe("relationship_rule_warning");
+    expect(unconfirmed.body.details).toEqual({
+      findings: [{ relationshipId: null, rule: "lineage_cycle", severity: "warning" }],
     });
 
-    expect((await createRelationship(accessToken, parent(alice, bob))).status).toBe(
-      HttpStatus.CREATED,
-    );
-    expect((await createRelationship(accessToken, parent(bob, carol))).status).toBe(
-      HttpStatus.CREATED,
-    );
+    const confirmed = await createRelationship(accessToken, {
+      ...familyEdge("biological_parent_of", carol, alice),
+      confirmWarnings: true,
+    });
+    expect(confirmed.status).toBe(HttpStatus.CREATED);
+    expect(confirmed.body.type).toBe("biological_parent_of");
+    expect(confirmed.body.diagnostics).toEqual([]);
+  });
 
-    const blocked = await createRelationship(accessToken, parent(carol, alice));
-    expect(blocked.status).toBe(HttpStatus.CONFLICT);
-    expect(blocked.body.code).toBe("family_cycle_detected");
-    expect(blocked.body.details).toMatchObject({ severity: "warning" });
+  it("rejects a create body that still carries the retired allowFamilyCycle field", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
 
-    const overridden = await createRelationship(accessToken, {
-      ...parent(carol, alice),
+    const res = await createRelationship(accessToken, {
+      ...familyEdge("biological_parent_of", alice, bob),
       allowFamilyCycle: true,
     });
-    expect(overridden.status).toBe(HttpStatus.CREATED);
-    expect(overridden.body.diagnostics).toHaveLength(1);
-    expect(overridden.body.diagnostics[0]).toMatchObject({
-      code: "family_cycle_detected",
-      severity: "warning",
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringContaining("allowFamilyCycle") }),
+      ]),
+    );
+  });
+
+  it("refuses a type change into a warned combination with a rule warning", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    const bobAdoptsAlice = await createRelationship(
+      accessToken,
+      familyEdge("adoptive_parent_of", bob, alice),
+    );
+    expect(bobAdoptsAlice.status).toBe(HttpStatus.CREATED);
+    const mentorship = await createRelationship(accessToken, {
+      category: "mentorship",
+      directionality: "directed",
+      sourceCharacterId: alice,
+      targetCharacterId: bob,
+      type: "mentor_of",
     });
+    expect(mentorship.status).toBe(HttpStatus.CREATED);
+
+    const res = await authed(
+      "patch",
+      `/api/character-relationships/${mentorship.body.id}`,
+      accessToken,
+    ).send({ category: "family", type: "adoptive_parent_of" });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("relationship_rule_warning");
+    expect(res.body.details).toEqual({
+      findings: [
+        { relationshipId: bobAdoptsAlice.body.id, rule: "mutual_parenthood", severity: "warning" },
+      ],
+    });
+  });
+
+  it("saves a book state on a stored relationship that already breaks a rule", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    await linkToBook(accessToken, bookId, [alice, bob]);
+    const bobAdoptsAlice = await createRelationship(
+      accessToken,
+      familyEdge("adoptive_parent_of", bob, alice),
+    );
+    expect(bobAdoptsAlice.status).toBe(HttpStatus.CREATED);
+    const aliceAdoptsBob = await createRelationship(accessToken, {
+      ...familyEdge("adoptive_parent_of", alice, bob),
+      confirmWarnings: true,
+    });
+    expect(aliceAdoptsBob.status).toBe(HttpStatus.CREATED);
+
+    const res = await authed(
+      "put",
+      `/api/character-relationships/${aliceAdoptsBob.body.id}/books/${bookId}`,
+      accessToken,
+    ).send({ description: "adopted each other in different centuries", status: "active" });
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.bookStates[0]).toMatchObject({
+      description: "adopted each other in different centuries",
+      status: "active",
+    });
+  });
+
+  it("saves a label edit on a stored relationship that already breaks a rule", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    const bobAdoptsAlice = await createRelationship(
+      accessToken,
+      familyEdge("adoptive_parent_of", bob, alice),
+    );
+    expect(bobAdoptsAlice.status).toBe(HttpStatus.CREATED);
+    const aliceAdoptsBob = await createRelationship(accessToken, {
+      ...familyEdge("adoptive_parent_of", alice, bob),
+      confirmWarnings: true,
+    });
+    expect(aliceAdoptsBob.status).toBe(HttpStatus.CREATED);
+
+    const res = await authed(
+      "patch",
+      `/api/character-relationships/${aliceAdoptsBob.body.id}`,
+      accessToken,
+    ).send({ sourceLabel: "Foster mother" });
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.sourceLabel).toBe("Foster mother");
   });
 });
 

@@ -6,7 +6,6 @@
  * OpenAPI spec version: 1.0
  */
 import type { CharacterRelationshipsControllerListCategoriesItem } from "./characterRelationshipsControllerListCategoriesItem";
-import type { CharacterRelationshipsControllerListIntensitiesItem } from "./characterRelationshipsControllerListIntensitiesItem";
 import type { CharacterRelationshipsControllerListRelationshipTypesItem } from "./characterRelationshipsControllerListRelationshipTypesItem";
 import type { CharacterRelationshipsControllerListScope } from "./characterRelationshipsControllerListScope";
 import type { CharacterRelationshipsControllerListSort } from "./characterRelationshipsControllerListSort";
@@ -56,11 +55,6 @@ export type CharacterRelationshipsControllerListParams = {
    * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
    */
   contextBookId?: string;
-  /**
-   * Comma-separated or repeated
-   * @maxItems 100
-   */
-  intensities?: CharacterRelationshipsControllerListIntensitiesItem[];
   isCanonical?: string;
   /**
    * Only relationships between the scope character and this character, in either direction (character scope only, must differ from scopeId)

@@ -17,11 +17,13 @@ import type { RelationshipParticipant } from "./relationship-form-schema";
 
 import { useRelationshipPair } from "../api/use-relationship-pair";
 import { isRelationshipEditBookOption } from "./relationship-book-step";
+import { toRelationshipCreateRuleCandidate } from "./relationship-create-semantics";
 import { toRelationshipExistingActions } from "./relationship-existing-action";
 import {
   findRelationshipPairMatches,
   toRelationshipCreateIdentity,
 } from "./relationship-pair-match";
+import { findRelationshipPairRuleFindings } from "./relationship-rule-findings";
 
 export type RelationshipCreateDuplicate = {
   actions: readonly RelationshipExistingAction[];
@@ -64,7 +66,8 @@ export function useRelationshipCreateExisting({
   const { bookOptions, scope } = subject;
   const editableBookId =
     bookId !== null && isRelationshipEditBookOption({ bookId, bookOptions, scope }) ? bookId : null;
-  const matches = findRelationshipPairMatches({ identity, items: pairQuery.data ?? [] });
+  const pairItems = pairQuery.data ?? [];
+  const matches = findRelationshipPairMatches({ identity, items: pairItems });
   const conflict = matches.find((item) => item.relationship.id === conflictId);
   const conflictActions: readonly RelationshipExistingAction[] =
     conflict === undefined
@@ -74,6 +77,11 @@ export function useRelationshipCreateExisting({
     editableBookId,
     matches,
     selectedBookId: bookId,
+  });
+  const ruleFindings = findRelationshipPairRuleFindings({
+    candidate: toRelationshipCreateRuleCandidate(edge),
+    excludedRelationshipId: null,
+    items: pairItems,
   });
 
   async function resolveDuplicate(savedEdge: RelationshipCreateEdge) {
@@ -97,7 +105,9 @@ export function useRelationshipCreateExisting({
     clearConflict: () => setConflictId(null),
     conflictActions,
     duplicate,
+    pairItems,
     resolveDuplicate,
+    ruleFindings,
   };
 }
 

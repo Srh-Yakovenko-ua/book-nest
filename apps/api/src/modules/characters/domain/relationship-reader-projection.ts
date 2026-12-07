@@ -7,7 +7,6 @@ import type {
   RelationshipBookStateStatus,
   RelationshipCategory,
   RelationshipDirectionality,
-  RelationshipIntensity,
   RelationshipType,
   SafeBookStateView,
   SafeParticipantView,
@@ -18,7 +17,6 @@ import {
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipDirectionalitySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "@app/shared";
 import { max } from "date-fns";
@@ -237,19 +235,6 @@ export function maskEdgeSemantics({
   };
 }
 
-export function maskIntensity({
-  intensity,
-  typeHidden,
-}: {
-  intensity: Nullable<string>;
-  typeHidden: boolean;
-}): Nullable<RelationshipIntensity> {
-  if (typeHidden || intensity === null) {
-    return null;
-  }
-  return RelationshipIntensitySchema.parse(intensity);
-}
-
 export function projectRelationshipForReader({
   context,
   relationship,
@@ -304,11 +289,9 @@ export function resolveReaderBookPosition({
 export function toSafeBookStateView({
   permitted,
   revealDescription,
-  typeHidden,
 }: {
   permitted: PermittedBookState;
   revealDescription: boolean;
-  typeHidden: boolean;
 }): SafeBookStateView {
   const { book, endReached, state } = permitted;
   const descriptionHidden = isBookStateDescriptionHidden({ revealed: revealDescription, state });
@@ -321,7 +304,6 @@ export function toSafeBookStateView({
     endedChapter: endReached ? state.endedChapter : null,
     endedPage: endReached ? state.endedPage : null,
     id: state.id,
-    intensity: maskIntensity({ intensity: state.intensity, typeHidden }),
     introducedAudioSeconds: state.introducedAudioSeconds,
     introducedChapter: state.introducedChapter,
     introducedPage: state.introducedPage,
@@ -373,12 +355,10 @@ export function toSafeRelationshipDetailsView({
   relationship: SafeEdgeSource;
   reveal: RelationshipReveal;
 }): CharacterRelationshipSafeDetailsView {
-  const typeHidden = projection.typeHidden && !reveal.type;
   const toStateView = (permitted: PermittedBookState): SafeBookStateView =>
     toSafeBookStateView({
       permitted,
       revealDescription: permitted.state.id === reveal.descriptionBookStateId,
-      typeHidden,
     });
   return {
     effectiveState: projection.effective === null ? null : toStateView(projection.effective),
@@ -655,7 +635,6 @@ function toSafeContextBookStateView({
     endedPage: endReached ? state.endedPage : null,
     hideRelationshipAsSpoiler: state.hideRelationshipAsSpoiler,
     id: state.id,
-    intensity: maskIntensity({ intensity: state.intensity, typeHidden }),
     introducedAudioSeconds: state.introducedAudioSeconds,
     introducedChapter: state.introducedChapter,
     introducedPage: state.introducedPage,

@@ -7,7 +7,6 @@
  */
 import type { CharacterRelationshipPathViewDtoEdgesItemCategory } from "./characterRelationshipPathViewDtoEdgesItemCategory";
 import type { CharacterRelationshipPathViewDtoEdgesItemDirectionality } from "./characterRelationshipPathViewDtoEdgesItemDirectionality";
-import type { CharacterRelationshipPathViewDtoEdgesItemIntensity } from "./characterRelationshipPathViewDtoEdgesItemIntensity";
 import type { CharacterRelationshipPathViewDtoEdgesItemStatus } from "./characterRelationshipPathViewDtoEdgesItemStatus";
 import type { CharacterRelationshipPathViewDtoEdgesItemType } from "./characterRelationshipPathViewDtoEdgesItemType";
 
@@ -20,8 +19,6 @@ export type CharacterRelationshipPathViewDtoEdgesItem = {
   /** @nullable */
   directionality: CharacterRelationshipPathViewDtoEdgesItemDirectionality;
   id: string;
-  /** @nullable */
-  intensity: CharacterRelationshipPathViewDtoEdgesItemIntensity;
   revealed: boolean;
   source: string;
   /** @nullable */

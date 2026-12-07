@@ -167,7 +167,6 @@ function stateSource(overrides: Partial<RelationshipBookStateSource>): Relations
     endedPage: null,
     hideRelationshipAsSpoiler: false,
     id: "state-1",
-    intensity: null,
     introducedAudioSeconds: null,
     introducedChapter: null,
     introducedPage: null,

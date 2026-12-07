@@ -12,7 +12,6 @@ import type {
   RelationshipBookStateStatus,
   RelationshipCategory,
   RelationshipDirectionality,
-  RelationshipIntensity,
   RelationshipType,
 } from "@app/shared";
 
@@ -22,7 +21,7 @@ import {
   CharacterEntityKindSchema,
   CharacterGenderSchema,
   CharacterGroupTypeSchema,
-  getFamilyAncestryRole,
+  getLineageAncestryRole,
 } from "@app/shared";
 import { compareAsc } from "date-fns";
 import { createHash } from "node:crypto";
@@ -39,7 +38,6 @@ import {
   isBookStateDescriptionHidden,
   maskBookStateStatus,
   maskEdgeSemantics,
-  maskIntensity,
   projectRelationshipForReader,
 } from "./relationship-reader-projection.js";
 
@@ -128,7 +126,6 @@ export type PreparedEdge = {
   descriptionHidden: boolean;
   directionality: Nullable<RelationshipDirectionality>;
   id: string;
-  intensity: Nullable<RelationshipIntensity>;
   revealed: boolean;
   source: string;
   sourceLabel: Nullable<string>;
@@ -397,7 +394,6 @@ export function computeVisibleGraphEdges({
       descriptionHidden,
       directionality: semantics.directionality,
       id: edge.id,
-      intensity: maskIntensity({ intensity: effective.state.intensity, typeHidden }),
       revealed,
       source: edge.sourceCharacterId,
       sourceLabel: semantics.sourceLabel,
@@ -465,7 +461,6 @@ export function toGraphEdgeView(edge: PreparedEdge): CharacterGraphEdgeView {
     descriptionHidden: edge.descriptionHidden,
     directionality: edge.directionality,
     id: edge.id,
-    intensity: edge.intensity,
     revealed: edge.revealed,
     source: edge.source,
     sourceLabel: edge.sourceLabel,
@@ -798,7 +793,7 @@ function detectGraphFamilyDiagnostics(
     if (edge.typeHidden || edge.category !== "family" || edge.type === null) {
       continue;
     }
-    const role = getFamilyAncestryRole(edge.type);
+    const role = getLineageAncestryRole(edge.type);
     if (role === undefined) {
       continue;
     }

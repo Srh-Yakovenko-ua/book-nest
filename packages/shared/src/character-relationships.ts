@@ -21,6 +21,8 @@ export const CHARACTER_RELATIONSHIP_ERROR_CODES = {
   familyCycleDetected: "family_cycle_detected",
   notFound: "relationship_not_found",
   ownershipMismatch: "relationship_ownership_mismatch",
+  ruleConflict: "relationship_rule_conflict",
+  ruleWarning: "relationship_rule_warning",
   selfReference: "relationship_self_reference",
   validationFailed: "validation_failed",
 } as const;
@@ -127,6 +129,7 @@ type RelationshipTypeMeta = {
   category: Exclude<RelationshipCategory, "custom">;
   directionality: RelationshipDirectionality;
   familyRole?: FamilyAncestryRole;
+  lineageRole?: FamilyAncestryRole;
 };
 
 const CATALOG_TYPE_META = {
@@ -134,19 +137,39 @@ const CATALOG_TYPE_META = {
   adoptive_child_of: { category: "family", directionality: "directed", familyRole: "descendant" },
   adoptive_parent_of: { category: "family", directionality: "directed", familyRole: "ancestor" },
   ally_of: { category: "social", directionality: "symmetric" },
-  ancestor_of: { category: "family", directionality: "directed", familyRole: "ancestor" },
+  ancestor_of: {
+    category: "family",
+    directionality: "directed",
+    familyRole: "ancestor",
+    lineageRole: "ancestor",
+  },
   best_friend_of: { category: "social", directionality: "symmetric" },
   betrayed: { category: "conflict", directionality: "directed" },
   betrayed_by: { category: "conflict", directionality: "directed" },
-  biological_child_of: { category: "family", directionality: "directed", familyRole: "descendant" },
-  biological_parent_of: { category: "family", directionality: "directed", familyRole: "ancestor" },
+  biological_child_of: {
+    category: "family",
+    directionality: "directed",
+    familyRole: "descendant",
+    lineageRole: "descendant",
+  },
+  biological_parent_of: {
+    category: "family",
+    directionality: "directed",
+    familyRole: "ancestor",
+    lineageRole: "ancestor",
+  },
   blood_bonded_to: { category: "supernatural", directionality: "symmetric" },
   clone_of: { category: "supernatural", directionality: "directed" },
   commander_of: { category: "hierarchy", directionality: "directed" },
   companion_of: { category: "social", directionality: "symmetric" },
   creation_of: { category: "supernatural", directionality: "directed" },
   creator_of: { category: "supernatural", directionality: "directed" },
-  descendant_of: { category: "family", directionality: "directed", familyRole: "descendant" },
+  descendant_of: {
+    category: "family",
+    directionality: "directed",
+    familyRole: "descendant",
+    lineageRole: "descendant",
+  },
   distrusts: { category: "social", directionality: "directed" },
   employee_of: { category: "hierarchy", directionality: "directed" },
   employer_of: { category: "hierarchy", directionality: "directed" },
@@ -276,6 +299,14 @@ export function getInverseRelationshipType(
   return isDirectedCatalogRelationshipType(type) ? DIRECTED_TYPE_INVERSES[type] : type;
 }
 
+export function getLineageAncestryRole(type: RelationshipType): FamilyAncestryRole | undefined {
+  if (type === "custom") {
+    return undefined;
+  }
+  const meta: RelationshipTypeMeta = CATALOG_TYPE_META[type];
+  return meta.lineageRole;
+}
+
 export function getRelationshipTypeCategory(type: CatalogRelationshipType): RelationshipCategory {
   return CATALOG_TYPE_META[type].category;
 }
@@ -321,10 +352,6 @@ export const RelationshipBookStateStatusSchema = z.enum(["active", "ended", "unk
 
 export type RelationshipBookStateStatus = z.infer<typeof RelationshipBookStateStatusSchema>;
 
-export const RelationshipIntensitySchema = z.enum(["low", "medium", "high"]);
-
-export type RelationshipIntensity = z.infer<typeof RelationshipIntensitySchema>;
-
 export const RelationshipDiagnosticSeveritySchema = z.enum(["conflict", "warning"]);
 
 export type RelationshipDiagnosticSeverity = z.infer<typeof RelationshipDiagnosticSeveritySchema>;
@@ -339,7 +366,6 @@ const relationshipBookStateFields = {
   endedChapter: optionalChapter,
   endedPage: optionalPositiveInt,
   hideRelationshipAsSpoiler: z.boolean().default(false),
-  intensity: RelationshipIntensitySchema.nullish(),
   introducedAudioSeconds: optionalPositiveInt,
   introducedChapter: optionalChapter,
   introducedPage: optionalPositiveInt,
@@ -404,8 +430,8 @@ const requireCustomTypeConsistency = (
 
 export const CreateCharacterRelationshipSchema = z
   .object({
-    allowFamilyCycle: z.boolean().default(false),
     category: RelationshipCategorySchema,
+    confirmWarnings: z.boolean().default(false),
     customType: z.string().trim().max(RELATIONSHIP_CUSTOM_TYPE_MAX).nullish(),
     directionality: RelationshipDirectionalitySchema,
     initialBookStates: z
@@ -453,8 +479,8 @@ const requireAtLeastOneEdgeField = (
 
 export const UpdateCharacterRelationshipSchema = z
   .object({
-    allowFamilyCycle: z.boolean().default(false),
     category: RelationshipCategorySchema.optional(),
+    confirmWarnings: z.boolean().default(false),
     customType: z.string().trim().max(RELATIONSHIP_CUSTOM_TYPE_MAX).nullish(),
     isCanonical: z.boolean().optional(),
     sourceLabel: optionalLabel,
@@ -564,7 +590,6 @@ export const CharacterRelationshipBookStateViewSchema = z.object({
   endedPage: z.number().int().nullable(),
   hideRelationshipAsSpoiler: z.boolean(),
   id: z.string(),
-  intensity: RelationshipIntensitySchema.nullable(),
   introducedAudioSeconds: z.number().int().nullable(),
   introducedChapter: z.string().nullable(),
   introducedPage: z.number().int().nullable(),
@@ -655,7 +680,6 @@ export const SafeBookStateViewSchema = z.object({
   endedChapter: z.string().nullable(),
   endedPage: z.number().int().nullable(),
   id: z.string(),
-  intensity: RelationshipIntensitySchema.nullable(),
   introducedAudioSeconds: z.number().int().nullable(),
   introducedChapter: z.string().nullable(),
   introducedPage: z.number().int().nullable(),

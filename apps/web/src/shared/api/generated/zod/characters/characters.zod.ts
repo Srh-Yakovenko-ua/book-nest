@@ -332,14 +332,6 @@ export const CharacterPortabilityControllerExportBundleResponse = zod.object({
                 )
                 .nullable(),
               hideRelationshipAsSpoiler: zod.boolean(),
-              intensity: zod
-                .union([
-                  zod.literal("low"),
-                  zod.literal("medium"),
-                  zod.literal("high"),
-                  zod.literal(null),
-                ])
-                .nullable(),
               introducedAudioSeconds: zod
                 .int()
                 .gt(
@@ -1378,14 +1370,6 @@ export const CharacterPortabilityControllerImportBundleBody = zod.union([
                   )
                   .nullable(),
                 hideRelationshipAsSpoiler: zod.boolean(),
-                intensity: zod
-                  .union([
-                    zod.literal("low"),
-                    zod.literal("medium"),
-                    zod.literal("high"),
-                    zod.literal(null),
-                  ])
-                  .nullable(),
                 introducedAudioSeconds: zod
                   .int()
                   .gt(
@@ -1997,14 +1981,6 @@ export const CharacterPortabilityControllerImportBundleBody = zod.union([
                   )
                   .nullable(),
                 hideRelationshipAsSpoiler: zod.boolean(),
-                intensity: zod
-                  .union([
-                    zod.literal("low"),
-                    zod.literal("medium"),
-                    zod.literal("high"),
-                    zod.literal(null),
-                  ])
-                  .nullable(),
                 introducedAudioSeconds: zod
                   .int()
                   .gt(

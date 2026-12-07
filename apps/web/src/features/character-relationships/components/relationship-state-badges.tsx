@@ -19,25 +19,16 @@ const STATUS_BADGE_VARIANT = {
 } as const satisfies Record<RelationshipBookStateStatus, BadgeVariant>;
 
 type RelationshipStateBadgesProps = {
-  state: Nullable<Pick<SafeBookStateView, "intensity" | "status">>;
+  state: Nullable<Pick<SafeBookStateView, "status">>;
 };
 
 export function RelationshipStateBadges({ state }: RelationshipStateBadgesProps) {
   const labels = useRelationshipLabels();
-  if (state === null) return null;
+  if (state === null || state.status === null) return null;
 
   return (
-    <>
-      {state.status === null ? null : (
-        <li>
-          <Badge variant={STATUS_BADGE_VARIANT[state.status]}>{labels.status(state.status)}</Badge>
-        </li>
-      )}
-      {state.intensity === null ? null : (
-        <li>
-          <Badge variant="outline">{labels.intensity(state.intensity)}</Badge>
-        </li>
-      )}
-    </>
+    <li>
+      <Badge variant={STATUS_BADGE_VARIANT[state.status]}>{labels.status(state.status)}</Badge>
+    </li>
   );
 }

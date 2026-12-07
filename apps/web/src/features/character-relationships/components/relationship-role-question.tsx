@@ -1,12 +1,13 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { collapseSpaces } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { UiIcon } from "@/components/icons";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -16,6 +17,7 @@ import type {
   CreateOrientation,
   RelationshipRolePair,
 } from "../model/relationship-create-semantics";
+import type { RelationshipCreateKinSides } from "../model/use-relationship-semantics-text";
 
 import {
   toCreateOrientation,
@@ -40,8 +42,6 @@ type RelationshipRoleQuestionProps = {
 
 type RoleChoiceProps = Omit<RelationshipRoleQuestionProps, "committedCustomName" | "pair"> & {
   pair: RelationshipRolePair;
-  question: string;
-  summary: Nullable<string>;
 };
 
 export function RelationshipRoleQuestion({
@@ -62,7 +62,12 @@ export function RelationshipRoleQuestion({
           draft: { ...pair, customType: committedCustomName },
           orientation: role,
         });
-  const summary = edge === null ? null : text.summary(edge);
+  const preview =
+    edge === null || (edge.directionality === "symmetric" && edge.customName === null)
+      ? null
+      : text.richSummary(edge, (chunks) => (
+          <strong className="font-semibold text-ink">{chunks}</strong>
+        ));
   const announcement = useDebouncedValue(
     announcedEdge === null ? "" : text.summary(announcedEdge),
     RELATIONSHIP_ROLE_QUESTION.announceDelayMs,
@@ -76,14 +81,11 @@ export function RelationshipRoleQuestion({
           groupRef={groupRef}
           onRoleChange={onRoleChange}
           pair={pair}
-          question={text.question({ customName: collapseSpaces(pair.customType), type: pair.type })}
           questionId={questionId}
           role={role}
-          summary={summary}
         />
-      ) : (
-        <RoleSummary text={summary} />
-      )}
+      ) : null}
+      {preview === null ? null : <RolePreview summary={preview} />}
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -91,17 +93,9 @@ export function RelationshipRoleQuestion({
   );
 }
 
-function RoleChoice({
-  errorId,
-  groupRef,
-  onRoleChange,
-  pair,
-  question,
-  questionId,
-  role,
-  summary,
-}: RoleChoiceProps) {
+function RoleChoice({ errorId, groupRef, onRoleChange, pair, questionId, role }: RoleChoiceProps) {
   const t = useTranslations("relationships.editor.role");
+  const text = useRelationshipSemanticsText();
   const optionIdPrefix = useId();
   const options = [
     { orientation: "forward", participant: pair.source },
@@ -111,13 +105,13 @@ function RoleChoice({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="text-sm font-medium text-foreground" id={questionId}>
-        {question}
+        {text.question({ customName: collapseSpaces(pair.customType), type: pair.type })}
       </span>
       <RadioGroup
         aria-describedby={errorId ?? undefined}
         aria-invalid={errorId === null ? undefined : true}
         aria-labelledby={questionId}
-        className="gap-1 sm:grid-cols-2 sm:gap-x-4"
+        className="gap-2 sm:grid-cols-2"
         onValueChange={(next) => {
           const parsed = toCreateOrientation(next);
           if (parsed !== null) onRoleChange(parsed);
@@ -126,28 +120,73 @@ function RoleChoice({
         required
         value={role ?? ""}
       >
-        {options.map(({ orientation, participant }) => (
-          <Label
-            className="min-w-0 cursor-pointer items-start gap-3 py-1.5 leading-snug font-normal max-sm:min-h-11"
-            htmlFor={`${optionIdPrefix}-${orientation}`}
-            key={orientation}
-          >
-            <RadioGroupItem
-              className="mt-0.5"
-              id={`${optionIdPrefix}-${orientation}`}
-              value={orientation}
-            />
-            <span className="min-w-0 wrap-anywhere text-foreground">{participant.name}</span>
-          </Label>
-        ))}
+        {options.map(({ orientation, participant }) => {
+          const optionEdge = toRelationshipCreateEdge({ draft: pair, orientation });
+          const kinSides = optionEdge === null ? null : text.kinSides(optionEdge);
+          const optionId = `${optionIdPrefix}-${orientation}`;
+          const detailId = `${optionId}-detail`;
+          return (
+            <Label
+              className="min-w-0 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5 leading-snug font-normal transition-colors hover:border-accent-border hover:bg-muted/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/30 motion-reduce:transition-none max-sm:min-h-11"
+              htmlFor={optionId}
+              key={orientation}
+            >
+              <RadioGroupItem
+                aria-describedby={kinSides === null ? undefined : detailId}
+                className="mt-0.5 data-[state=checked]:border-primary data-[state=checked]:bg-primary dark:data-[state=checked]:bg-primary"
+                id={optionId}
+                value={orientation}
+              />
+              {kinSides === null ? (
+                <span className="min-w-0 wrap-anywhere text-foreground">{participant.name}</span>
+              ) : (
+                <RoleOptionKinSides detailId={detailId} sides={kinSides} />
+              )}
+            </Label>
+          );
+        })}
       </RadioGroup>
       {errorId === null ? null : <FieldError error={{ message: t("required") }} id={errorId} />}
-      <RoleSummary text={summary} />
     </div>
   );
 }
 
-function RoleSummary({ text }: { text: Nullable<string> }) {
-  if (text === null) return null;
-  return <p className="text-sm wrap-anywhere text-muted-foreground">{text}</p>;
+function RoleOptionKinSides({
+  detailId,
+  sides,
+}: {
+  detailId: string;
+  sides: RelationshipCreateKinSides;
+}) {
+  const t = useTranslations("relationships");
+
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="wrap-anywhere text-foreground">
+        {t.rich("sideRole", {
+          name: sides.source.name,
+          role: sides.source.role,
+          strong: (chunks) => <span className="font-medium">{chunks}</span>,
+        })}
+      </span>
+      <span aria-hidden className="text-xs wrap-anywhere text-muted-foreground" id={detailId}>
+        {t.rich("sideRole", {
+          name: sides.target.name,
+          role: sides.target.role,
+          strong: (chunks) => chunks,
+        })}
+      </span>
+    </span>
+  );
+}
+
+function RolePreview({ summary }: { summary: ReactNode }) {
+  return (
+    <p className="flex min-w-0 items-start gap-2 text-sm text-foreground">
+      <span aria-hidden className="flex h-5 shrink-0 items-center text-muted-foreground">
+        <UiIcon name="arrow-right" size={14} />
+      </span>
+      <span className="min-w-0 wrap-anywhere">{summary}</span>
+    </p>
+  );
 }

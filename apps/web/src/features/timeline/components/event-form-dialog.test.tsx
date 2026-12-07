@@ -4,6 +4,7 @@ import type { BookChapterUsageView, TimelineLocationUsageView } from "@app/share
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import {
@@ -21,6 +22,7 @@ vi.mock("sonner", () => ({
 }));
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+const sections = messages.timeline.form.sections;
 
 function bodyOf(call: [string, RequestInit] | undefined) {
   if (call === undefined) throw new Error("no request captured");
@@ -170,6 +172,17 @@ describe("EventFormDialog create", () => {
     await toggleSection(/Місце в книзі/);
 
     expect(screen.getByLabelText("Розділ")).toBeInTheDocument();
+  });
+
+  it.each([
+    sections.basics.title,
+    sections.place.title,
+    sections.details.title,
+    sections.thread.title,
+  ])("heads the «%s» section with a level 3 heading", (title) => {
+    renderForm();
+
+    expect(screen.getByRole("heading", { level: 3, name: title })).toBeInTheDocument();
   });
 
   it("hides the relations section because relations need a saved event", () => {

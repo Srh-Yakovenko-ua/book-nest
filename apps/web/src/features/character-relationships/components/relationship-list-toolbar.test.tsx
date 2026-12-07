@@ -135,7 +135,7 @@ describe("RelationshipList URL criteria", () => {
   it("requests the criteria named by the rel keys of the URL", async () => {
     renderList({
       search:
-        "?relQ=Цірі&relCat=family,romantic&relType=guardian_of&relStatus=active,ended&relIntensity=high&relCanon=true&relSort=newest",
+        "?relQ=Цірі&relCat=family,romantic&relType=guardian_of&relStatus=active,ended&relCanon=true&relSort=newest",
     });
 
     await waitForFirstRequest();
@@ -144,9 +144,18 @@ describe("RelationshipList URL criteria", () => {
     expect(request.getAll("categories")).toEqual(["family", "romantic"]);
     expect(request.getAll("relationshipTypes")).toEqual(["guardian_of"]);
     expect(request.getAll("statuses")).toEqual(["active", "ended"]);
-    expect(request.getAll("intensities")).toEqual(["high"]);
     expect(request.get("isCanonical")).toBe("true");
     expect(request.get("sort")).toBe("newest");
+  });
+
+  it("ignores an old relIntensity key in the request and in the active filter count", async () => {
+    renderList({ search: "?relIntensity=high" });
+
+    await waitForFirstRequest();
+    expect(lastListRequest().has("intensities")).toBe(false);
+    expect(
+      screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`, "u") }),
+    ).toHaveTextContent(new RegExp(`^${copy.filters.trigger}$`, "u"));
   });
 
   it("ignores rel values it does not know and falls back to the defaults", async () => {

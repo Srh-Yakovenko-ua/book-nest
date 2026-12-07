@@ -143,7 +143,6 @@ function state(
     endedPage: null,
     hideRelationshipAsSpoiler: false,
     id: `state-${overrides.bookId}`,
-    intensity: null,
     introducedAudioSeconds: null,
     introducedChapter: null,
     introducedPage: null,
@@ -497,14 +496,11 @@ describe("global projection", () => {
     expect(view).toBeNull();
   });
 
-  it("masks the edge type and every intensity when any permitted state is a type spoiler", () => {
+  it("masks the edge type when any permitted state is a type spoiler", () => {
     const view = details({
       books: [book({ id: "book-a" }), book({ id: "book-b" })],
       edge: relationship({
-        bookStates: [
-          state({ bookId: "book-a", intensity: "high" }),
-          state({ bookId: "book-b", intensity: "low", isTypeSpoiler: true }),
-        ],
+        bookStates: [state({ bookId: "book-a" }), state({ bookId: "book-b", isTypeSpoiler: true })],
       }),
       scope: global,
     });
@@ -519,7 +515,6 @@ describe("global projection", () => {
       type: null,
       typeHidden: true,
     });
-    expect(view?.history.map((entry) => entry.intensity)).toEqual([null, null]);
   });
 
   it("does not let an omitted type-spoiler state mask the edge type", () => {
@@ -527,7 +522,7 @@ describe("global projection", () => {
       books: [book({ id: "book-a" }), book({ id: "book-b" })],
       edge: relationship({
         bookStates: [
-          state({ bookId: "book-a", intensity: "high" }),
+          state({ bookId: "book-a" }),
           state({ bookId: "book-b", hideRelationshipAsSpoiler: true, isTypeSpoiler: true }),
         ],
       }),
@@ -646,14 +641,13 @@ describe("reveal", () => {
   const spoilerState = state({
     bookId: "book-a",
     description: "secret twin",
-    intensity: "high",
     isDescriptionSpoiler: true,
     isTypeSpoiler: true,
   });
   const books = [book({ id: "book-a", position: FINISHED })];
   const scope: ReaderScope = { bookId: "book-a", kind: "direct" };
 
-  it("masks the type, intensity and description without a reveal", () => {
+  it("masks the type and description without a reveal", () => {
     const view = details({ books, edge: relationship({ bookStates: [spoilerState] }), scope });
 
     expect(view?.relationship).toMatchObject({
@@ -664,12 +658,11 @@ describe("reveal", () => {
     expect(view?.effectiveState).toMatchObject({
       description: null,
       descriptionHidden: true,
-      intensity: null,
     });
     expect(JSON.stringify(view)).not.toContain("secret twin");
   });
 
-  it("reveals the type and intensity but not the description", () => {
+  it("reveals the type but not the description", () => {
     const view = details({
       books,
       edge: relationship({ bookStates: [spoilerState] }),
@@ -689,7 +682,6 @@ describe("reveal", () => {
     expect(view?.effectiveState).toMatchObject({
       description: null,
       descriptionHidden: true,
-      intensity: "high",
     });
   });
 

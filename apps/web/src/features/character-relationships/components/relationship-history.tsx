@@ -74,7 +74,7 @@ function RelationshipBookStateItem({
         <h4 className="min-w-0 text-sm font-semibold wrap-anywhere text-ink">{state.bookTitle}</h4>
       </div>
 
-      {state.status === null && state.intensity === null ? null : (
+      {state.status === null ? null : (
         <ul className="flex flex-wrap gap-1.5">
           <RelationshipStateBadges state={state} />
         </ul>

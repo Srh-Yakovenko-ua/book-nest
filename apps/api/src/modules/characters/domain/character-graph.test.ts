@@ -252,7 +252,6 @@ function stateSource(overrides: Partial<RelationshipBookStateSource>): Relations
     endedPage: null,
     hideRelationshipAsSpoiler: false,
     id: "state-1",
-    intensity: null,
     introducedAudioSeconds: null,
     introducedChapter: null,
     introducedPage: null,
@@ -559,6 +558,104 @@ describe("buildCharacterGraph", () => {
       code: "family_cycle_detected",
       severity: "conflict",
     });
+  });
+
+  it("reports no family cycle for two characters who are each other's guardians", () => {
+    const graph = build({
+      edges: [
+        edgeSource({
+          category: "family",
+          directionality: "directed",
+          id: "rel-1",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "guardian_of",
+        }),
+        edgeSource({
+          bookStates: [stateSource({ id: "state-2", relationshipId: "rel-2" })],
+          category: "family",
+          directionality: "directed",
+          id: "rel-2",
+          sourceCharacterId: BOB,
+          targetCharacterId: ALICE,
+          type: "guardian_of",
+        }),
+      ],
+      nodes: [nodeSource({ id: ALICE }), nodeSource({ id: BOB })],
+    });
+
+    expect(graph.edges).toHaveLength(2);
+    expect(graph.diagnostics).toEqual([]);
+  });
+
+  it("reports no family cycle for a child who is the guardian of their biological parent", () => {
+    const graph = build({
+      edges: [
+        edgeSource({
+          category: "family",
+          directionality: "directed",
+          id: "rel-1",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "biological_parent_of",
+        }),
+        edgeSource({
+          bookStates: [stateSource({ id: "state-2", relationshipId: "rel-2" })],
+          category: "family",
+          directionality: "directed",
+          id: "rel-2",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "ward_of",
+        }),
+      ],
+      nodes: [nodeSource({ id: ALICE }), nodeSource({ id: BOB })],
+    });
+
+    expect(graph.edges).toHaveLength(2);
+    expect(graph.diagnostics).toEqual([]);
+  });
+
+  it("reports a biological loop through an intermediate character with every character on it", () => {
+    const graph = build({
+      edges: [
+        edgeSource({
+          category: "family",
+          directionality: "directed",
+          id: "rel-1",
+          sourceCharacterId: ALICE,
+          targetCharacterId: BOB,
+          type: "biological_parent_of",
+        }),
+        edgeSource({
+          bookStates: [stateSource({ id: "state-2", relationshipId: "rel-2" })],
+          category: "family",
+          directionality: "directed",
+          id: "rel-2",
+          sourceCharacterId: CAROL,
+          targetCharacterId: BOB,
+          type: "biological_child_of",
+        }),
+        edgeSource({
+          bookStates: [stateSource({ id: "state-3", relationshipId: "rel-3" })],
+          category: "family",
+          directionality: "directed",
+          id: "rel-3",
+          sourceCharacterId: CAROL,
+          targetCharacterId: ALICE,
+          type: "ancestor_of",
+        }),
+      ],
+      nodes: [nodeSource({ id: ALICE }), nodeSource({ id: BOB }), nodeSource({ id: CAROL })],
+    });
+
+    expect(graph.diagnostics).toHaveLength(1);
+    expect(graph.diagnostics[0]).toMatchObject({
+      characterIds: expect.arrayContaining([ALICE, BOB, CAROL]),
+      code: "family_cycle_detected",
+      severity: "conflict",
+    });
+    expect(graph.diagnostics[0]?.characterIds).toHaveLength(3);
   });
 
   it("leaves the graph unclustered by default", () => {

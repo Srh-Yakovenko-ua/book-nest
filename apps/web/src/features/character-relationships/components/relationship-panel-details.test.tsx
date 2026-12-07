@@ -50,7 +50,6 @@ const TIMELINE = [
     bookTitle: "Останнє бажання",
     description: BOOK_DESCRIPTION.first,
     id: "state-1",
-    intensity: "medium",
     partNumber: 1,
     status: "active",
   }),
@@ -58,7 +57,6 @@ const TIMELINE = [
     bookTitle: "Меч призначення",
     description: BOOK_DESCRIPTION.second,
     id: "state-2",
-    intensity: "medium",
     partNumber: 2,
     status: "ended",
   }),
@@ -66,7 +64,6 @@ const TIMELINE = [
     bookTitle: "Час погорди",
     description: BOOK_DESCRIPTION.last,
     id: "state-3",
-    intensity: "medium",
     partNumber: 4,
     status: "ended",
   }),
@@ -83,7 +80,6 @@ const BARE_RECORD = makeRelationshipBookState({
   bookTitle: RELATIONSHIP_FIXTURE.secondBook.title,
   description: null,
   id: "state-bare",
-  intensity: "medium",
   partNumber: 2,
   status: "active",
 });
@@ -129,18 +125,20 @@ function stateOnly(details: Partial<CharacterRelationshipSafeDetailsView>) {
 }
 
 describe("RelationshipPanelDetails current state", () => {
-  it.each(PERMANENT_KIN_TYPES)("does not announce the standard ongoing status of %s", (type) => {
-    renderPanel(
-      stateOnly({
-        effectiveState: makeRelationshipBookState({ intensity: "high", status: "active" }),
-        relationship: makeRelationshipEdge({ type }),
-      }),
-    );
+  it.each(PERMANENT_KIN_TYPES)(
+    "leaves the section out for the implied ongoing status of %s",
+    (type) => {
+      renderPanel(
+        stateOnly({
+          effectiveState: makeRelationshipBookState({ status: "active" }),
+          relationship: makeRelationshipEdge({ type }),
+        }),
+      );
 
-    expect(screen.getByRole("heading", STATE_HEADING)).toBeInTheDocument();
-    expect(screen.getByText(copy.intensities.high)).toBeInTheDocument();
-    expect(screen.queryByText(copy.statuses.active)).not.toBeInTheDocument();
-  });
+      expect(screen.queryByRole("heading", STATE_HEADING)).not.toBeInTheDocument();
+      expect(screen.queryByText(copy.statuses.active)).not.toBeInTheDocument();
+    },
+  );
 
   it.each([
     ["enemy_of", "conflict"],
@@ -149,7 +147,7 @@ describe("RelationshipPanelDetails current state", () => {
   ] as const)("announces an ongoing %s relationship", (type, category) => {
     renderPanel(
       stateOnly({
-        effectiveState: makeRelationshipBookState({ intensity: null, status: "active" }),
+        effectiveState: makeRelationshipBookState({ status: "active" }),
         relationship: makeRelationshipEdge({ category, type }),
       }),
     );
@@ -165,24 +163,13 @@ describe("RelationshipPanelDetails current state", () => {
   ] as const)("keeps a real %s status of a permanent kin type", (status, label) => {
     renderPanel(
       stateOnly({
-        effectiveState: makeRelationshipBookState({ intensity: null, status }),
+        effectiveState: makeRelationshipBookState({ status }),
         relationship: makeRelationshipEdge({ type: "biological_parent_of" }),
       }),
     );
 
     expect(screen.getByRole("heading", STATE_HEADING)).toBeInTheDocument();
     expect(screen.getByText(label)).toBeInTheDocument();
-  });
-
-  it("leaves the section out when only the implied ongoing status of kin remains", () => {
-    renderPanel(
-      stateOnly({
-        effectiveState: makeRelationshipBookState({ intensity: null, status: "active" }),
-        relationship: makeRelationshipEdge({ type: "sibling_of" }),
-      }),
-    );
-
-    expect(screen.queryByRole("heading", STATE_HEADING)).not.toBeInTheDocument();
   });
 
   it("leaves the section out without an effective state", () => {
@@ -228,17 +215,27 @@ describe("RelationshipPanelDetails history", () => {
     expect(screen.getByText(RELATIONSHIP_FIXTURE.description)).toBeInTheDocument();
   });
 
-  it("shows a value shared with the current state once and keeps the book's own value", () => {
+  it("shows a status shared with the current state once", () => {
     renderPanel({
       details: makeRelationshipDetails({
-        effectiveState: makeRelationshipBookState({ intensity: "high", status: "ended" }),
+        effectiveState: makeRelationshipBookState({ status: "ended" }),
       }),
-      historyStates: [makeRelationshipBookState({ intensity: "low", status: "ended" })],
+      historyStates: [makeRelationshipBookState({ status: "ended" })],
     });
 
     expect(screen.getAllByText(copy.statuses.ended)).toHaveLength(1);
-    expect(screen.getAllByText(copy.intensities.high)).toHaveLength(1);
-    expect(screen.getAllByText(copy.intensities.low)).toHaveLength(1);
+  });
+
+  it("keeps the book's own status beside a different current status", () => {
+    renderPanel({
+      details: makeRelationshipDetails({
+        effectiveState: makeRelationshipBookState({ status: "ended" }),
+      }),
+      historyStates: [makeRelationshipBookState({ status: "unknown" })],
+    });
+
+    expect(screen.getAllByText(copy.statuses.ended)).toHaveLength(1);
+    expect(screen.getAllByText(copy.statuses.unknown)).toHaveLength(1);
   });
 
   it("lists several records as a relationship timeline in API order", () => {
@@ -268,7 +265,6 @@ describe("RelationshipPanelDetails history", () => {
     expect(last.getByText(partLabel(4))).toBeInTheDocument();
     expect(last.getByText(BOOK_DESCRIPTION.last)).toBeInTheDocument();
     expect(last.getByText(copy.statuses.ended)).toBeInTheDocument();
-    expect(last.getByText(copy.intensities.medium)).toBeInTheDocument();
   });
 
   it("does not announce the implied ongoing status inside the records of a kin type", () => {
@@ -347,7 +343,7 @@ describe("RelationshipPanelDetails single book record", () => {
   });
 
   it("shows a record without state values as one line when there is no current state", () => {
-    const record = { ...BARE_RECORD, intensity: null, status: null };
+    const record = { ...BARE_RECORD, status: null };
     renderPanel({ details: makeRelationshipDetails({ effectiveState: null, history: [record] }) });
 
     expect(screen.getByText(RELATIONSHIP_FIXTURE.secondBook.title)).toBeInTheDocument();
@@ -355,11 +351,10 @@ describe("RelationshipPanelDetails single book record", () => {
   });
 
   it("counts the implied ongoing status of kin as nothing to show", () => {
-    const record = { ...BARE_RECORD, intensity: null };
     renderPanel({
       details: makeRelationshipDetails({
         effectiveState: null,
-        history: [record],
+        history: [BARE_RECORD],
         relationship: makeRelationshipEdge({ type: "biological_parent_of" }),
       }),
     });
@@ -374,7 +369,6 @@ describe("RelationshipPanelDetails single book record", () => {
     { detail: "an introduced position", record: { introducedPage: 41 } },
     { detail: "an ended position", record: { endedPage: 120 } },
     { detail: "a status other than the current one", record: { status: "ended" } },
-    { detail: "an intensity other than the current one", record: { intensity: "high" } },
   ])("keeps the full book view for a record with $detail", ({ record }) => {
     renderPanel({
       details: makeRelationshipDetails({

@@ -5,7 +5,6 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
-import type { CreateCharacterRelationshipInputDtoInitialBookStatesItemIntensity } from "./createCharacterRelationshipInputDtoInitialBookStatesItemIntensity";
 import type { CreateCharacterRelationshipInputDtoInitialBookStatesItemStatus } from "./createCharacterRelationshipInputDtoInitialBookStatesItemStatus";
 
 export type CreateCharacterRelationshipInputDtoInitialBookStatesItem = {
@@ -32,8 +31,6 @@ export type CreateCharacterRelationshipInputDtoInitialBookStatesItem = {
    */
   endedPage?: number | null;
   hideRelationshipAsSpoiler?: boolean;
-  /** @nullable */
-  intensity?: CreateCharacterRelationshipInputDtoInitialBookStatesItemIntensity;
   /**
    * @maximum 2147483647
    * @exclusiveMinimum 0

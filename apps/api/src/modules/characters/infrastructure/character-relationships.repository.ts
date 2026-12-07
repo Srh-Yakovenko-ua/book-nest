@@ -58,15 +58,23 @@ export type ReaderRelationshipDetailsRow = Prisma.CharacterRelationshipGetPayloa
   include: typeof readerDetailsInclude;
 }>;
 
-export type RelationshipAncestryEdge = {
+export type RelationshipDetailsRow = Prisma.CharacterRelationshipGetPayload<{
+  include: typeof detailsInclude;
+}>;
+
+export type RelationshipLineageEdge = {
   sourceCharacterId: string;
   targetCharacterId: string;
   type: string;
 };
 
-export type RelationshipDetailsRow = Prisma.CharacterRelationshipGetPayload<{
-  include: typeof detailsInclude;
-}>;
+export type RelationshipPairRuleRow = {
+  bookStates: { isTypeSpoiler: boolean }[];
+  id: string;
+  sourceCharacterId: string;
+  targetCharacterId: string;
+  type: string;
+};
 
 @Injectable()
 export class CharacterRelationshipsRepository {
@@ -177,15 +185,19 @@ export class CharacterRelationshipsRepository {
     });
   }
 
-  findFamilyAncestryEdges(
-    { excludeRelationshipId, userId }: { excludeRelationshipId?: string; userId: string },
+  findLineageEdges(
+    {
+      excludeRelationshipId,
+      types,
+      userId,
+    }: { excludeRelationshipId?: string; types: RelationshipType[]; userId: string },
     client: Prisma.TransactionClient = this.prisma,
-  ): Promise<RelationshipAncestryEdge[]> {
+  ): Promise<RelationshipLineageEdge[]> {
     return client.characterRelationship.findMany({
       select: { sourceCharacterId: true, targetCharacterId: true, type: true },
       where: {
-        category: "family",
         id: excludeRelationshipId === undefined ? undefined : { not: excludeRelationshipId },
+        type: { in: types },
         userId,
       },
     });
@@ -215,6 +227,39 @@ export class CharacterRelationshipsRepository {
     return client.characterRelationship.findFirst({
       include: detailsInclude,
       where: { id: relationshipId, userId },
+    });
+  }
+
+  findPairRelationships(
+    {
+      excludeRelationshipId,
+      firstCharacterId,
+      secondCharacterId,
+      userId,
+    }: {
+      excludeRelationshipId?: string;
+      firstCharacterId: string;
+      secondCharacterId: string;
+      userId: string;
+    },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<RelationshipPairRuleRow[]> {
+    return client.characterRelationship.findMany({
+      select: {
+        bookStates: { select: { isTypeSpoiler: true } },
+        id: true,
+        sourceCharacterId: true,
+        targetCharacterId: true,
+        type: true,
+      },
+      where: {
+        id: excludeRelationshipId === undefined ? undefined : { not: excludeRelationshipId },
+        OR: [
+          { sourceCharacterId: firstCharacterId, targetCharacterId: secondCharacterId },
+          { sourceCharacterId: secondCharacterId, targetCharacterId: firstCharacterId },
+        ],
+        userId,
+      },
     });
   }
 

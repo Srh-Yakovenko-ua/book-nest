@@ -612,7 +612,7 @@ describe("type-hidden edges", () => {
       isCanonical: true,
       source: cast.alice,
       sourceLabel: "hidden father",
-      states: [{ bookId, intensity: "high", isTypeSpoiler: true }],
+      states: [{ bookId, isTypeSpoiler: true }],
       target: cast.bob,
       targetLabel: "hidden son",
       type: "biological_parent_of",
@@ -633,7 +633,6 @@ describe("type-hidden edges", () => {
     expect(res.status).toBe(HttpStatus.OK);
     expect(listIds(res.body)).toEqual([seed.relationshipId]);
     expect(res.body[0].relationship).toMatchObject(MASKED_EDGE);
-    expect(res.body[0].effectiveState.intensity).toBeNull();
     expect(JSON.stringify(res.body)).not.toMatch(/biological_parent_of|hidden father|hidden son/);
   });
 
@@ -649,7 +648,6 @@ describe("type-hidden edges", () => {
 
     expect(res.status).toBe(HttpStatus.OK);
     expect(res.body.relationship).toMatchObject(MASKED_EDGE);
-    expect(res.body.effectiveState.intensity).toBeNull();
     expect(JSON.stringify(res.body)).not.toMatch(/biological_parent_of|hidden father|hidden son/);
   });
 
@@ -665,7 +663,6 @@ describe("type-hidden edges", () => {
         category: null,
         directionality: null,
         id: seed.relationshipId,
-        intensity: null,
         sourceLabel: null,
         targetLabel: null,
         type: null,
@@ -694,7 +691,7 @@ describe("type-hidden edges", () => {
 });
 
 describe("independent reveal", () => {
-  it("revealType un-masks the type and intensity but never the description", async () => {
+  it("revealType un-masks the type but never the description", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const cast = await createCast(accessToken);
     const bookId = await createBook(accessToken);
@@ -708,7 +705,6 @@ describe("independent reveal", () => {
         {
           bookId,
           description: "the twist",
-          intensity: "high",
           isDescriptionSpoiler: true,
           isTypeSpoiler: true,
         },
@@ -737,7 +733,6 @@ describe("independent reveal", () => {
     expect(res.body.effectiveState).toMatchObject({
       description: null,
       descriptionHidden: true,
-      intensity: "high",
     });
     expect(JSON.stringify(res.body)).not.toContain("the twist");
   });

@@ -15,7 +15,10 @@ import type {
   RelationshipDraftState,
 } from "../model/relationship-authoring";
 import type { CreateOrientation } from "../model/relationship-create-semantics";
-import type { RelationshipExistingNavigationHandler } from "../model/relationship-existing-action";
+import type {
+  RelationshipExistingActionHandler,
+  RelationshipExistingNavigationHandler,
+} from "../model/relationship-existing-action";
 import type {
   RelationshipFormInput,
   RelationshipFormValues,
@@ -41,22 +44,24 @@ import {
 } from "../model/relationship-form-input";
 import { buildRelationshipFormSchema } from "../model/relationship-form-schema";
 import { focusedElementOutside } from "../model/relationship-return-focus";
+import { toRelationshipRuleVerdict } from "../model/relationship-rule-findings";
 import { isRelationshipDuplicateError } from "../model/relationship-save-error";
 import { useRelationshipCreateBookChange } from "../model/use-relationship-create-book-change";
 import { useRelationshipCreateExisting } from "../model/use-relationship-create-existing";
-import { useRelationshipCreateFamilyCycle } from "../model/use-relationship-create-family-cycle";
 import { useRelationshipCreateFlow } from "../model/use-relationship-create-flow";
 import { useRelationshipCreateSubmitGate } from "../model/use-relationship-create-submit-gate";
+import { useRelationshipCreateTypeLabel } from "../model/use-relationship-create-type-label";
 import { useRelationshipFormMessages } from "../model/use-relationship-form-messages";
+import { useRelationshipRuleFindings } from "../model/use-relationship-rule-findings";
 import { RelationshipBookChangeDialog } from "./relationship-book-change-dialog";
-import { RelationshipCreateDetailsFields } from "./relationship-create-details-fields";
-import { RelationshipCreateDetailsSection } from "./relationship-create-details-section";
+import { RelationshipCreateDuplicateNotice } from "./relationship-create-duplicate-notice";
 import { RelationshipCreateFooter } from "./relationship-create-footer";
 import { RelationshipCreateMainFields } from "./relationship-create-main-fields";
 import { RelationshipCreatePositionsSection } from "./relationship-create-positions-section";
 import { RelationshipCreateSpoilersSection } from "./relationship-create-spoilers-section";
-import { RelationshipFamilyCycleNotice } from "./relationship-family-cycle-notice";
+import { RelationshipCreateStateSection } from "./relationship-create-state-section";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
+import { RelationshipRuleNotice } from "./relationship-rule-notice";
 
 type RelationshipCreateFormProps = {
   onCancel: () => void;
@@ -76,8 +81,11 @@ export function RelationshipCreateForm({
   subject,
 }: RelationshipCreateFormProps) {
   const tToast = useTranslations("relationships.toast");
+  const tDetails = useTranslations("relationships.editor.details");
+  const tRules = useTranslations("relationships.editor.rules");
   const messages = useRelationshipFormMessages();
   const createRelationship = useCreateRelationship();
+  const toTypeLabel = useRelationshipCreateTypeLabel();
   const bookContext = resolveRelationshipCreateBookContext(subject);
   const [role, setRole] = useState<Nullable<CreateOrientation>>(null);
   const [committedCustomName, setCommittedCustomName] = useState("");
@@ -87,7 +95,7 @@ export function RelationshipCreateForm({
       bookId: toRelationshipCreateInitialBookId(bookContext),
       focusCharacter: subject.focusCharacter,
     }),
-    mode: "onTouched",
+    mode: "onChange",
     resolver: (values, context, options) =>
       zodResolver(
         buildRelationshipFormSchema({
@@ -113,34 +121,50 @@ export function RelationshipCreateForm({
   const effectiveDirectionality = resolveRelationshipDirectionality({ directionality, type });
   const draft = { bookId, customType, directionality, source, target, type };
   const rolePair = toRelationshipRolePair(draft);
+  const edge = toRelationshipCreateEdge({ draft, orientation: role });
   const semantics = toRelationshipCreateSemantics({ draft, orientation: role });
-  const familyCycle = useRelationshipCreateFamilyCycle(toEffectiveCreateEdgeSignature(semantics));
+  const ruleFindings = useRelationshipRuleFindings(
+    JSON.stringify([toEffectiveCreateEdgeSignature(semantics), bookId]),
+  );
   const existing = useRelationshipCreateExisting({
     bookId,
-    edge: toRelationshipCreateEdge({ draft, orientation: role }),
+    edge,
     participantA: source,
     participantB: target,
     subject,
   });
-  const submitGate = useRelationshipCreateSubmitGate({
+  const ruleVerdict = toRelationshipRuleVerdict({
+    check: existing.ruleFindings,
+    server: ruleFindings.server,
+  });
+  const {
+    duplicateNotice: { noticeRef: duplicateNoticeRef, ...duplicateNotice },
+    ...submitGate
+  } = useRelationshipCreateSubmitGate({
     duplicate: existing.duplicate,
     form,
+    isIncomplete: semantics === null,
     isRoleMissing: rolePair !== null && effectiveDirectionality === "directed" && role === null,
+    rules: {
+      confirmation: ruleFindings.toConfirmation(ruleVerdict),
+      focus: ruleFindings.focus,
+      focusConfirmation: ruleFindings.focusConfirmation,
+      verdict: ruleVerdict,
+    },
   });
-  const { intensityRef, pairErrorRef, rootErrorRef, statusRef, ...flow } =
-    useRelationshipCreateFlow({
-      bookContextKind: bookContext.kind,
-      directionality: effectiveDirectionality,
-      form,
-      onFamilyCycle: familyCycle.report,
-      orientation: role ?? "forward",
-    });
+  const { pairErrorRef, rootErrorRef, statusRef, ...flow } = useRelationshipCreateFlow({
+    bookContextKind: bookContext.kind,
+    directionality: effectiveDirectionality,
+    form,
+    onRuleFindings: ruleFindings.report,
+    orientation: role ?? "forward",
+  });
   const bookChange = useRelationshipCreateBookChange({
     focusCharacterId: subject.focusCharacter?.id ?? null,
     form,
     onBookChanged: () => {
       resetRole();
-      familyCycle.clear();
+      ruleFindings.clear();
       flow.resetSections();
     },
   });
@@ -153,6 +177,20 @@ export function RelationshipCreateForm({
   const isBookBlocked = bookContext.kind === "blocked";
   const isDraftDirty = isDirty || role !== null;
   const hasUnsavedDetails = Object.values(dirtyFields.bookState ?? {}).some(Boolean);
+  const openExisting: RelationshipExistingActionHandler | undefined =
+    onOpenExisting === undefined
+      ? undefined
+      : (action) => onOpenExisting({ action, hasUnsavedDetails });
+  const duplicate = isBookBlocked ? null : duplicateNotice.duplicate;
+  const ruleNotice =
+    isBookBlocked || submitGate.ruleNotice === null || source === null || edge === null
+      ? null
+      : { ...submitGate.ruleNotice, candidate: toTypeLabel(edge), firstId: source.id };
+  const rootErrorMessage = errors.root?.server?.message;
+  const hasMessages =
+    duplicate !== null ||
+    ruleNotice !== null ||
+    (rootErrorMessage !== undefined && rootErrorMessage !== "");
 
   useEffect(() => {
     onDraftChange({ isDirty: isDraftDirty, isPending: isSubmitting });
@@ -190,18 +228,19 @@ export function RelationshipCreateForm({
     existing.clearConflict();
   }
 
-  async function save(
-    values: RelationshipFormValues,
-    { allowFamilyCycle }: { allowFamilyCycle: boolean },
-  ) {
+  async function save(values: RelationshipFormValues) {
+    if (submitGate.isRoleMissing) {
+      submitGate.revealRoleError();
+      return;
+    }
     const savedSemantics = toRelationshipCreateSemantics({ draft: values, orientation: role });
     if (savedSemantics === null) return;
     existing.clearConflict();
     try {
       const created = await createRelationship.mutateAsync(
         toCreateRelationshipRequest({
-          allowFamilyCycle,
           bookState: values.bookState,
+          confirmWarnings: submitGate.confirmWarnings,
           semantics: savedSemantics,
         }),
       );
@@ -228,55 +267,36 @@ export function RelationshipCreateForm({
     }
   }
 
-  const submit = handleSubmit(
-    (values) => save(values, { allowFamilyCycle: false }),
-    flow.rejectSubmit,
-  );
-  const submitAllowingFamilyCycle = handleSubmit(
-    (values) => save(values, { allowFamilyCycle: true }),
-    flow.rejectSubmit,
-  );
-
-  function confirmFamilyCycle() {
-    if (isSubmitting || familyCycle.warning === null || !familyCycle.warning.overridable) return;
-    if (submitGate.isBlocked) {
-      submitGate.focusReason();
-      return;
-    }
-    void submitAllowingFamilyCycle();
-  }
+  const submit = handleSubmit(save, flow.rejectSubmit);
 
   return (
     <form
-      className="flex min-h-0 flex-1 flex-col gap-4"
+      className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(event) => {
         if (isSubmitting || isBookBlocked) {
           event.preventDefault();
           return;
         }
-        if (submitGate.isBlocked) {
+        if (submitGate.holdsSubmit) {
           event.preventDefault();
-          submitGate.focusReason();
+          submitGate.focusBlocker();
           return;
         }
         void submit(event);
       }}
     >
-      <div className="-mx-3 flex min-h-0 flex-col gap-4 overflow-y-auto px-3 py-0.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 sm:px-6">
         <RelationshipCreateMainFields
           book={{ context: bookContext, onChange: bookChange.requestBookChange }}
           control={control}
           draft={draft}
-          duplicateNotice={submitGate.duplicateNotice}
           errors={errors}
           existing={{
             block: existing.block,
             conflictActions: existing.conflictActions,
-            onOpen:
-              onOpenExisting === undefined
-                ? undefined
-                : (action) => onOpenExisting({ action, hasUnsavedDetails }),
+            duplicate: duplicateNotice.duplicate,
+            onOpen: openExisting,
             onRetryFocusLost: () => form.setFocus("type"),
           }}
           participants={{
@@ -294,16 +314,45 @@ export function RelationshipCreateForm({
           }}
           type={{ actions: typeActions }}
         />
+        {hasMessages ? (
+          <div className="flex min-w-0 flex-col gap-2">
+            {duplicate === null ? null : (
+              <RelationshipCreateDuplicateNotice
+                {...duplicate}
+                messageId={duplicateNotice.messageId}
+                onOpenExisting={openExisting}
+                ref={duplicateNoticeRef}
+              />
+            )}
+            {ruleNotice === null ? null : (
+              <RelationshipRuleNotice
+                blockTitle={tRules("block.title")}
+                candidate={ruleNotice.candidate}
+                checkboxRef={ruleFindings.checkboxRef}
+                confirmation={ruleNotice.confirmation}
+                headingRef={ruleFindings.headingRef}
+                reasonId={ruleNotice.reasonId}
+                related={{ firstId: ruleNotice.firstId, items: existing.pairItems }}
+                verdict={ruleNotice.verdict}
+              />
+            )}
+            <div className="outline-none empty:hidden" ref={rootErrorRef} tabIndex={-1}>
+              <RelationshipFormRootError message={rootErrorMessage} />
+            </div>
+          </div>
+        ) : null}
         {isBookBlocked ? null : (
-          <>
-            <RelationshipCreateDetailsSection
-              onOpenChange={(open) => flow.setSectionOpen("details", open)}
-              open={flow.sections.details}
-            >
-              <RelationshipCreateDetailsFields
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h3 className="font-heading text-sm font-semibold text-foreground">
+                {tDetails("section")}
+              </h3>
+              <span className="text-xs text-muted-foreground">{tDetails("optional")}</span>
+            </div>
+            <div className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border bg-card">
+              <RelationshipCreateStateSection
                 control={control}
                 errors={errors}
-                intensityRef={intensityRef}
                 onOpenChange={(open) => flow.setSectionOpen("state", open)}
                 onStatusEnded={flow.openEndings}
                 open={flow.sections.state}
@@ -325,19 +374,9 @@ export function RelationshipCreateForm({
                 onOpenChange={(open) => flow.setSectionOpen("spoilers", open)}
                 open={flow.sections.spoilers}
               />
-            </RelationshipCreateDetailsSection>
-            {familyCycle.warning === null ? null : (
-              <RelationshipFamilyCycleNotice
-                isPending={isSubmitting}
-                onConfirm={confirmFamilyCycle}
-                overridable={familyCycle.warning.overridable}
-              />
-            )}
-          </>
+            </div>
+          </div>
         )}
-        <div className="outline-none empty:hidden" ref={rootErrorRef} tabIndex={-1}>
-          <RelationshipFormRootError message={errors.root?.server?.message} />
-        </div>
       </div>
       <RelationshipCreateFooter
         inactive={submitGate.inactive}

@@ -96,8 +96,6 @@ export type CharacterImportBundleDto =
            */
           endedPage: number | null;
           hideRelationshipAsSpoiler: boolean;
-          /** @nullable */
-          intensity: "low" | "medium" | "high" | null;
           /**
            * @maximum 2147483647
            * @exclusiveMinimum 0
@@ -562,8 +560,6 @@ export type CharacterImportBundleDto =
            */
           endedPage: number | null;
           hideRelationshipAsSpoiler: boolean;
-          /** @nullable */
-          intensity: "low" | "medium" | "high" | null;
           /**
            * @maximum 2147483647
            * @exclusiveMinimum 0

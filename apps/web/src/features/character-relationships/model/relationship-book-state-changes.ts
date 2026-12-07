@@ -29,7 +29,6 @@ function toEffectiveBookState(state: RelationshipBookStateFormInput): EffectiveB
     endedChapter: toEffectiveText(state.endedChapter),
     endedPage: state.endedPage,
     hideRelationshipAsSpoiler: state.hideRelationshipAsSpoiler,
-    intensity: state.intensity,
     introducedAudio: toEffectiveAudio(state.introducedAudio),
     introducedChapter: toEffectiveText(state.introducedChapter),
     introducedPage: state.introducedPage,

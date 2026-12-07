@@ -11,8 +11,8 @@ import type { CreateCharacterRelationshipInputDtoInitialBookStatesItem } from ".
 import type { CreateCharacterRelationshipInputDtoType } from "./createCharacterRelationshipInputDtoType";
 
 export interface CreateCharacterRelationshipInputDto {
-  allowFamilyCycle?: boolean;
   category: CreateCharacterRelationshipInputDtoCategory;
+  confirmWarnings?: boolean;
   /**
    * @maxLength 60
    * @nullable

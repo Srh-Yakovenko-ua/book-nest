@@ -113,7 +113,6 @@ const bookStateSelect = {
   endedChapter: true,
   endedPage: true,
   hideRelationshipAsSpoiler: true,
-  intensity: true,
   introducedAudioSeconds: true,
   introducedChapter: true,
   introducedPage: true,

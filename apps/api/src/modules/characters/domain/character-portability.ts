@@ -24,7 +24,6 @@ import {
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipDirectionalitySchema,
-  RelationshipIntensitySchema,
   RelationshipTypeSchema,
 } from "@app/shared";
 import { parseISO } from "date-fns";
@@ -118,7 +117,6 @@ export type ExportBookStateRow = {
   endedChapter: Nullable<string>;
   endedPage: Nullable<number>;
   hideRelationshipAsSpoiler: boolean;
-  intensity: Nullable<string>;
   introducedAudioSeconds: Nullable<number>;
   introducedChapter: Nullable<string>;
   introducedPage: Nullable<number>;
@@ -262,7 +260,6 @@ export type ImportBookStateRow = {
   endedPage: Nullable<number>;
   hideRelationshipAsSpoiler: boolean;
   id: string;
-  intensity: Nullable<string>;
   introducedAudioSeconds: Nullable<number>;
   introducedChapter: Nullable<string>;
   introducedPage: Nullable<number>;
@@ -914,7 +911,6 @@ function planRelationship({
       endedPage: bookState.endedPage,
       hideRelationshipAsSpoiler: bookState.hideRelationshipAsSpoiler,
       id: newId(),
-      intensity: bookState.intensity,
       introducedAudioSeconds: bookState.introducedAudioSeconds,
       introducedChapter: emptyToNull(bookState.introducedChapter),
       introducedPage: bookState.introducedPage,
@@ -1041,7 +1037,6 @@ function serializeBookState(
     endedChapter: row.endedChapter,
     endedPage: row.endedPage,
     hideRelationshipAsSpoiler: row.hideRelationshipAsSpoiler,
-    intensity: row.intensity === null ? null : RelationshipIntensitySchema.parse(row.intensity),
     introducedAudioSeconds: row.introducedAudioSeconds,
     introducedChapter: row.introducedChapter,
     introducedPage: row.introducedPage,

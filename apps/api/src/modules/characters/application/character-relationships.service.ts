@@ -1,12 +1,11 @@
 import type {
   CharacterRelationshipDeletionResultView,
   CharacterRelationshipDetailsView,
-  CharacterRelationshipDiagnosticView,
   CreateCharacterRelationship,
   Nullable,
-  RelationshipCategory,
   RelationshipDirectionality,
   RelationshipIdentity,
+  RelationshipRuleFindingsDetails,
   RelationshipType,
   UpdateCharacterRelationship,
 } from "@app/shared";
@@ -16,14 +15,15 @@ import {
   CHARACTER_RELATIONSHIP_ERROR_CODES,
   collapseSpaces,
   duplicateCandidateTypes,
+  isCatalogRelationshipType,
   isDuplicateRelationship,
   normalizeName,
-  RelationshipTypeSchema,
 } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { CharacterRelationshipModel } from "../../../generated/prisma/models.js";
+import type { RelationshipEdgeEndpoints } from "../domain/character-relationship-graph.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
@@ -32,12 +32,15 @@ import {
   buildRelationshipLockKey,
   buildRelationshipPairLockKey,
   canonicalizeRelationshipEndpoints,
-  detectFamilyDiagnostics,
+  isLineageRelationshipType,
+  listLineageRelationshipTypes,
 } from "../domain/character-relationship-graph.js";
+import { collectRelationshipRuleFindings } from "../domain/character-relationship-rule-findings.js";
 import {
   buildBookStateData,
   buildUpdateData,
   dedupeBookStates,
+  hasRelationshipIdentityChanged,
   resolveDirectionality,
   resolvePatchedCustomType,
   resolvePatchedRoleLabels,
@@ -94,7 +97,7 @@ export class CharacterRelationshipsService {
       });
     }
 
-    const result = await this.transactionRunner.run(async (tx) => {
+    const row = await this.transactionRunner.run(async (tx) => {
       await this.assertCharactersOwned({
         characterIds: [canonical.sourceCharacterId, canonical.targetCharacterId],
         tx,
@@ -117,14 +120,13 @@ export class CharacterRelationshipsService {
       };
       await this.lockRelationshipIdentity({ identity, tx, userId });
       await this.assertNoDuplicate({ identity, tx, userId });
-      const diagnostics = await this.runFamilyDiagnostics({
-        allowFamilyCycle: input.allowFamilyCycle,
+      await this.assertRelationshipRules({
         candidate: {
           sourceCharacterId: canonical.sourceCharacterId,
           targetCharacterId: canonical.targetCharacterId,
           type: input.type,
         },
-        category: input.category,
+        confirmWarnings: input.confirmWarnings,
         tx,
         userId,
       });
@@ -155,17 +157,13 @@ export class CharacterRelationshipsService {
       if (customType !== null) {
         await this.recordCustomTypeUse({ directionality, name: customType, now, tx, userId });
       }
-      const row = await this.contextService.loadDetails(
-        { relationshipId: relationship.id, userId },
-        tx,
-      );
-      return { diagnostics, row };
+      return this.contextService.loadDetails({ relationshipId: relationship.id, userId }, tx);
     });
 
     return toRelationshipDetailsView({
-      bookStates: result.row.bookStates,
-      diagnostics: result.diagnostics,
-      relationship: result.row,
+      bookStates: row.bookStates,
+      diagnostics: [],
+      relationship: row,
     });
   }
 
@@ -205,7 +203,7 @@ export class CharacterRelationshipsService {
     userId: string;
   }): Promise<CharacterRelationshipDetailsView> {
     const now = new Date();
-    const result = await this.transactionRunner.run(async (tx) => {
+    const row = await this.transactionRunner.run(async (tx) => {
       const existing = await this.relationshipsRepository.findOwnedRelationshipBare(
         { relationshipId, userId },
         tx,
@@ -215,13 +213,9 @@ export class CharacterRelationshipsService {
           code: CHARACTER_RELATIONSHIP_ERROR_CODES.notFound,
         });
       }
-      const {
-        data,
-        effectiveCategory,
-        effectiveCustomType,
-        effectiveDirectionality,
-        effectiveType,
-      } = buildUpdateData({ existing, input });
+      const { data, effectiveCustomType, effectiveDirectionality, effectiveType } = buildUpdateData(
+        { existing, input },
+      );
 
       const canonical = canonicalizeRelationshipEndpoints({
         directionality: effectiveDirectionality,
@@ -232,29 +226,22 @@ export class CharacterRelationshipsService {
         targetLabel:
           input.targetLabel === undefined ? existing.targetLabel : emptyToNull(input.targetLabel),
       });
-      const effectiveNormalizedCustomType =
-        effectiveCustomType === null ? null : normalizeName(effectiveCustomType);
-      const storedNormalizedCustomType =
-        existing.customType === null ? null : normalizeName(existing.customType);
-      const identityChanged =
-        effectiveType !== existing.type ||
-        effectiveDirectionality !== existing.directionality ||
-        effectiveNormalizedCustomType !== storedNormalizedCustomType;
+      const identity: RelationshipIdentity = {
+        directionality: effectiveDirectionality,
+        normalizedCustomType:
+          effectiveCustomType === null ? null : normalizeName(effectiveCustomType),
+        sourceCharacterId: canonical.sourceCharacterId,
+        targetCharacterId: canonical.targetCharacterId,
+        type: effectiveType,
+      };
 
-      if (identityChanged) {
+      if (hasRelationshipIdentityChanged({ next: identity, stored: existing })) {
         if (canonical.sourceCharacterId !== existing.sourceCharacterId) {
           data.sourceCharacterId = canonical.sourceCharacterId;
           data.sourceLabel = canonical.sourceLabel;
           data.targetCharacterId = canonical.targetCharacterId;
           data.targetLabel = canonical.targetLabel;
         }
-        const identity: RelationshipIdentity = {
-          directionality: effectiveDirectionality,
-          normalizedCustomType: effectiveNormalizedCustomType,
-          sourceCharacterId: canonical.sourceCharacterId,
-          targetCharacterId: canonical.targetCharacterId,
-          type: effectiveType,
-        };
         await this.lockRelationshipIdentity({ identity, tx, userId });
         await this.assertNoDuplicate({
           excludeRelationshipId: relationshipId,
@@ -262,23 +249,19 @@ export class CharacterRelationshipsService {
           tx,
           userId,
         });
+        await this.assertRelationshipRules({
+          candidate: {
+            sourceCharacterId: canonical.sourceCharacterId,
+            targetCharacterId: canonical.targetCharacterId,
+            type: effectiveType,
+          },
+          confirmWarnings: input.confirmWarnings,
+          excludeRelationshipId: relationshipId,
+          tx,
+          userId,
+        });
       }
 
-      const diagnostics =
-        effectiveType === existing.type && effectiveCategory === existing.category
-          ? []
-          : await this.runFamilyDiagnostics({
-              allowFamilyCycle: input.allowFamilyCycle,
-              candidate: {
-                sourceCharacterId: canonical.sourceCharacterId,
-                targetCharacterId: canonical.targetCharacterId,
-                type: effectiveType,
-              },
-              category: effectiveCategory,
-              excludeRelationshipId: relationshipId,
-              tx,
-              userId,
-            });
       await this.relationshipsRepository.updateRelationship({ data, relationshipId, userId }, tx);
       await this.recordPatchDictionaryUsage({
         effectiveCustomType,
@@ -290,14 +273,13 @@ export class CharacterRelationshipsService {
         tx,
         userId,
       });
-      const row = await this.contextService.loadDetails({ relationshipId, userId }, tx);
-      return { diagnostics, row };
+      return this.contextService.loadDetails({ relationshipId, userId }, tx);
     });
 
     return toRelationshipDetailsView({
-      bookStates: result.row.bookStates,
-      diagnostics: result.diagnostics,
-      relationship: result.row,
+      bookStates: row.bookStates,
+      diagnostics: [],
+      relationship: row,
     });
   }
 
@@ -347,6 +329,60 @@ export class CharacterRelationshipsService {
     if (hasDuplicate) {
       throw new ConflictError("This relationship already exists", {
         code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate,
+      });
+    }
+  }
+
+  private async assertRelationshipRules({
+    candidate,
+    confirmWarnings,
+    excludeRelationshipId,
+    tx,
+    userId,
+  }: {
+    candidate: RelationshipEdgeEndpoints;
+    confirmWarnings: boolean;
+    excludeRelationshipId?: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    if (!isCatalogRelationshipType(candidate.type)) {
+      return;
+    }
+    const pairRelationships = await this.relationshipsRepository.findPairRelationships(
+      {
+        excludeRelationshipId,
+        firstCharacterId: candidate.sourceCharacterId,
+        secondCharacterId: candidate.targetCharacterId,
+        userId,
+      },
+      tx,
+    );
+    const lineageEdges = isLineageRelationshipType(candidate.type)
+      ? await this.relationshipsRepository.findLineageEdges(
+          { excludeRelationshipId, types: listLineageRelationshipTypes(), userId },
+          tx,
+        )
+      : [];
+    const findings = collectRelationshipRuleFindings({
+      candidate,
+      lineageEdges,
+      pairRelationships,
+    });
+    if (findings.length === 0) {
+      return;
+    }
+    const details: RelationshipRuleFindingsDetails = { findings };
+    if (findings.some((finding) => finding.severity === "block")) {
+      throw new ConflictError("This relationship contradicts another relationship of the pair", {
+        code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleConflict,
+        details,
+      });
+    }
+    if (!confirmWarnings) {
+      throw new ConflictError("This relationship needs an explicit confirmation", {
+        code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+        details,
       });
     }
   }
@@ -453,52 +489,5 @@ export class CharacterRelationshipsService {
         tx,
       );
     }
-  }
-
-  private async runFamilyDiagnostics({
-    allowFamilyCycle,
-    candidate,
-    category,
-    excludeRelationshipId,
-    tx,
-    userId,
-  }: {
-    allowFamilyCycle: boolean;
-    candidate: { sourceCharacterId: string; targetCharacterId: string; type: RelationshipType };
-    category: RelationshipCategory;
-    excludeRelationshipId?: string;
-    tx: Prisma.TransactionClient;
-    userId: string;
-  }): Promise<CharacterRelationshipDiagnosticView[]> {
-    if (category !== "family") {
-      return [];
-    }
-    const existingEdges = await this.relationshipsRepository.findFamilyAncestryEdges(
-      { excludeRelationshipId, userId },
-      tx,
-    );
-    const diagnostics = detectFamilyDiagnostics({
-      candidate,
-      existingEdges: existingEdges.map((edge) => ({
-        sourceCharacterId: edge.sourceCharacterId,
-        targetCharacterId: edge.targetCharacterId,
-        type: RelationshipTypeSchema.parse(edge.type),
-      })),
-    });
-    const conflict = diagnostics.find((diagnostic) => diagnostic.severity === "conflict");
-    if (conflict !== undefined) {
-      throw new ConflictError(conflict.message, {
-        code: CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected,
-        details: { severity: conflict.severity },
-      });
-    }
-    const warning = diagnostics.find((diagnostic) => diagnostic.severity === "warning");
-    if (warning !== undefined && !allowFamilyCycle) {
-      throw new ConflictError(warning.message, {
-        code: CHARACTER_RELATIONSHIP_ERROR_CODES.familyCycleDetected,
-        details: { severity: warning.severity },
-      });
-    }
-    return diagnostics.filter((diagnostic) => diagnostic.severity === "warning");
   }
 }

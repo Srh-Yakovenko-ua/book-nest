@@ -202,7 +202,7 @@ export function RelationshipDetailsContent({
               relationship={details.relationship}
             />
 
-            {details.effectiveState === null ? null : (
+            {details.effectiveState === null || details.effectiveState.status === null ? null : (
               <section className="flex flex-col gap-2">
                 <h3 className="text-sm font-semibold text-ink">{t("state")}</h3>
                 <ul className="flex flex-wrap gap-1.5">

@@ -4,7 +4,6 @@ import {
   READING_POSITION_QUERY_KEYS,
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
-  RelationshipIntensitySchema,
   type RelationshipReaderScope,
   RelationshipReaderScopeSchema,
   RelationshipTypeSchema,
@@ -96,7 +95,6 @@ export const CharacterRelationshipListQuerySchema = z
     bookId: z.uuid().optional(),
     categories: queryStringArray(RelationshipCategorySchema),
     contextBookId: z.uuid().optional(),
-    intensities: queryStringArray(RelationshipIntensitySchema),
     isCanonical: z.stringbool().optional(),
     otherCharacterId: z.uuid().optional(),
     q: z

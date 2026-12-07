@@ -8,7 +8,7 @@ import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { RelationshipBookStateDescription } from "./relationship-book-state-description";
 import { RelationshipStateBadges } from "./relationship-state-badges";
 
-export type RelationshipPanelShownState = Pick<SafeBookStateView, "intensity" | "status">;
+export type RelationshipPanelShownState = Pick<SafeBookStateView, "status">;
 
 type RelationshipBookRecordLabels = Pick<ReturnType<typeof useRelationshipLabels>, "statePosition">;
 
@@ -85,5 +85,5 @@ export function RelationshipPanelBookRecord({
 }
 
 function hasShownStateBadges(shownState: RelationshipPanelShownState): boolean {
-  return shownState.status !== null || shownState.intensity !== null;
+  return shownState.status !== null;
 }

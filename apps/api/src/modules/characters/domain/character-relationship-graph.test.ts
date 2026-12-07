@@ -4,7 +4,7 @@ import {
   buildRelationshipLockKey,
   buildRelationshipPairLockKey,
   canonicalizeRelationshipEndpoints,
-  detectFamilyDiagnostics,
+  detectLineageCycleFindings,
 } from "./character-relationship-graph.js";
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
@@ -134,30 +134,32 @@ describe("buildRelationshipPairLockKey", () => {
   });
 });
 
-describe("detectFamilyDiagnostics", () => {
+describe("detectLineageCycleFindings", () => {
+  const DAVE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const LINEAGE_CYCLE = { relationshipId: null, rule: "lineage_cycle", severity: "warning" };
+
   it("returns nothing for a symmetric family type", () => {
-    const diagnostics = detectFamilyDiagnostics({
+    const findings = detectLineageCycleFindings({
       candidate: { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "sibling_of" },
       existingEdges: [],
     });
 
-    expect(diagnostics).toEqual([]);
+    expect(findings).toEqual([]);
   });
 
-  it("flags a direct parent contradiction as a conflict", () => {
-    const diagnostics = detectFamilyDiagnostics({
+  it("returns nothing when no cycle is closed", () => {
+    const findings = detectLineageCycleFindings({
       candidate: { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
       existingEdges: [
-        { sourceCharacterId: BOB, targetCharacterId: ALICE, type: "biological_parent_of" },
+        { sourceCharacterId: ALICE, targetCharacterId: CAROL, type: "biological_parent_of" },
       ],
     });
 
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.severity).toBe("conflict");
+    expect(findings).toEqual([]);
   });
 
-  it("flags a deeper ancestry cycle as a warning", () => {
-    const diagnostics = detectFamilyDiagnostics({
+  it("reports a biological cycle through an intermediate character as one lineage_cycle warning", () => {
+    const findings = detectLineageCycleFindings({
       candidate: {
         sourceCharacterId: CAROL,
         targetCharacterId: ALICE,
@@ -169,18 +171,120 @@ describe("detectFamilyDiagnostics", () => {
       ],
     });
 
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.severity).toBe("warning");
+    expect(findings).toEqual([LINEAGE_CYCLE]);
   });
 
-  it("returns nothing when no cycle is closed", () => {
-    const diagnostics = detectFamilyDiagnostics({
-      candidate: { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
+  it("reports a cycle written with child, ancestor and descendant forms", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: ALICE, targetCharacterId: DAVE, type: "descendant_of" },
       existingEdges: [
-        { sourceCharacterId: ALICE, targetCharacterId: CAROL, type: "biological_parent_of" },
+        { sourceCharacterId: BOB, targetCharacterId: ALICE, type: "biological_child_of" },
+        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "ancestor_of" },
+        { sourceCharacterId: DAVE, targetCharacterId: CAROL, type: "biological_child_of" },
       ],
     });
 
-    expect(diagnostics).toEqual([]);
+    expect(findings).toEqual([LINEAGE_CYCLE]);
+  });
+
+  it("leaves a direct mutual biological pair to the pair rules", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
+      existingEdges: [
+        { sourceCharacterId: BOB, targetCharacterId: ALICE, type: "biological_parent_of" },
+      ],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it("leaves a direct mutual ancestor pair written with the inverse form to the pair rules", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "ancestor_of" },
+      existingEdges: [{ sourceCharacterId: ALICE, targetCharacterId: BOB, type: "descendant_of" }],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it("still reports a cycle through an intermediate when a direct mutual edge also exists", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
+      existingEdges: [
+        { sourceCharacterId: BOB, targetCharacterId: ALICE, type: "biological_parent_of" },
+        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
+        { sourceCharacterId: CAROL, targetCharacterId: ALICE, type: "biological_parent_of" },
+      ],
+    });
+
+    expect(findings).toEqual([LINEAGE_CYCLE]);
+  });
+
+  it("ignores a loop of guardians", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: CAROL, targetCharacterId: ALICE, type: "guardian_of" },
+      existingEdges: [
+        { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "guardian_of" },
+        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "guardian_of" },
+      ],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it("ignores a child who becomes the guardian of a biological ancestor", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: CAROL, targetCharacterId: ALICE, type: "guardian_of" },
+      existingEdges: [
+        { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
+        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
+      ],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it("does not let a ward edge close a biological cycle", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: {
+        sourceCharacterId: CAROL,
+        targetCharacterId: ALICE,
+        type: "biological_parent_of",
+      },
+      existingEdges: [
+        { sourceCharacterId: BOB, targetCharacterId: ALICE, type: "ward_of" },
+        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
+      ],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it("does not let adoptive and step edges join a longer cycle", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: {
+        sourceCharacterId: CAROL,
+        targetCharacterId: ALICE,
+        type: "biological_parent_of",
+      },
+      existingEdges: [
+        { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "adoptive_parent_of" },
+        { sourceCharacterId: CAROL, targetCharacterId: BOB, type: "step_child_of" },
+      ],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it("returns nothing for an adoptive candidate that would close a biological chain", () => {
+    const findings = detectLineageCycleFindings({
+      candidate: { sourceCharacterId: CAROL, targetCharacterId: ALICE, type: "adoptive_parent_of" },
+      existingEdges: [
+        { sourceCharacterId: ALICE, targetCharacterId: BOB, type: "biological_parent_of" },
+        { sourceCharacterId: BOB, targetCharacterId: CAROL, type: "biological_parent_of" },
+      ],
+    });
+
+    expect(findings).toEqual([]);
   });
 });

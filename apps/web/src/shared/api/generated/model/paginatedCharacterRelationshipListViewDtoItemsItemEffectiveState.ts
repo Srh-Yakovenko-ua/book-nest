@@ -5,7 +5,6 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
-import type { PaginatedCharacterRelationshipListViewDtoItemsItemEffectiveStateIntensity } from "./paginatedCharacterRelationshipListViewDtoItemsItemEffectiveStateIntensity";
 import type { PaginatedCharacterRelationshipListViewDtoItemsItemEffectiveStateStatus } from "./paginatedCharacterRelationshipListViewDtoItemsItemEffectiveStateStatus";
 
 /**
@@ -32,8 +31,6 @@ export type PaginatedCharacterRelationshipListViewDtoItemsItemEffectiveState = {
    */
   endedPage: number | null;
   id: string;
-  /** @nullable */
-  intensity: PaginatedCharacterRelationshipListViewDtoItemsItemEffectiveStateIntensity;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991

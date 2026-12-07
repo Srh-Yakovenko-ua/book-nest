@@ -131,7 +131,6 @@ export class CharacterRelationshipsController {
     required: false,
   })
   @ApiQuery({ description: "Comma-separated or repeated", name: "statuses", required: false })
-  @ApiQuery({ description: "Comma-separated or repeated", name: "intensities", required: false })
   @ApiQuery({ name: "isCanonical", required: false })
   @ApiQuery({
     enum: CharacterRelationshipListSortSchema.options,
@@ -211,7 +210,10 @@ export class CharacterRelationshipsController {
       "Validation, self-reference, direction mismatch, or a character not linked to an initial state's book (relationship_book_context_invalid)",
   })
   @ApiBody({ type: CreateCharacterRelationshipInputDto })
-  @ApiConflictResponse({ description: "Duplicate relationship or family cycle" })
+  @ApiConflictResponse({
+    description:
+      "Duplicate relationship, a relationship rule conflict or an unconfirmed rule warning",
+  })
   @ApiCreatedResponse({
     description: "The created relationship",
     type: CharacterRelationshipDetailsViewDto,
@@ -308,7 +310,10 @@ export class CharacterRelationshipsController {
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: UpdateCharacterRelationshipInputDto })
-  @ApiConflictResponse({ description: "Duplicate relationship or family cycle" })
+  @ApiConflictResponse({
+    description:
+      "Duplicate relationship, a relationship rule conflict or an unconfirmed rule warning",
+  })
   @ApiNotFoundResponse({ description: "Relationship not found" })
   @ApiOkResponse({
     description: "The updated relationship",

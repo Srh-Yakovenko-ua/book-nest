@@ -68,41 +68,46 @@ export function RelationshipParticipantFields({
       className="flex min-w-0 flex-col gap-3"
     >
       <legend className="sr-only">{t("legend")}</legend>
-      {focusSlot === null ? (
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <ParticipantPickerField
-            {...slot}
-            error={errors.source}
-            excludedIds={toExcludedIds({ focusId, other: target })}
-            label={t("source")}
-            name="source"
-          />
-          <ParticipantPickerField
-            {...slot}
-            error={errors.target}
-            excludedIds={toExcludedIds({ focusId, other: source })}
-            label={t("target")}
-            name="target"
-          />
-        </div>
-      ) : (
-        <>
-          <div className="flex min-w-0 flex-col gap-1">
-            <RelationshipFocusParticipant
-              id={toParticipantInputId(focusSlot.name)}
-              participant={focusSlot.participant}
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        {focusSlot === null ? (
+          <>
+            <ParticipantPickerField
+              {...slot}
+              error={errors.source}
+              excludedIds={toExcludedIds({ focusId, other: target })}
+              label={t("source")}
+              name="source"
             />
-            <FieldError error={errors[focusSlot.name]} id={toParticipantErrorId(focusSlot.name)} />
-          </div>
-          <ParticipantPickerField
-            {...slot}
-            error={errors[PARTICIPANT_COUNTERPART[focusSlot.name]]}
-            excludedIds={[focusSlot.participant.id]}
-            label={t("with")}
-            name={PARTICIPANT_COUNTERPART[focusSlot.name]}
-          />
-        </>
-      )}
+            <ParticipantPickerField
+              {...slot}
+              error={errors.target}
+              excludedIds={toExcludedIds({ focusId, other: source })}
+              label={t("target")}
+              name="target"
+            />
+          </>
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-col gap-2">
+              <RelationshipFocusParticipant
+                id={toParticipantInputId(focusSlot.name)}
+                participant={focusSlot.participant}
+              />
+              <FieldError
+                error={errors[focusSlot.name]}
+                id={toParticipantErrorId(focusSlot.name)}
+              />
+            </div>
+            <ParticipantPickerField
+              {...slot}
+              error={errors[PARTICIPANT_COUNTERPART[focusSlot.name]]}
+              excludedIds={[focusSlot.participant.id]}
+              label={t("target")}
+              name={PARTICIPANT_COUNTERPART[focusSlot.name]}
+            />
+          </>
+        )}
+      </div>
       {pairError === undefined ? null : (
         <p
           className="text-sm text-error outline-none"

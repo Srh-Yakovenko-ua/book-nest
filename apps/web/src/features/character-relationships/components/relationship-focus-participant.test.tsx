@@ -29,7 +29,7 @@ describe("RelationshipFocusParticipant", () => {
     expect(screen.getByText(CONQUEROR.qualifier)).not.toHaveClass("truncate");
   });
 
-  it("keeps the focus label and the whole qualified name as screen reader text", () => {
+  it("shows the focus label and keeps the whole qualified name as screen reader text", () => {
     renderWithProviders(
       <RelationshipFocusParticipant id="relationship-source" participant={CONQUEROR.participant} />,
     );

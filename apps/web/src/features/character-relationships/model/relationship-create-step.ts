@@ -4,7 +4,7 @@ import type { RelationshipCreateBookContext } from "./relationship-book-step";
 import type { RelationshipFormField, RelationshipParticipant } from "./relationship-form-schema";
 import type { RelationshipFieldErrorReason } from "./relationship-save-error";
 
-export const CREATE_SECTIONS = ["details", "state", "positions", "endings", "spoilers"] as const;
+export const CREATE_SECTIONS = ["state", "positions", "endings", "spoilers"] as const;
 
 export type RelationshipCreateBookContextKind = RelationshipCreateBookContext["kind"];
 
@@ -15,7 +15,6 @@ export type RelationshipCreateErrorReveal = {
 
 export type RelationshipCreateFocusTarget =
   | { field: RelationshipFormField; kind: "field" }
-  | { kind: "intensity" }
   | { kind: "pair" }
   | { kind: "root" }
   | { kind: "status" };
@@ -37,7 +36,7 @@ const CREATE_FIELDS = {
     "bookState.isDescriptionSpoiler",
     "bookState.hideRelationshipAsSpoiler",
   ],
-  state: ["bookState.status", "bookState.intensity", "bookState.description"],
+  state: ["bookState.status", "bookState.description"],
 } as const satisfies Record<string, readonly RelationshipFormField[]>;
 
 const CREATE_FIELD_ORDER = [
@@ -49,12 +48,6 @@ const CREATE_FIELD_ORDER = [
 ] as const satisfies readonly RelationshipFormField[];
 
 const CREATE_SECTION_FIELDS = {
-  details: [
-    ...CREATE_FIELDS.state,
-    ...CREATE_FIELDS.introduced,
-    ...CREATE_FIELDS.ended,
-    ...CREATE_FIELDS.spoilers,
-  ],
   endings: CREATE_FIELDS.ended,
   positions: [...CREATE_FIELDS.introduced, ...CREATE_FIELDS.ended],
   spoilers: CREATE_FIELDS.spoilers,
@@ -134,8 +127,6 @@ function toCreateFocusTarget({
   switch (field) {
     case "bookId":
       return bookContextKind === "choice" ? { field, kind: "field" } : { kind: "pair" };
-    case "bookState.intensity":
-      return { kind: "intensity" };
     case "bookState.status":
       return { kind: "status" };
     case "category":
