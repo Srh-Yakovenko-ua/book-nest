@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -40,6 +41,23 @@ const BOOK = CREATE_BOOKS.first;
 const { ciri: CIRI, geralt: GERALT } = CREATE_PEOPLE;
 
 const SECRET_STATUS_HINT = editor.state.statusHint.replace("{secret}", copy.statuses.hidden);
+
+const translatePairTitle = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "relationships.pairTitles",
+});
+
+const FRIENDSHIP_TITLE = translatePairTitle("friend_of", { first: "other", second: "other" });
+
+const FRIENDSHIP_SUMMARY = editor.role.pairSummary
+  .replace("{first}", GERALT.name)
+  .replace("{second}", CIRI.name)
+  .replace("{title}", FRIENDSHIP_TITLE.toLocaleLowerCase("uk"));
+
+const SHOWN_TEXT = { ignore: "[aria-live]" } as const;
+
+const ENDING_INPUT = { chapter: "12", invalidAudio: "abc" } as const;
 
 const DESCRIPTION_COUNTER = { empty: "0/5000", fiveLetters: "5/5000" } as const;
 
@@ -84,6 +102,10 @@ const SPOILER_TOGGLES = [
   },
 ] as const;
 
+function addEndingButton(): HTMLElement {
+  return screen.getByRole("button", { name: editor.positions.addEnded });
+}
+
 function beginningField(role: "spinbutton" | "textbox", name: string): HTMLElement {
   return within(screen.getByRole("group", { name: editor.positions.introduced })).getByRole(role, {
     name,
@@ -99,11 +121,21 @@ async function chooseFriendship() {
 }
 
 function detailsTrigger(): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(`^${editor.details.section}`) });
+  return screen.getByRole("button", { name: editor.details.section });
+}
+
+function endingField(role: "spinbutton" | "textbox", name: string): HTMLElement {
+  return within(screen.getByRole("group", { name: editor.positions.ended })).getByRole(role, {
+    name,
+  });
 }
 
 function spoilerSwitch(name: string): HTMLElement {
   return screen.getByRole("switch", { name });
+}
+
+function stateTrigger(): HTMLElement {
+  return screen.getByRole("button", { name: editor.state.section });
 }
 
 function statusChip(name: string): HTMLElement {
@@ -122,20 +154,33 @@ afterEach(() => {
 });
 
 describe("RelationshipCreateDetailsSection opening", () => {
-  it("keeps the book details collapsed under a hint of what they hold", () => {
+  it("D8 keeps «Додатково для цієї книги» collapsed under its name alone", () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     expect(detailsTrigger()).toHaveAttribute("aria-expanded", "false");
-    expect(detailsTrigger()).toHaveTextContent(editor.details.hint);
     expect(screen.queryByRole("radiogroup", { name: editor.state.status })).not.toBeInTheDocument();
   });
 
-  it("S01 R15 opens on an active status, no strength, an empty description and both sections closed", async () => {
+  it("D7 opens with the state and description open and the positions and spoilers closed", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await userEvent.click(detailsTrigger());
 
     expect(detailsTrigger()).toHaveAttribute("aria-expanded", "true");
+    expect(stateTrigger()).toHaveAttribute("aria-expanded", "true");
+    expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false");
+    expect(spoilersTrigger()).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("group", { name: editor.positions.introduced }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  it("S01 R15 opens on an active status, no strength and an empty description", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+
     expect(statusChip(copy.statuses.active)).toBeChecked();
     expect(
       within(screen.getByRole("radiogroup", { name: editor.state.intensity })).getByRole("radio", {
@@ -143,9 +188,18 @@ describe("RelationshipCreateDetailsSection opening", () => {
       }),
     ).toBeChecked();
     expect(descriptionField()).toHaveValue("");
-    expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false");
-    expect(spoilersTrigger()).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  it("R28 keeps the description after «Стан і опис» is collapsed and opened again", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.type(descriptionField(), CREATE_DESCRIPTION);
+    await userEvent.click(stateTrigger());
+    expect(stateTrigger()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(stateTrigger());
+
+    expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
   });
 
   it("R28 S09 keeps the filled details and the opened sections after the details are collapsed", async () => {
@@ -222,7 +276,7 @@ describe("RelationshipCreateDetailsSection description", () => {
 });
 
 describe("RelationshipCreateDetailsSection positions", () => {
-  it("names the section after the book positions and describes each boundary as a place in the book", async () => {
+  it("names the section after the book positions and describes the beginning as a place in the book", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await userEvent.click(detailsTrigger());
@@ -232,9 +286,79 @@ describe("RelationshipCreateDetailsSection positions", () => {
     expect(
       screen.getByRole("group", { name: editor.positions.introduced }),
     ).toHaveAccessibleDescription(editor.positions.introducedHint);
+  });
+
+  it("shows the beginning first and keeps the ending behind «Додати завершення»", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(positionsTrigger());
+
+    expect(screen.getByRole("group", { name: editor.positions.introduced })).toBeInTheDocument();
+    expect(addEndingButton()).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: editor.positions.ended })).not.toBeInTheDocument();
+  });
+
+  it("adds the ending, described as a place in the book, once «Додати завершення» is pressed", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(positionsTrigger());
+    await userEvent.click(addEndingButton());
+
     expect(screen.getByRole("group", { name: editor.positions.ended })).toHaveAccessibleDescription(
       editor.positions.endedHint,
     );
+    expect(
+      screen.queryByRole("button", { name: editor.positions.addEnded }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("moves the focus to the ending chapter once «Додати завершення» is pressed", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(positionsTrigger());
+    await userEvent.click(addEndingButton());
+
+    await waitFor(() => expect(endingField("textbox", editor.positions.chapter)).toHaveFocus());
+  });
+
+  it("S04 shows the ending at once when the status turns ended", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(statusChip(copy.statuses.ended));
+
+    expect(screen.getByRole("group", { name: editor.positions.ended })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: editor.positions.addEnded }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("R28 keeps a filled ending in view after the positions are collapsed and opened again", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(positionsTrigger());
+    await userEvent.click(addEndingButton());
+    await userEvent.type(endingField("textbox", editor.positions.chapter), ENDING_INPUT.chapter);
+    await userEvent.click(positionsTrigger());
+    expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(positionsTrigger());
+
+    expect(endingField("textbox", editor.positions.chapter)).toHaveValue(ENDING_INPUT.chapter);
+  });
+
+  it("R20 keeps a filled ending in view after the status goes back to active", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(statusChip(copy.statuses.ended));
+    await userEvent.type(endingField("textbox", editor.positions.chapter), ENDING_INPUT.chapter);
+    await userEvent.click(statusChip(copy.statuses.active));
+
+    expect(endingField("textbox", editor.positions.chapter)).toHaveValue(ENDING_INPUT.chapter);
   });
 
   it("S05 recommends a numeric chapter for reading progress", async () => {
@@ -371,6 +495,48 @@ describe("RelationshipCreateDetailsSection positions", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("R19 reopens the collapsed details and positions with the ending and focuses its invalid audio time", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseFriendship();
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(positionsTrigger());
+    await userEvent.click(addEndingButton());
+    await userEvent.type(endingField("textbox", editor.positions.audio), ENDING_INPUT.invalidAudio);
+    await userEvent.click(positionsTrigger());
+    await userEvent.click(detailsTrigger());
+    await userEvent.click(createButton());
+
+    await waitFor(() => expect(endingField("textbox", editor.positions.audio)).toHaveFocus());
+    expect(endingField("textbox", editor.positions.audio)).toHaveAccessibleDescription(
+      editor.errors.audioInvalid,
+    );
+    expect(createBodies()).toEqual([]);
+  });
+
+  it("R19 shows the ending at once and focuses the ending page the server rejected", async () => {
+    queueCreateReplies(
+      jsonResponse(
+        {
+          errorsMessages: [
+            { field: "initialBookStates.0.endedPage", message: "Page is out of range" },
+          ],
+        },
+        400,
+      ),
+    );
+    const { onClose } = renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseFriendship();
+    await userEvent.click(createButton());
+
+    await waitFor(() => expect(endingField("spinbutton", editor.positions.page)).toHaveFocus());
+    expect(endingField("spinbutton", editor.positions.page)).toHaveAccessibleDescription(
+      editor.errors.invalidValue,
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("RelationshipCreateDetailsSection spoilers", () => {
@@ -407,7 +573,7 @@ describe("RelationshipCreateDetailsSection spoilers", () => {
     );
   });
 
-  it("S02 P1-4 keeps the type in the author preview while the spoilers hide it from readers", async () => {
+  it("S02 P1-4 keeps the type in the author summary while the spoilers hide it from readers", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseFriendship();
@@ -416,11 +582,7 @@ describe("RelationshipCreateDetailsSection spoilers", () => {
     await userEvent.click(spoilerSwitch(editor.spoilers.type));
     await userEvent.click(spoilerSwitch(editor.spoilers.relationship));
 
-    expect(
-      within(screen.getByRole("region", { name: editor.preview.title })).getByText(
-        copy.types.friend_of,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(FRIENDSHIP_SUMMARY, SHOWN_TEXT)).toBeInTheDocument();
   });
 
   it("R23 opens the collapsed details on a spoiler switch the server rejected and describes it with its hint and the error", async () => {

@@ -22,6 +22,7 @@ import type {
   RelationshipRosterSearchState,
 } from "../api/use-relationship-roster-search";
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
+import type { RelationshipParticipantLineFit } from "./relationship-participant-chip";
 import type { RelationshipPickerStatusMessage } from "./relationship-picker-status";
 
 import { useRelationshipRosterSearch } from "../api/use-relationship-roster-search";
@@ -36,9 +37,14 @@ import {
 
 const PARTICIPANT_PICKER = {
   searchMaxLength: 100,
+  triggerFit: {
+    truncate: "h-11 sm:h-10",
+    wrap: "h-auto min-h-11 py-2 whitespace-normal sm:min-h-10",
+  },
 } as const;
 
 export type RelationshipPickerValueViewProps = {
+  lineFit?: RelationshipParticipantLineFit;
   participant: RelationshipParticipant;
   textRef: Ref<HTMLSpanElement>;
 };
@@ -67,6 +73,7 @@ type RelationshipParticipantPickerProps = {
   placeholder?: string;
   ref?: Ref<HTMLButtonElement>;
   value: Nullable<RelationshipParticipant>;
+  valueFit?: RelationshipParticipantLineFit;
   valueView?: ComponentType<RelationshipPickerValueViewProps>;
 };
 
@@ -86,6 +93,7 @@ export function RelationshipParticipantPicker({
   placeholder,
   ref,
   value,
+  valueFit = "truncate",
   valueView: ValueView = RelationshipParticipantChip,
 }: RelationshipParticipantPickerProps) {
   const t = useTranslations("relationships.editor.picker");
@@ -126,7 +134,8 @@ export function RelationshipParticipantPicker({
                 aria-expanded={open}
                 aria-invalid={invalid}
                 className={cn(
-                  "h-11 w-full justify-between gap-2 px-3 font-normal sm:h-10",
+                  "w-full justify-between gap-2 px-3 font-normal",
+                  PARTICIPANT_PICKER.triggerFit[valueFit],
                   visibleClear !== undefined && "pr-12 sm:pr-10",
                 )}
                 data-relationship-autofocus=""
@@ -142,7 +151,7 @@ export function RelationshipParticipantPicker({
                     {placeholder ?? t("placeholder")}
                   </span>
                 ) : (
-                  <ValueView participant={value} textRef={nameRef} />
+                  <ValueView lineFit={valueFit} participant={value} textRef={nameRef} />
                 )}
                 <Indicator aria-hidden className="text-muted-foreground" />
               </Button>

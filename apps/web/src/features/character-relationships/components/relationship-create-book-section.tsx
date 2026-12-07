@@ -17,6 +17,7 @@ import type {
 } from "../model/relationship-form-schema";
 
 import { RelationshipBookField } from "./relationship-book-field";
+import { RelationshipCreateBookRow } from "./relationship-create-book-row";
 
 type RelationshipCreateBookSectionProps = {
   context: RelationshipCreateBookContext;
@@ -32,18 +33,20 @@ export function RelationshipCreateBookSection({
   onBookChange,
 }: RelationshipCreateBookSectionProps) {
   const t = useTranslations("relationships.editor.book");
-  const field = { control, error, noBookLabel: t("placeholder"), onBookChange };
 
   switch (context.kind) {
     case "auto":
     case "fixed":
-      return <RelationshipBookField {...field} step={{ book: context.book, kind: "fixed" }} />;
+      return <RelationshipCreateBookRow error={error} title={context.book.title ?? t("current")} />;
     case "blocked":
       return <BlockedBookContext reason={context.reason} />;
     case "choice":
       return (
         <RelationshipBookField
-          {...field}
+          control={control}
+          error={error}
+          noBookLabel={t("placeholder")}
+          onBookChange={onBookChange}
           preferInitialFocus
           step={{ kind: "required", options: context.options }}
         />

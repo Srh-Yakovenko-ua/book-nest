@@ -10,9 +10,7 @@ import {
   CHARACTER_RELATIONSHIP_CUSTOM_TYPE_LIMITS,
   collapseSpaces,
   CreateCharacterRelationshipSchema,
-  getInverseRelationshipType,
   getRelationshipTypeCategory,
-  getRelationshipTypeDirectionality,
   isCatalogRelationshipType,
   normalizeName,
 } from "@app/shared";
@@ -23,7 +21,6 @@ import type {
   RelationshipFormInput,
   RelationshipParticipant,
 } from "./relationship-form-schema";
-import type { RelationshipRoleEdge } from "./relationship-pair-presentation";
 
 import {
   resolveRelationshipDirectionality,
@@ -52,25 +49,14 @@ export type RelationshipCreateSemantics = {
   type: RelationshipType;
 };
 
-export type RelationshipRoleChoice =
-  | { kind: "roles"; options: RelationshipRoleOptions }
-  | { kind: "sentences"; options: RelationshipRoleOptions }
-  | { kind: "statement"; option: RelationshipRoleOption };
-
-export type RelationshipRoleChoiceInput = {
-  customName: Nullable<string>;
-  directionality: RelationshipDirectionality;
-  participantA: RelationshipParticipant;
-  participantB: RelationshipParticipant;
+export type RelationshipRolePair = Pick<
+  RelationshipCreateDraft,
+  "customType" | "directionality"
+> & {
+  source: RelationshipParticipant;
+  target: RelationshipParticipant;
   type: RelationshipType;
 };
-
-export type RelationshipRoleOption = {
-  edge: RelationshipRoleEdge;
-  orientation: CreateOrientation;
-};
-
-export type RelationshipRoleOptions = readonly [RelationshipRoleOption, RelationshipRoleOption];
 
 type EffectiveCreateEndpoints<TParticipant> = {
   source: TParticipant;
@@ -152,29 +138,35 @@ export function toRelationshipCreateEdge({
   orientation,
 }: {
   draft: Omit<RelationshipCreateDraft, "bookId">;
-  orientation: CreateOrientation;
+  orientation: Nullable<CreateOrientation>;
 }): Nullable<RelationshipCreateEdge> {
-  const { source: participantA, target: participantB, type } = draft;
-  if (participantA === null || participantB === null || type === null) return null;
-  if (participantA.id === participantB.id) return null;
-  const pair = { orientation, participantA, participantB };
-  if (isCatalogRelationshipType(type)) {
+  const pair = toRelationshipRolePair(draft);
+  if (pair === null) return null;
+  const directionality = resolveRelationshipDirectionality(pair);
+  const resolvedOrientation = directionality === "symmetric" ? "forward" : orientation;
+  if (resolvedOrientation === null) return null;
+  const endpoints = {
+    directionality,
+    orientation: resolvedOrientation,
+    participantA: pair.source,
+    participantB: pair.target,
+  };
+  if (isCatalogRelationshipType(pair.type)) {
     return {
-      ...pair,
-      category: getRelationshipTypeCategory(type),
+      ...endpoints,
+      category: getRelationshipTypeCategory(pair.type),
       customName: null,
-      directionality: getRelationshipTypeDirectionality(type),
-      type,
+      type: pair.type,
     };
   }
-  const customName = collapseSpaces(draft.customType);
+  const customName = collapseSpaces(pair.customType);
   if (
     customName.length === 0 ||
     customName.length > CHARACTER_RELATIONSHIP_CUSTOM_TYPE_LIMITS.nameMax
   ) {
     return null;
   }
-  return { ...pair, category: "custom", customName, directionality: draft.directionality, type };
+  return { ...endpoints, category: "custom", customName, type: pair.type };
 }
 
 export function toRelationshipCreateSemantics({
@@ -182,30 +174,25 @@ export function toRelationshipCreateSemantics({
   orientation,
 }: {
   draft: RelationshipCreateDraft;
-  orientation: CreateOrientation;
+  orientation: Nullable<CreateOrientation>;
 }): Nullable<RelationshipCreateSemantics> {
   if (draft.bookId === null) return null;
   const edge = toRelationshipCreateEdge({ draft, orientation });
   return edge === null ? null : { ...edge, bookId: draft.bookId };
 }
 
-export function toRelationshipRoleChoice(
-  input: RelationshipRoleChoiceInput,
-): RelationshipRoleChoice {
-  const directionality = resolveRelationshipDirectionality({
-    directionality: input.directionality,
-    type: input.type,
-  });
-  if (directionality === "symmetric") {
-    return { kind: "statement", option: toRoleOption({ input, orientation: "forward" }) };
-  }
-  const options = [
-    toRoleOption({ input, orientation: "forward" }),
-    toRoleOption({ input, orientation: "reverse" }),
-  ] as const;
-  return isOneWayRelationshipType(input.type)
-    ? { kind: "sentences", options }
-    : { kind: "roles", options };
+export function toRelationshipRolePair(
+  draft: Omit<RelationshipCreateDraft, "bookId">,
+): Nullable<RelationshipRolePair> {
+  const { source, target, type } = draft;
+  if (source === null || target === null || type === null || source.id === target.id) return null;
+  return {
+    customType: draft.customType,
+    directionality: draft.directionality,
+    source,
+    target,
+    type,
+  };
 }
 
 export function toVisibleCreateParticipantField({
@@ -225,42 +212,4 @@ export function toVisibleCreateParticipantField({
     participantB: "target",
   });
   return field === "source" ? visibleSlots.source : visibleSlots.target;
-}
-
-function isOneWayRelationshipType(type: RelationshipType): boolean {
-  return isCatalogRelationshipType(type) && getInverseRelationshipType(type) === null;
-}
-
-function toRoleOption({
-  input,
-  orientation,
-}: {
-  input: RelationshipRoleChoiceInput;
-  orientation: CreateOrientation;
-}): RelationshipRoleOption {
-  const { customName, participantA, participantB, type } = input;
-  const directionality = resolveRelationshipDirectionality({
-    directionality: input.directionality,
-    type,
-  });
-  const { source, target } = toEffectiveCreateEndpoints({
-    directionality,
-    orientation,
-    participantA,
-    participantB,
-  });
-  return {
-    edge: {
-      category: isCatalogRelationshipType(type) ? getRelationshipTypeCategory(type) : "custom",
-      customType: customName,
-      directionality,
-      sourceId: source.id,
-      sourceLabel: null,
-      targetId: target.id,
-      targetLabel: null,
-      type,
-      typeHidden: false,
-    },
-    orientation,
-  };
 }

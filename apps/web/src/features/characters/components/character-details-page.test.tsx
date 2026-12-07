@@ -1480,7 +1480,7 @@ describe("CharacterDetailsPage relationships tab", () => {
       editor.queryByRole("combobox", { name: copy.editor.participants.source }),
     ).not.toBeInTheDocument();
     expect(
-      editor.getByRole("combobox", { name: copy.editor.participants.target }),
+      editor.getByRole("combobox", { name: copy.editor.participants.with }),
     ).toBeInTheDocument();
   });
 
@@ -1501,12 +1501,16 @@ describe("CharacterDetailsPage relationships tab", () => {
     );
 
     const editor = within(await openCreateEditor());
-    await userEvent.click(editor.getByRole("combobox", { name: copy.editor.participants.target }));
+    await userEvent.click(editor.getByRole("combobox", { name: copy.editor.participants.with }));
     await userEvent.click(await screen.findByRole("option", { name: new RegExp(`${ciri.name}$`) }));
     await userEvent.click(editor.getByRole("combobox", { name: copy.editor.type.label }));
     await userEvent.click(
       await screen.findByRole("option", { name: new RegExp(`^${copy.types.guardian_of}`) }),
     );
+    const roles = await editor.findByRole("radiogroup", {
+      name: copy.editor.role.types.guardian_of.question,
+    });
+    await userEvent.click(within(roles).getByRole("radio", { name: geralt.name }));
     const create = editor.getByRole("button", { name: copy.editor.actions.create });
 
     expect(editor.getByText(book.title)).toBeInTheDocument();

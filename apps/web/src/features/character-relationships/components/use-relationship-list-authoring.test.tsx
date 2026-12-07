@@ -142,6 +142,13 @@ async function openMatchedDetailsFromCreate(): Promise<HTMLElement> {
   return details;
 }
 
+async function pickGuardian(name: string) {
+  const roles = await screen.findByRole("radiogroup", {
+    name: editor.role.types.guardian_of.question,
+  });
+  await userEvent.click(within(roles).getByRole("radio", { name }));
+}
+
 async function pickParticipant({ name, slot }: { name: string; slot: string }) {
   await userEvent.click(screen.getByRole("combobox", { name: slot }));
   await userEvent.click(await screen.findByRole("option", { name: new RegExp(`${name}$`) }));
@@ -210,8 +217,9 @@ async function startGlobalCharacterCreate() {
   await screen.findByRole("dialog", { name: editor.createTitle });
   await userEvent.click(screen.getByRole("combobox", { name: editor.book.label }));
   await userEvent.click(await screen.findByRole("option", { name: SECOND_BOOK.title }));
-  await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+  await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
   await pickType(CREATE_TYPES.guardianship);
+  await pickGuardian(GERALT.name);
 }
 
 beforeEach(() => {
@@ -251,6 +259,7 @@ describe("useRelationshipListAuthoring created toast", () => {
     await userEvent.click(
       await screen.findByRole("option", { name: new RegExp(`^${copy.types.guardian_of}`) }),
     );
+    await pickGuardian(GERALT.name);
     await userEvent.click(screen.getByRole("button", { name: editor.actions.create }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 

@@ -510,3 +510,23 @@ describe("RelationshipParticipantPicker owner's value", () => {
     expect(within(trigger()).queryByText(AEGON.conqueror.qualifier)).not.toBeInTheDocument();
   });
 });
+
+describe("RelationshipParticipantPicker chosen name fit", () => {
+  it("keeps the chosen name on one fixed-height line that cuts long text short by default", () => {
+    renderPicker({ value: participantOf(AEGON.conqueror) });
+
+    expect(trigger()).toHaveClass("h-11", "whitespace-nowrap");
+    expect(within(trigger()).getByText(AEGON.conqueror.line)).toHaveClass("truncate");
+    expect(within(trigger()).getByText(AEGON.conqueror.qualifier)).toHaveClass("truncate");
+  });
+
+  it("lets a long chosen name wrap and the trigger grow when the owner asks for wrapping", () => {
+    renderPicker({ value: participantOf(AEGON.conqueror), valueFit: "wrap" });
+
+    expect(trigger()).toHaveClass("h-auto", "whitespace-normal");
+    expect(trigger()).not.toHaveClass("h-11");
+    expect(trigger()).not.toHaveClass("whitespace-nowrap");
+    expect(within(trigger()).getByText(AEGON.conqueror.line)).not.toHaveClass("truncate");
+    expect(within(trigger()).getByText(AEGON.conqueror.qualifier)).not.toHaveClass("truncate");
+  });
+});

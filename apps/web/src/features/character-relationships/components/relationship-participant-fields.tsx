@@ -23,6 +23,11 @@ import { RelationshipParticipantPicker } from "./relationship-participant-picker
 
 type ParticipantSlotName = "source" | "target";
 
+const PARTICIPANT_COUNTERPART = {
+  source: "target",
+  target: "source",
+} as const satisfies Record<ParticipantSlotName, ParticipantSlotName>;
+
 type RelationshipParticipantFieldsProps = {
   bookId: Nullable<string>;
   control: RelationshipFormControl;
@@ -47,13 +52,12 @@ export function RelationshipParticipantFields({
   const ids = { bookFirstHint: `${fieldsId}-book-first`, pairError: `${fieldsId}-pair-error` };
   const [source, target] = useWatch({ control, name: ["source", "target"] });
   const focusId = focusCharacter?.id ?? null;
-  const canSwap =
-    source !== null && target !== null && source.id !== focusId && target.id !== focusId;
+  const focusSlot = toFocusSlot({ focusId, source, target });
+  const canSwap = focusSlot === null && source !== null && target !== null;
   const slot = {
     bookFirstHintId: ids.bookFirstHint,
     bookId,
     control,
-    focusId,
     onParticipantChange,
   };
   const pairError = errors.root?.pair?.message;
@@ -63,23 +67,42 @@ export function RelationshipParticipantFields({
       aria-describedby={pairError === undefined ? undefined : ids.pairError}
       className="flex min-w-0 flex-col gap-3"
     >
-      <legend className="mb-3 text-sm font-medium text-foreground">{t("legend")}</legend>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <ParticipantCard
-          {...slot}
-          error={errors.source}
-          excludedIds={toExcludedIds({ focusId, other: target })}
-          label={t("source")}
-          name="source"
-        />
-        <ParticipantCard
-          {...slot}
-          error={errors.target}
-          excludedIds={toExcludedIds({ focusId, other: source })}
-          label={t("target")}
-          name="target"
-        />
-      </div>
+      <legend className="sr-only">{t("legend")}</legend>
+      {focusSlot === null ? (
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <ParticipantPickerField
+            {...slot}
+            error={errors.source}
+            excludedIds={toExcludedIds({ focusId, other: target })}
+            label={t("source")}
+            name="source"
+          />
+          <ParticipantPickerField
+            {...slot}
+            error={errors.target}
+            excludedIds={toExcludedIds({ focusId, other: source })}
+            label={t("target")}
+            name="target"
+          />
+        </div>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-col gap-1">
+            <RelationshipFocusParticipant
+              id={toParticipantInputId(focusSlot.name)}
+              participant={focusSlot.participant}
+            />
+            <FieldError error={errors[focusSlot.name]} id={toParticipantErrorId(focusSlot.name)} />
+          </div>
+          <ParticipantPickerField
+            {...slot}
+            error={errors[PARTICIPANT_COUNTERPART[focusSlot.name]]}
+            excludedIds={[focusSlot.participant.id]}
+            label={t("with")}
+            name={PARTICIPANT_COUNTERPART[focusSlot.name]}
+          />
+        </>
+      )}
       {pairError === undefined ? null : (
         <p
           className="text-sm text-error outline-none"
@@ -112,13 +135,12 @@ export function RelationshipParticipantFields({
   );
 }
 
-function ParticipantCard({
+function ParticipantPickerField({
   bookFirstHintId,
   bookId,
   control,
   error,
   excludedIds,
-  focusId,
   label,
   name,
   onParticipantChange,
@@ -128,44 +150,40 @@ function ParticipantCard({
   control: RelationshipFormControl;
   error: RelationshipFormErrors["source"];
   excludedIds: readonly string[];
-  focusId: Nullable<string>;
   label: string;
   name: ParticipantSlotName;
   onParticipantChange: () => void;
 }) {
-  const inputId = `relationship-participant-${name}`;
-  const errorId = `${inputId}-error`;
+  const inputId = toParticipantInputId(name);
+  const errorId = toParticipantErrorId(name);
   const describedBy = [
     error === undefined ? null : errorId,
     bookId === null ? bookFirstHintId : null,
   ].flatMap((id) => (id === null ? [] : [id]));
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-3">
+    <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={inputId}>{label}</Label>
       <Controller
         control={control}
         name={name}
-        render={({ field }) =>
-          field.value !== null && field.value.id === focusId ? (
-            <RelationshipFocusParticipant id={inputId} participant={field.value} />
-          ) : (
-            <RelationshipParticipantPicker
-              bookId={bookId}
-              describedBy={describedBy.length === 0 ? undefined : describedBy.join(" ")}
-              excludedIds={excludedIds}
-              id={inputId}
-              invalid={error !== undefined}
-              onBlur={field.onBlur}
-              onChange={(participant) => {
-                field.onChange(participant);
-                onParticipantChange();
-              }}
-              ref={field.ref}
-              value={field.value}
-            />
-          )
-        }
+        render={({ field }) => (
+          <RelationshipParticipantPicker
+            bookId={bookId}
+            describedBy={describedBy.length === 0 ? undefined : describedBy.join(" ")}
+            excludedIds={excludedIds}
+            id={inputId}
+            invalid={error !== undefined}
+            onBlur={field.onBlur}
+            onChange={(participant) => {
+              field.onChange(participant);
+              onParticipantChange();
+            }}
+            ref={field.ref}
+            value={field.value}
+            valueFit="wrap"
+          />
+        )}
       />
       <FieldError error={error} id={errorId} />
     </div>
@@ -180,4 +198,27 @@ function toExcludedIds({
   other: Nullable<RelationshipParticipant>;
 }): string[] {
   return [focusId, other?.id ?? null].flatMap((id) => (id === null ? [] : [id]));
+}
+
+function toFocusSlot({
+  focusId,
+  source,
+  target,
+}: {
+  focusId: Nullable<string>;
+  source: Nullable<RelationshipParticipant>;
+  target: Nullable<RelationshipParticipant>;
+}): Nullable<{ name: ParticipantSlotName; participant: RelationshipParticipant }> {
+  if (focusId === null) return null;
+  if (source !== null && source.id === focusId) return { name: "source", participant: source };
+  if (target !== null && target.id === focusId) return { name: "target", participant: target };
+  return null;
+}
+
+function toParticipantErrorId(name: ParticipantSlotName) {
+  return `${toParticipantInputId(name)}-error`;
+}
+
+function toParticipantInputId(name: ParticipantSlotName) {
+  return `relationship-participant-${name}`;
 }

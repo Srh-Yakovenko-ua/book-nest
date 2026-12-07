@@ -1,0 +1,747 @@
+{
+  "spec": "docs/specs/relationship-create-compact/spec.md",
+  "generatedAt": "2026-12-06T13:39:24Z",
+  "worktree": "relationship-panel",
+  "base": "6b614fd3 (origin/dev)",
+  "scope": {
+    "included": [
+      "1. Спрости основну форму (4 bullets)",
+      "2. Заміни картки ролей коротким питанням (4 bullets)",
+      "3. Згорни додаткові поля (4 bullets)",
+      "Готово, коли (3 bullets)"
+    ],
+    "excluded": [
+      {
+        "item": "Create API contract (CreateCharacterRelationshipSchema, toCreateRelationshipRequest)",
+        "reason": "Spec 3.4: keep the API data format. semantics.ts:90-113 stays byte-identical in behaviour."
+      },
+      {
+        "item": "Server duplicate check (character-relationships.service.ts:334-350)",
+        "reason": "Spec 1.4 keeps the current blocking; the 409 path is the block today and is not touched."
+      },
+      {
+        "item": "Edit form behaviour (relationship-edit-form.tsx, relationship-edit-content.tsx, relationship-book-state-fields.tsx, relationship-type-fields.tsx, relationship-participants.tsx)",
+        "reason": "Spec 3.4: changes are create-only; shared parts listed in T18 keep their behaviour."
+      },
+      {
+        "item": "Graph workspace participant pickers (graph-guided-start.tsx:116, graph-path-form.tsx:127, graph-person-toolbar.tsx:134)",
+        "reason": "They share RelationshipParticipantPicker; any wrap change must be opt-in (T10)."
+      },
+      {
+        "item": "Old spec requirements replaced on purpose: preview card, role cards, «Подробиці для цієї книги», existing-block empty state, orientation default forward",
+        "reason": "Caller brief: old spec is history; the new spec replaces these."
+      },
+      {
+        "item": "Background profile layout on the sketch",
+        "reason": "Spec intro: the profile background on the sketch is notional."
+      }
+    ]
+  },
+  "paths": {
+    "W": "apps/web/src/features/character-relationships",
+    "MSG": "apps/web/src/messages/{uk,en}.json"
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Role choice starts empty for directed types and resets on character, type or book change",
+      "specRef": "2.2, 2.4",
+      "layer": "web-model",
+      "files": [
+        "W/components/relationship-create-form.tsx",
+        "W/model/relationship-create-semantics.ts"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "relationship-create-form.tsx: role state is Nullable<CreateOrientation> initialised to null (today useState<CreateOrientation>(\"forward\") at :76)",
+        "Directed draft (catalog or custom) with role null: toRelationshipCreateSemantics and toRelationshipCreateEdge return null, so no request, no family-cycle signature and no match identity exist",
+        "Symmetric draft: semantics resolve with forward endpoints regardless of the role state; no role is required",
+        "Role resets to null on standard/custom type change (onOrientationReset, form :140), on book change (form :133) and on any participant pick or clear (participants.onChange, form :241 today only clears the pair error)",
+        "Swap of two free characters keeps the chosen role on the same person (invert only when non-null, form :156)",
+        "isDraftDirty becomes isDirty || role !== null (form :143)",
+        "toVisibleCreateParticipantField and reportFieldError still map server field errors for the chosen role (flow :130, :137)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Model tests for the nullable role",
+      "specRef": "2.2, 2.4",
+      "layer": "test",
+      "files": ["W/model/relationship-create-semantics.test.ts"],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "doneWhen": [
+        "Directed catalog, directed custom and one-way types with role null give null semantics and null edge",
+        "Symmetric type with role null gives semantics with source = participantA, target = participantB",
+        "ancestor_of with Aegon I chosen as ancestor gives sourceCharacterId = Aegon I, targetCharacterId = Rhaenyra in toCreateRelationshipRequest, whichever side Aegon I is on screen"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Copy: role question, summary, «З ким пов’язати?», «Додатково для цієї книги», «Стан і опис», «Спойлери», «Додати завершення»",
+      "specRef": "1.2, 2.1, 2.3, 2.4, 3.1, 3.2",
+      "layer": "i18n",
+      "files": ["MSG"],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Role question and summary keys exist per D1 for every directed catalog option (19 inverse pairs, 7 one-way types), for custom directed, and a pair summary for symmetric and custom symmetric types",
+        "editor.participants gains the «З ким пов’язати?» label (en equivalent)",
+        "editor.details.section reads «Додатково для цієї книги»; a new «Стан і опис» key; create spoilers section reads «Спойлери»; a new «Додати завершення» key",
+        "Keys shared with edit keep their text: editor.positions.section (edit book-state-fields.tsx:128), editor.spoilers.heading/hint/type*/description*/relationship* (book-state-fields.tsx:145-165), editor.state.* (book-state-fields.tsx:46-120)",
+        "Every new key exists in uk.json and en.json; no hardcoded Cyrillic in TSX"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Semantics text: role question and one-line summary",
+      "specRef": "2.1, 2.3, 2.4",
+      "layer": "web-model",
+      "files": ["W/model/use-relationship-semantics-text.ts"],
+      "dependsOn": ["T1", "T3"],
+      "mandatory": true,
+      "doneWhen": [
+        "Hook returns a question for a directed input (catalog pair, one-way, custom directed) and a summary for a resolved semantics (directed with role, symmetric)",
+        "Directed summary names the stored source first and the stored target second (toEffectiveCreateEndpoints, semantics.ts:134-148)",
+        "Symmetric summary keeps participantA first, matching the stored source",
+        "Gendered wording per D1 uses participant.gender (form-schema.ts:34) with the neutral form when gender is missing",
+        "roleChoice/sentence variants no longer used by the create form are removed, not left exported"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Model tests for question and summary text",
+      "specRef": "2.1, 2.3, 2.4, Готово 2",
+      "layer": "test",
+      "files": ["W/model/use-relationship-semantics-text.test.tsx"],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "ancestor_of pair: question equals the uk catalog text «Хто є предком?» (or the D1 answer) and summary with Aegon I as source equals «Aegon I Targaryen є предком Rhaenyra Targaryen» (or the D1 answer)",
+        "Same pair with Rhaenyra chosen gives the reversed summary",
+        "One-way type (distrusts) question and both summaries; custom directed question and summary use the typed name",
+        "sibling_of summary keeps participantA first; female/male/unknown genders give the gendered or neutral form per D1",
+        "Old roleChoice and sentence cases at :101-141 and :190-209 removed or rewritten to the new API"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Role question field replaces role cards",
+      "specRef": "2.1, 2.2, 2.3, 2.4, 1.3",
+      "layer": "web-component",
+      "files": ["W/components/relationship-orientation-field.tsx"],
+      "dependsOn": ["T4"],
+      "mandatory": true,
+      "doneWhen": [
+        "Directed type: a radiogroup labelled by the question with exactly two compact options whose names are the two participant names; none checked until the author picks",
+        "Option labels wrap long names (no truncate, no fixed height)",
+        "No bordered RoleOptionCard (today :128), no RoleLines, no rolesHint/hint paragraph (:101-103)",
+        "After a pick one summary line shows under the options; before a pick no summary",
+        "Symmetric type: no radiogroup, only the pair summary (today a bordered statement box at :68)",
+        "Summary changes are announced politely (the debounced aria-live from relationship-preview.tsx:34-37,58-60 is carried over, using the committed custom name)",
+        "Arrow keys move between the two options (RadioGroup default)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Remove the preview card",
+      "specRef": "2.3",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-preview.tsx (delete)",
+        "W/components/relationship-create-main-fields.tsx",
+        "W/components/relationship-create-form.tsx",
+        "MSG"
+      ],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "No region named editor.preview.title in the create dialog; no ArrowLeft/ArrowRight/ArrowLeftRight in create components",
+        "relationship-preview.tsx deleted; preview prop removed from RelationshipCreateMainFields (:56-59, :127) and RelationshipCreateForm (:244)",
+        "editor.preview.* and editor.orientation.* keys no longer read anywhere are removed from uk and en"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Create stays inactive until a role is chosen for a directed type",
+      "specRef": "2.2, Готово 2",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-footer.tsx",
+        "W/components/relationship-create-form.tsx"
+      ],
+      "dependsOn": ["T1"],
+      "mandatory": true,
+      "doneWhen": [
+        "Directed type with role null: Create is inactive per D3 (today disabled only for isBookBlocked || isSubmitting at footer :30)",
+        "Symmetric type (sibling_of) with both characters: Create is active and posts",
+        "Pressing Enter in a field or clicking an aria-disabled Create (D3 B) sends no POST and moves focus to the role group",
+        "Before a type is chosen the button keeps today's behaviour (validation reveal via rejectSubmit, flow :170)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Compact book row under the title",
+      "specRef": "1.1",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-book-section.tsx",
+        "W/components/relationship-create-book-row.tsx (new, if D4 A)",
+        "MSG"
+      ],
+      "dependsOn": ["T3"],
+      "mandatory": true,
+      "doneWhen": [
+        "fixed and auto contexts render one row: book icon + title on one line, no bordered box (today book-field.tsx:117)",
+        "A clamped title exposes the full title on pointer hover and on keyboard focus per D4; an unclamped title offers no extra control",
+        "choice context keeps the book Select with the D5 label; blocked context unchanged (book-section.tsx:56-82)",
+        "RelationshipBookField fixed step used by edit (edit-form.tsx:242) renders exactly as before"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Participants: profile row plus «З ким пов’язати?», two pickers elsewhere",
+      "specRef": "1.2, 1.3",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-participant-fields.tsx",
+        "W/components/relationship-focus-participant.tsx",
+        "W/components/relationship-participant-picker.tsx"
+      ],
+      "dependsOn": ["T3"],
+      "mandatory": true,
+      "doneWhen": [
+        "focusCharacter set (character-relationships-tab.tsx:30-38): one compact row with avatar and name, no card border, then the searchable picker labelled «З ким пов’язати?»",
+        "focusCharacter null (book-characters-panel.tsx:42, series-characters-tab.tsx:143): both pickers stay, swap stays per D10",
+        "ParticipantCard border/bg/padding removed (today :144); no 'Персонажі' legend duplicated per D8",
+        "Selected value in the create picker wraps long names: an opt-in prop on RelationshipParticipantPicker (trigger today h-11 at picker :126, chip lineFit truncate); graph workspace callers render unchanged",
+        "Profile focus row wraps long names instead of truncating (focus-participant :42 uses default truncate)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Main field order and frame removal",
+      "specRef": "1.2, 1.3",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-main-fields.tsx",
+        "W/components/relationship-create-type-fields.tsx"
+      ],
+      "dependsOn": ["T6", "T9", "T10"],
+      "mandatory": true,
+      "doneWhen": [
+        "Order: book row, participants, «Тип зв’язку», role question with summary, duplicate message, existing block",
+        "Custom type group loses its outer border box (type-fields :87) and keeps all fields",
+        "No outer border remains around field groups in the main form; existing-list items may keep their item borders"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Existing relationships block only when the pair has records",
+      "specRef": "1.4",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-existing.tsx",
+        "W/model/use-relationship-create-existing.ts",
+        "W/components/relationship-create-main-fields.tsx",
+        "MSG"
+      ],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Block renders only when items has at least one record; nothing renders for pending or empty (today existing.tsx:70-78 renders loading and editor.existing.empty)",
+        "Error state handled per D6",
+        "Pair request still fires once both characters are chosen and a late answer for a replaced character is still ignored",
+        "editor.existing.empty (and loading if D6 A) removed from uk and en when unused"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Duplicate message next to type and role, current blocking kept",
+      "specRef": "1.4, Готово 3",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-main-fields.tsx",
+        "W/components/relationship-create-type-fields.tsx",
+        "W/model/use-relationship-create-existing.ts",
+        "W/components/relationship-create-form.tsx",
+        "MSG"
+      ],
+      "dependsOn": ["T1", "T6", "T12"],
+      "mandatory": true,
+      "doneWhen": [
+        "A match found before submit (findRelationshipPairMatches with the current identity, pair-match.ts:19-28) shows a message with the open-existing actions next to the type and role fields, not only inside the block",
+        "Message recomputes after a participant change, a role change and a swap; it disappears when the new identity no longer matches",
+        "Server 409 path unchanged: type error duplicateCreate and conflictActions (flow :124-132, main-fields :83-89, :118)",
+        "A server duplicate error on type is cleared when a participant or the role changes, so the stale message cannot outlive the pair",
+        "Submit blocking on a match follows D2"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "Section state: outer block, three inner sections, endings reveal",
+      "specRef": "3.1, 3.2, 3.3",
+      "layer": "web-model",
+      "files": ["W/model/relationship-create-step.ts", "W/model/use-relationship-create-flow.ts"],
+      "dependsOn": [],
+      "mandatory": true,
+      "doneWhen": [
+        "Section keys cover the outer block and state, positions, spoilers; initial values per D7; outer starts closed",
+        "planCreateErrorReveal opens the outer block plus the inner section holding the first invalid field, and reveals endings for any bookState.ended* error",
+        "Status and intensity errors open the state section and focus the status (today kind details, step.ts:130-132)",
+        "Book change resets every section and the endings reveal (resetSections, flow :172)",
+        "Status changed to ended opens positions (flow :168) and reveals endings per D9",
+        "Collapsing any section keeps values (RHF shouldUnregister stays false)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Model tests for section reveal",
+      "specRef": "3.3",
+      "layer": "test",
+      "files": ["W/model/relationship-create-step.test.ts"],
+      "dependsOn": ["T14"],
+      "mandatory": true,
+      "doneWhen": [
+        "planCreateErrorReveal cases at :44-111 rewritten to the new keys: introducedPage opens outer + positions without endings; endedAudio opens outer + positions + endings; isTypeSpoiler opens outer + spoilers; status opens outer + state",
+        "type ahead of description still focuses type"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "«Додатково для цієї книги» with three sibling sections",
+      "specRef": "3.1, 3.3",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-create-details-section.tsx",
+        "W/components/relationship-create-details-fields.tsx",
+        "W/components/relationship-create-positions-section.tsx",
+        "W/components/relationship-create-spoilers-section.tsx",
+        "W/components/relationship-create-form.tsx"
+      ],
+      "dependsOn": ["T3", "T14"],
+      "mandatory": true,
+      "doneWhen": [
+        "Outer trigger reads «Додатково для цієї книги», collapsed by default, without the hint line (details-section :40-44) per D8",
+        "Inside: «Стан і опис» (status, intensity, description), «Позиції в книзі», «Спойлери» at the same heading level; positions and spoilers no longer nested inside the state fields (details-fields :173-185)",
+        "Collapsibility and initial open state per D7",
+        "All fields, defaults (relationshipBookStateDefaults) and spoiler summary text kept"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Positions: start fields first, endings behind «Додати завершення»",
+      "specRef": "3.2",
+      "layer": "web-component",
+      "files": ["W/components/relationship-create-positions-section.tsx"],
+      "dependsOn": ["T14", "T16"],
+      "mandatory": true,
+      "doneWhen": [
+        "Opened positions section shows the «Початок» fieldset and a «Додати завершення» button; no ended fields until pressed (today both at :56-67)",
+        "Ended fields show at once when endedChapter, endedPage or endedAudio is non-empty or any of them has an error",
+        "Pressing the button focuses the first ended field",
+        "RelationshipPositionFields itself is unchanged (shared with edit, book-state-fields.tsx:22)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Edit behaviour and API format preserved",
+      "specRef": "3.4",
+      "layer": "verification",
+      "files": [],
+      "dependsOn": ["T9", "T10", "T16", "T17"],
+      "mandatory": true,
+      "doneWhen": [
+        "git diff shows no change in relationship-edit-form.tsx, relationship-edit-content.tsx, relationship-book-state-fields.tsx, relationship-position-fields.tsx, relationship-switch-field.tsx, relationship-type-fields.tsx, relationship-participants.tsx",
+        "relationship-book-field.tsx unchanged, or changed only behind a create-only prop",
+        "relationshipCreateDefaults (form-input.ts:69-89) and toCreateRelationshipRequest (semantics.ts:90-113) unchanged",
+        "relationship-edit-form.test.tsx untouched and green in CI"
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "T19",
+      "title": "Dialog fits 1366x768 collapsed, single column at 390x844",
+      "specRef": "Готово 1",
+      "layer": "web-component",
+      "files": [
+        "W/components/relationship-editor-dialog.tsx",
+        "W/components/relationship-create-form.tsx"
+      ],
+      "dependsOn": ["T6", "T7", "T9", "T10", "T11", "T12", "T16"],
+      "mandatory": true,
+      "doneWhen": [
+        "Scroll body stays the form inner div (form :223) and footer stays outside it (form :276) inside DialogContent max-h-[90dvh] flex-col (dialog :103)",
+        "Create-mode header per D8 (createDescription :114-116)",
+        "No grid with sm:grid-cols-2 in the profile scenario; no horizontal overflow from names (min-w-0 + wrapping)",
+        "Edit-mode header and layout unchanged"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T20",
+      "title": "Create form tests, part A: fixtures, book, participants, roles",
+      "specRef": "1.1, 1.2, 2.*, Готово 2",
+      "layer": "test",
+      "files": [
+        "W/components/relationship-create-form.fixtures.tsx",
+        "W/components/relationship-create-form.test.tsx (lines 1-1370)"
+      ],
+      "dependsOn": ["T6", "T7", "T8", "T9", "T10"],
+      "mandatory": true,
+      "doneWhen": [
+        "Fixtures: rolesOption (:272), sideRole (:282), directedSentence (:166) replaced by question/summary helpers; chooseGuardianship (:133) gains a pickRole step; pickParticipant slot for the profile case uses the «З ким пов’язати?» label",
+        "ROLE_TEXT (:94-127), ownTypeRoles (:387), preview() (:400) rewritten or removed",
+        "T7 book title tests (:662-695) rewritten to D4",
+        "Profile participant tests (:530-545, :750-820) assert the compact row and the new label",
+        "describe 'direction and preview' (:1141-1241) rewritten: no role checked at first, Create inactive until pick, summary after pick, symmetric with no question, role reset on participant change and on type change (replaces P11 :1208)",
+        "New: Предок ↔ Нащадок with Aegon I picked posts source Aegon I, target Rhaenyra and shows the summary; Брат чи сестра posts without a role",
+        "Book change tests (:1280-1323) expect no role and the new section names; save-error tests that pick roles (:1452-1470, :1525-1573) pick explicitly",
+        "Own type tests (:964-1140) expect no role checked by default for directed own types (:1007-1010, :1039-1040)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T21",
+      "title": "Create form tests, part B: sections, existing block, duplicates",
+      "specRef": "1.4, 3.*, Готово 3",
+      "layer": "test",
+      "files": ["W/components/relationship-create-form.test.tsx (lines 1371-2323)"],
+      "dependsOn": ["T12", "T13", "T16", "T17"],
+      "mandatory": true,
+      "doneWhen": [
+        "describe 'book details section' (:1719-1808) uses the new outer trigger name and inner sections; :1724 hint assertion removed per D8",
+        "Assertions on editor.existing.empty (:1819, :1842, :1846, :2005, :2044, :2068, :2278) replaced by 'no region' checks",
+        "Retry tests (:2209-2289) kept or removed per D6",
+        "One-way match test (:1925-1957) uses the role question instead of editor.orientation.legend",
+        "Flows that submit a directed pair (:1990-2058 and every chooseGuardianship + createButton) pick a role first",
+        "New: pre-submit match shows the message next to type/role; it clears after changing the participant and after changing the role; submit behaviour on match per D2",
+        "New: collapsing «Додатково для цієї книги» and an inner section keeps typed values"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T22",
+      "title": "Details section tests",
+      "specRef": "3.1, 3.2, 3.3",
+      "layer": "test",
+      "files": ["W/components/relationship-create-details-section.test.tsx"],
+      "dependsOn": ["T16", "T17"],
+      "mandatory": true,
+      "doneWhen": [
+        "detailsTrigger (:101) uses the new name; 'opening' tests (:124-166) assert collapsed outer and the D7 inner states",
+        "Positions tests (:224-375) assert «Початок» first, «Додати завершення» reveal, ended fields shown at once when filled or invalid (:279, :325, :345)",
+        "S02 P1-4 (:410-425) no longer looks for the preview region; it checks the summary line instead"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T23",
+      "title": "Role question component tests",
+      "specRef": "2.1-2.4",
+      "layer": "test",
+      "files": ["W/components/relationship-orientation-field.test.tsx"],
+      "dependsOn": ["T6"],
+      "mandatory": true,
+      "doneWhen": [
+        "All cases at :131-298 rewritten: question legend, two name options, none checked, summary after pick, wrapping, arrow keys, symmetric summary without radiogroup, neutral words for unknown gender"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "Authoring tests that create a directed relationship",
+      "specRef": "2.2",
+      "layer": "test",
+      "files": ["W/components/use-relationship-list-authoring.test.tsx"],
+      "dependsOn": ["T8", "T10"],
+      "mandatory": true,
+      "doneWhen": [
+        "startGlobalCharacterCreate (:202-215) uses the «З ким пов’язати?» slot and picks a role",
+        "Tests at :243-256, :319-324, :344-356 pick a role before Create",
+        "existingBlock (:93) still finds the block in the match tests (:273-318)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T25",
+      "title": "Viewport and acceptance walk",
+      "specRef": "Готово 1-3",
+      "layer": "verification",
+      "files": [],
+      "dependsOn": ["T19", "T20", "T21"],
+      "mandatory": true,
+      "doneWhen": [
+        "1366x768: main form with details collapsed has no inner scrollbar (scrollHeight <= clientHeight of the form body)",
+        "390x844: one column, long names readable, document has no horizontal scroll, Create and Cancel visible at the bottom, expanded content scrolls inside the body",
+        "Rhaenyra profile: Предок ↔ Нащадок with Aegon I shows the summary and the saved edge has Aegon I as source",
+        "Брат чи сестра creates without a role",
+        "Collapsing keeps filled fields; duplicate message reacts to participant and role change"
+      ],
+      "status": "done"
+    }
+  ],
+  "openDecisions": [
+    {
+      "id": "D1",
+      "question": "How the role question and the summary are worded per type",
+      "options": [
+        "A: per-option keys: question and summary for each of the 19 pair options and 7 one-way types (uk instrumental case, ICU gender select on the chosen source for the 4 kin pairs), generic templates for custom directed, symmetric summary from pairTitles with a '{first} і {second} — {title}' template",
+        "B: generic templates over existing nominative labels: 'Хто з них — {role}?' and '{source} — {role} для {target}', symmetric from the current sideRole statement",
+        "C: B now, A as a copy follow-up"
+      ],
+      "cheaper": "B: zero per-type keys. uk types.* are nominative nouns or verb phrases ('Предок', 'Не довіряє', 'Під захистом'), kinRoles are nominative with gender; no instrumental forms exist, so the spec's «Хто є предком?» and «… є предком …» can only come from A",
+      "recommendation": "A. It is the only option that produces the spec's example. Ask about the role named first in the picker label (the canonical member, type-options.ts:95-97), so the question matches «Предок ↔ Нащадок». Names stay undeclined",
+      "specRef": "2.1, 2.3, 2.4",
+      "blocks": ["T3", "T4", "T5", "T6"],
+      "answer": {
+        "choice": "A",
+        "by": "default (recommendation)"
+      }
+    },
+    {
+      "id": "D2",
+      "question": "What 'keep the current blocking' means for a duplicate found before submit",
+      "options": [
+        "A: as today: message next to type/role, Create stays enabled, the server 409 is the block",
+        "B: also disable Create while a pre-submit match is shown; the server 409 stays as the final check"
+      ],
+      "cheaper": "A: no new state. Today the form never blocks on a match (form.tsx:215-221, footer.tsx:30); only the server stops it (character-relationships.service.ts:347-350)",
+      "recommendation": "A. The spec says keep the current blocking, and today that is the 409. B would add a new client-side block. Confirm, because the spec's wording suggests the author may believe the form already blocks",
+      "specRef": "1.4",
+      "blocks": ["T13", "T21"],
+      "answer": {
+        "choice": "B",
+        "by": "user, 2026-12-06",
+        "note": "Create is inactive while the pre-submit check marks a match for the chosen pair, type and role; the message with the open-existing action sits next to the type and role fields; the server 409 stays as the fallback path"
+      }
+    },
+    {
+      "id": "D3",
+      "question": "Inactive Create: disabled or aria-disabled",
+      "options": [
+        "A: native disabled, the same attribute the footer already uses (:30). HTML blocks implicit Enter submission. The button is unfocusable and gives no reason",
+        "B: aria-disabled plus aria-describedby to the question, a guard in onSubmit (form :215-221) that focuses the role group. Precedent: relationship-create-existing.tsx:181-183"
+      ],
+      "cheaper": "A",
+      "recommendation": "B. Screen-reader users hear why Create does nothing, and the onSubmit guard already exists for the blocked book state",
+      "specRef": "2.2",
+      "blocks": ["T8"],
+      "answer": {
+        "choice": "B",
+        "by": "default (recommendation)",
+        "note": "aria-disabled plus an onSubmit guard; the guard focuses the role question (no role) or the duplicate message (match)"
+      }
+    },
+    {
+      "id": "D4",
+      "question": "Full book title on hover and focus",
+      "options": [
+        "A: a create-only compact row with the title truncated to one line and a small focusable info button wrapped in TooltipHint (components/tooltip-hint.tsx). The tooltip opens on hover, focus and tap",
+        "B: keep today's «Показати всю назву» disclosure (book-field.tsx:131-143). It does not cover hover and takes a second line",
+        "C: make the title span focusable. jsx-a11y/no-noninteractive-tabindex rejected this before (old tasks.json A2)"
+      ],
+      "cheaper": "B (exists)",
+      "recommendation": "A. It covers both hover and focus, passes lint and keeps one row. Build it in the create book section so the edit fixed step (shared RelationshipBookField) stays unchanged",
+      "specRef": "1.1",
+      "blocks": ["T9", "T20"],
+      "answer": {
+        "choice": "A",
+        "by": "default (recommendation)"
+      }
+    },
+    {
+      "id": "D5",
+      "question": "Label for the book choice context, and the participant labels outside the profile",
+      "options": [
+        "A: keep «Книга» (editor.book.label, shared with edit) and «Перший/Другий персонаж»",
+        "B: question style («Для якої книги?»), new create-only key"
+      ],
+      "cheaper": "A",
+      "recommendation": "A. The spec names only «З ким пов’язати?», and only for the profile case",
+      "specRef": "1.1, 1.2",
+      "blocks": ["T9", "T10"],
+      "answer": {
+        "choice": "A",
+        "by": "default (recommendation)"
+      }
+    },
+    {
+      "id": "D6",
+      "question": "Existing block while the pair loads or fails",
+      "options": [
+        "A: hide pending, empty and error, as the spec reads literally",
+        "B: hide pending and empty, keep a one-line error with Retry"
+      ],
+      "cheaper": "A (also deletes the retry tests at test :2209-2289)",
+      "recommendation": "B. Under A a failed load hides the duplicate hint without any notice; the 409 still guards the save",
+      "specRef": "1.4",
+      "blocks": ["T12", "T21"],
+      "answer": {
+        "choice": "B",
+        "by": "default (recommendation)"
+      }
+    },
+    {
+      "id": "D7",
+      "question": "Are the three inner sections collapsible, and which start open",
+      "options": [
+        "A: all collapsible, all closed when the outer block opens",
+        "B: all collapsible, «Стан і опис» open, the other two closed (matches today: state visible, positions and spoilers closed)",
+        "C: plain headings, not collapsible"
+      ],
+      "cheaper": "B (closest to the current CREATE_FLOW.closedSections plus always-visible state)",
+      "recommendation": "B. The spec says collapsing a section keeps values, so the sections collapse",
+      "specRef": "3.1, 3.3",
+      "blocks": ["T14", "T16", "T22"],
+      "answer": {
+        "choice": "B",
+        "by": "user, 2026-12-06",
+        "note": "all three inner sections collapsible; opening the outer block shows «Стан і опис» open, positions and spoilers closed"
+      }
+    },
+    {
+      "id": "D8",
+      "question": "Which hints are the 'duplicated hints' to remove",
+      "options": [
+        "A: remove editor.details.hint (details-section :40-44), the orientation hint and rolesHint, the preview placeholder and the visible «Персонажі» legend in the profile case, and make createDescription sr-only. Keep statusHint, the spoiler switch hints and the position hints (shared with edit)",
+        "B: remove only the hints tied to removed UI (orientation, preview)"
+      ],
+      "cheaper": "B",
+      "recommendation": "A. It also saves the height that 1366x768 needs. DialogDescription stays in the DOM for Radix",
+      "specRef": "1.3, Готово 1",
+      "blocks": ["T10", "T16", "T19", "T21"],
+      "answer": {
+        "choice": "A",
+        "by": "default (recommendation)"
+      }
+    },
+    {
+      "id": "D9",
+      "question": "Status changed to «Завершено» also reveals the ending fields",
+      "options": ["A: yes, open positions and the endings", "B: open positions only, as today"],
+      "cheaper": "B",
+      "recommendation": "A. The endedWithoutPositionHint (details-fields :107-109) asks for exactly those fields",
+      "specRef": "3.2",
+      "blocks": ["T14", "T17"],
+      "answer": {
+        "choice": "A",
+        "by": "default (recommendation)"
+      }
+    },
+    {
+      "id": "D10",
+      "question": "Swap button in the two-picker scenario",
+      "options": [
+        "A: keep it; the chosen role stays with the same person",
+        "B: remove it; the role question already sets the direction"
+      ],
+      "cheaper": "A",
+      "recommendation": "A. The spec says to keep the ability to choose both characters and says nothing about swap",
+      "specRef": "1.2",
+      "blocks": ["T1", "T10"],
+      "answer": {
+        "choice": "A",
+        "by": "default (recommendation)"
+      }
+    }
+  ],
+  "verifiedAssertions": [
+    {
+      "claim": "orientation starts as forward in relationship-create-form.tsx",
+      "specRef": "brief",
+      "verdict": "CONFIRMED",
+      "evidence": "W/components/relationship-create-form.tsx:76"
+    },
+    {
+      "claim": "use-relationship-semantics-text.ts gives sentence()",
+      "specRef": "brief Q3",
+      "verdict": "CONFIRMED",
+      "evidence": "W/model/use-relationship-semantics-text.ts:137-142, roleChoice :101-129, typeLabel :131-135"
+    },
+    {
+      "claim": "there is a stepper in the create form",
+      "specRef": "brief Q8",
+      "verdict": "FALSE",
+      "evidence": "no step UI; W/model/relationship-create-step.ts is the section and error-reveal model (:7-24, :86-102)"
+    },
+    {
+      "claim": "the orientation field is shared with edit",
+      "specRef": "brief Q5",
+      "verdict": "FALSE",
+      "evidence": "only importer W/components/relationship-create-main-fields.tsx:29; edit imports relationship-participants/type-fields (relationship-edit-form.tsx:40-47)"
+    },
+    {
+      "claim": "the create form uses the book state fields",
+      "specRef": "brief Q5",
+      "verdict": "FALSE",
+      "evidence": "create uses relationship-create-details-fields.tsx; relationship-book-state-fields.tsx is edit-only (edit-form.tsx:41). Shared: relationship-position-fields, relationship-switch-field, relationship-book-field, relationship-form-root-error, relationship-family-cycle-notice"
+    },
+    {
+      "claim": "an existing select with search «З ким пов’язати?»",
+      "specRef": "1.2",
+      "verdict": "MOVED",
+      "evidence": "the picker exists (W/components/relationship-participant-picker.tsx), labelled editor.participants.target «Другий персонаж» (participant-fields.tsx:79); the «З ким пов’язати?» key does not exist in uk.json"
+    },
+    {
+      "claim": "keep the current duplicate blocking",
+      "specRef": "1.4",
+      "verdict": "CONFIRMED (server only)",
+      "evidence": "form never blocks on a match (relationship-create-form.tsx:215-221, relationship-create-footer.tsx:30); 409 at apps/api/src/modules/characters/application/character-relationships.service.ts:347-350; typeErrorAction shown only when errors.type is set (relationship-create-type-fields.tsx:83)"
+    },
+    {
+      "claim": "the type catalog can produce «Хто є предком?»",
+      "specRef": "2.1",
+      "verdict": "FALSE",
+      "evidence": "uk relationships.types are nominative ('Предок'), kinRoles nominative with gender, reverseTypes for 7 one-way types; no instrumental forms"
+    },
+    {
+      "claim": "the inverse and direction logic exists",
+      "specRef": "2.4",
+      "verdict": "CONFIRMED",
+      "evidence": "W/model/relationship-create-semantics.ts:134-148; packages/shared/src/character-relationships.ts:214-277"
+    },
+    {
+      "claim": "body scrolls, footer stays at the bottom",
+      "specRef": "Готово 1",
+      "verdict": "CONFIRMED (structure)",
+      "evidence": "relationship-editor-dialog.tsx:103, relationship-create-form.tsx:223 and :276; pixel fit at 1366x768 UNVERIFIED"
+    },
+    {
+      "claim": "collapsing keeps values",
+      "specRef": "3.3",
+      "verdict": "ALREADY DONE",
+      "evidence": "relationship-create-details-section.test.tsx:151-165"
+    },
+    {
+      "claim": "participants carry gender and avatar",
+      "specRef": "1.2, 2.1",
+      "verdict": "CONFIRMED",
+      "evidence": "W/model/relationship-form-schema.ts:32-37"
+    }
+  ],
+  "deliveryGates": [
+    "MAIN: bash .claude/scripts/gates.sh",
+    "MAIN: pnpm knip (deleted preview, removed semantics exports)",
+    "CI: every test file in T2, T5, T15, T20-T24 plus relationship-edit-form.test.tsx",
+    "EXTERNAL: browser on Rhaenyra profile tab=relationships and a book characters page, 1366x768 and 390x844"
+  ]
+}

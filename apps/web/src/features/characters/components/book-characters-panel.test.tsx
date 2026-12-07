@@ -261,6 +261,10 @@ describe("BookCharactersPanel relationships mode", () => {
     await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
     await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
     await pickType(copy.types.guardian_of);
+    const roles = await within(dialog).findByRole("radiogroup", {
+      name: editor.role.types.guardian_of.question,
+    });
+    await userEvent.click(within(roles).getByRole("radio", { name: GERALT.name }));
     const create = within(dialog).getByRole("button", { name: editor.actions.create });
 
     expect(within(dialog).getByText(BOOK.title)).toBeVisible();

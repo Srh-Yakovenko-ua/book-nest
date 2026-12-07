@@ -1,4 +1,4 @@
-import type { RelationshipDirectionality } from "@app/shared";
+import type { Nullable, RelationshipDirectionality } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +6,6 @@ import type {
   CreateOrientation,
   RelationshipCreateDraft,
   RelationshipCreateSemantics,
-  RelationshipRoleChoiceInput,
 } from "./relationship-create-semantics";
 import type { RelationshipFormField, RelationshipParticipant } from "./relationship-form-schema";
 
@@ -14,8 +13,8 @@ import {
   toCreateRelationshipRequest,
   toEffectiveCreateEdgeSignature,
   toEffectiveCreateEndpoints,
+  toRelationshipCreateEdge,
   toRelationshipCreateSemantics,
-  toRelationshipRoleChoice,
   toVisibleCreateParticipantField,
 } from "./relationship-create-semantics";
 import { relationshipBookStateDefaults } from "./relationship-form-input";
@@ -55,11 +54,11 @@ const RHAENYRA: RelationshipParticipant = {
   id: "a1a1a1a1-0000-4000-8000-000000000011",
   name: "Rhaenyra Targaryen",
 };
-const ALICENT: RelationshipParticipant = {
+const AEGON_I: RelationshipParticipant = {
   avatarUrl: null,
-  gender: "female",
-  id: "b2b2b2b2-0000-4000-8000-000000000012",
-  name: "Alicent Hightower",
+  gender: "male",
+  id: "c3c3c3c3-0000-4000-8000-000000000013",
+  name: "Aegon I Targaryen",
 };
 const BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 const SECOND_BOOK_ID = RELATIONSHIP_FIXTURE.secondBook.id;
@@ -68,6 +67,14 @@ const CUSTOM_SYMMETRIC: DraftChange = {
   directionality: "symmetric",
   type: "custom",
 };
+const DIRECTED_DRAFTS: readonly { change: DraftChange; name: string }[] = [
+  { change: { type: "mentor_of" }, name: "a directed catalog type" },
+  {
+    change: { customType: "Сюзерен", directionality: "directed", type: "custom" },
+    name: "a directed custom type",
+  },
+  { change: { type: "distrusts" }, name: "a one-way type" },
+];
 
 function createDraft(change: DraftChange = {}): RelationshipCreateDraft {
   return {
@@ -83,24 +90,11 @@ function createDraft(change: DraftChange = {}): RelationshipCreateDraft {
 
 function createSemantics(
   change: DraftChange = {},
-  orientation: CreateOrientation = "forward",
+  orientation: Nullable<CreateOrientation> = "forward",
 ): RelationshipCreateSemantics {
   const semantics = toRelationshipCreateSemantics({ draft: createDraft(change), orientation });
   if (semantics === null) throw new Error("The create draft is incomplete");
   return semantics;
-}
-
-function roleChoiceInput(
-  change: Partial<RelationshipRoleChoiceInput> = {},
-): RelationshipRoleChoiceInput {
-  return {
-    customName: null,
-    directionality: "directed",
-    participantA: RHAENYRA,
-    participantB: ALICENT,
-    type: "step_parent_of",
-    ...change,
-  };
 }
 
 function signatureOf(change: DraftChange, orientation: CreateOrientation = "forward"): string {
@@ -162,6 +156,48 @@ describe("toRelationshipCreateSemantics", () => {
       toRelationshipCreateSemantics({ draft: createDraft(change), orientation: "forward" }),
     ).toBeNull();
   });
+
+  it.each(DIRECTED_DRAFTS)(
+    "§2.2 gives $name no semantics and no edge before a role is chosen",
+    ({ change }) => {
+      const draft = createDraft(change);
+
+      expect({
+        edge: toRelationshipCreateEdge({ draft, orientation: null }),
+        semantics: toRelationshipCreateSemantics({ draft, orientation: null }),
+      }).toEqual({ edge: null, semantics: null });
+    },
+  );
+
+  it.each(DIRECTED_DRAFTS)("§2.2 resolves $name once a role is chosen", ({ change }) => {
+    expect(
+      toRelationshipCreateEdge({ draft: createDraft(change), orientation: "reverse" }),
+    ).toMatchObject({ directionality: "directed", orientation: "reverse" });
+  });
+
+  it.each<{ change: DraftChange; name: string }>([
+    { change: { type: "friend_of" }, name: "a symmetric catalog type" },
+    {
+      change: { directionality: "directed", type: "sibling_of" },
+      name: "a symmetric catalog type left with a directed draft",
+    },
+    { change: CUSTOM_SYMMETRIC, name: "a symmetric custom type" },
+  ])(
+    "§2.4 resolves $name with no role and sends A as the source and B as the target",
+    ({ change }) => {
+      expect(
+        toCreateRelationshipRequest({
+          allowFamilyCycle: false,
+          bookState: relationshipBookStateDefaults(null),
+          semantics: createSemantics(change, null),
+        }),
+      ).toMatchObject({
+        directionality: "symmetric",
+        sourceCharacterId: GERALT.id,
+        targetCharacterId: CIRI.id,
+      });
+    },
+  );
 
   it("P02 takes category and direction of a standard type from the catalog and drops the custom draft", () => {
     expect(
@@ -352,148 +388,26 @@ describe("toCreateRelationshipRequest", () => {
       }).allowFamilyCycle,
     ).toBe(allowFamilyCycle);
   });
-});
 
-describe("toRelationshipRoleChoice", () => {
-  it("offers an inverse pair as two role options over the same two participants", () => {
-    expect(toRelationshipRoleChoice(roleChoiceInput())).toEqual({
-      kind: "roles",
-      options: [
-        {
-          edge: {
-            category: "family",
-            customType: null,
-            directionality: "directed",
-            sourceId: RHAENYRA.id,
-            sourceLabel: null,
-            targetId: ALICENT.id,
-            targetLabel: null,
-            type: "step_parent_of",
-            typeHidden: false,
-          },
-          orientation: "forward",
-        },
-        {
-          edge: {
-            category: "family",
-            customType: null,
-            directionality: "directed",
-            sourceId: ALICENT.id,
-            sourceLabel: null,
-            targetId: RHAENYRA.id,
-            targetLabel: null,
-            type: "step_parent_of",
-            typeHidden: false,
-          },
-          orientation: "reverse",
-        },
-      ],
-    });
-  });
-
-  it("offers a directed custom type as two role options", () => {
-    const choice = toRelationshipRoleChoice(
-      roleChoiceInput({ customName: "Сюзерен", directionality: "directed", type: "custom" }),
-    );
-
-    expect(choice).toMatchObject({
-      kind: "roles",
-      options: [
-        {
-          edge: {
-            category: "custom",
-            customType: "Сюзерен",
-            sourceId: RHAENYRA.id,
-            targetId: ALICENT.id,
-          },
-          orientation: "forward",
-        },
-        {
-          edge: {
-            category: "custom",
-            customType: "Сюзерен",
-            sourceId: ALICENT.id,
-            targetId: RHAENYRA.id,
-          },
-          orientation: "reverse",
-        },
-      ],
-    });
-  });
-
-  it("offers a directed type without an inverse as two sentences with swapped names", () => {
-    expect(toRelationshipRoleChoice(roleChoiceInput({ type: "distrusts" }))).toMatchObject({
-      kind: "sentences",
-      options: [
-        { edge: { sourceId: RHAENYRA.id, targetId: ALICENT.id, type: "distrusts" } },
-        { edge: { sourceId: ALICENT.id, targetId: RHAENYRA.id, type: "distrusts" } },
-      ],
-    });
-  });
-
-  it.each<{ case: string; change: Partial<RelationshipRoleChoiceInput> }>([
-    {
-      case: "a symmetric type",
-      change: { directionality: "symmetric", type: "sibling_of" },
+  it.each<{ change: DraftChange; orientation: CreateOrientation; side: string }>([
+    { change: { source: AEGON_I, target: RHAENYRA }, orientation: "forward", side: "A" },
+    { change: { source: RHAENYRA, target: AEGON_I }, orientation: "reverse", side: "B" },
+  ])(
+    "§2.3 saves Aegon I as the ancestor_of source when he is chosen on side $side",
+    ({ change, orientation }) => {
+      expect(
+        toCreateRelationshipRequest({
+          allowFamilyCycle: false,
+          bookState: relationshipBookStateDefaults(null),
+          semantics: createSemantics({ ...change, type: "ancestor_of" }, orientation),
+        }),
+      ).toMatchObject({
+        sourceCharacterId: AEGON_I.id,
+        targetCharacterId: RHAENYRA.id,
+        type: "ancestor_of",
+      });
     },
-    {
-      case: "a symmetric type left with a directed draft",
-      change: { directionality: "directed", type: "sibling_of" },
-    },
-    {
-      case: "a symmetric custom type",
-      change: { customName: "Присяжні сестри", directionality: "symmetric", type: "custom" },
-    },
-  ])("offers $case as one statement over A and B with no choice", ({ change }) => {
-    const choice = toRelationshipRoleChoice(roleChoiceInput(change));
-
-    expect(choice).toMatchObject({
-      kind: "statement",
-      option: {
-        edge: { directionality: "symmetric", sourceId: RHAENYRA.id, targetId: ALICENT.id },
-      },
-    });
-    expect(choice).not.toHaveProperty("options");
-  });
-
-  it("offers a step pair as role options even when the draft was left symmetric", () => {
-    const choice = toRelationshipRoleChoice(roleChoiceInput({ directionality: "symmetric" }));
-
-    expect(choice.kind).toBe("roles");
-  });
-
-  it.each<{
-    orientation: CreateOrientation;
-    source: RelationshipParticipant;
-    target: RelationshipParticipant;
-  }>([
-    { orientation: "forward", source: RHAENYRA, target: ALICENT },
-    { orientation: "reverse", source: ALICENT, target: RHAENYRA },
-  ])("saves the $orientation option as the edge it shows", ({ orientation, source, target }) => {
-    const choice = toRelationshipRoleChoice(roleChoiceInput());
-    const request = toCreateRelationshipRequest({
-      allowFamilyCycle: false,
-      bookState: relationshipBookStateDefaults(null),
-      semantics: createSemantics(
-        { source: RHAENYRA, target: ALICENT, type: "step_parent_of" },
-        orientation,
-      ),
-    });
-
-    expect(choice).toMatchObject({
-      options: expect.arrayContaining([
-        {
-          edge: expect.objectContaining({ sourceId: source.id, targetId: target.id }),
-          orientation,
-        },
-      ]),
-    });
-    expect(request).toMatchObject({
-      sourceCharacterId: source.id,
-      targetCharacterId: target.id,
-      type: "step_parent_of",
-    });
-  });
+  );
 });
 
 describe("toEffectiveCreateEdgeSignature", () => {

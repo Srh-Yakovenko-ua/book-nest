@@ -12,6 +12,9 @@ import { stubTextMetrics } from "@/features/quotes/model/quotes.fixtures";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import type { RelationshipAuthoringContext } from "../model/relationship-authoring";
+import type { RelationshipParticipant } from "../model/relationship-form-schema";
+
 import {
   makeCharacterPage,
   makeEditableBookState,
@@ -34,20 +37,21 @@ import {
   CREATE_DEFAULT_BOOK_STATE,
   CREATE_DESCRIPTION,
   CREATE_PEOPLE,
-  CREATE_ROLES,
+  CREATE_QUESTIONS,
   CREATE_TYPES,
   createBodies,
   createButton,
   descriptionField,
   detailsTrigger,
-  directedSentence,
   endingWith,
   expandDetails,
   getRequests,
   installCreateApi,
   jsonResponse,
   pairRequests,
+  pairSummary,
   pickParticipant,
+  pickRole,
   pickType,
   positionsTrigger,
   queueCreateReplies,
@@ -57,9 +61,10 @@ import {
   renderCreateFromAuthoring,
   respondToCustomTypes,
   respondToEditable,
-  rolesOption,
+  roleGroup,
+  roleOption,
+  roleSummary,
   rosterPaths,
-  sideRole,
   spoilersTrigger,
   submitAndWaitForClose,
   typePairLabel,
@@ -84,46 +89,44 @@ const discardChanges = messages.common.discardChanges;
 const { first: BOOK, second: SECOND_BOOK } = CREATE_BOOKS;
 const { ciri: CIRI, geralt: GERALT, yennefer: YENNEFER } = CREATE_PEOPLE;
 
-const SIDE_ROLES = {
-  distrusts: copy.types.distrusts.toLocaleLowerCase("uk"),
-  friend: copy.types.friend_of.toLocaleLowerCase("uk"),
-  mentor: copy.types.mentor_of.toLocaleLowerCase("uk"),
-  pupil: copy.types.pupil_of.toLocaleLowerCase("uk"),
-} as const;
+const SHOWN_TEXT = { ignore: "[aria-live]" } as const;
+
+const TARGARYENS = {
+  aegon: {
+    avatarUrl: null,
+    id: "a0a0a0a0-0000-4000-8000-000000000005",
+    name: "Aegon I Targaryen",
+  },
+  rhaenyra: {
+    avatarUrl: null,
+    id: "b0b0b0b0-0000-4000-8000-000000000006",
+    name: "Rhaenyra Targaryen",
+  },
+} as const satisfies Record<string, RelationshipParticipant>;
+
+const RHAENYRA_PROFILE = {
+  ...CREATE_CONTEXTS.characterInBook,
+  focusCharacter: TARGARYENS.rhaenyra,
+  scope: { ...CREATE_CONTEXTS.characterInBook.scope, characterId: TARGARYENS.rhaenyra.id },
+} as const satisfies RelationshipAuthoringContext;
 
 const ROLE_TEXT = {
-  ciriDistrustsGeralt: directedSentence({
+  aegonIsAncestor: roleSummary({
+    source: TARGARYENS.aegon,
+    target: TARGARYENS.rhaenyra,
+    template: editor.role.types.ancestor_of.summary,
+  }),
+  ciriGuardsGeralt: roleSummary({
     source: CIRI,
     target: GERALT,
-    type: SIDE_ROLES.distrusts,
+    template: editor.role.types.guardian_of.summary,
   }),
-  ciriFriend: sideRole({ name: CIRI.name, role: SIDE_ROLES.friend }),
-  ciriGuardsGeralt: rolesOption(
-    { name: GERALT.name, role: CREATE_ROLES.ward },
-    { name: CIRI.name, role: CREATE_ROLES.guardian },
-  ),
-  friends: rolesOption(
-    { name: GERALT.name, role: SIDE_ROLES.friend },
-    { name: CIRI.name, role: SIDE_ROLES.friend },
-  ),
-  geraltDistrustsCiri: directedSentence({
+  geraltGuardsCiri: roleSummary({
     source: GERALT,
     target: CIRI,
-    type: SIDE_ROLES.distrusts,
+    template: editor.role.types.guardian_of.summary,
   }),
-  geraltFriend: sideRole({ name: GERALT.name, role: SIDE_ROLES.friend }),
-  geraltGuardsCiri: rolesOption(
-    { name: GERALT.name, role: CREATE_ROLES.guardian },
-    { name: CIRI.name, role: CREATE_ROLES.ward },
-  ),
-  geraltGuardsCiriListedFromCiri: rolesOption(
-    { name: CIRI.name, role: CREATE_ROLES.ward },
-    { name: GERALT.name, role: CREATE_ROLES.guardian },
-  ),
-  geraltMentorsCiri: rolesOption(
-    { name: GERALT.name, role: SIDE_ROLES.mentor },
-    { name: CIRI.name, role: SIDE_ROLES.pupil },
-  ),
+  siblings: pairSummary({ first: GERALT, second: CIRI, title: "брати чи сестри" }),
 } as const;
 
 const EXISTING_IDS = {
@@ -136,6 +139,11 @@ const EXISTING_IDS = {
 } as const;
 
 const QUALIFIED_CIRI = { id: CIRI.id, name: "Цірі (Ластівка)", qualifier: "Ластівка" } as const;
+
+const BOOK_TITLE_BOX = {
+  clamped: { clientHeight: 20, clientWidth: 120, scrollHeight: 20, scrollWidth: 400 },
+  fitting: { clientHeight: 20, clientWidth: 200, scrollHeight: 20, scrollWidth: 200 },
+} as const;
 
 const SAVED_CUSTOM_TYPES = {
   directed: { directionality: "directed", id: "custom-type-2", name: "Сюзерен" },
@@ -248,6 +256,12 @@ const TYPED_TEXT = {
   typeSearch: "Колишн",
 } as const;
 
+const RENAMED_OWN_TYPE = {
+  first: "наставник",
+  other: "учень",
+  sameRetyped: { shown: "Наставник", typed: "Наставник " },
+} as const;
+
 const BLOCKING_FAMILY_CYCLES = [
   { details: { severity: "conflict" }, reason: "a conflict" },
   { details: undefined, reason: "no severity" },
@@ -256,7 +270,7 @@ const BLOCKING_FAMILY_CYCLES = [
 const PAIR_IN_BOOK_CONTEXTS = [
   {
     case: "a character page inside a book",
-    choosePair: () => pickParticipant({ name: CIRI.name, slot: editor.participants.target }),
+    choosePair: () => pickParticipant({ name: CIRI.name, slot: editor.participants.with }),
     context: CREATE_CONTEXTS.characterInBook,
   },
   {
@@ -306,6 +320,14 @@ async function chooseMatchedGuardianship() {
   return { onOpenDetails };
 }
 
+async function chooseOwnDirectedRole() {
+  await chooseBothParticipants();
+  await startOwnType();
+  await userEvent.type(ownTypeName(), RENAMED_OWN_TYPE.first);
+  await userEvent.click(customDirection(editor.customType.directed));
+  await pickRole({ name: GERALT.name, question: ownTypeQuestion(RENAMED_OWN_TYPE.first) });
+}
+
 function customDirection(name: string): HTMLElement {
   return within(screen.getByRole("radiogroup", { name: editor.type.directionality })).getByRole(
     "radio",
@@ -315,6 +337,16 @@ function customDirection(name: string): HTMLElement {
 
 function discardPrompt(): Promise<HTMLElement> {
   return screen.findByRole("alertdialog", { name: editor.discard.title });
+}
+
+function duplicateNoticeAction(): HTMLElement {
+  const blockAction = openExistingButton();
+  const actions = screen.getAllByRole("button", { name: editor.existing.actions.openDetails });
+  const [action, ...others] = actions.filter((button) => button !== blockAction);
+  if (action === undefined || others.length > 0) {
+    throw new Error("expected one open action outside the existing block");
+  }
+  return action;
 }
 
 async function enterDetails() {
@@ -331,7 +363,7 @@ function existingRetryButton(): HTMLElement {
 }
 
 function existingStatus(): HTMLElement {
-  return within(existingBlock()).getByRole("status");
+  return screen.getByRole("status");
 }
 
 function familyCycleReply(details?: Record<string, string>): Response {
@@ -342,6 +374,21 @@ function familyCycleReply(details?: Record<string, string>): Response {
       message: "The visible family relationships form an ancestry cycle",
     },
     409,
+  );
+}
+
+function friendshipPairReply(): Response {
+  return jsonResponse(
+    makeRelationshipPage([
+      makeRelationshipListItem({
+        relationship: makeRelationshipEdge({
+          category: "social",
+          directionality: "symmetric",
+          id: EXISTING_IDS.friendship,
+          type: "friend_of",
+        }),
+      }),
+    ]),
   );
 }
 
@@ -384,8 +431,8 @@ function ownTypeName(): HTMLElement {
   return combobox(editor.type.customLabel);
 }
 
-function ownTypeRoles(name: string): string {
-  return rolesOption({ name: GERALT.name, role: name }, { name: CIRI.name });
+function ownTypeQuestion(name: string): string {
+  return editor.role.customQuestion.replace("{type}", name);
 }
 
 function pickerOptionLabels(category: StandardCategory): string[] {
@@ -397,8 +444,46 @@ function pickerOptionLabels(category: StandardCategory): string[] {
   });
 }
 
-function preview(): HTMLElement {
-  return screen.getByRole("region", { name: editor.preview.title });
+function recordResizeObservers(): (target: Element) => void {
+  const observers: RecordingResizeObserver[] = [];
+
+  class RecordingResizeObserver implements ResizeObserver {
+    private readonly callback: ResizeObserverCallback;
+    private readonly targets = new Set<Element>();
+
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+      observers.push(this);
+    }
+
+    disconnect() {
+      this.targets.clear();
+    }
+
+    observe(target: Element) {
+      this.targets.add(target);
+    }
+
+    resizeIfWatching(target: Element) {
+      if (this.targets.has(target)) this.callback([], this);
+    }
+
+    unobserve(target: Element) {
+      this.targets.delete(target);
+    }
+  }
+
+  vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+
+  return (target) => {
+    for (const observer of observers) observer.resizeIfWatching(target);
+  };
+}
+
+async function renameOwnType(name: string) {
+  await userEvent.clear(ownTypeName());
+  await userEvent.type(ownTypeName(), name);
+  await userEvent.click(customDirection(editor.customType.directed));
 }
 
 async function scrollListBy(distance: number) {
@@ -469,6 +554,13 @@ async function submitRejectedDraft(): Promise<HTMLElement> {
   return screen.findByRole("group", { name: editor.participants.legend });
 }
 
+async function submitWithoutRole() {
+  await chooseBothParticipants();
+  await pickType(CREATE_TYPES.guardianship);
+  await userEvent.click(createButton());
+  expect(await screen.findByText(editor.role.required)).toBeInTheDocument();
+}
+
 function typedNameOption(name: string): string {
   return editor.customType.useTyped.replace("{name}", name);
 }
@@ -527,14 +619,14 @@ describe("RelationshipEditorDialog create: book context", () => {
     expect(rosterPaths()).toEqual([`/api/books/${BOOK.id}/characters`]);
   });
 
-  it("R02 R45 keeps the page character fixed and offers the other one only from the book", async () => {
+  it("R02 R45 keeps the page character fixed and offers whom to relate it with only from the book", async () => {
     renderCreate(CREATE_CONTEXTS.characterInBook);
 
     expect(screen.getByText(editor.participants.focus)).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: editor.participants.source }),
     ).not.toBeInTheDocument();
-    await userEvent.click(combobox(editor.participants.target));
+    await userEvent.click(combobox(editor.participants.with));
 
     expect(await screen.findByRole("option", { name: endingWith(CIRI.name) })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: endingWith(YENNEFER.name) })).toBeInTheDocument();
@@ -549,8 +641,9 @@ describe("RelationshipEditorDialog create: book context", () => {
     expect(
       within(screen.getByRole("dialog", { name: editor.createTitle })).getByText(BOOK.title),
     ).toBeInTheDocument();
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
     await pickType(CREATE_TYPES.guardianship);
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
@@ -566,8 +659,8 @@ describe("RelationshipEditorDialog create: book context", () => {
     renderCreate(CREATE_CONTEXTS.globalCharacter);
 
     expect(combobox(editor.book.label)).toHaveTextContent(editor.book.placeholder);
-    expect(combobox(editor.participants.target)).toBeDisabled();
-    expect(combobox(editor.participants.target)).toHaveAccessibleDescription(
+    expect(combobox(editor.participants.with)).toBeDisabled();
+    expect(combobox(editor.participants.with)).toHaveAccessibleDescription(
       editor.participants.bookFirst,
     );
     await pickType(CREATE_TYPES.guardianship);
@@ -583,8 +676,9 @@ describe("RelationshipEditorDialog create: book context", () => {
     const { onClose } = renderCreate(CREATE_CONTEXTS.globalCharacter);
 
     await chooseBook(SECOND_BOOK.title);
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
     await pickType(CREATE_TYPES.guardianship);
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
@@ -600,7 +694,7 @@ describe("RelationshipEditorDialog create: book context", () => {
 
     expect(screen.getByText(editor.book.blocked.characterTitle)).toBeInTheDocument();
     expect(
-      screen.queryByRole("combobox", { name: editor.participants.target }),
+      screen.queryByRole("combobox", { name: editor.participants.with }),
     ).not.toBeInTheDocument();
     await userEvent.click(createButton());
 
@@ -659,37 +753,108 @@ describe("RelationshipEditorDialog create: book context", () => {
     expect(writeRequests()).toEqual([]);
   });
 
-  it("T7 offers to show the whole clamped book title, collapsed at first", async () => {
-    onTestFinished(stubTextMetrics({ clientHeight: 40, scrollHeight: 120 }));
+  it("T7 D4 shows the fixed book as one labelled row with no full title control while it fits", () => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.fitting));
     renderCreate(CREATE_CONTEXTS.book);
 
-    const toggle = await screen.findByRole("button", { name: editor.book.showFullTitle });
-
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText(BOOK.title)).toBeInTheDocument();
-  });
-
-  it("T7 expands the clamped book title under the same control and keeps the text", async () => {
-    onTestFinished(stubTextMetrics({ clientHeight: 40, scrollHeight: 120 }));
-    renderCreate(CREATE_CONTEXTS.book);
-
-    await userEvent.click(await screen.findByRole("button", { name: editor.book.showFullTitle }));
-
-    expect(screen.getByRole("button", { name: editor.book.showFullTitle })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(screen.getByText(BOOK.title)).toBeInTheDocument();
-  });
-
-  it("T7 shows the book title without a toggle when it fits", () => {
-    onTestFinished(stubTextMetrics({ clientHeight: 40, scrollHeight: 40 }));
-    renderCreate(CREATE_CONTEXTS.book);
-
+    expect(screen.getByText(editor.book.label)).toBeInTheDocument();
     expect(screen.getByText(BOOK.title)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: editor.book.showFullTitle }),
     ).not.toBeInTheDocument();
+  });
+
+  it("T7 D4 reveals the whole book title on hover once the row cuts it short", async () => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.clamped));
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await userEvent.hover(await screen.findByRole("button", { name: editor.book.showFullTitle }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+  });
+
+  it("T7 D4 reveals the whole book title on keyboard focus once the row cuts it short", async () => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.clamped));
+    renderCreate(CREATE_CONTEXTS.book);
+
+    const fullTitle = await screen.findByRole("button", { name: editor.book.showFullTitle });
+    await act(async () => {
+      fullTitle.focus();
+    });
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+  });
+
+  it("T7 D4 opens the whole book title on a click and closes it on the next click", async () => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.clamped));
+    renderCreate(CREATE_CONTEXTS.book);
+
+    const fullTitle = await screen.findByRole("button", { name: editor.book.showFullTitle });
+    await userEvent.click(fullTitle);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+    await userEvent.click(fullTitle);
+
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+
+  it.each([
+    { key: "{Enter}", name: "Enter" },
+    { key: " ", name: "Space" },
+  ])("T7 D4 hides and shows the whole book title again with $name", async ({ key }) => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.clamped));
+    renderCreate(CREATE_CONTEXTS.book);
+
+    const fullTitle = await screen.findByRole("button", { name: editor.book.showFullTitle });
+    await act(async () => {
+      fullTitle.focus();
+    });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+    await userEvent.keyboard(key);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    await userEvent.keyboard(key);
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+  });
+
+  it("T7 D4 closes the whole book title with Escape and keeps the dialog open", async () => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.clamped));
+    const { onClose } = renderCreate(CREATE_CONTEXTS.book);
+
+    const fullTitle = await screen.findByRole("button", { name: editor.book.showFullTitle });
+    await act(async () => {
+      fullTitle.focus();
+    });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("T7 D4 keeps the whole book title closed when the row cuts it short again after it fit", async () => {
+    onTestFinished(stubTextMetrics(BOOK_TITLE_BOX.clamped));
+    const reportResize = recordResizeObservers();
+    renderCreate(CREATE_CONTEXTS.book);
+    const bookTitle = screen.getByText(BOOK.title);
+
+    await userEvent.click(await screen.findByRole("button", { name: editor.book.showFullTitle }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(BOOK.title);
+    const clampTitleAgain = stubTextMetrics(BOOK_TITLE_BOX.fitting);
+    await act(async () => {
+      reportResize(bookTitle);
+    });
+    expect(
+      screen.queryByRole("button", { name: editor.book.showFullTitle }),
+    ).not.toBeInTheDocument();
+    clampTitleAgain();
+    await act(async () => {
+      reportResize(bookTitle);
+    });
+
+    expect(
+      await screen.findByRole("button", { name: editor.book.showFullTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });
 
@@ -750,16 +915,16 @@ describe("RelationshipEditorDialog create: participants", () => {
   it("P07 offers no swap while one side is the page character", async () => {
     renderCreate(CREATE_CONTEXTS.characterInBook);
 
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
     await pickType(CREATE_TYPES.guardianship);
 
-    expect(screen.getByRole("radio", { name: ROLE_TEXT.geraltGuardsCiri })).toBeChecked();
+    expect(roleGroup(CREATE_QUESTIONS.guardianship)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: editor.participants.swap }),
     ).not.toBeInTheDocument();
   });
 
-  it("R11 swaps two free characters on screen and keeps the saved endpoints", async () => {
+  it("R11 swaps two free characters on screen, keeps the role on the same person and the saved endpoints", async () => {
     const { onClose } = renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
@@ -768,9 +933,12 @@ describe("RelationshipEditorDialog create: participants", () => {
     expect(combobox(editor.participants.source)).toHaveTextContent(CIRI.name);
     expect(combobox(editor.participants.target)).toHaveTextContent(GERALT.name);
     expect(
-      screen.getByRole("radio", { name: ROLE_TEXT.geraltGuardsCiriListedFromCiri }),
+      roleOption({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship }),
     ).toBeChecked();
-    expect(preview()).toHaveTextContent(ROLE_TEXT.geraltGuardsCiriListedFromCiri);
+    expect(
+      roleOption({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship }),
+    ).not.toBeChecked();
+    expect(screen.getByText(ROLE_TEXT.geraltGuardsCiri, SHOWN_TEXT)).toBeInTheDocument();
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
@@ -784,14 +952,27 @@ describe("RelationshipEditorDialog create: participants", () => {
     ]);
   });
 
-  it("T7 keeps the page character preselected and fixed in the first slot", () => {
-    renderCreate(CREATE_CONTEXTS.characterInBook);
+  it("T7 shows the page character as a compact row with its avatar above «with whom»", async () => {
+    renderCreate({
+      ...CREATE_CONTEXTS.characterInBook,
+      focusCharacter: { ...GERALT, avatarUrl: RELATIONSHIP_FIXTURE.avatarUrl },
+    });
 
     const participants = screen.getByRole("group", { name: editor.participants.legend });
     expect(within(participants).getByText(GERALT.name)).toBeInTheDocument();
     expect(within(participants).getByText(editor.participants.focus)).toBeInTheDocument();
+    expect(await within(participants).findByRole("presentation")).toHaveAttribute(
+      "src",
+      RELATIONSHIP_FIXTURE.avatarUrl,
+    );
+    expect(
+      within(participants).getByRole("combobox", { name: editor.participants.with }),
+    ).toHaveTextContent(editor.picker.placeholder);
     expect(
       within(participants).queryByRole("combobox", { name: editor.participants.source }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(participants).queryByRole("combobox", { name: editor.participants.target }),
     ).not.toBeInTheDocument();
   });
 
@@ -805,7 +986,7 @@ describe("RelationshipEditorDialog create: participants", () => {
     );
     renderCreate(CREATE_CONTEXTS.characterInBook);
 
-    await userEvent.click(combobox(editor.participants.target));
+    await userEvent.click(combobox(editor.participants.with));
     const ciri = await screen.findByRole("option", {
       name: (accessibleName) => accessibleName.endsWith(QUALIFIED_CIRI.name),
     });
@@ -968,9 +1149,7 @@ describe("RelationshipEditorDialog create: own type", () => {
     await chooseBothParticipants();
     await startOwnType();
     expect(customDirection(editor.customType.symmetric)).toBeChecked();
-    expect(
-      screen.queryByRole("radiogroup", { name: editor.orientation.rolesLegend }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: GERALT.name })).not.toBeInTheDocument();
     await userEvent.type(ownTypeName(), "Б");
     expect(ownTypeName()).toHaveAccessibleDescription(editor.customType.searchHint);
     expect(ownTypeName()).toHaveAttribute("aria-invalid", "false");
@@ -1005,13 +1184,11 @@ describe("RelationshipEditorDialog create: own type", () => {
     expect(ownTypeName()).toHaveValue(SAVED_CUSTOM_TYPES.directed.name);
     expect(ownTypeName()).toHaveFocus();
     expect(customDirection(editor.customType.directed)).toBeChecked();
-    expect(
-      screen.getByRole("radio", { name: ownTypeRoles(SAVED_CUSTOM_TYPES.directed.name) }),
-    ).toBeChecked();
+    const ownQuestion = ownTypeQuestion(SAVED_CUSTOM_TYPES.directed.name);
+    expect(roleOption({ name: GERALT.name, question: ownQuestion })).not.toBeChecked();
+    expect(roleOption({ name: CIRI.name, question: ownQuestion })).not.toBeChecked();
     await userEvent.click(customDirection(editor.customType.symmetric));
-    expect(
-      screen.queryByRole("radiogroup", { name: editor.orientation.rolesLegend }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: ownQuestion })).not.toBeInTheDocument();
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
@@ -1035,9 +1212,10 @@ describe("RelationshipEditorDialog create: own type", () => {
     expect(await screen.findByText(editor.customType.error)).toHaveRole("status");
     await userEvent.type(ownTypeName(), SAVED_CUSTOM_TYPES.symmetric.name);
     await userEvent.click(customDirection(editor.customType.directed));
-    expect(
-      screen.getByRole("radio", { name: ownTypeRoles(SAVED_CUSTOM_TYPES.symmetric.name) }),
-    ).toBeChecked();
+    const ownQuestion = ownTypeQuestion(SAVED_CUSTOM_TYPES.symmetric.name);
+    expect(roleOption({ name: GERALT.name, question: ownQuestion })).not.toBeChecked();
+    expect(roleOption({ name: CIRI.name, question: ownQuestion })).not.toBeChecked();
+    await pickRole({ name: GERALT.name, question: ownQuestion });
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
@@ -1138,45 +1316,138 @@ describe("RelationshipEditorDialog create: own type", () => {
   });
 });
 
-describe("RelationshipEditorDialog create: direction and preview", () => {
-  it("P08 shows only the placeholder until both characters and a type are chosen", async () => {
+describe("RelationshipEditorDialog create: role question", () => {
+  it("P08 asks no role question until both characters and a type are chosen", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
     await pickType(CREATE_TYPES.guardianship);
 
-    expect(preview()).toHaveTextContent(editor.preview.placeholder);
-    expect(preview()).not.toHaveTextContent(GERALT.name);
     expect(
-      screen.queryByRole("radiogroup", { name: editor.orientation.rolesLegend }),
+      screen.queryByRole("radiogroup", { name: CREATE_QUESTIONS.guardianship }),
     ).not.toBeInTheDocument();
   });
 
-  it("R07 E1.3 offers both role assignments with the names in a stable order and previews the chosen one", async () => {
+  it("R07 E1.3 asks who holds the role with both names in a stable order and none chosen", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
-    await chooseGuardianship();
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.guardianship);
 
-    const roles = screen.getByRole("radiogroup", { name: editor.orientation.rolesLegend });
-    expect(roles).toHaveAccessibleDescription(editor.orientation.rolesHint);
-    expect(within(roles).getAllByRole("radio")).toHaveLength(2);
-    expect(within(roles).getByRole("radio", { name: ROLE_TEXT.geraltGuardsCiri })).toBeChecked();
-    expect(
-      within(roles).getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }),
-    ).not.toBeChecked();
-    expect(preview()).toHaveTextContent(ROLE_TEXT.geraltGuardsCiri);
+    const [first, second] = within(roleGroup(CREATE_QUESTIONS.guardianship)).getAllByRole("radio");
+    expect(first).toHaveAccessibleName(GERALT.name);
+    expect(second).toHaveAccessibleName(CIRI.name);
+    expect(first).not.toBeChecked();
+    expect(second).not.toBeChecked();
+    expect(screen.queryByText(ROLE_TEXT.geraltGuardsCiri, SHOWN_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText(ROLE_TEXT.ciriGuardsGeralt, SHOWN_TEXT)).not.toBeInTheDocument();
   });
 
-  it("R08 previews and sends the reversed endpoints with the same type", async () => {
+  it("D3 keeps Create inactive with the question as its reason until a role is chosen", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.guardianship);
+
+    expect(createButton()).toHaveAttribute("aria-disabled", "true");
+    expect(createButton()).toBeEnabled();
+    expect(createButton()).toHaveAccessibleDescription(CREATE_QUESTIONS.guardianship);
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
+    expect(createButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it.each([
+    { how: "a click", submit: () => userEvent.click(createButton()) },
+    {
+      how: "Enter",
+      submit: async () => {
+        await act(async () => {
+          createButton().focus();
+        });
+        await userEvent.keyboard("{Enter}");
+      },
+    },
+  ])("D3 sends nothing on $how without a role and focuses the question", async ({ submit }) => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.guardianship);
+    await submit();
+
+    await waitFor(() =>
+      expect(
+        roleOption({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship }),
+      ).toHaveFocus(),
+    );
+    expect(writeRequests()).toEqual([]);
+  });
+
+  it("D3 shows the missing role error after Create and describes Create and the question with it", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.guardianship);
+    expect(createButton()).toHaveAccessibleDescription(CREATE_QUESTIONS.guardianship);
+    expect(screen.queryByText(editor.role.required)).not.toBeInTheDocument();
+    await userEvent.click(createButton());
+
+    const roleError = await screen.findByText(editor.role.required);
+    expect(roleError).toHaveRole("alert");
+    expect(createButton()).toHaveAttribute("aria-describedby", roleError.id);
+    expect(roleGroup(CREATE_QUESTIONS.guardianship)).toHaveAttribute(
+      "aria-describedby",
+      roleError.id,
+    );
+    expect(roleGroup(CREATE_QUESTIONS.guardianship)).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("D3 drops the missing role error once a role is chosen", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+    await submitWithoutRole();
+
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
+
+    expect(screen.queryByText(editor.role.required)).not.toBeInTheDocument();
+    expect(roleGroup(CREATE_QUESTIONS.guardianship)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it.each([
+    {
+      change: () => pickParticipant({ name: YENNEFER.name, slot: editor.participants.target }),
+      question: CREATE_QUESTIONS.guardianship,
+      what: "a character",
+    },
+    {
+      change: () => pickType(CREATE_TYPES.mentorship),
+      question: CREATE_QUESTIONS.mentorship,
+      what: "the type",
+    },
+  ])(
+    "D3 drops the missing role error once $what changes and asks the question again",
+    async ({ change, question }) => {
+      renderCreate(CREATE_CONTEXTS.book);
+      await submitWithoutRole();
+
+      await change();
+
+      expect(screen.queryByText(editor.role.required)).not.toBeInTheDocument();
+      expect(roleGroup(question)).not.toHaveAttribute("aria-invalid");
+      expect(createButton()).toHaveAccessibleDescription(question);
+    },
+  );
+
+  it("R08 sums up the chosen role in one line and sends the reversed endpoints with the same type", async () => {
     const { onClose } = renderCreate(CREATE_CONTEXTS.book);
 
-    await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
-    expect(preview()).toHaveTextContent(ROLE_TEXT.ciriGuardsGeralt);
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.guardianship);
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
+    expect(screen.getByText(ROLE_TEXT.ciriGuardsGeralt, SHOWN_TEXT)).toBeInTheDocument();
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
       expect.objectContaining({
+        directionality: "directed",
         sourceCharacterId: CIRI.id,
         targetCharacterId: GERALT.id,
         type: "guardian_of",
@@ -1184,43 +1455,114 @@ describe("RelationshipEditorDialog create: direction and preview", () => {
     ]);
   });
 
-  it("R06 E1.3 states the roles of a symmetric type once and previews the same statement", async () => {
-    const { onClose } = renderCreate(CREATE_CONTEXTS.book);
+  it("sums up the ancestry from Rhaenyra's page once Aegon I is chosen and saves Aegon I as the source", async () => {
+    queueRosterReplies(
+      jsonResponse(
+        makeCharacterPage([TARGARYENS.aegon, TARGARYENS.rhaenyra].map(makeRosterCharacter)),
+      ),
+    );
+    const { onClose } = renderCreate(RHAENYRA_PROFILE);
 
-    await chooseBothParticipants();
-    await pickType(CREATE_TYPES.friendship);
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-    const roles = screen.getByRole("group", { name: editor.orientation.rolesLegend });
-    expect(roles).toHaveTextContent(ROLE_TEXT.geraltFriend);
-    expect(roles).toHaveTextContent(ROLE_TEXT.ciriFriend);
-    expect(preview()).toHaveTextContent(ROLE_TEXT.friends);
+    await pickParticipant({ name: TARGARYENS.aegon.name, slot: editor.participants.with });
+    await pickType(CREATE_TYPES.ancestry);
+    await pickRole({ name: TARGARYENS.aegon.name, question: CREATE_QUESTIONS.ancestry });
+    expect(screen.getByText(ROLE_TEXT.aegonIsAncestor, SHOWN_TEXT)).toBeInTheDocument();
     await submitAndWaitForClose(onClose);
 
     expect(createBodies()).toEqual([
       expect.objectContaining({
-        category: "social",
-        directionality: "symmetric",
-        type: "friend_of",
+        category: "family",
+        directionality: "directed",
+        sourceCharacterId: TARGARYENS.aegon.id,
+        targetCharacterId: TARGARYENS.rhaenyra.id,
+        type: "ancestor_of",
       }),
     ]);
   });
 
-  it("P11 puts a reversed direction back to forward when another type is chosen", async () => {
+  it("R06 E1.3 asks no role for siblings, sums up the pair and creates without a role", async () => {
+    const { onClose } = renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseBothParticipants();
+    await pickType(CREATE_TYPES.siblings);
+    expect(screen.queryByRole("radio", { name: GERALT.name })).not.toBeInTheDocument();
+    expect(screen.getByText(ROLE_TEXT.siblings, SHOWN_TEXT)).toBeInTheDocument();
+    expect(createButton()).not.toHaveAttribute("aria-disabled");
+    await submitAndWaitForClose(onClose);
+
+    expect(createBodies()).toEqual([
+      expect.objectContaining({
+        category: "family",
+        directionality: "symmetric",
+        sourceCharacterId: GERALT.id,
+        targetCharacterId: CIRI.id,
+        type: "sibling_of",
+      }),
+    ]);
+  });
+
+  it("P11 clears the chosen role when a character changes", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
+    await pickParticipant({ name: YENNEFER.name, slot: editor.participants.target });
+
+    expect(
+      roleOption({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship }),
+    ).not.toBeChecked();
+    expect(
+      roleOption({ name: YENNEFER.name, question: CREATE_QUESTIONS.guardianship }),
+    ).not.toBeChecked();
+    expect(createButton()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("P11 clears the chosen role when another type is chosen", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseGuardianship();
     await pickType(CREATE_TYPES.mentorship);
 
-    expect(screen.getByRole("radio", { name: ROLE_TEXT.geraltMentorsCiri })).toBeChecked();
+    expect(
+      screen.queryByRole("radiogroup", { name: CREATE_QUESTIONS.guardianship }),
+    ).not.toBeInTheDocument();
+    expect(
+      roleOption({ name: GERALT.name, question: CREATE_QUESTIONS.mentorship }),
+    ).not.toBeChecked();
+    expect(
+      roleOption({ name: CIRI.name, question: CREATE_QUESTIONS.mentorship }),
+    ).not.toBeChecked();
+  });
+
+  it("P11 clears the chosen role when the own directed type is renamed", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseOwnDirectedRole();
+    await renameOwnType(RENAMED_OWN_TYPE.other);
+
+    const question = ownTypeQuestion(RENAMED_OWN_TYPE.other);
+    expect(roleOption({ name: GERALT.name, question })).not.toBeChecked();
+    expect(roleOption({ name: CIRI.name, question })).not.toBeChecked();
+    expect(createButton()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("P11 keeps the chosen role when the own type is retyped with another case and a trailing space", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseOwnDirectedRole();
+    await renameOwnType(RENAMED_OWN_TYPE.sameRetyped.typed);
+
+    const question = ownTypeQuestion(RENAMED_OWN_TYPE.sameRetyped.shown);
+    expect(roleOption({ name: GERALT.name, question })).toBeChecked();
+    expect(roleOption({ name: CIRI.name, question })).not.toBeChecked();
+    expect(createButton()).not.toHaveAttribute("aria-disabled");
   });
 
   it("P07 R08 lets the page character become the target while it stays fixed", async () => {
     const { onClose } = renderCreate(CREATE_CONTEXTS.characterInBook);
 
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
     await pickType(CREATE_TYPES.guardianship);
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
     expect(screen.getByText(editor.participants.focus)).toBeInTheDocument();
     await submitAndWaitForClose(onClose);
 
@@ -1277,11 +1619,11 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
   });
 
-  it("R53 clears the free characters, keeps the type and restarts the direction on confirm", async () => {
+  it("R53 clears the free characters, keeps the type and asks for the role again on confirm", async () => {
     renderCreate(CREATE_CONTEXTS.series);
 
     await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
     await enterDetails();
     await chooseBook(BOOK.title);
     await userEvent.click(
@@ -1292,9 +1634,14 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     expect(combobox(editor.participants.source)).toHaveTextContent(editor.picker.placeholder);
     expect(combobox(editor.participants.target)).toHaveTextContent(editor.picker.placeholder);
     expect(combobox(editor.type.label)).toHaveTextContent(CREATE_TYPES.guardianship.option);
-    expect(preview()).toHaveTextContent(editor.preview.placeholder);
+    expect(screen.queryByText(ROLE_TEXT.ciriGuardsGeralt, SHOWN_TEXT)).not.toBeInTheDocument();
     await chooseBothParticipants();
-    expect(screen.getByRole("radio", { name: ROLE_TEXT.geraltGuardsCiri })).toBeChecked();
+    expect(
+      roleOption({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship }),
+    ).not.toBeChecked();
+    expect(
+      roleOption({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship }),
+    ).not.toBeChecked();
     expect(rosterPaths()).toEqual([
       `/api/books/${SECOND_BOOK.id}/characters`,
       `/api/books/${BOOK.id}/characters`,
@@ -1306,6 +1653,8 @@ describe("RelationshipEditorDialog create: changing the book", () => {
 
     await chooseGuardianship();
     await enterDetails();
+    await userEvent.click(screen.getByRole("button", { name: editor.state.section }));
+    await userEvent.click(positionsTrigger());
     await userEvent.click(spoilersTrigger());
     await userEvent.click(screen.getByRole("switch", { name: editor.spoilers.type }));
     await chooseBook(BOOK.title);
@@ -1316,7 +1665,12 @@ describe("RelationshipEditorDialog create: changing the book", () => {
 
     expect(detailsTrigger()).toHaveAttribute("aria-expanded", "false");
     await expandDetails();
+    expect(screen.getByRole("button", { name: editor.state.section })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     expect(descriptionField()).toHaveValue("");
+    expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false");
     expect(spoilersTrigger()).toHaveAttribute("aria-expanded", "false");
     expect(spoilersTrigger()).toHaveTextContent(editor.spoilers.summaryNone);
   });
@@ -1342,14 +1696,14 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     renderCreate(CREATE_CONTEXTS.globalCharacter);
 
     await chooseBook(BOOK.title);
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
     await chooseBook(SECOND_BOOK.title);
 
     expect(screen.getByText(editor.participants.focus)).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: editor.participants.source }),
     ).not.toBeInTheDocument();
-    expect(combobox(editor.participants.target)).toHaveTextContent(editor.picker.placeholder);
+    expect(combobox(editor.participants.with)).toHaveTextContent(editor.picker.placeholder);
   });
 
   it.each([
@@ -1459,7 +1813,7 @@ describe("RelationshipEditorDialog create: save errors", () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
     await userEvent.click(createButton());
 
     const secondCard = await screen.findByRole("combobox", { name: editor.participants.target });
@@ -1554,8 +1908,8 @@ describe("RelationshipEditorDialog create: save errors", () => {
     await chooseGuardianship();
     await userEvent.click(createButton());
     await screen.findByRole("button", { name: editor.familyCycle.confirm });
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.geraltGuardsCiri }));
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
 
     expect(
       screen.queryByRole("button", { name: editor.familyCycle.confirm }),
@@ -1638,8 +1992,8 @@ describe("RelationshipEditorDialog create: keyboard", () => {
   it("R32 picks a type with the keyboard alone", async () => {
     renderCreate(CREATE_CONTEXTS.characterInBook);
 
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
-    await waitFor(() => expect(combobox(editor.participants.target)).toHaveFocus());
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
+    await waitFor(() => expect(combobox(editor.participants.with)).toHaveFocus());
     await userEvent.tab();
     expect(combobox(editor.type.label)).toHaveFocus();
     await userEvent.keyboard("{Enter}");
@@ -1717,11 +2071,43 @@ describe("RelationshipEditorDialog create: keyboard", () => {
 });
 
 describe("RelationshipEditorDialog create: book details section", () => {
-  it("E2.1 starts with the details for the book collapsed under a hint", () => {
+  it("E2.1 starts with «Додатково для цієї книги» collapsed and opens three sections of one level", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
+    expect(detailsTrigger()).toHaveAccessibleName(editor.details.section);
     expect(detailsTrigger()).toHaveAttribute("aria-expanded", "false");
-    expect(detailsTrigger()).toHaveAccessibleName(new RegExp(editor.details.hint));
+    expect(screen.queryByRole("heading", { name: editor.state.section })).not.toBeInTheDocument();
+    await expandDetails();
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: editor.details.section }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 4, name: editor.state.section }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 4, name: editor.positions.section }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 4, name: new RegExp(`^${editor.spoilers.section}`) }),
+    ).toBeInTheDocument();
+  });
+
+  it("E2.1 keeps the description and intensity typed before «Стан і опис» was collapsed", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await enterDetails();
+    await userEvent.click(intensityOption(copy.intensities.high));
+    const stateTrigger = screen.getByRole("button", { name: editor.state.section });
+    await userEvent.click(stateTrigger);
+    await waitFor(() => expect(stateTrigger).toHaveAttribute("aria-expanded", "false"));
+    expect(
+      screen.queryByRole("radiogroup", { name: editor.state.intensity }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(stateTrigger);
+
+    expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
+    expect(intensityOption(copy.intensities.high)).toBeChecked();
   });
 
   it("E2.1 keeps the details entered before the section was collapsed and sends them", async () => {
@@ -1791,6 +2177,19 @@ describe("RelationshipEditorDialog create: book details section", () => {
     expect(writeRequests()).toEqual([]);
   });
 
+  it("E2.1 R32 opens the details and focuses the intensity the server rejected", async () => {
+    queueCreateReplies(invalidFieldReply("initialBookStates.0.intensity"));
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseGuardianship();
+    await userEvent.click(createButton());
+
+    await waitFor(() => expect(intensityOption(editor.state.intensityNone)).toHaveFocus());
+    expect(screen.getByText(editor.errors.invalidValue)).toBeInTheDocument();
+    expect(detailsTrigger()).toHaveAttribute("aria-expanded", "true");
+    expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("E2.1 R32 opens the details and focuses the status the server rejected", async () => {
     queueCreateReplies(invalidFieldReply("initialBookStates.0.status"));
     renderCreate(CREATE_CONTEXTS.book);
@@ -1815,17 +2214,30 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     expect(pairRequests()).toEqual([]);
     await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
 
+    await waitFor(() =>
+      expect(pairRequests().map((url) => Object.fromEntries(url.searchParams))).toEqual([
+        PAIR_REQUEST,
+      ]),
+    );
+    expect(screen.queryByRole("region", { name: editor.existing.title })).not.toBeInTheDocument();
+  });
+
+  it("E2.2 shows nothing for the pair until its relationships arrive", async () => {
+    let answerPair: (response: Response) => void = () => undefined;
+    queuePairReplies(
+      new Promise<Response>((resolve) => {
+        answerPair = resolve;
+      }),
+    );
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await chooseBothParticipants();
+    await waitFor(() => expect(pairRequests()).toHaveLength(1));
+    expect(screen.queryByRole("region", { name: editor.existing.title })).not.toBeInTheDocument();
+    answerPair(friendshipPairReply());
+
     const existing = await screen.findByRole("region", { name: editor.existing.title });
-    expect(await within(existing).findByText(editor.existing.empty)).toBeInTheDocument();
-    expect(pairRequests().map((url) => Object.fromEntries(url.searchParams))).toEqual([
-      {
-        otherCharacterId: CIRI.id,
-        pageNumber: "1",
-        pageSize: "100",
-        scope: "character",
-        scopeId: GERALT.id,
-      },
-    ]);
+    expect(within(existing).getByText(copy.types.friend_of)).toBeInTheDocument();
   });
 
   it("E2.2 ignores a late answer for a character the author already replaced", async () => {
@@ -1839,12 +2251,11 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
 
     await chooseBothParticipants();
     await pickParticipant({ name: YENNEFER.name, slot: editor.participants.target });
-    expect(await within(existingBlock()).findByText(editor.existing.empty)).toBeInTheDocument();
+    await waitFor(() => expect(pairRequests()).toHaveLength(2));
     answerForCiri(jsonResponse(makeRelationshipPage([makeRelationshipListItem()])));
     await pickType(CREATE_TYPES.guardianship);
 
-    expect(within(existingBlock()).getByText(editor.existing.empty)).toBeInTheDocument();
-    expect(within(existingBlock()).queryByText(copy.types.guardian_of)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: editor.existing.title })).not.toBeInTheDocument();
     expect(pairRequests().map((url) => url.searchParams.get("otherCharacterId"))).toEqual([
       CIRI.id,
       YENNEFER.id,
@@ -1891,20 +2302,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
   });
 
   it("E2.2 lists another type between the same pair and still creates the new one", async () => {
-    queuePairReplies(
-      jsonResponse(
-        makeRelationshipPage([
-          makeRelationshipListItem({
-            relationship: makeRelationshipEdge({
-              category: "social",
-              directionality: "symmetric",
-              id: EXISTING_IDS.friendship,
-              type: "friend_of",
-            }),
-          }),
-        ]),
-      ),
-    );
+    queuePairReplies(friendshipPairReply());
     await renderCreateFromAuthoring(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
@@ -1942,15 +2340,10 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
 
     await chooseBothParticipants();
     await pickType(CREATE_TYPES.distrust);
-    const direction = screen.getByRole("radiogroup", { name: editor.orientation.legend });
-    expect(
-      within(direction).getByRole("radio", { name: ROLE_TEXT.geraltDistrustsCiri }),
-    ).toBeChecked();
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.distrust });
     expect(await within(existingBlock()).findByText(copy.types.distrusts)).toBeInTheDocument();
     expect(within(existingBlock()).queryByText(editor.existing.match)).not.toBeInTheDocument();
-    await userEvent.click(
-      within(direction).getByRole("radio", { name: ROLE_TEXT.ciriDistrustsGeralt }),
-    );
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.distrust });
 
     expect(within(existingBlock()).getByText(editor.existing.match)).toBeInTheDocument();
   });
@@ -1974,8 +2367,9 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     await renderCreateFromAuthoring(CREATE_CONTEXTS.globalCharacter);
 
     await chooseBook(SECOND_BOOK.title);
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.with });
     await pickType(CREATE_TYPES.guardianship);
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
     await userEvent.click(
       await within(existingBlock()).findByRole("button", {
         name: editor.existing.actions.addBookDetails,
@@ -2002,7 +2396,9 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     await renderCreateFromAuthoring(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    expect(await within(existingBlock()).findByText(editor.existing.empty)).toBeInTheDocument();
+    await waitFor(() => expect(pairRequests()).toHaveLength(1));
+    expect(screen.queryByRole("region", { name: editor.existing.title })).not.toBeInTheDocument();
+    expect(createButton()).not.toHaveAttribute("aria-disabled");
     await userEvent.click(createButton());
 
     await waitFor(() =>
@@ -2041,7 +2437,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     await renderCreateFromAuthoring(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    expect(await within(existingBlock()).findByText(editor.existing.empty)).toBeInTheDocument();
+    await waitFor(() => expect(pairRequests()).toHaveLength(1));
     await userEvent.click(createButton());
 
     await waitFor(() =>
@@ -2057,6 +2453,64 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     expect(combobox(editor.type.label)).toHaveAccessibleDescription(editor.errors.duplicateCreate);
   });
 
+  it("D2 shows the duplicate message with an action that opens the match once the role matches", async () => {
+    const { onOpenDetails } = await chooseMatchedGuardianship();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(editor.errors.duplicateCreate);
+    await userEvent.click(duplicateNoticeAction());
+
+    await waitFor(() =>
+      expect(onOpenDetails).toHaveBeenCalledWith({
+        bookId: BOOK.id,
+        relationshipId: EXISTING_IDS.conflict,
+        returnFocusTo: screen.getByRole("button", { name: copy.toolbar.create }),
+      }),
+    );
+  });
+
+  it("D2 keeps Create inactive with the duplicate message as its reason on a known match", async () => {
+    await chooseMatchedGuardianship();
+
+    expect(createButton()).toHaveAttribute("aria-disabled", "true");
+    expect(createButton()).toBeEnabled();
+    expect(createButton()).toHaveAccessibleDescription(editor.errors.duplicateCreate);
+  });
+
+  it("D2 sends nothing on Create over a known match and moves focus to the duplicate message", async () => {
+    await chooseMatchedGuardianship();
+
+    await userEvent.click(createButton());
+
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: editor.errors.duplicateCreate })).toHaveFocus(),
+    );
+    expect(writeRequests()).toEqual([]);
+  });
+
+  it("D2 clears the duplicate message once the author picks another character", async () => {
+    await chooseMatchedGuardianship();
+    expect(screen.getByRole("alert")).toHaveTextContent(editor.errors.duplicateCreate);
+
+    await pickParticipant({ name: YENNEFER.name, slot: editor.participants.target });
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
+    await waitFor(() => expect(pairRequests()).toHaveLength(2));
+
+    expect(screen.queryByText(editor.errors.duplicateCreate)).not.toBeInTheDocument();
+    expect(createButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("D2 clears the duplicate message for the other role and shows it again for the matching one", async () => {
+    await chooseMatchedGuardianship();
+    expect(screen.getByRole("alert")).toHaveTextContent(editor.errors.duplicateCreate);
+
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
+    expect(screen.queryByText(editor.errors.duplicateCreate)).not.toBeInTheDocument();
+    expect(createButton()).not.toHaveAttribute("aria-disabled");
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(editor.errors.duplicateCreate);
+  });
+
   it.each(PAIR_IN_BOOK_CONTEXTS)(
     "A1 E2.2 leaves the context book out of the pair request in $case",
     async ({ choosePair, context }) => {
@@ -2064,11 +2518,12 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
 
       await choosePair();
 
-      const existing = await screen.findByRole("region", { name: editor.existing.title });
-      expect(await within(existing).findByText(editor.existing.empty)).toBeInTheDocument();
-      expect(pairRequests().map((url) => Object.fromEntries(url.searchParams))).toEqual([
-        PAIR_REQUEST,
-      ]);
+      await waitFor(() =>
+        expect(pairRequests().map((url) => Object.fromEntries(url.searchParams))).toEqual([
+          PAIR_REQUEST,
+        ]),
+      );
+      expect(screen.queryByRole("region", { name: editor.existing.title })).not.toBeInTheDocument();
     },
   );
 
@@ -2189,7 +2644,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     const { onOpenDetails } = await renderCreateFromAuthoring(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
-    await userEvent.click(screen.getByRole("radio", { name: ROLE_TEXT.ciriGuardsGeralt }));
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
     await userEvent.click(
       await within(existingBlock()).findByRole("button", {
         name: editor.existing.actions.openDetails,
@@ -2207,10 +2662,19 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
   });
 
   it("E2.2 reports a failed pair load in a status and offers Retry outside it", async () => {
-    queuePairReplies(jsonResponse(SERVER_REPLIES.serverError, 500));
+    let answerPair: (response: Response) => void = () => undefined;
+    queuePairReplies(
+      new Promise<Response>((resolve) => {
+        answerPair = resolve;
+      }),
+    );
     renderCreate(CREATE_CONTEXTS.book);
 
     await chooseBothParticipants();
+    await waitFor(() => expect(pairRequests()).toHaveLength(1));
+    expect(existingStatus()).toHaveClass("sr-only");
+    expect(existingStatus()).toBeEmptyDOMElement();
+    answerPair(jsonResponse(SERVER_REPLIES.serverError, 500));
 
     await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
     expect(existingRetryButton()).toBeInTheDocument();
@@ -2230,7 +2694,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     existingRetryButton().focus();
 
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.loading));
+    await waitFor(() => expect(existingRetryButton()).toHaveAttribute("aria-busy", "true"));
     await userEvent.keyboard("{Enter}");
 
     const retry = existingRetryButton();
@@ -2238,6 +2702,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     expect(retry).toHaveAttribute("aria-busy", "true");
     expect(retry).not.toBeDisabled();
     expect(retry).toHaveFocus();
+    expect(existingStatus()).toHaveTextContent(messages.common.loading);
     expect(pairRequests()).toHaveLength(2);
   });
 
@@ -2256,16 +2721,17 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     retry.focus();
 
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.loading));
+    await waitFor(() => expect(retry).toHaveAttribute("aria-busy", "true"));
     answerRetry(jsonResponse(SERVER_REPLIES.serverError, 500));
 
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+    await waitFor(() => expect(retry).not.toHaveAttribute("aria-busy"));
+    expect(existingStatus()).toHaveTextContent(editor.existing.error);
     expect(retry).toHaveFocus();
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("E2.2 asks for the pair again on Retry and moves focus to the block heading on success", async () => {
-    queuePairReplies(jsonResponse(SERVER_REPLIES.serverError, 500));
+    queuePairReplies(jsonResponse(SERVER_REPLIES.serverError, 500), friendshipPairReply());
     renderCreate(CREATE_CONTEXTS.book);
     await chooseBothParticipants();
     await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
@@ -2275,7 +2741,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: editor.existing.title })).toHaveFocus(),
     );
-    expect(within(existingBlock()).getByText(editor.existing.empty)).toBeInTheDocument();
+    expect(within(existingBlock()).getByText(copy.types.friend_of)).toBeInTheDocument();
     expect(
       within(existingBlock()).queryByRole("button", { name: messages.common.retry }),
     ).not.toBeInTheDocument();
@@ -2283,6 +2749,23 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
       PAIR_REQUEST,
       PAIR_REQUEST,
     ]);
+  });
+
+  it("E2.2 moves focus to the type and reports no relationships when Retry finds none", async () => {
+    queuePairReplies(
+      jsonResponse(SERVER_REPLIES.serverError, 500),
+      jsonResponse(makeRelationshipPage([])),
+    );
+    renderCreate(CREATE_CONTEXTS.book);
+    await chooseBothParticipants();
+    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+
+    await userEvent.click(existingRetryButton());
+
+    await waitFor(() => expect(combobox(editor.type.label)).toHaveFocus());
+    expect(existingStatus()).toHaveTextContent(editor.existing.none);
+    expect(screen.queryByRole("region", { name: editor.existing.title })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: messages.common.retry })).not.toBeInTheDocument();
   });
 });
 

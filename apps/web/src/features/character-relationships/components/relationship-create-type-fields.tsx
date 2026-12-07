@@ -84,7 +84,7 @@ export function RelationshipCreateTypeFields({
       </div>
 
       {type === "custom" ? (
-        <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-3">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex min-w-0 flex-col gap-2">
             <span aria-hidden className="text-sm font-medium text-foreground">
               {t("customLabel")}

@@ -16,8 +16,10 @@ const CHIP_LINE_FIT = {
   wrap: "break-words whitespace-normal",
 } as const;
 
+export type RelationshipParticipantLineFit = keyof typeof CHIP_LINE_FIT;
+
 type RelationshipParticipantChipProps = {
-  lineFit?: keyof typeof CHIP_LINE_FIT;
+  lineFit?: RelationshipParticipantLineFit;
   participant: RelationshipParticipant;
   textRef?: Ref<HTMLSpanElement>;
 };
