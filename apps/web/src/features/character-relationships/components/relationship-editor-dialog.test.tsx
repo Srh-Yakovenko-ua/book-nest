@@ -11,6 +11,7 @@ import type { RelationshipScope } from "../model/relationship-scope";
 
 import {
   makeCharacterPage,
+  makeEditableRelationship,
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
@@ -37,6 +38,8 @@ const BOOK_SCOPE: Extract<RelationshipScope, { kind: "book" }> = {
 };
 
 const ROSTER_PATH = `/api/books/${BOOK.id}/characters`;
+
+const EDITABLE_PATH = `/api/character-relationships/${RELATIONSHIP_FIXTURE.relationshipId}/edit`;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -89,6 +92,14 @@ beforeEach(() => {
     if (method === "GET" && pathname === ROSTER_PATH) {
       return Promise.resolve(
         new Response(JSON.stringify(makeCharacterPage([makeRosterCharacter(GERALT)])), {
+          headers: { "Content-Type": "application/json" },
+          status: 200,
+        }),
+      );
+    }
+    if (method === "GET" && pathname === EDITABLE_PATH) {
+      return Promise.resolve(
+        new Response(JSON.stringify(makeEditableRelationship()), {
           headers: { "Content-Type": "application/json" },
           status: 200,
         }),
@@ -174,6 +185,34 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});
+
+describe("RelationshipEditorDialog description", () => {
+  it("keeps the create description for screen readers only", async () => {
+    renderEditor();
+
+    const dialog = await screen.findByRole("dialog", { name: editor.createTitle });
+
+    expect(dialog).toHaveAccessibleDescription(editor.createDescription);
+    expect(within(dialog).getByText(editor.createDescription)).toHaveClass("sr-only");
+  });
+
+  it("shows the edit description under the title", async () => {
+    renderWithProviders(
+      <RelationshipEditorDialog
+        bookOptions={[BOOK]}
+        onClose={vi.fn()}
+        open
+        scope={BOOK_SCOPE}
+        target={{ mode: "edit", relationshipId: RELATIONSHIP_FIXTURE.relationshipId }}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: editor.editTitle });
+
+    expect(dialog).toHaveAccessibleDescription(editor.editDescription);
+    expect(within(dialog).getByText(editor.editDescription)).not.toHaveClass("sr-only");
   });
 });
 

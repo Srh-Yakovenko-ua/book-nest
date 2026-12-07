@@ -3,7 +3,7 @@ import type { CharacterRelationshipDetailsView } from "@app/shared";
 import { expect, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { RelationshipDetailsOpener } from "../model/relationship-adapter";
 import type { RelationshipAuthoringContext } from "../model/relationship-authoring";
@@ -21,19 +21,26 @@ import { useRelationshipAuthoring } from "./use-relationship-authoring";
 
 type Reply = Promise<Response> | Response;
 
-type RoleLine = { name: string; role?: string };
+type RoleChoice = { name: string; question: string };
 
 type TypeChoice = { option: string; search: string };
 
 const editor = messages.relationships.editor;
 const types = messages.relationships.types;
+const roleCopy = editor.role;
 
-export const CREATE_ROLES = {
-  guardian: types.guardian_of.toLocaleLowerCase("uk"),
-  ward: types.ward_of.toLocaleLowerCase("uk"),
+export const CREATE_QUESTIONS = {
+  ancestry: roleCopy.types.ancestor_of.question,
+  distrust: roleCopy.types.distrusts.question,
+  guardianship: roleCopy.types.guardian_of.question,
+  mentorship: roleCopy.types.mentor_of.question,
 } as const;
 
 export const CREATE_TYPES = {
+  ancestry: {
+    option: typePairLabel(types.ancestor_of, types.descendant_of),
+    search: types.ancestor_of,
+  },
   distrust: { option: types.distrusts, search: types.distrusts },
   friendship: { option: types.friend_of, search: types.friend_of },
   guardianship: {
@@ -41,6 +48,7 @@ export const CREATE_TYPES = {
     search: types.guardian_of,
   },
   mentorship: { option: typePairLabel(types.mentor_of, types.pupil_of), search: types.mentor_of },
+  siblings: { option: types.sibling_of, search: types.sibling_of },
 } as const satisfies Record<string, TypeChoice>;
 
 const SERIES_ID = "5a5a5a5a-0000-4000-8000-000000000003";
@@ -134,6 +142,7 @@ export async function chooseGuardianship() {
   await pickParticipant({ name: CREATE_PEOPLE.geralt.name, slot: editor.participants.source });
   await pickParticipant({ name: CREATE_PEOPLE.ciri.name, slot: editor.participants.target });
   await pickType(CREATE_TYPES.guardianship);
+  await pickRole({ name: CREATE_PEOPLE.geralt.name, question: CREATE_QUESTIONS.guardianship });
 }
 
 export function combobox(name: string): HTMLElement {
@@ -161,21 +170,6 @@ export function descriptionField(): HTMLElement {
 
 export function detailsTrigger(): HTMLElement {
   return screen.getByRole("button", { name: new RegExp(`^${editor.details.section}`) });
-}
-
-export function directedSentence({
-  source,
-  target,
-  type,
-}: {
-  source: RelationshipParticipant;
-  target: RelationshipParticipant;
-  type: string;
-}): string {
-  return editor.preview.directed
-    .replace("{source}", source.name)
-    .replace("{type}", type)
-    .replace("{target}", target.name);
 }
 
 export function endingWith(text: string): RegExp {
@@ -216,9 +210,28 @@ export function pairRequests(): URL[] {
   return getRequests().filter((url) => url.pathname === CREATE_API.relationships);
 }
 
+export function pairSummary({
+  first,
+  second,
+  title,
+}: {
+  first: RelationshipParticipant;
+  second: RelationshipParticipant;
+  title: string;
+}): string {
+  return roleCopy.pairSummary
+    .replace("{first}", first.name)
+    .replace("{second}", second.name)
+    .replace("{title}", title);
+}
+
 export async function pickParticipant({ name, slot }: { name: string; slot: string }) {
   await userEvent.click(combobox(slot));
   await userEvent.click(await screen.findByRole("option", { name: endingWith(name) }));
+}
+
+export async function pickRole(choice: RoleChoice) {
+  await userEvent.click(roleOption(choice));
 }
 
 export async function pickType({ option, search }: TypeChoice) {
@@ -269,18 +282,28 @@ export function respondToEditable(relationship: CharacterRelationshipDetailsView
   createApi.editables.push(relationship);
 }
 
-export function rolesOption(first: RoleLine, second: RoleLine): string {
-  return editor.orientation.rolesOption
-    .replace("{first}", sideRole(first))
-    .replace("{second}", sideRole(second));
+export function roleGroup(question: string): HTMLElement {
+  return screen.getByRole("radiogroup", { name: question });
+}
+
+export function roleOption({ name, question }: RoleChoice): HTMLElement {
+  return within(roleGroup(question)).getByRole("radio", { name });
+}
+
+export function roleSummary({
+  source,
+  target,
+  template,
+}: {
+  source: RelationshipParticipant;
+  target: RelationshipParticipant;
+  template: string;
+}): string {
+  return template.replace("{source}", source.name).replace("{target}", target.name);
 }
 
 export function rosterPaths(): string[] {
   return [...new Set(getRequests().map((url) => url.pathname))].filter(isRosterPath);
-}
-
-export function sideRole({ name, role }: RoleLine): string {
-  return role === undefined ? name : `${name} — ${role}`;
 }
 
 export function spoilersTrigger(): HTMLElement {

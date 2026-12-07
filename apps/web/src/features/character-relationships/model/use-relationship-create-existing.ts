@@ -23,17 +23,24 @@ import {
   toRelationshipCreateIdentity,
 } from "./relationship-pair-match";
 
-export type RelationshipCreateExistingBlock = {
-  editableBookId: Nullable<string>;
-  identity: Nullable<RelationshipIdentity>;
-  items: readonly CharacterRelationshipListItemView[] | undefined;
-  onRetry: () => void;
-  participantAId: string;
-  selectedBookId: Nullable<string>;
-  status: RelationshipPairLoadStatus;
+export type RelationshipCreateDuplicate = {
+  actions: readonly RelationshipExistingAction[];
 };
 
-type RelationshipPairLoadStatus = "error" | "pending" | "retrying" | "success";
+export type RelationshipCreateExistingBlock =
+  | {
+      editableBookId: Nullable<string>;
+      identity: Nullable<RelationshipIdentity>;
+      items: readonly CharacterRelationshipListItemView[];
+      kind: "records";
+      participantAId: string;
+      selectedBookId: Nullable<string>;
+    }
+  | { kind: "empty" }
+  | { kind: "failed"; onRetry: () => void; status: RelationshipPairFailureStatus }
+  | { kind: "pending" };
+
+export type RelationshipPairFailureStatus = "error" | "retrying";
 
 type UseRelationshipCreateExistingArgs = {
   bookId: Nullable<string>;
@@ -57,13 +64,17 @@ export function useRelationshipCreateExisting({
   const { bookOptions, scope } = subject;
   const editableBookId =
     bookId !== null && isRelationshipEditBookOption({ bookId, bookOptions, scope }) ? bookId : null;
-  const conflict = findRelationshipPairMatches({ identity, items: pairQuery.data ?? [] }).find(
-    (item) => item.relationship.id === conflictId,
-  );
+  const matches = findRelationshipPairMatches({ identity, items: pairQuery.data ?? [] });
+  const conflict = matches.find((item) => item.relationship.id === conflictId);
   const conflictActions: readonly RelationshipExistingAction[] =
     conflict === undefined
       ? []
       : toRelationshipExistingActions({ editableBookId, item: conflict, selectedBookId: bookId });
+  const duplicate = toRelationshipCreateDuplicate({
+    editableBookId,
+    matches,
+    selectedBookId: bookId,
+  });
 
   async function resolveDuplicate(savedEdge: RelationshipCreateEdge) {
     const { data } = await pairQuery.refetch();
@@ -75,25 +86,76 @@ export function useRelationshipCreateExisting({
     setConflictId(isSingleMatch ? onlyMatch.relationship.id : null);
   }
 
-  const block: Nullable<RelationshipCreateExistingBlock> =
-    pair === null
-      ? null
-      : {
-          editableBookId,
-          identity,
-          items: pairQuery.data,
-          onRetry: () => void pairQuery.refetch(),
-          participantAId: pair.participantAId,
-          selectedBookId: bookId,
-          status: toRelationshipPairLoadStatus(pairQuery),
-        };
+  const block = toRelationshipCreateExistingBlock({
+    pair,
+    query: pairQuery,
+    records: { editableBookId, identity, selectedBookId: bookId },
+  });
 
   return {
     block,
     clearConflict: () => setConflictId(null),
     conflictActions,
+    duplicate,
     resolveDuplicate,
   };
+}
+
+function toRelationshipCreateDuplicate({
+  editableBookId,
+  matches,
+  selectedBookId,
+}: {
+  editableBookId: Nullable<string>;
+  matches: readonly CharacterRelationshipListItemView[];
+  selectedBookId: Nullable<string>;
+}): Nullable<RelationshipCreateDuplicate> {
+  const [onlyMatch, ...otherMatches] = matches;
+  if (onlyMatch === undefined) return null;
+  if (otherMatches.length > 0) return { actions: [] };
+  return {
+    actions: toRelationshipExistingActions({ editableBookId, item: onlyMatch, selectedBookId }),
+  };
+}
+
+function toRelationshipCreateExistingBlock({
+  pair,
+  query,
+  records,
+}: {
+  pair: Nullable<RelationshipPairIds>;
+  query: {
+    data: readonly CharacterRelationshipListItemView[] | undefined;
+    errorUpdateCount: number;
+    refetch: () => Promise<unknown>;
+    status: QueryStatus;
+  };
+  records: {
+    editableBookId: Nullable<string>;
+    identity: Nullable<RelationshipIdentity>;
+    selectedBookId: Nullable<string>;
+  };
+}): Nullable<RelationshipCreateExistingBlock> {
+  if (pair === null) return null;
+  if (query.data !== undefined) {
+    if (query.data.length === 0) return { kind: "empty" };
+    return { ...records, items: query.data, kind: "records", participantAId: pair.participantAId };
+  }
+  const failureStatus = toRelationshipPairFailureStatus(query);
+  if (failureStatus === null) return { kind: "pending" };
+  return { kind: "failed", onRetry: () => void query.refetch(), status: failureStatus };
+}
+
+function toRelationshipPairFailureStatus({
+  errorUpdateCount,
+  status,
+}: {
+  errorUpdateCount: number;
+  status: QueryStatus;
+}): Nullable<RelationshipPairFailureStatus> {
+  if (status === "error") return "error";
+  if (status === "pending" && errorUpdateCount > 0) return "retrying";
+  return null;
 }
 
 function toRelationshipPairIds({
@@ -107,15 +169,4 @@ function toRelationshipPairIds({
     return null;
   }
   return { participantAId: participantA.id, participantBId: participantB.id };
-}
-
-function toRelationshipPairLoadStatus({
-  errorUpdateCount,
-  status,
-}: {
-  errorUpdateCount: number;
-  status: QueryStatus;
-}): RelationshipPairLoadStatus {
-  if (status === "pending" && errorUpdateCount > 0) return "retrying";
-  return status;
 }

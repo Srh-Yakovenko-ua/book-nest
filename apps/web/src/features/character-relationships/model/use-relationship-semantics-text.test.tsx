@@ -1,4 +1,4 @@
-import type { RelationshipType } from "@app/shared";
+import type { Nullable, RelationshipType } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { renderHook } from "@testing-library/react";
@@ -9,8 +9,8 @@ import messages from "@/messages/uk.json";
 
 import type {
   CreateOrientation,
+  RelationshipCreateDraft,
   RelationshipCreateSemantics,
-  RelationshipRoleChoiceInput,
 } from "./relationship-create-semantics";
 import type { RelationshipParticipant } from "./relationship-form-schema";
 
@@ -22,12 +22,26 @@ import { relationshipBookStateDefaults } from "./relationship-form-input";
 import { RELATIONSHIP_FIXTURE } from "./relationships.fixtures";
 import { useRelationshipSemanticsText } from "./use-relationship-semantics-text";
 
-const STEP_FAMILY = {
+type DraftChange = Partial<RelationshipCreateDraft>;
+
+const TARGARYEN_COURT = {
+  aegon: {
+    avatarUrl: null,
+    gender: "male",
+    id: "c3c3c3c3-0000-4000-8000-000000000013",
+    name: "Aegon I Targaryen",
+  },
   alicent: {
     avatarUrl: null,
     gender: "female",
     id: "b2b2b2b2-0000-4000-8000-000000000012",
     name: "Alicent Hightower",
+  },
+  nettles: {
+    avatarUrl: null,
+    gender: "unknown",
+    id: "d4d4d4d4-0000-4000-8000-000000000014",
+    name: "Nettles",
   },
   rhaenyra: {
     avatarUrl: null,
@@ -37,57 +51,50 @@ const STEP_FAMILY = {
   },
 } as const satisfies Record<string, RelationshipParticipant>;
 
-const { alicent, rhaenyra } = STEP_FAMILY;
+const { aegon, alicent, nettles, rhaenyra } = TARGARYEN_COURT;
 
 const TEXT = {
-  alicentDistrusts: "Alicent Hightower — «не довіряє» щодо Rhaenyra Targaryen",
-  alicentStepmother: "Rhaenyra Targaryen — падчерка, Alicent Hightower — мачуха",
-  friends: "Rhaenyra Targaryen — друг, Alicent Hightower — друг",
-  rhaenyraDistrusts: "Rhaenyra Targaryen — «не довіряє» щодо Alicent Hightower",
-  rhaenyraStepmother: "Rhaenyra Targaryen — мачуха, Alicent Hightower — падчерка",
-  stepPair: "Вітчим чи мачуха ↔ Пасинок чи падчерка",
+  aegonAncestor: "Aegon I Targaryen є предком Rhaenyra Targaryen",
+  aegonStepfather: "Aegon I Targaryen є вітчимом Rhaenyra Targaryen",
+  alicentDistrusts: "Alicent Hightower не довіряє Rhaenyra Targaryen",
+  alicentStepmother: "Alicent Hightower є мачухою Rhaenyra Targaryen",
+  ancestorQuestion: "Хто є предком?",
+  brotherAndSister: "Aegon I Targaryen і Rhaenyra Targaryen — брат і сестра",
+  distrustsQuestion: "Хто не довіряє?",
+  nettlesStepParent: "Nettles є вітчимом чи мачухою Rhaenyra Targaryen",
+  rhaenyraAncestor: "Rhaenyra Targaryen є предком Aegon I Targaryen",
+  rhaenyraDistrusts: "Rhaenyra Targaryen не довіряє Alicent Hightower",
+  rhaenyraSuzerain: "Rhaenyra Targaryen — «Сюзерен» щодо Alicent Hightower",
+  siblingsOfUnknownGender: "Nettles і Aegon I Targaryen — брати чи сестри",
+  sisterAndBrother: "Rhaenyra Targaryen і Aegon I Targaryen — сестра і брат",
+  sisters: "Rhaenyra Targaryen і Alicent Hightower — сестри",
+  suzerainQuestion: "Хто з них — «Сюзерен»?",
+  swornSisters: "Rhaenyra Targaryen і Alicent Hightower — «Присяжні сестри»",
 } as const;
 
-function orientationOfRoleOption(text: string): CreateOrientation {
-  const view = semanticsText().roleChoice(roleChoiceInput());
-  const option =
-    view.kind === "roles" ? view.options.find((candidate) => candidate.text === text) : undefined;
-  if (option === undefined) throw new Error(`No role option reads ${text}`);
-  return option.orientation;
-}
-
-function roleChoiceInput(
-  change: Partial<RelationshipRoleChoiceInput> = {},
-): RelationshipRoleChoiceInput {
-  return {
-    customName: null,
-    directionality: "directed",
-    participantA: rhaenyra,
-    participantB: alicent,
-    type: "step_parent_of",
-    ...change,
-  };
-}
-
-function semanticsText() {
-  const { result } = renderHook(() => useRelationshipSemanticsText(), { wrapper });
-  return result.current;
-}
-
-function stepSemantics(orientation: CreateOrientation): RelationshipCreateSemantics {
+function semanticsOf(
+  change: DraftChange,
+  orientation: Nullable<CreateOrientation>,
+): RelationshipCreateSemantics {
   const semantics = toRelationshipCreateSemantics({
     draft: {
       bookId: RELATIONSHIP_FIXTURE.book.id,
       customType: "",
       directionality: "directed",
-      source: rhaenyra,
-      target: alicent,
-      type: "step_parent_of",
+      source: aegon,
+      target: rhaenyra,
+      type: "ancestor_of",
+      ...change,
     },
     orientation,
   });
-  if (semantics === null) throw new Error("The step draft is incomplete");
+  if (semantics === null) throw new Error("The draft is incomplete");
   return semantics;
+}
+
+function semanticsText() {
+  const { result } = renderHook(() => useRelationshipSemanticsText(), { wrapper });
+  return result.current;
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -98,112 +105,132 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 
-describe("useRelationshipSemanticsText roleChoice", () => {
-  it("offers the step pair as two options that differ only in who is the stepmother", () => {
-    expect(semanticsText().roleChoice(roleChoiceInput())).toMatchObject({
-      kind: "roles",
-      options: expect.arrayContaining([
-        expect.objectContaining({ text: TEXT.rhaenyraStepmother }),
-        expect.objectContaining({ text: TEXT.alicentStepmother }),
-      ]),
-    });
-  });
-
-  it("keeps Rhaenyra first and Alicent second in both role options", () => {
-    const sameOrder = { lines: [{ name: rhaenyra.name }, { name: alicent.name }] };
-
-    expect(semanticsText().roleChoice(roleChoiceInput())).toMatchObject({
-      options: [sameOrder, sameOrder],
-    });
-  });
-
-  it("offers a one-way type as two full sentences with swapped names", () => {
-    expect(semanticsText().roleChoice(roleChoiceInput({ type: "distrusts" }))).toMatchObject({
-      kind: "sentences",
-      options: expect.arrayContaining([
-        expect.objectContaining({ text: TEXT.rhaenyraDistrusts }),
-        expect.objectContaining({ text: TEXT.alicentDistrusts }),
-      ]),
-    });
-  });
-
-  it("offers a symmetric type as one statement that keeps Rhaenyra first", () => {
-    const view = semanticsText().roleChoice(
-      roleChoiceInput({ directionality: "symmetric", type: "sibling_of" }),
-    );
-
-    expect(view).toMatchObject({
-      kind: "statement",
-      option: { lines: [{ name: rhaenyra.name }, { name: alicent.name }] },
-    });
-    expect(view).not.toHaveProperty("options");
+describe("useRelationshipSemanticsText question", () => {
+  it.each<{ customName: string; text: string; type: RelationshipType }>([
+    { customName: "", text: TEXT.ancestorQuestion, type: "ancestor_of" },
+    { customName: "", text: TEXT.distrustsQuestion, type: "distrusts" },
+    { customName: "Сюзерен", text: TEXT.suzerainQuestion, type: "custom" },
+  ])("asks «$text» for a $type draft", ({ customName, text, type }) => {
+    expect(semanticsText().question({ customName, type })).toBe(text);
   });
 });
 
-describe("useRelationshipSemanticsText saved edge", () => {
-  it.each<{ source: RelationshipParticipant; target: RelationshipParticipant; text: string }>([
-    { source: alicent, target: rhaenyra, text: TEXT.alicentStepmother },
-    { source: rhaenyra, target: alicent, text: TEXT.rhaenyraStepmother },
-  ])("saves «$text» from stepmother to stepdaughter", ({ source, target, text }) => {
-    const request = toCreateRelationshipRequest({
-      allowFamilyCycle: false,
-      bookState: relationshipBookStateDefaults(null),
-      semantics: stepSemantics(orientationOfRoleOption(text)),
-    });
-
-    expect(request).toMatchObject({
-      sourceCharacterId: source.id,
-      targetCharacterId: target.id,
-      type: "step_parent_of",
-    });
-  });
-
-  it.each<{ orientation: CreateOrientation; text: string }>([
-    { orientation: "forward", text: TEXT.rhaenyraStepmother },
-    { orientation: "reverse", text: TEXT.alicentStepmother },
-  ])("describes the $orientation step draft as «$text»", ({ orientation, text }) => {
-    expect(semanticsText().sentence(stepSemantics(orientation))).toBe(text);
-  });
-});
-
-describe("useRelationshipSemanticsText typeLabel", () => {
-  it.each<{ label: string; type: RelationshipType }>([
-    { label: TEXT.stepPair, type: "step_parent_of" },
-    { label: TEXT.stepPair, type: "step_child_of" },
-    { label: "Брат чи сестра", type: "sibling_of" },
-  ])("names a $type draft $label", ({ label, type }) => {
-    expect(semanticsText().typeLabel({ ...stepSemantics("forward"), type })).toBe(label);
-  });
-
-  it("names a custom draft by its custom name", () => {
-    const semantics: RelationshipCreateSemantics = {
-      ...stepSemantics("forward"),
-      category: "custom",
-      customName: "Сюзерен",
-      type: "custom",
-    };
-
-    expect(semanticsText().typeLabel(semantics)).toBe("Сюзерен");
-  });
-});
-
-describe("useRelationshipSemanticsText symmetric sentence", () => {
-  it.each<CreateOrientation>(["forward", "reverse"])(
-    "describes a %s friend draft with the one statement its role choice shows",
-    (orientation) => {
-      const semantics: RelationshipCreateSemantics = {
-        ...stepSemantics(orientation),
-        category: "social",
-        directionality: "symmetric",
-        type: "friend_of",
-      };
-      const text = semanticsText();
-
-      expect(text.roleChoice(semantics)).toMatchObject({
-        kind: "statement",
-        option: { text: TEXT.friends },
+describe("useRelationshipSemanticsText ancestor summary", () => {
+  it.each<{
+    change: DraftChange;
+    chosen: RelationshipParticipant;
+    orientation: CreateOrientation;
+    other: RelationshipParticipant;
+    side: string;
+    text: string;
+  }>([
+    {
+      change: {},
+      chosen: aegon,
+      orientation: "forward",
+      other: rhaenyra,
+      side: "A",
+      text: TEXT.aegonAncestor,
+    },
+    {
+      change: { source: rhaenyra, target: aegon },
+      chosen: aegon,
+      orientation: "reverse",
+      other: rhaenyra,
+      side: "B",
+      text: TEXT.aegonAncestor,
+    },
+    {
+      change: {},
+      chosen: rhaenyra,
+      orientation: "reverse",
+      other: aegon,
+      side: "B",
+      text: TEXT.rhaenyraAncestor,
+    },
+  ])(
+    "reads «$text» for the person chosen on side $side and saves that person as the ancestor",
+    ({ change, chosen, orientation, other, text }) => {
+      const semantics = semanticsOf(change, orientation);
+      const request = toCreateRelationshipRequest({
+        allowFamilyCycle: false,
+        bookState: relationshipBookStateDefaults(null),
+        semantics,
       });
-      expect(text.sentence(semantics)).toBe(TEXT.friends);
+
+      expect(semanticsText().summary(semantics)).toBe(text);
+      expect(request).toMatchObject({
+        sourceCharacterId: chosen.id,
+        targetCharacterId: other.id,
+        type: "ancestor_of",
+      });
     },
   );
+});
+
+describe("useRelationshipSemanticsText directed summary", () => {
+  it.each<{ change: DraftChange; name: string; orientation: CreateOrientation; text: string }>([
+    {
+      change: { source: rhaenyra, target: alicent, type: "distrusts" },
+      name: "says Rhaenyra distrusts Alicent when Rhaenyra is chosen",
+      orientation: "forward",
+      text: TEXT.rhaenyraDistrusts,
+    },
+    {
+      change: { source: rhaenyra, target: alicent, type: "distrusts" },
+      name: "says Alicent distrusts Rhaenyra when Alicent is chosen",
+      orientation: "reverse",
+      text: TEXT.alicentDistrusts,
+    },
+    {
+      change: { customType: "  Сюзерен ", source: rhaenyra, target: alicent, type: "custom" },
+      name: "quotes the typed name of a directed custom type",
+      orientation: "forward",
+      text: TEXT.rhaenyraSuzerain,
+    },
+  ])("$name", ({ change, orientation, text }) => {
+    expect(semanticsText().summary(semanticsOf(change, orientation))).toBe(text);
+  });
+
+  it.each<{ gender: string; source: RelationshipParticipant; text: string }>([
+    { gender: "female", source: alicent, text: TEXT.alicentStepmother },
+    { gender: "male", source: aegon, text: TEXT.aegonStepfather },
+    { gender: "unknown", source: nettles, text: TEXT.nettlesStepParent },
+  ])("words the step parent of a $gender source as «$text»", ({ source, text }) => {
+    expect(
+      semanticsText().summary(
+        semanticsOf({ source, target: rhaenyra, type: "step_parent_of" }, "forward"),
+      ),
+    ).toBe(text);
+  });
+});
+
+describe("useRelationshipSemanticsText pair summary", () => {
+  it.each<{ first: RelationshipParticipant; second: RelationshipParticipant; text: string }>([
+    { first: rhaenyra, second: aegon, text: TEXT.sisterAndBrother },
+    { first: aegon, second: rhaenyra, text: TEXT.brotherAndSister },
+    { first: rhaenyra, second: alicent, text: TEXT.sisters },
+    { first: nettles, second: aegon, text: TEXT.siblingsOfUnknownGender },
+  ])("sums up a sibling pair as «$text» with participant A first", ({ first, second, text }) => {
+    expect(
+      semanticsText().summary(
+        semanticsOf({ source: first, target: second, type: "sibling_of" }, null),
+      ),
+    ).toBe(text);
+  });
+
+  it("quotes the typed name of a symmetric custom type", () => {
+    const semantics = semanticsOf(
+      {
+        customType: "Присяжні сестри",
+        directionality: "symmetric",
+        source: rhaenyra,
+        target: alicent,
+        type: "custom",
+      },
+      null,
+    );
+
+    expect(semanticsText().summary(semantics)).toBe(TEXT.swornSisters);
+  });
 });

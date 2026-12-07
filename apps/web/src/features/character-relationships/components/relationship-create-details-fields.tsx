@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import type { UseFormRegister } from "react-hook-form";
 
 import { RelationshipBookStateStatusSchema, RelationshipIntensitySchema } from "@app/shared";
@@ -13,10 +14,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 import type {
-  RelationshipCreateSection,
-  RelationshipCreateSections,
-} from "../model/relationship-create-step";
-import type {
   RelationshipFormControl,
   RelationshipFormErrors,
   RelationshipFormInput,
@@ -24,8 +21,7 @@ import type {
 
 import { RELATIONSHIP_FORM_LIMITS } from "../model/relationship-form-schema";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
-import { RelationshipCreatePositionsSection } from "./relationship-create-positions-section";
-import { RelationshipCreateSpoilersSection } from "./relationship-create-spoilers-section";
+import { RelationshipCreateSubsection } from "./relationship-create-subsection";
 
 const CREATE_DETAILS_FIELDS = {
   noIntensity: "none",
@@ -34,19 +30,23 @@ const CREATE_DETAILS_FIELDS = {
 type RelationshipCreateDetailsFieldsProps = {
   control: RelationshipFormControl;
   errors: RelationshipFormErrors;
-  onSectionOpenChange: (section: RelationshipCreateSection, open: boolean) => void;
+  intensityRef: Ref<HTMLDivElement>;
+  onOpenChange: (open: boolean) => void;
   onStatusEnded: () => void;
+  open: boolean;
   register: UseFormRegister<RelationshipFormInput>;
-  sections: RelationshipCreateSections;
+  statusRef: Ref<HTMLDivElement>;
 };
 
 export function RelationshipCreateDetailsFields({
   control,
   errors,
-  onSectionOpenChange,
+  intensityRef,
+  onOpenChange,
   onStatusEnded,
+  open,
   register,
-  sections,
+  statusRef,
 }: RelationshipCreateDetailsFieldsProps) {
   const t = useTranslations("relationships.editor.state");
   const labels = useRelationshipLabels();
@@ -76,8 +76,8 @@ export function RelationshipCreateDetailsFields({
   const isEndedWithoutPosition = status === "ended" && !hasEndedPosition;
 
   return (
-    <>
-      <div className="flex min-w-0 flex-col gap-2">
+    <RelationshipCreateSubsection heading={t("section")} onOpenChange={onOpenChange} open={open}>
+      <div className="flex min-w-0 flex-col gap-2" ref={statusRef}>
         <span className="text-sm font-medium text-foreground">{t("status")}</span>
         <Controller
           control={control}
@@ -110,7 +110,7 @@ export function RelationshipCreateDetailsFields({
         <FieldError error={errors.bookState?.status} />
       </div>
 
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2" ref={intensityRef}>
         <span className="text-sm font-medium text-foreground">{t("intensity")}</span>
         <Controller
           control={control}
@@ -169,20 +169,6 @@ export function RelationshipCreateDetailsFields({
           </p>
         </div>
       </div>
-
-      <RelationshipCreatePositionsSection
-        control={control}
-        errors={errors}
-        onOpenChange={(open) => onSectionOpenChange("positions", open)}
-        open={sections.positions}
-        register={register}
-      />
-      <RelationshipCreateSpoilersSection
-        control={control}
-        errors={errors}
-        onOpenChange={(open) => onSectionOpenChange("spoilers", open)}
-        open={sections.spoilers}
-      />
-    </>
+    </RelationshipCreateSubsection>
   );
 }

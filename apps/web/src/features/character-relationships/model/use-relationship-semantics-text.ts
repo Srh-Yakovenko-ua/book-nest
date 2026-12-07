@@ -1,145 +1,105 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { RelationshipType } from "@app/shared";
+import type { Messages } from "next-intl";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
-import { assertNever } from "@/lib/assert-never";
+import type { RelationshipCreateEdge } from "./relationship-create-semantics";
 
-import type {
-  CreateOrientation,
-  RelationshipCreateSemantics,
-  RelationshipRoleChoiceInput,
-  RelationshipRoleOption,
-} from "./relationship-create-semantics";
-
-import { toRelationshipRoleChoice } from "./relationship-create-semantics";
-import { findRelationshipTypeOption } from "./relationship-type-options";
+import { toEffectiveCreateEndpoints } from "./relationship-create-semantics";
+import { toRelationshipKinGender } from "./relationship-kin-role";
 import { useRelationshipLabels } from "./use-relationship-labels";
-import { useRelationshipSideRoles } from "./use-relationship-pair-sides";
-import { useRelationshipTypeOptionText } from "./use-relationship-type-option-text";
+import { useRelationshipPairLabel } from "./use-relationship-pair-label";
 
-export type RelationshipRoleChoiceView =
-  | { kind: "roles"; options: RoleLinesOptions }
-  | { kind: "sentences"; options: RoleSentenceOptions }
-  | { kind: "statement"; option: RelationshipRoleLinesView };
+type RelationshipRoleCopyType = keyof Messages["relationships"]["editor"]["role"]["types"];
 
-export type RelationshipRoleLine = {
-  name: string;
-  role: Nullable<string>;
+type RelationshipRoleQuestionInput = {
+  customName: string;
+  type: RelationshipType;
 };
 
-export type RelationshipRoleLinesView = {
-  lines: readonly [RelationshipRoleLine, RelationshipRoleLine];
-  orientation: CreateOrientation;
-  text: string;
-};
-
-export type RelationshipRoleSentenceView = {
-  orientation: CreateOrientation;
-  text: string;
-};
-
-type RoleLinesOptions = readonly [RelationshipRoleLinesView, RelationshipRoleLinesView];
-
-type RoleOptionSource = {
-  input: RelationshipRoleChoiceInput;
-  option: RelationshipRoleOption;
-};
-
-type RoleSentenceOptions = readonly [RelationshipRoleSentenceView, RelationshipRoleSentenceView];
+const RELATIONSHIP_ROLE_COPY_TYPES = {
+  adoptive_parent_of: true,
+  ancestor_of: true,
+  betrayed: true,
+  biological_parent_of: true,
+  clone_of: true,
+  commander_of: true,
+  creator_of: true,
+  distrusts: true,
+  employer_of: true,
+  guardian_of: true,
+  healer_of: true,
+  hunts: true,
+  leader_of: true,
+  master_of: true,
+  mentor_of: true,
+  opposes: true,
+  possesses: true,
+  protector_of: true,
+  reincarnation_of: true,
+  romantic_interest_of: true,
+  rules_over: true,
+  step_parent_of: true,
+  student_of: true,
+  summoner_of: true,
+  trusted_by: true,
+  unrequited_love_for: true,
+} as const satisfies Record<RelationshipRoleCopyType, true>;
 
 export function useRelationshipSemanticsText() {
-  const t = useTranslations("relationships");
+  const t = useTranslations("relationships.editor.role");
+  const locale = useLocale();
   const labels = useRelationshipLabels();
-  const optionText = useRelationshipTypeOptionText();
-  const toSideRoles = useRelationshipSideRoles();
+  const toPairLabel = useRelationshipPairLabel();
 
-  function lineText({ name, role }: RelationshipRoleLine): string {
-    if (role === null) return name;
-    return t.markup("sideRole", { name, role, strong: (chunks) => chunks });
+  function question({ customName, type }: RelationshipRoleQuestionInput): string {
+    if (isRelationshipRoleCopyType(type)) return t(`types.${type}.question`);
+    const name = type === "custom" && customName !== "" ? customName : labels.type(type);
+    return t("customQuestion", { type: name });
   }
 
-  function toLinesView({ input, option }: RoleOptionSource): RelationshipRoleLinesView {
-    const { participantA, participantB } = input;
-    const [first, second] = toSideRoles({
-      edge: option.edge,
-      first: participantA,
-      second: participantB,
-    });
-    const lines = [
-      { name: participantA.name, role: first.role },
-      { name: participantB.name, role: second.role },
-    ] as const;
-    return {
-      lines,
-      orientation: option.orientation,
-      text: t("editor.orientation.rolesOption", {
-        first: lineText(lines[0]),
-        second: lineText(lines[1]),
-      }),
-    };
-  }
-
-  function toSentenceView({ input, option }: RoleOptionSource): RelationshipRoleSentenceView {
-    const { participantA, participantB } = input;
-    const [source, target] =
-      option.edge.sourceId === participantA.id
-        ? [participantA, participantB]
-        : [participantB, participantA];
-    const [sourceSide] = toSideRoles({ edge: option.edge, first: source, second: target });
-    return {
-      orientation: option.orientation,
-      text: t("editor.preview.directed", {
-        source: source.name,
-        target: target.name,
-        type: sourceSide.role ?? labels.type(input.type),
-      }),
-    };
-  }
-
-  function roleChoice(input: RelationshipRoleChoiceInput): RelationshipRoleChoiceView {
-    const choice = toRelationshipRoleChoice(input);
-    switch (choice.kind) {
-      case "roles": {
-        const [forward, reverse] = choice.options;
-        return {
-          kind: "roles",
-          options: [
-            toLinesView({ input, option: forward }),
-            toLinesView({ input, option: reverse }),
-          ],
-        };
-      }
-      case "sentences": {
-        const [forward, reverse] = choice.options;
-        return {
-          kind: "sentences",
-          options: [
-            toSentenceView({ input, option: forward }),
-            toSentenceView({ input, option: reverse }),
-          ],
-        };
-      }
-      case "statement":
-        return { kind: "statement", option: toLinesView({ input, option: choice.option }) };
-      default:
-        return assertNever(choice);
+  function directedSummary(edge: RelationshipCreateEdge): string {
+    const { source, target } = toEffectiveCreateEndpoints(edge);
+    const names = { source: source.name, target: target.name };
+    if (isRelationshipRoleCopyType(edge.type)) {
+      return t(`types.${edge.type}.summary`, {
+        ...names,
+        gender: toRelationshipKinGender(source.gender),
+      });
     }
+    return t("customSummary", { ...names, type: edge.customName ?? labels.type(edge.type) });
   }
 
-  function typeLabel(semantics: RelationshipCreateSemantics): string {
-    if (semantics.customName !== null) return semantics.customName;
-    const option = findRelationshipTypeOption(semantics.type);
-    return option === null ? labels.type(semantics.type) : optionText.label(option);
+  function pairSummary(edge: RelationshipCreateEdge): string {
+    const { participantA: first, participantB: second } = edge;
+    const names = { first: first.name, second: second.name };
+    if (edge.customName !== null)
+      return t("customPairSummary", { ...names, type: edge.customName });
+    const { title } = toPairLabel({
+      edge: {
+        category: edge.category,
+        customType: null,
+        directionality: edge.directionality,
+        sourceId: first.id,
+        targetId: second.id,
+        type: edge.type,
+        typeHidden: false,
+      },
+      first,
+      second,
+    });
+    return t("pairSummary", { ...names, title: title.toLocaleLowerCase(locale) });
   }
 
-  function sentence(semantics: RelationshipCreateSemantics): string {
-    const view = roleChoice(semantics);
-    if (view.kind === "statement") return view.option.text;
-    const [forward, reverse] = view.options;
-    return semantics.orientation === reverse.orientation ? reverse.text : forward.text;
+  function summary(edge: RelationshipCreateEdge): string {
+    return edge.directionality === "symmetric" ? pairSummary(edge) : directedSummary(edge);
   }
 
-  return { roleChoice, sentence, typeLabel };
+  return { question, summary };
+}
+
+function isRelationshipRoleCopyType(type: RelationshipType): type is RelationshipRoleCopyType {
+  return Object.hasOwn(RELATIONSHIP_ROLE_COPY_TYPES, type);
 }

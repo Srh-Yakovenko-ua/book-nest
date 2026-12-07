@@ -18,10 +18,14 @@ export type RelationshipCustomTypeChoice = Pick<
 export type RelationshipTypeActions = ReturnType<typeof createRelationshipTypeActions>;
 
 export function createRelationshipTypeActions({
+  committedCustomName,
   form,
+  onCustomTypeCommit,
   onOrientationReset,
 }: {
+  committedCustomName: string;
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
+  onCustomTypeCommit: (name: string) => void;
   onOrientationReset: () => void;
 }) {
   const { clearErrors, getValues, setFocus, setValue } = form;
@@ -32,6 +36,10 @@ export function createRelationshipTypeActions({
       onOrientationReset();
       setValue("directionality", next, { shouldDirty: true });
       clearErrors("directionality");
+    },
+    commitCustomType(name: string) {
+      if (normalizeName(name) !== normalizeName(committedCustomName)) onOrientationReset();
+      onCustomTypeCommit(name);
     },
     pickCustomType(choice: RelationshipCustomTypeChoice) {
       const [currentName, currentDirectionality] = getValues(["customType", "directionality"]);

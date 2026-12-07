@@ -10451,8 +10451,7 @@
         "useTyped": "Use “{name}”"
       },
       "details": {
-        "hint": "Status, intensity, description, positions and spoilers",
-        "section": "Details for this book"
+        "section": "More for this book"
       },
       "discard": {
         "description": "Unsaved changes to the relationship will be lost.",
@@ -10483,10 +10482,9 @@
           "addBookDetails": "Add details for this book",
           "openDetails": "Open existing relationship"
         },
-        "empty": "They have no relationships yet.",
         "error": "Could not load the existing relationships.",
-        "loading": "Looking for existing relationships…",
         "match": "Already exists",
+        "none": "They have no existing relationships",
         "title": "Existing relationships between them"
       },
       "familyCycle": {
@@ -10525,13 +10523,6 @@
         "title": "Could not load the relationship"
       },
       "loading": "Loading relationship",
-      "orientation": {
-        "hint": "Choose which character this relationship comes from.",
-        "legend": "Relationship direction",
-        "rolesHint": "Choose the role each character has.",
-        "rolesLegend": "Roles",
-        "rolesOption": "{first}, {second}"
-      },
       "partialSave": {
         "description": "The type, roles and canonical setting are saved. The book details are still in the form, try saving them again.",
         "retry": "Save book details",
@@ -10544,7 +10535,8 @@
         "locked": "Participants and direction cannot be changed after creation.",
         "source": "First character",
         "swap": "Swap characters",
-        "target": "Second character"
+        "target": "Second character",
+        "with": "Link with whom?"
       },
       "picker": {
         "empty": "No characters found",
@@ -10559,6 +10551,7 @@
         "search": "Search characters"
       },
       "positions": {
+        "addEnded": "Add ending",
         "audio": "Audio",
         "audioPlaceholder": "1:05:30",
         "chapter": "Chapter",
@@ -10570,10 +10563,118 @@
         "page": "Page",
         "section": "Positions in the book"
       },
-      "preview": {
-        "directed": "{source} — “{type}” toward {target}",
-        "placeholder": "Choose the characters and the relationship type",
-        "title": "Preview"
+      "role": {
+        "customPairSummary": "{first} and {second} — “{type}”",
+        "customQuestion": "Which of them is “{type}”?",
+        "customSummary": "{source} — “{type}” toward {target}",
+        "pairSummary": "{first} and {second} — {title}",
+        "required": "Choose one of the characters",
+        "types": {
+          "adoptive_parent_of": {
+            "question": "Who is the adoptive parent?",
+            "summary": "{gender, select, female {{source} is the adoptive mother of {target}} male {{source} is the adoptive father of {target}} other {{source} is an adoptive parent of {target}}}"
+          },
+          "ancestor_of": {
+            "question": "Who is the ancestor?",
+            "summary": "{source} is an ancestor of {target}"
+          },
+          "betrayed": {
+            "question": "Who is the betrayer?",
+            "summary": "{source} betrayed {target}"
+          },
+          "biological_parent_of": {
+            "question": "Who is the biological parent?",
+            "summary": "{gender, select, female {{source} is the biological mother of {target}} male {{source} is the biological father of {target}} other {{source} is a biological parent of {target}}}"
+          },
+          "clone_of": {
+            "question": "Who is the clone?",
+            "summary": "{source} is a clone of {target}"
+          },
+          "commander_of": {
+            "question": "Who is the commander?",
+            "summary": "{source} is the commander of {target}"
+          },
+          "creator_of": {
+            "question": "Who is the creator?",
+            "summary": "{source} is the creator of {target}"
+          },
+          "distrusts": {
+            "question": "Who distrusts the other?",
+            "summary": "{source} distrusts {target}"
+          },
+          "employer_of": {
+            "question": "Who is the employer?",
+            "summary": "{source} is the employer of {target}"
+          },
+          "guardian_of": {
+            "question": "Who is the guardian?",
+            "summary": "{source} is the guardian of {target}"
+          },
+          "healer_of": {
+            "question": "Who is the healer?",
+            "summary": "{source} is the healer of {target}"
+          },
+          "hunts": {
+            "question": "Who is the hunter?",
+            "summary": "{source} hunts {target}"
+          },
+          "leader_of": {
+            "question": "Who is the leader?",
+            "summary": "{source} is the leader of {target}"
+          },
+          "master_of": {
+            "question": "Who is the master?",
+            "summary": "{source} is the master of {target}"
+          },
+          "mentor_of": {
+            "question": "Who is the mentor?",
+            "summary": "{source} is a mentor to {target}"
+          },
+          "opposes": {
+            "question": "Who opposes the other?",
+            "summary": "{source} opposes {target}"
+          },
+          "possesses": {
+            "question": "Who is the possessor?",
+            "summary": "{source} possesses {target}"
+          },
+          "protector_of": {
+            "question": "Who is the protector?",
+            "summary": "{source} is the protector of {target}"
+          },
+          "reincarnation_of": {
+            "question": "Who is the reincarnation?",
+            "summary": "{source} is a reincarnation of {target}"
+          },
+          "romantic_interest_of": {
+            "question": "Who is the romantic interest?",
+            "summary": "{source} is a romantic interest of {target}"
+          },
+          "rules_over": {
+            "question": "Who is the ruler?",
+            "summary": "{source} rules over {target}"
+          },
+          "step_parent_of": {
+            "question": "Who is the step-parent?",
+            "summary": "{gender, select, female {{source} is the stepmother of {target}} male {{source} is the stepfather of {target}} other {{source} is a step-parent of {target}}}"
+          },
+          "student_of": {
+            "question": "Who is the student?",
+            "summary": "{source} is a student of {target}"
+          },
+          "summoner_of": {
+            "question": "Who is the summoner?",
+            "summary": "{source} is the summoner of {target}"
+          },
+          "trusted_by": {
+            "question": "Who is trusted?",
+            "summary": "{source} is trusted by {target}"
+          },
+          "unrequited_love_for": {
+            "question": "Whose love is unrequited?",
+            "summary": "{source} has an unrequited love for {target}"
+          }
+        }
       },
       "spoilers": {
         "description": "Description is a spoiler",
@@ -10582,7 +10683,7 @@
         "hint": "These settings hide the relationship from readers, not from the characters.",
         "relationship": "Hide the whole relationship",
         "relationshipHint": "The relationship does not appear in reader mode, regardless of progress, while this setting is on",
-        "section": "Spoilers and visibility",
+        "section": "Spoilers",
         "summaryDescription": "Description hidden",
         "summaryNone": "No extra hiding",
         "summaryType": "Type hidden",
@@ -10599,6 +10700,7 @@
         "intensity": "Intensity",
         "intensityNone": "Not set",
         "optional": "(optional)",
+        "section": "State and description",
         "status": "Relationship state in this book",
         "statusHint": "“{secret}” describes the situation in the story: the characters keep this relationship hidden. To hide it from readers, use the spoiler settings"
       },

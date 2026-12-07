@@ -1,11 +1,8 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWatch } from "react-hook-form";
 
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Separator } from "@/components/ui/separator";
 
 import type {
@@ -15,6 +12,7 @@ import type {
 import type { RelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
 
 import { toRelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
+import { RelationshipCreateSubsection } from "./relationship-create-subsection";
 import { RelationshipSwitchField } from "./relationship-switch-field";
 
 const CREATE_SPOILERS_SECTION = {
@@ -66,57 +64,38 @@ export function RelationshipCreateSpoilersSection({
   });
 
   return (
-    <Collapsible
-      className="flex min-w-0 flex-col gap-3 border-t border-border pt-3"
+    <RelationshipCreateSubsection
+      heading={t("section")}
       onOpenChange={onOpenChange}
       open={open}
+      summary={t(summaryKeys[summary])}
     >
-      <CollapsibleTrigger asChild>
-        <Button
-          className="h-auto min-h-11 w-full justify-between gap-3 px-0 py-2 text-left hover:bg-transparent sm:min-h-10"
-          type="button"
-          variant="ghost"
-        >
-          <span className="flex min-w-0 flex-col items-start gap-0.5">
-            <span>{t("section")}</span>
-            <span className="text-xs font-normal whitespace-normal text-muted-foreground">
-              {t(summaryKeys[summary])}
-            </span>
-          </span>
-          <ChevronDown
-            aria-hidden
-            className="text-muted-foreground transition-transform group-data-[state=open]/button:rotate-180 motion-reduce:transition-none"
-          />
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex min-w-0 flex-col gap-4">
-        <p className="text-xs text-muted-foreground">{t("hint")}</p>
-        <RelationshipSwitchField
-          control={control}
-          description={t("typeHint")}
-          error={spoilerErrors?.isTypeSpoiler}
-          id={ids.typeSpoiler}
-          label={t("type")}
-          name="bookState.isTypeSpoiler"
-        />
-        <RelationshipSwitchField
-          control={control}
-          description={t("descriptionHint")}
-          error={spoilerErrors?.isDescriptionSpoiler}
-          id={ids.descriptionSpoiler}
-          label={t("description")}
-          name="bookState.isDescriptionSpoiler"
-        />
-        <Separator />
-        <RelationshipSwitchField
-          control={control}
-          description={t("relationshipHint")}
-          error={spoilerErrors?.hideRelationshipAsSpoiler}
-          id={ids.hideRelationship}
-          label={t("relationship")}
-          name="bookState.hideRelationshipAsSpoiler"
-        />
-      </CollapsibleContent>
-    </Collapsible>
+      <p className="text-xs text-muted-foreground">{t("hint")}</p>
+      <RelationshipSwitchField
+        control={control}
+        description={t("typeHint")}
+        error={spoilerErrors?.isTypeSpoiler}
+        id={ids.typeSpoiler}
+        label={t("type")}
+        name="bookState.isTypeSpoiler"
+      />
+      <RelationshipSwitchField
+        control={control}
+        description={t("descriptionHint")}
+        error={spoilerErrors?.isDescriptionSpoiler}
+        id={ids.descriptionSpoiler}
+        label={t("description")}
+        name="bookState.isDescriptionSpoiler"
+      />
+      <Separator />
+      <RelationshipSwitchField
+        control={control}
+        description={t("relationshipHint")}
+        error={spoilerErrors?.hideRelationshipAsSpoiler}
+        id={ids.hideRelationship}
+        label={t("relationship")}
+        name="bookState.hideRelationshipAsSpoiler"
+      />
+    </RelationshipCreateSubsection>
   );
 }

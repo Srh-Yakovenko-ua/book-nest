@@ -111,7 +111,7 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
         >
           <DialogHeader className="min-w-0 pr-8 text-left">
             <DialogTitle>{isEdit ? t("editTitle") : t("createTitle")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className={isEdit ? undefined : "sr-only"}>
               {isEdit ? t("editDescription") : t("createDescription")}
             </DialogDescription>
           </DialogHeader>

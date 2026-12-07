@@ -4,7 +4,7 @@ import type { RelationshipCreateBookContext } from "./relationship-book-step";
 import type { RelationshipFormField, RelationshipParticipant } from "./relationship-form-schema";
 import type { RelationshipFieldErrorReason } from "./relationship-save-error";
 
-export const CREATE_SECTIONS = ["details", "positions", "spoilers"] as const;
+export const CREATE_SECTIONS = ["details", "state", "positions", "endings", "spoilers"] as const;
 
 export type RelationshipCreateBookContextKind = RelationshipCreateBookContext["kind"];
 
@@ -15,9 +15,10 @@ export type RelationshipCreateErrorReveal = {
 
 export type RelationshipCreateFocusTarget =
   | { field: RelationshipFormField; kind: "field" }
-  | { kind: "details" }
+  | { kind: "intensity" }
   | { kind: "pair" }
-  | { kind: "root" };
+  | { kind: "root" }
+  | { kind: "status" };
 
 export type RelationshipCreateSection = (typeof CREATE_SECTIONS)[number];
 
@@ -25,13 +26,11 @@ export type RelationshipCreateSections = Record<RelationshipCreateSection, boole
 
 const CREATE_FIELDS = {
   edge: ["bookId", "source", "target", "type", "category", "customType", "directionality"],
-  positions: [
+  ended: ["bookState.endedChapter", "bookState.endedPage", "bookState.endedAudio"],
+  introduced: [
     "bookState.introducedChapter",
     "bookState.introducedPage",
     "bookState.introducedAudio",
-    "bookState.endedChapter",
-    "bookState.endedPage",
-    "bookState.endedAudio",
   ],
   spoilers: [
     "bookState.isTypeSpoiler",
@@ -44,14 +43,22 @@ const CREATE_FIELDS = {
 const CREATE_FIELD_ORDER = [
   ...CREATE_FIELDS.edge,
   ...CREATE_FIELDS.state,
-  ...CREATE_FIELDS.positions,
+  ...CREATE_FIELDS.introduced,
+  ...CREATE_FIELDS.ended,
   ...CREATE_FIELDS.spoilers,
 ] as const satisfies readonly RelationshipFormField[];
 
 const CREATE_SECTION_FIELDS = {
-  details: [...CREATE_FIELDS.state, ...CREATE_FIELDS.positions, ...CREATE_FIELDS.spoilers],
-  positions: CREATE_FIELDS.positions,
+  details: [
+    ...CREATE_FIELDS.state,
+    ...CREATE_FIELDS.introduced,
+    ...CREATE_FIELDS.ended,
+    ...CREATE_FIELDS.spoilers,
+  ],
+  endings: CREATE_FIELDS.ended,
+  positions: [...CREATE_FIELDS.introduced, ...CREATE_FIELDS.ended],
   spoilers: CREATE_FIELDS.spoilers,
+  state: CREATE_FIELDS.state,
 } as const satisfies Record<RelationshipCreateSection, readonly RelationshipFormField[]>;
 
 const CREATE_PAIR_ERROR_REASONS: ReadonlySet<RelationshipFieldErrorReason> = new Set([
@@ -128,8 +135,9 @@ function toCreateFocusTarget({
     case "bookId":
       return bookContextKind === "choice" ? { field, kind: "field" } : { kind: "pair" };
     case "bookState.intensity":
+      return { kind: "intensity" };
     case "bookState.status":
-      return { kind: "details" };
+      return { kind: "status" };
     case "category":
     case "directionality":
       return { field: "type", kind: "field" };

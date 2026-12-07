@@ -129,7 +129,11 @@ function createBodies(): unknown[] {
 async function createForChosenBook(dialog: HTMLElement) {
   await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
   await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
-  await pickType(copy.types.guardian_of);
+  await pickType(copy.types.mentor_of);
+  const roles = await within(dialog).findByRole("radiogroup", {
+    name: editor.role.types.mentor_of.question,
+  });
+  await userEvent.click(within(roles).getByRole("radio", { name: GERALT.name }));
   await userEvent.click(within(dialog).getByRole("button", { name: editor.actions.create }));
   await waitFor(() => expect(createBodies()).toHaveLength(1));
 }

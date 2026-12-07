@@ -10451,8 +10451,7 @@
         "useTyped": "Використати «{name}»"
       },
       "details": {
-        "hint": "Стан, сила, опис, позиції та спойлери",
-        "section": "Подробиці для цієї книги"
+        "section": "Додатково для цієї книги"
       },
       "discard": {
         "description": "Незбережені зміни зв’язку буде втрачено.",
@@ -10483,10 +10482,9 @@
           "addBookDetails": "Додати подробиці для цієї книги",
           "openDetails": "Відкрити наявний зв’язок"
         },
-        "empty": "Між ними ще немає зв’язків.",
         "error": "Не вдалося завантажити наявні зв’язки.",
-        "loading": "Шукаємо наявні зв’язки…",
         "match": "Уже існує",
+        "none": "Наявних зв’язків між ними немає",
         "title": "Наявні зв’язки між ними"
       },
       "familyCycle": {
@@ -10525,13 +10523,6 @@
         "title": "Не вдалося завантажити зв’язок"
       },
       "loading": "Завантаження зв’язку",
-      "orientation": {
-        "hint": "Оберіть, від якого персонажа йде цей зв’язок.",
-        "legend": "Напрям зв’язку",
-        "rolesHint": "Оберіть, яку роль має кожен персонаж.",
-        "rolesLegend": "Ролі",
-        "rolesOption": "{first}, {second}"
-      },
       "partialSave": {
         "description": "Тип, ролі та канонічність зв’язку вже збережено. Подробиці для книги залишилися у формі, спробуйте зберегти їх ще раз.",
         "retry": "Зберегти подробиці для книги",
@@ -10544,7 +10535,8 @@
         "locked": "Учасників і напрям не можна змінити після створення.",
         "source": "Перший персонаж",
         "swap": "Поміняти місцями",
-        "target": "Другий персонаж"
+        "target": "Другий персонаж",
+        "with": "З ким пов’язати?"
       },
       "picker": {
         "empty": "Персонажів не знайдено",
@@ -10559,6 +10551,7 @@
         "search": "Пошук персонажів"
       },
       "positions": {
+        "addEnded": "Додати завершення",
         "audio": "Аудіо",
         "audioPlaceholder": "1:05:30",
         "chapter": "Розділ",
@@ -10570,10 +10563,118 @@
         "page": "Сторінка",
         "section": "Позиції в книзі"
       },
-      "preview": {
-        "directed": "{source} — «{type}» щодо {target}",
-        "placeholder": "Оберіть персонажів і тип зв’язку",
-        "title": "Попередній перегляд"
+      "role": {
+        "customPairSummary": "{first} і {second} — «{type}»",
+        "customQuestion": "Хто з них — «{type}»?",
+        "customSummary": "{source} — «{type}» щодо {target}",
+        "pairSummary": "{first} і {second} — {title}",
+        "required": "Оберіть одного з персонажів",
+        "types": {
+          "adoptive_parent_of": {
+            "question": "Хто є прийомним батьком чи матір’ю?",
+            "summary": "{gender, select, female {{source} є прийомною матір’ю {target}} male {{source} є прийомним батьком {target}} other {{source} є прийомним батьком чи матір’ю {target}}}"
+          },
+          "ancestor_of": {
+            "question": "Хто є предком?",
+            "summary": "{source} є предком {target}"
+          },
+          "betrayed": {
+            "question": "Хто є зрадником?",
+            "summary": "{source} є зрадником {target}"
+          },
+          "biological_parent_of": {
+            "question": "Хто є біологічним батьком чи матір’ю?",
+            "summary": "{gender, select, female {{source} є біологічною матір’ю {target}} male {{source} є біологічним батьком {target}} other {{source} є біологічним батьком чи матір’ю {target}}}"
+          },
+          "clone_of": {
+            "question": "Хто є клоном?",
+            "summary": "{source} є клоном {target}"
+          },
+          "commander_of": {
+            "question": "Хто є командиром?",
+            "summary": "{source} є командиром {target}"
+          },
+          "creator_of": {
+            "question": "Хто є творцем?",
+            "summary": "{source} є творцем {target}"
+          },
+          "distrusts": {
+            "question": "Хто не довіряє?",
+            "summary": "{source} не довіряє {target}"
+          },
+          "employer_of": {
+            "question": "Хто є роботодавцем?",
+            "summary": "{source} є роботодавцем {target}"
+          },
+          "guardian_of": {
+            "question": "Хто є опікуном?",
+            "summary": "{source} є опікуном {target}"
+          },
+          "healer_of": {
+            "question": "Хто є цілителем?",
+            "summary": "{source} є цілителем {target}"
+          },
+          "hunts": {
+            "question": "Хто є переслідувачем?",
+            "summary": "{source} є переслідувачем {target}"
+          },
+          "leader_of": {
+            "question": "Хто є лідером?",
+            "summary": "{source} є лідером {target}"
+          },
+          "master_of": {
+            "question": "Хто є господарем?",
+            "summary": "{source} є господарем {target}"
+          },
+          "mentor_of": {
+            "question": "Хто є наставником?",
+            "summary": "{source} є наставником {target}"
+          },
+          "opposes": {
+            "question": "Хто є противником?",
+            "summary": "{source} є противником {target}"
+          },
+          "possesses": {
+            "question": "Хто вселяється?",
+            "summary": "{source} вселяється в {target}"
+          },
+          "protector_of": {
+            "question": "Хто є захисником?",
+            "summary": "{source} є захисником {target}"
+          },
+          "reincarnation_of": {
+            "question": "Хто є перевтіленням?",
+            "summary": "{source} є перевтіленням {target}"
+          },
+          "romantic_interest_of": {
+            "question": "Хто є об’єктом симпатії?",
+            "summary": "{source} є об’єктом симпатії {target}"
+          },
+          "rules_over": {
+            "question": "Хто є правителем?",
+            "summary": "{source} є правителем {target}"
+          },
+          "step_parent_of": {
+            "question": "Хто є вітчимом чи мачухою?",
+            "summary": "{gender, select, female {{source} є мачухою {target}} male {{source} є вітчимом {target}} other {{source} є вітчимом чи мачухою {target}}}"
+          },
+          "student_of": {
+            "question": "Хто є учнем?",
+            "summary": "{source} є учнем {target}"
+          },
+          "summoner_of": {
+            "question": "Хто є закликачем?",
+            "summary": "{source} є закликачем {target}"
+          },
+          "trusted_by": {
+            "question": "Хто користується довірою?",
+            "summary": "{source} користується довірою {target}"
+          },
+          "unrequited_love_for": {
+            "question": "Хто кохає без взаємності?",
+            "summary": "{source} кохає {target} без взаємності"
+          }
+        }
       },
       "spoilers": {
         "description": "Опис — спойлер",
@@ -10582,7 +10683,7 @@
         "hint": "Ці налаштування ховають зв’язок від читачів, а не від персонажів.",
         "relationship": "Приховати зв’язок повністю",
         "relationshipHint": "Зв’язок не відображатиметься в читацькому режимі незалежно від прогресу, доки це налаштування ввімкнено",
-        "section": "Спойлери та видимість",
+        "section": "Спойлери",
         "summaryDescription": "Опис приховано",
         "summaryNone": "Додаткове приховування вимкнено",
         "summaryType": "Тип приховано",
@@ -10599,6 +10700,7 @@
         "intensity": "Сила зв’язку",
         "intensityNone": "Не вказано",
         "optional": "(необов’язково)",
+        "section": "Стан і опис",
         "status": "Стан зв’язку в цій книзі",
         "statusHint": "«{secret}» описує ситуацію в сюжеті: персонажі приховують цей зв’язок. Щоб приховати його від читачів, скористайтеся налаштуваннями спойлерів"
       },

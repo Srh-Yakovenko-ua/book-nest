@@ -1,19 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen } from "@/test-utils";
 
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
 
 import { RelationshipFocusParticipant } from "./relationship-focus-participant";
 
-type BoxMetrics = Record<(typeof BOX_METRICS)[number], number>;
-
-const BOX_METRICS = ["clientHeight", "clientWidth", "scrollHeight", "scrollWidth"] as const;
-
-const LINE_BOX = {
-  clamped: { clientHeight: 20, clientWidth: 120, scrollHeight: 20, scrollWidth: 400 },
-  fitting: { clientHeight: 20, clientWidth: 200, scrollHeight: 20, scrollWidth: 200 },
-} as const satisfies Record<string, BoxMetrics>;
+const participants = messages.relationships.editor.participants;
 
 const CONQUEROR = {
   line: "Aegon I Targaryen",
@@ -22,58 +16,25 @@ const CONQUEROR = {
     id: "a0a0a0a0-0000-4000-8000-000000000001",
     name: "Aegon I Targaryen (the Conqueror)",
   } satisfies RelationshipParticipant,
+  qualifier: "the Conqueror",
 } as const;
 
-let restoreMetrics: () => void = () => undefined;
-
-function stubLineBox(metrics: BoxMetrics) {
-  const originals = BOX_METRICS.map(
-    (name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
-  );
-
-  for (const name of BOX_METRICS) {
-    Object.defineProperty(HTMLElement.prototype, name, {
-      configurable: true,
-      get: () => metrics[name],
-    });
-  }
-
-  restoreMetrics = () => {
-    for (const [name, descriptor] of originals) {
-      if (descriptor === undefined) {
-        Reflect.deleteProperty(HTMLElement.prototype, name);
-        continue;
-      }
-      Object.defineProperty(HTMLElement.prototype, name, descriptor);
-    }
-  };
-}
-
-afterEach(() => {
-  restoreMetrics();
-  restoreMetrics = () => undefined;
-});
-
 describe("RelationshipFocusParticipant", () => {
-  it("reveals the full qualified name on hover once a line of it is cut short", async () => {
-    stubLineBox(LINE_BOX.clamped);
+  it("wraps the name and its qualifier instead of cutting either line short", () => {
     renderWithProviders(
       <RelationshipFocusParticipant id="relationship-source" participant={CONQUEROR.participant} />,
     );
 
-    await userEvent.hover(screen.getByText(CONQUEROR.line));
-
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(CONQUEROR.participant.name);
+    expect(screen.getByText(CONQUEROR.line)).not.toHaveClass("truncate");
+    expect(screen.getByText(CONQUEROR.qualifier)).not.toHaveClass("truncate");
   });
 
-  it("offers no tooltip on hover while the whole name fits", async () => {
-    stubLineBox(LINE_BOX.fitting);
+  it("keeps the focus label and the whole qualified name as screen reader text", () => {
     renderWithProviders(
       <RelationshipFocusParticipant id="relationship-source" participant={CONQUEROR.participant} />,
     );
 
-    await userEvent.hover(screen.getByText(CONQUEROR.line));
-
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(screen.getByText(participants.focus)).toBeInTheDocument();
+    expect(screen.getByText(CONQUEROR.participant.name)).toBeInTheDocument();
   });
 });

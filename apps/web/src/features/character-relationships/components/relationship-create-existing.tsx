@@ -4,7 +4,7 @@ import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
 import type { RefCallback } from "react";
 
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Spinner } from "@/components/spinner";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,10 @@ import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipExistingActionHandler } from "../model/relationship-existing-action";
-import type { RelationshipCreateExistingBlock } from "../model/use-relationship-create-existing";
+import type {
+  RelationshipCreateExistingBlock,
+  RelationshipPairFailureStatus,
+} from "../model/use-relationship-create-existing";
 
 import { toRelationshipExistingActions } from "../model/relationship-existing-action";
 import { isRelationshipPairMatch } from "../model/relationship-pair-match";
@@ -34,65 +37,91 @@ type ExistingItemProps = {
 
 type RelationshipCreateExistingProps = RelationshipCreateExistingBlock & {
   onOpenExisting: RelationshipExistingActionHandler | undefined;
+  onRetryFocusLost: () => void;
 };
 
 export function RelationshipCreateExisting({
-  editableBookId,
-  identity,
-  items,
   onOpenExisting,
-  onRetry,
-  participantAId,
-  selectedBookId,
-  status,
+  onRetryFocusLost,
+  ...block
 }: RelationshipCreateExistingProps) {
   const t = useTranslations("relationships.editor.existing");
+  const tCommon = useTranslations("common");
   const titleId = useId();
   const titleRef = useRef<Nullable<HTMLHeadingElement>>(null);
-  const [handFocusToTitleOnRemoval] = useState(
+  const wasRetryFocusedOnRemoval = useRef(false);
+  const [previousKind, setPreviousKind] = useState(block.kind);
+  const [isEmptyAfterFailure, setIsEmptyAfterFailure] = useState(false);
+  const [rememberRetryFocusOnRemoval] = useState(
     () => (retryButton: Nullable<HTMLButtonElement>) => () => {
-      if (retryButton !== null && retryButton === document.activeElement) {
-        titleRef.current?.focus();
-      }
+      wasRetryFocusedOnRemoval.current =
+        retryButton !== null && retryButton === document.activeElement;
     },
   );
 
+  if (block.kind !== previousKind) {
+    setPreviousKind(block.kind);
+    setIsEmptyAfterFailure(previousKind === "failed" && block.kind === "empty");
+  }
+
+  useEffect(() => {
+    if (!wasRetryFocusedOnRemoval.current) return;
+    wasRetryFocusedOnRemoval.current = false;
+    if (titleRef.current === null) onRetryFocusLost();
+    else titleRef.current.focus();
+  });
+
+  function toAnnouncement() {
+    if (block.kind !== "failed") return isEmptyAfterFailure ? t("none") : "";
+    return block.status === "retrying" ? tCommon("loading") : t("error");
+  }
+
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2">
-      <h3
-        className={cn("text-sm font-medium text-foreground", RETRY_FOCUS_RING.onTarget)}
-        id={titleId}
-        ref={titleRef}
-        tabIndex={-1}
-      >
-        {t("title")}
-      </h3>
-      {items === undefined ? (
-        <ExistingPairStatus
-          onRetry={onRetry}
-          retryButtonRef={handFocusToTitleOnRemoval}
-          status={status}
-        />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("empty")}</p>
-      ) : (
-        <ul className="flex min-w-0 flex-col gap-2">
-          {items.map((item) => (
-            <ExistingItem
-              editableBookId={editableBookId}
-              isMatch={
-                identity !== null && isRelationshipPairMatch({ edge: item.relationship, identity })
-              }
-              item={item}
-              key={item.relationship.id}
-              onOpenExisting={onOpenExisting}
-              participantAId={participantAId}
-              selectedBookId={selectedBookId}
+    <>
+      <p className="sr-only" role="status">
+        {toAnnouncement()}
+      </p>
+      {block.kind === "failed" || block.kind === "records" ? (
+        <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2">
+          <h3
+            className={cn(
+              "text-sm font-medium text-foreground",
+              RETRY_FOCUS_RING.onTarget,
+              block.kind === "failed" && "sr-only",
+            )}
+            id={titleId}
+            ref={titleRef}
+            tabIndex={-1}
+          >
+            {t("title")}
+          </h3>
+          {block.kind === "failed" ? (
+            <ExistingPairFailure
+              onRetry={block.onRetry}
+              retryButtonRef={rememberRetryFocusOnRemoval}
+              status={block.status}
             />
-          ))}
-        </ul>
-      )}
-    </section>
+          ) : (
+            <ul className="flex min-w-0 flex-col gap-2">
+              {block.items.map((item) => (
+                <ExistingItem
+                  editableBookId={block.editableBookId}
+                  isMatch={
+                    block.identity !== null &&
+                    isRelationshipPairMatch({ edge: item.relationship, identity: block.identity })
+                  }
+                  item={item}
+                  key={item.relationship.id}
+                  onOpenExisting={onOpenExisting}
+                  participantAId={block.participantAId}
+                  selectedBookId={block.selectedBookId}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+    </>
   );
 }
 
@@ -157,42 +186,39 @@ function ExistingItem({
   );
 }
 
-function ExistingPairStatus({
+function ExistingPairFailure({
   onRetry,
   retryButtonRef,
   status,
 }: {
   onRetry: () => void;
   retryButtonRef: RefCallback<HTMLButtonElement>;
-  status: RelationshipCreateExistingBlock["status"];
+  status: RelationshipPairFailureStatus;
 }) {
   const t = useTranslations("relationships.editor.existing");
   const tCommon = useTranslations("common");
   const isRetrying = status === "retrying";
-  const offersRetry = status === "error" || isRetrying;
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <p className="text-sm text-muted-foreground" role="status">
-        {status === "error" ? t("error") : t("loading")}
+      <p aria-hidden className="text-sm text-muted-foreground">
+        {t("error")}
       </p>
-      {offersRetry ? (
-        <Button
-          aria-busy={isRetrying || undefined}
-          aria-disabled={isRetrying || undefined}
-          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:min-h-11"
-          onClick={() => {
-            if (isRetrying) return;
-            onRetry();
-          }}
-          ref={retryButtonRef}
-          type="button"
-          variant="ghost"
-        >
-          {isRetrying ? <Spinner /> : null}
-          {tCommon("retry")}
-        </Button>
-      ) : null}
+      <Button
+        aria-busy={isRetrying || undefined}
+        aria-disabled={isRetrying || undefined}
+        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:min-h-11"
+        onClick={() => {
+          if (isRetrying) return;
+          onRetry();
+        }}
+        ref={retryButtonRef}
+        type="button"
+        variant="ghost"
+      >
+        {isRetrying ? <Spinner /> : null}
+        {tCommon("retry")}
+      </Button>
     </div>
   );
 }
