@@ -60,6 +60,18 @@ describe("useTooltipPressToggle", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(HINT.content);
   });
 
+  it("keeps the hint that hover opened through a press and closes it on the press after", async () => {
+    renderWithProviders(<PressToggleHint />);
+    await userEvent.hover(hintTrigger());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(HINT.content);
+
+    await userEvent.click(hintTrigger());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(HINT.content);
+    await userEvent.click(hintTrigger());
+
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+
   it("opens the hint on a tap and closes it on the next tap of a touch screen", async () => {
     renderWithProviders(<PressToggleHint />);
     await tapHint();

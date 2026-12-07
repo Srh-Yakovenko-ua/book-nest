@@ -8,23 +8,34 @@ const TOGGLE_KEYS: ReadonlySet<string> = new Set([" ", "Enter"]);
 
 export function useTooltipPressToggle() {
   const [isOpen, setIsOpen] = useState(false);
-  const wasOpenOnPress = useRef(false);
+  const isPinned = useRef(false);
+  const wasPinnedOnPress = useRef(false);
+
+  function changeOpen(open: boolean) {
+    if (!open) isPinned.current = false;
+    setIsOpen(open);
+  }
+
+  function pin(open: boolean) {
+    isPinned.current = open;
+    setIsOpen(open);
+  }
 
   return {
-    root: { onOpenChange: setIsOpen, open: isOpen },
+    root: { onOpenChange: changeOpen, open: isOpen },
     trigger: {
       onClick(event: MouseEvent) {
         event.preventDefault();
-        setIsOpen(!wasOpenOnPress.current);
-        wasOpenOnPress.current = false;
+        pin(!wasPinnedOnPress.current);
+        wasPinnedOnPress.current = false;
       },
       onKeyDown(event: KeyboardEvent) {
         if (!TOGGLE_KEYS.has(event.key)) return;
         event.preventDefault();
-        setIsOpen((open) => !open);
+        pin(!isOpen);
       },
       onPointerDown() {
-        wasOpenOnPress.current = isOpen;
+        wasPinnedOnPress.current = isPinned.current;
       },
     },
   };
