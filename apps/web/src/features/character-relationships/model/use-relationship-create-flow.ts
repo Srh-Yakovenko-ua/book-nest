@@ -123,6 +123,11 @@ export function useRelationshipCreateFlow({
     return toCreateErrorFields((field) => form.getFieldState(field).error !== undefined);
   }
 
+  function openErrorSections() {
+    const reveal = planCreateErrorReveal({ bookContextKind, fields: collectErrorFields() });
+    if (reveal !== null) openSections(reveal.sections);
+  }
+
   function reportFieldError({
     field,
     reason,
@@ -179,6 +184,7 @@ export function useRelationshipCreateFlow({
     clearPairError: () => form.clearErrors(CREATE_FLOW.errors.pair),
     hasDuplicateError: () => form.getFieldState("type").error?.type === CREATE_FLOW.duplicateReason,
     openEndings: () => openSections(["positions", "endings"]),
+    openErrorSections,
     pairErrorRef,
     rejectSubmit: () => revealErrors(collectErrorFields()),
     reportSaveError,

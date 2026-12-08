@@ -14,6 +14,7 @@ import { toRelationshipRuleConfirmationKey } from "./relationship-rule-findings"
 export type RelationshipRuleConfirmation = {
   checkboxId: string;
   isConfirmed: boolean;
+  labelId: string;
   onConfirmedChange: (confirmed: boolean) => void;
 };
 
@@ -21,6 +22,7 @@ export function useRelationshipRuleFindings(identity: string) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const checkboxRef = useRef<HTMLButtonElement>(null);
   const checkboxId = useId();
+  const labelId = useId();
   const isFocusPending = useRef(false);
   const [server, setServer] = useState<Nullable<readonly RelationshipRuleFindingView[]>>(null);
   const [observedIdentity, setObservedIdentity] = useState(identity);
@@ -51,6 +53,7 @@ export function useRelationshipRuleFindings(identity: string) {
     return {
       checkboxId,
       isConfirmed: confirmedKey === confirmationKey,
+      labelId,
       onConfirmedChange: (confirmed) => setConfirmedKey(confirmed ? confirmationKey : null),
     };
   }

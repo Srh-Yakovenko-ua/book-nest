@@ -50,6 +50,7 @@ import { RelationshipLabelFields } from "./relationship-label-fields";
 import { RelationshipPartialSaveNotice } from "./relationship-partial-save-notice";
 import { RelationshipParticipants } from "./relationship-participants";
 import { RelationshipRuleNotice } from "./relationship-rule-notice";
+import { RelationshipRuleStatus } from "./relationship-rule-status";
 import { RelationshipTypeFields } from "./relationship-type-fields";
 import { RemoveRelationshipBookStateDialog } from "./remove-relationship-book-state-dialog";
 
@@ -269,6 +270,7 @@ export function RelationshipEditForm({
               />
             </div>
           )}
+          <RelationshipRuleStatus verdict={ruleCandidate === null ? null : ruleVerdict} />
           <RelationshipLabelFields
             control={control}
             defaultOpen={relationship.sourceLabel !== null || relationship.targetLabel !== null}
@@ -387,5 +389,5 @@ function toEditSaveHold({
 }): Nullable<EditSaveHold> {
   if (isRuleBlocked) return { kind: "rule", reasonId: ruleReasonId };
   if (confirmation === null || confirmation.isConfirmed) return null;
-  return { kind: "unconfirmed", reasonId: confirmation.checkboxId };
+  return { kind: "unconfirmed", reasonId: confirmation.labelId };
 }

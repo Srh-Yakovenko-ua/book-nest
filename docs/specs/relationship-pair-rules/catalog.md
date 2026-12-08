@@ -87,8 +87,7 @@ These combinations get no rule, and the tests pin some of them as negatives:
 
 Cycle checking gets its own semantics, separate from how family roles are displayed.
 
-- `S` keeps `familyRole` for display (family tree generations, role labels) unchanged.
-- `S` adds `lineageRole`, defined only for `biological_parent_of`, `biological_child_of`, `ancestor_of`, `descendant_of`.
+- `S` carries one ancestry role, `lineageRole`, defined only for `biological_parent_of`, `biological_child_of`, `ancestor_of`, `descendant_of`. The broader `familyRole` it replaced is gone. Family tree generations come from the API's own lineage map (`LINEAGE_RULES` in `family-tree.ts`), not from `S`.
 - The write-time cycle check walks only lineage edges. A cycle through at least one intermediate character is a `lineage_cycle` warning (time loops stay possible). A direct mutual pair is left to the pair rules, so it is reported once: `mutual_biological_parent` blocks, `mutual_parenthood` warns.
 - Guardian and ward never take part in cycle checking. This removes the false conflict where a child who is the guardian of a parent, or two characters who are each other's guardians at different times, were refused.
 - Adoptive and step relationships take part only through the direct pair rules, never through longer cycles. Adopting one's own grandparent is legally odd but not a paradox.

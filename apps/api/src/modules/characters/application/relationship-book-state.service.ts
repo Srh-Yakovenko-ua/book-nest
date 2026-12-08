@@ -99,7 +99,6 @@ export class RelationshipBookStateService {
 
     return toRelationshipDetailsView({
       bookStates: row.bookStates,
-      diagnostics: [],
       relationship: row,
     });
   }

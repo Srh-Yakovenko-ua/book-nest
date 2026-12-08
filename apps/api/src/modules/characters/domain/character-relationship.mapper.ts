@@ -1,7 +1,6 @@
 import type {
   CharacterRelationshipBookStateView,
   CharacterRelationshipDetailsView,
-  CharacterRelationshipDiagnosticView,
   CharacterRelationshipView,
   Nullable,
 } from "@app/shared";
@@ -96,11 +95,9 @@ export function toRelationshipBookStateView({
 
 export function toRelationshipDetailsView({
   bookStates,
-  diagnostics,
   relationship,
 }: {
   bookStates: RelationshipBookStateSource[];
-  diagnostics: CharacterRelationshipDiagnosticView[];
   relationship: RelationshipSource;
 }): CharacterRelationshipDetailsView {
   return {
@@ -108,7 +105,6 @@ export function toRelationshipDetailsView({
     bookStates: bookStates.map((state) =>
       toRelationshipBookStateView({ descriptionHidden: false, state }),
     ),
-    diagnostics,
   };
 }
 

@@ -714,11 +714,22 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
 
     expect(confirmation).not.toBeChecked();
     expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+    expect(saveButton()).toHaveAccessibleDescription(rules.confirm);
 
     await userEvent.click(saveButton());
 
     expect(confirmation).toHaveFocus();
     expect(writeRequests()).toEqual([]);
+  });
+
+  it("announces the warning title through the status region once the pair list warns about the chosen type", async () => {
+    pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
+    renderEditor();
+
+    await chooseType(copy.types.ancestor_of);
+    await screen.findByRole("region", { name: rules.warning.title });
+
+    expect(within(screen.getByRole("status")).getByText(rules.warning.title)).toBeInTheDocument();
   });
 
   it("saves a type that the pair list warns about with exactly one PATCH carrying confirmWarnings: true once the warning is confirmed", async () => {

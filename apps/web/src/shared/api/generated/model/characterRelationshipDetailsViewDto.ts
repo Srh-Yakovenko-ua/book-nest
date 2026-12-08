@@ -7,7 +7,6 @@
  */
 import type { CharacterRelationshipDetailsViewDtoBookStatesItem } from "./characterRelationshipDetailsViewDtoBookStatesItem";
 import type { CharacterRelationshipDetailsViewDtoCategory } from "./characterRelationshipDetailsViewDtoCategory";
-import type { CharacterRelationshipDetailsViewDtoDiagnosticsItem } from "./characterRelationshipDetailsViewDtoDiagnosticsItem";
 import type { CharacterRelationshipDetailsViewDtoDirectionality } from "./characterRelationshipDetailsViewDtoDirectionality";
 import type { CharacterRelationshipDetailsViewDtoType } from "./characterRelationshipDetailsViewDtoType";
 
@@ -33,5 +32,4 @@ export interface CharacterRelationshipDetailsViewDto {
   typeHidden: boolean;
   updatedAt: string;
   bookStates: CharacterRelationshipDetailsViewDtoBookStatesItem[];
-  diagnostics: CharacterRelationshipDetailsViewDtoDiagnosticsItem[];
 }

@@ -62,6 +62,7 @@ import { RelationshipCreateSpoilersSection } from "./relationship-create-spoiler
 import { RelationshipCreateStateSection } from "./relationship-create-state-section";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
 import { RelationshipRuleNotice } from "./relationship-rule-notice";
+import { RelationshipRuleStatus } from "./relationship-rule-status";
 
 type RelationshipCreateFormProps = {
   onCancel: () => void;
@@ -267,7 +268,16 @@ export function RelationshipCreateForm({
     }
   }
 
-  const submit = handleSubmit(save, flow.rejectSubmit);
+  function rejectSubmit() {
+    if (submitGate.isRoleMissing) {
+      flow.openErrorSections();
+      submitGate.revealRoleError();
+      return;
+    }
+    flow.rejectSubmit();
+  }
+
+  const submit = handleSubmit(save, rejectSubmit);
 
   return (
     <form
@@ -341,6 +351,7 @@ export function RelationshipCreateForm({
             </div>
           </div>
         ) : null}
+        <RelationshipRuleStatus verdict={ruleNotice?.verdict ?? null} />
         {isBookBlocked ? null : (
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

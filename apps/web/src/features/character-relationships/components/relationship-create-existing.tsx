@@ -277,6 +277,7 @@ function ExistingPreview({
               variant={isMatch ? "warning" : "outline"}
             >
               <span className="min-w-0 truncate">{typeLabel ?? t("card.typeHidden")}</span>
+              {isMatch ? <span className="sr-only"> — {t("editor.existing.match")}</span> : null}
             </Badge>
           </li>
         );

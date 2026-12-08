@@ -1,8 +1,10 @@
 "use client";
 
-import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
+import type { CharacterRelationshipListItemView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+
+import { assertNever } from "@/lib/assert-never";
 
 import type { RelationshipRuleFindingView } from "./relationship-rule-findings";
 
@@ -28,6 +30,9 @@ export type RelationshipRuleRelated = {
   items: readonly CharacterRelationshipListItemView[];
 };
 
+type FindingExisting =
+  { kind: "cycle" } | { kind: "masked" } | { kind: "missing" } | { kind: "titled"; title: string };
+
 export function useRelationshipRuleNoticeContent({
   candidate,
   related: { firstId, items },
@@ -38,10 +43,11 @@ export function useRelationshipRuleNoticeContent({
   const t = useTranslations("relationships.editor.rules.finding");
   const toPairLabel = useRelationshipPairLabel();
 
-  function toExistingTitle(finding: RelationshipRuleFindingView): Nullable<string> {
-    if (finding.rule === null || finding.rule === "lineage_cycle") return null;
+  function toFindingExisting(finding: RelationshipRuleFindingView): FindingExisting {
+    if (finding.rule === "lineage_cycle") return { kind: "cycle" };
+    if (finding.rule === null) return { kind: "masked" };
     const related = items.find(({ relationship }) => relationship.id === finding.relationshipId);
-    if (related === undefined) return null;
+    if (related === undefined) return { kind: "missing" };
     const { relationship } = related;
     const isSourceFirst = relationship.source.id === firstId;
     const label = toPairLabel({
@@ -49,23 +55,39 @@ export function useRelationshipRuleNoticeContent({
       first: isSourceFirst ? relationship.source : relationship.target,
       second: isSourceFirst ? relationship.target : relationship.source,
     });
-    return label.tone === "masked" ? null : label.title;
+    return label.tone === "masked" ? { kind: "masked" } : { kind: "titled", title: label.title };
   }
 
   function toReason(finding: RelationshipRuleFindingView): string {
-    if (finding.rule === "lineage_cycle") return t("lineageCycle", { candidate });
-    const existing = toExistingTitle(finding);
-    if (existing === null) return t("hidden", { severity: finding.severity });
-    return t(finding.severity, { candidate, existing });
+    const existing = toFindingExisting(finding);
+    switch (existing.kind) {
+      case "cycle":
+        return t("lineageCycle", { candidate });
+      case "masked":
+        return t("hidden", { severity: finding.severity });
+      case "missing":
+        return t("unnamed", { candidate, severity: finding.severity });
+      case "titled":
+        return t(finding.severity, { candidate, existing: existing.title });
+      default:
+        return assertNever(existing);
+    }
+  }
+
+  function toExistingTitles(finding: RelationshipRuleFindingView): string[] {
+    const existing = toFindingExisting(finding);
+    return existing.kind === "titled" ? [existing.title] : [];
   }
 
   return ({ findings, severity }) => {
     const reasons = toDistinct(findings.map(toReason));
     if (severity !== "warning") return { kind: "reasons", reasons };
-    const existing = toDistinct(findings.flatMap((finding) => toExistingTitle(finding) ?? []));
+    const existing = toDistinct(findings.flatMap(toExistingTitles));
     if (existing.length === 0) return { kind: "reasons", reasons };
     const notes = toDistinct(
-      findings.flatMap((finding) => (toExistingTitle(finding) === null ? toReason(finding) : [])),
+      findings.flatMap((finding) =>
+        toFindingExisting(finding).kind === "titled" ? [] : toReason(finding),
+      ),
     );
     return { candidate, existing, kind: "conflict", notes };
   };

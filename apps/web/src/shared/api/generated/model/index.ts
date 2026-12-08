@@ -687,8 +687,6 @@ export * from "./characterRelationshipDetailsViewDto";
 export * from "./characterRelationshipDetailsViewDtoBookStatesItem";
 export * from "./characterRelationshipDetailsViewDtoBookStatesItemStatus";
 export * from "./characterRelationshipDetailsViewDtoCategory";
-export * from "./characterRelationshipDetailsViewDtoDiagnosticsItem";
-export * from "./characterRelationshipDetailsViewDtoDiagnosticsItemSeverity";
 export * from "./characterRelationshipDetailsViewDtoDirectionality";
 export * from "./characterRelationshipDetailsViewDtoType";
 export * from "./characterRelationshipPathViewDto";
