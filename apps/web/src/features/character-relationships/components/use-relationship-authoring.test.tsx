@@ -80,6 +80,17 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
+function listRequests(): number {
+  return fetchMock.mock.calls.filter(([input, init]) => {
+    const url = new URL(String(input), "http://localhost");
+    return (
+      (init?.method ?? "GET").toUpperCase() === "GET" &&
+      url.pathname === PATHS.list &&
+      !url.searchParams.has("otherCharacterId")
+    );
+  }).length;
+}
+
 async function openCardAction(action: string) {
   await userEvent.click(await screen.findByRole("button", { name: MENU_LABEL }));
   await userEvent.click(await screen.findByRole("menuitem", { name: action }));
@@ -175,12 +186,12 @@ describe("useRelationshipAuthoring with the relationship list", () => {
     const confirmation = await screen.findByRole("alertdialog", {
       name: copy.removeBookStateDialog.title,
     });
-    expect(requestsTo(PATHS.list)).toBe(1);
+    expect(listRequests()).toBe(1);
     await userEvent.click(
       within(confirmation).getByRole("button", { name: copy.removeBookStateDialog.confirm }),
     );
 
-    await waitFor(() => expect(requestsTo(PATHS.list)).toBe(2));
+    await waitFor(() => expect(listRequests()).toBe(2));
     expect(await screen.findByText(editor.book.noState)).toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
   });
