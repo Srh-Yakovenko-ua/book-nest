@@ -12,6 +12,7 @@ import type { RelationshipScope } from "../model/relationship-scope";
 import {
   makeCharacterPage,
   makeEditableRelationship,
+  makeRelationshipPage,
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
@@ -40,6 +41,8 @@ const BOOK_SCOPE: Extract<RelationshipScope, { kind: "book" }> = {
 const ROSTER_PATH = `/api/books/${BOOK.id}/characters`;
 
 const EDITABLE_PATH = `/api/character-relationships/${RELATIONSHIP_FIXTURE.relationshipId}/edit`;
+
+const PAIR_PATH = "/api/character-relationships";
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -100,6 +103,14 @@ beforeEach(() => {
     if (method === "GET" && pathname === EDITABLE_PATH) {
       return Promise.resolve(
         new Response(JSON.stringify(makeEditableRelationship()), {
+          headers: { "Content-Type": "application/json" },
+          status: 200,
+        }),
+      );
+    }
+    if (method === "GET" && pathname === PAIR_PATH) {
+      return Promise.resolve(
+        new Response(JSON.stringify(makeRelationshipPage([])), {
           headers: { "Content-Type": "application/json" },
           status: 200,
         }),

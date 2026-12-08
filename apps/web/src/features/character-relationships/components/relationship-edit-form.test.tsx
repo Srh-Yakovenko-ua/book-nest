@@ -43,10 +43,14 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }));
 
+type RoleChoice = { name: string; question: string };
+
 type RuleRefusal = {
   code: "relationship_rule_conflict" | "relationship_rule_warning";
   findings: RelationshipRuleFinding[];
 };
+
+type TypeChoice = { option: string; search: string };
 
 type WriteRequest = { body: unknown; method: string; path: string };
 
@@ -54,6 +58,8 @@ const copy = messages.relationships;
 const editor = copy.editor;
 const labels = editor.labels;
 const rules = editor.rules;
+const changeConfirm = editor.book.changeConfirm;
+const removeDialog = copy.removeBookStateDialog;
 
 const translateFinding = createTranslator({
   locale: "uk",
@@ -74,6 +80,38 @@ const BOOK_SCOPE: Extract<RelationshipScope, { kind: "book" }> = {
   bookId: BOOK.id,
   kind: "book",
 };
+
+const CHARACTER_CONTEXT = {
+  focusCharacter: {
+    avatarUrl: null,
+    gender: "male",
+    id: RELATIONSHIP_FIXTURE.geralt.id,
+    name: RELATIONSHIP_FIXTURE.geralt.name,
+  },
+  scope: {
+    characterId: RELATIONSHIP_FIXTURE.geralt.id,
+    contextBookId: null,
+    kind: "character",
+  },
+} as const;
+
+const DESCRIPTION_NAME = `${editor.state.description} ${editor.state.optional}`;
+
+const EDIT_TYPES = {
+  ancestry: { option: editor.type.catalogLabels.ancestor_of, search: copy.types.ancestor_of },
+  guardianship: { option: editor.type.catalogLabels.guardian_of, search: copy.types.guardian_of },
+  halfSiblings: {
+    option: editor.type.catalogLabels.half_sibling_of,
+    search: copy.types.half_sibling_of,
+  },
+} as const satisfies Record<string, TypeChoice>;
+
+const ROLE_QUESTIONS = {
+  ancestry: editor.role.types.ancestor_of.question,
+  guardianship: editor.role.types.guardian_of.question,
+} as const;
+
+const SECOND_BOOK = RELATIONSHIP_FIXTURE.secondBook;
 
 const PATHS = {
   bookState: `/api/character-relationships/${RELATIONSHIP_ID}/books/${BOOK.id}`,
@@ -114,6 +152,12 @@ const STORED_STATE = makeEditableBookState({
   introducedAudioSeconds: 3930,
   introducedChapter: "Розділ 3",
   isTypeSpoiler: true,
+});
+
+const SECOND_BOOK_STATE = makeEditableBookState({
+  bookId: SECOND_BOOK.id,
+  description: "Цірі тренується з відьмаками в Каер Морені.",
+  id: "state-2",
 });
 
 const NEW_DESCRIPTION = "Ґеральт знаходить Цірі в Брокілоні.";
@@ -161,13 +205,30 @@ function applyUpdate({
   };
 }
 
+function beginningField(name: string): HTMLElement {
+  return within(screen.getByRole("group", { name: editor.positions.introducedHeading })).getByRole(
+    "textbox",
+    { name },
+  );
+}
+
+function bookField(): HTMLElement {
+  return screen.getByRole("combobox", { name: editor.book.label });
+}
+
 function canonicalSwitch(): HTMLElement {
   return screen.getByRole("switch", { name: editor.type.canonical });
 }
 
-async function chooseType(typeLabel: string) {
+async function chooseBook(title: string) {
+  await userEvent.click(await screen.findByRole("combobox", { name: editor.book.label }));
+  await userEvent.click(await screen.findByRole("option", { name: title }));
+}
+
+async function chooseType({ option, search }: TypeChoice) {
   await userEvent.click(await screen.findByRole("combobox", { name: editor.type.label }));
-  await userEvent.click(await screen.findByRole("option", { name: new RegExp(`^${typeLabel}`) }));
+  await userEvent.type(screen.getByPlaceholderText(editor.type.search), search);
+  await userEvent.click(await screen.findByRole("option", { name: option }));
 }
 
 function customTypePage() {
@@ -181,7 +242,7 @@ function customTypePage() {
 }
 
 function descriptionField(): HTMLElement {
-  return screen.getByRole("textbox", { name: editor.state.description });
+  return screen.getByRole("textbox", { name: DESCRIPTION_NAME });
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -191,14 +252,37 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+async function openSection(title: string) {
+  await userEvent.click(await screen.findByRole("button", { name: title }));
+}
+
+function othersSummary(count: number): string {
+  return editor.others.summary.replace("{count}", String(count));
+}
+
 function readBody(init: RequestInit | undefined): unknown {
   const body: unknown = init?.body === undefined ? undefined : JSON.parse(String(init.body));
   return body;
 }
 
-function renderEditor() {
+function renderCharacterEditor() {
   const onClose = vi.fn<() => void>();
   renderWithProviders(
+    <RelationshipEditorDialog
+      bookOptions={[BOOK, SECOND_BOOK]}
+      focusCharacter={CHARACTER_CONTEXT.focusCharacter}
+      onClose={onClose}
+      open
+      scope={CHARACTER_CONTEXT.scope}
+      target={{ mode: "edit", relationshipId: RELATIONSHIP_ID }}
+    />,
+  );
+  return { onClose };
+}
+
+function renderEditor() {
+  const onClose = vi.fn<() => void>();
+  const { queryClient } = renderWithProviders(
     <RelationshipEditorDialog
       bookOptions={[BOOK]}
       onClose={onClose}
@@ -207,7 +291,7 @@ function renderEditor() {
       target={{ mode: "edit", relationshipId: RELATIONSHIP_ID }}
     />,
   );
-  return { onClose };
+  return { onClose, queryClient };
 }
 
 function requestsTo(pathname: string): URL[] {
@@ -218,13 +302,18 @@ function requestsTo(pathname: string): URL[] {
 }
 
 async function rewriteDescription() {
-  const field = await screen.findByRole("textbox", { name: editor.state.description });
+  await openSection(editor.state.section);
+  const field = await screen.findByRole("textbox", { name: DESCRIPTION_NAME });
   await userEvent.clear(field);
   await userEvent.type(field, NEW_DESCRIPTION);
 }
 
 function roleField(side: keyof typeof ROLE_FIELD_NAMES): HTMLElement {
   return screen.getByRole("combobox", { name: ROLE_FIELD_NAMES[side] });
+}
+
+function roleOption({ name, question }: RoleChoice): HTMLElement {
+  return within(screen.getByRole("radiogroup", { name: question })).getByRole("radio", { name });
 }
 
 function rolePage(request: URL) {
@@ -250,17 +339,22 @@ function roleSearchTerms(): string[] {
 }
 
 function saveButton(): HTMLElement {
-  return screen.getByRole("button", { name: editor.actions.save });
+  return screen.getByRole("button", { name: editor.actions.saveChanges });
 }
 
 async function saveCanonicalAndDescriptionWithFailingBookState() {
   failingUpserts = 1;
   renderEditor();
   await rewriteDescription();
+  await openSection(editor.advanced.section);
   await userEvent.click(canonicalSwitch());
   await userEvent.click(saveButton());
   await waitFor(() => expect(writeMethods()).toEqual(["PATCH", "PUT"]));
   await waitFor(() => expect(saveButton()).toBeEnabled());
+}
+
+function sectionTrigger(title: string): HTMLElement {
+  return screen.getByRole("button", { name: title });
 }
 
 function serveSuggestions(page: unknown): Promise<Response> {
@@ -269,10 +363,6 @@ function serveSuggestions(page: unknown): Promise<Response> {
     return Promise.resolve(jsonResponse({ message: "Internal server error" }, 500));
   }
   return Promise.resolve(jsonResponse(page));
-}
-
-async function showRoleFields() {
-  await userEvent.click(await screen.findByRole("button", { name: labels.toggle }));
 }
 
 function suggestedRoles(): Nullable<string>[] {
@@ -354,6 +444,13 @@ beforeEach(() => {
       }
       return Promise.resolve(jsonResponse(stored));
     }
+    if (method === "DELETE" && pathname === PATHS.bookState) {
+      stored = {
+        ...stored,
+        bookStates: stored.bookStates.filter((state) => state.bookId !== BOOK.id),
+      };
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     return Promise.reject(new Error(`unexpected ${method} ${pathname}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -380,7 +477,6 @@ describe("RelationshipEditorDialog edit: fields", () => {
     expect(screen.getByText(RELATIONSHIP_FIXTURE.geralt.name)).toBeInTheDocument();
     expect(screen.getByText(RELATIONSHIP_FIXTURE.ciri.name)).toBeInTheDocument();
     expect(screen.getByText(editor.participants.locked)).toBeInTheDocument();
-    expect(screen.getByText(editor.type.directionalityLocked)).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: editor.participants.source }),
     ).not.toBeInTheDocument();
@@ -398,17 +494,23 @@ describe("RelationshipEditorDialog edit: fields", () => {
   it("R33 offers nothing to save until something changed", async () => {
     renderEditor();
 
-    await screen.findByRole("textbox", { name: editor.state.description });
+    await screen.findByRole("combobox", { name: editor.type.label });
 
     expect(saveButton()).toBeDisabled();
   });
 
-  it("R43 Edit DoD keeps the stored canonical flag and a fixed direction for a catalog type", async () => {
+  it("R43 R04 keeps the stored canonical flag behind the closed advanced settings and offers no direction for a catalog type", async () => {
     stored = makeEditableRelationship({ bookStates: [STORED_STATE], isCanonical: true });
     renderEditor();
 
-    expect(await screen.findByRole("switch", { name: editor.type.canonical })).toBeChecked();
-    expect(screen.getByText(editor.type.directionalityAuto)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: editor.advanced.section }),
+    ).toHaveAccessibleDescription(editor.advanced.summaryCanonical);
+    expect(screen.queryByRole("switch", { name: editor.type.canonical })).not.toBeInTheDocument();
+
+    await openSection(editor.advanced.section);
+
+    expect(canonicalSwitch()).toBeChecked();
     expect(
       screen.queryByRole("radiogroup", { name: editor.type.directionality }),
     ).not.toBeInTheDocument();
@@ -422,37 +524,28 @@ describe("RelationshipEditorDialog edit: fields", () => {
       targetLabel: ROLES.pupil.label,
     });
     renderEditor();
+    await openSection(editor.advanced.section);
 
-    expect(await screen.findByRole("combobox", { name: ROLE_FIELD_NAMES.source })).toHaveValue(
-      ROLES.exact.label,
-    );
+    expect(roleField("source")).toHaveValue(ROLES.exact.label);
     expect(roleField("target")).toHaveValue(ROLES.pupil.label);
     expect(canonicalSwitch()).toBeChecked();
     expect(saveButton()).toBeDisabled();
   });
 
-  it("labels the status for this book and explains that the secret status is about the plot", async () => {
+  it("T3 R08 counts the other relationships of the pair without the one being edited", async () => {
+    pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
     renderEditor();
 
-    expect(
-      await screen.findByRole("radiogroup", { name: editor.state.status }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(editor.state.statusHint.replace("{secret}", copy.statuses.hidden)),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: othersSummary(1) })).toBeInTheDocument();
   });
 
-  it("groups the beginning and the ending under the book positions, each with its own hint", async () => {
-    renderEditor();
+  it("T3 R08 shows no other relationships when the pair holds only the one being edited", async () => {
+    const { queryClient } = renderEditor();
 
-    const positions = await screen.findByRole("group", { name: editor.positions.section });
+    await waitFor(() => expect(requestsTo(PATHS.pair)).toHaveLength(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    expect(
-      within(positions).getByRole("group", { name: editor.positions.introduced }),
-    ).toHaveAccessibleDescription(editor.positions.introducedHint);
-    expect(
-      within(positions).getByRole("group", { name: editor.positions.ended }),
-    ).toHaveAccessibleDescription(editor.positions.endedHint);
+    expect(screen.queryByRole("heading", { name: othersSummary(1) })).not.toBeInTheDocument();
   });
 });
 
@@ -488,7 +581,7 @@ describe("RelationshipEditorDialog edit: saving", () => {
   it("R33 sends only the PATCH when only the relationship itself changed", async () => {
     const { onClose } = renderEditor();
 
-    await screen.findByRole("textbox", { name: editor.state.description });
+    await openSection(editor.advanced.section);
     await userEvent.click(canonicalSwitch());
     await userEvent.click(saveButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -506,6 +599,7 @@ describe("RelationshipEditorDialog edit: saving", () => {
     const { onClose } = renderEditor();
 
     await rewriteDescription();
+    await openSection(editor.advanced.section);
     await userEvent.click(canonicalSwitch());
     await userEvent.click(saveButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -528,6 +622,7 @@ describe("RelationshipEditorDialog edit: saving", () => {
     failingPatches = 1;
     renderEditor();
     await rewriteDescription();
+    await openSection(editor.advanced.section);
     await userEvent.click(canonicalSwitch());
 
     await userEvent.click(saveButton());
@@ -590,6 +685,253 @@ describe("RelationshipEditorDialog edit: saving", () => {
       expect.objectContaining({ method: "PUT", path: PATHS.bookState }),
     ]);
   });
+
+  it("T4 R10 sends nothing and reports no success when Enter submits an untouched form", async () => {
+    const { onClose } = renderEditor();
+    await openSection(editor.positions.section);
+
+    await userEvent.click(beginningField(editor.positions.chapter));
+    await userEvent.keyboard("{Enter}");
+
+    expect(saveButton()).toBeDisabled();
+    expect(writeRequests()).toEqual([]);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("T4 R05 R10 reopens the closed positions and focuses an invalid audio time instead of saving", async () => {
+    renderEditor();
+    await openSection(editor.positions.section);
+
+    await userEvent.clear(beginningField(editor.positions.audio));
+    await userEvent.type(beginningField(editor.positions.audio), "abc");
+    await userEvent.click(sectionTrigger(editor.positions.section));
+    expect(sectionTrigger(editor.positions.section)).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(beginningField(editor.positions.audio)).toHaveFocus());
+    expect(sectionTrigger(editor.positions.section)).toHaveAttribute("aria-expanded", "true");
+    expect(beginningField(editor.positions.audio)).toHaveAccessibleDescription(
+      editor.errors.audioInvalid,
+    );
+    expect(writeRequests()).toEqual([]);
+  });
+});
+
+describe("RelationshipEditorDialog edit: book details", () => {
+  it("T2 R05 starts with the three book accordions closed and sums up the stored details in their headers", async () => {
+    renderEditor();
+    const storedStateSummary = `${copy.statuses.active} · ${editor.state.summaryHasDescription}`;
+
+    expect(
+      await screen.findByRole("button", { name: editor.state.section }),
+    ).toHaveAccessibleDescription(storedStateSummary);
+    expect(sectionTrigger(editor.state.section)).toHaveAttribute("aria-expanded", "false");
+    expect(sectionTrigger(editor.positions.section)).toHaveAttribute("aria-expanded", "false");
+    expect(sectionTrigger(editor.spoilers.section)).toHaveAttribute("aria-expanded", "false");
+    expect(sectionTrigger(editor.spoilers.section)).toHaveAccessibleDescription(
+      editor.spoilers.summaryType,
+    );
+    expect(screen.queryByRole("textbox", { name: DESCRIPTION_NAME })).not.toBeInTheDocument();
+  });
+
+  it("T2 R05 keeps a typed description through closing and reopening «Стан і опис» and saves it", async () => {
+    const { onClose } = renderEditor();
+
+    await rewriteDescription();
+    await userEvent.click(sectionTrigger(editor.state.section));
+    expect(sectionTrigger(editor.state.section)).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(sectionTrigger(editor.state.section));
+
+    expect(descriptionField()).toHaveValue(NEW_DESCRIPTION);
+
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: expect.objectContaining({ description: NEW_DESCRIPTION }),
+        method: "PUT",
+        path: PATHS.bookState,
+      },
+    ]);
+  });
+
+  it("T2 R06 asks before leaving changed details of the book and keeps the book, the details and the focus on cancel", async () => {
+    stored = makeEditableRelationship({ bookStates: [STORED_STATE, SECOND_BOOK_STATE] });
+    renderCharacterEditor();
+
+    await rewriteDescription();
+    await chooseBook(SECOND_BOOK.title);
+    const prompt = await screen.findByRole("alertdialog", { name: changeConfirm.title });
+
+    expect(prompt).toHaveAccessibleDescription(changeConfirm.description);
+
+    await userEvent.click(within(prompt).getByRole("button", { name: changeConfirm.cancel }));
+
+    await waitFor(() => expect(bookField()).toHaveFocus());
+    expect(bookField()).toHaveTextContent(BOOK.title);
+    expect(descriptionField()).toHaveValue(NEW_DESCRIPTION);
+  });
+
+  it("T2 R06 loads the stored details of the chosen book on confirm and keeps the general change", async () => {
+    stored = makeEditableRelationship({ bookStates: [STORED_STATE, SECOND_BOOK_STATE] });
+    renderCharacterEditor();
+
+    await rewriteDescription();
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+    await chooseBook(SECOND_BOOK.title);
+    const prompt = await screen.findByRole("alertdialog", { name: changeConfirm.title });
+    await userEvent.click(within(prompt).getByRole("button", { name: changeConfirm.confirm }));
+
+    await waitFor(() => expect(bookField()).toHaveTextContent(SECOND_BOOK.title));
+    expect(sectionTrigger(editor.state.section)).toHaveAttribute("aria-expanded", "false");
+    await openSection(editor.state.section);
+
+    expect(descriptionField()).toHaveValue(SECOND_BOOK_STATE.description);
+    expect(canonicalSwitch()).toBeChecked();
+  });
+
+  it("T2 R07 removes the stored details, returns the focus to a shown control and saves the general change with no book PUT", async () => {
+    const { onClose } = renderEditor();
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+
+    await userEvent.click(screen.getByRole("button", { name: editor.book.remove }));
+    const prompt = await screen.findByRole("alertdialog", { name: removeDialog.title });
+    await userEvent.click(within(prompt).getByRole("button", { name: removeDialog.confirm }));
+
+    await waitFor(() => expect(sectionTrigger(editor.state.section)).toHaveFocus());
+    expect(screen.queryByRole("button", { name: editor.book.remove })).not.toBeInTheDocument();
+    expect(screen.getByText(editor.book.noState)).toBeInTheDocument();
+
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeMethods()).toEqual(["DELETE", "PATCH"]);
+    expect(writeRequests().at(-1)).toEqual({
+      body: { confirmWarnings: false, isCanonical: true },
+      method: "PATCH",
+      path: PATHS.relationship,
+    });
+  });
+});
+
+describe("RelationshipEditorDialog edit: type", () => {
+  it("T1 R03 opens a stored inverse member clean, with its group shown and its own side chosen", async () => {
+    stored = makeEditableRelationship({ bookStates: [STORED_STATE], type: "ward_of" });
+    renderEditor();
+
+    expect(await screen.findByRole("combobox", { name: editor.type.label })).toHaveTextContent(
+      EDIT_TYPES.guardianship.option,
+    );
+    expect(
+      roleOption({ name: RELATIONSHIP_FIXTURE.ciri.name, question: ROLE_QUESTIONS.guardianship }),
+    ).toBeChecked();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("T1 R03 keeps a stored inverse member when its group is chosen again and sends no type with another change", async () => {
+    stored = makeEditableRelationship({ bookStates: [STORED_STATE], type: "ward_of" });
+    const { onClose } = renderEditor();
+
+    await chooseType(EDIT_TYPES.guardianship);
+
+    expect(saveButton()).toBeDisabled();
+    expect(
+      roleOption({ name: RELATIONSHIP_FIXTURE.ciri.name, question: ROLE_QUESTIONS.guardianship }),
+    ).toBeChecked();
+
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: { confirmWarnings: false, isCanonical: true },
+        method: "PATCH",
+        path: PATHS.relationship,
+      },
+    ]);
+  });
+
+  it("T1 R09 holds Save for a new paired type until a role is chosen and focuses the role question instead of saving", async () => {
+    renderEditor();
+
+    await chooseType(EDIT_TYPES.ancestry);
+
+    expect(
+      roleOption({ name: RELATIONSHIP_FIXTURE.geralt.name, question: ROLE_QUESTIONS.ancestry }),
+    ).not.toBeChecked();
+    expect(
+      roleOption({ name: RELATIONSHIP_FIXTURE.ciri.name, question: ROLE_QUESTIONS.ancestry }),
+    ).not.toBeChecked();
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+    expect(saveButton()).toHaveAccessibleDescription(editor.role.required);
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(
+        roleOption({ name: RELATIONSHIP_FIXTURE.geralt.name, question: ROLE_QUESTIONS.ancestry }),
+      ).toHaveFocus(),
+    );
+    expect(
+      screen.getByRole("radiogroup", { name: ROLE_QUESTIONS.ancestry }),
+    ).toHaveAccessibleDescription(editor.role.required);
+    expect(writeRequests()).toEqual([]);
+  });
+
+  it.each([
+    { ancestor: RELATIONSHIP_FIXTURE.geralt.name, type: "ancestor_of" },
+    { ancestor: RELATIONSHIP_FIXTURE.ciri.name, type: "descendant_of" },
+  ])(
+    "T1 R03 saves the ancestry with $ancestor as the ancestor as $type, keeping the participants",
+    async ({ ancestor, type }) => {
+      const { onClose } = renderEditor();
+
+      await chooseType(EDIT_TYPES.ancestry);
+      await userEvent.click(roleOption({ name: ancestor, question: ROLE_QUESTIONS.ancestry }));
+      await userEvent.click(saveButton());
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+      expect(writeRequests()).toEqual([
+        {
+          body: expect.objectContaining({ type }),
+          method: "PATCH",
+          path: PATHS.relationship,
+        },
+      ]);
+    },
+  );
+
+  it("T1 R03 switches a catalog type to an own type through a PATCH that carries no direction", async () => {
+    const { onClose } = renderEditor();
+
+    await userEvent.click(await screen.findByRole("combobox", { name: editor.type.label }));
+    await userEvent.click(screen.getByRole("button", { name: editor.type.ownType }));
+    await userEvent.type(
+      screen.getByRole("combobox", { name: editor.type.customLabel }),
+      "названі брати",
+    );
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: expect.objectContaining({
+          category: "custom",
+          customType: "названі брати",
+          type: "custom",
+        }),
+        method: "PATCH",
+        path: PATHS.relationship,
+      },
+    ]);
+    expect(writeRequests().at(0)?.body).not.toHaveProperty("directionality");
+  });
 });
 
 describe("RelationshipEditorDialog edit: pair rules", () => {
@@ -602,7 +944,10 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
     ];
     const { onClose } = renderEditor();
 
-    await chooseType(copy.types.ancestor_of);
+    await chooseType(EDIT_TYPES.ancestry);
+    await userEvent.click(
+      roleOption({ name: RELATIONSHIP_FIXTURE.geralt.name, question: ROLE_QUESTIONS.ancestry }),
+    );
     await userEvent.click(saveButton());
     const warning = await screen.findByRole("region", { name: rules.warning.title });
     const confirmation = within(warning).getByRole("checkbox", { name: rules.confirm });
@@ -643,7 +988,7 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
     ];
     const { onClose } = renderEditor();
 
-    await chooseType(copy.types.half_sibling_of);
+    await chooseType(EDIT_TYPES.halfSiblings);
     await userEvent.click(saveButton());
     const notice = await screen.findByRole("region", { name: rules.block.saveTitle });
     await waitFor(() => expect(saveButton()).toBeEnabled());
@@ -658,7 +1003,7 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it("asks for no pair list and shows no rule notice when only the book details of a rule-breaking relationship change", async () => {
+  it("T3 R08 R09 asks for the pair list once and saves a description change of a rule-breaking relationship with no rule notice or confirmation", async () => {
     stored = makeEditableRelationship({
       bookStates: [STORED_STATE],
       directionality: "symmetric",
@@ -675,26 +1020,44 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
     ];
     const { onClose } = renderEditor();
 
+    await screen.findByRole("heading", { name: othersSummary(1) });
     await rewriteDescription();
+
+    expect(requestsTo(PATHS.pair)).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: rules.block.saveTitle })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: rules.confirm })).not.toBeInTheDocument();
+
     await userEvent.click(saveButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 
-    expect(requestsTo(PATHS.pair)).toEqual([]);
     expect(writeMethods()).toEqual(["PUT"]);
-    expect(screen.queryByRole("region", { name: rules.block.saveTitle })).not.toBeInTheDocument();
+  });
+
+  it("T3 R01 places the pair rule notice between the «Зв’язок» card and the book details", async () => {
+    pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
+    renderEditor();
+
+    await chooseType(EDIT_TYPES.halfSiblings);
+    const notice = await screen.findByRole("heading", { name: rules.block.saveTitle });
+    const headings = screen.getAllByRole("heading");
+    const typeCard = screen.getByRole("heading", { level: 3, name: editor.type.section });
+    const bookDetails = screen.getByRole("heading", { level: 3, name: editor.book.detailsTitle });
+
+    expect(headings.indexOf(typeCard)).toBeLessThan(headings.indexOf(notice));
+    expect(headings.indexOf(notice)).toBeLessThan(headings.indexOf(bookDetails));
   });
 
   it("keeps Save aria-disabled for a type that the pair list blocks, and a click focuses the notice instead of saving", async () => {
     pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
     renderEditor();
 
-    await chooseType(copy.types.half_sibling_of);
+    await chooseType(EDIT_TYPES.halfSiblings);
     const heading = await screen.findByRole("heading", { name: rules.block.saveTitle });
 
     expect(saveButton()).toHaveAttribute("aria-disabled", "true");
     expect(saveButton()).toHaveAccessibleDescription(
       translateFinding("block", {
-        candidate: copy.types.half_sibling_of,
+        candidate: editor.type.catalogLabels.half_sibling_of,
         existing: SIBLINGS_PAIR_TITLE,
       }),
     );
@@ -709,7 +1072,10 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
     pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
     renderEditor();
 
-    await chooseType(copy.types.ancestor_of);
+    await chooseType(EDIT_TYPES.ancestry);
+    await userEvent.click(
+      roleOption({ name: RELATIONSHIP_FIXTURE.geralt.name, question: ROLE_QUESTIONS.ancestry }),
+    );
     const confirmation = await screen.findByRole("checkbox", { name: rules.confirm });
 
     expect(confirmation).not.toBeChecked();
@@ -726,17 +1092,25 @@ describe("RelationshipEditorDialog edit: pair rules", () => {
     pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
     renderEditor();
 
-    await chooseType(copy.types.ancestor_of);
+    await chooseType(EDIT_TYPES.ancestry);
+    await userEvent.click(
+      roleOption({ name: RELATIONSHIP_FIXTURE.geralt.name, question: ROLE_QUESTIONS.ancestry }),
+    );
     await screen.findByRole("region", { name: rules.warning.title });
 
-    expect(within(screen.getByRole("status")).getByText(rules.warning.title)).toBeInTheDocument();
+    expect(screen.getAllByRole("status").map((region) => region.textContent)).toContain(
+      rules.warning.title,
+    );
   });
 
   it("saves a type that the pair list warns about with exactly one PATCH carrying confirmWarnings: true once the warning is confirmed", async () => {
     pairItems = [makeRelationshipListItem(), SIBLINGS_ITEM];
     const { onClose } = renderEditor();
 
-    await chooseType(copy.types.ancestor_of);
+    await chooseType(EDIT_TYPES.ancestry);
+    await userEvent.click(
+      roleOption({ name: RELATIONSHIP_FIXTURE.geralt.name, question: ROLE_QUESTIONS.ancestry }),
+    );
     await userEvent.click(await screen.findByRole("checkbox", { name: rules.confirm }));
     await userEvent.click(saveButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -759,8 +1133,9 @@ describe("RelationshipEditorDialog edit: roles", () => {
       targetLabel: "Учениця Ґеральта",
     });
     renderEditor();
+    await openSection(editor.advanced.section);
 
-    await userEvent.click(await screen.findByRole("combobox", { name: ROLE_FIELD_NAMES.source }));
+    await userEvent.click(roleField("source"));
     await screen.findByRole("option", { name: ROLES.partial.label });
     await userEvent.tab();
 
@@ -771,7 +1146,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("§7.2 E02 E09 saves new roles for both sides in the PATCH alone, with no dictionary write", async () => {
     const { onClose } = renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "охоронець");
     await userEvent.type(roleField("target"), "підопічна");
@@ -789,7 +1164,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("E05 lists the saved role matching the typed text first and fills in its saved spelling", async () => {
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "наставник");
     await waitFor(() => expect(suggestedRoles()).toEqual([ROLES.exact.label, ROLES.partial.label]));
@@ -800,7 +1175,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("§7.2 offers the typed role as the first row and keeps the typed text when it is chosen", async () => {
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "Старший");
     await waitFor(() =>
@@ -816,7 +1191,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("§7.2 applies the typed role with its runs of spaces collapsed and the ends trimmed", async () => {
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "  Старший    учень ");
     await userEvent.click(
@@ -828,7 +1203,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("§7.2 E07 asks for a second character before searching, then searches by the typed term", async () => {
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "н");
 
@@ -841,7 +1216,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("§7.2 Enter fills the role from the active suggestion without submitting the form", async () => {
     const { onClose } = renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
     await userEvent.click(roleField("source"));
     await screen.findByRole("option", { name: ROLES.partial.label });
 
@@ -857,7 +1232,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("§7.2 Escape closes the suggestions and keeps the typed role without leaving the editor", async () => {
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
     await userEvent.type(roleField("source"), "охорон");
     await screen.findByRole("listbox", { name: labels.suggestions.list });
 
@@ -877,7 +1252,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
   it("E08 announces a suggestions failure as a status outside the list, with no alert or retry button", async () => {
     failingSuggestions = 1;
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
     await userEvent.click(roleField("source"));
 
     const status = await screen.findByText(labels.suggestions.error);
@@ -893,7 +1268,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
   it("E08 brings the suggestions back from the retry option", async () => {
     failingSuggestions = 1;
     renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
     await userEvent.click(roleField("source"));
 
     await userEvent.click(await screen.findByRole("option", { name: messages.common.retry }));
@@ -904,7 +1279,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
   it("E08 highlights the lone retry option so Enter brings the suggestions back without saving", async () => {
     failingSuggestions = 1;
     const { onClose } = renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
     await userEvent.click(roleField("source"));
 
     await screen.findByRole("option", { name: messages.common.retry, selected: true });
@@ -918,7 +1293,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
   it("E08 still saves a typed role while its suggestions fail to load", async () => {
     failingSuggestions = Number.POSITIVE_INFINITY;
     const { onClose } = renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "охоронець");
     await screen.findByText(labels.suggestions.error);
@@ -936,7 +1311,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
   it("E09 sends nothing when an edited role is discarded", async () => {
     const { onClose } = renderEditor();
-    await showRoleFields();
+    await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "охоронець");
     await userEvent.click(screen.getByRole("button", { name: editor.actions.cancel }));

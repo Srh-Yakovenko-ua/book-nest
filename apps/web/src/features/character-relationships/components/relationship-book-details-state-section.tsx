@@ -24,11 +24,11 @@ import type {
 import { RELATIONSHIP_FORM_LIMITS } from "../model/relationship-form-schema";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 
-const CREATE_STATE_SECTION = {
+const BOOK_DETAILS_STATE_SECTION = {
   summarySeparator: " · ",
 } as const;
 
-type RelationshipCreateStateSectionProps = {
+type RelationshipBookDetailsStateSectionProps = {
   control: RelationshipFormControl;
   errors: RelationshipFormErrors;
   onOpenChange: (open: boolean) => void;
@@ -38,7 +38,7 @@ type RelationshipCreateStateSectionProps = {
   statusRef: Ref<HTMLDivElement>;
 };
 
-export function RelationshipCreateStateSection({
+export function RelationshipBookDetailsStateSection({
   control,
   errors,
   onOpenChange,
@@ -46,7 +46,7 @@ export function RelationshipCreateStateSection({
   open,
   register,
   statusRef,
-}: RelationshipCreateStateSectionProps) {
+}: RelationshipBookDetailsStateSectionProps) {
   const t = useTranslations("relationships.editor.state");
   const labels = useRelationshipLabels();
   const fieldsId = useId();
@@ -75,7 +75,7 @@ export function RelationshipCreateStateSection({
   const summary = [
     labels.status(status),
     description.trim() === "" ? t("summaryNoDescription") : t("summaryHasDescription"),
-  ].join(CREATE_STATE_SECTION.summarySeparator);
+  ].join(BOOK_DETAILS_STATE_SECTION.summarySeparator);
 
   function toStatusNote(): Nullable<string> {
     if (status === "hidden") return t("statusHint", { secret: labels.status("hidden") });

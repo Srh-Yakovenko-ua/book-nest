@@ -44,6 +44,7 @@ type RelationshipTypeSearchPickerProps = {
   onBlur: () => void;
   onCustomTypeStart: () => void;
   onTypeChange: (type: CatalogRelationshipType) => void;
+  preferInitialFocus?: boolean;
   ref?: Ref<HTMLButtonElement>;
   value: Nullable<RelationshipType>;
 };
@@ -64,6 +65,7 @@ export function RelationshipTypeSearchPicker({
   onBlur,
   onCustomTypeStart,
   onTypeChange,
+  preferInitialFocus = true,
   ref,
   value,
 }: RelationshipTypeSearchPickerProps) {
@@ -103,7 +105,7 @@ export function RelationshipTypeSearchPicker({
           aria-expanded={open}
           aria-invalid={invalid}
           className="h-auto min-h-11 w-full justify-between gap-2 px-3 py-2 text-left font-normal whitespace-normal sm:min-h-10"
-          data-relationship-autofocus=""
+          data-relationship-autofocus={preferInitialFocus ? "" : undefined}
           id={id}
           ref={ref}
           role="combobox"

@@ -12,13 +12,13 @@ import { useTooltipPressToggle } from "@/hooks/use-tooltip-press-toggle";
 
 import type { RelationshipFormErrors } from "../model/relationship-form-schema";
 
-type RelationshipCreateBookRowProps = {
+type RelationshipBookRowProps = {
   error: RelationshipFormErrors["bookId"];
   label: string;
   title: string;
 };
 
-export function RelationshipCreateBookRow({ error, label, title }: RelationshipCreateBookRowProps) {
+export function RelationshipBookRow({ error, label, title }: RelationshipBookRowProps) {
   const t = useTranslations("relationships.editor.book");
   const errorId = useId();
   const { isClamped, ref } = useIsTextClamped<HTMLSpanElement>(title);

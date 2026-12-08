@@ -10411,7 +10411,13 @@
         "close": "Close",
         "create": "Create relationship",
         "incompleteHint": "To create the relationship, fill in the Characters and Relationship cards.",
-        "save": "Save"
+        "saveChanges": "Save changes"
+      },
+      "advanced": {
+        "section": "Advanced relationship settings",
+        "summaryCanonical": "Canonical",
+        "summaryCanonicalAndLabels": "Canonical, custom roles",
+        "summaryLabels": "Custom roles"
       },
       "book": {
         "blocked": {
@@ -10427,13 +10433,15 @@
           "title": "Change the book?"
         },
         "current": "Current book",
-        "editHint": "Status, description and spoilers are stored separately for each book.",
-        "heading": "Details for a book",
+        "detailsScope": "These settings apply only to the selected book.",
+        "detailsTitle": "Details for this book",
         "label": "Book",
         "noState": "This book has no details yet. Fill in the fields to add them.",
         "noneEdit": "Not selected",
+        "noneHint": "Without a book, only the general properties of the relationship are edited.",
         "placeholder": "Choose a book",
         "remove": "Remove details for this book",
+        "removeNote": "The relationship between the characters will remain.",
         "showFullTitle": "Show full title",
         "untitled": "Untitled book"
       },
@@ -10459,7 +10467,7 @@
         "description": "Unsaved changes to the relationship will be lost.",
         "title": "Discard changes?"
       },
-      "editDescription": "Change the type, roles or details for a book. Participants and direction stay as they are.",
+      "editDescription": "Update the relationship between the characters and its details for the book.",
       "editTitle": "Edit relationship",
       "errors": {
         "audioInvalid": "Enter a time above zero as h:mm:ss or mm:ss.",
@@ -10526,6 +10534,12 @@
         "title": "Could not load the relationship"
       },
       "loading": "Loading relationship",
+      "others": {
+        "error": "Could not load the other relationships.",
+        "none": "They have no other relationships",
+        "summary": "Other relationships ({count})",
+        "title": "Other relationships between them"
+      },
       "partialSave": {
         "description": "The type, roles and canonical setting are saved. The book details are still in the form, try saving them again.",
         "retry": "Save book details",
@@ -10535,7 +10549,7 @@
         "bookFirst": "Choose a book first: characters come from that book only.",
         "focus": "Current character",
         "legend": "Characters",
-        "locked": "Participants and direction cannot be changed after creation.",
+        "locked": "The participants of a relationship cannot be changed after it is created.",
         "source": "First character",
         "swap": "Swap characters",
         "target": "Second character"
@@ -10558,13 +10572,9 @@
         "audioPlaceholder": "1:05:30",
         "chapter": "Chapter",
         "chapterHint": "To track progress by chapter, enter a number, for example 5",
-        "ended": "End",
         "endedHeading": "End of the relationship",
-        "endedHint": "The place in the book where the relationship ends",
         "endedPrompt": "Enter the place in the book linked to the end of this relationship",
-        "introduced": "Start",
         "introducedHeading": "Start of the relationship",
-        "introducedHint": "The place in the book where the relationship appears",
         "introducedPrompt": "Enter the place in the book linked to the start of this relationship",
         "page": "Page",
         "section": "Positions in the book",
@@ -10703,9 +10713,6 @@
         }
       },
       "spoilers": {
-        "description": "Description is a spoiler",
-        "descriptionHint": "Hide the description text until it is explicitly revealed in a permitted way",
-        "heading": "Spoilers",
         "hideDescription": "Hide description",
         "hideDescriptionHint": "Hides the description text from readers",
         "hideRelationshipHint": "In reader mode, not even its existence is shown",
@@ -10713,15 +10720,12 @@
         "hideTypeHint": "Hides the relationship type and roles from readers",
         "hint": "These settings hide the relationship from readers, not from the characters.",
         "relationship": "Hide the whole relationship",
-        "relationshipHint": "The relationship does not appear in reader mode, regardless of progress, while this setting is on",
         "section": "Spoilers",
         "summaryDescription": "Description hidden",
         "summaryNone": "No extra restrictions",
         "summaryType": "Type hidden",
         "summaryTypeAndDescription": "Type and description hidden",
         "summaryWholeRelationship": "Whole relationship hidden",
-        "type": "Relationship type is a spoiler",
-        "typeHint": "Hide the relationship type, category and direction from readers. These details can only be revealed through a separate permitted action",
         "wholeRelationshipPriority": "Full hiding takes priority over the partial settings"
       },
       "state": {
@@ -10739,7 +10743,7 @@
       "type": {
         "allCategories": "All",
         "canonical": "Canonical relationship",
-        "canonicalHint": "Confirmed by the text, not your guess or a fan theory.",
+        "canonicalHint": "Confirmed in the work, not based on assumptions.",
         "catalogLabels": {
           "adoptive_parent_of": "Adoptive parents and children",
           "ancestor_of": "Ancestors and descendants",
@@ -10753,9 +10757,6 @@
         "customLabel": "Type name",
         "customPlaceholder": "For example, sworn brothers",
         "directionality": "Direction",
-        "directionalityAuto": "Set by the relationship type.",
-        "directionalityLocked": "The direction cannot be changed after creation.",
-        "directionalityPending": "Depends on the type",
         "empty": "No type found",
         "label": "Relationship type",
         "ownType": "Own type",

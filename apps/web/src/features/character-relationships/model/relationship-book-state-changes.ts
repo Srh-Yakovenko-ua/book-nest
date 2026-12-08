@@ -9,11 +9,21 @@ type EffectiveBookState = Record<keyof RelationshipBookStateFormInput, Effective
 
 type EffectiveBookStateValue = Nullable<boolean | number | string>;
 
-export function bookStateChangedFromDefaults(current: RelationshipBookStateFormInput): boolean {
-  const defaults = Object.values(toEffectiveBookState(relationshipBookStateDefaults(null)));
+export function bookStateChangedFrom({
+  baseline,
+  current,
+}: {
+  baseline: RelationshipBookStateFormInput;
+  current: RelationshipBookStateFormInput;
+}): boolean {
+  const baselineValues = Object.values(toEffectiveBookState(baseline));
   return Object.values(toEffectiveBookState(current)).some(
-    (value, index) => !Object.is(value, defaults[index]),
+    (value, index) => !Object.is(value, baselineValues[index]),
   );
+}
+
+export function bookStateChangedFromDefaults(current: RelationshipBookStateFormInput): boolean {
+  return bookStateChangedFrom({ baseline: relationshipBookStateDefaults(null), current });
 }
 
 function toEffectiveAudio(value: string): Nullable<number | string> {

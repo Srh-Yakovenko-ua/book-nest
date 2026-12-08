@@ -35,16 +35,10 @@ import { RelationshipEditContent } from "./relationship-edit-content";
 const CLEAN_DRAFT: RelationshipDraftState = { isDirty: false, isPending: false };
 
 const EDITOR_LAYOUT = {
-  create: {
-    content:
-      "flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl",
-    header: "min-w-0 shrink-0 border-b border-border py-3 pr-14 pl-4 text-left sm:pl-6",
-  },
-  edit: {
-    content: "flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl",
-    header: "min-w-0 pr-8 text-left",
-  },
-} as const satisfies Record<RelationshipEditorTarget["mode"], { content: string; header: string }>;
+  content:
+    "flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl",
+  header: "min-w-0 shrink-0 border-b border-border py-3 pr-14 pl-4 text-left sm:pl-6",
+} as const;
 
 export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
   onClose: () => void;
@@ -65,7 +59,6 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
     useState<Nullable<RelationshipExistingAction>>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const isEdit = target.mode === "edit";
-  const layout = EDITOR_LAYOUT[target.mode];
 
   function focusDraft() {
     focusFirstRelationshipControl(contentRef.current);
@@ -113,7 +106,7 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
         open={open}
       >
         <DialogContent
-          className={layout.content}
+          className={EDITOR_LAYOUT.content}
           closeLabel={t("actions.close")}
           onCloseAutoFocus={returnFocusToOpener}
           onOpenAutoFocus={(event) => {
@@ -122,7 +115,7 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
           }}
           ref={contentRef}
         >
-          <DialogHeader className={layout.header}>
+          <DialogHeader className={EDITOR_LAYOUT.header}>
             <DialogTitle>{isEdit ? t("editTitle") : t("createTitle")}</DialogTitle>
             <DialogDescription>
               {isEdit ? t("editDescription") : t("createDescription")}

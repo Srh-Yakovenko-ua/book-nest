@@ -54,12 +54,14 @@ import { useRelationshipCreateTypeLabel } from "../model/use-relationship-create
 import { useRelationshipFormMessages } from "../model/use-relationship-form-messages";
 import { useRelationshipRuleFindings } from "../model/use-relationship-rule-findings";
 import { RelationshipBookChangeDialog } from "./relationship-book-change-dialog";
+import { RelationshipBookDetails } from "./relationship-book-details";
+import { RelationshipBookDetailsPositionsSection } from "./relationship-book-details-positions-section";
+import { RelationshipBookDetailsSpoilersSection } from "./relationship-book-details-spoilers-section";
+import { RelationshipBookDetailsStateSection } from "./relationship-book-details-state-section";
 import { RelationshipCreateDuplicateNotice } from "./relationship-create-duplicate-notice";
 import { RelationshipCreateFooter } from "./relationship-create-footer";
 import { RelationshipCreateMainFields } from "./relationship-create-main-fields";
-import { RelationshipCreatePositionsSection } from "./relationship-create-positions-section";
-import { RelationshipCreateSpoilersSection } from "./relationship-create-spoilers-section";
-import { RelationshipCreateStateSection } from "./relationship-create-state-section";
+import { RelationshipEditorBody } from "./relationship-editor-shell";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
 import { RelationshipRuleNotice } from "./relationship-rule-notice";
 import { RelationshipRuleStatus } from "./relationship-rule-status";
@@ -296,7 +298,7 @@ export function RelationshipCreateForm({
         void submit(event);
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 sm:px-6">
+      <RelationshipEditorBody>
         <RelationshipCreateMainFields
           book={{ context: bookContext, onChange: bookChange.requestBookChange }}
           control={control}
@@ -353,42 +355,34 @@ export function RelationshipCreateForm({
         ) : null}
         <RelationshipRuleStatus verdict={ruleNotice?.verdict ?? null} />
         {isBookBlocked ? null : (
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <h3 className="font-heading text-sm font-semibold text-foreground">
-                {tDetails("section")}
-              </h3>
-              <span className="text-xs text-muted-foreground">{tDetails("optional")}</span>
-            </div>
-            <div className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border bg-card">
-              <RelationshipCreateStateSection
-                control={control}
-                errors={errors}
-                onOpenChange={(open) => flow.setSectionOpen("state", open)}
-                onStatusEnded={flow.openEndings}
-                open={flow.sections.state}
-                register={register}
-                statusRef={statusRef}
-              />
-              <RelationshipCreatePositionsSection
-                control={control}
-                endingsRevealed={flow.sections.endings}
-                errors={errors}
-                onAddEndings={flow.addEndings}
-                onOpenChange={(open) => flow.setSectionOpen("positions", open)}
-                open={flow.sections.positions}
-                register={register}
-              />
-              <RelationshipCreateSpoilersSection
-                control={control}
-                errors={errors}
-                onOpenChange={(open) => flow.setSectionOpen("spoilers", open)}
-                open={flow.sections.spoilers}
-              />
-            </div>
-          </div>
+          <RelationshipBookDetails note={tDetails("optional")} title={tDetails("section")}>
+            <RelationshipBookDetailsStateSection
+              control={control}
+              errors={errors}
+              onOpenChange={(open) => flow.setSectionOpen("state", open)}
+              onStatusEnded={flow.openEndings}
+              open={flow.sections.state}
+              register={register}
+              statusRef={statusRef}
+            />
+            <RelationshipBookDetailsPositionsSection
+              control={control}
+              endingsRevealed={flow.sections.endings}
+              errors={errors}
+              onAddEndings={flow.addEndings}
+              onOpenChange={(open) => flow.setSectionOpen("positions", open)}
+              open={flow.sections.positions}
+              register={register}
+            />
+            <RelationshipBookDetailsSpoilersSection
+              control={control}
+              errors={errors}
+              onOpenChange={(open) => flow.setSectionOpen("spoilers", open)}
+              open={flow.sections.spoilers}
+            />
+          </RelationshipBookDetails>
         )}
-      </div>
+      </RelationshipEditorBody>
       <RelationshipCreateFooter
         inactive={submitGate.inactive}
         isBookBlocked={isBookBlocked}
