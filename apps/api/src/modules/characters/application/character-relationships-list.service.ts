@@ -1,10 +1,14 @@
 import type {
+  CharacterRelationshipGroupsQuery,
+  CharacterRelationshipGroupView,
   CharacterRelationshipListItemView,
   CharacterRelationshipListQuery,
+  PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
   ReadingPosition,
   SafeBookStateView,
   SafeParticipantView,
+  SafeRelationshipEdgeView,
 } from "@app/shared";
 
 import {
@@ -21,7 +25,11 @@ import type {
   RelationshipReaderProjection,
   SafeParticipants,
 } from "../domain/relationship-reader-projection.js";
-import type { RelationshipListItemRow } from "../infrastructure/character-relationships-list.repository.js";
+import type {
+  RelationshipGroupIds,
+  RelationshipListFilters,
+  RelationshipListItemRow,
+} from "../infrastructure/character-relationships-list.repository.js";
 
 import { assertNever } from "../../../core/assert-never.js";
 import { createLogger } from "../../../core/logger.js";
@@ -67,14 +75,7 @@ export class CharacterRelationshipsListService {
         query.scope === "character"
           ? { characterId: query.scopeId, otherCharacterId: query.otherCharacterId ?? null }
           : null,
-      filters: {
-        bookId: query.bookId,
-        categories: query.categories,
-        isCanonical: query.isCanonical,
-        q: query.q,
-        relationshipTypes: query.relationshipTypes,
-        statuses: query.statuses,
-      },
+      filters: listFiltersOf(query),
       readerBooks: [...context.books.values()],
       scope: context.scope,
       sort: query.sort,
@@ -82,6 +83,54 @@ export class CharacterRelationshipsListService {
     });
     const items = await this.hydrateItems({ context, ids, userId });
     return buildPaginator({ items, pageNumber, pageSize, totalCount });
+  }
+
+  async listGroups({
+    query,
+    userId,
+  }: {
+    query: CharacterRelationshipGroupsQuery;
+    userId: string;
+  }): Promise<PaginatedCharacterRelationshipGroupsView> {
+    const { characterId, pageNumber, pageSize } = query;
+    const context = await this.resolveCharacterContext({
+      characterId,
+      contextBookId: query.contextBookId,
+      reader: readingPositionFromQuery(query),
+      userId,
+    });
+    if (context.scope.kind !== "global" && context.books.size === 0) {
+      return {
+        ...buildPaginator({ items: [], pageNumber, pageSize, totalCount: 0 }),
+        relationshipCount: 0,
+      };
+    }
+    const { groupCount, groups, relationshipCount } = await this.listRepository.searchVisibleGroups(
+      {
+        ...pageSlice({ pageNumber, pageSize }),
+        characterFocus: { characterId, otherCharacterId: null },
+        filters: listFiltersOf(query),
+        readerBooks: [...context.books.values()],
+        scope: context.scope,
+        sort: query.sort,
+        userId,
+      },
+    );
+    const items = await this.hydrateItems({
+      context,
+      ids: groups.flatMap((group) => group.relationshipIds),
+      userId,
+    });
+    const itemsById = new Map(items.map((item) => [item.relationship.id, item]));
+    return {
+      ...buildPaginator({
+        items: assembleGroups({ characterId, groups, itemsById }),
+        pageNumber,
+        pageSize,
+        totalCount: groupCount,
+      }),
+      relationshipCount,
+    };
   }
 
   private async hydrateItems({
@@ -187,6 +236,58 @@ export class CharacterRelationshipsListService {
       name: character.name,
     };
   }
+}
+
+function assembleGroups({
+  characterId,
+  groups,
+  itemsById,
+}: {
+  characterId: string;
+  groups: RelationshipGroupIds[];
+  itemsById: Map<string, CharacterRelationshipListItemView>;
+}): CharacterRelationshipGroupView[] {
+  return groups.flatMap((group) => {
+    const relationships = group.relationshipIds.flatMap((relationshipId) => {
+      const item = itemsById.get(relationshipId);
+      return item === undefined ? [] : [item];
+    });
+    const [firstRelationship] = relationships;
+    if (firstRelationship === undefined) {
+      log.warn(
+        { counterpartId: group.counterpartId },
+        "every relationship of a listed group was dropped during hydration",
+      );
+      return [];
+    }
+    return [
+      {
+        counterpart: counterpartOf({ characterId, edge: firstRelationship.relationship }),
+        relationships,
+      },
+    ];
+  });
+}
+
+function counterpartOf({
+  characterId,
+  edge,
+}: {
+  characterId: string;
+  edge: SafeRelationshipEdgeView;
+}): SafeParticipantView {
+  return edge.source.id === characterId ? edge.target : edge.source;
+}
+
+function listFiltersOf(query: RelationshipListFilters): RelationshipListFilters {
+  return {
+    bookId: query.bookId,
+    categories: query.categories,
+    isCanonical: query.isCanonical,
+    q: query.q,
+    relationshipTypes: query.relationshipTypes,
+    statuses: query.statuses,
+  };
 }
 
 function toListItemView({

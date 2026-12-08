@@ -3,7 +3,6 @@
 import type {
   CharacterRelationshipListItemView,
   Nullable,
-  SafeBookStateView,
   SafeRelationshipEdgeView,
 } from "@app/shared";
 
@@ -22,20 +21,16 @@ import {
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { useRelationshipSideRoles } from "../model/use-relationship-pair-sides";
 import { RelationshipActionsMenu } from "./relationship-actions-menu";
+import { RelationshipDescriptionExcerpt } from "./relationship-description-excerpt";
 import { RelationshipParticipants } from "./relationship-participants";
 import { RelationshipSideRoleText } from "./relationship-side-role-text";
 import { RelationshipStateBadges } from "./relationship-state-badges";
-
-const RELATIONSHIP_CARD = {
-  bookSummaryLimit: 3,
-} as const;
 
 type RelationshipCardProps = {
   actions: RelationshipActions;
   focusCharacterId: Nullable<string>;
   item: CharacterRelationshipListItemView;
   onOpen: (relationshipId: string) => void;
-  showBookSummaries: boolean;
 };
 
 export function RelationshipCard({
@@ -43,10 +38,9 @@ export function RelationshipCard({
   focusCharacterId,
   item,
   onOpen,
-  showBookSummaries,
 }: RelationshipCardProps) {
   const t = useTranslations("relationships.card");
-  const { bookSummaries, effectiveState, relationship } = item;
+  const { effectiveState, relationship } = item;
   const participantNames = { source: relationship.source.name, target: relationship.target.name };
 
   return (
@@ -86,62 +80,7 @@ export function RelationshipCard({
       <RelationshipSideRoleLines focusCharacterId={focusCharacterId} relationship={relationship} />
 
       {effectiveState === null ? null : <RelationshipDescriptionExcerpt state={effectiveState} />}
-
-      {showBookSummaries && bookSummaries.length > 0 ? (
-        <RelationshipBookSummaries summaries={bookSummaries} />
-      ) : null}
     </article>
-  );
-}
-
-function RelationshipBookSummaries({ summaries }: { summaries: SafeBookStateView[] }) {
-  const t = useTranslations("relationships.card");
-  const labels = useRelationshipLabels();
-  const visible = summaries.slice(0, RELATIONSHIP_CARD.bookSummaryLimit);
-  const hiddenCount = summaries.length - visible.length;
-
-  return (
-    <ul aria-label={t("books")} className="flex flex-wrap gap-1.5">
-      {visible.map((summary) => (
-        <li
-          className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-tag px-2.5 py-0.5 text-xs text-tag-foreground"
-          key={summary.id}
-        >
-          <UiIcon className="shrink-0 text-icon" name="book" size={12} />
-          <span className="truncate">{summary.bookTitle}</span>
-          {summary.status === null ? null : (
-            <span className="shrink-0 text-muted-foreground">
-              · {labels.status(summary.status)}
-            </span>
-          )}
-        </li>
-      ))}
-      {hiddenCount > 0 ? (
-        <li className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground">
-          {t("moreBooks", { count: hiddenCount })}
-        </li>
-      ) : null}
-    </ul>
-  );
-}
-
-function RelationshipDescriptionExcerpt({ state }: { state: SafeBookStateView }) {
-  const t = useTranslations("relationships.card");
-
-  if (state.description !== null) {
-    return (
-      <p className="line-clamp-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-foreground">
-        {state.description}
-      </p>
-    );
-  }
-  if (!state.descriptionHidden) return null;
-
-  return (
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <UiIcon className="shrink-0" name="eye-off" size={14} />
-      {t("descriptionHidden")}
-    </p>
   );
 }
 

@@ -5,9 +5,11 @@ import type {
   CharacterGraphView,
   CharacterRelationshipBookStateView,
   CharacterRelationshipDetailsView,
+  CharacterRelationshipGroupView,
   CharacterRelationshipListItemView,
   CharacterRelationshipSafeDetailsView,
   MediaView,
+  PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
   SafeBookStateView,
   SafeParticipantView,
@@ -19,6 +21,13 @@ type CharacterIdentity = Pick<SafeParticipantView, "id" | "name">;
 type CharacterPage<Item> = Omit<PaginatedCharacterRelationshipListView, "items"> & {
   items: Item[];
 };
+
+type RelationshipGroupsPageMeta = Partial<
+  Pick<
+    PaginatedCharacterRelationshipGroupsView,
+    "page" | "pagesCount" | "relationshipCount" | "totalCount"
+  >
+>;
 
 type RelationshipPageMeta = Partial<
   Pick<PaginatedCharacterRelationshipListView, "page" | "pagesCount" | "totalCount">
@@ -245,6 +254,22 @@ export function makeRelationshipGraphNode(
     isFavorite: false,
     name,
     ...overrides,
+  };
+}
+
+export function makeRelationshipGroupsPage(
+  groups: CharacterRelationshipGroupView[],
+  meta: RelationshipGroupsPageMeta = {},
+): PaginatedCharacterRelationshipGroupsView {
+  return {
+    items: groups,
+    page: meta.page ?? 1,
+    pagesCount: meta.pagesCount ?? (groups.length === 0 ? 0 : 1),
+    pageSize: 20,
+    relationshipCount:
+      meta.relationshipCount ??
+      groups.reduce((count, group) => count + group.relationships.length, 0),
+    totalCount: meta.totalCount ?? groups.length,
   };
 }
 

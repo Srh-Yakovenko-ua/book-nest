@@ -20,6 +20,21 @@ import { PrismaService } from "../../../core/database/prisma.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { ACTIVE_PARTICIPANTS_SCOPE } from "./character-relationships.repository.js";
 
+export type RelationshipGroupIds = {
+  counterpartId: string;
+  relationshipIds: string[];
+};
+
+export type RelationshipGroupsSearchInput = Omit<RelationshipListSearchInput, "characterFocus"> & {
+  characterFocus: RelationshipListCharacterFocus;
+};
+
+export type RelationshipGroupsSearchResult = {
+  groupCount: number;
+  groups: RelationshipGroupIds[];
+  relationshipCount: number;
+};
+
 export type RelationshipListCharacterFocus = {
   characterId: string;
   otherCharacterId: Nullable<string>;
@@ -92,6 +107,10 @@ const IdRowSchema = z.object({ id: z.string() });
 
 const CountRowSchema = z.object({ count: z.number() });
 
+const GroupCountRowSchema = z.object({ groupCount: z.number(), relationshipCount: z.number() });
+
+const GroupEdgeRowSchema = z.object({ counterpartId: z.string(), id: z.string() });
+
 const INTRODUCTION_MARKER: ContentMarkerColumns = {
   audioSeconds: Prisma.sql`st.introduced_audio_seconds`,
   chapter: Prisma.sql`st.introduced_chapter`,
@@ -123,6 +142,28 @@ const CANDIDATE_ORDER_BY: Record<CharacterRelationshipListSort, Prisma.Sql> = {
   name_desc: Prisma.sql`primary_name DESC, secondary_name DESC, id ASC`,
   newest: Prisma.sql`created_at DESC, id ASC`,
   recently_updated: Prisma.sql`visible_changed_at DESC, id ASC`,
+};
+
+const GROUP_ORDER_BY: Record<
+  CharacterRelationshipListSort,
+  { edgesWithinGroup: Prisma.Sql; groups: Prisma.Sql }
+> = {
+  name_asc: {
+    edgesWithinGroup: Prisma.sql`matching.created_at ASC, matching.id ASC`,
+    groups: Prisma.sql`name ASC, counterpart_id ASC`,
+  },
+  name_desc: {
+    edgesWithinGroup: Prisma.sql`matching.created_at ASC, matching.id ASC`,
+    groups: Prisma.sql`name DESC, counterpart_id ASC`,
+  },
+  newest: {
+    edgesWithinGroup: Prisma.sql`matching.created_at DESC, matching.id ASC`,
+    groups: Prisma.sql`last_created DESC, counterpart_id ASC`,
+  },
+  recently_updated: {
+    edgesWithinGroup: Prisma.sql`matching.visible_changed_at DESC, matching.id ASC`,
+    groups: Prisma.sql`last_changed DESC, counterpart_id ASC`,
+  },
 };
 
 @Injectable()
@@ -194,6 +235,59 @@ export class CharacterRelationshipsListRepository {
       totalCount: z.array(CountRowSchema).parse(countRows)[0]?.count ?? 0,
     };
   }
+
+  async searchVisibleGroups({
+    skip,
+    sort,
+    take,
+    ...input
+  }: RelationshipGroupsSearchInput): Promise<RelationshipGroupsSearchResult> {
+    const candidates = buildCandidatesQuery(input);
+    const where = buildCandidateWhere(input);
+    const order = GROUP_ORDER_BY[sort];
+    const [countRows, edgeRows] = await Promise.all([
+      this.prisma.$queryRaw(Prisma.sql`
+        ${candidates}
+        SELECT
+          (count(DISTINCT counterpart_id))::int AS "groupCount",
+          (count(*))::int AS "relationshipCount"
+        FROM candidates WHERE ${where}
+      `),
+      this.prisma.$queryRaw(Prisma.sql`
+        ${candidates},
+        matching AS (
+          SELECT id, counterpart_id, primary_name, created_at, visible_changed_at
+          FROM candidates WHERE ${where}
+        ),
+        page_groups AS (
+          SELECT
+            counterpart_id,
+            ROW_NUMBER() OVER (ORDER BY ${order.groups}) AS group_rank
+          FROM (
+            SELECT
+              counterpart_id,
+              min(primary_name) AS name,
+              max(created_at) AS last_created,
+              max(visible_changed_at) AS last_changed
+            FROM matching
+            GROUP BY counterpart_id
+          ) grouped
+          ORDER BY ${order.groups}
+          LIMIT ${take} OFFSET ${skip}
+        )
+        SELECT matching.id, matching.counterpart_id AS "counterpartId"
+        FROM page_groups
+        JOIN matching ON matching.counterpart_id = page_groups.counterpart_id
+        ORDER BY page_groups.group_rank ASC, ${order.edgesWithinGroup}
+      `),
+    ]);
+    const totals = z.array(GroupCountRowSchema).parse(countRows)[0];
+    return {
+      groupCount: totals?.groupCount ?? 0,
+      groups: groupEdgesByCounterpart(z.array(GroupEdgeRowSchema).parse(edgeRows)),
+      relationshipCount: totals?.relationshipCount ?? 0,
+    };
+  }
 }
 
 function buildCandidatesQuery(input: CandidateQueryInput): Prisma.Sql {
@@ -254,7 +348,7 @@ function buildEffectiveStateCtes(input: CandidateQueryInput): Prisma.Sql {
       SELECT
         rel.id,
         rel.created_at,
-        ${participantNameColumns(input.characterFocus)},
+        ${participantColumns(input.characterFocus)},
         eff.is_type_spoiler AS type_hidden,
         ${maskedEdgeColumns(Prisma.sql`eff.is_type_spoiler`)},
         CASE
@@ -298,7 +392,7 @@ function buildGlobalCtes(input: CandidateQueryInput): Prisma.Sql {
       SELECT
         rel.id,
         rel.created_at,
-        ${participantNameColumns(input.characterFocus)},
+        ${participantColumns(input.characterFocus)},
         ${typeHidden} AS type_hidden,
         ${maskedEdgeColumns(typeHidden)},
         summaries.state_filter_match,
@@ -423,6 +517,24 @@ function globalStateConditions(filters: RelationshipListFilters): Prisma.Sql[] {
   return conditions;
 }
 
+function groupEdgesByCounterpart(
+  rows: z.infer<typeof GroupEdgeRowSchema>[],
+): RelationshipGroupIds[] {
+  const relationshipIdsByCounterpart = new Map<string, string[]>();
+  for (const row of rows) {
+    const relationshipIds = relationshipIdsByCounterpart.get(row.counterpartId);
+    if (relationshipIds === undefined) {
+      relationshipIdsByCounterpart.set(row.counterpartId, [row.id]);
+    } else {
+      relationshipIds.push(row.id);
+    }
+  }
+  return [...relationshipIdsByCounterpart].map(([counterpartId, relationshipIds]) => ({
+    counterpartId,
+    relationshipIds,
+  }));
+}
+
 function hasStateValueFilter(filters: RelationshipListFilters): boolean {
   return filters.statuses !== undefined && filters.statuses.length > 0;
 }
@@ -461,21 +573,26 @@ function maskedEdgeColumns(typeHidden: Prisma.Sql): Prisma.Sql {
   `;
 }
 
-function participantNameColumns(
-  characterFocus: Nullable<RelationshipListCharacterFocus>,
-): Prisma.Sql {
+function participantColumns(characterFocus: Nullable<RelationshipListCharacterFocus>): Prisma.Sql {
   if (characterFocus === null) {
     return Prisma.sql`
       LEAST(source_character.name, target_character.name) AS primary_name,
       GREATEST(source_character.name, target_character.name) AS secondary_name
     `;
   }
-  const { characterId } = characterFocus;
+  const isFocusSource = Prisma.sql`rel.source_character_id = ${characterFocus.characterId}::uuid`;
   const otherName = Prisma.sql`CASE
-    WHEN rel.source_character_id = ${characterId}::uuid THEN target_character.name
+    WHEN ${isFocusSource} THEN target_character.name
     ELSE source_character.name
   END`;
-  return Prisma.sql`${otherName} AS primary_name, ${otherName} AS secondary_name`;
+  return Prisma.sql`
+    ${otherName} AS primary_name,
+    ${otherName} AS secondary_name,
+    CASE
+      WHEN ${isFocusSource} THEN rel.target_character_id
+      ELSE rel.source_character_id
+    END AS counterpart_id
+  `;
 }
 
 function reachedSql(marker: ContentMarkerColumns): Prisma.Sql {

@@ -16,12 +16,14 @@ import type { RelationshipActions } from "../model/relationship-adapter";
 
 type RelationshipActionsMenuProps = {
   actions: RelationshipActions;
+  label?: string;
   participantNames: { source: string; target: string };
   relationshipId: string;
 };
 
 export function RelationshipActionsMenu({
   actions,
+  label,
   participantNames,
   relationshipId,
 }: RelationshipActionsMenuProps) {
@@ -32,7 +34,7 @@ export function RelationshipActionsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={t("menu", participantNames)}
+          aria-label={label ?? t("menu", participantNames)}
           className="relative z-10 -mt-1 -mr-1 shrink-0"
           size="icon-sm"
           variant="ghost"

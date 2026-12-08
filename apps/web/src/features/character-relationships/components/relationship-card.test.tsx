@@ -9,7 +9,7 @@ import type {
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import type { RelationshipActions } from "../model/relationship-adapter";
 
@@ -28,7 +28,6 @@ type CardRender = {
   focusCharacterId?: Nullable<string>;
   item?: CharacterRelationshipListItemView;
   onOpen?: (relationshipId: string) => void;
-  showBookSummaries?: boolean;
 };
 
 const copy = messages.relationships;
@@ -42,14 +41,6 @@ const OPEN_LABEL = copy.card.open
 const MENU_LABEL = copy.card.actions.menu
   .replace("{source}", NAMES.source)
   .replace("{target}", NAMES.target);
-
-const SERIES_BOOKS = [
-  "Останнє бажання",
-  "Меч призначення",
-  "Кров ельфів",
-  "Час погорди",
-  "Хрещення вогнем",
-] as const;
 
 const STEP_FAMILY = {
   alicent: makeRelationshipParticipant({
@@ -65,24 +56,11 @@ const STEP_FAMILY = {
   }),
 };
 
-function bookSummaries() {
-  return SERIES_BOOKS.map((title, index) =>
-    makeRelationshipBookState({
-      bookId: `book-${index + 1}`,
-      bookTitle: title,
-      description: null,
-      id: `state-${index + 1}`,
-      partNumber: index + 1,
-    }),
-  );
-}
-
 function renderCard({
   actions = {},
   focusCharacterId = null,
   item = makeRelationshipListItem(),
   onOpen = vi.fn(),
-  showBookSummaries = false,
 }: CardRender = {}) {
   return renderWithProviders(
     <RelationshipCard
@@ -90,7 +68,6 @@ function renderCard({
       focusCharacterId={focusCharacterId}
       item={item}
       onOpen={onOpen}
-      showBookSummaries={showBookSummaries}
     />,
   );
 }
@@ -335,60 +312,6 @@ describe("RelationshipCard roles", () => {
       expect(screen.getByRole("article")).not.toHaveTextContent(/мачуха|падчерка/);
     },
   );
-});
-
-describe("RelationshipCard book summaries", () => {
-  it("shows at most three book chips in the global view and counts the rest", () => {
-    renderCard({
-      item: makeRelationshipListItem({ bookSummaries: bookSummaries(), effectiveState: null }),
-      showBookSummaries: true,
-    });
-
-    const books = within(screen.getByRole("list", { name: copy.card.books }));
-    expect(books.getAllByRole("listitem")).toHaveLength(4);
-    expect(books.getByText(SERIES_BOOKS[0])).toBeInTheDocument();
-    expect(books.getByText(SERIES_BOOKS[2])).toBeInTheDocument();
-    expect(books.queryByText(SERIES_BOOKS[3])).not.toBeInTheDocument();
-    expect(books.getByText(copy.card.moreBooks.replace("{count}", "2"))).toBeInTheDocument();
-  });
-
-  it("shows the visible status next to each book", () => {
-    renderCard({
-      item: makeRelationshipListItem({
-        bookSummaries: bookSummaries().slice(0, 1),
-        effectiveState: null,
-      }),
-      showBookSummaries: true,
-    });
-
-    const books = within(screen.getByRole("list", { name: copy.card.books }));
-    expect(books.getByRole("listitem")).toHaveTextContent(
-      new RegExp(`${SERIES_BOOKS[0]}.*${copy.statuses.active}`),
-    );
-  });
-
-  it("shows no count chip for three books or fewer", () => {
-    renderCard({
-      item: makeRelationshipListItem({
-        bookSummaries: bookSummaries().slice(0, 3),
-        effectiveState: null,
-      }),
-      showBookSummaries: true,
-    });
-
-    const books = within(screen.getByRole("list", { name: copy.card.books }));
-    expect(books.getAllByRole("listitem")).toHaveLength(3);
-    expect(books.queryByText(/^\+\d/)).not.toBeInTheDocument();
-  });
-
-  it("shows no book chips outside the global character view", () => {
-    renderCard({
-      item: makeRelationshipListItem({ bookSummaries: bookSummaries() }),
-      showBookSummaries: false,
-    });
-
-    expect(screen.queryByRole("list", { name: copy.card.books })).not.toBeInTheDocument();
-  });
 });
 
 describe("RelationshipCard actions", () => {

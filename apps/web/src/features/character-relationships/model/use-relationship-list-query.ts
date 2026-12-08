@@ -24,6 +24,7 @@ import {
 
 export type UseRelationshipListQueryResult = {
   clearAll: () => void;
+  clearCriteria: () => void;
   criteria: RelationshipListCriteria;
   hasActiveCriteria: boolean;
   hasListState: boolean;
@@ -41,6 +42,7 @@ export function useRelationshipListQuery(scope: RelationshipScope): UseRelations
 
   return {
     clearAll: () => void setState(RELATIONSHIP_LIST_RESET.all),
+    clearCriteria: () => void setState(RELATIONSHIP_LIST_RESET.criteria),
     criteria: toRelationshipListCriteria(state),
     hasActiveCriteria: hasActiveRelationshipCriteria(state),
     hasListState: hasRelationshipListState(state),

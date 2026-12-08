@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+
+import type { CharacterRelationshipGroupView } from "@app/shared";
+import type { ComponentProps } from "react";
+
 import { QueryClient } from "@tanstack/react-query";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +12,17 @@ import { mockIntersectionObserver, renderWithProviders, screen, waitFor } from "
 import type { RelationshipScope } from "./relationship-scope";
 
 import { RelationshipList } from "../components/relationship-list";
-import { makeNumberedRelationshipItem, makeRelationshipPage } from "./relationships.fixtures";
+import {
+  makeNumberedRelationshipItem,
+  makeRelationshipGroupsPage,
+  makeRelationshipPage,
+  RELATIONSHIP_FIXTURE,
+} from "./relationships.fixtures";
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 type ListRender = {
   scope: RelationshipScope;
@@ -28,6 +42,16 @@ const FORTY_RELATIONSHIPS = Array.from({ length: 40 }, (_, index) =>
   makeNumberedRelationshipItem(index + 1),
 );
 
+const FORTY_GROUPS: CharacterRelationshipGroupView[] = FORTY_RELATIONSHIPS.map((item) => ({
+  counterpart: item.relationship.target,
+  relationships: [item],
+}));
+
+const PATHS = {
+  flat: "/api/character-relationships",
+  groups: "/api/character-relationships/groups",
+} as const;
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 const viewport = mockIntersectionObserver();
 
@@ -46,7 +70,19 @@ function cachingQueryClient(): QueryClient {
 }
 
 function characterScope(contextBookId: string): RelationshipScope {
-  return { characterId: "c3c3c3c3-0000-4000-8000-000000000031", contextBookId, kind: "character" };
+  return { characterId: RELATIONSHIP_FIXTURE.geralt.id, contextBookId, kind: "character" };
+}
+
+function fortyGroupsPage(url: URL): Promise<Response> {
+  const page = Number(url.searchParams.get("pageNumber"));
+  return json(
+    makeRelationshipGroupsPage(FORTY_GROUPS.slice((page - 1) * 20, page * 20), {
+      page,
+      pagesCount: 2,
+      relationshipCount: FORTY_RELATIONSHIPS.length,
+      totalCount: FORTY_GROUPS.length,
+    }),
+  );
 }
 
 function fortyRelationshipsPage(url: URL): Promise<Response> {
@@ -104,7 +140,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
-    if (url.pathname === "/api/character-relationships") return respondToList(url);
+    if (url.pathname === PATHS.flat) return respondToList(url);
+    if (url.pathname === PATHS.groups) return fortyGroupsPage(url);
     return Promise.reject(new Error(`unexpected ${url.pathname}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -190,5 +227,43 @@ describe("RelationshipList scroll restoration", () => {
 
     expect(await screen.findAllByRole("article")).toHaveLength(20);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("brings the counterpart card it left back to the same spot in a character tab even when the content above it moved", async () => {
+    const scope = characterScope("a1a1a1a1-0000-4000-8000-000000000016");
+    const { rerender } = renderWithProviders(list({ scope }), {
+      queryClient: cachingQueryClient(),
+    });
+    expect(await screen.findAllByRole("article")).toHaveLength(20);
+    window.scrollTo({ top: 1030 });
+
+    rerender(nothing());
+    window.scrollTo({ top: 0 });
+    layout.listTop = 300;
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    rerender(list({ scope }));
+
+    expect(screen.getAllByRole("article")).toHaveLength(20);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ behavior: "instant", top: 1130 });
+    expect(window.scrollY).toBe(1130);
+  });
+
+  it("returns to a counterpart card of the second page in a character tab as soon as the cached pages render again", async () => {
+    const scope = characterScope("a1a1a1a1-0000-4000-8000-000000000017");
+    const { rerender } = renderWithProviders(list({ scope }), {
+      queryClient: cachingQueryClient(),
+    });
+    expect(await screen.findAllByRole("article")).toHaveLength(20);
+    viewport.enterViewport();
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(40));
+    window.scrollTo({ top: 2530 });
+
+    rerender(nothing());
+    window.scrollTo({ top: 0 });
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    rerender(list({ scope }));
+
+    expect(screen.getAllByRole("article")).toHaveLength(40);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ behavior: "instant", top: 2530 });
   });
 });

@@ -10330,10 +10330,8 @@
         "edit": "Edit",
         "menu": "Relationship actions: {source} and {target}"
       },
-      "books": "Books with this relationship",
       "canonical": "Canon",
       "descriptionHidden": "Description hidden to avoid spoilers",
-      "moreBooks": "+{count}",
       "open": "Open relationship: {source} and {target}",
       "participantLabel": "{name}: {label}",
       "typeHidden": "Relationship type hidden"
@@ -10916,6 +10914,20 @@
         "label": "Zoom",
         "out": "Zoom out"
       }
+    },
+    "groups": {
+      "allCategories": "All",
+      "chips": {
+        "book": "Selected book",
+        "search": "Search: {query}"
+      },
+      "halfSiblingRole": "{gender, select, female {Half-sister} male {Half-brother} other {Half-sibling}}",
+      "heading": "Character relationships",
+      "noResults": {
+        "title": "No relationships found"
+      },
+      "rowMenu": "Relationship actions: {name}, {role}",
+      "summary": "{characters, plural, one {# character} other {# characters}} · {relationships, plural, one {# relationship} other {# relationships}}"
     },
     "kinRoles": {
       "adoptiveChild": "{gender, select, female {Adoptive daughter} male {Adoptive son} other {Adoptive child}}",

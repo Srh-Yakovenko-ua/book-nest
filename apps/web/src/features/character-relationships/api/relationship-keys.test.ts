@@ -8,6 +8,7 @@ import type { RelationshipScope } from "../model/relationship-scope";
 import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { RELATIONSHIP_FIXTURE } from "../model/relationships.fixtures";
 import { relationshipKeys } from "./relationship-keys";
+import { refreshRelationships } from "./relationship-mutation-effects";
 
 const BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 const CHARACTER_ID = RELATIONSHIP_FIXTURE.geralt.id;
@@ -131,5 +132,30 @@ describe("relationshipKeys.dictionaries", () => {
       SUGGESTION_KEYS.browsedRoles,
       SUGGESTION_KEYS.roleSuggestions,
     ]);
+  });
+});
+
+describe("relationshipKeys.groups", () => {
+  const groupsKey = relationshipKeys.groups({
+    criteria: DEFAULT_CRITERIA,
+    scopeKey: toRelationshipScopeKey(SCOPES.characterGlobal),
+  });
+  const characterDetailKey = ["/api/characters", "detail", CHARACTER_ID];
+
+  it("keeps the grouped view apart from the list of the same scope and criteria", () => {
+    expect(groupsKey).not.toEqual(listKey(SCOPES.characterGlobal));
+  });
+
+  it("is invalidated by a relationships refresh that leaves other features alone", async () => {
+    const client = new QueryClient();
+    client.setQueryData(groupsKey, { items: [] });
+    client.setQueryData(characterDetailKey, {});
+
+    await refreshRelationships(client);
+
+    expect({
+      characterDetail: client.getQueryState(characterDetailKey)?.isInvalidated,
+      groups: client.getQueryState(groupsKey)?.isInvalidated,
+    }).toEqual({ characterDetail: false, groups: true });
   });
 });

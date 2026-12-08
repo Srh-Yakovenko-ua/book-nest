@@ -33,10 +33,12 @@ import type {
   CharacterRelationshipSafeDetailsViewDto,
   CharacterRelationshipsControllerFindPathParams,
   CharacterRelationshipsControllerGetByIdParams,
+  CharacterRelationshipsControllerListGroupsParams,
   CharacterRelationshipsControllerListParams,
   CreateCharacterRelationshipInputDto,
   FamilyTreeGraphViewDto,
   PaginatedCharacterRelationshipCustomTypesViewDto,
+  PaginatedCharacterRelationshipGroupsViewDto,
   PaginatedCharacterRelationshipListViewDto,
   PaginatedCharacterRelationshipRoleSuggestionsViewDto,
   SeriesCharacterGraphControllerGetParams,
@@ -409,6 +411,190 @@ export function useCharacterRelationshipsControllerCreate<
     createCharacterRelationshipInputDto,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getCharacterRelationshipsControllerListGroupsUrl = (
+  params: CharacterRelationshipsControllerListGroupsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["categories", "relationshipTypes", "statuses"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/character-relationships/groups?${stringifiedParams}`
+    : `/api/character-relationships/groups`;
+};
+
+/**
+ * @summary List spoiler-safe relationships of a character grouped by the related character
+ */
+export const characterRelationshipsControllerListGroups = async (
+  params: CharacterRelationshipsControllerListGroupsParams,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<PaginatedCharacterRelationshipGroupsViewDto> => {
+  return customInstance<PaginatedCharacterRelationshipGroupsViewDto>(
+    getCharacterRelationshipsControllerListGroupsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getCharacterRelationshipsControllerListGroupsQueryKey = (
+  params?: CharacterRelationshipsControllerListGroupsParams,
+) => {
+  return [`/api/character-relationships/groups`, ...(params ? [params] : [])] as const;
+};
+
+export const getCharacterRelationshipsControllerListGroupsQueryOptions = <
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+  TError = void,
+>(
+  params: CharacterRelationshipsControllerListGroupsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCharacterRelationshipsControllerListGroupsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>
+  > = ({ signal }) =>
+    characterRelationshipsControllerListGroups(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CharacterRelationshipsControllerListGroupsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>
+>;
+export type CharacterRelationshipsControllerListGroupsQueryError = void;
+
+export function useCharacterRelationshipsControllerListGroups<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+  TError = void,
+>(
+  params: CharacterRelationshipsControllerListGroupsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+          TError,
+          Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterRelationshipsControllerListGroups<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+  TError = void,
+>(
+  params: CharacterRelationshipsControllerListGroupsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+          TError,
+          Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterRelationshipsControllerListGroups<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+  TError = void,
+>(
+  params: CharacterRelationshipsControllerListGroupsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List spoiler-safe relationships of a character grouped by the related character
+ */
+
+export function useCharacterRelationshipsControllerListGroups<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+  TError = void,
+>(
+  params: CharacterRelationshipsControllerListGroupsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListGroups>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getCharacterRelationshipsControllerListGroupsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

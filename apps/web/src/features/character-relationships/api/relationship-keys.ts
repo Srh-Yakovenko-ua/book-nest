@@ -29,6 +29,7 @@ const RELATIONSHIP_KEY_SEGMENTS = {
   editable: "editable",
   graph: "graph",
   graphLayout: "graph-layout",
+  groups: "groups",
   list: "list",
   pair: "pair",
   path: "path",
@@ -82,6 +83,13 @@ export const relationshipKeys = {
   graphLayout: (layoutKey: RelationshipGraphLayoutKey) =>
     [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.graphLayout, layoutKey] as const,
   graphScope: [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.graph] as const,
+  groups: ({
+    criteria,
+    scopeKey,
+  }: {
+    criteria: RelationshipListCriteria;
+    scopeKey: RelationshipScopeKey;
+  }) => [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.groups, scopeKey, criteria] as const,
   list: ({
     criteria,
     scopeKey,
