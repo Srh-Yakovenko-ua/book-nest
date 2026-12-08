@@ -59,16 +59,18 @@ type ExistingRow = {
 };
 
 type RelationshipCreateExistingProps = RelationshipCreateExistingBlock & {
+  copy?: "existing" | "others";
   onOpenExisting: RelationshipExistingActionHandler | undefined;
   onRetryFocusLost: () => void;
 };
 
 export function RelationshipCreateExisting({
+  copy = "existing",
   onOpenExisting,
   onRetryFocusLost,
   ...block
 }: RelationshipCreateExistingProps) {
-  const t = useTranslations("relationships.editor.existing");
+  const t = useTranslations(`relationships.editor.${copy}`);
   const tCommon = useTranslations("common");
   const titleId = useId();
   const titleRef = useRef<Nullable<HTMLHeadingElement>>(null);
@@ -132,6 +134,7 @@ export function RelationshipCreateExisting({
             </div>
             {block.kind === "failed" ? (
               <ExistingPairFailure
+                message={t("error")}
                 onRetry={block.onRetry}
                 retryButtonRef={rememberRetryFocusOnRemoval}
                 status={block.status}
@@ -214,22 +217,23 @@ function ExistingItem({
 }
 
 function ExistingPairFailure({
+  message,
   onRetry,
   retryButtonRef,
   status,
 }: {
+  message: string;
   onRetry: () => void;
   retryButtonRef: RefCallback<HTMLButtonElement>;
   status: RelationshipPairFailureStatus;
 }) {
-  const t = useTranslations("relationships.editor.existing");
   const tCommon = useTranslations("common");
   const isRetrying = status === "retrying";
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <p aria-hidden className="text-sm text-muted-foreground">
-        {t("error")}
+        {message}
       </p>
       <Button
         aria-busy={isRetrying || undefined}

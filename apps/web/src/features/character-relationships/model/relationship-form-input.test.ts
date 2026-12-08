@@ -1,4 +1,11 @@
-import type { CreateCharacterRelationship, UpsertRelationshipBookState } from "@app/shared";
+import type {
+  CharacterRelationshipDetailsView,
+  CreateCharacterRelationship,
+  Nullable,
+  RelationshipType,
+  UpdateCharacterRelationship,
+  UpsertRelationshipBookState,
+} from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
@@ -15,9 +22,17 @@ import {
 import {
   relationshipBookStateDefaults,
   relationshipCreateDefaults,
+  relationshipEditDefaults,
   toRelationshipBookStateInput,
+  toUpdateRelationshipInput,
 } from "./relationship-form-input";
-import { RELATIONSHIP_FIXTURE } from "./relationships.fixtures";
+import { makeEditableRelationship, RELATIONSHIP_FIXTURE } from "./relationships.fixtures";
+
+type KeptTypeCase = {
+  name: string;
+  relationship: CharacterRelationshipDetailsView;
+  type: RelationshipType;
+};
 
 const GERALT: RelationshipParticipant = { avatarUrl: null, ...RELATIONSHIP_FIXTURE.geralt };
 const CIRI: RelationshipParticipant = { avatarUrl: null, ...RELATIONSHIP_FIXTURE.ciri };
@@ -35,6 +50,13 @@ const AUDIO_POSITIONS = [
   { seconds: 1, text: "0:00:01" },
   { seconds: 43200, text: "12:00:00" },
 ] as const;
+
+const CUSTOM_RELATIONSHIP = makeEditableRelationship({
+  category: "custom",
+  customType: "побратими",
+  directionality: "symmetric",
+  type: "custom",
+});
 
 function bookStateInput(
   overrides: Partial<RelationshipBookStateFormInput>,
@@ -55,6 +77,23 @@ function createInput(overrides: Partial<RelationshipFormValues>): CreateCharacte
     bookState: values.bookState,
     confirmWarnings: false,
     semantics,
+  });
+}
+
+function updateInput({
+  relationship,
+  values,
+}: {
+  relationship: CharacterRelationshipDetailsView;
+  values: Partial<RelationshipFormValues> & Pick<RelationshipFormValues, "type">;
+}): Nullable<UpdateCharacterRelationship> {
+  return toUpdateRelationshipInput({
+    confirmWarnings: false,
+    relationship,
+    values: {
+      ...relationshipEditDefaults({ bookId: RELATIONSHIP_FIXTURE.book.id, relationship }),
+      ...values,
+    },
   });
 }
 
@@ -95,5 +134,61 @@ describe("toRelationshipBookStateInput audio positions", () => {
 
   it("stores an empty audio position as no position", () => {
     expect(bookStateInput({ introducedAudio: "" }).introducedAudioSeconds).toBeNull();
+  });
+});
+
+describe("toUpdateRelationshipInput type changes", () => {
+  it.each<KeptTypeCase>([
+    {
+      name: "a stored inverse member",
+      relationship: makeEditableRelationship({ type: "ward_of" }),
+      type: "ward_of",
+    },
+    { name: "a stored custom type", relationship: CUSTOM_RELATIONSHIP, type: "custom" },
+  ])("R03 sends no type for $name the author kept", ({ relationship, type }) => {
+    expect(updateInput({ relationship, values: { isCanonical: true, type } })).toEqual({
+      confirmWarnings: false,
+      isCanonical: true,
+    });
+  });
+
+  it("R10 sends nothing when the author kept the stored inverse member untouched", () => {
+    const relationship = makeEditableRelationship({ type: "ward_of" });
+
+    expect(updateInput({ relationship, values: { type: "ward_of" } })).toBeNull();
+  });
+
+  it("R03 sends the inverse member when the author picks the reverse role", () => {
+    expect(
+      updateInput({ relationship: makeEditableRelationship(), values: { type: "ward_of" } }),
+    ).toEqual({ category: "family", confirmWarnings: false, customType: null, type: "ward_of" });
+  });
+
+  it("R03 sends the custom name when a catalog type becomes custom", () => {
+    expect(
+      updateInput({
+        relationship: makeEditableRelationship(),
+        values: { category: "custom", customType: "побратими", type: "custom" },
+      }),
+    ).toEqual({
+      category: "custom",
+      confirmWarnings: false,
+      customType: "побратими",
+      type: "custom",
+    });
+  });
+
+  it("R03 sends no custom name when a custom type moves to the catalog", () => {
+    expect(
+      updateInput({
+        relationship: CUSTOM_RELATIONSHIP,
+        values: { category: "mentorship", type: "mentor_of" },
+      }),
+    ).toEqual({
+      category: "mentorship",
+      confirmWarnings: false,
+      customType: null,
+      type: "mentor_of",
+    });
   });
 });

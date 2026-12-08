@@ -44,6 +44,13 @@ export type RelationshipCreateExistingBlock =
 
 export type RelationshipPairFailureStatus = "error" | "retrying";
 
+export type RelationshipPairQueryState = {
+  data: readonly CharacterRelationshipListItemView[] | undefined;
+  errorUpdateCount: number;
+  refetch: () => Promise<unknown>;
+  status: QueryStatus;
+};
+
 type UseRelationshipCreateExistingArgs = {
   bookId: Nullable<string>;
   edge: Nullable<RelationshipCreateEdge>;
@@ -51,6 +58,29 @@ type UseRelationshipCreateExistingArgs = {
   participantB: Nullable<RelationshipParticipant>;
   subject: RelationshipAuthoringSubject;
 };
+
+export function toRelationshipExistingBlock({
+  pair,
+  query,
+  records,
+}: {
+  pair: Nullable<RelationshipPairIds>;
+  query: RelationshipPairQueryState;
+  records: {
+    editableBookId: Nullable<string>;
+    identity: Nullable<RelationshipIdentity>;
+    selectedBookId: Nullable<string>;
+  };
+}): Nullable<RelationshipCreateExistingBlock> {
+  if (pair === null) return null;
+  if (query.data !== undefined) {
+    if (query.data.length === 0) return { kind: "empty" };
+    return { ...records, items: query.data, kind: "records", participantAId: pair.participantAId };
+  }
+  const failureStatus = toRelationshipPairFailureStatus(query);
+  if (failureStatus === null) return { kind: "pending" };
+  return { kind: "failed", onRetry: () => void query.refetch(), status: failureStatus };
+}
 
 export function useRelationshipCreateExisting({
   bookId,
@@ -94,7 +124,7 @@ export function useRelationshipCreateExisting({
     setConflictId(isSingleMatch ? onlyMatch.relationship.id : null);
   }
 
-  const block = toRelationshipCreateExistingBlock({
+  const block = toRelationshipExistingBlock({
     pair,
     query: pairQuery,
     records: { editableBookId, identity, selectedBookId: bookId },
@@ -126,34 +156,6 @@ function toRelationshipCreateDuplicate({
   return {
     actions: toRelationshipExistingActions({ editableBookId, item: onlyMatch, selectedBookId }),
   };
-}
-
-function toRelationshipCreateExistingBlock({
-  pair,
-  query,
-  records,
-}: {
-  pair: Nullable<RelationshipPairIds>;
-  query: {
-    data: readonly CharacterRelationshipListItemView[] | undefined;
-    errorUpdateCount: number;
-    refetch: () => Promise<unknown>;
-    status: QueryStatus;
-  };
-  records: {
-    editableBookId: Nullable<string>;
-    identity: Nullable<RelationshipIdentity>;
-    selectedBookId: Nullable<string>;
-  };
-}): Nullable<RelationshipCreateExistingBlock> {
-  if (pair === null) return null;
-  if (query.data !== undefined) {
-    if (query.data.length === 0) return { kind: "empty" };
-    return { ...records, items: query.data, kind: "records", participantAId: pair.participantAId };
-  }
-  const failureStatus = toRelationshipPairFailureStatus(query);
-  if (failureStatus === null) return { kind: "pending" };
-  return { kind: "failed", onRetry: () => void query.refetch(), status: failureStatus };
 }
 
 function toRelationshipPairFailureStatus({

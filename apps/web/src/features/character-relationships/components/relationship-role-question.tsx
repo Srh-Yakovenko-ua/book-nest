@@ -20,6 +20,7 @@ import type {
 import type { RelationshipCreateKinSides } from "../model/use-relationship-semantics-text";
 
 import {
+  CREATE_ORIENTATIONS,
   toCreateOrientation,
   toRelationshipCreateEdge,
 } from "../model/relationship-create-semantics";
@@ -35,12 +36,17 @@ type RelationshipRoleQuestionProps = {
   errorId: Nullable<string>;
   groupRef: Ref<HTMLDivElement>;
   onRoleChange: (role: CreateOrientation) => void;
+  orientations?: readonly CreateOrientation[];
   pair: Nullable<RelationshipRolePair>;
   questionId: string;
   role: Nullable<CreateOrientation>;
 };
 
-type RoleChoiceProps = Omit<RelationshipRoleQuestionProps, "committedCustomName" | "pair"> & {
+type RoleChoiceProps = Omit<
+  RelationshipRoleQuestionProps,
+  "committedCustomName" | "orientations" | "pair"
+> & {
+  orientations: readonly CreateOrientation[];
   pair: RelationshipRolePair;
 };
 
@@ -49,6 +55,7 @@ export function RelationshipRoleQuestion({
   errorId,
   groupRef,
   onRoleChange,
+  orientations = CREATE_ORIENTATIONS,
   pair,
   questionId,
   role,
@@ -75,11 +82,14 @@ export function RelationshipRoleQuestion({
 
   return (
     <>
-      {pair !== null && resolveRelationshipDirectionality(pair) === "directed" ? (
+      {pair !== null &&
+      resolveRelationshipDirectionality(pair) === "directed" &&
+      orientations.length > 1 ? (
         <RoleChoice
           errorId={errorId}
           groupRef={groupRef}
           onRoleChange={onRoleChange}
+          orientations={orientations}
           pair={pair}
           questionId={questionId}
           role={role}
@@ -93,14 +103,22 @@ export function RelationshipRoleQuestion({
   );
 }
 
-function RoleChoice({ errorId, groupRef, onRoleChange, pair, questionId, role }: RoleChoiceProps) {
+function RoleChoice({
+  errorId,
+  groupRef,
+  onRoleChange,
+  orientations,
+  pair,
+  questionId,
+  role,
+}: RoleChoiceProps) {
   const t = useTranslations("relationships.editor.role");
   const text = useRelationshipSemanticsText();
   const optionIdPrefix = useId();
-  const options = [
-    { orientation: "forward", participant: pair.source },
-    { orientation: "reverse", participant: pair.target },
-  ] as const;
+  const options = orientations.map((orientation) => ({
+    orientation,
+    participant: orientation === "forward" ? pair.source : pair.target,
+  }));
 
   return (
     <div className="flex min-w-0 flex-col gap-2">

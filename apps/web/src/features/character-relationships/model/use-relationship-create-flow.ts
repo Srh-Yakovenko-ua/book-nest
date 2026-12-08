@@ -9,12 +9,14 @@ import { toast } from "sonner";
 
 import { assertNever } from "@/lib/assert-never";
 
+import type {
+  RelationshipBookDetailsSection,
+  RelationshipBookDetailsSections,
+} from "./relationship-book-details-sections";
 import type { CreateOrientation } from "./relationship-create-semantics";
 import type {
   RelationshipCreateBookContextKind,
   RelationshipCreateFocusTarget,
-  RelationshipCreateSection,
-  RelationshipCreateSections,
 } from "./relationship-create-step";
 import type {
   RelationshipFormField,
@@ -23,6 +25,7 @@ import type {
 } from "./relationship-form-schema";
 import type { RelationshipFieldErrorReason } from "./relationship-save-error";
 
+import { BOOK_DETAILS } from "./relationship-book-details-sections";
 import { toVisibleCreateParticipantField } from "./relationship-create-semantics";
 import {
   isCreatePairError,
@@ -36,17 +39,12 @@ const CREATE_FLOW = {
   duplicateReason: "duplicate",
   errors: { pair: "root.pair", root: "root.server" },
   firstEndedField: "bookState.endedChapter",
-  initialSections: {
-    endings: false,
-    positions: false,
-    spoilers: false,
-    state: false,
-  },
+  initialSections: BOOK_DETAILS.closedSections,
 } as const satisfies {
   duplicateReason: RelationshipFieldErrorReason;
   errors: Record<string, `root.${string}`>;
   firstEndedField: RelationshipFormField;
-  initialSections: RelationshipCreateSections;
+  initialSections: RelationshipBookDetailsSections;
 };
 
 type UseRelationshipCreateFlowArgs = {
@@ -66,7 +64,9 @@ export function useRelationshipCreateFlow({
 }: UseRelationshipCreateFlowArgs) {
   const t = useTranslations("relationships.editor.errors");
   const tToast = useTranslations("relationships.toast");
-  const [sections, setSections] = useState<RelationshipCreateSections>(CREATE_FLOW.initialSections);
+  const [sections, setSections] = useState<RelationshipBookDetailsSections>(
+    CREATE_FLOW.initialSections,
+  );
   const [, setFocusRevision] = useState(0);
   const pendingFocus = useRef<Nullable<RelationshipCreateFocusTarget>>(null);
   const pairErrorRef = useRef<HTMLParagraphElement>(null);
@@ -100,7 +100,7 @@ export function useRelationshipCreateFlow({
     setFocusRevision((revision) => revision + 1);
   }
 
-  function openSections(toOpen: readonly RelationshipCreateSection[]) {
+  function openSections(toOpen: readonly RelationshipBookDetailsSection[]) {
     if (toOpen.length === 0) return;
     setSections((current) => {
       const next = { ...current };
@@ -191,7 +191,7 @@ export function useRelationshipCreateFlow({
     resetSections: () => setSections(CREATE_FLOW.initialSections),
     rootErrorRef,
     sections,
-    setSectionOpen: (section: RelationshipCreateSection, open: boolean) =>
+    setSectionOpen: (section: RelationshipBookDetailsSection, open: boolean) =>
       setSections((current) => ({ ...current, [section]: open })),
     statusRef,
   };

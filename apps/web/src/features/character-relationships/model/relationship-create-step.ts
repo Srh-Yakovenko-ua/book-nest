@@ -1,16 +1,17 @@
 import type { Nullable } from "@app/shared";
 
+import type { RelationshipBookDetailsSection } from "./relationship-book-details-sections";
 import type { RelationshipCreateBookContext } from "./relationship-book-step";
 import type { RelationshipFormField, RelationshipParticipant } from "./relationship-form-schema";
 import type { RelationshipFieldErrorReason } from "./relationship-save-error";
 
-export const CREATE_SECTIONS = ["state", "positions", "endings", "spoilers"] as const;
+import { BOOK_DETAILS, toBookDetailsSections } from "./relationship-book-details-sections";
 
 export type RelationshipCreateBookContextKind = RelationshipCreateBookContext["kind"];
 
 export type RelationshipCreateErrorReveal = {
   focus: RelationshipCreateFocusTarget;
-  sections: readonly RelationshipCreateSection[];
+  sections: readonly RelationshipBookDetailsSection[];
 };
 
 export type RelationshipCreateFocusTarget =
@@ -19,40 +20,20 @@ export type RelationshipCreateFocusTarget =
   | { kind: "root" }
   | { kind: "status" };
 
-export type RelationshipCreateSection = (typeof CREATE_SECTIONS)[number];
-
-export type RelationshipCreateSections = Record<RelationshipCreateSection, boolean>;
-
-const CREATE_FIELDS = {
-  edge: ["bookId", "source", "target", "type", "category", "customType", "directionality"],
-  ended: ["bookState.endedChapter", "bookState.endedPage", "bookState.endedAudio"],
-  introduced: [
-    "bookState.introducedChapter",
-    "bookState.introducedPage",
-    "bookState.introducedAudio",
-  ],
-  spoilers: [
-    "bookState.isTypeSpoiler",
-    "bookState.isDescriptionSpoiler",
-    "bookState.hideRelationshipAsSpoiler",
-  ],
-  state: ["bookState.status", "bookState.description"],
-} as const satisfies Record<string, readonly RelationshipFormField[]>;
-
-const CREATE_FIELD_ORDER = [
-  ...CREATE_FIELDS.edge,
-  ...CREATE_FIELDS.state,
-  ...CREATE_FIELDS.introduced,
-  ...CREATE_FIELDS.ended,
-  ...CREATE_FIELDS.spoilers,
+const CREATE_EDGE_FIELDS = [
+  "bookId",
+  "source",
+  "target",
+  "type",
+  "category",
+  "customType",
+  "directionality",
 ] as const satisfies readonly RelationshipFormField[];
 
-const CREATE_SECTION_FIELDS = {
-  endings: CREATE_FIELDS.ended,
-  positions: [...CREATE_FIELDS.introduced, ...CREATE_FIELDS.ended],
-  spoilers: CREATE_FIELDS.spoilers,
-  state: CREATE_FIELDS.state,
-} as const satisfies Record<RelationshipCreateSection, readonly RelationshipFormField[]>;
+const CREATE_FIELD_ORDER = [
+  ...CREATE_EDGE_FIELDS,
+  ...BOOK_DETAILS.fields,
+] as const satisfies readonly RelationshipFormField[];
 
 const CREATE_PAIR_ERROR_REASONS: ReadonlySet<RelationshipFieldErrorReason> = new Set([
   "bookContextInvalid",
@@ -95,9 +76,7 @@ export function planCreateErrorReveal({
   if (firstField === undefined) return null;
   return {
     focus: toCreateFocusTarget({ bookContextKind, field: firstField }),
-    sections: CREATE_SECTIONS.filter((section) =>
-      orderedFields.some((field) => isCreateSectionField({ field, section })),
-    ),
+    sections: toBookDetailsSections(orderedFields),
   };
 }
 
@@ -105,16 +84,6 @@ export function toCreateErrorFields(
   hasError: (field: RelationshipFormField) => boolean,
 ): RelationshipFormField[] {
   return CREATE_FIELD_ORDER.filter(hasError);
-}
-
-function isCreateSectionField({
-  field,
-  section,
-}: {
-  field: RelationshipFormField;
-  section: RelationshipCreateSection;
-}): boolean {
-  return CREATE_SECTION_FIELDS[section].some((sectionField) => sectionField === field);
 }
 
 function toCreateFocusTarget({

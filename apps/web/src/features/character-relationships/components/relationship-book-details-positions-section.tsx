@@ -18,11 +18,11 @@ import type {
 
 import { RelationshipPositionFields } from "./relationship-position-fields";
 
-const CREATE_POSITIONS_SECTION = {
+const BOOK_DETAILS_POSITIONS_SECTION = {
   separators: { edge: "; ", part: " · " },
 } as const;
 
-type RelationshipCreatePositionsSectionProps = {
+type RelationshipBookDetailsPositionsSectionProps = {
   control: RelationshipFormControl;
   endingsRevealed: boolean;
   errors: RelationshipFormErrors;
@@ -38,7 +38,7 @@ type RelationshipPositionDraft = {
   page: Nullable<number>;
 };
 
-export function RelationshipCreatePositionsSection({
+export function RelationshipBookDetailsPositionsSection({
   control,
   endingsRevealed,
   errors,
@@ -46,7 +46,7 @@ export function RelationshipCreatePositionsSection({
   onOpenChange,
   open,
   register,
-}: RelationshipCreatePositionsSectionProps) {
+}: RelationshipBookDetailsPositionsSectionProps) {
   const t = useTranslations("relationships.editor.positions");
   const [
     status,
@@ -88,7 +88,7 @@ export function RelationshipCreatePositionsSection({
   const summary =
     summaryEdges.length === 0
       ? t("summaryEmpty")
-      : summaryEdges.join(CREATE_POSITIONS_SECTION.separators.edge);
+      : summaryEdges.join(BOOK_DETAILS_POSITIONS_SECTION.separators.edge);
 
   function toPositionText({ audio, chapter, page }: RelationshipPositionDraft): Nullable<string> {
     const parts = [
@@ -96,7 +96,7 @@ export function RelationshipCreatePositionsSection({
       page === null ? null : t("summaryPage", { page: String(page) }),
       audio.trim() === "" ? null : t("summaryAudio", { audio: audio.trim() }),
     ].filter((part) => part !== null);
-    return parts.length === 0 ? null : parts.join(CREATE_POSITIONS_SECTION.separators.part);
+    return parts.length === 0 ? null : parts.join(BOOK_DETAILS_POSITIONS_SECTION.separators.part);
   }
 
   return (

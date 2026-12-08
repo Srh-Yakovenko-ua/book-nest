@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 
 import type { RelationshipCreateSubmitInactive } from "../model/use-relationship-create-submit-gate";
 
+import { RelationshipEditorFooter } from "./relationship-editor-shell";
+
 type RelationshipCreateFooterProps = {
   inactive: Nullable<RelationshipCreateSubmitInactive>;
   isBookBlocked: boolean;
@@ -27,7 +29,7 @@ export function RelationshipCreateFooter({
   const incompleteHintId = useId();
 
   return (
-    <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-border px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
+    <RelationshipEditorFooter>
       <Button className="max-sm:min-h-11" onClick={onCancel} type="button" variant="secondary">
         {t("cancel")}
       </Button>
@@ -47,7 +49,7 @@ export function RelationshipCreateFooter({
           {t("incompleteHint")}
         </span>
       ) : null}
-    </div>
+    </RelationshipEditorFooter>
   );
 }
 

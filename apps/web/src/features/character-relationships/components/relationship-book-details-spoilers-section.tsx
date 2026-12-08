@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 import { useWatch } from "react-hook-form";
 
 import { FormSectionCard } from "@/components/ui/form-section-card";
@@ -14,12 +15,7 @@ import type { RelationshipSpoilerSummary } from "../model/relationship-spoiler-s
 import { toRelationshipSpoilerSummary } from "../model/relationship-spoiler-summary";
 import { RelationshipSwitchField } from "./relationship-switch-field";
 
-const CREATE_SPOILERS_SECTION = {
-  ids: {
-    descriptionSpoiler: "relationship-create-description-spoiler",
-    hideRelationship: "relationship-create-hide-relationship",
-    typeSpoiler: "relationship-create-type-spoiler",
-  },
+const BOOK_DETAILS_SPOILERS_SECTION = {
   rowClassName: "rounded-lg border border-border bg-field/60 px-3 py-2.5",
   summaryKeys: {
     description: "summaryDescription",
@@ -29,25 +25,30 @@ const CREATE_SPOILERS_SECTION = {
     wholeRelationship: "summaryWholeRelationship",
   },
 } as const satisfies {
-  ids: Record<string, string>;
   rowClassName: string;
   summaryKeys: Record<RelationshipSpoilerSummary, string>;
 };
 
-type RelationshipCreateSpoilersSectionProps = {
+type RelationshipBookDetailsSpoilersSectionProps = {
   control: RelationshipFormControl;
   errors: RelationshipFormErrors;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
 
-export function RelationshipCreateSpoilersSection({
+export function RelationshipBookDetailsSpoilersSection({
   control,
   errors,
   onOpenChange,
   open,
-}: RelationshipCreateSpoilersSectionProps) {
+}: RelationshipBookDetailsSpoilersSectionProps) {
   const t = useTranslations("relationships.editor.spoilers");
+  const fieldsId = useId();
+  const ids = {
+    descriptionSpoiler: `${fieldsId}-description-spoiler`,
+    hideRelationship: `${fieldsId}-hide-relationship`,
+    typeSpoiler: `${fieldsId}-type-spoiler`,
+  };
   const [isTypeSpoiler, isDescriptionSpoiler, hideRelationshipAsSpoiler] = useWatch({
     control,
     name: [
@@ -57,7 +58,7 @@ export function RelationshipCreateSpoilersSection({
     ],
   });
   const spoilerErrors = errors.bookState;
-  const { ids, rowClassName, summaryKeys } = CREATE_SPOILERS_SECTION;
+  const { rowClassName, summaryKeys } = BOOK_DETAILS_SPOILERS_SECTION;
   const summary = toRelationshipSpoilerSummary({
     hideRelationshipAsSpoiler,
     isDescriptionSpoiler,

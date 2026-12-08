@@ -17,7 +17,7 @@ import type {
 } from "../model/relationship-form-schema";
 
 import { RelationshipBookField } from "./relationship-book-field";
-import { RelationshipCreateBookRow } from "./relationship-create-book-row";
+import { RelationshipBookRow } from "./relationship-book-row";
 
 type RelationshipCreateBookSectionProps = {
   context: RelationshipCreateBookContext;
@@ -37,7 +37,7 @@ export function RelationshipCreateBookSection({
   switch (context.kind) {
     case "auto":
       return (
-        <RelationshipCreateBookRow
+        <RelationshipBookRow
           error={error}
           label={t("label")}
           title={context.book.title ?? t("untitled")}
@@ -58,7 +58,7 @@ export function RelationshipCreateBookSection({
       );
     case "fixed":
       return (
-        <RelationshipCreateBookRow
+        <RelationshipBookRow
           error={error}
           label={t("current")}
           title={context.book.title ?? t("untitled")}

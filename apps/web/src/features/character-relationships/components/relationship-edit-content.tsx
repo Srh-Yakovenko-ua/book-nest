@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import type {
@@ -14,6 +13,7 @@ import type {
 import { useRelationshipEditable } from "../api/use-relationship-editable";
 import { isRelationshipGone } from "../model/relationship-save-error";
 import { RelationshipEditForm } from "./relationship-edit-form";
+import { RelationshipEditorBody, RelationshipEditorFooter } from "./relationship-editor-shell";
 import { RelationshipsErrorState } from "./relationships-error-state";
 
 type RelationshipEditContentProps = {
@@ -38,39 +38,51 @@ export function RelationshipEditContent({
 
   if (editable.isPending) {
     return (
-      <div aria-busy className="flex flex-col gap-4" role="status">
-        <span className="sr-only">{t("loading")}</span>
-        <Skeleton className="h-12 w-2/3" />
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
+      <RelationshipEditorBody>
+        <div aria-busy className="flex flex-col gap-3" role="status">
+          <span className="sr-only">{t("loading")}</span>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-48 w-full rounded-xl" />
+        </div>
+      </RelationshipEditorBody>
     );
   }
 
   if (editable.isLoadingError || (editable.isRefetchError && isRelationshipGone(editable.error))) {
+    const closeFooter = (
+      <RelationshipEditorFooter>
+        <Button className="max-sm:min-h-11" onClick={onCancel} type="button" variant="secondary">
+          {t("actions.close")}
+        </Button>
+      </RelationshipEditorFooter>
+    );
+
     if (isRelationshipGone(editable.error)) {
       return (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-6 text-center">
-            <p className="text-sm font-medium text-foreground">{t("gone.title")}</p>
-            <p className="text-xs text-muted-foreground">{t("gone.description")}</p>
-          </div>
-          <DialogFooter>
-            <Button onClick={onCancel} type="button" variant="secondary">
-              {t("actions.close")}
-            </Button>
-          </DialogFooter>
-        </div>
+        <>
+          <RelationshipEditorBody>
+            <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-6 text-center">
+              <p className="text-sm font-medium text-foreground">{t("gone.title")}</p>
+              <p className="text-xs text-muted-foreground">{t("gone.description")}</p>
+            </div>
+          </RelationshipEditorBody>
+          {closeFooter}
+        </>
       );
     }
     return (
-      <RelationshipsErrorState
-        description={t("loadError.description")}
-        onRetry={() => void editable.refetch()}
-        retryLabel={t("loadError.retry")}
-        title={t("loadError.title")}
-      />
+      <>
+        <RelationshipEditorBody>
+          <RelationshipsErrorState
+            description={t("loadError.description")}
+            onRetry={() => void editable.refetch()}
+            retryLabel={t("loadError.retry")}
+            title={t("loadError.title")}
+          />
+        </RelationshipEditorBody>
+        {closeFooter}
+      </>
     );
   }
 
