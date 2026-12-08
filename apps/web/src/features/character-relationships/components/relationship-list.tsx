@@ -1,8 +1,5 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-import type { RefObject } from "react";
-
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
@@ -17,9 +14,9 @@ import { useRelationshipScrollRestoration } from "../model/use-relationship-scro
 import { CharacterRelationshipGroups } from "./character-relationship-groups";
 import { RelationshipListContent, toRelationshipListView } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
+import { RelationshipResultsSection } from "./relationship-results-section";
 
 type FlatRelationshipListProps = Omit<RelationshipListProps, "bookOptions" | "scope"> & {
-  containerRef: RefObject<Nullable<HTMLElement>>;
   scope: BookOrSeriesRelationshipScope;
 };
 
@@ -40,30 +37,17 @@ export function RelationshipList({
   onOpen,
   scope,
 }: RelationshipListProps) {
-  const resultsStartRef = useRef<HTMLElement>(null);
   const listProps = { onCreate, onDelete, onEdit, onOpen };
 
-  return (
-    <section
-      className="flex scroll-mt-[calc(var(--shell-header-height)+1rem)] flex-col gap-4"
-      ref={resultsStartRef}
-    >
-      {scope.kind === "character" ? (
-        <CharacterRelationshipGroups
-          {...listProps}
-          bookOptions={bookOptions ?? []}
-          containerRef={resultsStartRef}
-          scope={scope}
-        />
-      ) : (
-        <FlatRelationshipList {...listProps} containerRef={resultsStartRef} scope={scope} />
-      )}
-    </section>
-  );
+  if (scope.kind === "character") {
+    return (
+      <CharacterRelationshipGroups {...listProps} bookOptions={bookOptions ?? []} scope={scope} />
+    );
+  }
+  return <FlatRelationshipList {...listProps} scope={scope} />;
 }
 
 function FlatRelationshipList({
-  containerRef,
   onCreate,
   onDelete,
   onEdit,
@@ -71,6 +55,7 @@ function FlatRelationshipList({
   scope,
 }: FlatRelationshipListProps) {
   const t = useTranslations("relationships.list");
+  const resultsStartRef = useRef<HTMLElement>(null);
   const query = useRelationshipListQuery(scope);
   const list = useRelationshipList({ criteria: query.criteria, scope });
 
@@ -84,7 +69,7 @@ function FlatRelationshipList({
   const actions = { onDelete, onEdit };
 
   const captureScrollPosition = useRelationshipScrollRestoration({
-    containerRef,
+    containerRef: resultsStartRef,
     isFetching: list.isFetching,
     isResultsRendered: view === "results",
     renderedCount: items.length,
@@ -100,7 +85,7 @@ function FlatRelationshipList({
   }
 
   return (
-    <>
+    <RelationshipResultsSection ref={resultsStartRef}>
       <h2 className="sr-only">{t("heading")}</h2>
       {view === "emptyScope" ? null : (
         <RelationshipListToolbar bookOptions={null} onCreate={onCreate} query={query} />
@@ -116,6 +101,6 @@ function FlatRelationshipList({
         totalCount={totalCount}
         view={view}
       />
-    </>
+    </RelationshipResultsSection>
   );
 }

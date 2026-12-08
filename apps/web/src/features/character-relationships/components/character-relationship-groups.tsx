@@ -1,9 +1,7 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-import type { RefObject } from "react";
-
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { ActiveFilters } from "@/components/catalog/active-filters";
 
@@ -24,10 +22,10 @@ import { CharacterRelationshipGroupsContent } from "./character-relationship-gro
 import { CharacterRelationshipGroupsHeader } from "./character-relationship-groups-header";
 import { toRelationshipListView } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
+import { RelationshipResultsSection } from "./relationship-results-section";
 
 type CharacterRelationshipGroupsProps = RelationshipActions & {
   bookOptions: readonly RelationshipBookOption[];
-  containerRef: RefObject<Nullable<HTMLElement>>;
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
   scope: CharacterRelationshipScope;
@@ -35,7 +33,6 @@ type CharacterRelationshipGroupsProps = RelationshipActions & {
 
 export function CharacterRelationshipGroups({
   bookOptions,
-  containerRef,
   onCreate,
   onDelete,
   onEdit,
@@ -43,6 +40,7 @@ export function CharacterRelationshipGroups({
   scope,
 }: CharacterRelationshipGroupsProps) {
   const t = useTranslations("relationships.groups");
+  const resultsStartRef = useRef<HTMLElement>(null);
   const query = useRelationshipListQuery(scope);
   const groupsQuery = useRelationshipGroups({ criteria: query.criteria, scope });
   const filterBookOptions = isGlobalCharacterScope(scope) ? bookOptions : null;
@@ -56,7 +54,7 @@ export function CharacterRelationshipGroups({
   });
 
   const captureScrollPosition = useRelationshipScrollRestoration({
-    containerRef,
+    containerRef: resultsStartRef,
     isFetching: groupsQuery.isFetching,
     isResultsRendered: view === "results",
     renderedCount: groups.length,
@@ -72,7 +70,7 @@ export function CharacterRelationshipGroups({
   }
 
   return (
-    <>
+    <RelationshipResultsSection ref={resultsStartRef}>
       <CharacterRelationshipGroupsHeader
         bookOptions={bookOptions}
         onCreate={onCreate}
@@ -103,6 +101,6 @@ export function CharacterRelationshipGroups({
         showsActiveStatus={query.state.relStatus.includes("active")}
         view={view}
       />
-    </>
+    </RelationshipResultsSection>
   );
 }
