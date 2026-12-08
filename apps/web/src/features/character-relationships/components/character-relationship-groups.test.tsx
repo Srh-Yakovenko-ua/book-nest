@@ -1,0 +1,581 @@
+import "@testing-library/jest-dom/vitest";
+
+import type {
+  CharacterRelationshipGroupView,
+  CharacterRelationshipListItemView,
+  SafeBookStateView,
+  SafeRelationshipEdgeView,
+} from "@app/shared";
+import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
+import type { ComponentProps } from "react";
+
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import messages from "@/messages/uk.json";
+import {
+  mockIntersectionObserver,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@/test-utils";
+
+import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
+import type { RelationshipScope } from "../model/relationship-scope";
+
+import {
+  makeMaskedRelationshipEdge,
+  makeRelationshipBookState,
+  makeRelationshipEdge,
+  makeRelationshipGroupsPage,
+  makeRelationshipListItem,
+  makeRelationshipParticipant,
+  RELATIONSHIP_FIXTURE,
+} from "../model/relationships.fixtures";
+import { RelationshipList } from "./relationship-list";
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+type GroupsRender = {
+  bookOptions?: readonly RelationshipBookOption[];
+  onDelete?: RelationshipAction;
+  onEdit?: RelationshipAction;
+  onUrlUpdate?: OnUrlUpdateFunction;
+  scope?: RelationshipScope;
+  search?: string;
+};
+
+type GroupsReply = () => Promise<Response>;
+
+type SymmetricItem = {
+  edge: Partial<SafeRelationshipEdgeView>;
+  state?: Partial<SafeBookStateView>;
+};
+
+const copy = messages.relationships;
+const activeFilters = messages.books.library.activeFilters;
+const openGraphLabel = messages.characters.viewModes.openGraph;
+
+const BOOKS = {
+  context: RELATIONSHIP_FIXTURE.book,
+  other: RELATIONSHIP_FIXTURE.secondBook,
+} as const;
+
+const PATHS = {
+  flat: "/api/character-relationships",
+  groups: "/api/character-relationships/groups",
+} as const;
+
+const PEOPLE = {
+  ciri: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.ciri),
+  focus: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.geralt),
+  yennefer: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.yennefer),
+} as const;
+
+const SCOPES = {
+  global: { characterId: PEOPLE.focus.id, contextBookId: null, kind: "character" },
+  inBook: { characterId: PEOPLE.focus.id, contextBookId: BOOKS.context.id, kind: "character" },
+} as const satisfies Record<string, RelationshipScope>;
+
+const CIRI_MENU_LABEL = new RegExp(
+  `^${copy.groups.rowMenu.replace("{name}", PEOPLE.ciri.name).replace("{role}", "")}`,
+  "u",
+);
+
+const ITEMS = {
+  ciriEnemy: symmetricItem({
+    edge: { id: "rel-ciri-enemy", target: PEOPLE.ciri, type: "enemy_of" },
+  }),
+  ciriRival: symmetricItem({
+    edge: { id: "rel-ciri-rival", target: PEOPLE.ciri, type: "rival_of" },
+  }),
+  yenneferFriend: symmetricItem({
+    edge: {
+      category: "social",
+      id: "rel-yennefer-friend",
+      target: PEOPLE.yennefer,
+      type: "friend_of",
+    },
+  }),
+} as const;
+
+const GROUPS: Record<"ciri" | "yennefer", CharacterRelationshipGroupView> = {
+  ciri: { counterpart: PEOPLE.ciri, relationships: [ITEMS.ciriEnemy, ITEMS.ciriRival] },
+  yennefer: { counterpart: PEOPLE.yennefer, relationships: [ITEMS.yenneferFriend] },
+};
+
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+const openDetails = vi.fn<RelationshipAction>();
+
+mockIntersectionObserver();
+
+let respondToGroups: GroupsReply;
+
+function categoryChip(name: string): HTMLElement {
+  return within(screen.getByRole("toolbar", { name: copy.toolbar.categoriesLabel })).getByRole(
+    "button",
+    { name },
+  );
+}
+
+function ciriGroupReply(item: CharacterRelationshipListItemView): GroupsReply {
+  return () =>
+    json(makeRelationshipGroupsPage([{ counterpart: PEOPLE.ciri, relationships: [item] }]));
+}
+
+async function findCard(counterpartName: string): Promise<HTMLElement> {
+  const cards = await screen.findAllByRole("article");
+  const card = cards.find(
+    (article) => within(article).queryByRole("heading", { name: counterpartName }) !== null,
+  );
+  if (card === undefined) throw new Error(`no card for ${counterpartName}`);
+  return card;
+}
+
+async function findRow(counterpartName: string, position: number): Promise<HTMLElement> {
+  const row = within(await findCard(counterpartName))
+    .getAllByRole("listitem")
+    .at(position);
+  if (row === undefined) throw new Error(`no row ${position} for ${counterpartName}`);
+  return row;
+}
+
+function json(body: unknown): Promise<Response> {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      headers: { "Content-Type": "application/json" },
+      status: 200,
+    }),
+  );
+}
+
+function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
+  const event = events.at(-1);
+  if (event === undefined) throw new Error("no url update");
+  return event.searchParams;
+}
+
+function removeChipLabel(label: string): string {
+  return activeFilters.remove.replace("{label}", label);
+}
+
+function renderGroups({
+  bookOptions,
+  onDelete,
+  onEdit,
+  onUrlUpdate,
+  scope = SCOPES.global,
+  search = "",
+}: GroupsRender = {}) {
+  return renderWithProviders(
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
+      <RelationshipList
+        bookOptions={bookOptions}
+        onDelete={onDelete}
+        onEdit={onEdit}
+        onOpen={openDetails}
+        scope={scope}
+      />
+    </NuqsTestingAdapter>,
+  );
+}
+
+function rowButton(row: HTMLElement, counterpartName: string): HTMLElement {
+  return within(row).getByRole("button", { name: new RegExp(`^${counterpartName},`, "u") });
+}
+
+function symmetricItem({ edge, state = {} }: SymmetricItem): CharacterRelationshipListItemView {
+  return makeRelationshipListItem({
+    effectiveState: makeRelationshipBookState({ description: null, ...state }),
+    relationship: makeRelationshipEdge({
+      category: "conflict",
+      directionality: "symmetric",
+      ...edge,
+    }),
+  });
+}
+
+beforeEach(() => {
+  respondToGroups = () => json(makeRelationshipGroupsPage([GROUPS.ciri, GROUPS.yennefer]));
+
+  fetchMock.mockReset();
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    const method = String(init?.method ?? "GET").toUpperCase();
+    if (method === "GET" && url.pathname === PATHS.groups) return respondToGroups();
+    return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("CharacterRelationshipGroups cards", () => {
+  it("renders one card per counterpart from the groups endpoint", async () => {
+    renderGroups();
+
+    expect(await screen.findAllByRole("article")).toHaveLength(2);
+    expect(
+      fetchMock.mock.calls.some(
+        ([input]) => new URL(String(input), "http://localhost").pathname === PATHS.flat,
+      ),
+    ).toBe(false);
+  });
+
+  it("shows the counterpart as the only link of its card with the number of relationships", async () => {
+    renderGroups();
+
+    const card = within(await findCard(PEOPLE.ciri.name));
+
+    expect(card.getAllByRole("link")).toHaveLength(1);
+    expect(card.getByRole("link", { name: PEOPLE.ciri.name })).toBeInTheDocument();
+    expect(card.getByText("2 зв’язки")).toBeInTheDocument();
+  });
+
+  it("lists a row per relationship named by the counterpart's role", async () => {
+    renderGroups();
+
+    const card = within(await findCard(PEOPLE.ciri.name));
+
+    expect(card.getAllByRole("listitem")).toHaveLength(2);
+    expect(card.getByText(copy.types.enemy_of)).toBeInTheDocument();
+    expect(card.getByText(copy.types.rival_of)).toBeInTheDocument();
+  });
+
+  it("names neither the focus character nor the direction or type badge on a card", async () => {
+    renderGroups();
+
+    const card = within(await findCard(PEOPLE.ciri.name));
+
+    expect(card.queryByText(new RegExp(PEOPLE.focus.name, "u"))).not.toBeInTheDocument();
+    expect(card.queryByText(/[←→↔]/u)).not.toBeInTheDocument();
+    expect(card.queryByText(copy.directionality.symmetric)).not.toBeInTheDocument();
+    expect(card.getAllByText(copy.types.enemy_of)).toHaveLength(1);
+    expect(card.getAllByText(copy.types.rival_of)).toHaveLength(1);
+  });
+
+  it("summarizes the characters and relationships of the whole result, not of the loaded groups", async () => {
+    respondToGroups = () =>
+      json(
+        makeRelationshipGroupsPage([GROUPS.ciri, GROUPS.yennefer], {
+          pagesCount: 3,
+          relationshipCount: 12,
+          totalCount: 5,
+        }),
+      );
+
+    renderGroups();
+
+    expect(await screen.findByText("5 персонажів · 12 зв’язків")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: copy.groups.heading }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("CharacterRelationshipGroups row actions", () => {
+  it("opens the relationship of the clicked row", async () => {
+    renderGroups();
+
+    await userEvent.click(rowButton(await findRow(PEOPLE.ciri.name, 1), PEOPLE.ciri.name));
+
+    expect(openDetails).toHaveBeenCalledExactlyOnceWith(ITEMS.ciriRival.relationship.id);
+  });
+
+  it.each([
+    { action: "edit", label: copy.card.actions.edit },
+    { action: "delete", label: copy.card.actions.delete },
+  ] as const)(
+    "hands the row's relationship to $action from its menu",
+    async ({ action, label }) => {
+      const handlers = { delete: vi.fn<RelationshipAction>(), edit: vi.fn<RelationshipAction>() };
+      renderGroups({ onDelete: handlers.delete, onEdit: handlers.edit });
+
+      const row = await findRow(PEOPLE.ciri.name, 1);
+      await userEvent.click(within(row).getByRole("button", { name: CIRI_MENU_LABEL }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: label }));
+
+      expect(handlers[action]).toHaveBeenCalledExactlyOnceWith(ITEMS.ciriRival.relationship.id);
+      expect(openDetails).not.toHaveBeenCalled();
+    },
+  );
+
+  it("offers no row menu when the page can neither edit nor delete", async () => {
+    renderGroups();
+
+    const row = within(await findRow(PEOPLE.ciri.name, 1));
+
+    expect(row.getAllByRole("button")).toHaveLength(1);
+    expect(row.queryByRole("button", { name: CIRI_MENU_LABEL })).not.toBeInTheDocument();
+  });
+
+  it("keeps the row menu beside the row button, not inside it", async () => {
+    renderGroups({ onEdit: vi.fn<RelationshipAction>() });
+
+    const row = await findRow(PEOPLE.ciri.name, 1);
+
+    expect(within(row).getByRole("button", { name: CIRI_MENU_LABEL })).toBeInTheDocument();
+    expect(
+      within(rowButton(row, PEOPLE.ciri.name)).queryByRole("button", { name: CIRI_MENU_LABEL }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("CharacterRelationshipGroups profile link", () => {
+  it.each([
+    {
+      expectedHref: `/characters/${PEOPLE.ciri.id}?view=global`,
+      name: "links the counterpart's global profile in the global view",
+      scope: SCOPES.global,
+    },
+    {
+      expectedHref: `/characters/${PEOPLE.ciri.id}?bookId=${BOOKS.context.id}`,
+      name: "links the counterpart's profile in the context book",
+      scope: SCOPES.inBook,
+    },
+  ])("$name", async ({ expectedHref, scope }) => {
+    renderGroups({ scope });
+
+    const card = within(await findCard(PEOPLE.ciri.name));
+
+    expect(card.getByRole("link", { name: PEOPLE.ciri.name })).toHaveAttribute(
+      "href",
+      expectedHref,
+    );
+  });
+});
+
+describe("CharacterRelationshipGroups map link", () => {
+  it.each([
+    {
+      bookOptions: [BOOKS.other, BOOKS.context],
+      expectedBookId: BOOKS.context.id,
+      name: "links the map of the context book",
+      scope: SCOPES.inBook,
+    },
+    {
+      bookOptions: [BOOKS.other],
+      expectedBookId: BOOKS.other.id,
+      name: "links the map of the only book of a global character",
+      scope: SCOPES.global,
+    },
+  ])("$name", async ({ bookOptions, expectedBookId, scope }) => {
+    renderGroups({ bookOptions, scope });
+    await findCard(PEOPLE.ciri.name);
+
+    expect(screen.getByRole("link", { name: openGraphLabel })).toHaveAttribute(
+      "href",
+      `/books/${expectedBookId}/characters/graph?characterId=${PEOPLE.focus.id}`,
+    );
+  });
+
+  it("lets the reader pick the map book when a global character appears in two", async () => {
+    renderGroups({ bookOptions: [BOOKS.context, BOOKS.other], scope: SCOPES.global });
+    await findCard(PEOPLE.ciri.name);
+
+    await userEvent.click(screen.getByRole("button", { name: openGraphLabel }));
+
+    expect(await screen.findByRole("menuitem", { name: BOOKS.context.title })).toHaveAttribute(
+      "href",
+      `/books/${BOOKS.context.id}/characters/graph?characterId=${PEOPLE.focus.id}`,
+    );
+    expect(screen.getByRole("menuitem", { name: BOOKS.other.title })).toHaveAttribute(
+      "href",
+      `/books/${BOOKS.other.id}/characters/graph?characterId=${PEOPLE.focus.id}`,
+    );
+  });
+
+  it("offers no map when a global character belongs to no book", async () => {
+    renderGroups({ bookOptions: [], scope: SCOPES.global });
+    await findCard(PEOPLE.ciri.name);
+
+    expect(screen.queryByRole("link", { name: openGraphLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: openGraphLabel })).not.toBeInTheDocument();
+  });
+});
+
+describe("CharacterRelationshipGroups no results", () => {
+  it("keeps the toolbar and the chosen category when nothing matches", async () => {
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+
+    renderGroups({ search: "?relCat=conflict&relSort=name_desc" });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.groups.noResults.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+    expect(categoryChip(copy.categories.conflict)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("clears every criterion but the sort from the no-results state", async () => {
+    const events: UrlUpdateEvent[] = [];
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+
+    renderGroups({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?relCat=conflict&relCanon=true&relSort=name_desc",
+    });
+
+    await screen.findByRole("heading", { name: copy.groups.noResults.title });
+    await userEvent.click(screen.getByRole("button", { name: copy.list.noResults.clear }));
+
+    await waitFor(() => expect(lastUrl(events).has("relCat")).toBe(false));
+    expect(Array.from(lastUrl(events).keys())).toEqual(["relSort"]);
+    expect(lastUrl(events).get("relSort")).toBe("name_desc");
+  });
+});
+
+describe("CharacterRelationshipGroups active filter chips", () => {
+  it("removes one relationship type through its chip", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderGroups({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?relType=enemy_of,rival_of",
+    });
+    await findCard(PEOPLE.ciri.name);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: removeChipLabel(copy.types.enemy_of) }),
+    );
+
+    await waitFor(() => expect(lastUrl(events).get("relType")).toBe("rival_of"));
+  });
+
+  it("clears every criterion but the sort from the chips", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderGroups({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?relCat=conflict&relType=enemy_of&relCanon=true&relSort=name_desc",
+    });
+    await findCard(PEOPLE.ciri.name);
+
+    await userEvent.click(screen.getByRole("button", { name: activeFilters.clearAll }));
+
+    await waitFor(() => expect(lastUrl(events).has("relType")).toBe(false));
+    expect(Array.from(lastUrl(events).keys())).toEqual(["relSort"]);
+    expect(lastUrl(events).get("relSort")).toBe("name_desc");
+  });
+
+  it("shows no chips for a sort alone", async () => {
+    renderGroups({ search: "?relSort=name_desc" });
+    await findCard(PEOPLE.ciri.name);
+
+    expect(screen.queryByRole("group", { name: activeFilters.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: activeFilters.clearAll })).not.toBeInTheDocument();
+  });
+});
+
+describe("CharacterRelationshipGroups all categories chip", () => {
+  it("presses the all chip when no category is chosen", async () => {
+    renderGroups();
+    await findCard(PEOPLE.ciri.name);
+
+    expect(categoryChip(copy.groups.allCategories)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("clears only the categories through the all chip", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderGroups({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?relCat=family,conflict&relType=enemy_of&relSort=name_desc",
+    });
+    await findCard(PEOPLE.ciri.name);
+    expect(categoryChip(copy.groups.allCategories)).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(categoryChip(copy.groups.allCategories));
+
+    await waitFor(() => expect(lastUrl(events).has("relCat")).toBe(false));
+    expect(lastUrl(events).get("relType")).toBe("enemy_of");
+    expect(lastUrl(events).get("relSort")).toBe("name_desc");
+  });
+});
+
+describe("CharacterRelationshipGroups row details", () => {
+  it("hides an active state by default", async () => {
+    respondToGroups = ciriGroupReply(
+      symmetricItem({
+        edge: { id: "rel-ciri-enemy", target: PEOPLE.ciri, type: "enemy_of" },
+        state: { status: "active" },
+      }),
+    );
+
+    renderGroups();
+
+    const row = await findRow(PEOPLE.ciri.name, 0);
+    expect(rowButton(row, PEOPLE.ciri.name)).not.toHaveTextContent(copy.statuses.active);
+  });
+
+  it.each([
+    {
+      name: "shows an active state once the reader filters by it",
+      search: "?relStatus=active",
+      status: "active",
+    },
+    { name: "shows an ended state", search: "", status: "ended" },
+  ] as const)("$name", async ({ search, status }) => {
+    respondToGroups = ciriGroupReply(
+      symmetricItem({
+        edge: { id: "rel-ciri-enemy", target: PEOPLE.ciri, type: "enemy_of" },
+        state: { status },
+      }),
+    );
+
+    renderGroups({ search });
+
+    const row = await findRow(PEOPLE.ciri.name, 0);
+    expect(rowButton(row, PEOPLE.ciri.name)).toHaveTextContent(copy.statuses[status]);
+  });
+
+  it("marks a canonical relationship", async () => {
+    respondToGroups = ciriGroupReply(
+      symmetricItem({
+        edge: { id: "rel-ciri-enemy", isCanonical: true, target: PEOPLE.ciri, type: "enemy_of" },
+      }),
+    );
+
+    renderGroups();
+
+    const row = await findRow(PEOPLE.ciri.name, 0);
+    expect(rowButton(row, PEOPLE.ciri.name)).toHaveTextContent(copy.card.canonical);
+  });
+
+  it("leaves a non-canonical relationship unmarked", async () => {
+    respondToGroups = ciriGroupReply(
+      symmetricItem({
+        edge: { id: "rel-ciri-enemy", isCanonical: false, target: PEOPLE.ciri, type: "enemy_of" },
+      }),
+    );
+
+    renderGroups();
+
+    const row = await findRow(PEOPLE.ciri.name, 0);
+    expect(rowButton(row, PEOPLE.ciri.name)).not.toHaveTextContent(copy.card.canonical);
+  });
+
+  it("shows a hidden type without its category", async () => {
+    respondToGroups = ciriGroupReply(
+      makeRelationshipListItem({
+        effectiveState: makeRelationshipBookState({ description: null }),
+        relationship: makeMaskedRelationshipEdge({
+          category: "conflict",
+          id: "rel-ciri-hidden",
+          target: PEOPLE.ciri,
+        }),
+      }),
+    );
+
+    renderGroups();
+
+    const button = rowButton(await findRow(PEOPLE.ciri.name, 0), PEOPLE.ciri.name);
+    expect(button).toHaveTextContent(copy.card.typeHidden);
+    expect(button).not.toHaveTextContent(copy.categories.conflict);
+  });
+});

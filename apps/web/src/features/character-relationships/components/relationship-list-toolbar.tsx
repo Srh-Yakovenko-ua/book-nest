@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { CHARACTER_RELATIONSHIP_LIST_LIMITS, RelationshipCategorySchema } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -21,14 +22,22 @@ import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { RelationshipFilters } from "./relationship-filters";
 import { RelationshipSort } from "./relationship-sort";
 
+const RELATIONSHIP_CATEGORY_ALL = "all";
+
 type RelationshipListToolbarProps = {
+  activeFilterCount?: number;
+  allCategoriesLabel?: string;
   bookOptions: Nullable<readonly RelationshipBookOption[]>;
+  footer?: ReactNode;
   onCreate?: () => void;
   query: UseRelationshipListQueryResult;
 };
 
 export function RelationshipListToolbar({
+  activeFilterCount,
+  allCategoriesLabel,
   bookOptions,
+  footer,
   onCreate,
   query,
 }: RelationshipListToolbarProps) {
@@ -36,6 +45,21 @@ export function RelationshipListToolbar({
   const labels = useRelationshipLabels();
   const { state } = query;
   const advancedFilters = toRelationshipAdvancedFilters(state);
+  const isAllCategoriesSelected = allCategoriesLabel !== undefined && state.relCat.length === 0;
+  const categoryOptions = RelationshipCategorySchema.options.map((category) => ({
+    label: labels.category(category),
+    value: category,
+  }));
+
+  function selectCategories(next: string[]) {
+    if (next.includes(RELATIONSHIP_CATEGORY_ALL) && !isAllCategoriesSelected) {
+      query.setCategories([]);
+      return;
+    }
+    query.setCategories(
+      RelationshipCategorySchema.options.filter((category) => next.includes(category)),
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -54,7 +78,7 @@ export function RelationshipListToolbar({
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <RelationshipFilters
-            activeCount={countRelationshipAdvancedFilters(advancedFilters)}
+            activeCount={activeFilterCount ?? countRelationshipAdvancedFilters(advancedFilters)}
             bookOptions={bookOptions}
             onApply={query.setAdvancedFilters}
             values={advancedFilters}
@@ -80,31 +104,47 @@ export function RelationshipListToolbar({
           className="flex-nowrap"
           label={t("categoriesLabel")}
           mode="multi"
-          onValueChange={(next) =>
-            query.setCategories(
-              RelationshipCategorySchema.options.filter((category) => next.includes(category)),
-            )
+          onValueChange={selectCategories}
+          options={
+            allCategoriesLabel === undefined
+              ? categoryOptions
+              : [
+                  { label: allCategoriesLabel, value: RELATIONSHIP_CATEGORY_ALL },
+                  ...categoryOptions,
+                ]
           }
-          options={RelationshipCategorySchema.options.map((category) => ({
-            label: labels.category(category),
-            value: category,
-          }))}
           size="sm"
-          value={state.relCat}
+          value={isAllCategoriesSelected ? [RELATIONSHIP_CATEGORY_ALL] : state.relCat}
         />
       </div>
 
-      {query.hasListState ? (
-        <div>
-          <Button className="h-auto p-0" onClick={query.clearAll} size="sm" variant="link">
-            {t("clearAll")}
-          </Button>
-        </div>
-      ) : null}
+      {footer === undefined ? (
+        <RelationshipListClearAll label={t("clearAll")} query={query} />
+      ) : (
+        footer
+      )}
     </div>
   );
 }
 
 function alwaysCommittable(): boolean {
   return true;
+}
+
+function RelationshipListClearAll({
+  label,
+  query,
+}: {
+  label: string;
+  query: UseRelationshipListQueryResult;
+}) {
+  if (!query.hasListState) return null;
+
+  return (
+    <div>
+      <Button className="h-auto p-0" onClick={query.clearAll} size="sm" variant="link">
+        {label}
+      </Button>
+    </div>
+  );
 }

@@ -57,11 +57,6 @@ export type CharacterRelationshipsControllerListParams = {
   contextBookId?: string;
   isCanonical?: string;
   /**
-   * Only relationships between the scope character and this character, in either direction (character scope only, must differ from scopeId)
-   * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-   */
-  otherCharacterId?: string;
-  /**
    * Search over visible names, labels and descriptions, 2 to 100 characters
    */
   q?: string;
@@ -70,6 +65,17 @@ export type CharacterRelationshipsControllerListParams = {
    * @maxItems 100
    */
   relationshipTypes?: CharacterRelationshipsControllerListRelationshipTypesItem[];
+  sort?: CharacterRelationshipsControllerListSort;
+  /**
+   * Comma-separated or repeated
+   * @maxItems 100
+   */
+  statuses?: CharacterRelationshipsControllerListStatusesItem[];
+  /**
+   * Only relationships between the scope character and this character, in either direction (character scope only, must differ from scopeId)
+   * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+   */
+  otherCharacterId?: string;
   /**
    * Reader scope
    */
@@ -79,10 +85,4 @@ export type CharacterRelationshipsControllerListParams = {
    * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
    */
   scopeId: string;
-  sort?: CharacterRelationshipsControllerListSort;
-  /**
-   * Comma-separated or repeated
-   * @maxItems 100
-   */
-  statuses?: CharacterRelationshipsControllerListStatusesItem[];
 };

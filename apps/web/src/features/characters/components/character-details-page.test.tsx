@@ -18,6 +18,7 @@ import {
   makeMaskedRelationshipEdge,
   makeRelationshipDetails,
   makeRelationshipEdge,
+  makeRelationshipGroupsPage,
   makeRelationshipListItem,
   makeRelationshipPage,
   makeRosterCharacter,
@@ -1252,15 +1253,20 @@ describe("CharacterDetailsPage relationships tab", () => {
   const tabs = messages.characters.facts.tabs;
   const RELATIONSHIPS_PATH = "/api/character-relationships";
   const DETAILS_PATH = `${RELATIONSHIPS_PATH}/${RELATIONSHIP_FIXTURE.relationshipId}`;
+  const GROUPS_PATH = `${RELATIONSHIPS_PATH}/groups`;
   const ROSTER_PATH = /^\/api\/books\/[^/]+\/characters$/;
   const FACTS_PATH = /^\/api\/books\/[^/]+\/characters\/char-1\/facts$/;
   const CHARACTER_PATH = /^\/api\/characters\/[^/]+$/;
   const MASKED_RELATIONSHIP = makeRelationshipListItem({
     relationship: makeMaskedRelationshipEdge(),
   });
-  const OPEN_RELATIONSHIP = copy.card.open
-    .replace("{source}", RELATIONSHIP_FIXTURE.geralt.name)
-    .replace("{target}", RELATIONSHIP_FIXTURE.ciri.name);
+  const MASKED_GROUPS_PAGE = makeRelationshipGroupsPage([
+    { counterpart: MASKED_RELATIONSHIP.relationship.target, relationships: [MASKED_RELATIONSHIP] },
+  ]);
+  const OPEN_RELATIONSHIP = new RegExp(
+    `^${RELATIONSHIP_FIXTURE.ciri.name}, ${copy.card.typeHidden}`,
+    "u",
+  );
 
   type SentRequest = { body: unknown; method: string; url: URL };
 
@@ -1272,7 +1278,7 @@ describe("CharacterDetailsPage relationships tab", () => {
 
   function listRequests(): Record<string, string>[] {
     return sentRequests()
-      .filter(({ method, url }) => method === "GET" && url.pathname === RELATIONSHIPS_PATH)
+      .filter(({ method, url }) => method === "GET" && url.pathname === GROUPS_PATH)
       .map(({ url }) => Object.fromEntries(url.searchParams));
   }
 
@@ -1309,6 +1315,9 @@ describe("CharacterDetailsPage relationships tab", () => {
       if (url.pathname === RELATIONSHIPS_PATH) {
         return Promise.resolve(jsonResponse(makeRelationshipPage([MASKED_RELATIONSHIP])));
       }
+      if (url.pathname === GROUPS_PATH) {
+        return Promise.resolve(jsonResponse(MASKED_GROUPS_PAGE));
+      }
       if (url.pathname === DETAILS_PATH) {
         const relationship =
           url.searchParams.get("revealType") === "true"
@@ -1342,7 +1351,7 @@ describe("CharacterDetailsPage relationships tab", () => {
       "true",
     );
     expect(listRequests()).toEqual([
-      expect.objectContaining({ contextBookId: "book-1", scope: "character", scopeId: "char-1" }),
+      expect.objectContaining({ characterId: "char-1", contextBookId: "book-1" }),
     ]);
   });
 
@@ -1351,9 +1360,7 @@ describe("CharacterDetailsPage relationships tab", () => {
 
     await screen.findByRole("button", { name: OPEN_RELATIONSHIP });
 
-    expect(listRequests()).toEqual([
-      expect.objectContaining({ scope: "character", scopeId: "char-1" }),
-    ]);
+    expect(listRequests()).toEqual([expect.objectContaining({ characterId: "char-1" })]);
     expect(listRequests()[0]).not.toHaveProperty("contextBookId");
   });
 

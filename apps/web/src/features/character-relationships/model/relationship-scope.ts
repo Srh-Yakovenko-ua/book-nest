@@ -4,6 +4,10 @@ import type { CharacterRelationshipsControllerListParams } from "@/shared/api/ge
 
 import { assertNever } from "@/lib/assert-never";
 
+export type BookOrSeriesRelationshipScope = Exclude<RelationshipScope, { kind: "character" }>;
+
+export type CharacterRelationshipScope = Extract<RelationshipScope, { kind: "character" }>;
+
 export type RelationshipScope =
   | { bookId: string; kind: "book" }
   | { characterId: string; contextBookId: Nullable<string>; kind: "character" }

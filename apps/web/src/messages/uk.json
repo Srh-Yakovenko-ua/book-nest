@@ -10330,10 +10330,8 @@
         "edit": "Редагувати",
         "menu": "Дії зі зв’язком: {source} і {target}"
       },
-      "books": "Книги з цим зв’язком",
       "canonical": "Канон",
       "descriptionHidden": "Опис приховано, щоб уникнути спойлерів",
-      "moreBooks": "+{count}",
       "open": "Відкрити зв’язок: {source} і {target}",
       "participantLabel": "{name}: {label}",
       "typeHidden": "Тип зв’язку приховано"
@@ -10916,6 +10914,20 @@
         "label": "Масштаб",
         "out": "Зменшити"
       }
+    },
+    "groups": {
+      "allCategories": "Усі",
+      "chips": {
+        "book": "Обрана книга",
+        "search": "Пошук: {query}"
+      },
+      "halfSiblingRole": "{gender, select, female {Сестра по одному з батьків} male {Брат по одному з батьків} other {Брат чи сестра по одному з батьків}}",
+      "heading": "Зв’язки персонажа",
+      "noResults": {
+        "title": "Зв’язків не знайдено"
+      },
+      "rowMenu": "Дії зі зв’язком: {name}, {role}",
+      "summary": "{characters, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}} · {relationships, plural, one {# зв’язок} few {# зв’язки} many {# зв’язків} other {# зв’язку}}"
     },
     "kinRoles": {
       "adoptiveChild": "{gender, select, female {Прийомна донька} male {Прийомний син} other {Прийомна дитина}}",

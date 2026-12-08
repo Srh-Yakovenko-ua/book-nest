@@ -3,11 +3,13 @@ import type {
   CharacterRelationshipDetailsView,
   CharacterRelationshipPathView,
   CharacterRelationshipSafeDetailsView,
+  PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
 } from "@app/shared";
 
 import {
   CharacterRelationshipDetailsQuerySchema,
+  CharacterRelationshipGroupsQuerySchema,
   CharacterRelationshipListQuerySchema,
   CharacterRelationshipListSortSchema,
   CharacterRelationshipPathQuerySchema,
@@ -57,6 +59,7 @@ import { CharacterRelationshipsService } from "../application/character-relation
 import { RelationshipBookStateService } from "../application/relationship-book-state.service.js";
 import { RelationshipContextService } from "../application/relationship-context.service.js";
 import { CharacterRelationshipDetailsQueryDto } from "./input-dto/character-relationship-details-query.input-dto.js";
+import { CharacterRelationshipGroupsQueryDto } from "./input-dto/character-relationship-groups-query.input-dto.js";
 import { CharacterRelationshipListQueryDto } from "./input-dto/character-relationship-list-query.input-dto.js";
 import { CharacterRelationshipPathQueryDto } from "./input-dto/character-relationship-path-query.input-dto.js";
 import { CreateCharacterRelationshipInputDto } from "./input-dto/create-character-relationship.input-dto.js";
@@ -66,6 +69,7 @@ import { CharacterRelationshipDeletionResultViewDto } from "./view-dto/character
 import { CharacterRelationshipDetailsViewDto } from "./view-dto/character-relationship-details.view-dto.js";
 import { CharacterRelationshipPathViewDto } from "./view-dto/character-relationship-path.view-dto.js";
 import { CharacterRelationshipSafeDetailsViewDto } from "./view-dto/character-relationship-safe-details.view-dto.js";
+import { PaginatedCharacterRelationshipGroupsViewDto } from "./view-dto/paginated-character-relationship-groups.view-dto.js";
 import { PaginatedCharacterRelationshipListViewDto } from "./view-dto/paginated-character-relationship-list.view-dto.js";
 
 @ApiTags("character-relationships")
@@ -161,6 +165,82 @@ export class CharacterRelationshipsController {
     query: CharacterRelationshipListQueryDto,
   ): Promise<PaginatedCharacterRelationshipListView> {
     return this.listService.list({ query, userId: user.id });
+  }
+
+  @ApiBadRequestResponse({
+    description:
+      "Invalid filter, search term, or a bookId or reading position combined with the wrong context",
+  })
+  @ApiNotFoundResponse({ description: "The character or the context book" })
+  @ApiOkResponse({
+    description:
+      "A page of related characters, each with all of its matching spoiler-masked relationships to the character",
+    type: PaginatedCharacterRelationshipGroupsViewDto,
+  })
+  @ApiOperation({
+    summary: "List spoiler-safe relationships of a character grouped by the related character",
+  })
+  @ApiQuery({
+    description: "Id of the character whose relationships are grouped",
+    name: "characterId",
+    required: true,
+  })
+  @ApiQuery({
+    description: "Selected book: switches the character view to that book",
+    name: "contextBookId",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Only relationships with a visible state in this book (without contextBookId)",
+    name: "bookId",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Search over visible names, labels and descriptions, 2 to 100 characters",
+    name: "q",
+    required: false,
+  })
+  @ApiQuery({ description: "Comma-separated or repeated", name: "categories", required: false })
+  @ApiQuery({
+    description: "Comma-separated or repeated",
+    name: "relationshipTypes",
+    required: false,
+  })
+  @ApiQuery({ description: "Comma-separated or repeated", name: "statuses", required: false })
+  @ApiQuery({ name: "isCanonical", required: false })
+  @ApiQuery({
+    enum: CharacterRelationshipListSortSchema.options,
+    name: "sort",
+    required: false,
+  })
+  @ApiQuery({ description: "Page of related characters", name: "pageNumber", required: false })
+  @ApiQuery({
+    description: "Related characters per page",
+    name: "pageSize",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Reader chapter within the selected book for page-level spoiler masking",
+    name: "contextChapter",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Reader page within the selected book for page-level spoiler masking",
+    name: "contextPage",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Reader audiobook seconds within the selected book for page-level spoiler masking",
+    name: "contextAudioSeconds",
+    required: false,
+  })
+  @Get("groups")
+  listGroups(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodQueryPipe(CharacterRelationshipGroupsQuerySchema))
+    query: CharacterRelationshipGroupsQueryDto,
+  ): Promise<PaginatedCharacterRelationshipGroupsView> {
+    return this.listService.listGroups({ query, userId: user.id });
   }
 
   @ApiBadRequestResponse({ description: "Validation failed, e.g. a missing contextBookId" })

@@ -80,9 +80,18 @@ export const RELATIONSHIP_LIST_RESET = {
     relStatus: null,
     relType: null,
   },
+  criteria: {
+    relBook: null,
+    relCanon: null,
+    relCat: null,
+    relQ: null,
+    relStatus: null,
+    relType: null,
+  },
 } satisfies {
   advanced: RelationshipAdvancedFilters;
   all: RelationshipListResetPatch;
+  criteria: Omit<RelationshipListResetPatch, "relSort">;
 };
 
 export function countRelationshipAdvancedFilters(filters: RelationshipAdvancedFilters): number {
@@ -92,6 +101,15 @@ export function countRelationshipAdvancedFilters(filters: RelationshipAdvancedFi
     filters.relStatus.length > 0,
     filters.relType.length > 0,
   ].filter(Boolean).length;
+}
+
+export function countRelationshipFilterValues(filters: RelationshipAdvancedFilters): number {
+  return (
+    (filters.relBook === null ? 0 : 1) +
+    (filters.relCanon === null ? 0 : 1) +
+    filters.relStatus.length +
+    filters.relType.length
+  );
 }
 
 export function hasActiveRelationshipCriteria(state: RelationshipListQueryState): boolean {

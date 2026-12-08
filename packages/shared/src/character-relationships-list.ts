@@ -8,6 +8,7 @@ import {
   RelationshipReaderScopeSchema,
   RelationshipTypeSchema,
   SafeBookStateViewSchema,
+  SafeParticipantViewSchema,
   SafeRelationshipEdgeViewSchema,
 } from "./character-relationships.js";
 import {
@@ -86,33 +87,37 @@ const refineCharacterRelationshipListQuery = (
   }
 };
 
+const characterRelationshipListCriteriaFields = {
+  ...readingPositionQueryFields,
+  ...paginationQueryFields({
+    pageSizeDefault: CHARACTER_RELATIONSHIP_LIST_LIMITS.pageSizeDefault,
+  }),
+  bookId: z.uuid().optional(),
+  categories: queryStringArray(RelationshipCategorySchema),
+  contextBookId: z.uuid().optional(),
+  isCanonical: z.stringbool().optional(),
+  q: z
+    .string()
+    .transform(normalizeSearch)
+    .pipe(
+      z
+        .string()
+        .min(CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMin)
+        .max(CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMax)
+        .optional(),
+    )
+    .optional(),
+  relationshipTypes: queryStringArray(RelationshipTypeSchema),
+  sort: CharacterRelationshipListSortSchema.default("name_asc"),
+  statuses: queryStringArray(RelationshipBookStateStatusSchema),
+};
+
 export const CharacterRelationshipListQuerySchema = z
   .object({
-    ...readingPositionQueryFields,
-    ...paginationQueryFields({
-      pageSizeDefault: CHARACTER_RELATIONSHIP_LIST_LIMITS.pageSizeDefault,
-    }),
-    bookId: z.uuid().optional(),
-    categories: queryStringArray(RelationshipCategorySchema),
-    contextBookId: z.uuid().optional(),
-    isCanonical: z.stringbool().optional(),
+    ...characterRelationshipListCriteriaFields,
     otherCharacterId: z.uuid().optional(),
-    q: z
-      .string()
-      .transform(normalizeSearch)
-      .pipe(
-        z
-          .string()
-          .min(CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMin)
-          .max(CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMax)
-          .optional(),
-      )
-      .optional(),
-    relationshipTypes: queryStringArray(RelationshipTypeSchema),
     scope: RelationshipReaderScopeSchema,
     scopeId: z.uuid(),
-    sort: CharacterRelationshipListSortSchema.default("name_asc"),
-    statuses: queryStringArray(RelationshipBookStateStatusSchema),
   })
   .superRefine(refineCharacterRelationshipListQuery);
 
@@ -134,4 +139,37 @@ export const PaginatedCharacterRelationshipListViewSchema = createPaginatedSchem
 
 export type PaginatedCharacterRelationshipListView = z.infer<
   typeof PaginatedCharacterRelationshipListViewSchema
+>;
+
+export const CharacterRelationshipGroupsQuerySchema = z
+  .object({
+    ...characterRelationshipListCriteriaFields,
+    characterId: z.uuid(),
+  })
+  .superRefine((value, ctx) =>
+    refineCharacterRelationshipListQuery(
+      { ...value, scope: "character", scopeId: value.characterId },
+      ctx,
+    ),
+  );
+
+export type CharacterRelationshipGroupsQuery = z.infer<
+  typeof CharacterRelationshipGroupsQuerySchema
+>;
+
+export const CharacterRelationshipGroupViewSchema = z.object({
+  counterpart: SafeParticipantViewSchema,
+  relationships: z.array(CharacterRelationshipListItemViewSchema),
+});
+
+export type CharacterRelationshipGroupView = z.infer<typeof CharacterRelationshipGroupViewSchema>;
+
+export const PaginatedCharacterRelationshipGroupsViewSchema = createPaginatedSchema(
+  CharacterRelationshipGroupViewSchema,
+).extend({
+  relationshipCount: z.number().int(),
+});
+
+export type PaginatedCharacterRelationshipGroupsView = z.infer<
+  typeof PaginatedCharacterRelationshipGroupsViewSchema
 >;

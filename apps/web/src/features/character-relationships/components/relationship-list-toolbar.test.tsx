@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import type { Nullable } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
+import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,11 +14,19 @@ import type { RelationshipBookOption } from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
 
 import {
+  makeRelationshipGroupsPage,
   makeRelationshipListItem,
   makeRelationshipPage,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
 import { RelationshipList } from "./relationship-list";
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 type ListRender = {
   bookOptions?: readonly RelationshipBookOption[];
@@ -37,6 +46,11 @@ const copy = messages.relationships;
 const BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 const FILTERED_BOOK_ID = "7b7b7b7b-0000-4000-8000-000000000004";
 const CHARACTER_ID = RELATIONSHIP_FIXTURE.geralt.id;
+
+const LIST_PATHS = {
+  flat: "/api/character-relationships",
+  groups: "/api/character-relationships/groups",
+} as const;
 
 const SCOPES = {
   book: { bookId: BOOK_ID, kind: "book" },
@@ -88,7 +102,7 @@ function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
 function listRequests(): URL[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
-    .filter((url) => url.pathname === "/api/character-relationships");
+    .filter((url) => url.pathname === LIST_PATHS.flat || url.pathname === LIST_PATHS.groups);
 }
 
 async function openFilters(): Promise<HTMLElement> {
@@ -118,8 +132,16 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = String(init?.method ?? "GET").toUpperCase();
-    if (method === "GET" && url.pathname === "/api/character-relationships") {
+    if (method === "GET" && url.pathname === LIST_PATHS.flat) {
       return json(makeRelationshipPage([makeRelationshipListItem()]));
+    }
+    if (method === "GET" && url.pathname === LIST_PATHS.groups) {
+      const item = makeRelationshipListItem();
+      return json(
+        makeRelationshipGroupsPage([
+          { counterpart: item.relationship.target, relationships: [item] },
+        ]),
+      );
     }
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });

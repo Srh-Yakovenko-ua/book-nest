@@ -4,15 +4,21 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
 import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
-import type { RelationshipScope } from "../model/relationship-scope";
+import type { BookOrSeriesRelationshipScope, RelationshipScope } from "../model/relationship-scope";
 
 import { useRelationshipList } from "../api/use-relationship-list";
-import { isGlobalCharacterScope, toRelationshipScopeKey } from "../model/relationship-scope";
+import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useRelationshipListQuery } from "../model/use-relationship-list-query";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
+import { CharacterRelationshipGroups } from "./character-relationship-groups";
 import { RelationshipListContent, toRelationshipListView } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
+import { RelationshipResultsSection } from "./relationship-results-section";
+
+type FlatRelationshipListProps = Omit<RelationshipListProps, "bookOptions" | "scope"> & {
+  scope: BookOrSeriesRelationshipScope;
+};
 
 type RelationshipListProps = {
   bookOptions?: readonly RelationshipBookOption[];
@@ -31,17 +37,34 @@ export function RelationshipList({
   onOpen,
   scope,
 }: RelationshipListProps) {
+  const listProps = { onCreate, onDelete, onEdit, onOpen };
+
+  if (scope.kind === "character") {
+    return (
+      <CharacterRelationshipGroups {...listProps} bookOptions={bookOptions ?? []} scope={scope} />
+    );
+  }
+  return <FlatRelationshipList {...listProps} scope={scope} />;
+}
+
+function FlatRelationshipList({
+  onCreate,
+  onDelete,
+  onEdit,
+  onOpen,
+  scope,
+}: FlatRelationshipListProps) {
   const t = useTranslations("relationships.list");
+  const resultsStartRef = useRef<HTMLElement>(null);
   const query = useRelationshipListQuery(scope);
   const list = useRelationshipList({ criteria: query.criteria, scope });
-  const resultsStartRef = useRef<HTMLDivElement>(null);
 
   const items = list.data?.items ?? [];
   const totalCount = list.data?.totalCount ?? items.length;
   const view = toRelationshipListView({
     hasActiveCriteria: query.hasActiveCriteria,
-    items,
     list,
+    resultCount: items.length,
   });
   const actions = { onDelete, onEdit };
 
@@ -62,17 +85,10 @@ export function RelationshipList({
   }
 
   return (
-    <section
-      className="flex scroll-mt-[calc(var(--shell-header-height)+1rem)] flex-col gap-4"
-      ref={resultsStartRef}
-    >
+    <RelationshipResultsSection ref={resultsStartRef}>
       <h2 className="sr-only">{t("heading")}</h2>
       {view === "emptyScope" ? null : (
-        <RelationshipListToolbar
-          bookOptions={isGlobalCharacterScope(scope) ? (bookOptions ?? null) : null}
-          onCreate={onCreate}
-          query={query}
-        />
+        <RelationshipListToolbar bookOptions={null} onCreate={onCreate} query={query} />
       )}
       <RelationshipListContent
         actions={actions}
@@ -85,6 +101,6 @@ export function RelationshipList({
         totalCount={totalCount}
         view={view}
       />
-    </section>
+    </RelationshipResultsSection>
   );
 }

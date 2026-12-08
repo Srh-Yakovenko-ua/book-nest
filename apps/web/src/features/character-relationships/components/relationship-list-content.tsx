@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
+import type { CharacterRelationshipListItemView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
@@ -14,12 +14,8 @@ import { cn } from "@/lib/utils";
 
 import type { useRelationshipList } from "../api/use-relationship-list";
 import type { RelationshipActions } from "../model/relationship-adapter";
-import type { RelationshipScope } from "../model/relationship-scope";
+import type { BookOrSeriesRelationshipScope } from "../model/relationship-scope";
 
-import {
-  isGlobalCharacterScope,
-  toRelationshipFocusCharacterId,
-} from "../model/relationship-scope";
 import { RelationshipCard } from "./relationship-card";
 import { RelationshipCardSkeleton } from "./relationship-card-skeleton";
 import { RelationshipsErrorState } from "./relationships-error-state";
@@ -29,6 +25,8 @@ const RELATIONSHIP_LIST_GRID = {
   skeletonCount: 4,
 } as const;
 
+export type RelationshipListView = "emptyScope" | "error" | "loading" | "noResults" | "results";
+
 type RelationshipListContentProps = {
   actions: RelationshipActions;
   items: CharacterRelationshipListItemView[];
@@ -36,14 +34,17 @@ type RelationshipListContentProps = {
   onClearCriteria: () => void;
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
-  scope: RelationshipScope;
+  scope: BookOrSeriesRelationshipScope;
   totalCount: number;
   view: RelationshipListView;
 };
 
-type RelationshipListQuery = ReturnType<typeof useRelationshipList>;
+type RelationshipListLoadState = {
+  isLoadingError: boolean;
+  isPending: boolean;
+};
 
-type RelationshipListView = "emptyScope" | "error" | "loading" | "noResults" | "results";
+type RelationshipListQuery = ReturnType<typeof useRelationshipList>;
 
 export function RelationshipListContent({
   actions,
@@ -57,7 +58,6 @@ export function RelationshipListContent({
   view,
 }: RelationshipListContentProps) {
   const t = useTranslations("relationships.list");
-  const focusCharacterId: Nullable<string> = toRelationshipFocusCharacterId(scope);
   const createAction: EmptyStateAction | undefined =
     onCreate === undefined ? undefined : { icon: "plus", label: t("empty.create") };
 
@@ -112,10 +112,9 @@ export function RelationshipListContent({
                 <li className="flex min-w-0" key={item.relationship.id}>
                   <RelationshipCard
                     actions={actions}
-                    focusCharacterId={focusCharacterId}
+                    focusCharacterId={null}
                     item={item}
                     onOpen={onOpen}
-                    showBookSummaries={isGlobalCharacterScope(scope)}
                   />
                 </li>
               ))}
@@ -151,15 +150,15 @@ export function RelationshipListContent({
 
 export function toRelationshipListView({
   hasActiveCriteria,
-  items,
   list,
+  resultCount,
 }: {
   hasActiveCriteria: boolean;
-  items: CharacterRelationshipListItemView[];
-  list: RelationshipListQuery;
+  list: RelationshipListLoadState;
+  resultCount: number;
 }): RelationshipListView {
   if (list.isLoadingError) return "error";
   if (list.isPending) return "loading";
-  if (items.length > 0) return "results";
+  if (resultCount > 0) return "results";
   return hasActiveCriteria ? "noResults" : "emptyScope";
 }

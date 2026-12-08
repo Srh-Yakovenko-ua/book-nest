@@ -20,6 +20,7 @@ import type { RelationshipScope } from "../model/relationship-scope";
 
 import {
   makeNumberedRelationshipItem,
+  makeRelationshipGroupsPage,
   makeRelationshipPage,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
@@ -35,6 +36,11 @@ type ListRender = {
 type ListReply = (url: URL) => Promise<Response>;
 
 const copy = messages.relationships;
+
+const LIST_PATHS = {
+  flat: "/api/character-relationships",
+  groups: "/api/character-relationships/groups",
+} as const;
 
 const SCOPES = {
   book: { bookId: RELATIONSHIP_FIXTURE.book.id, kind: "book" },
@@ -60,6 +66,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 const openDetails = vi.fn<(relationshipId: string) => void>();
 const viewport = mockIntersectionObserver();
 
+let respondToGroups: ListReply;
 let respondToList: ListReply;
 
 function deferredResponse() {
@@ -96,7 +103,7 @@ function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
 function listRequests(): URL[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
-    .filter((url) => url.pathname === "/api/character-relationships");
+    .filter((url) => url.pathname === LIST_PATHS.flat);
 }
 
 function openLabel(item: CharacterRelationshipListItemView): string {
@@ -134,14 +141,23 @@ function twoPages(
 }
 
 beforeEach(() => {
+  respondToGroups = () =>
+    json(
+      makeRelationshipGroupsPage([
+        { counterpart: ITEMS.first.relationship.target, relationships: [ITEMS.first] },
+      ]),
+    );
   respondToList = () => json(makeRelationshipPage([ITEMS.first]));
 
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = String(init?.method ?? "GET").toUpperCase();
-    if (method === "GET" && url.pathname === "/api/character-relationships") {
+    if (method === "GET" && url.pathname === LIST_PATHS.flat) {
       return respondToList(url);
+    }
+    if (method === "GET" && url.pathname === LIST_PATHS.groups) {
+      return respondToGroups(url);
     }
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });
@@ -192,6 +208,7 @@ describe("RelationshipList empty states", () => {
   it.each(Object.values(SCOPES))(
     "describes an empty $kind scope in its own words",
     async (scope) => {
+      respondToGroups = () => json(makeRelationshipGroupsPage([]));
       respondToList = () => json(makeRelationshipPage([]));
 
       renderList({ scope });
@@ -210,6 +227,7 @@ describe("RelationshipList empty states", () => {
   it.each(Object.values(SCOPES))(
     "greets an empty $kind scope with the guided-start art",
     async (scope) => {
+      respondToGroups = () => json(makeRelationshipGroupsPage([]));
       respondToList = () => json(makeRelationshipPage([]));
 
       renderList({ scope });
