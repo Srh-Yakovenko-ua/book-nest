@@ -17,7 +17,7 @@ import {
   paginationQueryFields,
   readingPositionQueryFields,
 } from "./common.js";
-import { queryStringArray } from "./internal.js";
+import { CountSchema, queryStringArray } from "./internal.js";
 
 export const CHARACTER_RELATIONSHIP_LIST_LIMITS = {
   pageSizeDefault: 20,
@@ -164,9 +164,17 @@ export const CharacterRelationshipGroupViewSchema = z.object({
 
 export type CharacterRelationshipGroupView = z.infer<typeof CharacterRelationshipGroupViewSchema>;
 
+export const RelationshipCategoryCountsSchema = z.object({
+  all: CountSchema,
+  byCategory: z.record(RelationshipCategorySchema, CountSchema),
+});
+
+export type RelationshipCategoryCounts = z.infer<typeof RelationshipCategoryCountsSchema>;
+
 export const PaginatedCharacterRelationshipGroupsViewSchema = createPaginatedSchema(
   CharacterRelationshipGroupViewSchema,
 ).extend({
+  categoryCounts: RelationshipCategoryCountsSchema,
   relationshipCount: z.number().int(),
 });
 

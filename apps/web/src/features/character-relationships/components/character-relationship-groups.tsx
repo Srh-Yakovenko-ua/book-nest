@@ -9,12 +9,14 @@ import type { RelationshipActions, RelationshipBookOption } from "../model/relat
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
 
 import { useRelationshipGroups } from "../api/use-relationship-groups";
+import { toVisibleRelationshipCategories } from "../model/relationship-category-counts";
 import {
   countRelationshipFilterValues,
   toRelationshipAdvancedFilters,
 } from "../model/relationship-list-query";
 import { isGlobalCharacterScope, toRelationshipScopeKey } from "../model/relationship-scope";
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
+import { useRelationshipCategoryCounts } from "../model/use-relationship-category-counts";
 import { useRelationshipFilterChips } from "../model/use-relationship-filter-chips";
 import { useRelationshipListQuery } from "../model/use-relationship-list-query";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
@@ -45,6 +47,12 @@ export function CharacterRelationshipGroups({
   const groupsQuery = useRelationshipGroups({ criteria: query.criteria, scope });
   const filterBookOptions = isGlobalCharacterScope(scope) ? bookOptions : null;
   const chips = useRelationshipFilterChips({ bookOptions: filterBookOptions, query });
+  const scopeKey = toRelationshipScopeKey(scope);
+  const categoryCounts = useRelationshipCategoryCounts({
+    counts: groupsQuery.data?.categoryCounts ?? null,
+    criteria: query.criteria,
+    scopeKey,
+  });
 
   const groups = groupsQuery.data?.groups ?? [];
   const view = toRelationshipListView({
@@ -58,10 +66,7 @@ export function CharacterRelationshipGroups({
     isFetching: groupsQuery.isFetching,
     isResultsRendered: view === "results",
     renderedCount: groups.length,
-    scrollScope: toRelationshipScrollScope({
-      criteria: query.criteria,
-      scopeKey: toRelationshipScopeKey(scope),
-    }),
+    scrollScope: toRelationshipScrollScope({ criteria: query.criteria, scopeKey }),
   });
 
   function openDetails(relationshipId: string) {
@@ -84,8 +89,15 @@ export function CharacterRelationshipGroups({
           activeFilterCount={countRelationshipFilterValues(
             toRelationshipAdvancedFilters(query.state),
           )}
-          allCategoriesLabel={t("allCategories")}
           bookOptions={filterBookOptions}
+          categoryChips={{
+            allLabel: t("allCategories"),
+            counts: categoryCounts.counts,
+            visibleCategories: toVisibleRelationshipCategories({
+              selected: query.state.relCat,
+              visibilityBasis: categoryCounts.visibilityBasis,
+            }),
+          }}
           footer={<ActiveFilters chips={chips} onClearAll={query.clearCriteria} />}
           query={query}
         />

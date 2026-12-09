@@ -11,10 +11,13 @@ import type {
   MediaView,
   PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
+  RelationshipCategoryCounts,
   SafeBookStateView,
   SafeParticipantView,
   SafeRelationshipEdgeView,
 } from "@app/shared";
+
+import { RelationshipCategoryCountsSchema, RelationshipCategorySchema } from "@app/shared";
 
 type CharacterIdentity = Pick<SafeParticipantView, "id" | "name">;
 
@@ -25,7 +28,7 @@ type CharacterPage<Item> = Omit<PaginatedCharacterRelationshipListView, "items">
 type RelationshipGroupsPageMeta = Partial<
   Pick<
     PaginatedCharacterRelationshipGroupsView,
-    "page" | "pagesCount" | "relationshipCount" | "totalCount"
+    "categoryCounts" | "page" | "pagesCount" | "relationshipCount" | "totalCount"
   >
 >;
 
@@ -262,6 +265,7 @@ export function makeRelationshipGroupsPage(
   meta: RelationshipGroupsPageMeta = {},
 ): PaginatedCharacterRelationshipGroupsView {
   return {
+    categoryCounts: meta.categoryCounts ?? countRelationshipCategories(groups),
     items: groups,
     page: meta.page ?? 1,
     pagesCount: meta.pagesCount ?? (groups.length === 0 ? 0 : 1),
@@ -327,4 +331,21 @@ export function makeRosterCharacter({ id, name }: CharacterIdentity): BookCharac
     status: null,
     statusCustomText: null,
   };
+}
+
+function countRelationshipCategories(
+  groups: CharacterRelationshipGroupView[],
+): RelationshipCategoryCounts {
+  const categories = groups.flatMap((group) =>
+    group.relationships.map((item) => item.relationship.category),
+  );
+  return RelationshipCategoryCountsSchema.parse({
+    all: categories.length,
+    byCategory: Object.fromEntries(
+      RelationshipCategorySchema.options.map((category) => [
+        category,
+        categories.filter((itemCategory) => itemCategory === category).length,
+      ]),
+    ),
+  });
 }

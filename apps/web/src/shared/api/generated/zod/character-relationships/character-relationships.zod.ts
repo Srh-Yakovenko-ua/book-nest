@@ -1182,6 +1182,12 @@ export const characterRelationshipsControllerListGroupsResponsePageSizeMax = 900
 export const characterRelationshipsControllerListGroupsResponseTotalCountMin = -9007199254740991;
 export const characterRelationshipsControllerListGroupsResponseTotalCountMax = 9007199254740991;
 
+export const characterRelationshipsControllerListGroupsResponseCategoryCountsAllMin = 0;
+export const characterRelationshipsControllerListGroupsResponseCategoryCountsAllMax = 9007199254740991;
+
+export const characterRelationshipsControllerListGroupsResponseCategoryCountsByCategoryMinOne = 0;
+export const characterRelationshipsControllerListGroupsResponseCategoryCountsByCategoryMaxOne = 9007199254740991;
+
 export const characterRelationshipsControllerListGroupsResponseRelationshipCountMin =
   -9007199254740991;
 export const characterRelationshipsControllerListGroupsResponseRelationshipCountMax = 9007199254740991;
@@ -1540,6 +1546,19 @@ export const CharacterRelationshipsControllerListGroupsResponse = zod.object({
     .int()
     .min(characterRelationshipsControllerListGroupsResponseTotalCountMin)
     .max(characterRelationshipsControllerListGroupsResponseTotalCountMax),
+  categoryCounts: zod.object({
+    all: zod
+      .int()
+      .min(characterRelationshipsControllerListGroupsResponseCategoryCountsAllMin)
+      .max(characterRelationshipsControllerListGroupsResponseCategoryCountsAllMax),
+    byCategory: zod.record(
+      zod.string(),
+      zod
+        .int()
+        .min(characterRelationshipsControllerListGroupsResponseCategoryCountsByCategoryMinOne)
+        .max(characterRelationshipsControllerListGroupsResponseCategoryCountsByCategoryMaxOne),
+    ),
+  }),
   relationshipCount: zod
     .int()
     .min(characterRelationshipsControllerListGroupsResponseRelationshipCountMin)

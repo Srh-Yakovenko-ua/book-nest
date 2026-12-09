@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { PaginatedCharacterRelationshipGroupsViewDtoCategoryCounts } from "./paginatedCharacterRelationshipGroupsViewDtoCategoryCounts";
 import type { PaginatedCharacterRelationshipGroupsViewDtoItemsItem } from "./paginatedCharacterRelationshipGroupsViewDtoItemsItem";
 
 export interface PaginatedCharacterRelationshipGroupsViewDto {
@@ -29,6 +30,7 @@ export interface PaginatedCharacterRelationshipGroupsViewDto {
    * @maximum 9007199254740991
    */
   totalCount: number;
+  categoryCounts: PaginatedCharacterRelationshipGroupsViewDtoCategoryCounts;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
