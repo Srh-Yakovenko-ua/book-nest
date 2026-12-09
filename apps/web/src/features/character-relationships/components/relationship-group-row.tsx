@@ -55,16 +55,16 @@ export function RelationshipGroupRow({
 
   return (
     <li
-      className="relative flex min-w-0 items-start gap-3 rounded-lg p-2 transition-colors hover:bg-muted"
+      className="relative flex min-w-0 items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted"
       data-relationship-id={relationship.id}
     >
       <span
         aria-hidden
-        className={cn("grid size-9 shrink-0 place-items-center rounded-lg border", tone.chip)}
+        className={cn("grid size-8 shrink-0 place-items-center rounded-lg border", tone.chip)}
       >
         <ToneIcon className={cn("size-4", tone.iconColor)} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <button
           className="flex min-w-0 cursor-pointer flex-col gap-0.5 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
           onClick={() => onOpen(relationship.id)}

@@ -6,6 +6,8 @@ import type {
   PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
   ReadingPosition,
+  RelationshipCategory,
+  RelationshipCategoryCounts,
   SafeBookStateView,
   SafeParticipantView,
   SafeRelationshipEdgeView,
@@ -15,6 +17,7 @@ import {
   CHARACTER_RELATIONSHIP_ERROR_CODES,
   CharacterGenderSchema,
   readingPositionFromQuery,
+  RelationshipCategorySchema,
 } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
@@ -26,6 +29,7 @@ import type {
   SafeParticipants,
 } from "../domain/relationship-reader-projection.js";
 import type {
+  RelationshipCategoryCountRow,
   RelationshipGroupIds,
   RelationshipListFilters,
   RelationshipListItemRow,
@@ -102,11 +106,12 @@ export class CharacterRelationshipsListService {
     if (context.scope.kind !== "global" && context.books.size === 0) {
       return {
         ...buildPaginator({ items: [], pageNumber, pageSize, totalCount: 0 }),
+        categoryCounts: toCategoryCounts([]),
         relationshipCount: 0,
       };
     }
-    const { groupCount, groups, relationshipCount } = await this.listRepository.searchVisibleGroups(
-      {
+    const { categoryCountRows, groupCount, groups, relationshipCount } =
+      await this.listRepository.searchVisibleGroups({
         ...pageSlice({ pageNumber, pageSize }),
         characterFocus: { characterId, otherCharacterId: null },
         filters: listFiltersOf(query),
@@ -114,8 +119,7 @@ export class CharacterRelationshipsListService {
         scope: context.scope,
         sort: query.sort,
         userId,
-      },
-    );
+      });
     const items = await this.hydrateItems({
       context,
       ids: groups.flatMap((group) => group.relationshipIds),
@@ -129,6 +133,7 @@ export class CharacterRelationshipsListService {
         pageSize,
         totalCount: groupCount,
       }),
+      categoryCounts: toCategoryCounts(categoryCountRows),
       relationshipCount,
     };
   }
@@ -287,6 +292,20 @@ function listFiltersOf(query: RelationshipListFilters): RelationshipListFilters 
     q: query.q,
     relationshipTypes: query.relationshipTypes,
     statuses: query.statuses,
+  };
+}
+
+function toCategoryCounts(rows: RelationshipCategoryCountRow[]): RelationshipCategoryCounts {
+  const countByCategory = new Map(rows.map((row) => [row.category, row.count]));
+  const byCategory = Object.fromEntries(
+    RelationshipCategorySchema.options.map((category) => [
+      category,
+      countByCategory.get(category) ?? 0,
+    ]),
+  ) as Record<RelationshipCategory, number>;
+  return {
+    all: rows.reduce((total, row) => total + row.count, 0),
+    byCategory,
   };
 }
 

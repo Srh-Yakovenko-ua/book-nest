@@ -3,8 +3,10 @@ import type {
   CharacterRelationshipListSort,
   Nullable,
   RelationshipBookStateStatus,
+  RelationshipCategory,
 } from "@app/shared";
 
+import { RelationshipCategorySchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 
@@ -20,6 +22,11 @@ import { PrismaService } from "../../../core/database/prisma.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { ACTIVE_PARTICIPANTS_SCOPE } from "./character-relationships.repository.js";
 
+export type RelationshipCategoryCountRow = {
+  category: Nullable<RelationshipCategory>;
+  count: number;
+};
+
 export type RelationshipGroupIds = {
   counterpartId: string;
   relationshipIds: string[];
@@ -30,6 +37,7 @@ export type RelationshipGroupsSearchInput = Omit<RelationshipListSearchInput, "c
 };
 
 export type RelationshipGroupsSearchResult = {
+  categoryCountRows: RelationshipCategoryCountRow[];
   groupCount: number;
   groups: RelationshipGroupIds[];
   relationshipCount: number;
@@ -107,6 +115,11 @@ const IdRowSchema = z.object({ id: z.string() });
 
 const CountRowSchema = z.object({ count: z.number() });
 
+const CategoryCountRowSchema = z.object({
+  category: RelationshipCategorySchema.nullable(),
+  count: z.number(),
+});
+
 const GroupCountRowSchema = z.object({ groupCount: z.number(), relationshipCount: z.number() });
 
 const GroupEdgeRowSchema = z.object({ counterpartId: z.string(), id: z.string() });
@@ -144,27 +157,18 @@ const CANDIDATE_ORDER_BY: Record<CharacterRelationshipListSort, Prisma.Sql> = {
   recently_updated: Prisma.sql`visible_changed_at DESC, id ASC`,
 };
 
-const GROUP_ORDER_BY: Record<
-  CharacterRelationshipListSort,
-  { edgesWithinGroup: Prisma.Sql; groups: Prisma.Sql }
-> = {
-  name_asc: {
-    edgesWithinGroup: Prisma.sql`matching.created_at ASC, matching.id ASC`,
-    groups: Prisma.sql`name ASC, counterpart_id ASC`,
-  },
-  name_desc: {
-    edgesWithinGroup: Prisma.sql`matching.created_at ASC, matching.id ASC`,
-    groups: Prisma.sql`name DESC, counterpart_id ASC`,
-  },
-  newest: {
-    edgesWithinGroup: Prisma.sql`matching.created_at DESC, matching.id ASC`,
-    groups: Prisma.sql`last_created DESC, counterpart_id ASC`,
-  },
-  recently_updated: {
-    edgesWithinGroup: Prisma.sql`matching.visible_changed_at DESC, matching.id ASC`,
-    groups: Prisma.sql`last_changed DESC, counterpart_id ASC`,
-  },
+const GROUP_ORDER_BY: Record<CharacterRelationshipListSort, Prisma.Sql> = {
+  name_asc: Prisma.sql`name ASC, counterpart_id ASC`,
+  name_desc: Prisma.sql`name DESC, counterpart_id ASC`,
+  newest: Prisma.sql`last_created DESC, counterpart_id ASC`,
+  recently_updated: Prisma.sql`last_changed DESC, counterpart_id ASC`,
 };
+
+const EDGES_WITHIN_GROUP_ORDER_BY = Prisma.sql`
+  array_position(${RelationshipCategorySchema.options}::text[], matching.category) ASC NULLS LAST,
+  matching.created_at ASC,
+  matching.id ASC
+`;
 
 @Injectable()
 export class CharacterRelationshipsListRepository {
@@ -244,8 +248,12 @@ export class CharacterRelationshipsListRepository {
   }: RelationshipGroupsSearchInput): Promise<RelationshipGroupsSearchResult> {
     const candidates = buildCandidatesQuery(input);
     const where = buildCandidateWhere(input);
-    const order = GROUP_ORDER_BY[sort];
-    const [countRows, edgeRows] = await Promise.all([
+    const whereIgnoringCategories = buildCandidateWhere({
+      ...input,
+      filters: { ...input.filters, categories: undefined },
+    });
+    const groupOrder = GROUP_ORDER_BY[sort];
+    const [countRows, edgeRows, categoryCountRows] = await Promise.all([
       this.prisma.$queryRaw(Prisma.sql`
         ${candidates}
         SELECT
@@ -256,13 +264,13 @@ export class CharacterRelationshipsListRepository {
       this.prisma.$queryRaw(Prisma.sql`
         ${candidates},
         matching AS (
-          SELECT id, counterpart_id, primary_name, created_at, visible_changed_at
+          SELECT id, counterpart_id, primary_name, category, created_at, visible_changed_at
           FROM candidates WHERE ${where}
         ),
         page_groups AS (
           SELECT
             counterpart_id,
-            ROW_NUMBER() OVER (ORDER BY ${order.groups}) AS group_rank
+            ROW_NUMBER() OVER (ORDER BY ${groupOrder}) AS group_rank
           FROM (
             SELECT
               counterpart_id,
@@ -272,17 +280,24 @@ export class CharacterRelationshipsListRepository {
             FROM matching
             GROUP BY counterpart_id
           ) grouped
-          ORDER BY ${order.groups}
+          ORDER BY ${groupOrder}
           LIMIT ${take} OFFSET ${skip}
         )
         SELECT matching.id, matching.counterpart_id AS "counterpartId"
         FROM page_groups
         JOIN matching ON matching.counterpart_id = page_groups.counterpart_id
-        ORDER BY page_groups.group_rank ASC, ${order.edgesWithinGroup}
+        ORDER BY page_groups.group_rank ASC, ${EDGES_WITHIN_GROUP_ORDER_BY}
+      `),
+      this.prisma.$queryRaw(Prisma.sql`
+        ${candidates}
+        SELECT category, (count(*))::int AS "count"
+        FROM candidates WHERE ${whereIgnoringCategories}
+        GROUP BY category
       `),
     ]);
     const totals = z.array(GroupCountRowSchema).parse(countRows)[0];
     return {
+      categoryCountRows: z.array(CategoryCountRowSchema).parse(categoryCountRows),
       groupCount: totals?.groupCount ?? 0,
       groups: groupEdgesByCounterpart(z.array(GroupEdgeRowSchema).parse(edgeRows)),
       relationshipCount: totals?.relationshipCount ?? 0,

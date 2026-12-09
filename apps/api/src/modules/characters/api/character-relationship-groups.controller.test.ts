@@ -12,6 +12,7 @@ import {
   CHARACTER_RELATIONSHIP_ERROR_CODES,
   PaginatedCharacterRelationshipGroupsViewSchema,
   PaginatedCharacterRelationshipListViewSchema,
+  RelationshipCategorySchema,
 } from "@app/shared";
 import { HttpStatus } from "@nestjs/common";
 import request from "supertest";
@@ -73,7 +74,11 @@ type GroupsQuery = Record<string, number | string>;
 
 type GroupSummary = { counterpartId: string; relationshipIds: string[] };
 
+type PagedCircle = { arya: GroupSummary; bran: GroupSummary; hub: string; tom: GroupSummary };
+
 type StateSeed = Partial<UpsertRelationshipBookState> & { bookId: string };
+
+type TwoBooks = { ged: string; tehanuBookId: string; tenar: string; tenarEdge: string };
 
 let context: AuthTestContext;
 let app: INestApplication;
@@ -97,6 +102,18 @@ afterAll(async () => {
 
 function authed(method: "get" | "post", path: string, token: string): request.Test {
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
+}
+
+function categoryCounts(
+  all: number,
+  nonZero: Partial<Record<RelationshipCategory, number>> = {},
+): { all: number; byCategory: Record<string, number> } {
+  return {
+    all,
+    byCategory: Object.fromEntries(
+      RelationshipCategorySchema.options.map((category) => [category, nonZero[category] ?? 0]),
+    ),
+  };
 }
 
 async function createBook(
@@ -196,6 +213,10 @@ function includesErrorOn(field: string): unknown {
   return expect.arrayContaining([expect.objectContaining({ field, message: expect.any(String) })]);
 }
 
+function pageOfTwo(characterId: string, pageNumber: number): GroupsQuery {
+  return { characterId, pageNumber, pageSize: 2 };
+}
+
 function readingFields(currentPage: number | undefined): Record<string, unknown> {
   if (currentPage === undefined) {
     return {};
@@ -218,6 +239,70 @@ async function seedCircle(token: string): Promise<Circle> {
     type: "friend_of",
   });
   return { cob, cobEnemy, ged, jasper, jasperFriend, jasperRival, vetch, vetchFriend };
+}
+
+async function seedHiddenMentorship(
+  token: string,
+): Promise<{ bookId: string; edgeId: string; ged: string; ogion: string }> {
+  const bookId = await createBook(token, { currentPage: 60, title: "Tales from Earthsea" });
+  const [ogion, ged] = await createCast(token, ["Ogion", "Ged"]);
+  const edgeId = await createEdge(token, {
+    isCanonical: true,
+    source: ogion,
+    sourceLabel: "master",
+    states: [
+      {
+        bookId,
+        description: "Dies on the mountain",
+        isDescriptionSpoiler: true,
+        isTypeSpoiler: true,
+      },
+    ],
+    target: ged,
+    targetLabel: "apprentice",
+    type: "mentor_of",
+  });
+  return { bookId, edgeId, ged, ogion };
+}
+
+async function seedPagedCircle(token: string): Promise<PagedCircle> {
+  const [hub, arya, bran, tom] = await createCast(token, ["Mia", "Arya", "Bran", "Tom"]);
+  const aryaFriend = await createEdge(token, { source: hub, target: arya, type: "friend_of" });
+  const branAlly = await createEdge(token, { source: bran, target: hub, type: "ally_of" });
+  const tomCompanion = await createEdge(token, {
+    source: tom,
+    target: hub,
+    type: "companion_of",
+  });
+  const aryaRival = await createEdge(token, { source: arya, target: hub, type: "rival_of" });
+  const branEnemy = await createEdge(token, { source: hub, target: bran, type: "enemy_of" });
+  const tomDistrust = await createEdge(token, { source: hub, target: tom, type: "distrusts" });
+  const branMentor = await createEdge(token, { source: bran, target: hub, type: "mentor_of" });
+  return {
+    arya: { counterpartId: arya, relationshipIds: [aryaFriend, aryaRival] },
+    bran: { counterpartId: bran, relationshipIds: [branAlly, branEnemy, branMentor] },
+    hub,
+    tom: { counterpartId: tom, relationshipIds: [tomCompanion, tomDistrust] },
+  };
+}
+
+async function seedTwoBooks(token: string): Promise<TwoBooks> {
+  const tehanuBookId = await createBook(token, { title: "Tehanu" });
+  const shoreBookId = await createBook(token, { title: "The Farthest Shore" });
+  const [ged, tenar, lebannen] = await createCast(token, ["Ged", "Tenar", "Lebannen"]);
+  const tenarEdge = await createEdge(token, {
+    source: ged,
+    states: [{ bookId: tehanuBookId }],
+    target: tenar,
+    type: "friend_of",
+  });
+  await createEdge(token, {
+    source: ged,
+    states: [{ bookId: shoreBookId }],
+    target: lebannen,
+    type: "mentor_of",
+  });
+  return { ged, tehanuBookId, tenar, tenarEdge };
 }
 
 function sorted(values: string[]): string[] {
@@ -353,33 +438,6 @@ describe("GET /api/character-relationships/groups filters", () => {
 });
 
 describe("GET /api/character-relationships/groups pagination", () => {
-  type PagedCircle = { arya: GroupSummary; bran: GroupSummary; hub: string; tom: GroupSummary };
-
-  async function seedPagedCircle(token: string): Promise<PagedCircle> {
-    const [hub, arya, bran, tom] = await createCast(token, ["Mia", "Arya", "Bran", "Tom"]);
-    const aryaFriend = await createEdge(token, { source: hub, target: arya, type: "friend_of" });
-    const branAlly = await createEdge(token, { source: bran, target: hub, type: "ally_of" });
-    const tomCompanion = await createEdge(token, {
-      source: tom,
-      target: hub,
-      type: "companion_of",
-    });
-    const aryaRival = await createEdge(token, { source: arya, target: hub, type: "rival_of" });
-    const branEnemy = await createEdge(token, { source: hub, target: bran, type: "enemy_of" });
-    const tomDistrust = await createEdge(token, { source: hub, target: tom, type: "distrusts" });
-    const branMentor = await createEdge(token, { source: bran, target: hub, type: "mentor_of" });
-    return {
-      arya: { counterpartId: arya, relationshipIds: [aryaFriend, aryaRival] },
-      bran: { counterpartId: bran, relationshipIds: [branAlly, branEnemy, branMentor] },
-      hub,
-      tom: { counterpartId: tom, relationshipIds: [tomCompanion, tomDistrust] },
-    };
-  }
-
-  function pageOfTwo(characterId: string, pageNumber: number): GroupsQuery {
-    return { characterId, pageNumber, pageSize: 2 };
-  }
-
   it("keeps each group whole on its page and starts the next page with the next group", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedPagedCircle(accessToken);
@@ -499,7 +557,7 @@ describe("GET /api/character-relationships/groups sorting", () => {
     };
   }
 
-  it("orders groups by counterpart name and relationships by creation by default", async () => {
+  it("orders groups by counterpart name and relationships by category order by default", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedSortCircle(accessToken);
 
@@ -511,7 +569,7 @@ describe("GET /api/character-relationships/groups sorting", () => {
     });
   });
 
-  it("reverses the group order for name_desc and keeps relationships by creation", async () => {
+  it("reverses the group order for name_desc and keeps relationships in category order", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedSortCircle(accessToken);
 
@@ -523,16 +581,32 @@ describe("GET /api/character-relationships/groups sorting", () => {
     });
   });
 
-  it("orders groups by their newest relationship and relationships newest first", async () => {
+  it("orders groups by their newest relationship and keeps relationships in category order", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedSortCircle(accessToken);
 
     const page = await groupsPage(accessToken, { characterId: fixture.hub, sort: "newest" });
 
     expect(orderOf(page, fixture.arya)).toEqual({
-      aryaRelationships: [fixture.aryaRival, fixture.aryaFriend],
+      aryaRelationships: [fixture.aryaFriend, fixture.aryaRival],
       counterparts: [fixture.arya, fixture.tom, fixture.bran],
     });
+  });
+
+  it("puts a group's relationships in category order and oldest first within a category for every sort", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const [hub, rook] = await createCast(accessToken, ["Mia", "Rook"]);
+    const rival = await createEdge(accessToken, { source: hub, target: rook, type: "rival_of" });
+    const friend = await createEdge(accessToken, { source: rook, target: hub, type: "friend_of" });
+    const ally = await createEdge(accessToken, { source: hub, target: rook, type: "ally_of" });
+
+    const byName = await groupsPage(accessToken, { characterId: hub });
+    const newest = await groupsPage(accessToken, { characterId: hub, sort: "newest" });
+
+    expect({
+      byName: relationshipIdsOf(groupOf(byName, rook)),
+      newest: relationshipIdsOf(groupOf(newest, rook)),
+    }).toEqual({ byName: [friend, ally, rival], newest: [friend, ally, rival] });
   });
 
   it("orders groups by their newest matching relationship when a filter applies", async () => {
@@ -553,51 +627,6 @@ describe("GET /api/character-relationships/groups sorting", () => {
 });
 
 describe("GET /api/character-relationships/groups reader context", () => {
-  type TwoBooks = { ged: string; tehanuBookId: string; tenar: string; tenarEdge: string };
-
-  async function seedHiddenMentorship(
-    token: string,
-  ): Promise<{ bookId: string; edgeId: string; ged: string; ogion: string }> {
-    const bookId = await createBook(token, { currentPage: 60, title: "Tales from Earthsea" });
-    const [ogion, ged] = await createCast(token, ["Ogion", "Ged"]);
-    const edgeId = await createEdge(token, {
-      isCanonical: true,
-      source: ogion,
-      sourceLabel: "master",
-      states: [
-        {
-          bookId,
-          description: "Dies on the mountain",
-          isDescriptionSpoiler: true,
-          isTypeSpoiler: true,
-        },
-      ],
-      target: ged,
-      targetLabel: "apprentice",
-      type: "mentor_of",
-    });
-    return { bookId, edgeId, ged, ogion };
-  }
-
-  async function seedTwoBooks(token: string): Promise<TwoBooks> {
-    const tehanuBookId = await createBook(token, { title: "Tehanu" });
-    const shoreBookId = await createBook(token, { title: "The Farthest Shore" });
-    const [ged, tenar, lebannen] = await createCast(token, ["Ged", "Tenar", "Lebannen"]);
-    const tenarEdge = await createEdge(token, {
-      source: ged,
-      states: [{ bookId: tehanuBookId }],
-      target: tenar,
-      type: "friend_of",
-    });
-    await createEdge(token, {
-      source: ged,
-      states: [{ bookId: shoreBookId }],
-      target: lebannen,
-      type: "mentor_of",
-    });
-    return { ged, tehanuBookId, tenar, tenarEdge };
-  }
-
   it("masks a type-hidden relationship inside its group and still returns the counterpart", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedHiddenMentorship(accessToken);
@@ -678,6 +707,104 @@ describe("GET /api/character-relationships/groups reader context", () => {
       global: [fixture.tehanuBookId],
       inBook: [],
     });
+  });
+
+  it("lists a type-hidden relationship after the visible ones of its group", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { currentPage: 60, title: "Tales from Earthsea" });
+    const [ged, vetch] = await createCast(accessToken, ["Ged", "Vetch"]);
+    const hiddenEdge = await createEdge(accessToken, {
+      source: ged,
+      states: [{ bookId, isTypeSpoiler: true }],
+      target: vetch,
+      type: "companion_of",
+    });
+    const visibleEdge = await createEdge(accessToken, {
+      source: vetch,
+      states: [{ bookId }],
+      target: ged,
+      type: "friend_of",
+    });
+
+    const page = await groupsPage(accessToken, { characterId: ged, contextBookId: bookId });
+
+    expect(relationshipIdsOf(groupOf(page, vetch))).toEqual([visibleEdge, hiddenEdge]);
+  });
+});
+
+describe("GET /api/character-relationships/groups category counts", () => {
+  it("counts each matching relationship under its category and in all", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedCircle(accessToken);
+
+    const page = await groupsPage(accessToken, { characterId: fixture.ged });
+
+    expect(page.categoryCounts).toEqual(categoryCounts(4, { conflict: 2, social: 2 }));
+  });
+
+  it("ignores the category filter in the counts while the list still applies it", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedCircle(accessToken);
+
+    const page = await groupsPage(accessToken, {
+      categories: "conflict",
+      characterId: fixture.ged,
+    });
+
+    expect({
+      categoryCounts: page.categoryCounts,
+      relationshipCount: page.relationshipCount,
+    }).toEqual({
+      categoryCounts: categoryCounts(4, { conflict: 2, social: 2 }),
+      relationshipCount: 2,
+    });
+  });
+
+  it("applies the other criteria to the counts", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedCircle(accessToken);
+
+    const page = await groupsPage(accessToken, {
+      characterId: fixture.ged,
+      relationshipTypes: "friend_of",
+    });
+
+    expect(page.categoryCounts).toEqual(categoryCounts(2, { social: 2 }));
+  });
+
+  it("reports the counts of the whole result on every page", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedPagedCircle(accessToken);
+
+    const first = await groupsPage(accessToken, pageOfTwo(fixture.hub, 1));
+    const second = await groupsPage(accessToken, pageOfTwo(fixture.hub, 2));
+
+    const wholeResult = categoryCounts(7, { conflict: 2, mentorship: 1, social: 4 });
+    expect([first.categoryCounts, second.categoryCounts]).toEqual([wholeResult, wholeResult]);
+  });
+
+  it("counts a type-hidden relationship in all and under no category", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedHiddenMentorship(accessToken);
+
+    const page = await groupsPage(accessToken, {
+      characterId: fixture.ged,
+      contextBookId: fixture.bookId,
+    });
+
+    expect(page.categoryCounts).toEqual(categoryCounts(1));
+  });
+
+  it("leaves a relationship the context book does not show out of the counts", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedTwoBooks(accessToken);
+
+    const page = await groupsPage(accessToken, {
+      characterId: fixture.ged,
+      contextBookId: fixture.tehanuBookId,
+    });
+
+    expect(page.categoryCounts).toEqual(categoryCounts(1, { social: 1 }));
   });
 });
 

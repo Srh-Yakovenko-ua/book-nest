@@ -1562,6 +1562,8 @@ export * from "./paginatedCharacterRelationshipCustomTypesViewDto";
 export * from "./paginatedCharacterRelationshipCustomTypesViewDtoItemsItem";
 export * from "./paginatedCharacterRelationshipCustomTypesViewDtoItemsItemDirectionality";
 export * from "./paginatedCharacterRelationshipGroupsViewDto";
+export * from "./paginatedCharacterRelationshipGroupsViewDtoCategoryCounts";
+export * from "./paginatedCharacterRelationshipGroupsViewDtoCategoryCountsByCategory";
 export * from "./paginatedCharacterRelationshipGroupsViewDtoItemsItem";
 export * from "./paginatedCharacterRelationshipGroupsViewDtoItemsItemCounterpart";
 export * from "./paginatedCharacterRelationshipGroupsViewDtoItemsItemCounterpartAvatar";

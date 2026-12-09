@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import type {
   CharacterRelationshipGroupView,
   CharacterRelationshipListItemView,
+  RelationshipCategoryCounts,
   SafeBookStateView,
   SafeRelationshipEdgeView,
 } from "@app/shared";
@@ -50,7 +51,7 @@ type GroupsRender = {
   search?: string;
 };
 
-type GroupsReply = () => Promise<Response>;
+type GroupsReply = (url: URL) => Promise<Response>;
 
 type SymmetricItem = {
   edge: Partial<SafeRelationshipEdgeView>;
@@ -109,6 +110,20 @@ const GROUPS: Record<"ciri" | "yennefer", CharacterRelationshipGroupView> = {
   yennefer: { counterpart: PEOPLE.yennefer, relationships: [ITEMS.yenneferFriend] },
 };
 
+const CATEGORY_COUNTS: RelationshipCategoryCounts = {
+  all: 17,
+  byCategory: {
+    conflict: 2,
+    custom: 0,
+    family: 14,
+    hierarchy: 0,
+    mentorship: 0,
+    romantic: 1,
+    social: 0,
+    supernatural: 0,
+  },
+};
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 const openDetails = vi.fn<RelationshipAction>();
 
@@ -116,11 +131,12 @@ mockIntersectionObserver();
 
 let respondToGroups: GroupsReply;
 
-function categoryChip(name: string): HTMLElement {
-  return within(screen.getByRole("toolbar", { name: copy.toolbar.categoriesLabel })).getByRole(
-    "button",
-    { name },
-  );
+function categoryChip(label: string, count: number): HTMLElement {
+  return categoryChips().getByRole("button", { name: `${label} ${count}` });
+}
+
+function categoryChips() {
+  return within(screen.getByRole("toolbar", { name: copy.toolbar.categoriesLabel }));
 }
 
 function ciriGroupReply(item: CharacterRelationshipListItemView): GroupsReply {
@@ -207,7 +223,7 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = String(init?.method ?? "GET").toUpperCase();
-    if (method === "GET" && url.pathname === PATHS.groups) return respondToGroups();
+    if (method === "GET" && url.pathname === PATHS.groups) return respondToGroups(url);
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -412,7 +428,7 @@ describe("CharacterRelationshipGroups no results", () => {
       await screen.findByRole("heading", { name: copy.groups.noResults.title }),
     ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
-    expect(categoryChip(copy.categories.conflict)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryChip(copy.categories.conflict, 0)).toHaveAttribute("aria-pressed", "true");
   });
 
   it("clears every criterion but the sort from the no-results state", async () => {
@@ -478,7 +494,7 @@ describe("CharacterRelationshipGroups all categories chip", () => {
     renderGroups();
     await findCard(PEOPLE.ciri.name);
 
-    expect(categoryChip(copy.groups.allCategories)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryChip(copy.groups.allCategories, 3)).toHaveAttribute("aria-pressed", "true");
   });
 
   it("clears only the categories through the all chip", async () => {
@@ -488,13 +504,74 @@ describe("CharacterRelationshipGroups all categories chip", () => {
       search: "?relCat=family,conflict&relType=enemy_of&relSort=name_desc",
     });
     await findCard(PEOPLE.ciri.name);
-    expect(categoryChip(copy.groups.allCategories)).toHaveAttribute("aria-pressed", "false");
+    expect(categoryChip(copy.groups.allCategories, 3)).toHaveAttribute("aria-pressed", "false");
 
-    await userEvent.click(categoryChip(copy.groups.allCategories));
+    await userEvent.click(categoryChip(copy.groups.allCategories, 3));
 
     await waitFor(() => expect(lastUrl(events).has("relCat")).toBe(false));
     expect(lastUrl(events).get("relType")).toBe("enemy_of");
     expect(lastUrl(events).get("relSort")).toBe("name_desc");
+  });
+});
+
+describe("CharacterRelationshipGroups category counts", () => {
+  it("counts each chip and leaves out the categories with no relationships", async () => {
+    respondToGroups = () =>
+      json(makeRelationshipGroupsPage([GROUPS.ciri], { categoryCounts: CATEGORY_COUNTS }));
+
+    renderGroups();
+    await findCard(PEOPLE.ciri.name);
+
+    expect(categoryChips().getAllByRole("button")).toEqual([
+      categoryChip(copy.groups.allCategories, 17),
+      categoryChip(copy.categories.family, 14),
+      categoryChip(copy.categories.romantic, 1),
+      categoryChip(copy.categories.conflict, 2),
+    ]);
+  });
+
+  it("keeps the chip counts while the chosen category loads", async () => {
+    respondToGroups = (url) =>
+      url.searchParams.has("categories")
+        ? new Promise<Response>(() => {})
+        : json(makeRelationshipGroupsPage([GROUPS.ciri], { categoryCounts: CATEGORY_COUNTS }));
+
+    renderGroups();
+    await findCard(PEOPLE.ciri.name);
+    await userEvent.click(categoryChip(copy.categories.conflict, 2));
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([input]) => String(input))).toContainEqual(
+        expect.stringContaining("categories=conflict"),
+      ),
+    );
+    expect(categoryChips().getAllByRole("button")).toEqual([
+      categoryChip(copy.groups.allCategories, 17),
+      categoryChip(copy.categories.family, 14),
+      categoryChip(copy.categories.romantic, 1),
+      categoryChip(copy.categories.conflict, 2),
+    ]);
+  });
+
+  it("offers every category without numbers before the first counts arrive", async () => {
+    respondToGroups = () => new Promise<Response>(() => {});
+
+    renderGroups();
+
+    const chips = within(
+      await screen.findByRole("toolbar", { name: copy.toolbar.categoriesLabel }),
+    );
+    expect(chips.getAllByRole("button")).toEqual([
+      chips.getByRole("button", { name: copy.groups.allCategories }),
+      chips.getByRole("button", { name: copy.categories.family }),
+      chips.getByRole("button", { name: copy.categories.romantic }),
+      chips.getByRole("button", { name: copy.categories.social }),
+      chips.getByRole("button", { name: copy.categories.conflict }),
+      chips.getByRole("button", { name: copy.categories.mentorship }),
+      chips.getByRole("button", { name: copy.categories.hierarchy }),
+      chips.getByRole("button", { name: copy.categories.supernatural }),
+      chips.getByRole("button", { name: copy.categories.custom }),
+    ]);
   });
 });
 

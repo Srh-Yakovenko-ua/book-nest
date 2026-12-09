@@ -1,12 +1,15 @@
 import type {
   CharacterRelationshipGroupView,
+  Nullable,
   PaginatedCharacterRelationshipGroupsView,
+  RelationshipCategoryCounts,
 } from "@app/shared";
 import type { InfiniteData } from "@tanstack/react-query";
 
 type RelationshipGroupPages = InfiniteData<PaginatedCharacterRelationshipGroupsView, number>;
 
 type RelationshipGroupsResult = {
+  categoryCounts: Nullable<RelationshipCategoryCounts>;
   groups: CharacterRelationshipGroupView[];
   relationshipCount: number;
   totalCount: number;
@@ -24,6 +27,7 @@ export function toRelationshipGroupsResult(data: RelationshipGroupPages): Relati
   const latestPage = data.pages.at(-1);
 
   return {
+    categoryCounts: latestPage?.categoryCounts ?? null,
     groups,
     relationshipCount:
       latestPage?.relationshipCount ??
