@@ -19,8 +19,8 @@ import { CharacterFactCardSkeleton } from "./character-fact-card-skeleton";
 import { CharactersErrorState } from "./characters-error-state";
 
 const FACTS_GRID = {
-  className: "grid grid-cols-1 gap-4 md:grid-cols-2",
-  skeletonCount: 4,
+  className: "grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3",
+  skeletonCount: 6,
 } as const;
 
 type CharacterFactsContentProps = {
@@ -103,23 +103,27 @@ export function CharacterFactsContent({
         );
       case "loading":
         return (
-          <div className={FACTS_GRID.className}>
-            <span className="sr-only">{t("loading")}</span>
-            {Array.from({ length: FACTS_GRID.skeletonCount }, (_, index) => (
-              <CharacterFactCardSkeleton key={index} />
-            ))}
+          <div className="@container">
+            <div className={FACTS_GRID.className}>
+              <span className="sr-only">{t("loading")}</span>
+              {Array.from({ length: FACTS_GRID.skeletonCount }, (_, index) => (
+                <CharacterFactCardSkeleton key={index} />
+              ))}
+            </div>
           </div>
         );
       case "results":
         return (
           <div className="flex flex-col gap-4">
-            <ul className={FACTS_GRID.className}>
-              {items.map((fact) => (
-                <li className="flex" key={fact.id}>
-                  <CharacterFactCard fact={fact} onDelete={onDelete} onEdit={onEdit} />
-                </li>
-              ))}
-            </ul>
+            <div className="@container">
+              <ul className={FACTS_GRID.className}>
+                {items.map((fact) => (
+                  <li className="flex min-w-0" key={fact.id}>
+                    <CharacterFactCard fact={fact} onDelete={onDelete} onEdit={onEdit} />
+                  </li>
+                ))}
+              </ul>
+            </div>
             <InfiniteScrollFooter
               allShownLabel={t("allShown")}
               errorLabel={t("loadMoreError")}
@@ -138,7 +142,10 @@ export function CharacterFactsContent({
       <p
         aria-busy={view === "loading"}
         aria-live="polite"
-        className={cn("text-sm text-muted-foreground", view !== "results" && "sr-only")}
+        className={cn(
+          "text-sm text-muted-foreground",
+          (view !== "results" || !hasSearch) && "sr-only",
+        )}
         role="status"
       >
         {statusText()}

@@ -44,21 +44,19 @@ export function CharacterAppearancesMobile(props: CharacterAppearancesProps) {
 
   if (otherAppearances.length === 0) {
     return (
-      <section aria-label={t("appearancesSection")} className="lg:hidden">
-        <ul>
-          <AppearanceRow
-            appearance={onlyAppearance}
-            characterId={props.characterId}
-            isActive={onlyAppearance.bookId === props.activeBookId}
-          />
-        </ul>
-      </section>
+      <ul>
+        <AppearanceRow
+          appearance={onlyAppearance}
+          characterId={props.characterId}
+          isActive={onlyAppearance.bookId === props.activeBookId}
+        />
+      </ul>
     );
   }
 
   return (
     <Collapsible
-      className="rounded-xl border border-border bg-card text-card-foreground shadow-detail-block lg:hidden"
+      className="rounded-xl border border-border bg-card text-card-foreground shadow-detail-block"
       onOpenChange={(mobileOpen) => onListStateChange({ ...listState, mobileOpen })}
       open={listState.mobileOpen}
     >
@@ -85,21 +83,19 @@ export function CharacterAppearancesMobile(props: CharacterAppearancesProps) {
   );
 }
 
-export function CharacterAppearancesSidebar(props: CharacterAppearancesProps) {
+export function CharacterAppearancesPanel(props: CharacterAppearancesProps) {
   const t = useTranslations("characters.page");
 
   if (props.appearances.length === 0) return null;
 
   return (
-    <aside className="hidden lg:flex lg:flex-col">
-      <FormSection
-        description={t("appearancesCount", { count: props.appearances.length })}
-        icon="book"
-        title={t("appearancesSection")}
-      >
-        <AppearanceList {...props} />
-      </FormSection>
-    </aside>
+    <FormSection
+      description={t("appearancesCount", { count: props.appearances.length })}
+      icon="book"
+      title={t("appearancesSection")}
+    >
+      <AppearanceList {...props} />
+    </FormSection>
   );
 }
 

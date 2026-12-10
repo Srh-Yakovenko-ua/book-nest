@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import type { RelationshipAction, RelationshipDetailsTarget } from "../model/relationship-adapter";
 import type { RelationshipAuthoringContext } from "../model/relationship-authoring";
+import type { RelationshipEditorDialogProps } from "./relationship-editor-dialog";
 import type { RelationshipAuthoringActions } from "./use-relationship-authoring";
 
 import { focusedElement } from "../model/relationship-return-focus";
@@ -28,7 +29,9 @@ type RelationshipListAuthoring = {
 };
 
 export function useRelationshipListAuthoring(
-  context: RelationshipAuthoringContext,
+  context: RelationshipAuthoringContext & {
+    fallbackFocusRef?: RelationshipEditorDialogProps["fallbackFocusRef"];
+  },
 ): RelationshipListAuthoring {
   const [details, setDetails] = useState<Nullable<DetailsDialogState>>(null);
 

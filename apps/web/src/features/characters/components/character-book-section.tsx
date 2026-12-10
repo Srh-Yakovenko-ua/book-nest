@@ -5,12 +5,15 @@ import type { ReactNode } from "react";
 
 import { Quote } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { Fragment, useId } from "react";
 
+import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { FormSection } from "@/features/books";
 import { useSpeciesLabel } from "@/features/species";
+import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import { formatAudioPosition } from "../model/character-first-appearance";
@@ -23,7 +26,6 @@ import {
 } from "../model/character-spoiler";
 import { CharacterClampedText } from "./character-clamped-text";
 import { CharacterHiddenGroupNotice } from "./character-hidden-group-notice";
-import { CharacterOverviewCard } from "./character-overview-card";
 import { CharacterSpoilerField } from "./character-spoiler-field";
 
 type BookFieldsProps = {
@@ -54,9 +56,9 @@ export function BookBasicsFields({ appearance, reveal }: BookFieldsProps) {
   const showsStatus = hasStatus(appearance);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       {showsSpeciesOverride || showsStatus ? (
-        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        <div className="grid gap-x-6 gap-y-4 @sm:grid-cols-2">
           {showsSpeciesOverride ? (
             <CharacterSpoilerField
               hidden={isFieldHidden(appearance.hiddenFields, "speciesOverride")}
@@ -82,86 +84,159 @@ export function BookBasicsFields({ appearance, reveal }: BookFieldsProps) {
   );
 }
 
-export function BookImpressionFields({ appearance, reveal }: BookFieldsProps) {
+export function BookFirstAppearancePosition({ appearance }: { appearance: BookCharacterView }) {
   const t = useTranslations("characters.page");
-  const tAttitude = useTranslations("characters.attitude");
+  const chapter = appearance.firstAppearanceChapter;
+  const positions = [
+    chapter === null
+      ? null
+      : DIGITS_ONLY.test(chapter)
+        ? t("firstAppearanceChapter", { chapter })
+        : chapter,
+    appearance.firstAppearancePage === null
+      ? null
+      : t("firstAppearancePage", { page: appearance.firstAppearancePage }),
+    appearance.firstAppearanceAudioSeconds === null
+      ? null
+      : t("firstAppearanceAudio", {
+          time: formatAudioPosition(appearance.firstAppearanceAudioSeconds),
+        }),
+  ].filter((position) => position !== null);
 
   return (
-    <div className="flex flex-col gap-4">
-      {appearance.attitude === null ? null : (
-        <TraitCell focusField={null} label={t("attitude")}>
-          {tAttitude(appearance.attitude)}
-        </TraitCell>
-      )}
-      {hasBookText(appearance, "personalImpression") ? (
-        <div className="flex gap-3 rounded-[14px] border-l-2 border-l-[var(--terracotta)] bg-muted/50 p-3.5 sm:p-4">
-          <Quote aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--terracotta)]" />
-          <div className="min-w-0 flex-1">
-            <BookTextField
-              appearance={appearance}
-              fadeClassName="from-muted/50"
-              field="personalImpression"
-              label={t("impressionCaption")}
-              reveal={reveal}
-            />
-          </div>
-        </div>
-      ) : null}
-    </div>
+    <TraitCell focusField={null} label={t("firstAppearance")}>
+      <ul className="flex flex-wrap gap-1.5">
+        {positions.map((position) => (
+          <li
+            className="rounded-full border border-border bg-secondary/40 px-2.5 py-0.5 text-xs font-medium break-words text-foreground tabular-nums"
+            key={position}
+          >
+            {position}
+          </li>
+        ))}
+      </ul>
+    </TraitCell>
   );
 }
 
-export function CharacterDescriptionsCard({ appearance, reveal }: BookFieldsProps) {
+export function BookNarratorField({ appearance, reveal }: BookFieldsProps) {
   const t = useTranslations("characters.page");
-  const tEdit = useTranslations("characters.edit");
-  const hasDescription = hasBookText(appearance, "description");
-  const hasAppearanceNotes = hasBookText(appearance, "appearanceNotes");
-
-  if (!hasDescription && !hasAppearanceNotes) return null;
+  const tNarrator = useTranslations("characters.narratorType");
+  const unreliableHidden = isFieldHidden(appearance.hiddenFields, "unreliableNarrator");
 
   return (
-    <FormSection icon="book-open-text" title={tEdit("descriptionsSection")}>
+    <TraitCell focusField={unreliableHidden ? null : "unreliableNarrator"} label={t("narrator")}>
+      {appearance.narratorType === null ? null : <p>{tNarrator(appearance.narratorType)}</p>}
+      {unreliableHidden ? (
+        <CharacterSpoilerField
+          hidden
+          label={t("unreliableNarrator")}
+          reveal={revealPropsOf(reveal, "unreliableNarrator")}
+        >
+          {null}
+        </CharacterSpoilerField>
+      ) : appearance.isUnreliableNarrator === true ? (
+        <p className="text-muted-foreground">{t("unreliableNarrator")}</p>
+      ) : null}
+    </TraitCell>
+  );
+}
+
+export function CharacterAboutSection({
+  appearance,
+  reveal,
+  showsBookDescription,
+}: BookFieldsProps & { showsBookDescription: boolean }) {
+  const t = useTranslations("characters.page");
+  const tEdit = useTranslations("characters.edit");
+  const note = appearance.firstAppearanceNote?.trim() ?? "";
+  const fields = [
+    showsBookDescription && hasBookText(appearance, "description") ? (
       <BookTextField
         appearance={appearance}
         field="description"
+        key="description"
         label={t("bookDescription")}
         reveal={reveal}
       />
-      {hasDescription && hasAppearanceNotes ? <Separator /> : null}
+    ) : null,
+    hasBookText(appearance, "appearanceNotes") ? (
       <BookTextField
         appearance={appearance}
         field="appearanceNotes"
+        key="appearanceNotes"
         label={t("appearanceNotes")}
         reveal={reveal}
       />
+    ) : null,
+    note.length === 0 ? null : (
+      <TraitCell focusField={null} key="firstAppearanceNote" label={tEdit("firstAppearanceNote")}>
+        <p className="whitespace-pre-line">{note}</p>
+      </TraitCell>
+    ),
+  ].filter((field) => field !== null);
+
+  if (fields.length === 0) return null;
+
+  return (
+    <FormSection icon="book-open-text" title={t("profileSection")}>
+      {fields.map((field, index) => (
+        <Fragment key={field.key}>
+          {index === 0 ? null : <Separator />}
+          {field}
+        </Fragment>
+      ))}
     </FormSection>
   );
 }
 
-export function CharacterNarrativeCard({ appearance, reveal }: BookFieldsProps) {
-  const t = useTranslations("characters.edit");
+export function CharacterImpressionSection({
+  appearance,
+  editHref,
+  reveal,
+}: BookFieldsProps & { editHref: string }) {
+  const t = useTranslations("characters.page");
+
+  if (!hasBookText(appearance, "personalImpression")) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-card/60 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Quote aria-hidden className="size-4 shrink-0 text-[var(--terracotta)]" />
+          <h2 className="text-sm font-medium text-foreground">{t("hub.impressions.title")}</h2>
+        </div>
+        <Button asChild size="sm" variant="ghost">
+          <Link href={editHref}>
+            <UiIcon name="plus" size={14} />
+            {t("hub.impressions.add")}
+          </Link>
+        </Button>
+      </section>
+    );
+  }
 
   return (
-    <CharacterOverviewCard
-      groups={[
-        hasFirstAppearance(appearance)
-          ? {
-              content: <FirstAppearance appearance={appearance} />,
-              key: "first-appearance",
-              title: t("firstAppearance"),
-            }
-          : null,
-        hasNarrator(appearance)
-          ? {
-              content: <NarratorCell appearance={appearance} reveal={reveal} />,
-              key: "perspective",
-              title: t("perspectiveGroup"),
-            }
-          : null,
-      ]}
-      icon="quote"
-      title={t("narrativeSection")}
-    />
+    <FormSection icon="quote" title={t("hub.impressions.title")}>
+      <div className="flex gap-3 rounded-[14px] border-l-2 border-l-[var(--terracotta)] bg-muted/50 p-3.5 sm:p-4">
+        <Quote aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--terracotta)]" />
+        <div className="min-w-0 flex-1">
+          <BookTextField
+            appearance={appearance}
+            fadeClassName="from-muted/50"
+            field="personalImpression"
+            label={t("impressionCaption")}
+            reveal={reveal}
+          />
+        </div>
+      </div>
+    </FormSection>
+  );
+}
+
+export function hasBookAbout(appearance: BookCharacterView, showsBookDescription: boolean) {
+  return (
+    (showsBookDescription && hasBookText(appearance, "description")) ||
+    hasBookText(appearance, "appearanceNotes") ||
+    (appearance.firstAppearanceNote?.trim() ?? "").length > 0
   );
 }
 
@@ -170,17 +245,23 @@ export function hasBookBasics(appearance: BookCharacterView): boolean {
 }
 
 export function hasBookImpression(appearance: BookCharacterView): boolean {
-  return appearance.attitude !== null || hasBookText(appearance, "personalImpression");
+  return hasBookText(appearance, "personalImpression");
 }
 
-export function hasBookOverview(appearance: BookCharacterView): boolean {
+export function hasFirstAppearancePosition(appearance: BookCharacterView): boolean {
   return (
-    hasBookBasics(appearance) ||
-    hasBookText(appearance, "description") ||
-    hasBookText(appearance, "appearanceNotes") ||
-    hasFirstAppearance(appearance) ||
-    hasNarrator(appearance) ||
-    hasBookImpression(appearance)
+    appearance.firstAppearanceChapter !== null ||
+    appearance.firstAppearancePage !== null ||
+    appearance.firstAppearanceAudioSeconds !== null
+  );
+}
+
+export function hasNarrator(appearance: BookCharacterView): boolean {
+  return (
+    appearance.isPovCharacter &&
+    (appearance.narratorType !== null ||
+      appearance.isUnreliableNarrator === true ||
+      isFieldHidden(appearance.hiddenFields, "unreliableNarrator"))
   );
 }
 
@@ -212,68 +293,9 @@ function BookTextField({
   );
 }
 
-function FirstAppearance({ appearance }: { appearance: BookCharacterView }) {
-  const t = useTranslations("characters.page");
-  const chapter = appearance.firstAppearanceChapter;
-  const note = appearance.firstAppearanceNote?.trim() ?? "";
-  const facts = [
-    chapter === null
-      ? null
-      : DIGITS_ONLY.test(chapter)
-        ? t("firstAppearanceChapter", { chapter })
-        : chapter,
-    appearance.firstAppearancePage === null
-      ? null
-      : t("firstAppearancePage", { page: appearance.firstAppearancePage }),
-    appearance.firstAppearanceAudioSeconds === null
-      ? null
-      : t("firstAppearanceAudio", {
-          time: formatAudioPosition(appearance.firstAppearanceAudioSeconds),
-        }),
-  ].filter((fact) => fact !== null);
-
-  return (
-    <div className="flex flex-col gap-2">
-      {facts.length === 0 ? null : (
-        <ul className="flex flex-wrap gap-1.5">
-          {facts.map((fact) => (
-            <li
-              className="rounded-full border border-border bg-secondary/40 px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums"
-              key={fact}
-            >
-              {fact}
-            </li>
-          ))}
-        </ul>
-      )}
-      {note.length === 0 ? null : (
-        <p className="text-sm leading-relaxed whitespace-pre-line text-foreground/90">{note}</p>
-      )}
-    </div>
-  );
-}
-
 function hasBookText(appearance: BookCharacterView, field: BookTextFieldKey): boolean {
   return (
     isFieldHidden(appearance.hiddenFields, field) || (appearance[field]?.trim() ?? "").length > 0
-  );
-}
-
-function hasFirstAppearance(appearance: BookCharacterView): boolean {
-  return (
-    appearance.firstAppearanceChapter !== null ||
-    appearance.firstAppearancePage !== null ||
-    appearance.firstAppearanceAudioSeconds !== null ||
-    (appearance.firstAppearanceNote?.trim() ?? "").length > 0
-  );
-}
-
-function hasNarrator(appearance: BookCharacterView): boolean {
-  return (
-    appearance.isPovCharacter &&
-    (appearance.narratorType !== null ||
-      appearance.isUnreliableNarrator === true ||
-      isFieldHidden(appearance.hiddenFields, "unreliableNarrator"))
   );
 }
 
@@ -290,29 +312,6 @@ function hasSpeciesOverride(appearance: BookCharacterView): boolean {
 function hasStatus(appearance: BookCharacterView): boolean {
   return (
     explicitStatus(appearance.status) !== null || isFieldHidden(appearance.hiddenFields, "status")
-  );
-}
-
-function NarratorCell({ appearance, reveal }: BookFieldsProps) {
-  const t = useTranslations("characters.page");
-  const tNarrator = useTranslations("characters.narratorType");
-  const unreliableHidden = isFieldHidden(appearance.hiddenFields, "unreliableNarrator");
-
-  return (
-    <TraitCell focusField={unreliableHidden ? null : "unreliableNarrator"} label={t("narrator")}>
-      {appearance.narratorType === null ? null : <p>{tNarrator(appearance.narratorType)}</p>}
-      {unreliableHidden ? (
-        <CharacterSpoilerField
-          hidden
-          label={t("unreliableNarrator")}
-          reveal={revealPropsOf(reveal, "unreliableNarrator")}
-        >
-          {null}
-        </CharacterSpoilerField>
-      ) : appearance.isUnreliableNarrator === true ? (
-        <p className="text-muted-foreground">{t("unreliableNarrator")}</p>
-      ) : null}
-    </TraitCell>
   );
 }
 
@@ -345,8 +344,8 @@ function RolesGroup({ appearance, reveal }: BookFieldsProps) {
       {appearance.roles.length === 0 ? null : (
         <ul className="flex flex-wrap gap-1.5">
           {appearance.roles.map((role) => (
-            <li key={role.id}>
-              <Badge variant="secondary">
+            <li className="max-w-full" key={role.id}>
+              <Badge className="h-auto max-w-full whitespace-normal" variant="secondary">
                 {role.roleType === "custom" && role.customRole !== null
                   ? role.customRole
                   : tRole(role.roleType)}
@@ -394,7 +393,7 @@ function TraitCell({
       >
         {label}
       </span>
-      <div className="text-sm leading-relaxed text-foreground">{children}</div>
+      <div className="text-sm leading-relaxed break-words text-foreground">{children}</div>
     </div>
   );
 }

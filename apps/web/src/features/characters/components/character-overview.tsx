@@ -1,95 +1,255 @@
 "use client";
 
-import type { BookCharacterView, CharacterDetailsView } from "@app/shared";
+import type { BookCharacterView, CharacterDetailsView, Nullable } from "@app/shared";
+import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
+import { Fragment, useEffectEvent, useLayoutEffect, useRef } from "react";
 
-import { EmptyState } from "@/components/empty-state";
-import { useRouter } from "@/i18n/navigation";
+import { UiIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { FormSection } from "@/features/books";
+import { Link } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 
+import type { CharacterFactsScope } from "../api/character-keys";
+
+import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts-summary";
+import { heroDescriptionOf } from "../model/character-hero-description";
 import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
 import { CharacterAliasCard, hasAliases } from "./character-alias-card";
 import {
-  CharacterDescriptionsCard,
-  CharacterNarrativeCard,
-  hasBookOverview,
+  CharacterAboutSection,
+  CharacterImpressionSection,
+  hasBookAbout,
+  hasBookImpression,
 } from "./character-book-section";
 import { CharacterFormsSection } from "./character-forms-section";
-import {
-  CharacterAttitudeCard,
-  CharacterBasicsCard,
-  useGlobalProfileFacts,
-} from "./character-profile-section";
+import { CharacterFactsNoBook, CharacterRecentFacts } from "./character-recent-facts";
+import { useCharacterFactCreateDialog } from "./use-character-fact-create-dialog";
+
+export type CharacterRailBlocks = {
+  appearances: ReactNode;
+  attitude: ReactNode;
+  explore: ReactNode;
+  quickInfo: ReactNode;
+  relationships: ReactNode;
+};
 
 type CharacterOverviewProps = {
   appearance: BookCharacterView | undefined;
   character: CharacterDetailsView;
   editHref: string;
+  facts: CharacterFactsSummary;
+  fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
+  inlineRail: Nullable<CharacterRailBlocks>;
+  onAddRelationship: () => void;
+  onChooseBook: Nullable<() => void>;
+  onOpenAllFacts: () => void;
+  relationshipTotal: Nullable<number>;
   reveal: CharacterRevealControl;
 };
+
+type GrowActionsProps = {
+  editHref: string;
+  factAction: GrowFactAction;
+  fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
+  onAddRelationship: () => void;
+};
+
+type GrowFactAction =
+  | { kind: "chooseBook"; onChooseBook: () => void }
+  | { kind: "create"; scope: CharacterFactsScope }
+  | { kind: "none" };
 
 export function CharacterOverview({
   appearance,
   character,
   editHref,
+  facts,
+  fallbackFocusRef,
+  inlineRail,
+  onAddRelationship,
+  onChooseBook,
+  onOpenAllFacts,
+  relationshipTotal,
   reveal,
 }: CharacterOverviewProps) {
-  const globalFacts = useGlobalProfileFacts(character);
-  const hasContent =
-    globalFacts.length > 0 ||
-    character.globalAttitude !== null ||
-    (appearance !== undefined && hasBookOverview(appearance)) ||
+  const showsBookDescription =
+    heroDescriptionOf({
+      appearance,
+      character,
+      isBookDescriptionRevealed: reveal.isRevealed("description"),
+    })?.kind !== "book";
+  const hasProfileText =
+    (character.neutralDescription?.trim() ?? "").length > 0 ||
+    (appearance !== undefined &&
+      (hasBookAbout(appearance, true) || hasBookImpression(appearance))) ||
     hasAliases({ appearance, character }) ||
     character.forms.length > 0 ||
     isFieldHidden(character.hiddenFields, "forms");
+  const hasNoFacts = facts.kind === "global" || factsTotalOf(facts) === 0;
+  const isMinimal = !hasProfileText && hasNoFacts && relationshipTotal === 0;
 
-  if (!hasContent) return <OverviewEmptyState character={character} editHref={editHref} />;
-
-  return (
+  const growActions = isMinimal ? (
+    <GrowActions
+      editHref={editHref}
+      factAction={toGrowFactAction({ facts, onChooseBook })}
+      fallbackFocusRef={fallbackFocusRef}
+      onAddRelationship={onAddRelationship}
+    />
+  ) : null;
+  const about =
+    appearance === undefined ? null : (
+      <CharacterAboutSection
+        appearance={appearance}
+        reveal={reveal}
+        showsBookDescription={showsBookDescription}
+      />
+    );
+  const otherNames = (
     <>
-      <CharacterBasicsCard appearance={appearance} character={character} reveal={reveal} />
-      {appearance === undefined ? null : (
-        <>
-          <CharacterDescriptionsCard appearance={appearance} reveal={reveal} />
-          <CharacterNarrativeCard appearance={appearance} reveal={reveal} />
-        </>
-      )}
-      <CharacterAttitudeCard appearance={appearance} character={character} reveal={reveal} />
       <CharacterAliasCard appearance={appearance} character={character} reveal={reveal} />
       <CharacterFormsSection character={character} reveal={reveal} />
     </>
   );
-}
+  const recentFacts = isMinimal ? null : facts.kind === "global" ? (
+    <CharacterFactsNoBook onChooseBook={onChooseBook} />
+  ) : (
+    <CharacterRecentFacts facts={facts.facts} onOpenAll={onOpenAllFacts} scope={facts.scope} />
+  );
+  const impressions =
+    appearance === undefined || isMinimal ? null : (
+      <CharacterImpressionSection appearance={appearance} editHref={editHref} reveal={reveal} />
+    );
 
-function OverviewEmptyState({
-  character,
-  editHref,
-}: {
-  character: CharacterDetailsView;
-  editHref: string;
-}) {
-  const t = useTranslations("characters.page");
-  const router = useRouter();
-  const hasNeutralDescription = (character.neutralDescription?.trim() ?? "").length > 0;
-  const copy = hasNeutralDescription
-    ? {
-        desc: t("overviewEmpty.noAdditional.description"),
-        title: t("overviewEmpty.noAdditional.title"),
-      }
-    : {
-        desc: t("overviewEmpty.noInformation.description"),
-        title: t("overviewEmpty.noInformation.title"),
-      };
+  const blocks: [string, ReactNode][] =
+    inlineRail === null
+      ? [
+          ["grow", growActions],
+          ["about", about],
+          ["other-names", otherNames],
+          ["recent-facts", recentFacts],
+          ["impressions", impressions],
+        ]
+      : [
+          ["grow", growActions],
+          ["about", about],
+          ["quick-info", inlineRail.quickInfo],
+          ["recent-facts", recentFacts],
+          ["relationships", inlineRail.relationships],
+          ["explore", inlineRail.explore],
+          ["attitude", inlineRail.attitude],
+          ["impressions", impressions],
+          ["other-names", otherNames],
+          ["appearances", inlineRail.appearances],
+        ];
 
   return (
-    <EmptyState
-      onPrimary={() => router.push(editHref)}
-      state={{
-        ...copy,
-        illu: "empty-authors",
-        illuSize: "sm",
-        primary: { icon: "edit", label: t("edit") },
-      }}
-    />
+    <>
+      {blocks.map(([key, block]) => (
+        <Fragment key={key}>{block}</Fragment>
+      ))}
+    </>
   );
+}
+
+function GrowActions({
+  editHref,
+  factAction,
+  fallbackFocusRef,
+  onAddRelationship,
+}: GrowActionsProps) {
+  const t = useTranslations("characters.page.hub.grow");
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const focusFallback = useEffectEvent(() => {
+    fallbackFocusRef.current?.focus({ preventScroll: true });
+  });
+
+  useLayoutEffect(() => {
+    const actions = actionsRef.current;
+    return () => {
+      if (actions?.contains(document.activeElement)) focusFallback();
+    };
+  }, []);
+
+  return (
+    <FormSection description={t("description")} icon="sparkles" title={t("title")}>
+      <div className="flex flex-wrap gap-2" ref={actionsRef}>
+        <Button asChild size="sm" variant="secondary">
+          <Link href={editHref}>
+            <UiIcon name="edit" size={14} />
+            {t("descriptionAction")}
+          </Link>
+        </Button>
+        <GrowFactButton action={factAction} fallbackFocusRef={fallbackFocusRef} />
+        <Button onClick={onAddRelationship} size="sm" variant="secondary">
+          <UiIcon name="plus" size={14} />
+          {t("relationshipAction")}
+        </Button>
+      </div>
+    </FormSection>
+  );
+}
+
+function GrowCreateFactButton({
+  fallbackFocusRef,
+  scope,
+}: {
+  fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
+  scope: CharacterFactsScope;
+}) {
+  const t = useTranslations("characters.page.hub.grow");
+  const createDialog = useCharacterFactCreateDialog(scope, fallbackFocusRef);
+
+  return (
+    <>
+      <Button
+        onClick={(event) => createDialog.open(event.currentTarget)}
+        size="sm"
+        variant="secondary"
+      >
+        <UiIcon name="plus" size={14} />
+        {t("factAction")}
+      </Button>
+      {createDialog.dialog}
+    </>
+  );
+}
+
+function GrowFactButton({
+  action,
+  fallbackFocusRef,
+}: {
+  action: GrowFactAction;
+  fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
+}) {
+  const t = useTranslations("characters.page.hub.grow");
+
+  switch (action.kind) {
+    case "chooseBook":
+      return (
+        <Button onClick={action.onChooseBook} size="sm" variant="secondary">
+          <UiIcon name="book" size={14} />
+          {t("chooseBookAction")}
+        </Button>
+      );
+    case "create":
+      return <GrowCreateFactButton fallbackFocusRef={fallbackFocusRef} scope={action.scope} />;
+    case "none":
+      return null;
+    default:
+      return assertNever(action);
+  }
+}
+
+function toGrowFactAction({
+  facts,
+  onChooseBook,
+}: {
+  facts: CharacterFactsSummary;
+  onChooseBook: Nullable<() => void>;
+}): GrowFactAction {
+  if (facts.kind === "book") return { kind: "create", scope: facts.scope };
+  return onChooseBook === null ? { kind: "none" } : { kind: "chooseBook", onChooseBook };
 }

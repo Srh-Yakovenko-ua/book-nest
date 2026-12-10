@@ -6,6 +6,9 @@ import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { UiIcon } from "@/components/icons";
+import { TooltipHint } from "@/components/tooltip-hint";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -13,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 import type { CharacterDetailsMode } from "../model/character-details-context";
 
@@ -45,6 +48,10 @@ export function CharacterContextSelect({
   if (appearances.length === 0) return null;
 
   const value = mode.kind === "book" ? mode.bookId : CHARACTER_GLOBAL_VIEW;
+  const activeBook =
+    mode.kind === "book"
+      ? appearances.find((appearance) => appearance.bookId === mode.bookId)?.book
+      : undefined;
 
   function selectContext(next: string) {
     if (next === value) return;
@@ -55,28 +62,56 @@ export function CharacterContextSelect({
     );
   }
 
+  const trigger = (
+    <SelectTrigger
+      aria-labelledby={labelId}
+      className="w-full min-w-0 data-[size=default]:h-10"
+      ref={triggerRef}
+    >
+      <SelectValue />
+    </SelectTrigger>
+  );
+
   return (
-    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+    <div className="flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-detail-block sm:flex-row sm:items-center sm:gap-3">
       <span className="shrink-0 text-sm font-medium text-muted-foreground" id={labelId}>
         {t("contextLabel")}
       </span>
-      <Select onOpenChange={onOpenChange} onValueChange={selectContext} open={open} value={value}>
-        <SelectTrigger
-          aria-labelledby={labelId}
-          className="w-full min-w-0 data-[size=default]:h-10 sm:max-w-sm"
-          ref={triggerRef}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={CHARACTER_GLOBAL_VIEW}>{t("globalProfile")}</SelectItem>
-          {appearances.map((appearance) => (
-            <SelectItem key={appearance.bookId} value={appearance.bookId}>
-              {appearance.book.title}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Select
+            onOpenChange={onOpenChange}
+            onValueChange={selectContext}
+            open={open}
+            value={value}
+          >
+            {activeBook === undefined ? (
+              trigger
+            ) : (
+              <TooltipHint label={activeBook.title}>{trigger}</TooltipHint>
+            )}
+            <SelectContent>
+              <SelectItem value={CHARACTER_GLOBAL_VIEW}>{t("globalProfile")}</SelectItem>
+              {appearances.map((appearance) => (
+                <SelectItem key={appearance.bookId} value={appearance.bookId}>
+                  {appearance.book.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {activeBook === undefined ? null : (
+          <Button asChild className="h-10 shrink-0" variant="ghost">
+            <Link
+              aria-label={t("hub.context.bookLinkLabel", { title: activeBook.title })}
+              href={`/books/${activeBook.id}`}
+            >
+              <UiIcon name="external" size={16} />
+              <span className="max-sm:sr-only">{t("hub.context.bookLink")}</span>
+            </Link>
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

@@ -60,6 +60,10 @@ export type RelationshipListCriteria = Omit<
 
 export type RelationshipListQueryState = inferParserType<typeof RELATIONSHIP_LIST_PARSERS>;
 
+export const RELATIONSHIP_LIST_DEFAULT_CRITERIA: RelationshipListCriteria = {
+  sort: RELATIONSHIP_LIST_QUERY.sortDefault,
+};
+
 export type RelationshipListSort = (typeof RELATIONSHIP_LIST_QUERY.sortOptions)[number];
 
 type RelationshipListResetPatch = Record<keyof RelationshipListQueryState, null>;

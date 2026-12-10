@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -41,6 +42,7 @@ const EDITOR_LAYOUT = {
 } as const;
 
 export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
+  fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
   onClose: () => void;
   onOpenDetails?: RelationshipDetailsOpener;
   onOpenExisting?: RelationshipExistingActionHandler;
@@ -50,7 +52,8 @@ export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
 };
 
 export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
-  const { onClose, onOpenDetails, onOpenExisting, open, returnFocusTo, target } = props;
+  const { fallbackFocusRef, onClose, onOpenDetails, onOpenExisting, open, returnFocusTo, target } =
+    props;
   const subject = toRelationshipAuthoringSubject(props);
   const t = useTranslations("relationships.editor");
   const tDiscardChanges = useTranslations("common.discardChanges");
@@ -80,8 +83,10 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
   function returnFocusToOpener(event: Event) {
     event.preventDefault();
     const wasUnmountedWhileOpen = open;
-    if (wasUnmountedWhileOpen || !returnFocusTo?.isConnected) return;
-    returnFocusTo.focus({ preventScroll: true });
+    if (wasUnmountedWhileOpen) return;
+    const focusTarget = returnFocusTo?.isConnected ? returnFocusTo : fallbackFocusRef?.current;
+    if (!focusTarget?.isConnected) return;
+    focusTarget.focus({ preventScroll: true });
   }
 
   const openExisting =
