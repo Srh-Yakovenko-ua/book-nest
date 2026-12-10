@@ -6,10 +6,11 @@ import type {
   CharacterDetailsView,
   Nullable,
 } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { CharacterAttitudeSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -25,6 +26,16 @@ import { useUpdateCharacter } from "../api/use-update-character";
 import { ATTITUDE_OPTIONS } from "../model/character-options";
 import { useLatestAttitudeSave } from "../model/use-latest-attitude-save";
 import { CharacterRailCard } from "./character-rail-card";
+
+type AttitudeSelectProps = {
+  children: ReactNode;
+  clear?: { label: string; onClear: () => void };
+  id: string;
+  locked: boolean;
+  onChoose: (value: string) => void;
+  placeholder?: string;
+  value: string;
+};
 
 type CharacterAttitudeCardProps = {
   appearance: BookCharacterView | undefined;
@@ -86,6 +97,11 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
     save: saveBookAttitude,
     saved: savedBookAttitude,
   });
+  const attitudeOptions = ATTITUDE_OPTIONS.map((option) => (
+    <SelectItem key={option} value={option}>
+      {tAttitude(option)}
+    </SelectItem>
+  ));
 
   return (
     <CharacterRailCard title={t("title")}>
@@ -93,27 +109,16 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
         <label className="text-xs font-medium text-muted-foreground" htmlFor={globalId}>
           {t("global")}
         </label>
-        <Select
-          onValueChange={(value) => globalChoice.choose(toAttitude(value))}
+        <AttitudeSelect
+          clear={{ label: tCommon("clear"), onClear: () => globalChoice.choose(null) }}
+          id={globalId}
+          locked={updateCharacter.isPending}
+          onChoose={(value) => globalChoice.choose(toAttitude(value))}
+          placeholder={tEdit("attitudePlaceholder")}
           value={globalChoice.attitude ?? ATTITUDE_SELECT.unset}
         >
-          <SelectTrigger
-            className="w-full data-[size=default]:h-10"
-            clearLabel={tCommon("clear")}
-            id={globalId}
-            isClearable
-            onClear={() => globalChoice.choose(null)}
-          >
-            <SelectValue placeholder={tEdit("attitudePlaceholder")} />
-          </SelectTrigger>
-          <SelectContent>
-            {ATTITUDE_OPTIONS.map((option) => (
-              <SelectItem key={option} value={option}>
-                {tAttitude(option)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          {attitudeOptions}
+        </AttitudeSelect>
       </div>
 
       {appearance === undefined ? null : (
@@ -121,29 +126,58 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
           <label className="text-xs font-medium text-muted-foreground" htmlFor={bookId}>
             {t("book")}
           </label>
-          <Select
-            onValueChange={(value) => bookChoice.choose(toAttitude(value))}
+          <AttitudeSelect
+            id={bookId}
+            locked={updateBookCharacter.isPending}
+            onChoose={(value) => bookChoice.choose(toAttitude(value))}
             value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
           >
-            <SelectTrigger className="w-full data-[size=default]:h-10" id={bookId}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ATTITUDE_SELECT.inherit}>
-                {globalChoice.attitude === null
-                  ? t("inherit")
-                  : t("inheritWith", { attitude: tAttitude(globalChoice.attitude) })}
-              </SelectItem>
-              {ATTITUDE_OPTIONS.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {tAttitude(option)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <SelectItem value={ATTITUDE_SELECT.inherit}>
+              {globalChoice.attitude === null
+                ? t("inherit")
+                : t("inheritWith", { attitude: tAttitude(globalChoice.attitude) })}
+            </SelectItem>
+            {attitudeOptions}
+          </AttitudeSelect>
         </div>
       )}
     </CharacterRailCard>
+  );
+}
+
+function AttitudeSelect({
+  children,
+  clear,
+  id,
+  locked,
+  onChoose,
+  placeholder,
+  value,
+}: AttitudeSelectProps) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Select
+      onOpenChange={(next) => setOpen(next && !locked)}
+      onValueChange={(next) => {
+        if (!locked) onChoose(next);
+      }}
+      open={open && !locked}
+      value={value}
+    >
+      <SelectTrigger
+        aria-busy={locked || undefined}
+        aria-disabled={locked || undefined}
+        className="w-full aria-disabled:cursor-progress aria-disabled:opacity-60 data-[size=default]:h-10"
+        id={id}
+        {...(clear === undefined
+          ? {}
+          : { clearLabel: clear.label, isClearable: true, onClear: clear.onClear })}
+      >
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>{children}</SelectContent>
+    </Select>
   );
 }
 

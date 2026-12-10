@@ -121,14 +121,14 @@ describe("CharacterAttitudeCard", () => {
     );
   });
 
-  it("sends a null attitude of the book when it goes back to the general one", async () => {
+  it("sends a null attitude of the book when it goes back to the profile one", async () => {
     showCard(
       makeCharacterDetails({ globalAttitude: "neutral" }),
       makeBookCharacterView({ attitude: "like" }),
     );
 
     await userEvent.click(screen.getByRole("combobox", { name: copy.card.book }));
-    await userEvent.click(await screen.findByRole("option", { name: "Як загалом: Нейтрально" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Як у профілі · Нейтрально" }));
 
     await waitFor(() =>
       expect(sentPatches()).toEqual([
@@ -137,132 +137,107 @@ describe("CharacterAttitudeCard", () => {
     );
   });
 
+  it("says the profile attitude is not set when the book inherits an empty one", () => {
+    showCard(makeCharacterDetails({ globalAttitude: null }), makeBookCharacterView());
+
+    expect(screen.getByRole("combobox", { name: "Ставлення в цій книзі" })).toHaveTextContent(
+      "Як у профілі · Не вказано",
+    );
+  });
+
   it.each<{ globalAttitude: CharacterDetailsView["globalAttitude"] }>([
     { globalAttitude: "neutral" },
     { globalAttitude: null },
   ])(
-    "keeps the general select focused and enabled while a choice over $globalAttitude saves",
+    "keeps the general select focused but locked while a choice over $globalAttitude saves",
     async ({ globalAttitude }) => {
       const releaseSave = holdPatchResponse();
       showCard(makeCharacterDetails({ globalAttitude }));
-      const trigger = screen.getByRole("combobox", { name: copy.card.global });
+      const trigger = screen.getByRole("combobox", { name: "Загальне ставлення" });
 
-      await userEvent.click(trigger);
-      await userEvent.click(await screen.findByRole("option", { name: copy.attitude.like }));
-      await waitFor(() => expect(sentPatches()).toHaveLength(1));
+      await pickAttitude(trigger, copy.attitude.like);
+      await waitFor(() => expect(trigger).toHaveAttribute("aria-disabled", "true"));
 
       await waitFor(() => expect(trigger).toHaveFocus());
-      expect(trigger).toBeEnabled();
       await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+      await waitFor(() => expect(trigger).not.toHaveAttribute("aria-disabled"));
+      expect(trigger).toHaveFocus();
     },
   );
 
-  it("shows a newer general choice at once and sends it only after the save in flight", async () => {
+  it("opens no options and takes no typed choice while the general save is in flight", async () => {
     const releaseSave = holdPatchResponse();
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
     const trigger = screen.getByRole("combobox", { name: copy.card.global });
 
     await pickAttitude(trigger, copy.attitude.like);
-    await waitFor(() => expect(sentPatches()).toHaveLength(1));
-    await pickAttitude(trigger, copy.attitude.distrust);
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(trigger);
+    await userEvent.keyboard("{ArrowDown}н");
 
-    expect(trigger).toHaveTextContent(copy.attitude.distrust);
-    expect(sentPatches()).toHaveLength(1);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent(copy.attitude.like);
 
-    answerPatchesWith(makeCharacterDetails({ globalAttitude: "distrust" }));
     await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
 
-    await waitFor(() =>
-      expect(sentPatches()).toEqual([
-        { body: { globalAttitude: "like" }, path: "/api/characters/char-1" },
-        { body: { globalAttitude: "distrust" }, path: "/api/characters/char-1" },
-      ]),
-    );
+    expect(sentPatches().map(({ body }) => body)).toEqual([{ globalAttitude: "like" }]);
   });
 
-  it("sends no second save when the general choice comes back to the value in flight", async () => {
+  it("blocks the clear of the general attitude while its save is in flight", async () => {
     const releaseSave = holdPatchResponse();
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
     const trigger = screen.getByRole("combobox", { name: copy.card.global });
 
     await pickAttitude(trigger, copy.attitude.like);
-    await waitFor(() => expect(sentPatches()).toHaveLength(1));
-    await pickAttitude(trigger, copy.attitude.distrust);
-    await pickAttitude(trigger, copy.attitude.like);
+    const clear = screen.getByRole("button", { name: copy.clear });
+    await waitFor(() => expect(clear).toHaveAttribute("aria-disabled", "true"));
+    act(() => clear.focus());
+    await userEvent.keyboard("{Enter}");
 
-    answerPatchesWith(makeCharacterDetails({ globalAttitude: "distrust" }));
-    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
-    await pickAttitude(trigger, copy.attitude.distrust);
+    expect(trigger).toHaveTextContent(copy.attitude.like);
 
-    await waitFor(() =>
-      expect(sentPatches().map(({ body }) => body)).toEqual([
-        { globalAttitude: "like" },
-        { globalAttitude: "distrust" },
-      ]),
-    );
-  });
-
-  it("sends the cleared general attitude right after the save in flight", async () => {
-    const releaseSave = holdPatchResponse();
-    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
-    const trigger = screen.getByRole("combobox", { name: copy.card.global });
-
-    await pickAttitude(trigger, copy.attitude.like);
-    await waitFor(() => expect(sentPatches()).toHaveLength(1));
-    await userEvent.click(screen.getByRole("button", { name: copy.clear }));
-
-    answerPatchesWith(makeCharacterDetails({ globalAttitude: null }));
     await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
 
-    await waitFor(() =>
-      expect(sentPatches().map(({ body }) => body)).toEqual([
-        { globalAttitude: "like" },
-        { globalAttitude: null },
-      ]),
-    );
+    expect(sentPatches().map(({ body }) => body)).toEqual([{ globalAttitude: "like" }]);
+    await waitFor(() => expect(clear).not.toHaveAttribute("aria-disabled"));
   });
 
-  it("focuses the general select on a clear during a save and leaves the focus the user moves after it", async () => {
+  it("focuses the general select after a clear and leaves the focus the user moves during the save", async () => {
     const releaseSave = holdPatchResponse();
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
     const trigger = screen.getByRole("combobox", { name: copy.card.global });
     const bookTrigger = screen.getByRole("combobox", { name: copy.card.book });
 
-    await pickAttitude(trigger, copy.attitude.like);
-    await waitFor(() => expect(sentPatches()).toHaveLength(1));
     await userEvent.click(screen.getByRole("button", { name: copy.clear }));
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
 
     expect(trigger).toHaveFocus();
 
     act(() => bookTrigger.focus());
-    answerPatchesWith(makeCharacterDetails({ globalAttitude: null }));
-    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
-    await waitFor(() => expect(sentPatches()).toHaveLength(2));
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: null })));
+    await waitFor(() => expect(trigger).not.toHaveAttribute("aria-disabled"));
 
     expect(bookTrigger).toHaveFocus();
   });
 
-  it("shows a newer book choice at once and sends it only after the save in flight", async () => {
+  it("locks only the book select while the attitude of the book saves", async () => {
     const releaseSave = holdPatchResponse();
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
     const trigger = screen.getByRole("combobox", { name: copy.card.book });
+    const globalTrigger = screen.getByRole("combobox", { name: copy.card.global });
 
     await pickAttitude(trigger, copy.attitude.distrust);
-    await waitFor(() => expect(sentPatches()).toHaveLength(1));
-    await pickAttitude(trigger, copy.attitude.like);
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-disabled", "true"));
 
-    expect(trigger).toHaveTextContent(copy.attitude.like);
-    expect(sentPatches()).toHaveLength(1);
+    expect(globalTrigger).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(trigger);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
-    answerPatchesWith(makeCharacterDetails());
     await act(async () => releaseSave(makeCharacterDetails()));
-
-    await waitFor(() =>
-      expect(sentPatches()).toEqual([
-        { body: { attitude: "distrust" }, path: "/api/books/book-1/characters/char-1" },
-        { body: { attitude: "like" }, path: "/api/books/book-1/characters/char-1" },
-      ]),
-    );
+    await waitFor(() => expect(trigger).not.toHaveAttribute("aria-disabled"));
+    expect(sentPatches()).toEqual([
+      { body: { attitude: "distrust" }, path: "/api/books/book-1/characters/char-1" },
+    ]);
   });
 
   it("shows the saved general attitude again when its save fails", async () => {

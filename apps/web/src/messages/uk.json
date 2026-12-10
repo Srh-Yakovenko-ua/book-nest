@@ -8780,10 +8780,10 @@
       "hiddenRolesNotice": "Є приховані ролі",
       "hub": {
         "attitude": {
-          "book": "У цій книзі",
-          "global": "Загалом",
-          "inherit": "Як загалом",
-          "inheritWith": "Як загалом: {attitude}",
+          "book": "Ставлення в цій книзі",
+          "global": "Загальне ставлення",
+          "inherit": "Як у профілі · Не вказано",
+          "inheritWith": "Як у профілі · {attitude}",
           "title": "Моє ставлення"
         },
         "context": {
@@ -8793,7 +8793,9 @@
         "explore": {
           "chooseBook": "Карта зв’язків і родинне дерево будуються для окремої книги.",
           "chooseBookAction": "Обрати книгу",
-          "title": "Дослідити персонажа"
+          "personHint": "Карта його зв’язків",
+          "title": "Дослідити персонажа",
+          "treeHint": "Родина та покоління"
         },
         "factsHeading": "Факти персонажа",
         "factsTotal": "{count, plural, one {# факт у цій книзі} few {# факти в цій книзі} many {# фактів у цій книзі} other {# факту в цій книзі}}",
@@ -8820,15 +8822,23 @@
         },
         "relationshipsTitle": "Оточення персонажа",
         "stats": {
-          "books": "{count, plural, one {книга загалом} few {книги загалом} many {книг загалом} other {книги загалом}}",
-          "characters": "{count, plural, one {пов’язаний персонаж} few {пов’язані персонажі} many {пов’язаних персонажів} other {пов’язаного персонажа}}",
-          "facts": "{count, plural, one {факт у книзі} few {факти в книзі} many {фактів у книзі} other {факту в книзі}}",
-          "factsChooseBook": "факти: оберіть книгу",
+          "books": "{count, plural, one {книга} few {книги} many {книг} other {книги}}",
+          "characters": "{count, plural, one {персонаж} few {персонажі} many {персонажів} other {персонажа}}",
+          "facts": "{count, plural, one {факт} few {факти} many {фактів} other {факту}}",
+          "hints": {
+            "books": "Усі книги, де з’являється персонаж",
+            "characters": "Пов’язані персонажі в цій книзі",
+            "charactersGlobal": "Пов’язані персонажі в усіх книгах",
+            "facts": "Факти про персонажа в цій книзі",
+            "factsChooseBook": "Факти ведуться для окремої книги. Оберіть книгу.",
+            "relationships": "Зв’язки персонажа в цій книзі",
+            "relationshipsGlobal": "Зв’язки персонажа в усіх книгах"
+          },
           "label": "Коротко про персонажа",
           "relationships": "{count, plural, one {зв’язок} few {зв’язки} many {зв’язків} other {зв’язку}}",
           "unknown": {
-            "characters": "пов’язані персонажі",
-            "facts": "факти в книзі",
+            "characters": "персонажі",
+            "facts": "факти",
             "relationships": "зв’язки"
           }
         }

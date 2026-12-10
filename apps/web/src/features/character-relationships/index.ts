@@ -7,6 +7,7 @@ export { useRelationshipListAuthoring } from "./components/use-relationship-list
 export type { RelationshipListAuthoringActions } from "./components/use-relationship-list-authoring";
 export { BookGraphWorkspace } from "./components/workspace/book-graph-workspace";
 export type { CharacterRelationshipScope, RelationshipScope } from "./model/relationship-scope";
+export { useRelationshipListLink } from "./model/use-relationship-list-link";
 export { useRelationshipListSearch } from "./model/use-relationship-list-search";
 export {
   getBookGraphWorkspacePath,

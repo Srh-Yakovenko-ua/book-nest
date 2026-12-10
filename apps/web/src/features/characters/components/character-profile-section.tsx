@@ -1,7 +1,9 @@
 "use client";
 
 import type { BookCharacterView, CharacterDetailsView } from "@app/shared";
+import type { LucideIcon } from "lucide-react";
 
+import { Dna, Shapes, Speech, VenusAndMars } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Separator } from "@/components/ui/separator";
@@ -20,6 +22,7 @@ import {
 import { CharacterRailCard } from "./character-rail-card";
 
 type ProfileFact = {
+  icon: LucideIcon;
   key: string;
   label: string;
   value: string;
@@ -83,10 +86,16 @@ export function useGlobalProfileFacts(character: CharacterDetailsView): ProfileF
   const facts: ProfileFact[] = [];
 
   if (character.entityKind !== UNKNOWN_VALUE) {
-    facts.push({ key: "entityKind", label: t("entityKind"), value: tEntity(character.entityKind) });
+    facts.push({
+      icon: Shapes,
+      key: "entityKind",
+      label: t("entityKind"),
+      value: tEntity(character.entityKind),
+    });
   }
   if (character.gender !== UNKNOWN_VALUE) {
     facts.push({
+      icon: VenusAndMars,
       key: "gender",
       label: t("gender"),
       value:
@@ -96,10 +105,10 @@ export function useGlobalProfileFacts(character: CharacterDetailsView): ProfileF
     });
   }
   if (pronouns.length > 0) {
-    facts.push({ key: "pronouns", label: t("pronouns"), value: pronouns });
+    facts.push({ icon: Speech, key: "pronouns", label: t("pronouns"), value: pronouns });
   }
   if (species !== null) {
-    facts.push({ key: "species", label: t("species"), value: species });
+    facts.push({ icon: Dna, key: "species", label: t("species"), value: species });
   }
   return facts;
 }
@@ -107,14 +116,17 @@ export function useGlobalProfileFacts(character: CharacterDetailsView): ProfileF
 function ProfileFactList({ facts }: { facts: readonly ProfileFact[] }) {
   return (
     <dl className="flex flex-col">
-      {facts.map((fact) => (
+      {facts.map(({ icon: Icon, key, label, value }) => (
         <div
           className="flex items-start justify-between gap-4 border-b border-border/70 py-2 first:pt-0 last:border-0 last:pb-0"
-          key={fact.key}
+          key={key}
         >
-          <dt className="shrink-0 text-xs text-muted-foreground">{fact.label}</dt>
+          <dt className="flex shrink-0 items-center gap-1.5 text-xs leading-5 text-muted-foreground">
+            <Icon aria-hidden className="size-3.5 shrink-0" />
+            {label}
+          </dt>
           <dd className="min-w-0 text-right text-sm font-medium break-words text-foreground/90">
-            {fact.value}
+            {value}
           </dd>
         </div>
       ))}

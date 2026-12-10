@@ -656,8 +656,12 @@ describe("CharacterDetailsPage book cards", () => {
 
     await screen.findByRole("heading", { level: 2, name: "Моє ставлення" });
 
-    expect(screen.getByRole("combobox", { name: "Загалом" })).toHaveTextContent("Нейтрально");
-    expect(screen.getByRole("combobox", { name: "У цій книзі" })).toHaveTextContent("Подобається");
+    expect(screen.getByRole("combobox", { name: "Загальне ставлення" })).toHaveTextContent(
+      "Нейтрально",
+    );
+    expect(screen.getByRole("combobox", { name: "Ставлення в цій книзі" })).toHaveTextContent(
+      "Подобається",
+    );
   });
 
   it("never repeats an inherited attitude as the attitude of the book", async () => {
@@ -672,8 +676,8 @@ describe("CharacterDetailsPage book cards", () => {
     await screen.findByRole("heading", { level: 2, name: "Моє ставлення" });
 
     expect(screen.getAllByText("Нейтрально")).toHaveLength(1);
-    expect(screen.getByRole("combobox", { name: "У цій книзі" })).toHaveTextContent(
-      "Як загалом: Нейтрально",
+    expect(screen.getByRole("combobox", { name: "Ставлення в цій книзі" })).toHaveTextContent(
+      "Як у профілі · Нейтрально",
     );
   });
 
@@ -1863,4 +1867,82 @@ describe("CharacterDetailsPage relationship summary", () => {
     });
     await waitFor(() => expect(factsPanel).toHaveFocus());
   });
+});
+
+describe("CharacterDetailsPage hero counters", () => {
+  const tabs = messages.characters.facts.tabs;
+  const circleTitle = messages.characters.page.hub.relationshipsTitle;
+  const familyGroup = {
+    counterpart: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.ciri),
+    relationships: [makeRelationshipListItem()],
+  };
+
+  function showPageLoggingUrl(search: string) {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>,
+    );
+    return () => Object.fromEntries(onUrlUpdate.mock.lastCall?.[0].searchParams ?? []);
+  }
+
+  beforeEach(() => {
+    respondToGroups = () => jsonResponse(makeRelationshipGroupsPage([familyGroup]));
+  });
+
+  it("opens every fact of the book from the facts counter, drops the search and focuses the panel", async () => {
+    const lastUrl = showPageLoggingUrl("bookId=book-1&tab=facts&q=ціри");
+
+    await userEvent.click(await screen.findByRole("button", { name: "0 фактів" }));
+
+    const factsPanel = screen.getByRole("tabpanel", { name: new RegExp(`^${tabs.facts}`, "u") });
+    await waitFor(() => expect(factsPanel).toHaveFocus());
+    expect(lastUrl()).toEqual({ bookId: "book-1", tab: "facts" });
+  });
+
+  it.each(["1 персонаж", "1 зв’язок"])(
+    "opens the whole relationship list from the %s counter and keeps only the sort",
+    async (counter) => {
+      const lastUrl = showPageLoggingUrl(
+        "bookId=book-1&relQ=ціри&relCat=romantic&relCanon=true&relSort=newest",
+      );
+
+      await userEvent.click(await screen.findByRole("button", { name: counter }));
+
+      const relationshipsPanel = await screen.findByRole("tabpanel", {
+        name: new RegExp(`^${tabs.relationships}`, "u"),
+      });
+      await waitFor(() => expect(relationshipsPanel).toHaveFocus());
+      expect(lastUrl()).toEqual({ bookId: "book-1", relSort: "newest", tab: "relationships" });
+    },
+  );
+
+  it("describes each counter with the context it counts in", async () => {
+    renderPage("view=global");
+
+    const relationships = await screen.findByRole("button", { name: "1 зв’язок" });
+
+    expect(relationships).toHaveAccessibleDescription("Зв’язки персонажа в усіх книгах");
+    expect(screen.getByRole("button", { name: "— факти" })).toHaveAccessibleDescription(
+      "Факти ведуться для окремої книги. Оберіть книгу.",
+    );
+  });
+
+  it.each([
+    { search: "bookId=book-1&tab=overview", showsCircle: true },
+    { search: "bookId=book-1&tab=facts", showsCircle: true },
+    { search: "bookId=book-1&tab=relationships", showsCircle: false },
+  ])(
+    "keeps the wide rail on $search and shows the character’s circle: $showsCircle",
+    async ({ search, showsCircle }) => {
+      onTestFinished(stubWideLayout());
+      renderPage(search);
+
+      const rail = await screen.findByRole("complementary", { name: "Довідка про персонажа" });
+
+      expect(within(rail).getByRole("heading", { name: "Моє ставлення" })).toBeInTheDocument();
+      expect(within(rail).queryByRole("heading", { name: circleTitle }) !== null).toBe(showsCircle);
+    },
+  );
 });
