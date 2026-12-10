@@ -1929,6 +1929,36 @@ describe("CharacterDetailsPage hero counters", () => {
     );
   });
 
+  it("opens the book picker from the facts counter on the general profile and keeps the tab", async () => {
+    renderPage("view=global");
+
+    await userEvent.click(await screen.findByRole("button", { name: "— факти" }));
+
+    expect(await screen.findByRole("option", { name: firstBook.title })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Перегляд профілю" })).toHaveFocus(),
+    );
+    expect(screen.getByRole("tab", { name: tabs.overview })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("tells why a character without books has no facts and offers no facts counter to click", async () => {
+    respondWith(makeCharacterDetails({ appearances: [] }));
+    renderPage();
+
+    const counters = await screen.findByRole("list", { name: "Коротко про персонажа" });
+
+    expect(within(counters).queryByRole("button", { name: "— факти" })).not.toBeInTheDocument();
+    expect(
+      within(counters).getByText(/Персонаж ще не з’являється в жодній книзі/u),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     { search: "bookId=book-1&tab=overview", showsCircle: true },
     { search: "bookId=book-1&tab=facts", showsCircle: true },

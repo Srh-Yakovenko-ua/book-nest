@@ -18,7 +18,7 @@ type CharacterHeroStatsProps = {
   appearancesCount: number;
   facts: CharacterFactsSummary;
   onOpenAppearances: () => void;
-  onOpenFacts: () => void;
+  onOpenFacts: Nullable<() => void>;
   onOpenRelationships: () => void;
   relationships: CharacterRelationshipSummaryQuery;
 };
@@ -47,6 +47,7 @@ export function CharacterHeroStats({
   relationships,
 }: CharacterHeroStatsProps) {
   const t = useTranslations("characters.page.hub.stats");
+  const tFacts = useTranslations("characters.facts");
   const factsTotal = factsTotalOf(facts);
   const charactersTotal = relationships.data?.totalCount ?? null;
   const relationshipsTotal = relationships.data?.relationshipCount ?? null;
@@ -62,7 +63,11 @@ export function CharacterHeroStats({
       value: appearancesCount,
     },
     {
-      hint: isBookContext ? t("hints.facts") : t("hints.factsChooseBook"),
+      hint: isBookContext
+        ? t("hints.facts")
+        : onOpenFacts === null
+          ? tFacts("noAppearances.title")
+          : t("hints.factsChooseBook"),
       icon: NotebookPen,
       key: "facts",
       label: factsTotal === null ? t("unknown.facts") : t("facts", { count: factsTotal }),

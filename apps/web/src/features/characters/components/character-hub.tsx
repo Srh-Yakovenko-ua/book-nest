@@ -241,7 +241,7 @@ export function CharacterHub({
                 appearancesCount={appearances.length}
                 facts={facts}
                 onOpenAppearances={openAppearances}
-                onOpenFacts={openAllFacts}
+                onOpenFacts={facts.kind === "book" ? openAllFacts : chooseBook}
                 onOpenRelationships={openAllRelationships}
                 relationships={relationshipSummary}
               />
