@@ -1935,6 +1935,12 @@ describe("CharacterDetailsPage hero counters", () => {
     await userEvent.click(await screen.findByRole("button", { name: "— факти" }));
 
     expect(await screen.findByRole("option", { name: firstBook.title })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Перегляд профілю" })).toHaveFocus(),
+    );
     expect(screen.getByRole("tab", { name: tabs.overview })).toHaveAttribute(
       "aria-selected",
       "true",
