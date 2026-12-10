@@ -99,7 +99,9 @@ function HeroStatItem({ stat }: { stat: HeroStat }) {
         {stat.value ?? UNKNOWN_STAT}
       </span>
       <span className="sr-only"> </span>
-      <span className="text-xs leading-snug break-words text-muted-foreground">{stat.label}</span>
+      <span className="text-xs leading-snug break-words text-muted-foreground transition-colors group-hover/stat:text-foreground">
+        {stat.label}
+      </span>
     </>
   );
   const itemClassName =
@@ -113,7 +115,7 @@ function HeroStatItem({ stat }: { stat: HeroStat }) {
     <button
       className={cn(
         itemClassName,
-        "cursor-pointer transition-colors outline-none hover:border-accent-border hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+        "group/stat cursor-pointer transition-colors outline-none hover:border-accent-border hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
       )}
       onClick={stat.onSelect}
       type="button"

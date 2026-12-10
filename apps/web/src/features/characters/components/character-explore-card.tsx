@@ -66,7 +66,7 @@ function ExploreLink({ href, icon, label }: { href: string; icon: UiIconName; la
   return (
     <li>
       <Link
-        className="flex items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 lg:min-h-0"
         href={href}
       >
         <UiIcon className="shrink-0 text-brand" name={icon} size={16} />

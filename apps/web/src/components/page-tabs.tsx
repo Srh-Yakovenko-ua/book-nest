@@ -86,7 +86,10 @@ export function PageTabsPanel({
 }) {
   return (
     <TabsPrimitive.Content
-      className={cn("flex-1 outline-none", className)}
+      className={cn(
+        "flex-1 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        className,
+      )}
       data-slot="page-tabs-panel"
       ref={ref}
       value={value}

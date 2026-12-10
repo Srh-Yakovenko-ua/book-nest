@@ -23,6 +23,7 @@ import {
 import { useUpdateBookCharacter } from "../api/use-update-book-character";
 import { useUpdateCharacter } from "../api/use-update-character";
 import { ATTITUDE_OPTIONS } from "../model/character-options";
+import { useLatestAttitudeSave } from "../model/use-latest-attitude-save";
 import { CharacterRailCard } from "./character-rail-card";
 
 type CharacterAttitudeCardProps = {
@@ -46,35 +47,45 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
   const updateCharacter = useUpdateCharacter();
   const updateBookCharacter = useUpdateBookCharacter();
 
-  const globalAttitude = updateCharacter.isPending
-    ? (updateCharacter.variables.input.globalAttitude ?? null)
-    : updateCharacter.data === undefined
+  const savedGlobalAttitude =
+    updateCharacter.data === undefined
       ? character.globalAttitude
       : updateCharacter.data.globalAttitude;
-  const savedBookAttitude = updateBookCharacter.data?.appearances.find(
+  const savedAppearance = updateBookCharacter.data?.appearances.find(
     (entry) => entry.bookId === appearance?.bookId,
   );
-  const bookAttitude = updateBookCharacter.isPending
-    ? (updateBookCharacter.variables.input.attitude ?? null)
-    : savedBookAttitude === undefined
-      ? (appearance?.attitude ?? null)
-      : savedBookAttitude.attitude;
+  const savedBookAttitude =
+    savedAppearance === undefined ? (appearance?.attitude ?? null) : savedAppearance.attitude;
 
-  function saveGlobal(next: Nullable<CharacterAttitude>) {
-    if (updateCharacter.isPending || next === globalAttitude) return;
-    updateCharacter.mutate(
-      { characterId: character.id, input: { globalAttitude: next } },
-      { onError: () => toast.error(tToast("updateError")) },
-    );
+  async function saveGlobalAttitude(globalAttitude: Nullable<CharacterAttitude>) {
+    try {
+      await updateCharacter.mutateAsync({ characterId: character.id, input: { globalAttitude } });
+    } catch {
+      toast.error(tToast("updateError"));
+    }
   }
 
-  function saveBook(next: Nullable<CharacterAttitude>) {
-    if (updateBookCharacter.isPending || appearance === undefined || next === bookAttitude) return;
-    updateBookCharacter.mutate(
-      { bookId: appearance.bookId, characterId: character.id, input: { attitude: next } },
-      { onError: () => toast.error(tToast("updateError")) },
-    );
+  async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
+    if (appearance === undefined) return;
+    try {
+      await updateBookCharacter.mutateAsync({
+        bookId: appearance.bookId,
+        characterId: character.id,
+        input: { attitude },
+      });
+    } catch {
+      toast.error(tToast("updateError"));
+    }
   }
+
+  const globalChoice = useLatestAttitudeSave({
+    save: saveGlobalAttitude,
+    saved: savedGlobalAttitude,
+  });
+  const bookChoice = useLatestAttitudeSave({
+    save: saveBookAttitude,
+    saved: savedBookAttitude,
+  });
 
   return (
     <CharacterRailCard title={t("title")}>
@@ -83,15 +94,15 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
           {t("global")}
         </label>
         <Select
-          onValueChange={(value) => saveGlobal(toAttitude(value))}
-          value={globalAttitude ?? ATTITUDE_SELECT.unset}
+          onValueChange={(value) => globalChoice.choose(toAttitude(value))}
+          value={globalChoice.attitude ?? ATTITUDE_SELECT.unset}
         >
           <SelectTrigger
             className="w-full data-[size=default]:h-10"
             clearLabel={tCommon("clear")}
             id={globalId}
             isClearable
-            onClear={() => saveGlobal(null)}
+            onClear={() => globalChoice.choose(null)}
           >
             <SelectValue placeholder={tEdit("attitudePlaceholder")} />
           </SelectTrigger>
@@ -111,17 +122,17 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
             {t("book")}
           </label>
           <Select
-            onValueChange={(value) => saveBook(toAttitude(value))}
-            value={bookAttitude ?? ATTITUDE_SELECT.inherit}
+            onValueChange={(value) => bookChoice.choose(toAttitude(value))}
+            value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
           >
             <SelectTrigger className="w-full data-[size=default]:h-10" id={bookId}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ATTITUDE_SELECT.inherit}>
-                {globalAttitude === null
+                {globalChoice.attitude === null
                   ? t("inherit")
-                  : t("inheritWith", { attitude: tAttitude(globalAttitude) })}
+                  : t("inheritWith", { attitude: tAttitude(globalChoice.attitude) })}
               </SelectItem>
               {ATTITUDE_OPTIONS.map((option) => (
                 <SelectItem key={option} value={option}>

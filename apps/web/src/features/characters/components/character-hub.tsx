@@ -7,13 +7,14 @@ import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { PageTabsItem } from "@/components/page-tabs";
+import type {
+  CharacterRelationshipScope,
+  CharacterRelationshipSummaryQuery,
+} from "@/features/character-relationships";
 
 import { PageTabs, PageTabsPanel } from "@/components/page-tabs";
 import { Badge } from "@/components/ui/badge";
-import {
-  CharacterRelationshipSummary,
-  useCharacterRelationshipSummary,
-} from "@/features/character-relationships";
+import { CharacterRelationshipSummary } from "@/features/character-relationships";
 import { cn } from "@/lib/utils";
 
 import type { CharacterDetailsMode } from "../model/character-details-context";
@@ -24,7 +25,6 @@ import type { AppearanceListState } from "./character-appearances";
 import type { CharacterRailBlocks } from "./character-overview";
 
 import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts-summary";
-import { useCharacterFactsInfinite } from "../api/use-character-facts-infinite";
 import { characterRouteArgsOf } from "../model/character-details-context";
 import { toCharacterDetailsTab } from "../model/character-details-query";
 import { CHARACTER_DETAILS_TABS, getCharacterEditPath } from "../model/character-routes";
@@ -56,18 +56,10 @@ type CharacterHubProps = {
   listState: AppearanceListState;
   mode: CharacterDetailsMode;
   onListStateChange: (next: AppearanceListState) => void;
+  relationshipScope: CharacterRelationshipScope;
+  relationshipSummary: CharacterRelationshipSummaryQuery;
   reveal: CharacterRevealControl;
 };
-
-export function BookCharacterHub({
-  bookId,
-  ...props
-}: Omit<CharacterHubProps, "facts"> & { bookId: string }) {
-  const scope = { bookId, characterId: props.character.id };
-  const facts = useCharacterFactsInfinite({ ...scope, q: "" });
-
-  return <CharacterHub {...props} facts={{ facts, kind: "book", scope }} />;
-}
 
 export function CharacterHub({
   appearance,
@@ -79,6 +71,8 @@ export function CharacterHub({
   listState,
   mode,
   onListStateChange,
+  relationshipScope,
+  relationshipSummary,
   reveal,
 }: CharacterHubProps) {
   const t = useTranslations("characters.page");
@@ -101,9 +95,8 @@ export function CharacterHub({
     appearances,
     character,
     fallbackFocusRef: activePanelRef,
-    mode,
+    scope: relationshipScope,
   });
-  const relationshipSummary = useCharacterRelationshipSummary(relationships.scope);
 
   const showsRail = showsCharacterRail({ layout, tab });
 
@@ -183,7 +176,7 @@ export function CharacterHub({
       appearances.length === 0 ? null : (
         <div
           aria-label={t("appearancesSection")}
-          className="scroll-mt-[calc(var(--shell-header-height)+1rem)] rounded-xl outline-none"
+          className="scroll-mt-[calc(var(--shell-header-height)+1rem)] rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           ref={appearancesRef}
           role="region"
           tabIndex={-1}
@@ -279,7 +272,7 @@ export function CharacterHub({
               <CharacterRelationshipsTab
                 actions={relationships.authoring.actions}
                 bookOptions={relationships.bookOptions}
-                scope={relationships.scope}
+                scope={relationshipScope}
               />
             </PageTabsPanel>
           </PageTabs>

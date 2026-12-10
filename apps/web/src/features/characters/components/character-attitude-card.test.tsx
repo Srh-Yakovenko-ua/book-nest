@@ -22,6 +22,19 @@ const copy = {
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+function answerPatchesWith(saved: CharacterDetailsView) {
+  fetchMock.mockImplementation((input, init) =>
+    init?.method === "PATCH"
+      ? Promise.resolve(
+          new Response(JSON.stringify(saved), {
+            headers: { "Content-Type": "application/json" },
+            status: 200,
+          }),
+        )
+      : Promise.reject(new Error(`unexpected ${init?.method ?? "GET"} ${String(input)}`)),
+  );
+}
+
 function holdPatchResponse(): (saved: CharacterDetailsView) => void {
   let release: (response: Response) => void = () => undefined;
   const pending = new Promise<Response>((resolve) => {
@@ -41,6 +54,11 @@ function holdPatchResponse(): (saved: CharacterDetailsView) => void {
     );
 }
 
+async function pickAttitude(select: HTMLElement, option: string) {
+  await userEvent.click(select);
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+}
+
 function sentPatches(): SentPatch[] {
   return fetchMock.mock.calls
     .filter(([, init]) => init?.method === "PATCH")
@@ -55,16 +73,7 @@ function showCard(character: CharacterDetailsView, appearance?: BookCharacterVie
 }
 
 beforeEach(() => {
-  fetchMock.mockImplementation((input, init) =>
-    init?.method === "PATCH"
-      ? Promise.resolve(
-          new Response(JSON.stringify(makeCharacterDetails()), {
-            headers: { "Content-Type": "application/json" },
-            status: 200,
-          }),
-        )
-      : Promise.reject(new Error(`unexpected ${init?.method ?? "GET"} ${String(input)}`)),
-  );
+  answerPatchesWith(makeCharacterDetails());
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -147,4 +156,130 @@ describe("CharacterAttitudeCard", () => {
       await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
     },
   );
+
+  it("shows a newer general choice at once and sends it only after the save in flight", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
+    const trigger = screen.getByRole("combobox", { name: copy.card.global });
+
+    await pickAttitude(trigger, copy.attitude.like);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+    await pickAttitude(trigger, copy.attitude.distrust);
+
+    expect(trigger).toHaveTextContent(copy.attitude.distrust);
+    expect(sentPatches()).toHaveLength(1);
+
+    answerPatchesWith(makeCharacterDetails({ globalAttitude: "distrust" }));
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+
+    await waitFor(() =>
+      expect(sentPatches()).toEqual([
+        { body: { globalAttitude: "like" }, path: "/api/characters/char-1" },
+        { body: { globalAttitude: "distrust" }, path: "/api/characters/char-1" },
+      ]),
+    );
+  });
+
+  it("sends no second save when the general choice comes back to the value in flight", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
+    const trigger = screen.getByRole("combobox", { name: copy.card.global });
+
+    await pickAttitude(trigger, copy.attitude.like);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+    await pickAttitude(trigger, copy.attitude.distrust);
+    await pickAttitude(trigger, copy.attitude.like);
+
+    answerPatchesWith(makeCharacterDetails({ globalAttitude: "distrust" }));
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+    await pickAttitude(trigger, copy.attitude.distrust);
+
+    await waitFor(() =>
+      expect(sentPatches().map(({ body }) => body)).toEqual([
+        { globalAttitude: "like" },
+        { globalAttitude: "distrust" },
+      ]),
+    );
+  });
+
+  it("sends the cleared general attitude right after the save in flight", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
+    const trigger = screen.getByRole("combobox", { name: copy.card.global });
+
+    await pickAttitude(trigger, copy.attitude.like);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: copy.clear }));
+
+    answerPatchesWith(makeCharacterDetails({ globalAttitude: null }));
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+
+    await waitFor(() =>
+      expect(sentPatches().map(({ body }) => body)).toEqual([
+        { globalAttitude: "like" },
+        { globalAttitude: null },
+      ]),
+    );
+  });
+
+  it("focuses the general select on a clear during a save and leaves the focus the user moves after it", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const trigger = screen.getByRole("combobox", { name: copy.card.global });
+    const bookTrigger = screen.getByRole("combobox", { name: copy.card.book });
+
+    await pickAttitude(trigger, copy.attitude.like);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: copy.clear }));
+
+    expect(trigger).toHaveFocus();
+
+    act(() => bookTrigger.focus());
+    answerPatchesWith(makeCharacterDetails({ globalAttitude: null }));
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+    await waitFor(() => expect(sentPatches()).toHaveLength(2));
+
+    expect(bookTrigger).toHaveFocus();
+  });
+
+  it("shows a newer book choice at once and sends it only after the save in flight", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const trigger = screen.getByRole("combobox", { name: copy.card.book });
+
+    await pickAttitude(trigger, copy.attitude.distrust);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+    await pickAttitude(trigger, copy.attitude.like);
+
+    expect(trigger).toHaveTextContent(copy.attitude.like);
+    expect(sentPatches()).toHaveLength(1);
+
+    answerPatchesWith(makeCharacterDetails());
+    await act(async () => releaseSave(makeCharacterDetails()));
+
+    await waitFor(() =>
+      expect(sentPatches()).toEqual([
+        { body: { attitude: "distrust" }, path: "/api/books/book-1/characters/char-1" },
+        { body: { attitude: "like" }, path: "/api/books/book-1/characters/char-1" },
+      ]),
+    );
+  });
+
+  it("shows the saved general attitude again when its save fails", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: "boom" }), {
+          headers: { "Content-Type": "application/json" },
+          status: 500,
+        }),
+      ),
+    );
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
+    const trigger = screen.getByRole("combobox", { name: copy.card.global });
+
+    await pickAttitude(trigger, copy.attitude.like);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+
+    await waitFor(() => expect(trigger).toHaveTextContent(copy.attitude.neutral));
+  });
 });

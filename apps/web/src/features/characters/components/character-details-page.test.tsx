@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 
 import { parseAsString, useQueryState } from "nuqs";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
+import { act } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -392,6 +393,33 @@ describe("CharacterDetailsPage context from the URL", () => {
         ),
       }),
     ).toHaveAttribute("href", "/books/book-2");
+  });
+
+  it("asks for the facts and the relationships of the book while its details still load", async () => {
+    let releaseDetails: () => void = () => undefined;
+    const contextDetails = new Promise<Response>((resolve) => {
+      releaseDetails = () =>
+        resolve(jsonResponse(makeCharacterDetails({ appearances: [appearanceIn(firstBook)] })));
+    });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      return url.pathname === "/api/characters/char-1" && url.searchParams.has("contextBookId")
+        ? contextDetails
+        : respondToFetch(input, init);
+    });
+    const requestedPaths = () =>
+      fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://localhost").pathname);
+    renderPage("bookId=book-1");
+
+    await waitFor(() =>
+      expect(requestedPaths()).toContain("/api/books/book-1/characters/char-1/facts"),
+    );
+    await waitFor(() => expect(requestedPaths()).toContain(STUBBED_ROUTES.relationshipGroups));
+    expect(contextualRequests()).toHaveLength(1);
+
+    releaseDetails();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
   });
 });
 
@@ -1393,6 +1421,25 @@ describe("CharacterDetailsPage overview", () => {
     const factsPanel = await screen.findByRole("tabpanel", { name: factsTab });
     await waitFor(() => expect(factsPanel).toHaveFocus());
   });
+
+  it("opens the narrow overview of an empty profile with the quick info and then the grow card", async () => {
+    respondWith(makeCharacterDetails({ appearances: [appearanceIn(firstBook)] }));
+    renderPage("bookId=book-1");
+
+    await screen.findByRole("heading", { level: 2, name: grow.title });
+
+    const overviewPanel = screen.getByRole("tabpanel", {
+      name: messages.characters.facts.tabs.overview,
+    });
+    const headings = within(overviewPanel).getAllByRole("heading", { level: 2 });
+    expect(headings.slice(0, 2).map((heading) => heading.textContent)).toEqual([
+      "Швидка інформація",
+      grow.title,
+    ]);
+    expect(
+      screen.queryByRole("heading", { name: messages.characters.page.hub.recentFacts.title }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("CharacterDetailsPage relationships tab", () => {
@@ -1782,5 +1829,29 @@ describe("CharacterDetailsPage relationship summary", () => {
       "aria-selected",
       "true",
     );
+  });
+
+  it("hands the focus to the facts panel when the URL hides the rail around the focused empty summary", async () => {
+    respondToGroups = () => jsonResponse(makeRelationshipGroupsPage([]));
+    const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    onTestFinished(() => clientWidth.mockRestore());
+    const pageAt = (search: string) => (
+      <NuqsTestingAdapter hasMemory searchParams={search}>
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>
+    );
+    const { rerender } = renderWithProviders(pageAt("bookId=book-1"));
+    await screen.findByText(messages.relationships.summary.empty);
+    const create = within(sidebar()).getByRole("button", {
+      name: messages.relationships.toolbar.create,
+    });
+
+    act(() => create.focus());
+    rerender(pageAt("bookId=book-1&tab=facts"));
+
+    const factsPanel = await screen.findByRole("tabpanel", {
+      name: new RegExp(`^${tabs.facts}`, "u"),
+    });
+    await waitFor(() => expect(factsPanel).toHaveFocus());
   });
 });
