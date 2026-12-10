@@ -1359,6 +1359,40 @@ describe("CharacterDetailsPage overview", () => {
     await waitFor(() => expect(factsPanel).toHaveFocus());
     expect(screen.getByRole("tab", { name: factsTab })).toHaveAttribute("aria-selected", "true");
   });
+
+  it("focuses the facts panel the page is on now, not the tab it opened on, once all facts open", async () => {
+    const tabs = messages.characters.facts.tabs;
+    const factsTab = new RegExp(`^${tabs.facts}`, "u");
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      STUBBED_ROUTES.facts.test(new URL(String(input), "http://localhost").pathname)
+        ? Promise.resolve(
+            jsonResponse({
+              items: [makeCharacterFact()],
+              page: 1,
+              pagesCount: 1,
+              pageSize: 20,
+              totalCount: 1,
+            }),
+          )
+        : respondToFetch(input, init),
+    );
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory searchParams="bookId=book-1&tab=relationships">
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>,
+    );
+    await screen.findByRole("tabpanel", { name: new RegExp(`^${tabs.relationships}`, "u") });
+
+    await userEvent.click(screen.getByRole("tab", { name: tabs.overview }));
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: messages.characters.page.hub.recentFacts.all.replace("{count}", "1"),
+      }),
+    );
+
+    const factsPanel = await screen.findByRole("tabpanel", { name: factsTab });
+    await waitFor(() => expect(factsPanel).toHaveFocus());
+  });
 });
 
 describe("CharacterDetailsPage relationships tab", () => {

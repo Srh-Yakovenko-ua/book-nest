@@ -1,10 +1,10 @@
 "use client";
 
 import type { BookCharacterView, CharacterDetailsView, Nullable } from "@app/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { PageTabsItem } from "@/components/page-tabs";
 
@@ -91,6 +91,9 @@ export function CharacterHub({
   const appearancesFocusPending = useRef(false);
   const [appearancesFocusRequest, setAppearancesFocusRequest] = useState(0);
   const activePanelRef = useRef<HTMLDivElement>(null);
+  const overviewPanelRef = useRef<HTMLDivElement>(null);
+  const factsPanelRef = useRef<HTMLDivElement>(null);
+  const relationshipsPanelRef = useRef<HTMLDivElement>(null);
   const panelFocusTarget = useRef<Nullable<CharacterDetailsTab>>(null);
   const [panelFocusRequest, setPanelFocusRequest] = useState(0);
   const relationships = useCharacterRelationshipAuthoring({
@@ -111,6 +114,15 @@ export function CharacterHub({
     target.scrollIntoView({ block: "start" });
     target.focus({ preventScroll: true });
   }, [appearancesFocusRequest, layout, tab]);
+
+  useLayoutEffect(() => {
+    const panels = {
+      facts: factsPanelRef,
+      overview: overviewPanelRef,
+      relationships: relationshipsPanelRef,
+    } satisfies Record<CharacterDetailsTab, RefObject<Nullable<HTMLDivElement>>>;
+    activePanelRef.current = panels[tab].current;
+  }, [tab]);
 
   useEffect(() => {
     if (panelFocusTarget.current !== tab) return;
@@ -245,11 +257,7 @@ export function CharacterHub({
             onValueChange={(value) => void setTab(toCharacterDetailsTab(value))}
             value={tab}
           >
-            <PageTabsPanel
-              className="flex flex-col gap-6"
-              ref={tab === "overview" ? activePanelRef : undefined}
-              value="overview"
-            >
+            <PageTabsPanel className="flex flex-col gap-6" ref={overviewPanelRef} value="overview">
               <CharacterOverview
                 appearance={appearance}
                 character={character}
@@ -264,13 +272,10 @@ export function CharacterHub({
                 reveal={reveal}
               />
             </PageTabsPanel>
-            <PageTabsPanel ref={tab === "facts" ? activePanelRef : undefined} value="facts">
+            <PageTabsPanel ref={factsPanelRef} value="facts">
               <CharacterFactsTab characterId={character.id} mode={mode} onChooseBook={chooseBook} />
             </PageTabsPanel>
-            <PageTabsPanel
-              ref={tab === "relationships" ? activePanelRef : undefined}
-              value="relationships"
-            >
+            <PageTabsPanel ref={relationshipsPanelRef} value="relationships">
               <CharacterRelationshipsTab
                 actions={relationships.authoring.actions}
                 bookOptions={relationships.bookOptions}
