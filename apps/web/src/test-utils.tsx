@@ -36,11 +36,11 @@ type ViewportControls = {
   leaveViewportWithoutNotifying: () => void;
 };
 
-export function createTestQueryClient(): QueryClient {
+export function createTestQueryClient({ staleTime = 0 }: { staleTime?: number } = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       mutations: { retry: false },
-      queries: { gcTime: 0, retry: false, staleTime: 0 },
+      queries: { gcTime: 0, retry: false, staleTime },
     },
   });
 }

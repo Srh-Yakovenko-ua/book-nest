@@ -27,7 +27,14 @@ import {
   RELATIONSHIP_FIXTURE,
 } from "@/features/character-relationships/model/relationships.fixtures";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+import {
+  createTestQueryClient,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@/test-utils";
 
 import {
   makeBookCharacterView,
@@ -1538,7 +1545,9 @@ describe("CharacterDetailsPage relationships tab", () => {
   });
 
   it("opens the tab from the URL and lists the relationships of the character in that book", async () => {
-    renderPage("bookId=book-1&tab=relationships");
+    renderPage("bookId=book-1&tab=relationships", {
+      queryClient: createTestQueryClient({ staleTime: Infinity }),
+    });
 
     expect(await screen.findByRole("button", { name: OPEN_RELATIONSHIP })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: RELATIONSHIPS_TAB })).toHaveAttribute(
