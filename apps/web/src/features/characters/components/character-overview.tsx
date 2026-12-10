@@ -133,9 +133,9 @@ export function CharacterOverview({
           ["impressions", impressions],
         ]
       : [
-          ["grow", growActions],
           ["about", about],
           ["quick-info", inlineRail.quickInfo],
+          ["grow", growActions],
           ["recent-facts", recentFacts],
           ["relationships", inlineRail.relationships],
           ["explore", inlineRail.explore],

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRelationshipGroupsPage } from "@/features/character-relationships/model/relationships.fixtures";
 import messages from "@/messages/uk.json";
 import {
+  createTestQueryClient,
   mockIntersectionObserver,
   renderWithProviders,
   screen,
@@ -118,7 +119,9 @@ function renderPage(search: string, onUrlUpdate?: OnUrlUpdateFunction) {
       <CharacterDetailsPage characterId="char-1" />
     </NuqsTestingAdapter>
   );
-  const view = renderWithProviders(page(search));
+  const view = renderWithProviders(page(search), {
+    queryClient: createTestQueryClient({ staleTime: Infinity }),
+  });
   return {
     navigate: (href: string) => view.rerender(page(new URL(href, "http://localhost").search)),
     queryClient: view.queryClient,

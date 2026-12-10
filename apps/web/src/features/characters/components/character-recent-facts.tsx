@@ -84,7 +84,12 @@ export function CharacterRecentFacts({ facts, onOpenAll, scope }: CharacterRecen
     <FormSection
       action={
         totalCount === 0 ? undefined : (
-          <Button className="h-auto p-0" onClick={onOpenAll} size="sm" variant="link">
+          <Button
+            className="relative h-auto p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
+            onClick={onOpenAll}
+            size="sm"
+            variant="link"
+          >
             {tHub("all", { count: totalCount })}
           </Button>
         )

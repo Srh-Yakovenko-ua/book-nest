@@ -79,7 +79,11 @@ export function CharacterRelationshipSummary({
       {categoryCounts === null ? null : (
         <SummaryCategoryList counts={categoryCounts} onOpen={openList} />
       )}
-      <Button className="h-auto self-start p-0" onClick={() => openList(null)} variant="link">
+      <Button
+        className="relative h-auto self-start p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
+        onClick={() => openList(null)}
+        variant="link"
+      >
         {t("summary.all", { count: categoryCounts?.all ?? relationshipCount })}
       </Button>
     </div>
@@ -113,13 +117,13 @@ function SummaryCategoryList({
           <li key={category}>
             <button
               aria-label={t("categoryLabel", { category: label, count })}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="group/category flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 lg:min-h-0"
               onClick={() => onOpen(category)}
               type="button"
             >
               <Icon aria-hidden className={cn("size-4 shrink-0", tone.iconColor)} />
               <span className="min-w-0 flex-1 break-words">{label}</span>
-              <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
+              <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums transition-colors group-hover/category:text-foreground">
                 {count}
               </span>
             </button>
@@ -136,14 +140,17 @@ function SummaryEmpty({
 }: Pick<CharacterRelationshipSummaryProps, "fallbackFocusRef" | "onCreate">) {
   const t = useTranslations("relationships");
   const emptyRef = useRef<HTMLDivElement>(null);
-  const focusFallback = useEffectEvent(() => {
+  const focusFallbackIfLost = useEffectEvent(() => {
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
     fallbackFocusRef?.current?.focus({ preventScroll: true });
   });
 
   useLayoutEffect(() => {
     const empty = emptyRef.current;
     return () => {
-      if (empty?.contains(document.activeElement)) focusFallback();
+      if (!empty?.contains(document.activeElement)) return;
+      requestAnimationFrame(() => focusFallbackIfLost());
     };
   }, []);
 

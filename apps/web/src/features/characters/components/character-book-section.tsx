@@ -201,7 +201,7 @@ export function CharacterImpressionSection({
     return (
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-card/60 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Quote aria-hidden className="size-4 shrink-0 text-[var(--terracotta)]" />
+          <Quote aria-hidden className="size-4 shrink-0 text-terracotta" />
           <h2 className="text-sm font-medium text-foreground">{t("hub.impressions.title")}</h2>
         </div>
         <Button asChild size="sm" variant="ghost">
@@ -216,8 +216,8 @@ export function CharacterImpressionSection({
 
   return (
     <FormSection icon="quote" title={t("hub.impressions.title")}>
-      <div className="flex gap-3 rounded-[14px] border-l-2 border-l-[var(--terracotta)] bg-muted/50 p-3.5 sm:p-4">
-        <Quote aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--terracotta)]" />
+      <div className="flex gap-3 rounded-lg border-l-2 border-l-terracotta bg-muted/50 p-3.5 sm:p-4">
+        <Quote aria-hidden className="mt-0.5 size-4 shrink-0 text-terracotta" />
         <div className="min-w-0 flex-1">
           <BookTextField
             appearance={appearance}

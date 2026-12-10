@@ -8,15 +8,22 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { CharacterRelationshipScope } from "@/features/character-relationships";
+
 import { UiIcon } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useRelationshipListSearch } from "@/features/character-relationships";
+import {
+  useCharacterRelationshipSummary,
+  useRelationshipListSearch,
+} from "@/features/character-relationships";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
+import type { CharacterFactsSummary } from "../api/character-facts-summary";
 import type { AppearanceListState } from "./character-appearances";
 
 import { characterDetailsQueryOptions, useCharacterDetails } from "../api/use-character-details";
+import { useCharacterFactsInfinite } from "../api/use-character-facts-infinite";
 import { sortAppearances } from "../model/character-appearances";
 import {
   canonicalCharacterDetailsHref,
@@ -41,9 +48,13 @@ import {
   useCharacterFactsSearch,
 } from "../model/use-character-details-query";
 import { showsCharacterRail, useCharacterHubLayout } from "../model/use-character-hub-layout";
-import { BookCharacterHub, CharacterHub } from "./character-hub";
+import { CharacterHub } from "./character-hub";
 import { CharacterUnavailableContext } from "./character-unavailable-context";
 import { CharactersErrorState } from "./characters-error-state";
+
+type BookContextViewProps = Omit<ContextViewProps, "facts" | "mode"> & {
+  mode: Extract<CharacterDetailsMode, { kind: "book" }>;
+};
 
 type CharacterDetailsPageProps = {
   characterId: string;
@@ -52,6 +63,7 @@ type CharacterDetailsPageProps = {
 type ContextViewProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  facts: CharacterFactsSummary;
   listState: AppearanceListState;
   mode: CharacterDetailsMode;
   onListStateChange: (next: AppearanceListState) => void;
@@ -92,9 +104,19 @@ export function CharacterDetailsPage({ characterId }: CharacterDetailsPageProps)
   return <CharacterDetailsLoader characterId={characterId} key={characterId} request={request} />;
 }
 
+function BookCharacterDetailsContextView({ mode, ...props }: BookContextViewProps) {
+  const scope = { bookId: mode.bookId, characterId: props.characterId };
+  const facts = useCharacterFactsInfinite({ ...scope, q: "" });
+
+  return (
+    <CharacterDetailsContextView {...props} facts={{ facts, kind: "book", scope }} mode={mode} />
+  );
+}
+
 function CharacterDetailsContextView({
   appearances,
   characterId,
+  facts,
   listState,
   mode,
   onListStateChange,
@@ -107,6 +129,11 @@ function CharacterDetailsContextView({
   const [revealState, setRevealState] = useState<RevealState>({ confirmed: [], pending: null });
 
   const contextBookId = mode.kind === "book" ? mode.bookId : undefined;
+  const relationshipScope = {
+    characterId,
+    contextBookId: contextBookId ?? null,
+    kind: "character",
+  } satisfies CharacterRelationshipScope;
   const requestedKeys =
     revealState.pending === null
       ? revealState.confirmed
@@ -122,6 +149,7 @@ function CharacterDetailsContextView({
     enabled: revealState.pending !== null,
     revealFieldIds: requestedKeys,
   });
+  const relationshipSummary = useCharacterRelationshipSummary(relationshipScope);
 
   useEffect(() => {
     const requested = focusRequest.current;
@@ -178,11 +206,14 @@ function CharacterDetailsContextView({
     appearance,
     appearances,
     character,
+    facts,
     layout: hubLayout.layout,
     layoutRef: hubLayout.ref,
     listState,
     mode,
     onListStateChange,
+    relationshipScope,
+    relationshipSummary,
     reveal,
   };
 
@@ -196,11 +227,7 @@ function CharacterDetailsContextView({
         {mode.kind === "book" ? t("backToBook") : t("backToLibrary")}
       </Link>
 
-      {mode.kind === "book" ? (
-        <BookCharacterHub {...hubProps} bookId={mode.bookId} />
-      ) : (
-        <CharacterHub {...hubProps} facts={{ kind: "global" }} />
-      )}
+      <CharacterHub {...hubProps} />
     </div>
   );
 }
@@ -240,14 +267,23 @@ function CharacterDetailsLoader({
 
   if (mode === null) return <CharacterUnavailableContext characterId={characterId} />;
 
+  const contextViewProps = {
+    appearances: sortAppearances(base.data.appearances),
+    characterId,
+    listState,
+    onListStateChange: setListState,
+  };
+
+  if (mode.kind === "book") {
+    return <BookCharacterDetailsContextView {...contextViewProps} key={mode.bookId} mode={mode} />;
+  }
+
   return (
     <CharacterDetailsContextView
-      appearances={sortAppearances(base.data.appearances)}
-      characterId={characterId}
-      key={mode.kind === "book" ? mode.bookId : CHARACTER_GLOBAL_VIEW}
-      listState={listState}
+      {...contextViewProps}
+      facts={{ kind: "global" }}
+      key={CHARACTER_GLOBAL_VIEW}
       mode={mode}
-      onListStateChange={setListState}
     />
   );
 }

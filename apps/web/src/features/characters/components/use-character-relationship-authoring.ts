@@ -7,26 +7,19 @@ import type { CharacterRelationshipScope } from "@/features/character-relationsh
 
 import { useRelationshipListAuthoring } from "@/features/character-relationships";
 
-import type { CharacterDetailsMode } from "../model/character-details-context";
-
 export function useCharacterRelationshipAuthoring({
   appearance,
   appearances,
   character,
   fallbackFocusRef,
-  mode,
+  scope,
 }: {
   appearance: BookCharacterView | undefined;
   appearances: readonly BookCharacterView[];
   character: CharacterDetailsView;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
-  mode: CharacterDetailsMode;
+  scope: CharacterRelationshipScope;
 }) {
-  const scope = {
-    characterId: character.id,
-    contextBookId: mode.kind === "book" ? mode.bookId : null,
-    kind: "character",
-  } satisfies CharacterRelationshipScope;
   const bookOptions = appearances.map((entry) => ({ id: entry.bookId, title: entry.book.title }));
   const authoring = useRelationshipListAuthoring({
     bookOptions,
@@ -40,5 +33,5 @@ export function useCharacterRelationshipAuthoring({
     scope,
   });
 
-  return { authoring, bookOptions, scope };
+  return { authoring, bookOptions };
 }
