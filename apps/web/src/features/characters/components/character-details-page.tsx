@@ -293,7 +293,7 @@ function DetailsSkeleton() {
   const [tab] = useCharacterDetailsTab();
   const showsRail = showsCharacterRail({ layout, tab });
   const stats = Array.from({ length: DETAILS_SKELETON.statCount }, (_, index) => (
-    <Skeleton className="h-10 rounded-lg" key={index} />
+    <Skeleton className="h-13 rounded-lg" key={index} />
   ));
 
   return (
@@ -317,7 +317,7 @@ function DetailsSkeleton() {
                 <div className="hidden gap-2 @xl:grid @xl:grid-cols-4">{stats}</div>
               </div>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 @xl:hidden">{stats}</div>
+            <div className="mt-3 grid grid-cols-2 gap-1 @xl:hidden">{stats}</div>
           </div>
           <Skeleton className="h-10 w-full rounded-lg" />
           <div className="flex flex-col gap-5">
