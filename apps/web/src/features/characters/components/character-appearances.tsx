@@ -13,7 +13,6 @@ import { TooltipHint } from "@/components/tooltip-hint";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { FormSection } from "@/features/books";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +20,7 @@ import { appearanceListWindow } from "../model/character-appearances";
 import { explicitImportance } from "../model/character-options";
 import { getCharacterDetailsPath } from "../model/character-routes";
 import { useCharacterDetailsTab } from "../model/use-character-details-query";
+import { CharacterRailCard } from "./character-rail-card";
 
 export type AppearanceListState = {
   expanded: boolean;
@@ -89,13 +89,12 @@ export function CharacterAppearancesPanel(props: CharacterAppearancesProps) {
   if (props.appearances.length === 0) return null;
 
   return (
-    <FormSection
-      description={t("appearancesCount", { count: props.appearances.length })}
-      icon="book"
+    <CharacterRailCard
+      meta={t("appearancesCount", { count: props.appearances.length })}
       title={t("appearancesSection")}
     >
       <AppearanceList {...props} />
-    </FormSection>
+    </CharacterRailCard>
   );
 }
 

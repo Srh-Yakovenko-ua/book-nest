@@ -73,8 +73,12 @@ export function CharacterContextSelect({
   );
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-detail-block sm:flex-row sm:items-center sm:gap-3">
-      <span className="shrink-0 text-sm font-medium text-muted-foreground" id={labelId}>
+    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      <span
+        className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted-foreground"
+        id={labelId}
+      >
+        <UiIcon className="text-brand" name="book-open-text" size={16} />
         {t("contextLabel")}
       </span>
       <div className="flex min-w-0 flex-1 items-center gap-2">

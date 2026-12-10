@@ -218,7 +218,7 @@ function CharacterDetailsContextView({
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <Link
         className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         href={mode.kind === "book" ? getBookCharactersPath(mode.bookId) : "/my-library"}
@@ -292,9 +292,12 @@ function DetailsSkeleton() {
   const { layout, ref: layoutRef } = useCharacterHubLayout();
   const [tab] = useCharacterDetailsTab();
   const showsRail = showsCharacterRail({ layout, tab });
+  const stats = Array.from({ length: DETAILS_SKELETON.statCount }, (_, index) => (
+    <Skeleton className="h-10 rounded-lg" key={index} />
+  ));
 
   return (
-    <div aria-busy className="flex flex-col gap-6" role="status">
+    <div aria-busy className="flex flex-col gap-4" role="status">
       <Skeleton className="h-5 w-40" />
       <div
         className={cn(
@@ -303,27 +306,27 @@ function DetailsSkeleton() {
         )}
         ref={layoutRef}
       >
-        <div className="flex min-w-0 flex-col gap-6">
-          <div className="flex flex-col gap-5 rounded-2xl border border-border p-4 sm:p-6">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="@container rounded-2xl border border-border p-4 sm:p-6">
             <div className="flex gap-4 sm:gap-6">
               <Skeleton className="aspect-[3/4] w-24 shrink-0 rounded-xl sm:w-32" />
-              <div className="flex flex-1 flex-col gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <Skeleton className="h-8 w-2/3" />
-                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-4/5" />
+                <div className="hidden gap-2 @xl:grid @xl:grid-cols-4">{stats}</div>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {Array.from({ length: DETAILS_SKELETON.statCount }, (_, index) => (
-                <Skeleton className="h-14 rounded-lg" key={index} />
-              ))}
-            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 @xl:hidden">{stats}</div>
           </div>
-          <Skeleton className="h-14 w-full rounded-xl" />
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-48 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+          <div className="flex flex-col gap-5">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+          </div>
         </div>
         {showsRail ? (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-5">
             <Skeleton className="h-40 w-full rounded-xl" />
             <Skeleton className="h-32 w-full rounded-xl" />
             <Skeleton className="h-48 w-full rounded-xl" />

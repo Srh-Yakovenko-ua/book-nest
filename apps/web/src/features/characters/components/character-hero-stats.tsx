@@ -1,11 +1,15 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { LucideIcon } from "lucide-react";
 
+import { BookOpen, Network, NotebookPen, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 
 import type { CharacterRelationshipSummaryQuery } from "@/features/character-relationships";
 
+import { TooltipHint } from "@/components/tooltip-hint";
 import { cn } from "@/lib/utils";
 
 import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts-summary";
@@ -20,13 +24,19 @@ type CharacterHeroStatsProps = {
 };
 
 type HeroStat = {
+  hint: string;
+  icon: LucideIcon;
   key: string;
   label: string;
   onSelect: Nullable<() => void>;
   value: Nullable<number>;
 };
 
-const UNKNOWN_STAT = "—";
+const HERO_STAT = {
+  itemClassName:
+    "flex w-full min-w-0 flex-col items-start gap-1 rounded-lg px-2.5 py-1.5 text-left",
+  unknownValue: "—",
+} as const;
 
 export function CharacterHeroStats({
   appearancesCount,
@@ -40,26 +50,28 @@ export function CharacterHeroStats({
   const factsTotal = factsTotalOf(facts);
   const charactersTotal = relationships.data?.totalCount ?? null;
   const relationshipsTotal = relationships.data?.relationshipCount ?? null;
+  const isBookContext = facts.kind === "book";
 
   const stats: HeroStat[] = [
     {
+      hint: t("hints.books"),
+      icon: BookOpen,
       key: "books",
       label: t("books", { count: appearancesCount }),
       onSelect: appearancesCount === 0 ? null : onOpenAppearances,
       value: appearancesCount,
     },
     {
+      hint: isBookContext ? t("hints.facts") : t("hints.factsChooseBook"),
+      icon: NotebookPen,
       key: "facts",
-      label:
-        facts.kind === "global"
-          ? t("factsChooseBook")
-          : factsTotal === null
-            ? t("unknown.facts")
-            : t("facts", { count: factsTotal }),
+      label: factsTotal === null ? t("unknown.facts") : t("facts", { count: factsTotal }),
       onSelect: onOpenFacts,
       value: factsTotal,
     },
     {
+      hint: isBookContext ? t("hints.characters") : t("hints.charactersGlobal"),
+      icon: Users,
       key: "characters",
       label:
         charactersTotal === null
@@ -69,6 +81,8 @@ export function CharacterHeroStats({
       value: charactersTotal,
     },
     {
+      hint: isBookContext ? t("hints.relationships") : t("hints.relationshipsGlobal"),
+      icon: Network,
       key: "relationships",
       label:
         relationshipsTotal === null
@@ -81,9 +95,15 @@ export function CharacterHeroStats({
 
   return (
     <div className="@container">
-      <ul aria-label={t("label")} className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
+      <ul
+        aria-label={t("label")}
+        className="-mx-2.5 grid grid-cols-2 gap-x-1 gap-y-0.5 @sm:grid-cols-4 @sm:gap-0"
+      >
         {stats.map((stat) => (
-          <li className="flex min-w-0" key={stat.key}>
+          <li
+            className="flex min-w-0 border-border @sm:not-first:border-l @sm:not-first:pl-1"
+            key={stat.key}
+          >
             <HeroStatItem stat={stat} />
           </li>
         ))}
@@ -93,10 +113,15 @@ export function CharacterHeroStats({
 }
 
 function HeroStatItem({ stat }: { stat: HeroStat }) {
+  const hintId = useId();
+  const Icon = stat.icon;
   const content = (
     <>
-      <span className="font-heading text-lg leading-tight font-semibold text-ink tabular-nums">
-        {stat.value ?? UNKNOWN_STAT}
+      <span className="flex items-center gap-1.5">
+        <Icon aria-hidden className="size-4 shrink-0 text-brand" />
+        <span className="font-heading text-xl leading-none font-semibold text-ink tabular-nums">
+          {stat.value ?? HERO_STAT.unknownValue}
+        </span>
       </span>
       <span className="sr-only"> </span>
       <span className="text-xs leading-snug break-words text-muted-foreground transition-colors group-hover/stat:text-foreground">
@@ -104,23 +129,34 @@ function HeroStatItem({ stat }: { stat: HeroStat }) {
       </span>
     </>
   );
-  const itemClassName =
-    "flex w-full min-w-0 flex-col items-start gap-0.5 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-left";
 
   if (stat.onSelect === null) {
-    return <p className={itemClassName}>{content}</p>;
+    return (
+      <p className={HERO_STAT.itemClassName}>
+        {content}
+        <span className="sr-only">. {stat.hint}</span>
+      </p>
+    );
   }
 
   return (
-    <button
-      className={cn(
-        itemClassName,
-        "group/stat cursor-pointer transition-colors outline-none hover:border-accent-border hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-      )}
-      onClick={stat.onSelect}
-      type="button"
-    >
-      {content}
-    </button>
+    <>
+      <TooltipHint label={stat.hint}>
+        <button
+          aria-describedby={hintId}
+          className={cn(
+            HERO_STAT.itemClassName,
+            "group/stat cursor-pointer transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+          )}
+          onClick={stat.onSelect}
+          type="button"
+        >
+          {content}
+        </button>
+      </TooltipHint>
+      <span hidden id={hintId}>
+        {stat.hint}
+      </span>
+    </>
   );
 }

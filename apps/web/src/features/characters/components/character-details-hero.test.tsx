@@ -36,6 +36,7 @@ function showHero(character: CharacterDetailsView) {
       character={character}
       editHref="/characters/char-1/edit"
       reveal={{ isRevealed: () => false, onReveal: () => Promise.resolve(true), pending: null }}
+      stats={null}
     />,
   );
 }

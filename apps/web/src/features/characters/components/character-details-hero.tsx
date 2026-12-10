@@ -38,7 +38,7 @@ type CharacterDetailsHeroProps = {
   character: CharacterDetailsView;
   editHref: string;
   reveal: CharacterRevealControl;
-  stats?: ReactNode;
+  stats: ReactNode;
 };
 
 type HeroRevealField = Extract<CharacterRevealFieldKey, "displayName" | "portrait">;
@@ -49,9 +49,9 @@ const HERO_LAYOUT = {
   descriptionLines: 3,
   portraitSizes: "(min-width: 640px) 128px, 96px",
   withDescription:
-    "[grid-template-areas:'portrait_headline''actions_actions''description_description'] @xl:grid-rows-[auto_1fr] @xl:[grid-template-areas:'portrait_headline_actions''portrait_description_description']",
+    "[grid-template-areas:'portrait_headline''actions_actions''description_description''stats_stats'] @xl:grid-rows-[auto_auto_1fr] @xl:[grid-template-areas:'portrait_headline_actions''portrait_description_description''portrait_stats_stats']",
   withoutDescription:
-    "[grid-template-areas:'portrait_headline''actions_actions'] @xl:[grid-template-areas:'portrait_headline_actions']",
+    "[grid-template-areas:'portrait_headline''actions_actions''stats_stats'] @xl:grid-rows-[auto_1fr] @xl:[grid-template-areas:'portrait_headline_actions''portrait_stats_stats']",
 } as const;
 
 export function CharacterDetailsHero({
@@ -93,7 +93,7 @@ export function CharacterDetailsHero({
   }
 
   return (
-    <section className="@container relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-detail-block sm:p-6">
+    <section className="@container relative overflow-hidden rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-detail-block sm:p-6">
       <div
         className={cn(
           "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 sm:gap-x-6 @xl:grid-cols-[auto_minmax(0,1fr)_auto]",
@@ -196,9 +196,9 @@ export function CharacterDetailsHero({
             />
           </div>
         )}
-      </div>
 
-      {stats}
+        <div className="min-w-0 [grid-area:stats]">{stats}</div>
+      </div>
     </section>
   );
 }

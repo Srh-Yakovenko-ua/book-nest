@@ -8780,10 +8780,10 @@
       "hiddenRolesNotice": "Some roles are hidden",
       "hub": {
         "attitude": {
-          "book": "In this book",
-          "global": "Overall",
-          "inherit": "Same as overall",
-          "inheritWith": "Same as overall: {attitude}",
+          "book": "Attitude in this book",
+          "global": "Overall attitude",
+          "inherit": "Same as profile · Not set",
+          "inheritWith": "Same as profile · {attitude}",
           "title": "My attitude"
         },
         "context": {
@@ -8793,7 +8793,9 @@
         "explore": {
           "chooseBook": "The relationship map and the family tree are built for a single book.",
           "chooseBookAction": "Choose a book",
-          "title": "Explore the character"
+          "personHint": "A map of their relationships",
+          "title": "Explore the character",
+          "treeHint": "Family and generations"
         },
         "factsHeading": "Character facts",
         "factsTotal": "{count, plural, one {# fact in this book} other {# facts in this book}}",
@@ -8820,15 +8822,23 @@
         },
         "relationshipsTitle": "Character’s circle",
         "stats": {
-          "books": "{count, plural, one {book in total} other {books in total}}",
-          "characters": "{count, plural, one {related character} other {related characters}}",
-          "facts": "{count, plural, one {fact in this book} other {facts in this book}}",
-          "factsChooseBook": "facts: choose a book",
+          "books": "{count, plural, one {book} other {books}}",
+          "characters": "{count, plural, one {character} other {characters}}",
+          "facts": "{count, plural, one {fact} other {facts}}",
+          "hints": {
+            "books": "Every book the character appears in",
+            "characters": "Related characters in this book",
+            "charactersGlobal": "Related characters across all books",
+            "facts": "Facts about the character in this book",
+            "factsChooseBook": "Facts are kept per book. Choose a book.",
+            "relationships": "The character’s relationships in this book",
+            "relationshipsGlobal": "The character’s relationships across all books"
+          },
           "label": "Character at a glance",
           "relationships": "{count, plural, one {relationship} other {relationships}}",
           "unknown": {
-            "characters": "related characters",
-            "facts": "facts in this book",
+            "characters": "characters",
+            "facts": "facts",
             "relationships": "relationships"
           }
         }

@@ -14,7 +14,10 @@ import type {
 
 import { PageTabs, PageTabsPanel } from "@/components/page-tabs";
 import { Badge } from "@/components/ui/badge";
-import { CharacterRelationshipSummary } from "@/features/character-relationships";
+import {
+  CharacterRelationshipSummary,
+  useRelationshipListLink,
+} from "@/features/character-relationships";
 import { cn } from "@/lib/utils";
 
 import type { CharacterDetailsMode } from "../model/character-details-context";
@@ -79,6 +82,7 @@ export function CharacterHub({
   const tTabs = useTranslations("characters.facts.tabs");
   const [tab, setTab] = useCharacterDetailsTab();
   const [, setFactsSearch] = useCharacterFactsSearch();
+  const openRelationshipList = useRelationshipListLink();
   const contextSelectRef = useRef<HTMLButtonElement>(null);
   const [isContextSelectOpen, setContextSelectOpen] = useState(false);
   const appearancesRef = useRef<HTMLDivElement>(null);
@@ -99,6 +103,7 @@ export function CharacterHub({
   });
 
   const showsRail = showsCharacterRail({ layout, tab });
+  const showsRailRelationships = tab !== "relationships";
 
   useEffect(() => {
     const target = appearancesRef.current;
@@ -147,6 +152,11 @@ export function CharacterHub({
   function openAllFacts() {
     void setFactsSearch(null);
     openTabAndFocusPanel("facts");
+  }
+
+  function openAllRelationships() {
+    openRelationshipList(null);
+    openTabAndFocusPanel("relationships");
   }
 
   const activeBookId = mode.kind === "book" ? mode.bookId : null;
@@ -220,7 +230,7 @@ export function CharacterHub({
         )}
         ref={layoutRef}
       >
-        <article className="flex min-w-0 flex-col gap-6">
+        <article className="flex min-w-0 flex-col gap-4">
           <CharacterDetailsHero
             appearance={appearance}
             character={character}
@@ -231,8 +241,8 @@ export function CharacterHub({
                 appearancesCount={appearances.length}
                 facts={facts}
                 onOpenAppearances={openAppearances}
-                onOpenFacts={() => void setTab("facts")}
-                onOpenRelationships={() => void setTab("relationships")}
+                onOpenFacts={openAllFacts}
+                onOpenRelationships={openAllRelationships}
                 relationships={relationshipSummary}
               />
             }
@@ -246,6 +256,7 @@ export function CharacterHub({
             triggerRef={contextSelectRef}
           />
           <PageTabs
+            className="gap-5"
             items={tabItems}
             onValueChange={(value) => void setTab(toCharacterDetailsTab(value))}
             value={tab}
@@ -281,12 +292,12 @@ export function CharacterHub({
         {showsRail ? (
           <aside
             aria-label={t("hub.railLabel")}
-            className="details-sidebar-leaf flex min-w-0 flex-col gap-6"
+            className="details-sidebar-leaf flex min-w-0 flex-col gap-5"
           >
             {rail.quickInfo}
             {rail.attitude}
             {rail.appearances}
-            {rail.relationships}
+            {showsRailRelationships ? rail.relationships : null}
             {rail.explore}
           </aside>
         ) : null}
