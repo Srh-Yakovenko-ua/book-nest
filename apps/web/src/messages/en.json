@@ -8760,7 +8760,7 @@
       "bookSection": "In the selected book",
       "collapse": "Collapse",
       "collapseDescription": "Collapse description",
-      "contextLabel": "Viewing context",
+      "contextLabel": "Viewing profile",
       "currentBook": "Current book",
       "deleteAction": "Delete the character entirely",
       "descriptionCard": "Description and appearance",
@@ -8778,6 +8778,61 @@
       "hiddenAliasesNotice": "Some names are hidden",
       "hiddenFormsNotice": "Some forms are hidden",
       "hiddenRolesNotice": "Some roles are hidden",
+      "hub": {
+        "attitude": {
+          "book": "In this book",
+          "global": "Overall",
+          "inherit": "Same as overall",
+          "inheritWith": "Same as overall: {attitude}",
+          "title": "My attitude"
+        },
+        "context": {
+          "bookLink": "Book page",
+          "bookLinkLabel": "Book page: {title}"
+        },
+        "explore": {
+          "chooseBook": "The relationship map and the family tree are built for a single book.",
+          "chooseBookAction": "Choose a book",
+          "title": "Explore the character"
+        },
+        "factsHeading": "Character facts",
+        "factsTotal": "{count, plural, one {# fact in this book} other {# facts in this book}}",
+        "grow": {
+          "chooseBookAction": "Choose a book for facts",
+          "description": "Add a description, a first fact or a relationship to start filling in the profile.",
+          "descriptionAction": "Add a description",
+          "factAction": "Add a first fact",
+          "relationshipAction": "Add a relationship",
+          "title": "Build this character’s story"
+        },
+        "impressions": {
+          "add": "Add an impression",
+          "title": "My impressions"
+        },
+        "inThisBook": "In this book",
+        "quickInfo": "Quick information",
+        "railLabel": "Character details",
+        "recentFacts": {
+          "all": "All facts ({count})",
+          "empty": "No facts about this character in this book yet.",
+          "retry": "Try again",
+          "title": "Recent facts"
+        },
+        "relationshipsTitle": "Character’s circle",
+        "stats": {
+          "books": "{count, plural, one {book in total} other {books in total}}",
+          "characters": "{count, plural, one {related character} other {related characters}}",
+          "facts": "{count, plural, one {fact in this book} other {facts in this book}}",
+          "factsChooseBook": "facts: choose a book",
+          "label": "Character at a glance",
+          "relationships": "{count, plural, one {relationship} other {relationships}}",
+          "unknown": {
+            "characters": "related characters",
+            "facts": "facts in this book",
+            "relationships": "relationships"
+          }
+        }
+      },
       "impressionCaption": "My notes about the character",
       "impressionCard": "Personal impressions",
       "metaTitle": "Character",
@@ -8786,16 +8841,6 @@
       "openBook": "Open book: {title}",
       "openFormPortrait": "Open image: {name}",
       "openGlobalProfile": "Open the global profile",
-      "overviewEmpty": {
-        "noAdditional": {
-          "description": "Apart from the short description, there are no other details about this character yet. Add them in the editor.",
-          "title": "No additional information"
-        },
-        "noInformation": {
-          "description": "Add a description, roles, your attitude or other names, and they will show up here.",
-          "title": "No information about this character yet"
-        }
-      },
       "pinnedContext": "Current context",
       "pov": "POV",
       "profileSection": "About the character",
@@ -11101,6 +11146,13 @@
       "ended": "Ended",
       "hidden": "Secret",
       "unknown": "Unknown"
+    },
+    "summary": {
+      "all": "All relationships ({count})",
+      "categoriesLabel": "Relationships by category",
+      "categoryLabel": "{category}: {count, plural, one {# relationship} other {# relationships}}",
+      "empty": "This character has no relationships yet.",
+      "error": "Couldn’t load the relationships."
     },
     "toast": {
       "bookStateGone": "The details for this book were already removed",

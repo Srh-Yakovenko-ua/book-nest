@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { Tabs as TabsPrimitive } from "radix-ui";
 
@@ -76,16 +76,19 @@ export function PageTabs({
 export function PageTabsPanel({
   children,
   className,
+  ref,
   value,
 }: {
   children: ReactNode;
   className?: string;
+  ref?: Ref<HTMLDivElement>;
   value: string;
 }) {
   return (
     <TabsPrimitive.Content
       className={cn("flex-1 outline-none", className)}
       data-slot="page-tabs-panel"
+      ref={ref}
       value={value}
     >
       {children}

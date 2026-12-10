@@ -8760,7 +8760,7 @@
       "bookSection": "У вибраній книзі",
       "collapse": "Згорнути",
       "collapseDescription": "Згорнути опис",
-      "contextLabel": "Контекст перегляду",
+      "contextLabel": "Перегляд профілю",
       "currentBook": "Поточна книга",
       "deleteAction": "Видалити персонажа повністю",
       "descriptionCard": "Опис та зовнішність",
@@ -8778,6 +8778,61 @@
       "hiddenAliasesNotice": "Є приховані імена",
       "hiddenFormsNotice": "Є приховані форми",
       "hiddenRolesNotice": "Є приховані ролі",
+      "hub": {
+        "attitude": {
+          "book": "У цій книзі",
+          "global": "Загалом",
+          "inherit": "Як загалом",
+          "inheritWith": "Як загалом: {attitude}",
+          "title": "Моє ставлення"
+        },
+        "context": {
+          "bookLink": "Сторінка книги",
+          "bookLinkLabel": "Сторінка книги: {title}"
+        },
+        "explore": {
+          "chooseBook": "Карта зв’язків і родинне дерево будуються для окремої книги.",
+          "chooseBookAction": "Обрати книгу",
+          "title": "Дослідити персонажа"
+        },
+        "factsHeading": "Факти персонажа",
+        "factsTotal": "{count, plural, one {# факт у цій книзі} few {# факти в цій книзі} many {# фактів у цій книзі} other {# факту в цій книзі}}",
+        "grow": {
+          "chooseBookAction": "Обрати книгу для фактів",
+          "description": "Додайте опис, перший факт або зв’язок, і профіль почне наповнюватися.",
+          "descriptionAction": "Додати опис",
+          "factAction": "Додати перший факт",
+          "relationshipAction": "Додати зв’язок",
+          "title": "Доповнюйте історію персонажа"
+        },
+        "impressions": {
+          "add": "Додати враження",
+          "title": "Мої враження"
+        },
+        "inThisBook": "У цій книзі",
+        "quickInfo": "Швидка інформація",
+        "railLabel": "Довідка про персонажа",
+        "recentFacts": {
+          "all": "Усі факти ({count})",
+          "empty": "У цій книзі ще немає фактів про персонажа.",
+          "retry": "Спробувати ще раз",
+          "title": "Останні факти"
+        },
+        "relationshipsTitle": "Оточення персонажа",
+        "stats": {
+          "books": "{count, plural, one {книга загалом} few {книги загалом} many {книг загалом} other {книги загалом}}",
+          "characters": "{count, plural, one {пов’язаний персонаж} few {пов’язані персонажі} many {пов’язаних персонажів} other {пов’язаного персонажа}}",
+          "facts": "{count, plural, one {факт у книзі} few {факти в книзі} many {фактів у книзі} other {факту в книзі}}",
+          "factsChooseBook": "факти: оберіть книгу",
+          "label": "Коротко про персонажа",
+          "relationships": "{count, plural, one {зв’язок} few {зв’язки} many {зв’язків} other {зв’язку}}",
+          "unknown": {
+            "characters": "пов’язані персонажі",
+            "facts": "факти в книзі",
+            "relationships": "зв’язки"
+          }
+        }
+      },
       "impressionCaption": "Мої нотатки про персонажа",
       "impressionCard": "Особисті враження",
       "metaTitle": "Персонаж",
@@ -8786,16 +8841,6 @@
       "openBook": "Відкрити книгу: {title}",
       "openFormPortrait": "Відкрити зображення: {name}",
       "openGlobalProfile": "Відкрити загальний профіль",
-      "overviewEmpty": {
-        "noAdditional": {
-          "description": "Окрім короткого опису, інших подробиць про персонажа ще немає. Додайте їх під час редагування.",
-          "title": "Додаткової інформації немає"
-        },
-        "noInformation": {
-          "description": "Додайте опис, ролі, ставлення чи інші імена — вони з’являться тут.",
-          "title": "Інформації про персонажа ще немає"
-        }
-      },
       "pinnedContext": "Поточний контекст",
       "pov": "POV",
       "profileSection": "Про персонажа",
@@ -11101,6 +11146,13 @@
       "ended": "Завершився",
       "hidden": "Таємний",
       "unknown": "Невідомо"
+    },
+    "summary": {
+      "all": "Усі зв’язки ({count})",
+      "categoriesLabel": "Зв’язки за категоріями",
+      "categoryLabel": "{category}: {count, plural, one {# зв’язок} few {# зв’язки} many {# зв’язків} other {# зв’язку}}",
+      "empty": "У персонажа поки немає зв’язків.",
+      "error": "Не вдалося завантажити зв’язки."
     },
     "toast": {
       "bookStateGone": "Подробиці для цієї книги вже видалено",

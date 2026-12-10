@@ -8,13 +8,11 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { PageTabsItem } from "@/components/page-tabs";
-
 import { UiIcon } from "@/components/icons";
-import { PageTabs, PageTabsPanel } from "@/components/page-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRelationshipListSearch } from "@/features/character-relationships";
 import { Link, useRouter } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 
 import type { AppearanceListState } from "./character-appearances";
 
@@ -23,18 +21,14 @@ import { sortAppearances } from "../model/character-appearances";
 import {
   canonicalCharacterDetailsHref,
   type CharacterDetailsMode,
-  characterRouteArgsOf,
   isUnavailableContextError,
   resolveCharacterDetailsMode,
   resolveCharacterDetailsRequest,
 } from "../model/character-details-context";
-import { toCharacterDetailsTab } from "../model/character-details-query";
 import {
-  CHARACTER_DETAILS_TABS,
   CHARACTER_GLOBAL_VIEW,
   getBookCharactersPath,
   getCharacterDetailsPath,
-  getCharacterEditPath,
 } from "../model/character-routes";
 import {
   addRevealKey,
@@ -46,12 +40,8 @@ import {
   useCharacterDetailsTab,
   useCharacterFactsSearch,
 } from "../model/use-character-details-query";
-import { CharacterAppearancesMobile, CharacterAppearancesSidebar } from "./character-appearances";
-import { CharacterContextSelect } from "./character-context-select";
-import { CharacterDetailsHero } from "./character-details-hero";
-import { CharacterFactsTab } from "./character-facts-tab";
-import { CharacterOverview } from "./character-overview";
-import { CharacterRelationshipsTab } from "./character-relationships-tab";
+import { showsCharacterRail, useCharacterHubLayout } from "../model/use-character-hub-layout";
+import { BookCharacterHub, CharacterHub } from "./character-hub";
 import { CharacterUnavailableContext } from "./character-unavailable-context";
 import { CharactersErrorState } from "./characters-error-state";
 
@@ -71,6 +61,10 @@ type RevealState = {
   confirmed: CharacterRevealFieldKey[];
   pending: Nullable<CharacterRevealFieldKey>;
 };
+
+const DETAILS_SKELETON = {
+  statCount: 4,
+} as const;
 
 const INITIAL_LIST_STATE: AppearanceListState = { expanded: false, mobileOpen: false };
 
@@ -106,13 +100,9 @@ function CharacterDetailsContextView({
   onListStateChange,
 }: ContextViewProps) {
   const t = useTranslations("characters.page");
-  const tTabs = useTranslations("characters.facts.tabs");
   const tToast = useTranslations("characters.toast");
   const queryClient = useQueryClient();
-  const [tab, setTab] = useCharacterDetailsTab();
-  const articleRef = useRef<HTMLElement>(null);
-  const contextSelectRef = useRef<HTMLButtonElement>(null);
-  const [isContextSelectOpen, setContextSelectOpen] = useState(false);
+  const hubLayout = useCharacterHubLayout();
   const focusRequest = useRef<Nullable<CharacterRevealFieldKey>>(null);
   const [revealState, setRevealState] = useState<RevealState>({ confirmed: [], pending: null });
 
@@ -137,14 +127,10 @@ function CharacterDetailsContextView({
     const requested = focusRequest.current;
     if (requested === null || revealState.pending !== null || details.data === undefined) return;
     focusRequest.current = null;
-    if (isFieldHidden(details.data.hiddenFields, requested) || articleRef.current === null) return;
-    findRevealFocusTarget(articleRef.current, requested)?.focus();
-  }, [details.data, revealState.pending]);
-
-  function openContextSelect() {
-    contextSelectRef.current?.focus();
-    setContextSelectOpen(true);
-  }
+    const container = hubLayout.element;
+    if (isFieldHidden(details.data.hiddenFields, requested) || container === null) return;
+    findRevealFocusTarget(container, requested)?.focus();
+  }, [details.data, hubLayout.element, revealState.pending]);
 
   async function revealField(field: CharacterRevealFieldKey): Promise<boolean> {
     if (revealState.pending !== null || revealState.confirmed.includes(field)) return false;
@@ -188,80 +174,33 @@ function CharacterDetailsContextView({
     onReveal: revealField,
     pending: revealState.pending,
   };
-  const activeBookId = mode.kind === "book" ? mode.bookId : null;
-  const editHref = getCharacterEditPath(characterRouteArgsOf({ characterId, mode }));
-  const appearancesProps = {
-    activeBookId,
+  const hubProps = {
+    appearance,
     appearances,
-    characterId,
+    character,
+    layout: hubLayout.layout,
+    layoutRef: hubLayout.ref,
     listState,
+    mode,
     onListStateChange,
+    reveal,
   };
-  const tabItems: PageTabsItem[] = CHARACTER_DETAILS_TABS.map((value) => ({
-    label: tTabs(value),
-    value,
-  }));
 
   return (
     <div className="flex flex-col gap-6">
       <Link
         className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        href={activeBookId === null ? "/my-library" : getBookCharactersPath(activeBookId)}
+        href={mode.kind === "book" ? getBookCharactersPath(mode.bookId) : "/my-library"}
       >
         <UiIcon name="chevron-left" size={16} />
-        {activeBookId === null ? t("backToLibrary") : t("backToBook")}
+        {mode.kind === "book" ? t("backToBook") : t("backToLibrary")}
       </Link>
 
-      <div className="grid gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
-        <article className="flex min-w-0 flex-col gap-6" ref={articleRef}>
-          <CharacterDetailsHero
-            appearance={appearance}
-            character={character}
-            editHref={editHref}
-            reveal={reveal}
-          />
-          <CharacterContextSelect
-            appearances={appearances}
-            characterId={characterId}
-            mode={mode}
-            onOpenChange={setContextSelectOpen}
-            open={isContextSelectOpen}
-            triggerRef={contextSelectRef}
-          />
-          <PageTabs
-            items={tabItems}
-            onValueChange={(value) => void setTab(toCharacterDetailsTab(value))}
-            value={tab}
-          >
-            <PageTabsPanel className="flex flex-col gap-6" value="overview">
-              <CharacterAppearancesMobile {...appearancesProps} />
-              <CharacterOverview
-                appearance={appearance}
-                character={character}
-                editHref={editHref}
-                reveal={reveal}
-              />
-            </PageTabsPanel>
-            <PageTabsPanel value="facts">
-              <CharacterFactsTab
-                characterId={characterId}
-                mode={mode}
-                onChooseBook={appearances.length === 0 ? null : openContextSelect}
-              />
-            </PageTabsPanel>
-            <PageTabsPanel value="relationships">
-              <CharacterRelationshipsTab
-                appearance={appearance}
-                appearances={appearances}
-                character={character}
-                mode={mode}
-              />
-            </PageTabsPanel>
-          </PageTabs>
-        </article>
-
-        <CharacterAppearancesSidebar {...appearancesProps} />
-      </div>
+      {mode.kind === "book" ? (
+        <BookCharacterHub {...hubProps} bookId={mode.bookId} />
+      ) : (
+        <CharacterHub {...hubProps} facts={{ kind: "global" }} />
+      )}
     </div>
   );
 }
@@ -314,22 +253,46 @@ function CharacterDetailsLoader({
 }
 
 function DetailsSkeleton() {
+  const { layout, ref: layoutRef } = useCharacterHubLayout();
+  const [tab] = useCharacterDetailsTab();
+  const showsRail = showsCharacterRail({ layout, tab });
+
   return (
     <div aria-busy className="flex flex-col gap-6" role="status">
       <Skeleton className="h-5 w-40" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
-        <div className="flex flex-col gap-6">
-          <div className="flex gap-6 rounded-2xl border border-border p-5 md:p-7">
-            <Skeleton className="aspect-[3/4] w-[6.5rem] rounded-xl sm:w-[180px]" />
-            <div className="flex flex-1 flex-col gap-3">
-              <Skeleton className="h-8 w-2/3" />
-              <Skeleton className="h-4 w-1/3" />
+      <div
+        className={cn(
+          "grid gap-6",
+          showsRail && "grid-cols-[minmax(0,1fr)_20rem] items-start gap-8",
+        )}
+        ref={layoutRef}
+      >
+        <div className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-col gap-5 rounded-2xl border border-border p-4 sm:p-6">
+            <div className="flex gap-4 sm:gap-6">
+              <Skeleton className="aspect-[3/4] w-24 shrink-0 rounded-xl sm:w-32" />
+              <div className="flex flex-1 flex-col gap-3">
+                <Skeleton className="h-8 w-2/3" />
+                <Skeleton className="h-4 w-1/3" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {Array.from({ length: DETAILS_SKELETON.statCount }, (_, index) => (
+                <Skeleton className="h-14 rounded-lg" key={index} />
+              ))}
             </div>
           </div>
-          <Skeleton className="h-40 w-full rounded-xl" />
-          <Skeleton className="h-56 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-48 w-full rounded-xl" />
         </div>
-        <Skeleton className="hidden h-72 w-full rounded-xl lg:block" />
+        {showsRail ? (
+          <div className="flex flex-col gap-6">
+            <Skeleton className="h-40 w-full rounded-xl" />
+            <Skeleton className="h-32 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+          </div>
+        ) : null}
       </div>
     </div>
   );

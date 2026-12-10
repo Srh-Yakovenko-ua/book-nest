@@ -22,6 +22,7 @@ import type {
   RelationshipExistingAction,
   RelationshipExistingActionHandler,
 } from "../model/relationship-existing-action";
+import type { RelationshipEditorDialogProps } from "./relationship-editor-dialog";
 
 import { focusedElement } from "../model/relationship-return-focus";
 import { DeleteRelationshipDialog } from "./delete-relationship-dialog";
@@ -40,6 +41,7 @@ export type RelationshipAuthoringActions = {
 };
 
 type AuthoringArgs = RelationshipAuthoringContext & {
+  fallbackFocusRef?: RelationshipEditorDialogProps["fallbackFocusRef"];
   onOpenDetails?: RelationshipDetailsOpener;
 };
 

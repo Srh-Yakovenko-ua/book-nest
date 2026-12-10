@@ -33,8 +33,11 @@ type FactsOverlay =
 
 export function CharacterFactsList({ bookId, characterId }: CharacterFactsScope) {
   const t = useTranslations("characters.facts");
+  const tHub = useTranslations("characters.page.hub");
   const [q, setQ] = useCharacterFactsSearch();
   const facts = useCharacterFactsInfinite({ bookId, characterId, q });
+  const allFacts = useCharacterFactsInfinite({ bookId, characterId, q: "" });
+  const scopeTotal = allFacts.data?.pages[0]?.totalCount ?? null;
   const [overlay, setOverlay] = useState<Nullable<FactsOverlay>>(null);
   const returnFocusRef = useRef<Nullable<HTMLElement>>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -97,30 +100,37 @@ export function CharacterFactsList({ bookId, characterId }: CharacterFactsScope)
 
   return (
     <section className="flex flex-col gap-4" ref={sectionRef}>
-      <h2 className="sr-only">{t("tabs.facts")}</h2>
-      {isEmptyBook ? null : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <DebouncedSearchInput
-              clearLabel={t("search.clear")}
-              inputRef={searchInputRef}
-              label={t("search.label")}
-              maxLength={CHARACTER_FACT_INPUT_LIMITS.searchMax}
-              onClear={clearSearch}
-              onSearch={(value) => void setQ(value)}
-              placeholder={t("search.placeholder")}
-              value={q}
-            />
-          </div>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="font-heading text-lg text-ink sm:text-xl">{tHub("factsHeading")}</h2>
+          {scopeTotal === null || scopeTotal === 0 ? null : (
+            <p className="text-sm text-muted-foreground">
+              {tHub("factsTotal", { count: scopeTotal })}
+            </p>
+          )}
+        </div>
+        {isEmptyBook ? null : (
           <Button
-            className="h-10"
+            className="h-10 self-start"
             onClick={(event) => openForm({ mode: "create" }, event.currentTarget)}
             ref={addButtonRef}
           >
             <UiIcon name="plus" size={16} />
             {t("add")}
           </Button>
-        </div>
+        )}
+      </header>
+      {isEmptyBook ? null : (
+        <DebouncedSearchInput
+          clearLabel={t("search.clear")}
+          inputRef={searchInputRef}
+          label={t("search.label")}
+          maxLength={CHARACTER_FACT_INPUT_LIMITS.searchMax}
+          onClear={clearSearch}
+          onSearch={(value) => void setQ(value)}
+          placeholder={t("search.placeholder")}
+          value={q}
+        />
       )}
       <CharacterFactsContent
         addButtonRef={addButtonRef}

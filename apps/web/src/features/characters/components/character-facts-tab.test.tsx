@@ -6,6 +6,8 @@ import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/test
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeRelationshipGroupsPage } from "@/features/character-relationships/model/relationships.fixtures";
+import messages from "@/messages/uk.json";
 import {
   mockIntersectionObserver,
   renderWithProviders,
@@ -39,6 +41,7 @@ vi.mock("@/i18n/navigation", () => ({
 const viewport = mockIntersectionObserver();
 
 const FACTS_PATH = /^\/api\/books\/(?<bookId>[^/]+)\/characters\/char-1\/facts$/;
+const FACTS_TAB = /^Факти/u;
 
 const firstBook = bookOf("book-1", "Останнє бажання");
 const secondBook = bookOf("book-2", "Меч призначення");
@@ -83,7 +86,7 @@ function factsPage(
 }
 
 function factsPanel(): HTMLElement {
-  return screen.getByRole("tabpanel", { name: "Факти" });
+  return screen.getByRole("tabpanel", { name: FACTS_TAB });
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -142,6 +145,9 @@ function respondToFetch(input: RequestInfo | URL): Promise<Response> {
     factsRequests.push(request);
     return respondToFacts(request);
   }
+  if (url.pathname === "/api/character-relationships/groups") {
+    return Promise.resolve(jsonResponse(makeRelationshipGroupsPage([])));
+  }
   if (url.pathname === "/api/characters/char-1") return Promise.resolve(jsonResponse(character));
   return Promise.reject(new Error(`unexpected ${url.pathname}`));
 }
@@ -156,7 +162,9 @@ function respondWithTwoPages(secondPage: () => Response) {
 }
 
 async function switchToSecondBook() {
-  await userEvent.click(await screen.findByRole("combobox", { name: "Контекст перегляду" }));
+  await userEvent.click(
+    await screen.findByRole("combobox", { name: messages.characters.page.contextLabel }),
+  );
   await userEvent.click(await screen.findByRole("option", { name: "Меч призначення" }));
 }
 
@@ -179,15 +187,19 @@ afterEach(() => {
 });
 
 describe("CharacterDetailsPage tabs", () => {
-  it("opens the overview when the URL names no tab and asks for no facts", async () => {
+  it("opens the overview when the URL names no tab and asks only for the first page of facts", async () => {
     renderPage("bookId=book-1");
 
     expect(await screen.findByRole("tab", { name: "Огляд" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("tab", { name: "Факти" })).toHaveAttribute("aria-selected", "false");
-    expect(factsRequests).toHaveLength(0);
+    expect(screen.getByRole("tab", { name: FACTS_TAB })).toHaveAttribute("aria-selected", "false");
+    await waitFor(() =>
+      expect(factsRequests).toEqual([
+        { bookId: "book-1", query: { pageNumber: "1", pageSize: "20" } },
+      ]),
+    );
   });
 
   it("opens the facts tab directly from the URL", async () => {
@@ -196,14 +208,14 @@ describe("CharacterDetailsPage tabs", () => {
     expect(
       await screen.findByRole("heading", { level: 3, name: "Срібний меч" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Факти" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: FACTS_TAB })).toHaveAttribute("aria-selected", "true");
   });
 
   it("writes the facts tab into the URL when it is chosen", async () => {
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
     renderPage("bookId=book-1", onUrlUpdate);
 
-    await userEvent.click(await screen.findByRole("tab", { name: "Факти" }));
+    await userEvent.click(await screen.findByRole("tab", { name: FACTS_TAB }));
 
     await waitFor(() =>
       expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("tab")).toBe("facts"),
@@ -363,7 +375,10 @@ describe("CharacterDetailsPage facts search", () => {
     const search = "м".repeat(100);
     renderPage(`bookId=book-1&tab=facts&q=${search}`);
 
-    await waitFor(() => expect(factsRequests.map(({ query }) => query.q)).toEqual([search]));
+    await waitFor(() => expect(factsRequests).toHaveLength(2));
+    expect(factsRequests.map(({ query }) => query.q ?? "")).toEqual(
+      expect.arrayContaining(["", search]),
+    );
   });
 });
 

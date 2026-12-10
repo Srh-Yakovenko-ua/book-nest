@@ -8,9 +8,9 @@ import type {
 import type { ReactNode } from "react";
 
 import { parseAsString, useQueryState } from "nuqs";
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   makeCharacterPage,
@@ -21,6 +21,7 @@ import {
   makeRelationshipGroupsPage,
   makeRelationshipListItem,
   makeRelationshipPage,
+  makeRelationshipParticipant,
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "@/features/character-relationships/model/relationships.fixtures";
@@ -30,6 +31,7 @@ import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-
 import {
   makeBookCharacterView,
   makeCharacterDetails,
+  makeCharacterFact,
   SPECIES_REFS,
 } from "../model/characters.fixtures";
 import { CharacterDetailsPage } from "./character-details-page";
@@ -53,7 +55,13 @@ vi.mock("sonner", () => ({
 
 const fetchMock = vi.fn();
 
+const STUBBED_ROUTES = {
+  facts: /^\/api\/books\/[^/]+\/characters\/char-1\/facts$/,
+  relationshipGroups: "/api/character-relationships/groups",
+} as const;
+
 let respondToDetails: (url: string) => Response;
+let respondToGroups: (url: URL) => Response;
 
 function appearanceIn(book: CharacterAppearanceBook, overrides = {}) {
   return makeBookCharacterView({
@@ -126,7 +134,10 @@ function makeForm(index: number, overrides: Partial<CharacterFormView> = {}): Ch
 }
 
 function overviewCard(title: string): HTMLElement {
-  return containerOf(screen.getByRole("heading", { level: 2, name: title }), "section");
+  return containerOf(
+    screen.getByRole("heading", { level: 2, name: title }),
+    "section, [data-slot='card']",
+  );
 }
 
 function overviewGroup(title: string): HTMLElement {
@@ -148,12 +159,31 @@ function renderPage(search = "", options: Parameters<typeof renderWithProviders>
   );
 }
 
+function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = String(input);
+  const requestUrl = new URL(url, "http://localhost");
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (method === "PATCH" || method === "DELETE") {
+    return Promise.resolve(jsonResponse(makeCharacterDetails()));
+  }
+  if (requestUrl.pathname === STUBBED_ROUTES.relationshipGroups) {
+    return Promise.resolve(respondToGroups(requestUrl));
+  }
+  if (STUBBED_ROUTES.facts.test(requestUrl.pathname)) {
+    return Promise.resolve(
+      jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 }),
+    );
+  }
+  if (url.includes("/api/characters/char-1")) return Promise.resolve(respondToDetails(url));
+  return Promise.reject(new Error(`unexpected ${method} ${url}`));
+}
+
 function respondWith(character: CharacterDetailsView) {
   respondToDetails = () => jsonResponse(character);
 }
 
 function sidebar(): HTMLElement {
-  return screen.getByRole("complementary");
+  return screen.getByRole("complementary", { name: "Довідка про персонажа" });
 }
 
 function sidebarBookTitles(): string[] {
@@ -162,20 +192,18 @@ function sidebarBookTitles(): string[] {
     .map((link) => (link.getAttribute("aria-label") ?? "").replace("Відкрити книгу: ", ""));
 }
 
+function stubWideLayout(): () => void {
+  const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+  return () => clientWidth.mockRestore();
+}
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   respondWith(makeCharacterDetails({ appearances: [appearanceIn(firstBook)] }));
+  respondToGroups = () => jsonResponse(makeRelationshipGroupsPage([]));
 
   fetchMock.mockReset();
-  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const method = (init?.method ?? "GET").toUpperCase();
-    if (method === "PATCH" || method === "DELETE") {
-      return Promise.resolve(jsonResponse(makeCharacterDetails()));
-    }
-    if (url.includes("/api/characters/char-1")) return Promise.resolve(respondToDetails(url));
-    return Promise.reject(new Error(`unexpected ${method} ${url}`));
-  });
+  fetchMock.mockImplementation(respondToFetch);
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -202,7 +230,7 @@ describe("CharacterDetailsPage context from the URL", () => {
     renderPage();
 
     expect(
-      await screen.findByRole("heading", { name: "Основне про персонажа" }),
+      await screen.findByRole("heading", { level: 2, name: "Швидка інформація" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Особливості в цій книзі" }),
@@ -215,7 +243,7 @@ describe("CharacterDetailsPage context from the URL", () => {
     renderPage("view=global");
 
     expect(
-      await screen.findByRole("heading", { name: "Основне про персонажа" }),
+      await screen.findByRole("heading", { level: 2, name: "Швидка інформація" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Особливості в цій книзі" }),
@@ -240,7 +268,7 @@ describe("CharacterDetailsPage context from the URL", () => {
     renderPage("view=unknown");
 
     expect(
-      await screen.findByRole("heading", { name: "Основне про персонажа" }),
+      await screen.findByRole("heading", { level: 2, name: "Швидка інформація" }),
     ).toBeInTheDocument();
     expect(replace).toHaveBeenCalledWith("/characters/char-1");
   });
@@ -333,7 +361,7 @@ describe("CharacterDetailsPage context from the URL", () => {
     );
     renderPage("view=global");
 
-    await userEvent.click(await screen.findByRole("combobox", { name: "Контекст перегляду" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Перегляд профілю" }));
     await userEvent.click(await screen.findByRole("option", { name: "Меч призначення" }));
 
     expect(push).toHaveBeenCalledWith("/characters/char-1?bookId=book-2");
@@ -346,20 +374,40 @@ describe("CharacterDetailsPage context from the URL", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
 
-    expect(screen.queryByRole("combobox", { name: "Контекст перегляду" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Перегляд профілю" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Появи в книгах" })).not.toBeInTheDocument();
+  });
+
+  it("names the book page link after the book of the current context", async () => {
+    respondWith(
+      makeCharacterDetails({ appearances: [appearanceIn(firstBook), appearanceIn(secondBook)] }),
+    );
+    renderPage("bookId=book-2");
+
+    expect(
+      await screen.findByRole("link", {
+        name: messages.characters.page.hub.context.bookLinkLabel.replace(
+          "{title}",
+          secondBook.title,
+        ),
+      }),
+    ).toHaveAttribute("href", "/books/book-2");
   });
 });
 
 describe("CharacterDetailsPage appearances", () => {
+  beforeEach(stubWideLayout);
+
   it("uses the compact book data of the appearance instead of fetching each book", async () => {
     renderPage("bookId=book-1");
 
     await screen.findByRole("heading", { name: "Особливості в цій книзі" });
 
     expect(
-      fetchMock.mock.calls.filter(([url]) => String(url).includes("/api/books/")),
-    ).toHaveLength(0);
+      fetchMock.mock.calls
+        .map(([url]) => new URL(String(url), "http://localhost").pathname)
+        .filter((pathname) => pathname.startsWith("/api/books/")),
+    ).toEqual(["/api/books/book-1/characters/char-1/facts"]);
   });
 
   it("orders the books by series, part number and title", async () => {
@@ -459,17 +507,17 @@ describe("CharacterDetailsPage hero", () => {
     expect(JSON.parse(String(init.body))).toEqual({ isFavorite: true });
   });
 
-  it("offers edit, unlink and delete in a book", async () => {
+  it("offers edit beside the menu and only unlink and delete inside it in a book", async () => {
     renderPage("bookId=book-1");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Дії з персонажем" }));
-
-    expect(await screen.findByRole("menuitem", { name: "Редагувати" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Редагувати" })).toHaveAttribute(
       "href",
       "/characters/char-1/edit?bookId=book-1",
     );
+    await userEvent.click(screen.getByRole("button", { name: "Дії з персонажем" }));
+
+    await screen.findByRole("menuitem", { name: "Видалити персонажа повністю" });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Редагувати",
       "Прибрати з цієї книги",
       "Видалити персонажа повністю",
     ]);
@@ -478,12 +526,15 @@ describe("CharacterDetailsPage hero", () => {
   it("edits the general profile and offers no unlink outside a book", async () => {
     renderPage("view=global");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Дії з персонажем" }));
-
-    expect(await screen.findByRole("menuitem", { name: "Редагувати" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Редагувати" })).toHaveAttribute(
       "href",
       "/characters/char-1/edit?view=global",
     );
+    await userEvent.click(screen.getByRole("button", { name: "Дії з персонажем" }));
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Видалити персонажа повністю" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("menuitem", { name: "Прибрати з цієї книги" }),
     ).not.toBeInTheDocument();
@@ -535,7 +586,7 @@ describe("CharacterDetailsPage book cards", () => {
     );
     expect(bookFeatures.getByRole("group", { name: "Статус" })).toHaveTextContent("Живий");
     expect(bookFeatures.queryByText("Відьмак")).not.toBeInTheDocument();
-    expect(overviewGroupTitles("Основне про персонажа")).toEqual([
+    expect(overviewGroupTitles("Швидка інформація")).toEqual([
       "Загальна інформація",
       "Особливості в цій книзі",
     ]);
@@ -559,7 +610,7 @@ describe("CharacterDetailsPage book cards", () => {
     expect(screen.getAllByText("Відьмак")).toHaveLength(1);
   });
 
-  it("puts the general attitude and the book attitude into their own groups", async () => {
+  it("puts the general attitude and the book attitude into their own fields", async () => {
     respondWith(
       makeCharacterDetails({
         appearances: [appearanceIn(firstBook, { attitude: "like" })],
@@ -568,19 +619,13 @@ describe("CharacterDetailsPage book cards", () => {
     );
     renderPage("bookId=book-1");
 
-    await screen.findByRole("heading", { level: 2, name: "Моє ставлення та враження" });
+    await screen.findByRole("heading", { level: 2, name: "Моє ставлення" });
 
-    expect(within(overviewGroup("Загальне ставлення")).getByText("Нейтрально")).toBeInTheDocument();
-    expect(
-      within(overviewGroup("Враження від цієї книги")).getByRole("group", { name: "Ставлення" }),
-    ).toHaveTextContent("Подобається");
-    expect(overviewGroupTitles("Моє ставлення та враження")).toEqual([
-      "Загальне ставлення",
-      "Враження від цієї книги",
-    ]);
+    expect(screen.getByRole("combobox", { name: "Загалом" })).toHaveTextContent("Нейтрально");
+    expect(screen.getByRole("combobox", { name: "У цій книзі" })).toHaveTextContent("Подобається");
   });
 
-  it("never repeats an inherited attitude among the book impressions", async () => {
+  it("never repeats an inherited attitude as the attitude of the book", async () => {
     respondWith(
       makeCharacterDetails({
         appearances: [appearanceIn(firstBook)],
@@ -589,13 +634,12 @@ describe("CharacterDetailsPage book cards", () => {
     );
     renderPage("bookId=book-1");
 
-    await screen.findByRole("heading", { level: 2, name: "Моє ставлення та враження" });
+    await screen.findByRole("heading", { level: 2, name: "Моє ставлення" });
 
     expect(screen.getAllByText("Нейтрально")).toHaveLength(1);
-    expect(screen.queryByRole("group", { name: "Ставлення" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Враження від цієї книги" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "У цій книзі" })).toHaveTextContent(
+      "Як загалом: Нейтрально",
+    );
   });
 
   it("lists the first appearance from chapter to audio position", async () => {
@@ -613,14 +657,19 @@ describe("CharacterDetailsPage book cards", () => {
     );
     renderPage("bookId=book-1");
 
-    await screen.findByRole("heading", { level: 3, name: "Перша поява" });
+    await screen.findByRole("group", { name: "Перша поява" });
 
-    expect(overviewGroupTitles("Роль у розповіді")).toEqual(["Перша поява"]);
-    const firstAppearance = within(overviewGroup("Перша поява"));
-    expect(firstAppearance.getByText("Розділ 3")).toBeInTheDocument();
-    expect(firstAppearance.getByText("стор. 42")).toBeInTheDocument();
-    expect(firstAppearance.getByText("Аудіо 01:24:35")).toBeInTheDocument();
-    expect(firstAppearance.getByText("На мосту")).toBeInTheDocument();
+    const quickInfo = within(overviewCard("Швидка інформація"));
+    const firstAppearance = quickInfo.getByRole("group", { name: "Перша поява" });
+    const positions = within(firstAppearance).getAllByRole("listitem");
+    expect(positions.map((position) => position.textContent)).toEqual([
+      "Розділ 3",
+      "стор. 42",
+      "Аудіо 01:24:35",
+    ]);
+    expect(
+      within(overviewCard("Про персонажа")).getByRole("group", { name: "Нотатка про першу появу" }),
+    ).toHaveTextContent("На мосту");
   });
 
   it("names the species by its label in the current locale", async () => {
@@ -881,13 +930,11 @@ describe("CharacterDetailsPage spoiler reveal in a book", () => {
     const revealHeld = new Promise<void>((resolve) => {
       releaseReveal = resolve;
     });
-    fetchMock.mockImplementation((input: RequestInfo | URL) => {
-      const url = String(input);
-      const response = jsonResponse(maskedSpoilerCharacter(url));
-      return url.includes("revealFieldIds")
-        ? revealHeld.then(() => response)
-        : Promise.resolve(response);
-    });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("revealFieldIds")
+        ? revealHeld.then(() => respondToFetch(input, init))
+        : respondToFetch(input, init),
+    );
     renderPage("bookId=book-1");
 
     const rolesButton = await screen.findByRole("button", { name: "Показати приховані ролі" });
@@ -1049,6 +1096,23 @@ describe("CharacterDetailsPage spoiler reveal in a book", () => {
     expect(document.body).not.toHaveFocus();
   });
 
+  it("moves the focus to a status revealed in the quick info card of the sidebar", async () => {
+    onTestFinished(stubWideLayout());
+    renderPage("bookId=book-1");
+
+    const sidebarView = within(
+      await screen.findByRole("complementary", { name: "Довідка про персонажа" }),
+    );
+    sidebarView.getByRole("button", { name: "Показати поле: Статус" }).focus();
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(
+        within(overviewCard("Швидка інформація")).getByRole("group", { name: "Статус" }),
+      ).toHaveFocus(),
+    );
+  });
+
   it("starts over with nothing revealed after the page is mounted again", async () => {
     const { queryClient, unmount } = renderPage("bookId=book-1");
 
@@ -1094,7 +1158,7 @@ describe("CharacterDetailsPage spoiler reveal on the global profile", () => {
 });
 
 describe("CharacterDetailsPage overview", () => {
-  const EMPTY_OVERVIEW_TITLE = /інформації.*немає/i;
+  const grow = messages.characters.page.hub.grow;
 
   function characterWithoutDetails(
     overrides: Partial<CharacterDetailsView> = {},
@@ -1130,7 +1194,7 @@ describe("CharacterDetailsPage overview", () => {
     },
   );
 
-  it("places the book texts in the descriptions card, each clamped to seven lines", async () => {
+  it("moves a visible book description into the hero under the book label", async () => {
     respondWith(
       makeCharacterDetails({
         appearances: [
@@ -1143,11 +1207,40 @@ describe("CharacterDetailsPage overview", () => {
     );
     renderPage("bookId=book-1");
 
-    await screen.findByRole("heading", { level: 2, name: "Описи в цій книзі" });
+    const hero = containerOf(
+      await screen.findByRole("heading", { level: 1, name: "Ґеральт" }),
+      "section",
+    );
 
-    const descriptions = within(overviewCard("Описи в цій книзі"));
-    const bookDescription = descriptions.getByRole("group", { name: "Загальний опис у цій книзі" });
-    const appearanceNotes = descriptions.getByRole("group", { name: "Особливості зовнішності" });
+    expect(within(hero).getByText("У цій книзі")).toBeInTheDocument();
+    expect(within(hero).getByText("Мандрує трактом")).toHaveAttribute("data-collapsed-lines", "3");
+    expect(screen.getAllByText("Мандрує трактом")).toHaveLength(1);
+    expect(
+      within(overviewCard("Про персонажа")).queryByRole("group", {
+        name: "Загальний опис у цій книзі",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("places the book texts in the about card, each clamped to seven lines, under a neutral description", async () => {
+    respondWith(
+      makeCharacterDetails({
+        appearances: [
+          appearanceIn(firstBook, {
+            appearanceNotes: "Шрам через око",
+            description: "Мандрує трактом",
+          }),
+        ],
+        neutralDescription: "Мисливець на чудовиськ",
+      }),
+    );
+    renderPage("bookId=book-1");
+
+    await screen.findByRole("heading", { level: 2, name: "Про персонажа" });
+
+    const about = within(overviewCard("Про персонажа"));
+    const bookDescription = about.getByRole("group", { name: "Загальний опис у цій книзі" });
+    const appearanceNotes = about.getByRole("group", { name: "Особливості зовнішності" });
     expect(within(bookDescription).getByText("Мандрує трактом")).toHaveAttribute(
       "data-collapsed-lines",
       "7",
@@ -1172,55 +1265,34 @@ describe("CharacterDetailsPage overview", () => {
   });
 
   it.each([
-    {
-      neutralDescription: null,
-      search: "view=global",
-      title: "Інформації про персонажа ще немає",
-    },
-    {
-      neutralDescription: "Мисливець на чудовиськ",
-      search: "view=global",
-      title: "Додаткової інформації немає",
-    },
-    {
-      neutralDescription: null,
-      search: "bookId=book-1",
-      title: "Інформації про персонажа ще немає",
-    },
-    {
-      neutralDescription: "Мисливець на чудовиськ",
-      search: "bookId=book-1",
-      title: "Додаткової інформації немає",
-    },
-  ])(
-    "shows a single empty overview titled «$title» for $search",
-    async ({ neutralDescription, search, title }) => {
-      respondWith(characterWithoutDetails({ neutralDescription }));
-      renderPage(search);
+    { factAction: grow.chooseBookAction, search: "view=global" },
+    { factAction: grow.factAction, search: "bookId=book-1" },
+  ])("invites to fill an empty profile ($search)", async ({ factAction, search }) => {
+    respondWith(characterWithoutDetails());
+    renderPage(search);
 
-      expect(await screen.findAllByRole("heading", { name: EMPTY_OVERVIEW_TITLE })).toEqual([
-        screen.getByRole("heading", { name: title }),
-      ]);
-      expect(screen.getAllByRole("button", { name: "Редагувати" })).toHaveLength(1);
-      expect(
-        screen.queryByRole("heading", { name: "Основне про персонажа" }),
-      ).not.toBeInTheDocument();
-    },
-  );
+    expect(await screen.findAllByRole("heading", { name: grow.title })).toHaveLength(1);
+    const growCard = within(overviewCard(grow.title));
+    expect(growCard.getByRole("link", { name: grow.descriptionAction })).toBeInTheDocument();
+    expect(growCard.getByRole("button", { name: factAction })).toBeInTheDocument();
+    expect(growCard.getByRole("button", { name: grow.relationshipAction })).toBeInTheDocument();
+  });
 
   it.each([
     { href: "/characters/char-1/edit?view=global", search: "view=global" },
     { href: "/characters/char-1/edit?bookId=book-1", search: "bookId=book-1" },
-  ])("edits the same context from the empty overview ($search)", async ({ href, search }) => {
+  ])("edits the same context from the grow card ($search)", async ({ href, search }) => {
     respondWith(characterWithoutDetails());
     renderPage(search);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Редагувати" }));
+    await screen.findByRole("heading", { name: grow.title });
 
-    expect(push).toHaveBeenCalledWith(href);
+    expect(
+      within(overviewCard(grow.title)).getByRole("link", { name: grow.descriptionAction }),
+    ).toHaveAttribute("href", href);
   });
 
-  it("keeps a masked book description in place of the empty overview", async () => {
+  it("keeps a masked book description in the about card instead of the grow card", async () => {
     respondWith(
       characterWithoutDetails({
         appearances: [appearanceIn(firstBook, { hiddenFields: ["description"], status: null })],
@@ -1228,23 +1300,64 @@ describe("CharacterDetailsPage overview", () => {
     );
     renderPage("bookId=book-1");
 
+    await screen.findByText(messages.relationships.summary.empty);
+    await screen.findByText(messages.characters.page.hub.recentFacts.empty);
+
     expect(
-      await screen.findByRole("button", { name: "Показати поле: Загальний опис у цій книзі" }),
+      within(overviewCard("Про персонажа")).getByRole("button", {
+        name: "Показати поле: Загальний опис у цій книзі",
+      }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: EMPTY_OVERVIEW_TITLE })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Редагувати" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: grow.title })).not.toBeInTheDocument();
   });
 
   it.each<{ overrides: Partial<CharacterDetailsView>; shown: string }>([
     { overrides: { forms: [makeForm(0)] }, shown: "Форма 0" },
     { overrides: { hiddenFields: ["forms"] }, shown: "Є приховані форми" },
-  ])("shows the forms instead of the empty overview ($shown)", async ({ overrides, shown }) => {
+    {
+      overrides: { neutralDescription: "Мисливець на чудовиськ" },
+      shown: "Мисливець на чудовиськ",
+    },
+  ])("keeps the grow card away once the profile shows $shown", async ({ overrides, shown }) => {
     respondWith(characterWithoutDetails(overrides));
     renderPage("view=global");
 
     expect(await screen.findByText(shown)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Форми та образи" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: EMPTY_OVERVIEW_TITLE })).not.toBeInTheDocument();
+    await screen.findByText(messages.relationships.summary.empty);
+
+    expect(screen.queryByRole("heading", { name: grow.title })).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the facts panel once all facts open from the recent facts card", async () => {
+    const factsTab = new RegExp(`^${messages.characters.facts.tabs.facts}`, "u");
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      STUBBED_ROUTES.facts.test(new URL(String(input), "http://localhost").pathname)
+        ? Promise.resolve(
+            jsonResponse({
+              items: [makeCharacterFact()],
+              page: 1,
+              pagesCount: 1,
+              pageSize: 20,
+              totalCount: 1,
+            }),
+          )
+        : respondToFetch(input, init),
+    );
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory searchParams="bookId=book-1">
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: messages.characters.page.hub.recentFacts.all.replace("{count}", "1"),
+      }),
+    );
+
+    const factsPanel = await screen.findByRole("tabpanel", { name: factsTab });
+    await waitFor(() => expect(factsPanel).toHaveFocus());
+    expect(screen.getByRole("tab", { name: factsTab })).toHaveAttribute("aria-selected", "true");
   });
 });
 
@@ -1263,6 +1376,7 @@ describe("CharacterDetailsPage relationships tab", () => {
   const MASKED_GROUPS_PAGE = makeRelationshipGroupsPage([
     { counterpart: MASKED_RELATIONSHIP.relationship.target, relationships: [MASKED_RELATIONSHIP] },
   ]);
+  const RELATIONSHIPS_TAB = new RegExp(`^${tabs.relationships}`, "u");
   const OPEN_RELATIONSHIP = new RegExp(
     `^${RELATIONSHIP_FIXTURE.ciri.name}, ${copy.card.typeHidden}`,
     "u",
@@ -1346,7 +1460,7 @@ describe("CharacterDetailsPage relationships tab", () => {
     renderPage("bookId=book-1&tab=relationships");
 
     expect(await screen.findByRole("button", { name: OPEN_RELATIONSHIP })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: tabs.relationships })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: RELATIONSHIPS_TAB })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -1386,13 +1500,17 @@ describe("CharacterDetailsPage relationships tab", () => {
       settled: () => screen.findByText(messages.characters.facts.empty.title),
       tab: tabs.facts,
     },
-  ])("asks for no relationships while the $tab tab is open", async ({ search, settled }) => {
+  ])("asks only for the relationship summary on the $tab tab", async ({ search, settled }) => {
     renderPage(search);
 
     await settled();
 
-    expect(sentRequests().filter(({ url }) => url.pathname.startsWith(RELATIONSHIPS_PATH))).toEqual(
-      [],
+    await waitFor(() =>
+      expect(
+        sentRequests()
+          .filter(({ url }) => url.pathname.startsWith(RELATIONSHIPS_PATH))
+          .map(({ url }) => url.pathname),
+      ).toEqual([GROUPS_PATH]),
     );
   });
 
@@ -1531,5 +1649,104 @@ describe("CharacterDetailsPage relationships tab", () => {
       sourceCharacterId: geralt.id,
       targetCharacterId: ciri.id,
     });
+  });
+});
+
+describe("CharacterDetailsPage relationship summary", () => {
+  const FILTERED_SEARCH = "bookId=book-1&relQ=ціри&relCat=romantic&relCanon=true&relSort=newest";
+  const tabs = messages.characters.facts.tabs;
+  const familyGroup = {
+    counterpart: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.ciri),
+    relationships: [makeRelationshipListItem()],
+  };
+  const romanticGroup = {
+    counterpart: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.yennefer),
+    relationships: [
+      makeRelationshipListItem({
+        relationship: makeRelationshipEdge({
+          category: "romantic",
+          id: "rel-2",
+          target: makeRelationshipParticipant(RELATIONSHIP_FIXTURE.yennefer),
+          type: "partner_of",
+        }),
+      }),
+    ],
+  };
+
+  function groupRequests(): Record<string, string>[] {
+    return fetchMock.mock.calls
+      .map(([input]) => new URL(String(input), "http://localhost"))
+      .filter((url) => url.pathname === STUBBED_ROUTES.relationshipGroups)
+      .map((url) => Object.fromEntries(url.searchParams));
+  }
+
+  beforeEach(() => {
+    respondToGroups = (url) =>
+      jsonResponse(
+        makeRelationshipGroupsPage(
+          url.searchParams.has("categories") || url.searchParams.has("q")
+            ? [romanticGroup]
+            : [familyGroup, romanticGroup],
+        ),
+      );
+  });
+
+  it("counts every relationship of the character while the list filter in the URL is active", async () => {
+    renderPage(FILTERED_SEARCH);
+
+    expect(await screen.findByText("2 персонажі · 2 зв’язки")).toBeInTheDocument();
+    expect(groupRequests()).toEqual([
+      {
+        characterId: "char-1",
+        contextBookId: "book-1",
+        pageNumber: "1",
+        pageSize: "20",
+        sort: "name_asc",
+      },
+    ]);
+  });
+
+  it("opens the relationships tab with only the clicked category and the same sort", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={FILTERED_SEARCH}>
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Родина: 1 зв’язок" }));
+
+    expect(
+      await screen.findByRole("tab", { name: new RegExp(`^${tabs.relationships}`, "u") }),
+    ).toHaveAttribute("aria-selected", "true");
+    await waitFor(() =>
+      expect(Object.fromEntries(onUrlUpdate.mock.lastCall?.[0].searchParams ?? [])).toEqual({
+        bookId: "book-1",
+        relCat: "family",
+        relSort: "newest",
+        tab: "relationships",
+      }),
+    );
+  });
+
+  it("focuses the relationships panel after a category in the narrow overview opens it", async () => {
+    const relationshipsTab = new RegExp(`^${tabs.relationships}`, "u");
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory searchParams="bookId=book-1">
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>,
+    );
+    const overviewPanel = await screen.findByRole("tabpanel", { name: tabs.overview });
+
+    await userEvent.click(
+      await within(overviewPanel).findByRole("button", { name: "Родина: 1 зв’язок" }),
+    );
+
+    const relationshipsPanel = await screen.findByRole("tabpanel", { name: relationshipsTab });
+    await waitFor(() => expect(relationshipsPanel).toHaveFocus());
+    expect(screen.getByRole("tab", { name: relationshipsTab })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });
