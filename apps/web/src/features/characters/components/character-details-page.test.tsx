@@ -542,30 +542,33 @@ describe("CharacterDetailsPage hero", () => {
     expect(JSON.parse(String(init.body))).toEqual({ isFavorite: true });
   });
 
-  it("offers edit beside the menu and only unlink and delete inside it in a book", async () => {
+  it("offers edit, unlink and delete inside the menu in a book", async () => {
     renderPage("bookId=book-1");
+    const menu = await screen.findByRole("button", { name: "Дії з персонажем" });
 
-    expect(await screen.findByRole("link", { name: "Редагувати" })).toHaveAttribute(
+    expect(screen.queryByRole("link", { name: "Редагувати" })).not.toBeInTheDocument();
+    await userEvent.click(menu);
+
+    expect(await screen.findByRole("menuitem", { name: "Редагувати" })).toHaveAttribute(
       "href",
       "/characters/char-1/edit?bookId=book-1",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Дії з персонажем" }));
-
-    await screen.findByRole("menuitem", { name: "Видалити персонажа повністю" });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Редагувати",
       "Прибрати з цієї книги",
       "Видалити персонажа повністю",
     ]);
   });
 
-  it("edits the general profile and offers no unlink outside a book", async () => {
+  it("edits the general profile from the menu and offers no unlink outside a book", async () => {
     renderPage("view=global");
 
-    expect(await screen.findByRole("link", { name: "Редагувати" })).toHaveAttribute(
+    await userEvent.click(await screen.findByRole("button", { name: "Дії з персонажем" }));
+
+    expect(await screen.findByRole("menuitem", { name: "Редагувати" })).toHaveAttribute(
       "href",
       "/characters/char-1/edit?view=global",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Дії з персонажем" }));
 
     expect(
       await screen.findByRole("menuitem", { name: "Видалити персонажа повністю" }),
@@ -1470,6 +1473,146 @@ describe("CharacterDetailsPage overview", () => {
     expect(
       screen.queryByRole("heading", { name: messages.characters.page.hub.recentFacts.title }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("impression", () => {
+    const impressions = messages.characters.page.hub.impressions;
+
+    it("invites to add an impression after the recent facts in a filled book profile", async () => {
+      const recentFactsTitle = messages.characters.page.hub.recentFacts.title;
+      respondWith(characterWithoutDetails({ neutralDescription: "Мисливець на чудовиськ" }));
+      renderPage("bookId=book-1");
+
+      await screen.findByText(messages.characters.page.hub.recentFacts.empty);
+
+      const overviewPanel = screen.getByRole("tabpanel", {
+        name: messages.characters.facts.tabs.overview,
+      });
+      const orderedTitles = within(overviewPanel)
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent ?? "")
+        .filter((title) => [impressions.title, recentFactsTitle].includes(title));
+      expect(orderedTitles).toEqual([recentFactsTitle, impressions.title]);
+      const impression = within(overviewCard(impressions.title));
+      expect(impression.getByText(impressions.emptyHint)).toBeInTheDocument();
+      expect(impression.getByRole("button", { name: impressions.add })).toBeInTheDocument();
+    });
+
+    it("opens the impression dialog from the grow card, the only add action of an empty book profile", async () => {
+      respondWith(characterWithoutDetails());
+      renderPage("bookId=book-1");
+
+      await screen.findByRole("heading", { level: 2, name: grow.title });
+      const growButton = within(overviewCard(grow.title)).getByRole("button", {
+        name: impressions.add,
+      });
+
+      expect(screen.getAllByRole("button", { name: impressions.add })).toEqual([growButton]);
+      expect(screen.queryByRole("heading", { name: impressions.title })).not.toBeInTheDocument();
+      await userEvent.click(growButton);
+      expect(
+        await screen.findByRole("dialog", { name: impressions.form.createTitle }),
+      ).toBeInTheDocument();
+    });
+
+    it.each<{ overrides: Partial<CharacterDetailsView>; shown: string }>([
+      { overrides: {}, shown: grow.title },
+      {
+        overrides: { neutralDescription: "Мисливець на чудовиськ" },
+        shown: "Мисливець на чудовиськ",
+      },
+    ])("offers no impression on the general profile ($shown)", async ({ overrides, shown }) => {
+      respondWith(characterWithoutDetails(overrides));
+      renderPage("view=global");
+
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: impressions.title })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: impressions.add })).not.toBeInTheDocument();
+    });
+
+    it("counts a hidden impression as present and announces its spoiler instead of the empty hint", async () => {
+      respondWith(
+        characterWithoutDetails({
+          appearances: [
+            appearanceIn(firstBook, { hiddenFields: ["personalImpression"], status: null }),
+          ],
+        }),
+      );
+      renderPage("bookId=book-1");
+
+      await screen.findByRole("heading", { level: 2, name: impressions.title });
+
+      const impression = within(overviewCard(impressions.title));
+      expect(impression.getByText(impressions.hiddenNotice)).toBeInTheDocument();
+      expect(impression.queryByText(impressions.emptyHint)).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: grow.title })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { other: "Холодний і розважливий", search: "bookId=book-1", shown: "Втомлений, але чесний" },
+      { other: "Втомлений, але чесний", search: "bookId=book-2", shown: "Холодний і розважливий" },
+    ])("shows the impression of the open book ($search)", async ({ other, search, shown }) => {
+      respondWith(
+        makeCharacterDetails({
+          appearances: [
+            appearanceIn(firstBook, { personalImpression: "Втомлений, але чесний" }),
+            appearanceIn(secondBook, { personalImpression: "Холодний і розважливий" }),
+          ],
+        }),
+      );
+      renderPage(search);
+
+      await screen.findByRole("heading", { level: 2, name: impressions.title });
+
+      const impression = within(overviewCard(impressions.title));
+      expect(impression.getByText(shown)).toBeInTheDocument();
+      expect(impression.queryByText(other)).not.toBeInTheDocument();
+    });
+
+    it("saves a new impression of the book with only its two fields and stays on the page", async () => {
+      const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+      respondWith(characterWithoutDetails({ neutralDescription: "Мисливець на чудовиськ" }));
+      renderWithProviders(
+        <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams="bookId=book-1">
+          <CharacterDetailsPage characterId="char-1" />
+        </NuqsTestingAdapter>,
+      );
+
+      await screen.findByRole("heading", { level: 2, name: impressions.title });
+      await userEvent.click(
+        within(overviewCard(impressions.title)).getByRole("button", { name: impressions.add }),
+      );
+      const dialog = within(
+        await screen.findByRole("dialog", { name: impressions.form.createTitle }),
+      );
+      await userEvent.type(
+        dialog.getByRole("textbox", { name: impressions.form.label }),
+        "Втомлений, але чесний",
+      );
+      const save = dialog.getByRole("button", { name: impressions.form.submitCreate });
+      await waitFor(() => expect(save).toBeEnabled());
+      await userEvent.click(save);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      const patches = fetchMock.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === "PATCH")
+        .map(([input, init]) => ({
+          body: JSON.parse(String((init as RequestInit).body)),
+          path: new URL(String(input), "http://localhost").pathname,
+        }));
+      expect(patches).toEqual([
+        {
+          body: { personalImpression: "Втомлений, але чесний", personalImpressionIsSpoiler: false },
+          path: "/api/books/book-1/characters/char-1",
+        },
+      ]);
+      expect(push).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
+      expect(onUrlUpdate).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("tab", { name: messages.characters.facts.tabs.overview }),
+      ).toHaveAttribute("aria-selected", "true");
+    });
   });
 });
 

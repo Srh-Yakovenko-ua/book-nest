@@ -35,7 +35,12 @@ function showHero(character: CharacterDetailsView) {
       appearance={undefined}
       character={character}
       editHref="/characters/char-1/edit"
-      reveal={{ isRevealed: () => false, onReveal: () => Promise.resolve(true), pending: null }}
+      reveal={{
+        conceal: vi.fn(),
+        isRevealed: () => false,
+        onReveal: () => Promise.resolve(true),
+        pending: null,
+      }}
       stats={null}
     />,
   );

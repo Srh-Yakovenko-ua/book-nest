@@ -3,17 +3,13 @@
 import type { BookCharacterView, CharacterRevealFieldKey, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { Quote } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Fragment, useId } from "react";
 
-import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { FormSection } from "@/features/books";
 import { useSpeciesLabel } from "@/features/species";
-import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import { formatAudioPosition } from "../model/character-first-appearance";
@@ -190,48 +186,6 @@ export function CharacterAboutSection({
   );
 }
 
-export function CharacterImpressionSection({
-  appearance,
-  editHref,
-  reveal,
-}: BookFieldsProps & { editHref: string }) {
-  const t = useTranslations("characters.page");
-
-  if (!hasBookText(appearance, "personalImpression")) {
-    return (
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-card/60 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Quote aria-hidden className="size-4 shrink-0 text-terracotta" />
-          <h2 className="text-sm font-medium text-foreground">{t("hub.impressions.title")}</h2>
-        </div>
-        <Button asChild size="sm" variant="ghost">
-          <Link href={editHref}>
-            <UiIcon name="plus" size={14} />
-            {t("hub.impressions.add")}
-          </Link>
-        </Button>
-      </section>
-    );
-  }
-
-  return (
-    <FormSection icon="quote" title={t("hub.impressions.title")}>
-      <div className="flex gap-3 rounded-lg border-l-2 border-l-terracotta bg-muted/50 p-3.5 sm:p-4">
-        <Quote aria-hidden className="mt-0.5 size-4 shrink-0 text-terracotta" />
-        <div className="min-w-0 flex-1">
-          <BookTextField
-            appearance={appearance}
-            fadeClassName="from-muted/50"
-            field="personalImpression"
-            label={t("impressionCaption")}
-            reveal={reveal}
-          />
-        </div>
-      </div>
-    </FormSection>
-  );
-}
-
 export function hasBookAbout(appearance: BookCharacterView, showsBookDescription: boolean) {
   return (
     (showsBookDescription && hasBookText(appearance, "description")) ||
@@ -267,13 +221,11 @@ export function hasNarrator(appearance: BookCharacterView): boolean {
 
 function BookTextField({
   appearance,
-  fadeClassName,
   field,
   label,
   reveal,
 }: {
   appearance: BookCharacterView;
-  fadeClassName?: string;
   field: BookTextFieldKey;
   label: string;
   reveal: CharacterRevealControl;
@@ -284,11 +236,7 @@ function BookTextField({
 
   return (
     <CharacterSpoilerField hidden={hidden} label={label} reveal={revealPropsOf(reveal, field)}>
-      <CharacterClampedText
-        defaultExpanded={reveal.isRevealed(field)}
-        fadeClassName={fadeClassName}
-        text={text}
-      />
+      <CharacterClampedText defaultExpanded={reveal.isRevealed(field)} text={text} />
     </CharacterSpoilerField>
   );
 }
