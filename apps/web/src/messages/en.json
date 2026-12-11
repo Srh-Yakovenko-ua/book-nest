@@ -8782,8 +8782,9 @@
         "attitude": {
           "book": "Attitude in this book",
           "global": "Overall attitude",
-          "inherit": "Same as profile · Not set",
-          "inheritWith": "Same as profile · {attitude}",
+          "inherit": "Same as the general profile",
+          "inheritedCurrent": "Current attitude: {attitude}",
+          "inheritedUnset": "Current attitude: not set",
           "title": "My attitude"
         },
         "context": {

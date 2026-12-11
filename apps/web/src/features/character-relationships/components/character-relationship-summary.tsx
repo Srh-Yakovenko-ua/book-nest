@@ -85,6 +85,11 @@ export function CharacterRelationshipSummary({
         variant="link"
       >
         {t("summary.all", { count: categoryCounts?.all ?? relationshipCount })}
+        <UiIcon
+          className="transition-transform group-hover/button:translate-x-0.5 motion-reduce:transition-none"
+          name="arrow-right"
+          size={14}
+        />
       </Button>
     </div>
   );
@@ -126,6 +131,11 @@ function SummaryCategoryList({
               <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums transition-colors group-hover/category:text-foreground">
                 {count}
               </span>
+              <UiIcon
+                className="-ml-1 text-muted-foreground transition group-hover/category:translate-x-0.5 group-hover/category:text-foreground motion-reduce:transition-none"
+                name="chevron-right"
+                size={14}
+              />
             </button>
           </li>
         );

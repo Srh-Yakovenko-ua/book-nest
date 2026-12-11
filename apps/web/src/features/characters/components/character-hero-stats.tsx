@@ -123,8 +123,8 @@ function HeroStatItem({ stat }: { stat: HeroStat }) {
   const content = (
     <>
       <span className="flex items-center gap-1.5">
-        <Icon aria-hidden className="size-4 shrink-0 text-brand" />
-        <span className="font-heading text-xl leading-none font-semibold text-ink tabular-nums">
+        <Icon aria-hidden className="size-4.5 shrink-0 text-brand" />
+        <span className="font-heading text-2xl leading-none font-semibold text-ink tabular-nums">
           {stat.value ?? HERO_STAT.unknownValue}
         </span>
       </span>
