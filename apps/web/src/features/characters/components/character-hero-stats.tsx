@@ -3,7 +3,7 @@
 import type { Nullable } from "@app/shared";
 import type { LucideIcon } from "lucide-react";
 
-import { BookOpen, Network, NotebookPen, Users } from "lucide-react";
+import { BookOpen, Network, NotebookPen, StickyNote, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
@@ -17,10 +17,16 @@ import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts
 type CharacterHeroStatsProps = {
   appearancesCount: number;
   facts: CharacterFactsSummary;
+  notes: HeroNotesStat;
   onOpenAppearances: () => void;
   onOpenFacts: Nullable<() => void>;
   onOpenRelationships: () => void;
   relationships: CharacterRelationshipSummaryQuery;
+};
+
+type HeroNotesStat = {
+  count: Nullable<number>;
+  onOpen: Nullable<() => void>;
 };
 
 type HeroStat = {
@@ -41,6 +47,7 @@ const HERO_STAT = {
 export function CharacterHeroStats({
   appearancesCount,
   facts,
+  notes,
   onOpenAppearances,
   onOpenFacts,
   onOpenRelationships,
@@ -96,17 +103,25 @@ export function CharacterHeroStats({
       onSelect: onOpenRelationships,
       value: relationshipsTotal,
     },
+    {
+      hint: t("hints.notes"),
+      icon: StickyNote,
+      key: "notes",
+      label: notes.count === null ? t("unknown.notes") : t("notes", { count: notes.count }),
+      onSelect: notes.onOpen,
+      value: notes.count,
+    },
   ];
 
   return (
     <div className="@container">
       <ul
         aria-label={t("label")}
-        className="-mx-2.5 grid grid-cols-2 gap-x-1 gap-y-0.5 @sm:grid-cols-4 @sm:gap-0"
+        className="-mx-2.5 grid grid-cols-2 gap-x-1 gap-y-0.5 @lg:grid-cols-5 @lg:gap-0"
       >
         {stats.map((stat) => (
           <li
-            className="flex min-w-0 border-border @sm:not-first:border-l @sm:not-first:pl-1"
+            className="flex min-w-0 border-border @lg:not-first:border-l @lg:not-first:pl-1"
             key={stat.key}
           >
             <HeroStatItem stat={stat} />

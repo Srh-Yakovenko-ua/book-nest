@@ -40,7 +40,7 @@ export function BookNoteLocation({ location, placement }: BookNoteLocationProps)
   }
 
   return (
-    <p className="flex min-w-0 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+    <p className="flex max-w-full min-w-0 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
       <UiIcon className="text-icon" name="book" size={13} />
       {chapter.length === 0 ? null : <TruncatedText text={chapter} />}
       {chapter.length === 0 || page === null ? null : <span aria-hidden>·</span>}

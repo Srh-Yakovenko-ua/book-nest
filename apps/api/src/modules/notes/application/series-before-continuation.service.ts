@@ -21,7 +21,7 @@ import type {
 
 import { MediaService } from "../../media/index.js";
 import { resolveContinuationReason, toContinuationProgress } from "../../series/index.js";
-import { resolveNoteEntityCovers, toNoteView } from "../domain/note.mapper.js";
+import { resolveNoteViewMedia, toNoteView } from "../domain/note.mapper.js";
 import {
   continuationReadingStatusOf,
   latestActivityOf,
@@ -217,13 +217,13 @@ export class SeriesBeforeContinuationService {
         return [];
       }
 
-      const covers = resolveNoteEntityCovers({
-        buildCover: (asset) => this.mediaService.buildViewOrNull(asset),
+      const media = resolveNoteViewMedia({
+        buildMedia: (asset) => this.mediaService.buildViewOrNull(asset),
         note,
       });
       return [
         {
-          ...toNoteView(note, covers),
+          ...toNoteView(note, media),
           sourceBook: {
             id: sourceBook.id,
             seriesPosition: sourceBook.partNumber,

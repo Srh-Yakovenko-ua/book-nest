@@ -1,4 +1,5 @@
-import type { QueryKey } from "@tanstack/react-query";
+import type { NoteView, Paginator } from "@app/shared";
+import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +8,7 @@ import { bookKeys } from "@/features/books/api/book-keys";
 import { createTestQueryClient } from "@/test-utils";
 
 import { makeBookNote, makeSeriesNote } from "../model/notes.fixtures";
-import { refreshAfterNoteMutation } from "./note-mutation-effects";
+import { refreshAfterNoteMutation, writeUpdatedNote } from "./note-mutation-effects";
 import { notesKeys } from "./notes-keys";
 
 async function invalidatedAfter(
@@ -105,4 +106,103 @@ describe("refreshAfterNoteMutation book queries", () => {
       });
     },
   );
+});
+
+describe("writeUpdatedNote character scopes", () => {
+  const CHARACTER_A = "11111111-1111-4111-8111-111111111111";
+  const CHARACTER_B = "22222222-2222-4222-8222-222222222222";
+
+  function linkedTo(...characterIds: string[]) {
+    return makeBookNote({
+      characters: characterIds.map((characterId) => ({
+        avatar: null,
+        characterId,
+        displayName: null,
+        name: characterId,
+        portrait: null,
+      })),
+    });
+  }
+
+  function page(note: NoteView): Paginator<NoteView> {
+    return { items: [note], page: 1, pagesCount: 1, pageSize: 20, totalCount: 1 };
+  }
+
+  function seededClient(stored: NoteView) {
+    const queryClient = new QueryClient();
+    const keys = {
+      anyCharacter: notesKeys.archiveList({
+        character: [CHARACTER_A],
+        filter: "all",
+        pageSize: 20,
+        scope: "books",
+        sort: "newest",
+      }),
+      characterA: notesKeys.archiveList({
+        contextCharacterId: CHARACTER_A,
+        filter: "all",
+        pageSize: 20,
+        scope: "books",
+        sort: "newest",
+      }),
+      plain: notesKeys.archiveList({
+        filter: "all",
+        pageSize: 20,
+        scope: "books",
+        sort: "newest",
+      }),
+      previewA: notesKeys.characterPreview({ contextCharacterId: CHARACTER_A }),
+    };
+    queryClient.setQueryData(keys.plain, { pageParams: [1], pages: [page(stored)] });
+    queryClient.setQueryData(keys.characterA, { pageParams: [1], pages: [page(stored)] });
+    queryClient.setQueryData(keys.anyCharacter, { pageParams: [1], pages: [page(stored)] });
+    queryClient.setQueryData(keys.previewA, page(stored));
+    return { keys, queryClient };
+  }
+
+  function listIds(queryClient: QueryClient, key: QueryKey): string[] {
+    const data = queryClient.getQueryData<InfiniteData<Paginator<NoteView>>>(key);
+    return data?.pages.flatMap((entry) => entry.items.map(({ id }) => id)) ?? [];
+  }
+
+  it("drops a note from the scope of the character it was unlinked from", () => {
+    const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
+
+    writeUpdatedNote(queryClient, linkedTo(CHARACTER_B));
+
+    expect(listIds(queryClient, keys.characterA)).toEqual([]);
+    expect(queryClient.getQueryData<Paginator<NoteView>>(keys.previewA)?.items).toEqual([]);
+    expect(listIds(queryClient, keys.plain)).toEqual(["note-1"]);
+  });
+
+  it("patches the note in place while it stays linked", () => {
+    const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
+    const updated = { ...linkedTo(CHARACTER_A, CHARACTER_B), text: "Оновлено" };
+
+    writeUpdatedNote(queryClient, updated);
+
+    const [stored] =
+      queryClient.getQueryData<InfiniteData<Paginator<NoteView>>>(keys.characterA)?.pages[0]
+        ?.items ?? [];
+    expect(stored?.text).toBe("Оновлено");
+  });
+
+  it("drops a note that turned into a spoiler from a character filter", () => {
+    const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
+
+    writeUpdatedNote(queryClient, { ...linkedTo(CHARACTER_A), isSpoiler: true });
+
+    expect(listIds(queryClient, keys.anyCharacter)).toEqual([]);
+    expect(listIds(queryClient, keys.characterA)).toEqual(["note-1"]);
+  });
+});
+
+describe("notesKeys character filters", () => {
+  it("keys the same character selection the same way in any order", () => {
+    const base = { filter: "all", pageSize: 20, scope: "books", sort: "newest" } as const;
+
+    expect(notesKeys.archiveList({ ...base, character: ["b", "a"] })).toEqual(
+      notesKeys.archiveList({ ...base, character: ["a", "b"] }),
+    );
+  });
 });

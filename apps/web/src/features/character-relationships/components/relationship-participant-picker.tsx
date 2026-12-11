@@ -8,7 +8,10 @@ import { ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 
+import type { PickerStatusMessage } from "@/components/picker-status";
+
 import { UiIcon } from "@/components/icons";
+import { PickerRetryItem, PickerStatus } from "@/components/picker-status";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -23,17 +26,12 @@ import type {
 } from "../api/use-relationship-roster-search";
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
 import type { RelationshipParticipantLineFit } from "./relationship-participant-chip";
-import type { RelationshipPickerStatusMessage } from "./relationship-picker-status";
 
 import { useRelationshipRosterSearch } from "../api/use-relationship-roster-search";
 import {
   hasClampedParticipantName,
   RelationshipParticipantChip,
 } from "./relationship-participant-chip";
-import {
-  RelationshipPickerRetryItem,
-  RelationshipPickerStatus,
-} from "./relationship-picker-status";
 
 const PARTICIPANT_PICKER = {
   searchMaxLength: 100,
@@ -259,7 +257,7 @@ function ParticipantResults({
           ))
         : null}
       {state.kind === "error" || search.isLoadMoreError ? (
-        <RelationshipPickerRetryItem onRetry={search.retry} />
+        <PickerRetryItem onRetry={search.retry} />
       ) : null}
     </CommandList>
   );
@@ -291,7 +289,7 @@ function ParticipantSearchPanel({
         placeholder={t("search")}
         value={query}
       />
-      <RelationshipPickerStatus
+      <PickerStatus
         loadMoreErrorText={t("loadMoreError")}
         message={toStatusMessage({
           isBrowsing: term === "",
@@ -321,7 +319,7 @@ function toStatusMessage({
   noMatchesHint: string | undefined;
   state: RelationshipRosterSearchState;
   t: ReturnType<typeof useTranslations<"relationships.editor.picker">>;
-}): Nullable<RelationshipPickerStatusMessage> {
+}): Nullable<PickerStatusMessage> {
   switch (state.kind) {
     case "empty":
       if (isBrowsing) return { text: t("emptyBook"), tone: "info" };

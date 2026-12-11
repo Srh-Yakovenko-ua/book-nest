@@ -13,48 +13,37 @@ import type { NoteCardLayout } from "./note-card-layout";
 import { NOTE_CARD_LAYOUT } from "./note-card-layout";
 
 type NotePreviewProps = {
-  card: Nullable<HTMLElement>;
   layout: NoteCardLayout;
   onExpand: (trigger: HTMLButtonElement) => void;
   text: string;
   title: Nullable<string>;
-  titleAs: "h3" | "h4";
+  titleAs: NoteTitleAs;
 };
 
-export function NotePreview({
-  card,
-  layout,
-  onExpand,
-  text,
-  title,
-  titleAs: TitleHeading,
-}: NotePreviewProps) {
+type NoteTitleAs = "h3" | "h4";
+
+type NoteTitleProps = {
+  as: NoteTitleAs;
+  className?: string;
+  layout: NoteCardLayout;
+  title: string;
+};
+
+export function NotePreview({ layout, onExpand, text, title, titleAs }: NotePreviewProps) {
   const t = useTranslations("notes.card");
-  const { fitsPreviewToCard, preview, title: titleSize } = NOTE_CARD_LAYOUT[layout];
-  const { isClamped, lines, ref } = useFittedLineClamp<HTMLParagraphElement>(
-    text,
-    fitsPreviewToCard ? card : null,
-  );
+  const { isClamped, ref } = useFittedLineClamp<HTMLParagraphElement>(text);
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
       {title === null ? null : (
-        <TitleHeading
-          className={cn(
-            "w-full font-heading leading-snug font-semibold wrap-anywhere text-ink",
-            titleSize,
-          )}
-        >
-          {title}
-        </TitleHeading>
+        <NoteTitle as={titleAs} className="w-full" layout={layout} title={title} />
       )}
       <p
         className={cn(
           "w-full text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-foreground",
-          preview,
+          NOTE_CARD_LAYOUT[layout].preview,
         )}
         ref={ref}
-        style={fitsPreviewToCard ? { WebkitLineClamp: lines } : undefined}
       >
         {text}
       </p>
@@ -69,5 +58,19 @@ export function NotePreview({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+export function NoteTitle({ as: Heading, className, layout, title }: NoteTitleProps) {
+  return (
+    <Heading
+      className={cn(
+        "min-w-0 font-heading leading-snug font-semibold wrap-anywhere text-ink",
+        NOTE_CARD_LAYOUT[layout].title,
+        className,
+      )}
+    >
+      {title}
+    </Heading>
   );
 }

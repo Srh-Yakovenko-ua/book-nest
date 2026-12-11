@@ -123,6 +123,7 @@ const BOOK_FACETS: BookNotesFacetsView = {
   authors: [],
   books: [],
   categories: [],
+  characters: [],
   customCategories: [],
   quickCounts: QUICK_COUNTS,
 };

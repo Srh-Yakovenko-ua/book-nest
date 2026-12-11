@@ -11,22 +11,39 @@ import type {
   UpdateNoteInput,
 } from "@app/shared";
 
-import { NOTE_ERROR_CODES, NoteCategorySchema, NoteEntityTypeSchema } from "@app/shared";
+import {
+  NOTE_ERROR_CODES,
+  NOTE_INPUT_LIMITS,
+  NoteCategorySchema,
+  NoteEntityTypeSchema,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
-import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
+
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
+import { isForeignKeyConstraintError } from "../../../core/prisma-errors.js";
 import { BookAccessService } from "../../books/index.js";
 import { MediaService } from "../../media/index.js";
 import { SeriesService } from "../../series/index.js";
-import { emptyToNull, resolveCustomCategory, touchesNoteContent } from "../domain/note-fields.js";
-import { resolveNoteEntityCovers, toNoteView } from "../domain/note.mapper.js";
 import {
+  hasLinkChanges,
+  type NoteCharacterLinkPlan,
+  planNoteCharacterLinks,
+} from "../domain/note-characters.js";
+import { emptyToNull, resolveCustomCategory, touchesNoteContent } from "../domain/note-fields.js";
+import { resolveNoteViewMedia, toNoteView } from "../domain/note.mapper.js";
+import {
+  type CreateNoteData,
   NotesRepository,
   type NoteWithEntity,
   type UpdateNoteFields,
 } from "../infrastructure/notes.repository.js";
 import { toBookNotesDataset, toSeriesNotesDataset } from "./note-archive-dataset.js";
+
+type SeriesNoteCreateInput = CreateSeriesNoteInput & { characterIds?: unknown };
 
 @Injectable()
 export class NotesService {
@@ -35,13 +52,16 @@ export class NotesService {
     private readonly bookAccess: BookAccessService,
     private readonly seriesService: SeriesService,
     private readonly mediaService: MediaService,
+    private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async createBookNote(userId: string, bookId: string, input: CreateNoteInput): Promise<NoteView> {
     await this.assertBookOwned(userId, bookId);
     const category = input.category ?? null;
+    const characterIds = input.characterIds ?? [];
 
-    const created = await this.notesRepository.create({
+    const data: CreateNoteData = {
+      bookCharacterIds: [],
       bookId,
       category,
       chapter: emptyToNull(input.chapter),
@@ -55,20 +75,38 @@ export class NotesService {
       text: input.text,
       title: emptyToNull(input.title),
       userId,
-    });
+    };
 
+    if (characterIds.length === 0) {
+      return this.toView(await this.notesRepository.create(data));
+    }
+
+    const created = await this.transactionRunner.run(async (tx) => {
+      await this.notesRepository.acquireCharacterLinksGuard({ noteId: null, userId }, tx);
+      const bookCharacterIds = await this.resolveBookCharacterIds(
+        { bookId, characterIds, userId },
+        tx,
+      );
+      return guardCharacterLinkConflict(() =>
+        this.notesRepository.create({ ...data, bookCharacterIds }, tx),
+      );
+    });
     return this.toView(created);
   }
 
   async createSeriesNote(
     userId: string,
     seriesId: string,
-    input: CreateSeriesNoteInput,
+    input: SeriesNoteCreateInput,
   ): Promise<NoteView> {
+    if (input.characterIds !== undefined) {
+      throw seriesCharactersUnsupportedError();
+    }
     await this.assertSeriesOwned(userId, seriesId);
     const category = input.category ?? null;
 
     const created = await this.notesRepository.create({
+      bookCharacterIds: [],
       bookId: null,
       category,
       chapter: null,
@@ -88,13 +126,34 @@ export class NotesService {
   }
 
   async editNote(userId: string, noteId: string, input: UpdateNoteInput): Promise<NoteView> {
-    const current = await this.notesRepository.findOwnedById(userId, noteId);
-    if (current === null) {
-      throw new NotFoundError("Note not found", { code: NOTE_ERROR_CODES.noteNotFound });
+    const { characterIds } = input;
+    if (characterIds === undefined) {
+      const current = await this.findOwnedNote({ noteId, userId });
+      const fields = this.buildUpdateFields({ current, input, linksChanged: false });
+      return this.toView(await this.notesRepository.update({ fields, noteId, userId }));
     }
 
-    const fields = this.buildUpdateFields(current, input);
-    const updated = await this.notesRepository.update({ fields, noteId, userId });
+    const updated = await this.transactionRunner.run(async (tx) => {
+      await this.notesRepository.acquireCharacterLinksGuard({ noteId, userId }, tx);
+      const current = await this.findOwnedNote({ noteId, userId }, tx);
+      const bookId = current.entityType === NoteEntityTypeSchema.enum.book ? current.bookId : null;
+      if (bookId === null) {
+        throw seriesCharactersUnsupportedError();
+      }
+
+      const characterLinks = await this.planCharacterLinks(
+        { bookId, characterIds, noteId, userId },
+        tx,
+      );
+      const fields = this.buildUpdateFields({
+        current,
+        input,
+        linksChanged: hasLinkChanges(characterLinks),
+      });
+      return guardCharacterLinkConflict(() =>
+        this.notesRepository.update({ characterLinks, fields, noteId, userId }, tx),
+      );
+    });
     return this.toView(updated);
   }
 
@@ -170,7 +229,15 @@ export class NotesService {
     }
   }
 
-  private buildUpdateFields(current: NoteWithEntity, input: UpdateNoteInput): UpdateNoteFields {
+  private buildUpdateFields({
+    current,
+    input,
+    linksChanged,
+  }: {
+    current: NoteWithEntity;
+    input: UpdateNoteInput;
+    linksChanged: boolean;
+  }): UpdateNoteFields {
     if (current.entityType === NoteEntityTypeSchema.enum.series) {
       assertNoSeriesNoteLocation(input);
     }
@@ -211,11 +278,68 @@ export class NotesService {
       fields.customCategory = resolveCustomCategory({ category, customCategory });
     }
 
-    if (!touchesNoteContent(input)) {
+    if (!touchesNoteContent({ input, linksChanged })) {
       fields.updatedAt = current.updatedAt;
+    } else if (linksChanged) {
+      fields.updatedAt = new Date();
     }
 
     return fields;
+  }
+
+  private async findOwnedNote(
+    { noteId, userId }: { noteId: string; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<NoteWithEntity> {
+    const current = await this.notesRepository.findOwnedById(userId, noteId, client);
+    if (current === null) {
+      throw new NotFoundError("Note not found", { code: NOTE_ERROR_CODES.noteNotFound });
+    }
+    return current;
+  }
+
+  private async planCharacterLinks(
+    {
+      bookId,
+      characterIds,
+      noteId,
+      userId,
+    }: { bookId: string; characterIds: string[]; noteId: string; userId: string },
+    tx: Prisma.TransactionClient,
+  ): Promise<NoteCharacterLinkPlan> {
+    const requestedBookCharacterIds = await this.resolveBookCharacterIds(
+      { bookId, characterIds, userId },
+      tx,
+    );
+    const plan = planNoteCharacterLinks({
+      current: await this.notesRepository.listCharacterLinks(noteId, tx),
+      requestedBookCharacterIds,
+    });
+    if (plan.totalLinks > NOTE_INPUT_LIMITS.charactersMax) {
+      throw new BadRequestError("A note links too many characters", {
+        code: NOTE_ERROR_CODES.charactersLimitExceeded,
+      });
+    }
+    return plan;
+  }
+
+  private async resolveBookCharacterIds(
+    { bookId, characterIds, userId }: { bookId: string; characterIds: string[]; userId: string },
+    tx: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    if (characterIds.length === 0) {
+      return [];
+    }
+    const bookCharacterIds = await this.notesRepository.findLinkableBookCharacterIds(
+      { bookId, characterIds, userId },
+      tx,
+    );
+    if (bookCharacterIds.length !== characterIds.length) {
+      throw new BadRequestError("Every character must appear in the note book", {
+        code: NOTE_ERROR_CODES.characterUnavailable,
+      });
+    }
+    return bookCharacterIds;
   }
 
   private toPaginator({
@@ -236,11 +360,11 @@ export class NotesService {
   }
 
   private toView(note: NoteWithEntity): NoteView {
-    const covers = resolveNoteEntityCovers({
-      buildCover: (asset) => this.mediaService.buildViewOrNull(asset),
+    const media = resolveNoteViewMedia({
+      buildMedia: (asset) => this.mediaService.buildViewOrNull(asset),
       note,
     });
-    return toNoteView(note, covers);
+    return toNoteView(note, media);
   }
 }
 
@@ -254,6 +378,25 @@ function assertNoSeriesNoteLocation(input: UpdateNoteInput): void {
   }
 }
 
+async function guardCharacterLinkConflict<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (isForeignKeyConstraintError(error)) {
+      throw new ConflictError("A linked character changed while saving the note", {
+        code: NOTE_ERROR_CODES.characterUnavailable,
+      });
+    }
+    throw error;
+  }
+}
+
 function parseCategory(value: Nullable<string>): Nullable<NoteCategory> {
   return value === null ? null : NoteCategorySchema.parse(value);
+}
+
+function seriesCharactersUnsupportedError(): BadRequestError {
+  return new BadRequestError("Series notes cannot link characters", {
+    code: NOTE_ERROR_CODES.seriesCharactersUnsupported,
+  });
 }

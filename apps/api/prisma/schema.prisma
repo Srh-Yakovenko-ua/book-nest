@@ -579,6 +579,7 @@ model Note {
   series         Series?   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
 
   rediscoveryImpressions NoteRediscoveryImpression[]
+  characterLinks         NoteCharacter[]
 
   @@index([bookId])
   @@index([seriesId])
@@ -586,6 +587,17 @@ model Note {
   @@index([userId, deletedAt])
   @@index([purgeAt])
   @@map("notes")
+}
+
+model NoteCharacter {
+  noteId          String        @map("note_id") @db.Uuid
+  bookCharacterId String        @map("book_character_id") @db.Uuid
+  note            Note          @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  bookCharacter   BookCharacter @relation(fields: [bookCharacterId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, bookCharacterId])
+  @@index([bookCharacterId])
+  @@map("note_characters")
 }
 
 model Tag {
@@ -1162,6 +1174,7 @@ model BookCharacter {
   speciesOverride             Species?            @relation(fields: [speciesOverrideId], references: [id], onDelete: Restrict)
   roles                       BookCharacterRole[]
   facts                       CharacterFact[]
+  noteLinks                   NoteCharacter[]
 
   @@unique([bookId, characterId])
   @@index([bookId])

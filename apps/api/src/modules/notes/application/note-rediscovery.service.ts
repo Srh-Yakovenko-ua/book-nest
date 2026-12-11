@@ -33,7 +33,7 @@ import {
   selectMemoryNoteId,
   seriesRediscoveryScope,
 } from "../domain/note-rediscovery.js";
-import { resolveNoteEntityCovers, toNoteView } from "../domain/note.mapper.js";
+import { resolveNoteViewMedia, toNoteView } from "../domain/note.mapper.js";
 import { NoteRediscoveryRepository } from "../infrastructure/note-rediscovery.repository.js";
 import { NotesRepository, type NoteWithEntity } from "../infrastructure/notes.repository.js";
 
@@ -355,8 +355,8 @@ export class NoteRediscoveryService {
   private toView(note: NoteWithEntity): NoteMemoryView["note"] {
     return toNoteView(
       note,
-      resolveNoteEntityCovers({
-        buildCover: (asset) => this.mediaService.buildViewOrNull(asset),
+      resolveNoteViewMedia({
+        buildMedia: (asset) => this.mediaService.buildViewOrNull(asset),
         note,
       }),
     );

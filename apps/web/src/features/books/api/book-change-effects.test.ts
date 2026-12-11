@@ -27,13 +27,14 @@ const KEYS = {
   listDetail: ["/api/lists", "detail", "list-1"],
   listIndex: ["/api/lists", "list", { page: 1 }],
   loansSummary: loanKeys.summary,
+  notes: ["/api/notes", "archive", "books", "list", { pageSize: 20 }],
   queue: ["/api/reading-queue"],
   queueSummary: ["/api/reading-queue/summary"],
   readingHistory: bookKeys.readingHistory("book-1", { page: 1 }),
   relationshipRoster: relationshipKeys.roster({ bookId: "book-1", sort: "name", term: "" }),
   seriesSearch: seriesKeys.search({ authorIds: [], search: "x" }),
   statisticsOverview: statisticsKeys.overview({ year: 2026 }),
-  unrelated: ["/api/notes", "x"],
+  unrelated: ["/api/changelog", "x"],
   wishlist: wishlistKeys.root,
 } as const satisfies Record<string, QueryKey>;
 
@@ -156,13 +157,13 @@ describe("bookChangeEffects", () => {
     expect(staleFlags(client, keys)).toEqual([true, true, false]);
   });
 
-  it("refreshes loans after a book is removed", async () => {
-    const keys = [KEYS.loansSummary, KEYS.unrelated];
+  it("refreshes loans and notes after a book is removed", async () => {
+    const keys = [KEYS.loansSummary, KEYS.notes, KEYS.unrelated];
     const client = seededClient(keys);
 
     await bookChangeEffects.booksChanged(client, { changes: ["removed"] });
 
-    expect(staleFlags(client, keys)).toEqual([true, false]);
+    expect(staleFlags(client, keys)).toEqual([true, true, false]);
   });
 
   it("listEdited refreshes book queries and leaves lists and statistics alone", async () => {

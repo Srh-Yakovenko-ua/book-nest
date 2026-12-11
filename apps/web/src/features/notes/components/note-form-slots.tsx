@@ -1,6 +1,6 @@
 "use client";
 
-import type { NoteEntityType, NoteView, Nullable } from "@app/shared";
+import type { NoteBookPreview, NoteEntityType, NoteView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
@@ -12,6 +12,7 @@ import type { NoteEntityRef } from "../model/note-entity";
 import type { NoteFormControl, NoteFormErrors } from "../model/note-form-schema";
 
 import {
+  BookNoteChoiceField,
   BookNoteLinkedEntity,
   BookNoteLocationFields,
   BookNotePickerField,
@@ -24,10 +25,12 @@ import {
 } from "./series-note-form-adapter";
 
 type NoteEntitySlotProps = {
+  bookChoices: Nullable<readonly NoteBookPreview[]>;
   control: NoteFormControl;
   entityType: NoteEntityType;
   errors: NoteFormErrors;
   linkedEntity: Nullable<NoteEntityRef>;
+  onBookChanged: () => void;
 };
 
 type NoteLocationSlotProps = {
@@ -39,7 +42,14 @@ type NoteLocationSlotProps = {
   pageMax: number;
 };
 
-export function NoteEntitySlot({ control, entityType, errors, linkedEntity }: NoteEntitySlotProps) {
+export function NoteEntitySlot({
+  bookChoices,
+  control,
+  entityType,
+  errors,
+  linkedEntity,
+  onBookChanged,
+}: NoteEntitySlotProps) {
   const t = useTranslations("notes.form");
   const error = errors.entity;
 
@@ -64,7 +74,21 @@ export function NoteEntitySlot({ control, entityType, errors, linkedEntity }: No
           *
         </span>
       </Label>
-      <NotePickerField control={control} entityType={entityType} error={error} />
+      {bookChoices === null ? (
+        <NotePickerField
+          control={control}
+          entityType={entityType}
+          error={error}
+          onBookChanged={onBookChanged}
+        />
+      ) : (
+        <BookNoteChoiceField
+          books={bookChoices}
+          control={control}
+          error={error}
+          onBookChanged={onBookChanged}
+        />
+      )}
       <FieldError error={error} id={NOTE_FORM_FIELD_IDS.entityError} />
     </div>
   );
@@ -112,14 +136,16 @@ function NotePickerField({
   control,
   entityType,
   error,
+  onBookChanged,
 }: {
   control: NoteFormControl;
   entityType: NoteEntityType;
   error: NoteFormErrors["entity"];
+  onBookChanged: () => void;
 }) {
   switch (entityType) {
     case "book":
-      return <BookNotePickerField control={control} error={error} />;
+      return <BookNotePickerField control={control} error={error} onBookChanged={onBookChanged} />;
     case "series":
       return <SeriesNotePickerField control={control} error={error} />;
     default:

@@ -30,7 +30,7 @@ import { useIsWideViewport } from "../hooks/use-is-wide-viewport";
 import { useNoteRediscoveryImpressions } from "../hooks/use-note-rediscovery-impression";
 import { usePostFinishReview } from "../hooks/use-post-finish-review";
 import { NOTES_ENTITY_START_HREF } from "../model/notes-archive-config";
-import { notesArchiveListState } from "../model/notes-archive-list-state";
+import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
 import { hasContextualBlocks } from "../model/notes-overview";
 import {
   useBookNotesArchiveQuery,
@@ -101,6 +101,7 @@ function NotesArchive({
   const listState = notesArchiveListState({
     hasActiveFilters: query.hasActiveFilters,
     hasActiveSearch: query.hasActiveSearch,
+    hidesSpoilersByCharacter: hidesSpoilersByCharacter(query.listParams),
     list: notes,
   });
   const archiveState = withEntityPresence({ listState, presence: entityPresence });

@@ -21,6 +21,7 @@ export function BookNotesResultsStatus({ state, totalCount }: BookNotesResultsSt
     filters: t("archive.emptyFilters.title"),
     library: t("bookTab.empty.title"),
     search: t("archive.emptySearch.title"),
+    spoilerCharacters: t("archive.emptySpoilerCharacters.title"),
   } satisfies Record<NotesArchiveEmptyReason, string>;
 
   function announcement(): string {

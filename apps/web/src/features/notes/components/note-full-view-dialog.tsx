@@ -14,6 +14,7 @@ import { formatDateLong, formatTime } from "@/lib/format";
 import { noteCategoryLabel } from "../model/note-category-label";
 import { isMeaningfullyUpdated } from "../model/note-dates";
 import { noteEntityRefFromNote } from "../model/note-entity";
+import { NoteCharacterChips } from "./note-character-chips";
 import { NoteEntityHeader } from "./note-entity-header";
 import { NoteEntityLocation } from "./note-entity-location";
 
@@ -105,6 +106,10 @@ export function NoteFullViewDialog({
           )}
 
           <NoteEntityLocation note={note} placement="fullView" />
+
+          {note.book === null ? null : (
+            <NoteCharacterChips bookId={note.book.id} characters={note.characters} />
+          )}
 
           <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             <p>{t("created", stamp(note.createdAt))}</p>

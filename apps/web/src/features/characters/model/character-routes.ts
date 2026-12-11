@@ -1,6 +1,6 @@
 export const CHARACTER_GLOBAL_VIEW = "global";
 
-export const CHARACTER_DETAILS_TABS = ["overview", "facts", "relationships"] as const;
+export const CHARACTER_DETAILS_TABS = ["overview", "facts", "relationships", "notes"] as const;
 
 export const CHARACTER_DETAILS_TAB_DEFAULT = "overview" satisfies CharacterDetailsTab;
 

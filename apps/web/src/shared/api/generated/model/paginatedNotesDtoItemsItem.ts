@@ -7,6 +7,7 @@
  */
 import type { PaginatedNotesDtoItemsItemBook } from "./paginatedNotesDtoItemsItemBook";
 import type { PaginatedNotesDtoItemsItemCategory } from "./paginatedNotesDtoItemsItemCategory";
+import type { PaginatedNotesDtoItemsItemCharactersItem } from "./paginatedNotesDtoItemsItemCharactersItem";
 import type { PaginatedNotesDtoItemsItemEntityType } from "./paginatedNotesDtoItemsItemEntityType";
 import type { PaginatedNotesDtoItemsItemSeries } from "./paginatedNotesDtoItemsItemSeries";
 
@@ -17,6 +18,8 @@ export type PaginatedNotesDtoItemsItem = {
   category: PaginatedNotesDtoItemsItemCategory;
   /** @nullable */
   chapter: string | null;
+  /** Active characters linked to the note in its book; empty for series notes. */
+  characters: PaginatedNotesDtoItemsItemCharactersItem[];
   createdAt: string;
   /** @nullable */
   customCategory: string | null;

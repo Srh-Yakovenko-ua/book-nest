@@ -47,6 +47,7 @@ export const NOTES_ARCHIVE = {
     author: [],
     book: [],
     category: [],
+    character: [],
     customCategory: [],
     genre: [],
     hasChapter: null,
@@ -80,6 +81,7 @@ const NOTES_DIMENSION_PARSERS = {
   author: uuidListParser,
   book: uuidListParser,
   category: parseAsArrayOf(parseAsStringLiteral(NoteCategorySchema.options)).withDefault([]),
+  character: uuidListParser,
   customCategory: parseAsArrayOf(parseAsSchema(NoteCustomCategorySchema)).withDefault([]),
   genre: parseAsArrayOf(parseAsSchema(GenreKeySchema)).withDefault([]),
   hasChapter: parseAsBoolean,
@@ -127,11 +129,17 @@ export type NotesArchiveState<Scope extends NotesArchiveScope = NotesArchiveScop
   inferParserType<typeof NOTES_COMMON_PARSERS> &
     NotesAdvancedValues & { sort: NotesArchiveSortByScope[Scope] };
 
-export type NotesDatasetParams = Partial<Pick<NotesAdvancedValues, NotesValueDimension>> &
+export type NotesDatasetParams = Partial<NotesFixedScope> &
+  Partial<Pick<NotesAdvancedValues, NotesValueDimension>> &
   Partial<Record<NotesPresenceDimension, boolean>> & {
     search?: string;
     searchIn?: BookNoteSearchScope;
   };
+
+export type NotesFixedScope = {
+  contextBookId: string;
+  contextCharacterId: string;
+};
 
 export type NotesListParams = {
   [Scope in NotesArchiveScope]: NotesDatasetParams & {
@@ -194,6 +202,7 @@ export function notesAdvancedValues(state: NotesArchiveState): NotesAdvancedValu
     author: state.author,
     book: state.book,
     category: state.category,
+    character: state.character,
     customCategory: state.customCategory,
     genre: state.genre,
     hasChapter: state.hasChapter,
@@ -277,6 +286,8 @@ function dimensionParams(
         ...(state.category.length === 0 ? {} : { category: state.category }),
         ...(state.customCategory.length === 0 ? {} : { customCategory: state.customCategory }),
       };
+    case "character":
+      return state.character.length === 0 ? {} : { character: state.character };
     case "genre":
       return state.genre.length === 0 ? {} : { genre: state.genre };
     case "hasChapter":
@@ -350,6 +361,8 @@ function valueRemovalPatch(
       return { book: without(state.book, value) };
     case "category":
       return { category: without(state.category, value) };
+    case "character":
+      return { character: without(state.character, value) };
     case "customCategory":
       return { customCategory: without(state.customCategory, value) };
     case "genre":

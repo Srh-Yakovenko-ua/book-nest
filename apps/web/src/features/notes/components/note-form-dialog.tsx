@@ -1,6 +1,7 @@
 "use client";
 
-import type { NoteEntityType, NoteView } from "@app/shared";
+import type { NoteBookPreview, NoteEntityType, NoteView, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { NOTE_INPUT_LIMITS } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,8 +22,10 @@ import {
 } from "@/components/ui/dialog";
 import { useBookPagesCount } from "@/features/books/api/use-book";
 import { useCloseGuard } from "@/hooks/use-close-guard";
+import { assertNever } from "@/lib/assert-never";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 
+import type { NoteCharacterOption } from "../model/note-characters";
 import type { NoteEntityRef } from "../model/note-entity";
 import type { NoteFormInput, NoteFormMessages, NoteFormValues } from "../model/note-form-schema";
 
@@ -34,6 +37,7 @@ import {
   noteFormDefaults,
   noteUpdateInput,
 } from "../model/note-form-schema";
+import { NoteCharacterField } from "./note-character-field";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
 import {
   NoteCategoryFields,
@@ -43,18 +47,36 @@ import {
 } from "./note-form-fields";
 import { NoteEntitySlot, NoteLocationSlot } from "./note-form-slots";
 
+export type NoteCharacterPick = {
+  books: readonly NoteBookPreview[];
+  character: NoteCharacterOption;
+};
+
+export type NoteFormEditContext = {
+  characterId: string;
+  onLeave: () => void;
+};
+
+export type NoteFormTarget =
+  | { character?: NoteCharacterOption; entity: NoteEntityRef; mode: "preselected" }
+  | { character?: NoteCharacterPick; entityType: NoteEntityType; mode: "pick" }
+  | { context?: NoteFormEditContext; entity: NoteEntityRef; mode: "edit"; note: NoteView };
+
 type NoteFormDialogProps = {
+  fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
+  returnFocusRef?: RefObject<Nullable<HTMLElement>>;
   target: NoteFormTarget;
 };
 
-type NoteFormTarget =
-  | { entity: NoteEntityRef; mode: "edit"; note: NoteView }
-  | { entity: NoteEntityRef; mode: "preselected" }
-  | { entityType: NoteEntityType; mode: "pick" };
-
-export function NoteFormDialog({ onOpenChange, open, target }: NoteFormDialogProps) {
+export function NoteFormDialog({
+  fallbackFocusRef,
+  onOpenChange,
+  open,
+  returnFocusRef,
+  target,
+}: NoteFormDialogProps) {
   const t = useTranslations("notes.form");
   const createNote = useCreateNote();
   const updateNote = useUpdateNote({ refresh: "background" });
@@ -62,11 +84,27 @@ export function NoteFormDialog({ onOpenChange, open, target }: NoteFormDialogPro
   const isEdit = target.mode === "edit";
   const isSaving = createNote.isPending || updateNote.isPending;
   const contentRef = useRef<HTMLDivElement>(null);
-  const firstFieldId =
-    target.mode === "pick" ? NOTE_FORM_FIELD_IDS.entity : NOTE_FORM_FIELD_IDS.title;
+  const leavesContextOnCloseRef = useRef(false);
+  const firstFieldId = firstFieldIdOf(target);
 
   function focusFirstField() {
     contentRef.current?.querySelector<HTMLElement>(`#${firstFieldId}`)?.focus();
+  }
+
+  function returnFocusAfterClose(event: Event) {
+    const leavesContext = leavesContextOnCloseRef.current;
+    leavesContextOnCloseRef.current = false;
+    const editContext = target.mode === "edit" ? target.context : undefined;
+    if (leavesContext && editContext !== undefined) {
+      event.preventDefault();
+      editContext.onLeave();
+      return;
+    }
+    const opener = returnFocusRef?.current;
+    const focusTarget = opener?.isConnected ? opener : fallbackFocusRef?.current;
+    if (!focusTarget?.isConnected) return;
+    event.preventDefault();
+    focusTarget.focus();
   }
 
   const guard = useCloseGuard({
@@ -86,7 +124,8 @@ export function NoteFormDialog({ onOpenChange, open, target }: NoteFormDialogPro
         open={open}
       >
         <DialogContent
-          className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-xl"
+          className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-2xl"
+          onCloseAutoFocus={returnFocusAfterClose}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             focusFirstField();
@@ -104,6 +143,9 @@ export function NoteFormDialog({ onOpenChange, open, target }: NoteFormDialogPro
             onCancel={guard.requestClose}
             onDirtyChange={setDraftDirty}
             onDone={() => onOpenChange(false)}
+            onLeavesContextChange={(leavesContext) => {
+              leavesContextOnCloseRef.current = leavesContext;
+            }}
             target={target}
             updateNote={updateNote}
           />
@@ -115,11 +157,57 @@ export function NoteFormDialog({ onOpenChange, open, target }: NoteFormDialogPro
   );
 }
 
+function firstFieldIdOf(target: NoteFormTarget): string {
+  if (isEntitySelectable(target)) return NOTE_FORM_FIELD_IDS.entity;
+  return fixedCharacterOf(target) === undefined
+    ? NOTE_FORM_FIELD_IDS.title
+    : NOTE_FORM_FIELD_IDS.text;
+}
+
+function fixedCharacterOf(target: NoteFormTarget): NoteCharacterOption | undefined {
+  switch (target.mode) {
+    case "edit":
+      return undefined;
+    case "pick":
+      return target.character?.character;
+    case "preselected":
+      return target.character;
+    default:
+      return assertNever(target);
+  }
+}
+
+function initialEntityOf(target: NoteFormTarget): Nullable<NoteEntityRef> {
+  if (target.mode !== "pick") return target.entity;
+  const [onlyBook, ...otherBooks] = target.character?.books ?? [];
+  return onlyBook !== undefined && otherBooks.length === 0
+    ? { book: onlyBook, type: "book" }
+    : null;
+}
+
+function isEntitySelectable(target: NoteFormTarget): boolean {
+  return target.mode === "pick" && initialEntityOf(target) === null;
+}
+
+function leavesCharacterContext({
+  characterId,
+  note,
+  values,
+}: {
+  characterId: string;
+  note: NoteView;
+  values: NoteFormValues;
+}): boolean {
+  const wasLinked = note.characters.some((character) => character.characterId === characterId);
+  return wasLinked && !values.characters.some(({ id }) => id === characterId);
+}
+
 function NoteForm({
   createNote,
   onCancel,
   onDirtyChange,
   onDone,
+  onLeavesContextChange,
   target,
   updateNote,
 }: {
@@ -127,6 +215,7 @@ function NoteForm({
   onCancel: () => void;
   onDirtyChange: (isDirty: boolean) => void;
   onDone: () => void;
+  onLeavesContextChange: (leavesContext: boolean) => void;
   target: NoteFormTarget;
   updateNote: ReturnType<typeof useUpdateNote>;
 }) {
@@ -136,6 +225,8 @@ function NoteForm({
 
   const note = target.mode === "edit" ? target.note : undefined;
   const entityType = target.mode === "pick" ? target.entityType : target.entity.type;
+  const fixedCharacter = fixedCharacterOf(target);
+  const initialEntity = initialEntityOf(target);
 
   const {
     control,
@@ -144,13 +235,11 @@ function NoteForm({
     getValues,
     handleSubmit,
     register,
+    setValue,
     trigger,
   } = useForm<NoteFormInput, unknown, NoteFormValues>({
-    defaultValues: noteFormDefaults({
-      entity: target.mode === "pick" ? null : target.entity,
-      note,
-    }),
-    mode: "onTouched",
+    defaultValues: noteFormDefaults({ character: fixedCharacter, entity: initialEntity, note }),
+    mode: "onChange",
     resolver: (values, context, options) =>
       zodResolver(buildNoteFormSchema(messages, pageCeiling))(values, context, options),
   });
@@ -161,6 +250,7 @@ function NoteForm({
   const pageCeiling = bookPageCeiling({ pagesCount, technicalMax: NOTE_INPUT_LIMITS.pageMax });
   const messages: NoteFormMessages = {
     chapterTooLong: tErrors("chapterTooLong"),
+    charactersTooMany: tErrors("charactersTooMany", { max: NOTE_INPUT_LIMITS.charactersMax }),
     customCategoryTooLong: tErrors("customCategoryTooLong", {
       max: NOTE_INPUT_LIMITS.customCategoryMax,
     }),
@@ -181,33 +271,55 @@ function NoteForm({
     onDirtyChange(isDirty);
   }, [isDirty, onDirtyChange]);
 
+  function resetBookScopedFields() {
+    setValue("characters", fixedCharacter === undefined ? [] : [fixedCharacter], {
+      shouldDirty: true,
+    });
+    setValue("chapter", "", { shouldDirty: true });
+    setValue("page", null, { shouldDirty: true });
+  }
+
   const onSubmit = handleSubmit(async (values) => {
     try {
       if (note === undefined) {
         await createNote.mutateAsync(noteCreateRequest(values));
         toast.success(tToast("created"));
-      } else {
-        await updateNote.mutateAsync({
-          input: noteUpdateInput(entityType, values),
-          noteId: note.id,
-        });
-        toast.success(tToast("updated"));
+        onDone();
+        return;
       }
+      const context = target.mode === "edit" ? target.context : undefined;
+      const leavesContext =
+        context !== undefined &&
+        leavesCharacterContext({ characterId: context.characterId, note, values });
+      onLeavesContextChange(leavesContext);
+      await updateNote.mutateAsync({ input: noteUpdateInput(note, values), noteId: note.id });
+      toast.success(tToast(leavesContext ? "updatedDetached" : "updated"));
       onDone();
     } catch {
+      onLeavesContextChange(false);
       toast.error(tToast(note === undefined ? "createError" : "updateError"));
     }
   });
 
   return (
     <form className="flex min-h-0 flex-col gap-4" noValidate onSubmit={onSubmit}>
-      <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 py-0.5">
+      <div className="-mx-1 flex min-h-0 flex-col gap-3.5 overflow-y-auto px-1 py-0.5">
         <NoteEntitySlot
+          bookChoices={target.mode === "pick" ? (target.character?.books ?? null) : null}
           control={control}
           entityType={entityType}
           errors={errors}
-          linkedEntity={target.mode === "pick" ? null : target.entity}
+          linkedEntity={isEntitySelectable(target) ? null : initialEntity}
+          onBookChanged={resetBookScopedFields}
         />
+        {entityType === "book" ? (
+          <NoteCharacterField
+            bookId={selectedBookId}
+            control={control}
+            fixedCharacterId={fixedCharacter?.id ?? null}
+            key={selectedBookId ?? "none"}
+          />
+        ) : null}
         <NoteTitleField errors={errors} register={register} />
         <NoteTextField control={control} errors={errors} register={register} />
         <NoteCategoryFields control={control} errors={errors} register={register} />

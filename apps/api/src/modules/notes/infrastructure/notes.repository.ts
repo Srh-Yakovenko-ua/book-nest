@@ -12,8 +12,19 @@ import { z } from "zod";
 import type { TrashStamp } from "../../../core/trash-retention.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
 
+import {
+  acquireAdvisoryLock,
+  acquireSharedAdvisoryLock,
+  ADVISORY_LOCK_CLASS,
+} from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { isTrashed, SOFT_DELETE_SCOPE, type Trashed } from "../../../core/database/soft-delete.js";
+import { characterMergeLockFor } from "../../characters/index.js";
+import {
+  hasLinkChanges,
+  type NoteCharacterLinkPlan,
+  type NoteLinkedAppearance,
+} from "../domain/note-characters.js";
 import {
   BOOK_NOTE_SORT_ORDER_BY,
   BOOK_NOTES_ORDER_BY,
@@ -37,6 +48,22 @@ const NOTE_ON_ACTIVE_ENTITY: Prisma.NoteWhereInput = {
 const noteEntityArgs = {
   include: {
     book: { select: { coverMedia: true, firstAuthorName: true, id: true, title: true } },
+    characterLinks: {
+      select: {
+        bookCharacter: {
+          select: {
+            bookId: true,
+            character: { select: { avatarMedia: true, id: true, name: true, userId: true } },
+            displayName: true,
+            displayNameIsSpoiler: true,
+            portraitIsSpoiler: true,
+            portraitMedia: true,
+            portraitMediaId: true,
+          },
+        },
+      },
+      where: { bookCharacter: { character: SOFT_DELETE_SCOPE.active } },
+    },
     series: {
       select: {
         _count: { select: { books: { where: SOFT_DELETE_SCOPE.active } } },
@@ -65,6 +92,7 @@ const noteEntityArgs = {
 } satisfies Prisma.NoteDefaultArgs;
 
 export type CreateNoteData = {
+  bookCharacterIds: string[];
   bookId: Nullable<string>;
   category: Nullable<string>;
   chapter: Nullable<string>;
@@ -83,6 +111,7 @@ export type CreateNoteData = {
 export type NoteWithEntity = Prisma.NoteGetPayload<typeof noteEntityArgs>;
 
 export type UpdateNoteArgs = {
+  characterLinks?: NoteCharacterLinkPlan;
   fields: UpdateNoteFields;
   noteId: string;
   userId: string;
@@ -137,6 +166,19 @@ type TrashedNoteSelection = Prisma.NoteGetPayload<{ select: typeof trashedNoteSe
 export class NotesRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async acquireCharacterLinksGuard(
+    { noteId, userId }: { noteId: Nullable<string>; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await acquireSharedAdvisoryLock(characterMergeLockFor(userId), client);
+    if (noteId !== null) {
+      await acquireAdvisoryLock(
+        { classId: ADVISORY_LOCK_CLASS.noteCharacters, key: noteId },
+        client,
+      );
+    }
+  }
+
   countBookArchive(selection: ArchiveCountInput<BookNotesDataset>): Promise<number> {
     return this.prisma.note.count({ where: buildBookNotesWhere(selection) });
   }
@@ -152,8 +194,17 @@ export class NotesRepository {
     });
   }
 
-  create(data: CreateNoteData): Promise<NoteWithEntity> {
-    return this.prisma.note.create({ data, ...noteEntityArgs });
+  create(
+    { bookCharacterIds, ...data }: CreateNoteData,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<NoteWithEntity> {
+    const characterLinks =
+      bookCharacterIds.length === 0
+        ? undefined
+        : {
+            createMany: { data: bookCharacterIds.map((bookCharacterId) => ({ bookCharacterId })) },
+          };
+    return client.note.create({ data: { ...data, characterLinks }, ...noteEntityArgs });
   }
 
   findForPurge({
@@ -169,8 +220,28 @@ export class NotesRepository {
     });
   }
 
-  findOwnedById(userId: string, noteId: string): Promise<Nullable<NoteWithEntity>> {
-    return this.prisma.note.findFirst({
+  async findLinkableBookCharacterIds(
+    { bookId, characterIds, userId }: { bookId: string; characterIds: string[]; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const appearances = await client.bookCharacter.findMany({
+      select: { id: true },
+      where: {
+        book: { ...SOFT_DELETE_SCOPE.active, userId },
+        bookId,
+        character: { ...SOFT_DELETE_SCOPE.active, userId },
+        characterId: { in: characterIds },
+      },
+    });
+    return appearances.map((appearance) => appearance.id);
+  }
+
+  findOwnedById(
+    userId: string,
+    noteId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<NoteWithEntity>> {
+    return client.note.findFirst({
       where: { AND: [{ ...SOFT_DELETE_SCOPE.active, id: noteId, userId }, NOTE_ON_ACTIVE_ENTITY] },
       ...noteEntityArgs,
     });
@@ -253,6 +324,23 @@ export class NotesRepository {
     });
   }
 
+  async listCharacterLinks(
+    noteId: string,
+    client: Prisma.TransactionClient,
+  ): Promise<NoteLinkedAppearance[]> {
+    const links = await client.noteCharacter.findMany({
+      select: {
+        bookCharacter: { select: { character: { select: { deletedAt: true } } } },
+        bookCharacterId: true,
+      },
+      where: { noteId },
+    });
+    return links.map((link) => ({
+      bookCharacterId: link.bookCharacterId,
+      isAccessible: link.bookCharacter.character.deletedAt === null,
+    }));
+  }
+
   async listSeriesArchive(input: ListSeriesArchiveInput): Promise<NoteWithEntity[]> {
     const rows = await this.prisma.$queryRaw(buildSeriesNotesPageQuery(input));
     const orderedIds = z
@@ -318,11 +406,36 @@ export class NotesRepository {
     return deleted.count;
   }
 
-  update({ fields, noteId, userId }: UpdateNoteArgs): Promise<NoteWithEntity> {
-    return this.prisma.note.update({
-      data: fields,
+  update(
+    { characterLinks, fields, noteId, userId }: UpdateNoteArgs,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<NoteWithEntity> {
+    return client.note.update({
+      data: { ...fields, characterLinks: toCharacterLinksWrite(characterLinks) },
       where: { ...SOFT_DELETE_SCOPE.active, id: noteId, userId },
       ...noteEntityArgs,
     });
   }
+}
+
+function toCharacterLinksWrite(
+  plan: NoteCharacterLinkPlan | undefined,
+): Prisma.NoteCharacterUpdateManyWithoutNoteNestedInput | undefined {
+  if (plan === undefined || !hasLinkChanges(plan)) {
+    return undefined;
+  }
+  const { bookCharacterIdsToLink, bookCharacterIdsToUnlink } = plan;
+  return {
+    createMany:
+      bookCharacterIdsToLink.length === 0
+        ? undefined
+        : {
+            data: bookCharacterIdsToLink.map((bookCharacterId) => ({ bookCharacterId })),
+            skipDuplicates: true,
+          },
+    deleteMany:
+      bookCharacterIdsToUnlink.length === 0
+        ? undefined
+        : { bookCharacterId: { in: bookCharacterIdsToUnlink } },
+  };
 }

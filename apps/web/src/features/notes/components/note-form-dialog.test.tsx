@@ -5,11 +5,12 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 
 import { QueryObserver } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import { makeRosterCharacter } from "@/features/character-relationships/model/relationships.fixtures";
 import { makeSeriesOverview, makeSeriesView } from "@/features/series/model/series.fixtures";
 import messages from "@/messages/uk.json";
 import {
@@ -67,6 +68,22 @@ const NAMES = {
 } as const;
 
 const DRAFT = "Пророцтво ще повернеться у третій частині.";
+
+const CURRENT_CHARACTER = {
+  avatarUrl: null,
+  id: "0b0f9a8e-3c1d-4d6e-9f2a-7b8c9d0e1f2a",
+  name: "Пол Атрейдес",
+};
+
+const LOCKED_CHARACTER_HINT = "Поточного персонажа закріплено за нотаткою";
+
+const ROSTER = [
+  { id: "5d7c2b1a-8e4f-4a3b-9c6d-1e2f3a4b5c6d", name: "Чані" },
+  { id: "6e8d3c2b-9f5a-4b4c-8d7e-2f3a4b5c6d7e", name: "Стілгар" },
+  { id: "7f9e4d3c-a06b-4c5d-9e8f-3a4b5c6d7e8f", name: "Джессіка" },
+].map((character) => makeRosterCharacter(character));
+
+const TEXT_EMPTY_ERROR = "Введіть текст нотатки.";
 
 const LIBRARY: {
   books: BookView[];
@@ -204,6 +221,16 @@ async function pickBook(title: RegExp) {
   await userEvent.click(await screen.findByRole("radio", { name: title }));
 }
 
+async function pickCharacters(names: string[]) {
+  const trigger = await screen.findByRole("button", { name: "Додати персонажа" });
+  await userEvent.click(trigger);
+  for (const name of names) {
+    await userEvent.click(await screen.findByRole("option", { name }));
+  }
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+}
+
 async function pickSeries(name: RegExp) {
   await userEvent.click(await screen.findByRole("radio", { name }));
 }
@@ -252,6 +279,8 @@ beforeEach(() => {
     }
     if (method === "GET" && url.startsWith("/api/series?"))
       return Promise.resolve(page(account.series));
+    if (method === "GET" && /^\/api\/books\/[^/?]+\/characters\?/.test(url))
+      return Promise.resolve(page(ROSTER));
     const chaptersBookId = /^\/api\/books\/([^/?]+)\/chapters$/.exec(url)?.[1];
     if (method === "GET" && chaptersBookId !== undefined)
       return Promise.resolve(jsonResponse({ chapters: LIBRARY.chapters[chaptersBookId] ?? [] }));
@@ -533,7 +562,7 @@ describe("NoteFormDialog changing the picked entity", () => {
     expect(screen.getByRole("radiogroup", { name: NAMES.books })).toBeInTheDocument();
   });
 
-  it("sends the draft to the newly picked book after Змінити", async () => {
+  it("sends the draft without the old chapter to the newly picked book after Змінити", async () => {
     renderDialog({ entityType: "book", mode: "pick" });
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await userEvent.type(screen.getByLabelText(NAMES.chapter), "Пролог");
@@ -545,7 +574,7 @@ describe("NoteFormDialog changing the picked entity", () => {
 
     const call = await onlyWrite();
     expect(call.url).toBe("/api/books/book-2/notes");
-    expect(call.body).toMatchObject({ chapter: "Пролог", text: DRAFT });
+    expect(call.body).toMatchObject({ chapter: null, text: DRAFT });
   });
 
   it("keeps the draft when the series picker is reopened", async () => {
@@ -770,6 +799,116 @@ describe("NoteFormDialog book edit", () => {
     expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveValue(
       `${NOTE_FIXTURE.text} Оновлено.`,
     );
+  });
+});
+
+describe("NoteFormDialog leaving the character context", () => {
+  const discardChanges = messages.common.discardChanges;
+  const opener = messages.notes.actions.edit;
+  const removeCurrent = `Прибрати ${CURRENT_CHARACTER.name}`;
+  const note = makeBookNote({
+    characters: [
+      { characterId: CURRENT_CHARACTER.id, name: CURRENT_CHARACTER.name },
+      ...ROSTER.slice(0, 1),
+    ].map(({ characterId, name }) => ({
+      avatar: null,
+      characterId,
+      displayName: null,
+      name,
+      portrait: null,
+    })),
+  });
+
+  function ContextEditHarness({ target }: { target: DialogTarget }) {
+    const [open, setOpen] = useState(true);
+    const openerRef = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={openerRef} type="button">
+          {opener}
+        </button>
+        <NoteFormDialog
+          onOpenChange={setOpen}
+          open={open}
+          returnFocusRef={openerRef}
+          target={target}
+        />
+      </>
+    );
+  }
+
+  function renderContextEdit(onLeave: () => void) {
+    renderWithProviders(
+      <ContextEditHarness
+        target={{
+          context: { characterId: CURRENT_CHARACTER.id, onLeave },
+          entity: bookEntity(note),
+          mode: "edit",
+          note,
+        }}
+      />,
+    );
+  }
+
+  async function saveFailedDetachingEdit() {
+    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    await userEvent.click(await screen.findByRole("button", { name: removeCurrent }));
+    await submit(NAMES.submitEdit);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.updateError));
+  }
+
+  it("hands focus to the context once an edit without the current character is saved", async () => {
+    const onLeave = vi.fn();
+    renderContextEdit(onLeave);
+
+    await userEvent.click(await screen.findByRole("button", { name: removeCurrent }));
+    await submit(NAMES.submitEdit);
+
+    await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
+    expect(toast.success).toHaveBeenCalledWith(messages.notes.toast.updatedDetached);
+    expect(screen.getByRole("button", { name: opener })).not.toHaveFocus();
+  });
+
+  it("returns focus to the opener when the saved edit keeps the current character", async () => {
+    const onLeave = vi.fn();
+    renderContextEdit(onLeave);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Прибрати Чані" }));
+    await submit(NAMES.submitEdit);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: opener })).toHaveFocus());
+    expect(toast.success).toHaveBeenCalledWith(messages.notes.toast.updated);
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog open and stays in the context when a detaching edit fails", async () => {
+    const onLeave = vi.fn();
+    renderContextEdit(onLeave);
+
+    await saveFailedDetachingEdit();
+
+    expect(screen.getByRole("dialog", { name: NAMES.editTitle })).toBeInTheDocument();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the opener when a failed detaching edit is discarded", async () => {
+    const onLeave = vi.fn();
+    renderContextEdit(onLeave);
+    await saveFailedDetachingEdit();
+    const dialog = screen.getByRole("dialog", { name: NAMES.editTitle });
+    const cancel = within(dialog).getByRole("button", { name: messages.notes.form.cancel });
+    await waitFor(() => expect(cancel).toBeEnabled());
+
+    await userEvent.click(cancel);
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog", { name: discardChanges.title })).getByRole(
+        "button",
+        { name: discardChanges.confirm },
+      ),
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: opener })).toHaveFocus());
+    expect(onLeave).not.toHaveBeenCalled();
   });
 });
 
@@ -1276,6 +1415,85 @@ describe("NoteFormDialog focus", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.title })).toHaveFocus());
   });
 
+  it("keeps the linked characters optional on a plain book note", async () => {
+    const note = makeBookNote();
+    renderDialog({ entity: bookEntity(note), mode: "preselected" });
+
+    expect(
+      await screen.findByRole("group", { name: "Повʼязані персонажі (необовʼязково)" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(LOCKED_CHARACTER_HINT)).not.toBeInTheDocument();
+  });
+
+  it("locks the current character and starts on the text without an early error", async () => {
+    const note = makeBookNote();
+    renderDialog({ character: CURRENT_CHARACTER, entity: bookEntity(note), mode: "preselected" });
+
+    await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveFocus());
+    const group = screen.getByRole("group", { name: "Повʼязані персонажі" });
+    expect(within(group).getByText(CURRENT_CHARACTER.name)).toBeInTheDocument();
+    expect(within(group).getByText(LOCKED_CHARACTER_HINT)).toBeInTheDocument();
+    expect(
+      within(group).queryByRole("button", { name: `Прибрати ${CURRENT_CHARACTER.name}` }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(group).getByRole("button", { name: "Додати персонажа" }));
+
+    expect(screen.queryByText(TEXT_EMPTY_ERROR)).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+  });
+
+  it("moves focus to the next chip and then to the add button as chips are removed", async () => {
+    const note = makeBookNote();
+    renderDialog({ entity: bookEntity(note), mode: "preselected" });
+    await pickCharacters(["Чані", "Стілгар"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати Чані" }));
+    expect(screen.getByRole("button", { name: "Прибрати Стілгар" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати Стілгар" }));
+    expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus();
+  });
+
+  it("moves focus to the previous chip when the last chip is removed", async () => {
+    const note = makeBookNote();
+    renderDialog({ entity: bookEntity(note), mode: "preselected" });
+    await pickCharacters(["Чані", "Стілгар"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати Стілгар" }));
+
+    expect(screen.getByRole("button", { name: "Прибрати Чані" })).toHaveFocus();
+  });
+
+  it("skips the locked character chip and returns focus to the add button", async () => {
+    const note = makeBookNote();
+    renderDialog({ character: CURRENT_CHARACTER, entity: bookEntity(note), mode: "preselected" });
+    await pickCharacters(["Чані"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати Чані" }));
+
+    expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus();
+  });
+
+  it("marks a picker option as checked once it is selected", async () => {
+    const note = makeBookNote();
+    renderDialog({ entity: bookEntity(note), mode: "preselected" });
+    await userEvent.click(await screen.findByRole("button", { name: "Додати персонажа" }));
+    const option = await screen.findByRole("option", { name: "Чані" });
+    expect(option).toHaveAttribute("aria-checked", "false");
+
+    await userEvent.click(option);
+
+    expect(screen.getByRole("option", { name: "Чані" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("option", { name: "Стілгар" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+
   it("wraps Tab from the last control back into the dialog", async () => {
     const note = makeBookNote();
     renderDialog({ entity: bookEntity(note), mode: "edit", note });
@@ -1301,7 +1519,7 @@ describe("NoteFormDialog focus", () => {
     await userEvent.tab();
 
     expect(screen.queryByRole("radiogroup", { name: NAMES.books })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: NAMES.title })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus();
   });
 
   it("keeps focus on the Tab target after a keyboard pick collapses the series list", async () => {

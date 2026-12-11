@@ -2,6 +2,7 @@ import type {
   NoteAuthorFacet,
   NoteCategory,
   NoteCategoryFacet,
+  NoteCharacterFacet,
   NoteFilter,
   NoteQuickCounts,
   NoteValueFacet,
@@ -11,6 +12,8 @@ import type {
 import { NoteCategorySchema, NoteFilterSchema } from "@app/shared";
 
 import { UKRAINIAN_COLLATION } from "../../../core/ukrainian-collation.js";
+import { isMaskableSpoiler } from "../../characters/index.js";
+import { emptyToNull } from "./note-fields.js";
 
 export type NoteAuthorLink = {
   author: { id: string; name: string };
@@ -26,6 +29,14 @@ export type NoteCategoryCount = {
 export type NoteCategoryDimension = {
   categories: NoteCategory[] | undefined;
   customCategories: string[] | undefined;
+};
+
+export type NoteCharacterAppearanceCount = {
+  characterId: string;
+  count: number;
+  displayName: Nullable<string>;
+  displayNameIsSpoiler: boolean;
+  name: string;
 };
 
 export type NoteEntityCount = {
@@ -116,6 +127,31 @@ export function toCategoryFacets(rows: NoteCategoryCount[]): {
   };
 }
 
+export function toCharacterFacets({
+  appearanceCounts,
+  labelsFromBook,
+}: {
+  appearanceCounts: NoteCharacterAppearanceCount[];
+  labelsFromBook: boolean;
+}): NoteCharacterFacet[] {
+  const facetById = new Map<string, NoteCharacterFacet>();
+
+  for (const appearance of appearanceCounts) {
+    const existing = facetById.get(appearance.characterId);
+    if (existing !== undefined) {
+      existing.count += appearance.count;
+      continue;
+    }
+    facetById.set(appearance.characterId, {
+      count: appearance.count,
+      id: appearance.characterId,
+      name: labelsFromBook ? toSafeBookLabel(appearance) : appearance.name,
+    });
+  }
+
+  return rankFacets([...facetById.values()], (facet) => facet.name);
+}
+
 export function toNoteQuickCounts(groups: NoteFlagGroup[]): NoteQuickCounts {
   const counts: NoteQuickCounts = {
     all: 0,
@@ -172,4 +208,11 @@ function rankFacets<TFacet extends RankedFacet>(
   label: (facet: TFacet) => string,
 ): TFacet[] {
   return facets.filter((facet) => facet.count > 0).sort(compareRankedFacets(label));
+}
+
+function toSafeBookLabel(appearance: NoteCharacterAppearanceCount): string {
+  if (isMaskableSpoiler.displayName(appearance)) {
+    return appearance.name;
+  }
+  return emptyToNull(appearance.displayName) ?? appearance.name;
 }

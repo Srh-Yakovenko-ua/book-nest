@@ -359,6 +359,19 @@ export class CharacterMergeRepository {
     `;
   }
 
+  async reparentNoteLinks(
+    { fromBookCharacterId, toBookCharacterId }: FactReparent,
+    client: Prisma.TransactionClient,
+  ): Promise<number> {
+    return client.$executeRaw`
+      INSERT INTO note_characters (note_id, book_character_id)
+      SELECT note_id, ${toBookCharacterId}::uuid
+      FROM note_characters
+      WHERE book_character_id = ${fromBookCharacterId}::uuid
+      ON CONFLICT DO NOTHING
+    `;
+  }
+
   async repointAliases(
     { ids, survivorId }: { ids: string[]; survivorId: string },
     client: Prisma.TransactionClient = this.prisma,

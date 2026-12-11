@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { NotesArchiveListSnapshot } from "./notes-archive-list-state";
 
-import { notesArchiveListState } from "./notes-archive-list-state";
+import { hidesSpoilersByCharacter, notesArchiveListState } from "./notes-archive-list-state";
 import { makeBookNote } from "./notes.fixtures";
 
-const NO_QUERY = { hasActiveFilters: false, hasActiveSearch: false } as const;
+const NO_QUERY = {
+  hasActiveFilters: false,
+  hasActiveSearch: false,
+  hidesSpoilersByCharacter: false,
+} as const;
 
 function snapshot(overrides: Partial<NotesArchiveListSnapshot> = {}): NotesArchiveListSnapshot {
   return {
@@ -47,6 +51,7 @@ describe("notesArchiveListState", () => {
     const state = notesArchiveListState({
       hasActiveFilters: true,
       hasActiveSearch: true,
+      hidesSpoilersByCharacter: false,
       list: snapshot({ data: EMPTY_PAGES }),
     });
 
@@ -57,10 +62,22 @@ describe("notesArchiveListState", () => {
     const state = notesArchiveListState({
       hasActiveFilters: true,
       hasActiveSearch: false,
+      hidesSpoilersByCharacter: false,
       list: snapshot({ data: EMPTY_PAGES }),
     });
 
     expect(state).toEqual({ kind: "empty", reason: "filters" });
+  });
+
+  it("explains an empty spoiler answer that the character filter hides", () => {
+    const state = notesArchiveListState({
+      hasActiveFilters: true,
+      hasActiveSearch: true,
+      hidesSpoilersByCharacter: true,
+      list: snapshot({ data: EMPTY_PAGES }),
+    });
+
+    expect(state).toEqual({ kind: "empty", reason: "spoilerCharacters" });
   });
 
   it("keeps loading instead of showing a stale empty answer from the previous query", () => {
@@ -107,4 +124,18 @@ describe("notesArchiveListState", () => {
 
     expect(state).toMatchObject({ isRefreshing: true, kind: "ready" });
   });
+});
+
+describe("hidesSpoilersByCharacter", () => {
+  it.each([
+    { character: ["character-1"], expected: true, filter: "with_spoiler" },
+    { character: [], expected: false, filter: "with_spoiler" },
+    { character: undefined, expected: false, filter: "with_spoiler" },
+    { character: ["character-1"], expected: false, filter: "all" },
+  ] as const)(
+    "is $expected for the $filter filter with characters $character",
+    ({ character, expected, filter }) => {
+      expect(hidesSpoilersByCharacter({ character, filter })).toBe(expected);
+    },
+  );
 });

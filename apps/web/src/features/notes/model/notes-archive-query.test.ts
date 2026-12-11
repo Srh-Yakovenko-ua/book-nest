@@ -92,6 +92,7 @@ describe("notes archive URL state", () => {
       "author",
       "book",
       "category",
+      "character",
       "customCategory",
       "filter",
       "hasChapter",

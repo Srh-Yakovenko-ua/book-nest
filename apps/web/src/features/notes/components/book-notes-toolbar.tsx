@@ -36,7 +36,13 @@ type BookNotesToolbarProps = {
   onAddNote: () => void;
   query: Pick<
     UseBookNotesTabQueryResult,
-    "clearSearch" | "setCategories" | "setFilter" | "setSearch" | "setSort" | "state"
+    | "clearSearch"
+    | "setCategories"
+    | "setCharacters"
+    | "setFilter"
+    | "setSearch"
+    | "setSort"
+    | "state"
   >;
 };
 
@@ -64,6 +70,10 @@ export function BookNotesToolbar({
       <div className="flex flex-col gap-3 sm:@lg:flex-row sm:@lg:items-start">
         <div className="min-w-0 sm:@lg:flex-1">
           <BookNotesCategoryFilter facets={facets} query={query} />
+        </div>
+
+        <div className="min-w-0 sm:@lg:flex-1">
+          <BookNotesCharacterFilter facets={facets} query={query} />
         </div>
 
         <BookNotesSort query={query} />
@@ -117,6 +127,26 @@ function BookNotesCategoryFilter({
         category: query.state.noteCategory,
         customCategory: query.state.noteCustomCategory,
       })}
+    />
+  );
+}
+
+function BookNotesCharacterFilter({
+  facets,
+  query,
+}: Pick<BookNotesToolbarProps, "facets" | "query">) {
+  const t = useTranslations("notes.archive.advancedFilters");
+
+  return (
+    <FacetMultiselect
+      emptyText={t("fields.character.empty")}
+      label={t("sections.character")}
+      onValueChange={query.setCharacters}
+      options={facets?.options.character ?? []}
+      placeholder={t("fields.character.placeholder")}
+      searchPlaceholder={t("fields.character.search")}
+      selectedText={(count) => t("selected", { count })}
+      value={query.state.noteCharacter}
     />
   );
 }

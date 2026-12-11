@@ -7,6 +7,7 @@
  */
 import type { EntityNotesViewDtoNotesItemBook } from "./entityNotesViewDtoNotesItemBook";
 import type { EntityNotesViewDtoNotesItemCategory } from "./entityNotesViewDtoNotesItemCategory";
+import type { EntityNotesViewDtoNotesItemCharactersItem } from "./entityNotesViewDtoNotesItemCharactersItem";
 import type { EntityNotesViewDtoNotesItemEntityType } from "./entityNotesViewDtoNotesItemEntityType";
 import type { EntityNotesViewDtoNotesItemSeries } from "./entityNotesViewDtoNotesItemSeries";
 
@@ -17,6 +18,8 @@ export type EntityNotesViewDtoNotesItem = {
   category: EntityNotesViewDtoNotesItemCategory;
   /** @nullable */
   chapter: string | null;
+  /** Active characters linked to the note in its book; empty for series notes. */
+  characters: EntityNotesViewDtoNotesItemCharactersItem[];
   createdAt: string;
   /** @nullable */
   customCategory: string | null;

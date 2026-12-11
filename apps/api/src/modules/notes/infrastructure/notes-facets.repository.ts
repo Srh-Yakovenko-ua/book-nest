@@ -6,6 +6,7 @@ import { z } from "zod";
 import type {
   NoteAuthorLink,
   NoteCategoryCount,
+  NoteCharacterAppearanceCount,
   NoteEntityCount,
   NoteFlagGroup,
 } from "../domain/note-facets.js";
@@ -91,6 +92,56 @@ export class NotesFacetsRepository {
       count: group._count._all,
       customCategory: group.customCategory,
     }));
+  }
+
+  async bookNoteCharacterCounts(
+    dataset: BookNotesDataset,
+  ): Promise<NoteCharacterAppearanceCount[]> {
+    const groups = await this.prisma.noteCharacter.groupBy({
+      _count: { _all: true },
+      by: ["bookCharacterId"],
+      where: {
+        bookCharacter: {
+          character: { ...SOFT_DELETE_SCOPE.active, userId: dataset.userId },
+          characterId:
+            dataset.contextCharacterId === undefined
+              ? undefined
+              : { not: dataset.contextCharacterId },
+        },
+        note: { AND: [buildBookNotesWhere({ dataset, quickFilter: "all" }), { isSpoiler: false }] },
+      },
+    });
+    if (groups.length === 0) {
+      return [];
+    }
+
+    const appearances = await this.prisma.bookCharacter.findMany({
+      select: {
+        character: { select: { name: true } },
+        characterId: true,
+        displayName: true,
+        displayNameIsSpoiler: true,
+        id: true,
+      },
+      where: { id: { in: groups.map((group) => group.bookCharacterId) } },
+    });
+    const appearanceById = new Map(appearances.map((appearance) => [appearance.id, appearance]));
+
+    return groups.flatMap((group) => {
+      const appearance = appearanceById.get(group.bookCharacterId);
+      if (appearance === undefined) {
+        return [];
+      }
+      return [
+        {
+          characterId: appearance.characterId,
+          count: group._count._all,
+          displayName: appearance.displayName,
+          displayNameIsSpoiler: appearance.displayNameIsSpoiler,
+          name: appearance.character.name,
+        },
+      ];
+    });
   }
 
   async bookNoteCounts(dataset: BookNotesDataset): Promise<NoteEntityCount[]> {

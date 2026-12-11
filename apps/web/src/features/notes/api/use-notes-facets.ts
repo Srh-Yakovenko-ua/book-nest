@@ -44,6 +44,11 @@ function fromBookFacets(facets: BookNotesFacetsView): NotesArchiveFacets {
     options: {
       author: facets.authors.map(({ count, id, name }) => ({ count, label: name, value: id })),
       book: facets.books.map(({ count, id, title }) => ({ count, label: title, value: id })),
+      character: facets.characters.map(({ count, id, name }) => ({
+        count,
+        label: name,
+        value: id,
+      })),
       genre: [],
       series: [],
     },
@@ -58,6 +63,7 @@ function fromSeriesFacets(facets: SeriesNotesFacetsView): NotesArchiveFacets {
     options: {
       author: facets.authors.map(({ count, id, name }) => ({ count, label: name, value: id })),
       book: [],
+      character: [],
       genre: facets.genres.map(({ count, value }) => ({ count, label: value, value })),
       series: facets.series.map(({ count, id, name }) => ({ count, label: name, value: id })),
     },

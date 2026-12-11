@@ -21,6 +21,7 @@ export function showsCharacterRail({
   layout: CharacterHubLayout;
   tab: CharacterDetailsTab;
 }): boolean {
+  if (tab === "notes") return false;
   return layout === "wide" || (layout === "medium" && tab === "overview");
 }
 

@@ -11,6 +11,7 @@ import type {
   CharacterRelationshipScope,
   CharacterRelationshipSummaryQuery,
 } from "@/features/character-relationships";
+import type { NoteCharacterContext } from "@/features/notes";
 
 import { PageTabs, PageTabsPanel } from "@/components/page-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,13 @@ import {
   CharacterRelationshipSummary,
   useRelationshipListLink,
 } from "@/features/character-relationships";
+import {
+  CharacterNoteAddButton,
+  CharacterNotesTab,
+  CharacterRecentNotes,
+  useCharacterNotesPreview,
+  useCharacterNotesTabReset,
+} from "@/features/notes";
 import { cn } from "@/lib/utils";
 
 import type { CharacterDetailsMode } from "../model/character-details-context";
@@ -31,6 +39,7 @@ import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts
 import { characterRouteArgsOf } from "../model/character-details-context";
 import { toCharacterDetailsTab } from "../model/character-details-query";
 import { CHARACTER_DETAILS_TABS, getCharacterEditPath } from "../model/character-routes";
+import { isFieldHidden } from "../model/character-spoiler";
 import {
   useCharacterDetailsTab,
   useCharacterFactsSearch,
@@ -92,6 +101,17 @@ export function CharacterHub({
   const overviewPanelRef = useRef<HTMLDivElement>(null);
   const factsPanelRef = useRef<HTMLDivElement>(null);
   const relationshipsPanelRef = useRef<HTMLDivElement>(null);
+  const notesPanelRef = useRef<HTMLDivElement>(null);
+  const resetNotesTab = useCharacterNotesTabReset();
+  const notesContext = characterNotesContext({ appearance, appearances, character, mode });
+  const notesPreview = useCharacterNotesPreview({
+    enabled: notesContext !== null,
+    scope: {
+      contextCharacterId: character.id,
+      ...(notesContext?.scope.kind === "book" ? { contextBookId: notesContext.scope.book.id } : {}),
+    },
+  });
+  const notesTotal = notesContext === null ? 0 : (notesPreview.data?.totalCount ?? null);
   const panelFocusTarget = useRef<Nullable<CharacterDetailsTab>>(null);
   const [panelFocusRequest, setPanelFocusRequest] = useState(0);
   const relationships = useCharacterRelationshipAuthoring({
@@ -116,6 +136,7 @@ export function CharacterHub({
   useLayoutEffect(() => {
     const panels = {
       facts: factsPanelRef,
+      notes: notesPanelRef,
       overview: overviewPanelRef,
       relationships: relationshipsPanelRef,
     } satisfies Record<CharacterDetailsTab, RefObject<Nullable<HTMLDivElement>>>;
@@ -154,6 +175,11 @@ export function CharacterHub({
     openTabAndFocusPanel("facts");
   }
 
+  function openAllNotes() {
+    resetNotesTab();
+    openTabAndFocusPanel("notes");
+  }
+
   function openAllRelationships() {
     openRelationshipList(null);
     openTabAndFocusPanel("relationships");
@@ -176,7 +202,9 @@ export function CharacterHub({
         ? tabCountBadge(factsTotalOf(facts))
         : value === "relationships"
           ? tabCountBadge(relationshipSummary.data?.relationshipCount ?? null)
-          : undefined,
+          : value === "notes"
+            ? tabCountBadge(notesTotal)
+            : undefined,
     label: tTabs(value),
     value,
   }));
@@ -240,6 +268,7 @@ export function CharacterHub({
               <CharacterHeroStats
                 appearancesCount={appearances.length}
                 facts={facts}
+                notes={{ count: notesTotal, onOpen: notesContext === null ? null : openAllNotes }}
                 onOpenAppearances={openAppearances}
                 onOpenFacts={facts.kind === "book" ? openAllFacts : chooseBook}
                 onOpenRelationships={openAllRelationships}
@@ -269,6 +298,24 @@ export function CharacterHub({
                 facts={facts}
                 fallbackFocusRef={activePanelRef}
                 inlineRail={layout === "narrow" ? rail : null}
+                notes={{
+                  addAction:
+                    notesContext === null ? null : (
+                      <CharacterNoteAddButton
+                        context={notesContext}
+                        fallbackFocusRef={activePanelRef}
+                      />
+                    ),
+                  recent:
+                    notesContext === null ? null : (
+                      <CharacterRecentNotes
+                        context={notesContext}
+                        onOpenAll={openAllNotes}
+                        preview={notesPreview}
+                      />
+                    ),
+                  total: notesTotal,
+                }}
                 onAddRelationship={relationships.authoring.actions.onCreate}
                 onChooseBook={chooseBook}
                 onOpenAllFacts={openAllFacts}
@@ -285,6 +332,9 @@ export function CharacterHub({
                 bookOptions={relationships.bookOptions}
                 scope={relationshipScope}
               />
+            </PageTabsPanel>
+            <PageTabsPanel ref={notesPanelRef} value="notes">
+              <CharacterNotesTab context={notesContext} />
             </PageTabsPanel>
           </PageTabs>
         </article>
@@ -305,6 +355,50 @@ export function CharacterHub({
       {relationships.authoring.dialogs}
     </>
   );
+}
+
+function characterNotesContext({
+  appearance,
+  appearances,
+  character,
+  mode,
+}: {
+  appearance: BookCharacterView | undefined;
+  appearances: readonly BookCharacterView[];
+  character: CharacterDetailsView;
+  mode: CharacterDetailsMode;
+}): Nullable<NoteCharacterContext> {
+  if (appearances.length === 0) return null;
+  const bookAppearance = mode.kind === "book" ? appearance : undefined;
+  const option = {
+    avatarUrl: safePortraitOf(bookAppearance) ?? character.avatar?.urls.thumb ?? null,
+    id: character.id,
+    name: safeDisplayNameOf(bookAppearance) ?? character.name,
+  };
+  if (bookAppearance !== undefined) {
+    return { character: option, scope: { book: noteBookOf(bookAppearance), kind: "book" } };
+  }
+  return { character: option, scope: { books: appearances.map(noteBookOf), kind: "global" } };
+}
+
+function noteBookOf(appearance: BookCharacterView) {
+  return {
+    author: null,
+    cover: appearance.book.cover,
+    id: appearance.book.id,
+    title: appearance.book.title,
+  };
+}
+
+function safeDisplayNameOf(appearance: BookCharacterView | undefined): Nullable<string> {
+  if (appearance === undefined || isFieldHidden(appearance.hiddenFields, "displayName"))
+    return null;
+  return appearance.displayNameIsSpoiler ? null : appearance.displayName;
+}
+
+function safePortraitOf(appearance: BookCharacterView | undefined): Nullable<string> {
+  if (appearance === undefined || isFieldHidden(appearance.hiddenFields, "portrait")) return null;
+  return appearance.portraitIsSpoiler ? null : (appearance.portrait?.urls.thumb ?? null);
 }
 
 function tabCountBadge(count: Nullable<number>): ReactNode {

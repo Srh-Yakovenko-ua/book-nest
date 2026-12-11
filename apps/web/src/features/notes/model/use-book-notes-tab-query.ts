@@ -30,6 +30,7 @@ export type UseBookNotesTabQueryResult = {
   hasActiveSearch: boolean;
   listParams: BookNotesListParams;
   setCategories: (selection: NotesCategorySelection) => void;
+  setCharacters: (characterIds: string[]) => void;
   setFilter: (value: NoteFilter) => void;
   setSearch: (value: string) => void;
   setSort: (value: BookNotesTabSort) => void;
@@ -47,6 +48,7 @@ export function useBookNotesTabQuery(bookId: string): UseBookNotesTabQueryResult
     hasActiveSearch: committedBookNotesSearch(state) !== "",
     listParams: toBookNotesListParams(bookId, state),
     setCategories: (selection) => void setState(bookNotesCategoryPatch(selection)),
+    setCharacters: (noteCharacter) => void setState({ noteCharacter }),
     setFilter: (noteFilter) => void setState({ noteFilter }),
     setSearch: (noteQ) => void setState({ noteQ }),
     setSort: (noteSort) => void setState({ noteSort }),

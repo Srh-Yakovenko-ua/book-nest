@@ -84,6 +84,10 @@ describe("useBookNotesTabQuery", () => {
       tab: "notes",
     });
     expect(result.current.listParams).toMatchObject({ book: [BOOK_ID], searchIn: "notes" });
-    expect(result.current.facetsParams).toEqual({ book: [BOOK_ID], searchIn: "notes" });
+    expect(result.current.facetsParams).toEqual({
+      book: [BOOK_ID],
+      contextBookId: BOOK_ID,
+      searchIn: "notes",
+    });
   });
 });

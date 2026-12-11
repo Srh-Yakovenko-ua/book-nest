@@ -9,6 +9,7 @@ import { matchesDeliveryKey } from "@/features/delivery/api/delivery-keys";
 import { genresKeys, matchesGenreDerivedKey } from "@/features/genres/api/genres-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
 import { matchesLoans } from "@/features/loans/api/loan-keys";
+import { matchesNotesKey } from "@/features/notes/api/notes-keys";
 import {
   matchesPublisherCatalogKey,
   publisherKeys,
@@ -35,6 +36,7 @@ const BOOK_KEY_FAMILIES = {
   home: matchesApiRoot("/api/home"),
   lists: matchesAnyKeyPrefix(listKeys.root),
   loans: matchesLoans,
+  notes: matchesNotesKey,
   publisherCatalog: matchesPublisherCatalogKey,
   publisherPicker: matchesAnyKeyPrefix(publisherKeys.picker.all),
   readingQueue: matchesReadingQueueKey,
@@ -121,6 +123,7 @@ const BOOK_CHANGE_EFFECTS = {
     "characters",
     "delivery",
     "loans",
+    "notes",
     "home",
   ],
   seriesChanged: [

@@ -14,9 +14,9 @@ import {
 import { keepPreviousData, skipToken, useInfiniteQuery } from "@tanstack/react-query";
 
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { resolveInfiniteSuggestions } from "@/lib/infinite-suggestions";
 import { characterRelationshipCustomTypesControllerList } from "@/shared/api/generated/endpoints/character-relationships/character-relationships";
 
-import { resolveInfiniteSuggestions } from "./infinite-suggestions";
 import { relationshipKeys } from "./relationship-keys";
 
 const RELATIONSHIP_CUSTOM_TYPE_SUGGESTIONS = {

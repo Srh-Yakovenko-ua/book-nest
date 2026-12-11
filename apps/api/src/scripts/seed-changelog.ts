@@ -1675,6 +1675,18 @@ const CHANGELOG_ENTRIES: ChangelogSeedEntry[] = [
     titleUk: "Створення цілі та наступний крок",
     version: null,
   },
+  {
+    bodyEn:
+      "You can now link a book note to characters from that book. The note form has a Linked characters field where you search the book's characters and link up to 20, and a note started from a character's page already has that character linked. Note cards show the linked characters as small chips that open the character's profile, the first few followed by +N, and on spoiler notes the names stay hidden until you open the note. A character's page has a new Notes tab with every note about the character, with search, sorting, quick filters, a filter by other characters, list and grid views and a switch between this book and all books, and from a card you can unlink a note from the character. The character's overview shows the three most recent notes and how many there are. The notes archive has a new Characters filter, which covers notes without spoilers only. When you merge two characters, their notes stay linked to the merged one. Series notes are not linked to characters.",
+    bodyUk:
+      "Тепер нотатку до книги можна пов'язати з персонажами цієї книги. У формі нотатки з'явилося поле «Пов'язані персонажі», де можна знайти персонажів книги й пов'язати до 20 із них, а нотатка, створена зі сторінки персонажа, вже пов'язана з ним. На картках нотаток пов'язані персонажі показані невеликими позначками, що відкривають профіль персонажа: спершу кілька перших, далі +N, а в нотатках зі спойлерами імена приховані, доки ви не відкриєте нотатку. На сторінці персонажа з'явилася вкладка «Нотатки» з усіма нотатками про нього, з пошуком, сортуванням, швидкими фільтрами, фільтром за іншими персонажами, виглядом списком або сіткою та перемиканням між цією книгою й усіма книгами, а з картки нотатку можна відв'язати від персонажа. В огляді персонажа видно три найновіші нотатки та їхню кількість. В архіві нотаток з'явився фільтр «Персонажі», який охоплює лише нотатки без спойлерів. Коли ви об'єднуєте двох персонажів, їхні нотатки лишаються пов'язаними з об'єднаним персонажем. Нотатки до серій із персонажами не пов'язуються.",
+    category: "feature",
+    publishedAt: "2026-12-11T00:00:00.000Z",
+    slug: "notes-linked-characters",
+    titleEn: "Notes linked to characters",
+    titleUk: "Нотатки, пов'язані з персонажами",
+    version: null,
+  },
 ];
 
 type PrismaClientInstance = InstanceType<typeof PrismaClient>;

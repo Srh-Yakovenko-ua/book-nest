@@ -7,7 +7,11 @@ import type {
 
 import { Injectable } from "@nestjs/common";
 
-import { toNoteQuickCounts, withoutCategoryDimension } from "../domain/note-facets.js";
+import {
+  toCharacterFacets,
+  toNoteQuickCounts,
+  withoutCategoryDimension,
+} from "../domain/note-facets.js";
 import { buildBookNotesFacets, buildSeriesNotesFacets } from "../domain/notes-facets-view.js";
 import { toSeriesNoteAuthorLinks } from "../domain/series-note-author-links.js";
 import { NotesFacetsRepository } from "../infrastructure/notes-facets.repository.js";
@@ -26,12 +30,14 @@ export class NotesFacetsService {
   }): Promise<BookNotesFacetsView> {
     const dataset = toBookNotesDataset({ query, userId });
 
-    const [flagGroups, bookCounts, authorEntityCounts, categoryCounts] = await Promise.all([
-      this.facetsRepository.bookNoteFlagGroups(dataset),
-      this.facetsRepository.bookNoteCounts({ ...dataset, bookIds: undefined }),
-      this.facetsRepository.bookNoteCounts({ ...dataset, authorIds: undefined }),
-      this.facetsRepository.bookNoteCategoryCounts(withoutCategoryDimension(dataset)),
-    ]);
+    const [flagGroups, bookCounts, authorEntityCounts, categoryCounts, characterCounts] =
+      await Promise.all([
+        this.facetsRepository.bookNoteFlagGroups(dataset),
+        this.facetsRepository.bookNoteCounts({ ...dataset, bookIds: undefined }),
+        this.facetsRepository.bookNoteCounts({ ...dataset, authorIds: undefined }),
+        this.facetsRepository.bookNoteCategoryCounts(withoutCategoryDimension(dataset)),
+        this.facetsRepository.bookNoteCharacterCounts({ ...dataset, characterIds: undefined }),
+      ]);
 
     const authorLinks = await this.facetsRepository.bookAuthorLinks(
       authorEntityCounts.map((entry) => entry.entityId),
@@ -42,6 +48,10 @@ export class NotesFacetsService {
       authorLinks,
       bookCounts,
       categoryCounts,
+      characters: toCharacterFacets({
+        appearanceCounts: characterCounts,
+        labelsFromBook: dataset.contextBookId !== undefined,
+      }),
       quickCounts: toNoteQuickCounts(flagGroups),
     });
   }

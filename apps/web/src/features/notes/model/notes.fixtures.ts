@@ -10,6 +10,7 @@ export function makeBookNote(overrides: Partial<NoteView> = {}): NoteView {
     book: { author: "Френк Герберт", cover: null, id: "book-1", title: "Дюна" },
     category: "characters",
     chapter: null,
+    characters: [],
     createdAt: NOTE_FIXTURE.createdAt,
     customCategory: null,
     entityType: "book",

@@ -1,6 +1,8 @@
 import type { EntityNotesView, NoteEntityType, NoteView, Nullable, Paginator } from "@app/shared";
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 
+import { z } from "zod";
+
 import { bookKeys } from "@/features/books/api/book-keys";
 import { assertNever } from "@/lib/assert-never";
 
@@ -17,9 +19,9 @@ type NoteMutationKind = "create" | "delete" | "update";
 
 const NOTE_MUTATION_EFFECTS = {
   archiveParts: {
-    create: ["list", "facets", "summary"],
-    delete: ["list", "facets", "summary"],
-    update: ["list", "facets"],
+    create: ["list", "facets", "preview", "summary"],
+    delete: ["list", "facets", "preview", "summary"],
+    update: ["list", "facets", "preview"],
   },
   changesBookNotesCount: { create: true, delete: true, update: false },
   overviewScopes: {
@@ -32,6 +34,13 @@ const NOTE_MUTATION_EFFECTS = {
   changesBookNotesCount: Record<NoteMutationKind, boolean>;
   overviewScopes: Record<NoteMutationKind, Record<NoteEntityType, readonly NotesArchiveScope[]>>;
 };
+
+const NoteCharacterScopeParamsSchema = z.object({
+  character: z.array(z.string()).optional(),
+  contextCharacterId: z.string().optional(),
+});
+
+const ARCHIVE_KEY_PARAMS_INDEX = 4;
 
 export async function refreshAfterNoteMutation(
   queryClient: QueryClient,
@@ -62,17 +71,30 @@ export async function refreshAfterNoteMutation(
 export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void {
   const replace = (item: NoteView) => (item.id === note.id ? note : item);
   const scope = NOTES_ARCHIVE_SCOPE_BY_ENTITY[note.entityType];
+  const patchItems = (items: NoteView[], queryKey: QueryKey) =>
+    keepsNoteInCharacterScope(queryKey[ARCHIVE_KEY_PARAMS_INDEX], note)
+      ? items.map(replace)
+      : items.filter((item) => item.id !== note.id);
 
-  queryClient.setQueriesData<InfiniteData<Paginator<NoteView>>>(
-    { queryKey: notesKeys.archivePart(scope, "list") },
-    (data) =>
-      data === undefined
-        ? data
-        : {
-            ...data,
-            pages: data.pages.map((page) => ({ ...page, items: page.items.map(replace) })),
-          },
-  );
+  for (const [queryKey, data] of queryClient.getQueriesData<InfiniteData<Paginator<NoteView>>>({
+    queryKey: notesKeys.archivePart(scope, "list"),
+  })) {
+    if (data === undefined) continue;
+    queryClient.setQueryData<InfiniteData<Paginator<NoteView>>>(queryKey, {
+      ...data,
+      pages: data.pages.map((page) => ({ ...page, items: patchItems(page.items, queryKey) })),
+    });
+  }
+
+  for (const [queryKey, data] of queryClient.getQueriesData<Paginator<NoteView>>({
+    queryKey: notesKeys.archivePart(scope, "preview"),
+  })) {
+    if (data === undefined) continue;
+    queryClient.setQueryData<Paginator<NoteView>>(queryKey, {
+      ...data,
+      items: patchItems(data.items, queryKey),
+    });
+  }
 
   const detailsKey = noteDetailsKey(note);
   if (detailsKey === null) return;
@@ -80,6 +102,17 @@ export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void
   queryClient.setQueryData<EntityNotesView>(detailsKey, (data) =>
     data === undefined ? data : { ...data, notes: data.notes.map(replace) },
   );
+}
+
+function keepsNoteInCharacterScope(params: unknown, note: NoteView): boolean {
+  const parsed = NoteCharacterScopeParamsSchema.safeParse(params);
+  if (!parsed.success) return true;
+
+  const linkedIds = new Set(note.characters.map((character) => character.characterId));
+  const { character = [], contextCharacterId } = parsed.data;
+  if (contextCharacterId !== undefined && !linkedIds.has(contextCharacterId)) return false;
+  if (character.length === 0) return true;
+  return !note.isSpoiler && character.some((characterId) => linkedIds.has(characterId));
 }
 
 function noteBookId(note: NoteView): Nullable<string> {

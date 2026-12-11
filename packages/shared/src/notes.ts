@@ -18,6 +18,7 @@ const NOTES_DEFAULT_PAGE_SIZE = 20;
 
 export const NOTE_INPUT_LIMITS = {
   chapterMax: 100,
+  charactersMax: 20,
   customCategoryMax: 100,
   pageMax: 2147483647,
   textMax: 5000,
@@ -28,7 +29,10 @@ const NOTE_OVERVIEW_LIMITS = { impressionKeyMax: 512, seriesBeforeNextBookPrevie
 
 export const NOTE_ERROR_CODES = {
   bookNotFound: "note_book_not_found",
+  charactersLimitExceeded: "note_characters_limit_exceeded",
+  characterUnavailable: "note_character_unavailable",
   noteNotFound: "note_not_found",
+  seriesCharactersUnsupported: "note_series_characters_unsupported",
   seriesNoteLocationUnsupported: "note_series_location_unsupported",
   seriesNotFound: "note_series_not_found",
 } as const;
@@ -36,6 +40,16 @@ export const NOTE_ERROR_CODES = {
 const noteCustomCategoryText = z.string().trim().max(NOTE_INPUT_LIMITS.customCategoryMax);
 
 export const NoteCustomCategorySchema = noteCustomCategoryText.min(1);
+
+const NoteCharacterIdsSchema = z
+  .array(z.uuid())
+  .max(NOTE_INPUT_LIMITS.charactersMax)
+  .refine((characterIds) => new Set(characterIds).size === characterIds.length, {
+    message: "Character ids must be unique",
+  })
+  .describe(
+    "Global character ids to link, each one appearing in the note book. On update an omitted list keeps the links, an empty list clears the visible ones, any other list replaces them; links to trashed characters are kept.",
+  );
 
 const NoteBooleanQuerySchema = z.enum(["true", "false"]).transform((value) => value === "true");
 
@@ -94,6 +108,7 @@ export type BookNoteSearchScope = z.infer<typeof BookNoteSearchScopeSchema>;
 export const CreateNoteInputSchema = z.object({
   category: NoteCategorySchema.nullish(),
   chapter: z.string().trim().max(NOTE_INPUT_LIMITS.chapterMax).nullish(),
+  characterIds: NoteCharacterIdsSchema.optional(),
   customCategory: noteCustomCategoryText.nullish(),
   isFavorite: z.boolean().default(false),
   isPinned: z.boolean().default(false),
@@ -107,6 +122,7 @@ export type CreateNoteInput = z.infer<typeof CreateNoteInputSchema>;
 
 export const CreateSeriesNoteInputSchema = CreateNoteInputSchema.omit({
   chapter: true,
+  characterIds: true,
   page: true,
 });
 
@@ -115,6 +131,7 @@ export type CreateSeriesNoteInput = z.infer<typeof CreateSeriesNoteInputSchema>;
 export const UpdateNoteInputSchema = z.object({
   category: NoteCategorySchema.nullish(),
   chapter: z.string().trim().max(NOTE_INPUT_LIMITS.chapterMax).nullish(),
+  characterIds: NoteCharacterIdsSchema.optional(),
   customCategory: noteCustomCategoryText.nullish(),
   isFavorite: z.boolean().optional(),
   isPinned: z.boolean().optional(),
@@ -137,6 +154,19 @@ const bookNotesDatasetQueryFields = {
   ...noteCategoryDimensionFields,
   author: queryStringArray(z.uuid()),
   book: queryStringArray(z.uuid()),
+  character: queryStringArray(z.uuid()).describe(
+    "Optional character filter: a note matches when it is not a spoiler and links any of these characters.",
+  ),
+  contextBookId: z
+    .uuid()
+    .optional()
+    .describe("Fixed scope: only notes of this book. Never cleared by facet self-exclusion."),
+  contextCharacterId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.",
+    ),
   hasChapter: NoteBooleanQuerySchema.optional(),
   hasPage: NoteBooleanQuerySchema.optional(),
   search: noteArchiveSearchField,
@@ -198,10 +228,28 @@ export const NoteSeriesPreviewSchema = z.object({
 
 export type NoteSeriesPreview = z.infer<typeof NoteSeriesPreviewSchema>;
 
+export const NoteCharacterViewSchema = z.object({
+  avatar: MediaViewSchema.nullable(),
+  characterId: z.string(),
+  displayName: z
+    .string()
+    .nullable()
+    .describe("The name used in the note book, null when absent or marked as a spoiler."),
+  name: z.string(),
+  portrait: MediaViewSchema.nullable().describe(
+    "The portrait used in the note book, null when absent or marked as a spoiler.",
+  ),
+});
+
+export type NoteCharacterView = z.infer<typeof NoteCharacterViewSchema>;
+
 export const NoteViewSchema = z.object({
   book: NoteBookPreviewSchema.nullable(),
   category: NoteCategorySchema.nullable(),
   chapter: z.string().nullable(),
+  characters: z
+    .array(NoteCharacterViewSchema)
+    .describe("Active characters linked to the note in its book; empty for series notes."),
   createdAt: z.string(),
   customCategory: z.string().nullable(),
   entityType: NoteEntityTypeSchema,
@@ -419,6 +467,14 @@ export const NoteBookFacetSchema = z.object({
 
 export type NoteBookFacet = z.infer<typeof NoteBookFacetSchema>;
 
+export const NoteCharacterFacetSchema = z.object({
+  count: CountSchema,
+  id: z.string(),
+  name: z.string(),
+});
+
+export type NoteCharacterFacet = z.infer<typeof NoteCharacterFacetSchema>;
+
 export const NoteSeriesFacetSchema = z.object({
   count: CountSchema,
   id: z.string(),
@@ -452,6 +508,11 @@ export const BookNotesFacetsViewSchema = z.object({
     .array(NoteBookFacetSchema)
     .describe(
       `Books holding a note of the scope, with their note counts. ${NOTE_FACET_SELF_EXCLUSION_RULE}`,
+    ),
+  characters: z
+    .array(NoteCharacterFacetSchema)
+    .describe(
+      `Active characters linked to non-spoiler notes of the scope, with their distinct note counts, the context character left out. ${NOTE_FACET_SELF_EXCLUSION_RULE}`,
     ),
 });
 

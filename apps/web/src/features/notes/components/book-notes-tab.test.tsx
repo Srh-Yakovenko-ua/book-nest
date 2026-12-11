@@ -60,6 +60,7 @@ const FACETS: BookNotesFacetsView = {
   authors: [],
   books: [],
   categories: [],
+  characters: [],
   customCategories: [],
   quickCounts: { all: 1, favorite: 0, no_spoiler: 1, pinned: 0, with_spoiler: 0 },
 };

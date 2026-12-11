@@ -127,14 +127,14 @@ export function NoteFlagFields({ control }: { control: NoteFormControl }) {
   const t = useTranslations("notes.form");
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border p-3">
+    <div className="flex flex-col gap-3 rounded-lg border border-border px-3 py-2.5">
       {NOTE_FLAG_FIELDS.map((flag) => (
         <Controller
           control={control}
           key={flag.name}
           name={flag.name}
           render={({ field }) => (
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
                 <Label className="cursor-pointer" htmlFor={flag.id}>
                   {t(flag.label)}

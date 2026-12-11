@@ -7,6 +7,7 @@
  */
 import type { SeriesNotesOverviewViewDtoBeforeNextBookNotesItemBook } from "./seriesNotesOverviewViewDtoBeforeNextBookNotesItemBook";
 import type { SeriesNotesOverviewViewDtoBeforeNextBookNotesItemCategory } from "./seriesNotesOverviewViewDtoBeforeNextBookNotesItemCategory";
+import type { SeriesNotesOverviewViewDtoBeforeNextBookNotesItemCharactersItem } from "./seriesNotesOverviewViewDtoBeforeNextBookNotesItemCharactersItem";
 import type { SeriesNotesOverviewViewDtoBeforeNextBookNotesItemEntityType } from "./seriesNotesOverviewViewDtoBeforeNextBookNotesItemEntityType";
 import type { SeriesNotesOverviewViewDtoBeforeNextBookNotesItemSeries } from "./seriesNotesOverviewViewDtoBeforeNextBookNotesItemSeries";
 import type { SeriesNotesOverviewViewDtoBeforeNextBookNotesItemSourceBook } from "./seriesNotesOverviewViewDtoBeforeNextBookNotesItemSourceBook";
@@ -18,6 +19,8 @@ export type SeriesNotesOverviewViewDtoBeforeNextBookNotesItem = {
   category: SeriesNotesOverviewViewDtoBeforeNextBookNotesItemCategory;
   /** @nullable */
   chapter: string | null;
+  /** Active characters linked to the note in its book; empty for series notes. */
+  characters: SeriesNotesOverviewViewDtoBeforeNextBookNotesItemCharactersItem[];
   createdAt: string;
   /** @nullable */
   customCategory: string | null;

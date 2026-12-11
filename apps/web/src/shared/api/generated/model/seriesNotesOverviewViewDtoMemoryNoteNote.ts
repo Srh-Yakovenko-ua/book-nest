@@ -7,6 +7,7 @@
  */
 import type { SeriesNotesOverviewViewDtoMemoryNoteNoteBook } from "./seriesNotesOverviewViewDtoMemoryNoteNoteBook";
 import type { SeriesNotesOverviewViewDtoMemoryNoteNoteCategory } from "./seriesNotesOverviewViewDtoMemoryNoteNoteCategory";
+import type { SeriesNotesOverviewViewDtoMemoryNoteNoteCharactersItem } from "./seriesNotesOverviewViewDtoMemoryNoteNoteCharactersItem";
 import type { SeriesNotesOverviewViewDtoMemoryNoteNoteEntityType } from "./seriesNotesOverviewViewDtoMemoryNoteNoteEntityType";
 import type { SeriesNotesOverviewViewDtoMemoryNoteNoteSeries } from "./seriesNotesOverviewViewDtoMemoryNoteNoteSeries";
 
@@ -17,6 +18,8 @@ export type SeriesNotesOverviewViewDtoMemoryNoteNote = {
   category: SeriesNotesOverviewViewDtoMemoryNoteNoteCategory;
   /** @nullable */
   chapter: string | null;
+  /** Active characters linked to the note in its book; empty for series notes. */
+  characters: SeriesNotesOverviewViewDtoMemoryNoteNoteCharactersItem[];
   createdAt: string;
   /** @nullable */
   customCategory: string | null;
