@@ -30,6 +30,7 @@ import { CharacterRailCard } from "./character-rail-card";
 type AttitudeSelectProps = {
   children: ReactNode;
   clear?: { label: string; onClear: () => void };
+  describedBy?: string;
   id: string;
   locked: boolean;
   onChoose: (value: string) => void;
@@ -55,6 +56,7 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
   const tToast = useTranslations("characters.toast");
   const globalId = useId();
   const bookId = useId();
+  const inheritedHintId = useId();
   const updateCharacter = useUpdateCharacter();
   const updateBookCharacter = useUpdateBookCharacter();
 
@@ -127,18 +129,22 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
             {t("book")}
           </label>
           <AttitudeSelect
+            describedBy={bookChoice.attitude === null ? inheritedHintId : undefined}
             id={bookId}
             locked={updateBookCharacter.isPending}
             onChoose={(value) => bookChoice.choose(toAttitude(value))}
             value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
           >
-            <SelectItem value={ATTITUDE_SELECT.inherit}>
-              {globalChoice.attitude === null
-                ? t("inherit")
-                : t("inheritWith", { attitude: tAttitude(globalChoice.attitude) })}
-            </SelectItem>
+            <SelectItem value={ATTITUDE_SELECT.inherit}>{t("inherit")}</SelectItem>
             {attitudeOptions}
           </AttitudeSelect>
+          {bookChoice.attitude === null ? (
+            <p className="text-xs text-muted-foreground" id={inheritedHintId}>
+              {globalChoice.attitude === null
+                ? t("inheritedUnset")
+                : t("inheritedCurrent", { attitude: tAttitude(globalChoice.attitude) })}
+            </p>
+          ) : null}
         </div>
       )}
     </CharacterRailCard>
@@ -148,6 +154,7 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
 function AttitudeSelect({
   children,
   clear,
+  describedBy,
   id,
   locked,
   onChoose,
@@ -167,6 +174,7 @@ function AttitudeSelect({
     >
       <SelectTrigger
         aria-busy={locked || undefined}
+        aria-describedby={describedBy}
         aria-disabled={locked || undefined}
         className="w-full aria-disabled:cursor-progress aria-disabled:opacity-60 data-[size=default]:h-10"
         id={id}

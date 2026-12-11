@@ -83,16 +83,14 @@ export function CharacterRecentFacts({ facts, onOpenAll, scope }: CharacterRecen
   return (
     <FormSection
       action={
-        totalCount === 0 ? undefined : (
-          <Button
-            className="relative h-auto p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
-            onClick={onOpenAll}
-            size="sm"
-            variant="link"
-          >
-            {tHub("all", { count: totalCount })}
-          </Button>
-        )
+        <Button
+          onClick={(event) => createDialog.open(event.currentTarget)}
+          size="sm"
+          variant="secondary"
+        >
+          <UiIcon name="plus" size={14} />
+          {t("add")}
+        </Button>
       }
       icon="note"
       title={tHub("title")}
@@ -115,39 +113,54 @@ export function CharacterRecentFacts({ facts, onOpenAll, scope }: CharacterRecen
       ) : recent.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tHub("empty")}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {recent.map((fact) => (
-            <li
-              className="relative flex min-w-0 flex-col gap-1 rounded-lg border border-border p-3 transition-colors hover:border-accent-border"
-              key={fact.id}
-            >
-              <h3 className="min-w-0 text-sm leading-snug font-semibold wrap-anywhere text-ink">
-                <button
-                  className="w-full cursor-pointer text-left outline-hidden after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
-                  onClick={(event) => openFact(fact, event.currentTarget)}
-                  type="button"
-                >
-                  <span className="line-clamp-2">{fact.title}</span>
-                </button>
-              </h3>
-              <p className="line-clamp-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-muted-foreground">
-                {fact.text}
-              </p>
-              <CharacterFactLocation chapter={fact.chapter} page={fact.page} />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col">
+          <ul className="flex flex-col divide-y divide-border">
+            {recent.map((fact) => (
+              <li className="py-1" key={fact.id}>
+                <div className="group/fact relative -mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <h3 className="min-w-0 text-sm leading-snug font-semibold wrap-anywhere text-ink">
+                      <button
+                        className="w-full cursor-pointer text-left outline-hidden after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                        onClick={(event) => openFact(fact, event.currentTarget)}
+                        type="button"
+                      >
+                        <span className="line-clamp-2">{fact.title}</span>
+                      </button>
+                    </h3>
+                    <p className="line-clamp-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-muted-foreground">
+                      {fact.text}
+                    </p>
+                    <CharacterFactLocation chapter={fact.chapter} page={fact.page} />
+                  </div>
+                  <UiIcon
+                    className="text-muted-foreground transition group-hover/fact:translate-x-0.5 group-hover/fact:text-foreground motion-reduce:transition-none"
+                    name="chevron-right"
+                    size={16}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+          {totalCount === 0 ? null : (
+            <div className="flex justify-center border-t border-border pt-3">
+              <Button
+                className="relative h-auto p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
+                onClick={onOpenAll}
+                size="sm"
+                variant="link"
+              >
+                {tHub("all", { count: totalCount })}
+                <UiIcon
+                  className="transition-transform group-hover/button:translate-x-0.5 motion-reduce:transition-none"
+                  name="arrow-right"
+                  size={14}
+                />
+              </Button>
+            </div>
+          )}
+        </div>
       )}
-
-      <Button
-        className="self-start"
-        onClick={(event) => createDialog.open(event.currentTarget)}
-        size="sm"
-        variant="secondary"
-      >
-        <UiIcon name="plus" size={14} />
-        {t("add")}
-      </Button>
 
       {factView === null ? null : (
         <CharacterFactFullViewDialog

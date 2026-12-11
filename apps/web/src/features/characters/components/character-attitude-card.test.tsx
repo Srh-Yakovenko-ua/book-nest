@@ -128,7 +128,7 @@ describe("CharacterAttitudeCard", () => {
     );
 
     await userEvent.click(screen.getByRole("combobox", { name: copy.card.book }));
-    await userEvent.click(await screen.findByRole("option", { name: "Як у профілі · Нейтрально" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Як у загальному профілі" }));
 
     await waitFor(() =>
       expect(sentPatches()).toEqual([
@@ -137,12 +137,31 @@ describe("CharacterAttitudeCard", () => {
     );
   });
 
-  it("says the profile attitude is not set when the book inherits an empty one", () => {
-    showCard(makeCharacterDetails({ globalAttitude: null }), makeBookCharacterView());
+  it.each<{ globalAttitude: CharacterDetailsView["globalAttitude"]; hint: string }>([
+    { globalAttitude: null, hint: "Поточне ставлення: не вказано" },
+    { globalAttitude: "neutral", hint: "Поточне ставлення: Нейтрально" },
+  ])(
+    "names the inherited choice and says the profile attitude under it when it is $globalAttitude",
+    ({ globalAttitude, hint }) => {
+      showCard(makeCharacterDetails({ globalAttitude }), makeBookCharacterView());
+      const bookSelect = screen.getByRole("combobox", { name: "Ставлення в цій книзі" });
 
-    expect(screen.getByRole("combobox", { name: "Ставлення в цій книзі" })).toHaveTextContent(
-      "Як у профілі · Не вказано",
+      expect(bookSelect).toHaveTextContent("Як у загальному профілі");
+      expect(bookSelect).toHaveAccessibleDescription(hint);
+      expect(screen.getByText(hint)).toBeVisible();
+    },
+  );
+
+  it("drops the inherited hint once the book has an attitude of its own", () => {
+    showCard(
+      makeCharacterDetails({ globalAttitude: "neutral" }),
+      makeBookCharacterView({ attitude: "like" }),
     );
+    const bookSelect = screen.getByRole("combobox", { name: "Ставлення в цій книзі" });
+
+    expect(bookSelect).toHaveTextContent("Подобається");
+    expect(bookSelect).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(/Поточне ставлення/u)).not.toBeInTheDocument();
   });
 
   it.each<{ globalAttitude: CharacterDetailsView["globalAttitude"] }>([

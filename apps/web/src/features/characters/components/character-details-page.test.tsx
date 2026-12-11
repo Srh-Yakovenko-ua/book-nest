@@ -677,7 +677,7 @@ describe("CharacterDetailsPage book cards", () => {
 
     expect(screen.getAllByText("Нейтрально")).toHaveLength(1);
     expect(screen.getByRole("combobox", { name: "Ставлення в цій книзі" })).toHaveTextContent(
-      "Як у профілі · Нейтрально",
+      "Як у загальному профілі",
     );
   });
 
@@ -1431,6 +1431,26 @@ describe("CharacterDetailsPage overview", () => {
 
     const factsPanel = await screen.findByRole("tabpanel", { name: factsTab });
     await waitFor(() => expect(factsPanel).toHaveFocus());
+  });
+
+  it("keeps adding a fact in the recent facts card without the all facts link while there are none", async () => {
+    respondWith(
+      makeCharacterDetails({
+        appearances: [appearanceIn(firstBook)],
+        neutralDescription: "Мисливець на чудовиськ",
+      }),
+    );
+    renderPage("bookId=book-1");
+
+    await screen.findByText(messages.characters.page.hub.recentFacts.empty);
+    const recentFacts = overviewCard(messages.characters.page.hub.recentFacts.title);
+
+    expect(
+      within(recentFacts).getByRole("button", { name: messages.characters.facts.add }),
+    ).toBeInTheDocument();
+    expect(
+      within(recentFacts).queryByRole("button", { name: /^Усі факти/u }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens the narrow overview of an empty profile with the quick info and then the grow card", async () => {

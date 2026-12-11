@@ -8782,8 +8782,9 @@
         "attitude": {
           "book": "Ставлення в цій книзі",
           "global": "Загальне ставлення",
-          "inherit": "Як у профілі · Не вказано",
-          "inheritWith": "Як у профілі · {attitude}",
+          "inherit": "Як у загальному профілі",
+          "inheritedCurrent": "Поточне ставлення: {attitude}",
+          "inheritedUnset": "Поточне ставлення: не вказано",
           "title": "Моє ставлення"
         },
         "context": {
