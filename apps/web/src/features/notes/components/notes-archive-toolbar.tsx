@@ -2,7 +2,6 @@
 
 import type { Nullable } from "@app/shared";
 
-import { NOTE_ARCHIVE_SORT_DEFAULT } from "@app/shared";
 import { LayoutGrid, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -17,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
 import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
@@ -54,10 +54,10 @@ export function NotesArchiveToolbar({
           <DebouncedSearchInput
             clearLabel={t("toolbar.searchClear")}
             isCommittable={(value) => isNotesSearchCommittable(config.searchRule, value)}
-            label={t(`${config.scope}.searchLabel`)}
+            label={t(`${config.copy}.searchLabel`)}
             onClear={() => query.setSearch("")}
             onSearch={query.setSearch}
-            placeholder={t(`${config.scope}.searchPlaceholder`)}
+            placeholder={t(`${config.copy}.searchPlaceholder`)}
             value={state.q}
           />
         </div>
@@ -90,8 +90,8 @@ export function NotesArchiveToolbar({
                 aria-label={t("toolbar.sortLabel")}
                 className="w-full data-[size=default]:h-10"
                 clearLabel={tCommon("clear")}
-                isClearable={state.sort !== NOTE_ARCHIVE_SORT_DEFAULT}
-                onClear={() => query.setSort(NOTE_ARCHIVE_SORT_DEFAULT)}
+                isClearable={state.sort !== config.sortDefault}
+                onClear={() => query.setSort(config.sortDefault)}
               >
                 <SelectValue />
               </SelectTrigger>
@@ -114,7 +114,7 @@ export function NotesArchiveToolbar({
           />
 
           <Segmented
-            className="ml-auto"
+            className={cn("ml-auto", !config.viewSwitchOnMobile && "max-sm:hidden")}
             label={t("view.label")}
             onValueChange={(next) => query.setView(next === "list" ? "list" : "grid")}
             options={[

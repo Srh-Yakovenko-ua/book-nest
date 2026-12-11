@@ -17,12 +17,13 @@ const FACETS: NotesArchiveFacets = {
     { category: "question", count: 2 },
   ],
   customCategories: [{ count: 1, value: "Лор" }],
-  options: { author: [], book: [], genre: [], series: [] },
+  options: { author: [], book: [], character: [], genre: [], series: [] },
   quickCounts: { all: 7, favorite: 2, no_spoiler: 5, pinned: 3, with_spoiler: 2 },
 };
 
 const DEFAULT_STATE: BookNotesTabState = {
   noteCategory: [],
+  noteCharacter: [],
   noteCustomCategory: [],
   noteFilter: "all",
   noteQ: "",
@@ -37,6 +38,7 @@ function renderToolbar({ state = DEFAULT_STATE, ...props }: ToolbarOptions = {})
   const query = {
     clearSearch: vi.fn(),
     setCategories: vi.fn(),
+    setCharacters: vi.fn(),
     setFilter: vi.fn(),
     setSearch: vi.fn(),
     setSort: vi.fn(),

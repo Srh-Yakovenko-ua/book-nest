@@ -36,6 +36,7 @@ import type {
 } from "../model/notes-archive-config";
 import type { NotesAdvancedValues } from "../model/notes-archive-query";
 
+import { notesSectionKey } from "../model/notes-archive-config";
 import { NOTES_ARCHIVE } from "../model/notes-archive-query";
 import {
   customCategorySelectionValue,
@@ -47,6 +48,7 @@ import {
 const PRESENCE_OPTIONS = ["any", "yes", "no"] as const;
 
 type DimensionFieldProps = {
+  config: NotesArchiveConfig;
   draft: NotesAdvancedValues;
   facets: NotesArchiveFacets | undefined;
   onChange: (patch: Partial<NotesAdvancedValues>) => void;
@@ -108,8 +110,12 @@ export function NotesAdvancedFilters({
 
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
           {config.dimensions.map((dimension) => (
-            <FilterSection key={dimension} title={t(`sections.${dimension}`)}>
+            <FilterSection
+              key={dimension}
+              title={t(`sections.${notesSectionKey(config, dimension)}`)}
+            >
               <DimensionField
+                config={config}
                 dimension={dimension}
                 draft={draft}
                 facets={facets}
@@ -173,6 +179,26 @@ function CategoryField({ draft, facets, onChange }: DimensionFieldProps) {
   );
 }
 
+function CharacterField({ config, draft, facets, onChange }: DimensionFieldProps) {
+  const t = useTranslations("notes.archive.advancedFilters");
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <FacetField
+        dimension="character"
+        label={t(`sections.${notesSectionKey(config, "character")}`)}
+        onValueChange={(character) => onChange({ character })}
+        options={facets?.options.character ?? []}
+        value={draft.character}
+      />
+      <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <UiIcon className="mt-px shrink-0" name="eye-off" size={12} />
+        {t("fields.character.hint")}
+      </p>
+    </div>
+  );
+}
+
 function DimensionField({
   dimension,
   ...props
@@ -198,6 +224,8 @@ function DimensionField({
       );
     case "category":
       return <CategoryField {...props} />;
+    case "character":
+      return <CharacterField {...props} />;
     case "genre":
       return <GenreField {...props} />;
     case "hasChapter":
@@ -231,12 +259,14 @@ function DimensionField({
 
 function FacetField({
   dimension,
+  label,
   onValueChange,
   options,
   resolveLabel,
   value,
 }: {
   dimension: NotesFacetDimension;
+  label?: string;
   onValueChange: (next: string[]) => void;
   options: FacetOption[];
   resolveLabel?: (value: string) => string | undefined;
@@ -247,7 +277,7 @@ function FacetField({
   return (
     <FacetMultiselect
       emptyText={t(`fields.${dimension}.empty`)}
-      label={t(`sections.${dimension}`)}
+      label={label ?? t(`sections.${dimension}`)}
       onValueChange={onValueChange}
       options={options}
       placeholder={t(`fields.${dimension}.placeholder`)}

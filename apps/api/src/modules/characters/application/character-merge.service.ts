@@ -167,6 +167,7 @@ export class CharacterMergeService {
   }): Promise<void> {
     for (const reparent of plan.factReparents) {
       await this.mergeRepository.reparentFacts(reparent, tx);
+      await this.mergeRepository.reparentNoteLinks(reparent, tx);
     }
     await this.mergeRepository.deleteBookCharacters({ ids: plan.dropBookCharacterIds }, tx);
     await this.mergeRepository.repointBookCharacters(

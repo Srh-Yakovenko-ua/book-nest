@@ -33,6 +33,22 @@ export type NotesControllerListBookArchiveParams = {
    * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
    */
   book?: string[];
+  /**
+   * Optional character filter: a note matches when it is not a spoiler and links any of these characters.
+   * @maxItems 100
+   * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+   */
+  character?: string[];
+  /**
+   * Fixed scope: only notes of this book. Never cleared by facet self-exclusion.
+   * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+   */
+  contextBookId?: string;
+  /**
+   * Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.
+   * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+   */
+  contextCharacterId?: string;
   hasChapter?: NotesControllerListBookArchiveHasChapter;
   hasPage?: NotesControllerListBookArchiveHasPage;
   /**

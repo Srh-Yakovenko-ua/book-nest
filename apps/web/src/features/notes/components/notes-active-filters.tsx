@@ -52,7 +52,10 @@ function ActiveFilterChips({
   const tReading = useTranslations("series.readingFilter");
   const tStatus = useTranslations("series.status");
 
-  function optionName(dimension: "author" | "book" | "series", value: string): string {
+  function optionName(
+    dimension: "author" | "book" | "character" | "series",
+    value: string,
+  ): string {
     if (facets === undefined) return t("activeFilters.loading");
     const option = facets.options[dimension].find((candidate) => candidate.value === value);
     return option?.label ?? t("activeFilters.notFound");
@@ -63,6 +66,7 @@ function ActiveFilterChips({
     switch (dimension) {
       case "author":
       case "book":
+      case "character":
       case "series":
         return t(`activeFilters.${dimension}`, { name: optionName(dimension, value) });
       case "category": {

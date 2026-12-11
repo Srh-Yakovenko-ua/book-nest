@@ -3,9 +3,11 @@ import type { CreateNoteInput, CreateSeriesNoteInput, Nullable } from "@app/shar
 import { NOTE_ERROR_CODES } from "@app/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import type { BookAccessService } from "../../books/index.js";
 import type { MediaService } from "../../media/index.js";
 import type { SeriesService } from "../../series/index.js";
+import type { NoteLinkedAppearance } from "../domain/note-characters.js";
 import type { NotesRepository, NoteWithEntity } from "../infrastructure/notes.repository.js";
 
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
@@ -19,16 +21,22 @@ const NOTE_ID = "44444444-4444-4444-4444-444444444444";
 type ServiceConfig = {
   bookExists?: boolean;
   createResult?: NoteWithEntity;
+  currentLinks?: NoteLinkedAppearance[];
   deleteCount?: number;
   findResult?: Nullable<NoteWithEntity>;
+  linkableBookCharacterIds?: string[];
   seriesExists?: boolean;
   updateResult?: NoteWithEntity;
 };
 
+const TRANSACTION = { kind: "transaction" } as const;
+
 function createService(config: ServiceConfig = {}): {
+  acquireCharacterLinksGuard: ReturnType<typeof vi.fn>;
   assertOwned: ReturnType<typeof vi.fn>;
   create: ReturnType<typeof vi.fn>;
   existsSeries: ReturnType<typeof vi.fn>;
+  findLinkableBookCharacterIds: ReturnType<typeof vi.fn>;
   service: NotesService;
   update: ReturnType<typeof vi.fn>;
 } {
@@ -42,22 +50,47 @@ function createService(config: ServiceConfig = {}): {
     }
   });
   const existsSeries = vi.fn().mockResolvedValue(config.seriesExists ?? true);
+  const acquireCharacterLinksGuard = vi.fn().mockResolvedValue(undefined);
+  const findLinkableBookCharacterIds = vi
+    .fn()
+    .mockResolvedValue(config.linkableBookCharacterIds ?? []);
+  const listCharacterLinks = vi.fn().mockResolvedValue(config.currentLinks ?? []);
 
   const notesRepository = {
+    acquireCharacterLinksGuard,
     create,
     deleteOwned,
+    findLinkableBookCharacterIds,
     findOwnedById,
+    listCharacterLinks,
     update,
   } as unknown as NotesRepository;
+  const transactionRunner = {
+    run: vi.fn(async (work: (tx: typeof TRANSACTION) => Promise<unknown>) => work(TRANSACTION)),
+  } as unknown as TransactionRunner;
   const bookAccess = { assertOwned } as unknown as BookAccessService;
   const seriesService = { existsOwned: existsSeries } as unknown as SeriesService;
   const mediaService = {
     buildViewOrNull: vi.fn().mockReturnValue(null),
   } as unknown as MediaService;
 
-  const service = new NotesService(notesRepository, bookAccess, seriesService, mediaService);
+  const service = new NotesService(
+    notesRepository,
+    bookAccess,
+    seriesService,
+    mediaService,
+    transactionRunner,
+  );
 
-  return { assertOwned, create, existsSeries, service, update };
+  return {
+    acquireCharacterLinksGuard,
+    assertOwned,
+    create,
+    existsSeries,
+    findLinkableBookCharacterIds,
+    service,
+    update,
+  };
 }
 
 function makeBookNote(overrides: Partial<NoteWithEntity> = {}): NoteWithEntity {
@@ -66,6 +99,7 @@ function makeBookNote(overrides: Partial<NoteWithEntity> = {}): NoteWithEntity {
     bookId: BOOK_ID,
     category: null,
     chapter: null,
+    characterLinks: [],
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     customCategory: null,
     deletedAt: null,
@@ -448,6 +482,197 @@ describe("NotesService edit on a series note", () => {
 
     await service.editNote(USER_ID, NOTE_ID, { text: "Revised" });
 
+    expect(update).toHaveBeenCalledWith({
+      fields: expect.objectContaining({ text: "Revised" }),
+      noteId: NOTE_ID,
+      userId: USER_ID,
+    });
+  });
+});
+
+const CHARACTER_A = "55555555-5555-4555-8555-555555555555";
+const CHARACTER_B = "66666666-6666-4666-8666-666666666666";
+const BOOK_CHARACTER = {
+  a: "77777777-7777-4777-8777-777777777777",
+  b: "88888888-8888-4888-8888-888888888888",
+  hidden: "99999999-9999-4999-8999-999999999999",
+} as const;
+
+describe("NotesService character links on create", () => {
+  it("links the resolved book characters inside one guarded transaction", async () => {
+    const { acquireCharacterLinksGuard, create, findLinkableBookCharacterIds, service } =
+      createService({ linkableBookCharacterIds: [BOOK_CHARACTER.a, BOOK_CHARACTER.b] });
+
+    await service.createBookNote(USER_ID, BOOK_ID, {
+      ...baseInput,
+      characterIds: [CHARACTER_A, CHARACTER_B],
+    });
+
+    expect(acquireCharacterLinksGuard).toHaveBeenCalledWith(
+      { noteId: null, userId: USER_ID },
+      TRANSACTION,
+    );
+    expect(findLinkableBookCharacterIds).toHaveBeenCalledWith(
+      { bookId: BOOK_ID, characterIds: [CHARACTER_A, CHARACTER_B], userId: USER_ID },
+      TRANSACTION,
+    );
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ bookCharacterIds: [BOOK_CHARACTER.a, BOOK_CHARACTER.b] }),
+      TRANSACTION,
+    );
+  });
+
+  it.each([
+    { input: baseInput, label: "a legacy request without characters" },
+    { input: { ...baseInput, characterIds: [] }, label: "an empty character list" },
+  ])("creates $label without links", async ({ input }) => {
+    const { create, findLinkableBookCharacterIds, service } = createService();
+
+    await service.createBookNote(USER_ID, BOOK_ID, input);
+
+    expect(findLinkableBookCharacterIds).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ bookCharacterIds: [] }));
+  });
+
+  it("rejects characters that do not appear in the note book", async () => {
+    const { create, service } = createService({ linkableBookCharacterIds: [BOOK_CHARACTER.a] });
+
+    await expect(
+      service.createBookNote(USER_ID, BOOK_ID, {
+        ...baseInput,
+        characterIds: [CHARACTER_A, CHARACTER_B],
+      }),
+    ).rejects.toMatchObject({ code: NOTE_ERROR_CODES.characterUnavailable });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("rejects characters on a series note", async () => {
+    const { create, service } = createService();
+    const input = { ...baseSeriesInput, characterIds: [CHARACTER_A] };
+
+    await expect(service.createSeriesNote(USER_ID, SERIES_ID, input)).rejects.toMatchObject({
+      code: NOTE_ERROR_CODES.seriesCharactersUnsupported,
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("NotesService character links on edit", () => {
+  const storedAt = new Date("2026-03-04T05:06:07.000Z");
+
+  it("replaces the accessible links and moves updatedAt forward", async () => {
+    const current = makeBookNote({ updatedAt: storedAt });
+    const { service, update } = createService({
+      currentLinks: [{ bookCharacterId: BOOK_CHARACTER.a, isAccessible: true }],
+      findResult: current,
+      linkableBookCharacterIds: [BOOK_CHARACTER.b],
+      updateResult: current,
+    });
+
+    await service.editNote(USER_ID, NOTE_ID, { characterIds: [CHARACTER_B] });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        characterLinks: expect.objectContaining({
+          bookCharacterIdsToLink: [BOOK_CHARACTER.b],
+          bookCharacterIdsToUnlink: [BOOK_CHARACTER.a],
+        }),
+        fields: expect.objectContaining({ updatedAt: expect.any(Date) }),
+        noteId: NOTE_ID,
+      }),
+      TRANSACTION,
+    );
+    expect(update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ fields: expect.objectContaining({ updatedAt: storedAt }) }),
+      TRANSACTION,
+    );
+  });
+
+  it("keeps updatedAt when the same set is sent again", async () => {
+    const current = makeBookNote({ updatedAt: storedAt });
+    const { service, update } = createService({
+      currentLinks: [{ bookCharacterId: BOOK_CHARACTER.a, isAccessible: true }],
+      findResult: current,
+      linkableBookCharacterIds: [BOOK_CHARACTER.a],
+      updateResult: current,
+    });
+
+    await service.editNote(USER_ID, NOTE_ID, { characterIds: [CHARACTER_A], isPinned: true });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        characterLinks: expect.objectContaining({
+          bookCharacterIdsToLink: [],
+          bookCharacterIdsToUnlink: [],
+        }),
+        fields: { isPinned: true, updatedAt: storedAt },
+      }),
+      TRANSACTION,
+    );
+  });
+
+  it("clears accessible links with an empty list but keeps hidden ones", async () => {
+    const current = makeBookNote();
+    const { findLinkableBookCharacterIds, service, update } = createService({
+      currentLinks: [
+        { bookCharacterId: BOOK_CHARACTER.a, isAccessible: true },
+        { bookCharacterId: BOOK_CHARACTER.hidden, isAccessible: false },
+      ],
+      findResult: current,
+      updateResult: current,
+    });
+
+    await service.editNote(USER_ID, NOTE_ID, { characterIds: [] });
+
+    expect(findLinkableBookCharacterIds).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        characterLinks: {
+          bookCharacterIdsToLink: [],
+          bookCharacterIdsToUnlink: [BOOK_CHARACTER.a],
+          totalLinks: 1,
+        },
+      }),
+      TRANSACTION,
+    );
+  });
+
+  it("counts hidden links against the limit", async () => {
+    const requested = Array.from({ length: 20 }, (_, index) => `bc-${index}`);
+    const { service, update } = createService({
+      currentLinks: [{ bookCharacterId: BOOK_CHARACTER.hidden, isAccessible: false }],
+      findResult: makeBookNote(),
+      linkableBookCharacterIds: requested,
+    });
+
+    await expect(
+      service.editNote(USER_ID, NOTE_ID, {
+        characterIds: requested.map((_, index) => `char-${index}`),
+      }),
+    ).rejects.toMatchObject({ code: NOTE_ERROR_CODES.charactersLimitExceeded });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("rejects characters on a series note edit", async () => {
+    const seriesNote = makeBookNote({ bookId: null, entityType: "series", seriesId: SERIES_ID });
+    const { service, update } = createService({ findResult: seriesNote });
+
+    await expect(
+      service.editNote(USER_ID, NOTE_ID, { characterIds: [CHARACTER_A] }),
+    ).rejects.toMatchObject({ code: NOTE_ERROR_CODES.seriesCharactersUnsupported });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("leaves the links alone when characterIds is omitted", async () => {
+    const current = makeBookNote();
+    const { acquireCharacterLinksGuard, service, update } = createService({
+      findResult: current,
+      updateResult: current,
+    });
+
+    await service.editNote(USER_ID, NOTE_ID, { text: "Revised" });
+
+    expect(acquireCharacterLinksGuard).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({
       fields: { text: "Revised" },
       noteId: NOTE_ID,

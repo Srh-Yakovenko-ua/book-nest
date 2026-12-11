@@ -5,12 +5,12 @@ import { PaginatedBookCharacterRosterSchema } from "@app/shared";
 import { keepPreviousData, skipToken, useInfiniteQuery } from "@tanstack/react-query";
 
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { resolveInfiniteSuggestions } from "@/lib/infinite-suggestions";
 import { bookCharactersControllerList } from "@/shared/api/generated/endpoints/characters/characters";
 import { BookCharactersControllerListSort } from "@/shared/api/generated/model";
 
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
 
-import { resolveInfiniteSuggestions } from "./infinite-suggestions";
 import { relationshipKeys } from "./relationship-keys";
 
 const RELATIONSHIP_ROSTER_SEARCH = {

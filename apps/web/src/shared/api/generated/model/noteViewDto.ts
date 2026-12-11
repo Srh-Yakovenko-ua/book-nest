@@ -7,6 +7,7 @@
  */
 import type { NoteViewDtoBook } from "./noteViewDtoBook";
 import type { NoteViewDtoCategory } from "./noteViewDtoCategory";
+import type { NoteViewDtoCharactersItem } from "./noteViewDtoCharactersItem";
 import type { NoteViewDtoEntityType } from "./noteViewDtoEntityType";
 import type { NoteViewDtoSeries } from "./noteViewDtoSeries";
 
@@ -17,6 +18,8 @@ export interface NoteViewDto {
   category: NoteViewDtoCategory;
   /** @nullable */
   chapter: string | null;
+  /** Active characters linked to the note in its book; empty for series notes. */
+  characters: NoteViewDtoCharactersItem[];
   createdAt: string;
   /** @nullable */
   customCategory: string | null;

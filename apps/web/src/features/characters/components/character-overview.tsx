@@ -25,6 +25,12 @@ import { CharacterFactsNoBook, CharacterRecentFacts } from "./character-recent-f
 import { useCharacterFactCreateDialog } from "./use-character-fact-create-dialog";
 import { useCharacterImpressionDialog } from "./use-character-impression-dialog";
 
+export type CharacterOverviewNotes = {
+  addAction: ReactNode;
+  recent: ReactNode;
+  total: Nullable<number>;
+};
+
 export type CharacterRailBlocks = {
   appearances: ReactNode;
   attitude: ReactNode;
@@ -40,6 +46,7 @@ type CharacterOverviewProps = {
   facts: CharacterFactsSummary;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   inlineRail: Nullable<CharacterRailBlocks>;
+  notes: CharacterOverviewNotes;
   onAddRelationship: () => void;
   onChooseBook: Nullable<() => void>;
   onOpenAllFacts: () => void;
@@ -52,6 +59,7 @@ type GrowActionsProps = {
   factAction: GrowFactAction;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   impression: Nullable<GrowImpressionScope>;
+  noteAction: ReactNode;
   onAddRelationship: () => void;
 };
 
@@ -73,6 +81,7 @@ export function CharacterOverview({
   facts,
   fallbackFocusRef,
   inlineRail,
+  notes,
   onAddRelationship,
   onChooseBook,
   onOpenAllFacts,
@@ -93,7 +102,7 @@ export function CharacterOverview({
     character.forms.length > 0 ||
     isFieldHidden(character.hiddenFields, "forms");
   const hasNoFacts = facts.kind === "global" || factsTotalOf(facts) === 0;
-  const isMinimal = !hasProfileText && hasNoFacts && relationshipTotal === 0;
+  const isMinimal = !hasProfileText && hasNoFacts && relationshipTotal === 0 && notes.total === 0;
 
   const growActions = isMinimal ? (
     <GrowActions
@@ -101,6 +110,7 @@ export function CharacterOverview({
       factAction={toGrowFactAction({ facts, onChooseBook })}
       fallbackFocusRef={fallbackFocusRef}
       impression={appearance === undefined ? null : { appearance, character, reveal }}
+      noteAction={notes.addAction}
       onAddRelationship={onAddRelationship}
     />
   ) : null;
@@ -133,6 +143,7 @@ export function CharacterOverview({
       />
     );
 
+  const recentNotes = isMinimal ? null : notes.recent;
   const blocks: [string, ReactNode][] =
     inlineRail === null
       ? [
@@ -141,16 +152,19 @@ export function CharacterOverview({
           ["other-names", otherNames],
           ["recent-facts", recentFacts],
           ["impressions", impressions],
+          ["recent-notes", recentNotes],
         ]
       : [
           ["about", about],
           ["quick-info", inlineRail.quickInfo],
           ["grow", growActions],
           ["recent-facts", recentFacts],
+          ["recent-notes", impressions === null ? recentNotes : null],
           ["relationships", inlineRail.relationships],
           ["explore", inlineRail.explore],
           ["attitude", inlineRail.attitude],
           ["impressions", impressions],
+          ["recent-notes-after-impressions", impressions === null ? null : recentNotes],
           ["other-names", otherNames],
           ["appearances", inlineRail.appearances],
         ];
@@ -169,6 +183,7 @@ function GrowActions({
   factAction,
   fallbackFocusRef,
   impression,
+  noteAction,
   onAddRelationship,
 }: GrowActionsProps) {
   const t = useTranslations("characters.page.hub.grow");
@@ -194,6 +209,7 @@ function GrowActions({
           </Link>
         </Button>
         <GrowFactButton action={factAction} fallbackFocusRef={fallbackFocusRef} />
+        {noteAction}
         <Button onClick={onAddRelationship} size="sm" variant="secondary">
           <UiIcon name="plus" size={14} />
           {t("relationshipAction")}

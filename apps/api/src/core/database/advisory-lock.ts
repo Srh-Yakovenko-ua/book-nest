@@ -7,6 +7,7 @@ export const ADVISORY_LOCK_CLASS = Object.freeze({
   characterMerge: 7,
   characterRelationships: 9,
   listMembership: 4,
+  noteCharacters: 16,
   queue: 1,
   reading: 11,
   readingGoals: 14,

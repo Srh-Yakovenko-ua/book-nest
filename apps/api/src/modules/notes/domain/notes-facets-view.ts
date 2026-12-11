@@ -1,5 +1,6 @@
 import type {
   BookNotesFacetsView,
+  NoteCharacterFacet,
   NoteQuickCounts,
   NoteValueFacet,
   SeriesNotesFacetsView,
@@ -24,8 +25,12 @@ type SharedFacetsData = {
 
 export function buildBookNotesFacets({
   bookCounts,
+  characters,
   ...shared
-}: SharedFacetsData & { bookCounts: NoteEntityCount[] }): BookNotesFacetsView {
+}: SharedFacetsData & {
+  bookCounts: NoteEntityCount[];
+  characters: NoteCharacterFacet[];
+}): BookNotesFacetsView {
   return {
     ...buildSharedFacets(shared),
     books: rankEntityCounts(bookCounts).map((entry) => ({
@@ -33,6 +38,7 @@ export function buildBookNotesFacets({
       id: entry.entityId,
       title: entry.label,
     })),
+    characters,
   };
 }
 

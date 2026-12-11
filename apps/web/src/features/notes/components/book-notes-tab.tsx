@@ -16,7 +16,7 @@ import type { UseBookNotesTabQueryResult } from "../model/use-book-notes-tab-que
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
-import { notesArchiveListState } from "../model/notes-archive-list-state";
+import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
 import { useBookNotesEmptyCopy } from "../model/use-book-notes-empty-copy";
 import { useBookNotesTabQuery } from "../model/use-book-notes-tab-query";
 import { BookNotesResultsStatus } from "./book-notes-results-status";
@@ -28,7 +28,7 @@ type BookNotesList = ReturnType<typeof useNotesArchiveList>;
 
 type BookNotesListStateInput = {
   notes: BookNotesList;
-  query: Pick<UseBookNotesTabQueryResult, "hasActiveFilters" | "hasActiveSearch">;
+  query: Pick<UseBookNotesTabQueryResult, "hasActiveFilters" | "hasActiveSearch" | "listParams">;
 };
 
 type BookNotesTabProps = {
@@ -116,6 +116,7 @@ function bookNotesListState({ notes, query }: BookNotesListStateInput): NotesArc
   const state = notesArchiveListState({
     hasActiveFilters: query.hasActiveFilters,
     hasActiveSearch: query.hasActiveSearch,
+    hidesSpoilersByCharacter: hidesSpoilersByCharacter(query.listParams),
     list: notes,
   });
 

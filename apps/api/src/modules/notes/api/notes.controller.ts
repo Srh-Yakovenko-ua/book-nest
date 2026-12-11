@@ -93,7 +93,7 @@ export class NotesController {
 
   @ApiOkResponse({
     description:
-      "Quick-filter counts and book, author and category facets of the book notes archive",
+      "Quick-filter counts and book, author, character and category facets of the book notes archive",
     type: BookNotesFacetsViewDto,
   })
   @ApiOperation({
@@ -103,6 +103,9 @@ export class NotesController {
   @ApiQuery({ name: "search", required: false })
   @ApiQuery({ name: "searchIn", required: false })
   @ApiQuery({ name: "book", required: false })
+  @ApiQuery({ name: "character", required: false })
+  @ApiQuery({ name: "contextBookId", required: false })
+  @ApiQuery({ name: "contextCharacterId", required: false })
   @ApiQuery({ name: "author", required: false })
   @ApiQuery({ name: "category", required: false })
   @ApiQuery({ name: "customCategory", required: false })
@@ -254,6 +257,9 @@ export class NotesController {
   @ApiQuery({ name: "searchIn", required: false })
   @ApiQuery({ name: "filter", required: false })
   @ApiQuery({ name: "book", required: false })
+  @ApiQuery({ name: "character", required: false })
+  @ApiQuery({ name: "contextBookId", required: false })
+  @ApiQuery({ name: "contextCharacterId", required: false })
   @ApiQuery({ name: "author", required: false })
   @ApiQuery({ name: "category", required: false })
   @ApiQuery({ name: "customCategory", required: false })

@@ -21,10 +21,17 @@ export function resolveCustomCategory({
   return emptyToNull(customCategory);
 }
 
-export function touchesNoteContent(input: UpdateNoteInput): boolean {
+export function touchesNoteContent({
+  input,
+  linksChanged,
+}: {
+  input: UpdateNoteInput;
+  linksChanged: boolean;
+}): boolean {
   const contentChangeByField: Record<keyof UpdateNoteInput, boolean> = {
     category: input.category !== undefined,
     chapter: input.chapter !== undefined,
+    characterIds: linksChanged,
     customCategory: input.customCategory !== undefined,
     isFavorite: false,
     isPinned: false,

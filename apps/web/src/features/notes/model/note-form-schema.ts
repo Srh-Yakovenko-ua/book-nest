@@ -2,7 +2,6 @@ import type {
   CreateNoteInput,
   CreateSeriesNoteInput,
   NoteBookPreview,
-  NoteEntityType,
   NoteSeriesPreview,
   NoteView,
   Nullable,
@@ -17,9 +16,11 @@ import type { BookPageCeiling } from "@/lib/book-page-ceiling";
 
 import { assertNever } from "@/lib/assert-never";
 
+import type { NoteCharacterOption } from "./note-characters";
 import type { NoteEntityRef } from "./note-entity";
 
-import { NOTE_CUSTOM_CATEGORY } from "./note-categories";
+import { NOTE_CHARACTERS_CATEGORY, NOTE_CUSTOM_CATEGORY } from "./note-categories";
+import { linkedCharacterIds, noteCharacterOption, sameCharacterSet } from "./note-characters";
 
 export type NoteCreateRequest =
   | { book: NoteBookPreview; input: CreateNoteInput; type: "book" }
@@ -33,6 +34,7 @@ export type NoteFormInput = z.input<NoteFormSchema>;
 
 export type NoteFormMessages = {
   chapterTooLong: string;
+  charactersTooMany: string;
   customCategoryTooLong: string;
   entityRequired: string;
   pageExceedsBook: string;
@@ -58,6 +60,9 @@ export function buildNoteFormSchema(messages: NoteFormMessages, pageCeiling: Boo
       .string()
       .trim()
       .max(NOTE_INPUT_LIMITS.chapterMax, { error: messages.chapterTooLong }),
+    characters: z
+      .array(z.custom<NoteCharacterOption>())
+      .max(NOTE_INPUT_LIMITS.charactersMax, { error: messages.charactersTooMany }),
     customCategory: z
       .string()
       .trim()
@@ -92,7 +97,11 @@ export function noteCreateRequest(values: NoteFormValues): NoteCreateRequest {
     case "book":
       return {
         book: entity.book,
-        input: { ...noteOwnedInput(values), ...bookLocationInput(values) },
+        input: {
+          ...noteOwnedInput(values),
+          ...bookLocationInput(values),
+          ...(values.characters.length === 0 ? {} : { characterIds: characterIdsOf(values) }),
+        },
         type: "book",
       };
     case "series":
@@ -103,40 +112,48 @@ export function noteCreateRequest(values: NoteFormValues): NoteCreateRequest {
 }
 
 export function noteFormDefaults({
+  character,
   entity,
   note,
 }: {
+  character?: NoteCharacterOption;
   entity: Nullable<NoteEntityRef>;
   note?: NoteView;
 }): NoteFormInput {
+  if (note !== undefined) return noteEditDefaults(entity, note);
+
   return {
-    category: note?.category ?? null,
-    chapter: note?.chapter ?? "",
-    customCategory: note?.customCategory ?? "",
+    category: character === undefined ? null : NOTE_CHARACTERS_CATEGORY,
+    chapter: "",
+    characters: character === undefined ? [] : [character],
+    customCategory: "",
     entity,
-    isFavorite: note?.isFavorite ?? false,
-    isPinned: note?.isPinned ?? false,
+    isFavorite: false,
+    isPinned: false,
     isSavedLocationRemoved: false,
-    isSpoiler: note?.isSpoiler ?? false,
-    page: note?.page ?? null,
-    text: note?.text ?? "",
-    title: note?.title ?? "",
+    isSpoiler: false,
+    page: null,
+    text: "",
+    title: "",
   };
 }
 
-export function noteUpdateInput(
-  entityType: NoteEntityType,
-  values: NoteFormValues,
-): UpdateNoteInput {
-  switch (entityType) {
+export function noteUpdateInput(note: NoteView, values: NoteFormValues): UpdateNoteInput {
+  switch (note.entityType) {
     case "book":
-      return { ...noteOwnedInput(values), ...bookLocationInput(values) };
+      return {
+        ...noteOwnedInput(values),
+        ...bookLocationInput(values),
+        ...(sameCharacterSet(characterIdsOf(values), linkedCharacterIds(note))
+          ? {}
+          : { characterIds: characterIdsOf(values) }),
+      };
     case "series":
       return values.isSavedLocationRemoved
         ? { ...noteOwnedInput(values), chapter: null, page: null }
         : noteOwnedInput(values);
     default:
-      return assertNever(entityType);
+      return assertNever(note.entityType);
   }
 }
 
@@ -146,6 +163,27 @@ function bookLocationInput(values: NoteFormValues): Pick<CreateNoteInput, "chapt
   return {
     chapter: chapter.length > 0 ? chapter : null,
     page: values.page,
+  };
+}
+
+function characterIdsOf(values: NoteFormValues): string[] {
+  return values.characters.map(({ id }) => id);
+}
+
+function noteEditDefaults(entity: Nullable<NoteEntityRef>, note: NoteView): NoteFormInput {
+  return {
+    category: note.category,
+    chapter: note.chapter ?? "",
+    characters: note.characters.map(noteCharacterOption),
+    customCategory: note.customCategory ?? "",
+    entity,
+    isFavorite: note.isFavorite,
+    isPinned: note.isPinned,
+    isSavedLocationRemoved: false,
+    isSpoiler: note.isSpoiler,
+    page: note.page,
+    text: note.text,
+    title: note.title ?? "",
   };
 }
 

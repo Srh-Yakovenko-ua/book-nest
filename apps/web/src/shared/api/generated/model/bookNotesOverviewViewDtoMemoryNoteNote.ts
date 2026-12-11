@@ -7,6 +7,7 @@
  */
 import type { BookNotesOverviewViewDtoMemoryNoteNoteBook } from "./bookNotesOverviewViewDtoMemoryNoteNoteBook";
 import type { BookNotesOverviewViewDtoMemoryNoteNoteCategory } from "./bookNotesOverviewViewDtoMemoryNoteNoteCategory";
+import type { BookNotesOverviewViewDtoMemoryNoteNoteCharactersItem } from "./bookNotesOverviewViewDtoMemoryNoteNoteCharactersItem";
 import type { BookNotesOverviewViewDtoMemoryNoteNoteEntityType } from "./bookNotesOverviewViewDtoMemoryNoteNoteEntityType";
 import type { BookNotesOverviewViewDtoMemoryNoteNoteSeries } from "./bookNotesOverviewViewDtoMemoryNoteNoteSeries";
 
@@ -17,6 +18,8 @@ export type BookNotesOverviewViewDtoMemoryNoteNote = {
   category: BookNotesOverviewViewDtoMemoryNoteNoteCategory;
   /** @nullable */
   chapter: string | null;
+  /** Active characters linked to the note in its book; empty for series notes. */
+  characters: BookNotesOverviewViewDtoMemoryNoteNoteCharactersItem[];
   createdAt: string;
   /** @nullable */
   customCategory: string | null;

@@ -5,7 +5,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { charactersControllerUpdateGlobal } from "@/shared/api/generated/endpoints/characters/characters";
 
-import { invalidateCharacterIdentityViews } from "./character-identity-sync";
+import { characterChangeEffects } from "./character-change-effects";
+
+const NOTE_VISIBLE_CHARACTER_FIELDS = [
+  "avatarMediaId",
+  "name",
+] as const satisfies readonly (keyof UpdateCharacter)[];
 
 type UpdateCharacterVariables = {
   characterId: string;
@@ -21,8 +26,13 @@ export function useUpdateCharacter() {
       input,
     }: UpdateCharacterVariables): Promise<CharacterDetailsView> =>
       CharacterDetailsViewSchema.parse(await charactersControllerUpdateGlobal(characterId, input)),
-    onSuccess: () => {
-      invalidateCharacterIdentityViews(queryClient);
+    onSuccess: (_character, { input }) => {
+      const touchesNoteCharacters = NOTE_VISIBLE_CHARACTER_FIELDS.some(
+        (field) => input[field] !== undefined,
+      );
+      void characterChangeEffects.charactersChanged(queryClient, {
+        change: touchesNoteCharacters ? "renamed" : "updated",
+      });
     },
   });
 }

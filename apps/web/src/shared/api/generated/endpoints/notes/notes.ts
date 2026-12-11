@@ -1213,7 +1213,7 @@ export const getNotesControllerBookFacetsUrl = (params?: NotesControllerBookFace
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["category", "customCategory", "author", "book"];
+    const explodeParameters = ["category", "customCategory", "author", "book", "character"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -2379,7 +2379,7 @@ export const getNotesControllerListBookArchiveUrl = (
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["category", "customCategory", "author", "book"];
+    const explodeParameters = ["category", "customCategory", "author", "book", "character"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

@@ -31,6 +31,11 @@ import {
   toNotesListParams,
 } from "./notes-archive-query";
 
+export type NotesArchiveUrlState = NotesArchiveSnapshot & {
+  setSort: (value: string) => void;
+  update: (patch: NotesStatePatch, options?: Options) => void;
+};
+
 export type UseNotesArchiveQueryResult = {
   activeDimensionCount: number;
   activeFilters: NotesActiveFilterEntry[];
@@ -50,12 +55,34 @@ export type UseNotesArchiveQueryResult = {
   state: NotesArchiveState;
 };
 
-type NotesArchiveUrlState = NotesArchiveSnapshot & {
-  setSort: (value: string) => void;
-  update: (patch: NotesStatePatch, options?: Options) => void;
-};
-
 const BOOK_NOTES_TRANSITION = { history: "push" } as const satisfies Options;
+
+export function notesArchiveQueryResult(
+  url: NotesArchiveUrlState,
+  config: NotesArchiveConfig = NOTES_ARCHIVE_CONFIG[url.scope],
+): UseNotesArchiveQueryResult {
+  const { state, update } = url;
+
+  return {
+    activeDimensionCount: activeNotesDimensionCount(config, state),
+    activeFilters: notesActiveFilterEntries(config, state),
+    applyAdvanced: (values) => update(values),
+    clearAll: () => update(notesClearAllPatch(config)),
+    config,
+    datasetParams: toNotesDatasetParams(config, state),
+    hasActiveFilters: hasActiveNotesFilters(config, state),
+    hasActiveSearch: committedNotesSearch(config.searchRule, state.q) !== "",
+    listParams: toNotesListParams(url),
+    removeFilter: (entry) => update(notesFilterRemovalPatch(entry, state)),
+    setFilter: (filter) => update({ filter }),
+    setSearch: (q) => update({ q }),
+    setSort: url.setSort,
+    setView: (view) => update({ view }),
+    showBookNotes: (bookId) =>
+      update({ ...notesClearAllPatch(config), book: [bookId] }, BOOK_NOTES_TRANSITION),
+    state,
+  };
+}
 
 export function useBookNotesArchiveQuery(): UseNotesArchiveQueryResult {
   const [parsed, setState] = useQueryStates(NOTES_ARCHIVE_PARSERS.books);
@@ -83,29 +110,4 @@ export function useSeriesNotesArchiveQuery(): UseNotesArchiveQueryResult {
     state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed },
     update: (patch, options) => void setState(patch, options),
   });
-}
-
-function notesArchiveQueryResult(url: NotesArchiveUrlState): UseNotesArchiveQueryResult {
-  const config = NOTES_ARCHIVE_CONFIG[url.scope];
-  const { state, update } = url;
-
-  return {
-    activeDimensionCount: activeNotesDimensionCount(config, state),
-    activeFilters: notesActiveFilterEntries(config, state),
-    applyAdvanced: (values) => update(values),
-    clearAll: () => update(notesClearAllPatch(config)),
-    config,
-    datasetParams: toNotesDatasetParams(config, state),
-    hasActiveFilters: hasActiveNotesFilters(config, state),
-    hasActiveSearch: committedNotesSearch(config.searchRule, state.q) !== "",
-    listParams: toNotesListParams(url),
-    removeFilter: (entry) => update(notesFilterRemovalPatch(entry, state)),
-    setFilter: (filter) => update({ filter }),
-    setSearch: (q) => update({ q }),
-    setSort: url.setSort,
-    setView: (view) => update({ view }),
-    showBookNotes: (bookId) =>
-      update({ ...notesClearAllPatch(config), book: [bookId] }, BOOK_NOTES_TRANSITION),
-    state,
-  };
 }

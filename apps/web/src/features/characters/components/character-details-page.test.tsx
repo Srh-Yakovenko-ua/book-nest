@@ -26,6 +26,7 @@ import {
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "@/features/character-relationships/model/relationships.fixtures";
+import { makeBookNote } from "@/features/notes/model/notes.fixtures";
 import messages from "@/messages/uk.json";
 import {
   createTestQueryClient,
@@ -65,6 +66,7 @@ const fetchMock = vi.fn();
 
 const STUBBED_ROUTES = {
   facts: /^\/api\/books\/[^/]+\/characters\/char-1\/facts$/,
+  notesPreview: "/api/notes/books",
   relationshipGroups: "/api/character-relationships/groups",
 } as const;
 
@@ -177,7 +179,10 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   if (requestUrl.pathname === STUBBED_ROUTES.relationshipGroups) {
     return Promise.resolve(respondToGroups(requestUrl));
   }
-  if (STUBBED_ROUTES.facts.test(requestUrl.pathname)) {
+  if (
+    STUBBED_ROUTES.facts.test(requestUrl.pathname) ||
+    requestUrl.pathname === STUBBED_ROUTES.notesPreview
+  ) {
     return Promise.resolve(
       jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 }),
     );
@@ -1434,6 +1439,40 @@ describe("CharacterDetailsPage overview", () => {
 
     const factsPanel = await screen.findByRole("tabpanel", { name: factsTab });
     await waitFor(() => expect(factsPanel).toHaveFocus());
+  });
+
+  it("shows the latest notes and opens all of them in the notes tab", async () => {
+    const notesTab = new RegExp(`^${messages.characters.facts.tabs.notes}`, "u");
+    const note = makeBookNote({ title: "Сон про пустелю" });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(String(input), "http://localhost").pathname === STUBBED_ROUTES.notesPreview
+        ? Promise.resolve(
+            jsonResponse({ items: [note], page: 1, pagesCount: 1, pageSize: 3, totalCount: 1 }),
+          )
+        : respondToFetch(input, init),
+    );
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory searchParams="bookId=book-1">
+        <CharacterDetailsPage characterId="char-1" />
+      </NuqsTestingAdapter>,
+    );
+
+    const recentNotes = await screen.findByRole("heading", {
+      name: messages.notes.characterHub.recentTitle,
+    });
+    expect(await screen.findByText("Сон про пустелю")).toBeInTheDocument();
+    expect(recentNotes).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: messages.notes.characterHub.all.replace("{count}", "1"),
+      }),
+    );
+
+    expect(await screen.findByRole("tab", { name: notesTab })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("keeps adding a fact in the recent facts card without the all facts link while there are none", async () => {

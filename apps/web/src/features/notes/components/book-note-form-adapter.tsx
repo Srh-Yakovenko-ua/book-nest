@@ -11,6 +11,13 @@ import { SuggestionCombobox } from "@/components/suggestion-combobox";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useBookChapters } from "@/features/books/api/use-book-chapters";
 import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { BookSingleSelectPicker } from "@/features/books/components/book-single-select-picker";
@@ -26,8 +33,62 @@ import { bookSelectOptionFromPreview, noteEntityRefFromBook } from "../model/not
 import { NOTES_ENTITY_START_HREF } from "../model/notes-archive-config";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
 
+export function BookNoteChoiceField({
+  books,
+  control,
+  error,
+  onBookChanged,
+}: {
+  books: readonly NoteBookPreview[];
+  control: NoteFormControl;
+  error: NoteFormErrors["entity"];
+  onBookChanged: () => void;
+}) {
+  const t = useTranslations("notes.form.bookPicker");
+
+  return (
+    <Controller
+      control={control}
+      name="entity"
+      render={({ field }) => {
+        const currentId = field.value?.type === "book" ? field.value.book.id : null;
+        return (
+          <Select
+            onValueChange={(bookId) => {
+              const book = books.find(({ id }) => id === bookId);
+              if (book === undefined || book.id === currentId) return;
+              field.onChange({ book, type: "book" });
+              if (currentId !== null) onBookChanged();
+            }}
+            value={currentId ?? ""}
+          >
+            <SelectTrigger
+              aria-describedby={error === undefined ? undefined : NOTE_FORM_FIELD_IDS.entityError}
+              aria-invalid={error !== undefined}
+              aria-labelledby={NOTE_FORM_FIELD_IDS.entityLabel}
+              className="h-10 w-full"
+              id={NOTE_FORM_FIELD_IDS.entity}
+              onBlur={field.onBlur}
+              ref={field.ref}
+            >
+              <SelectValue placeholder={t("choose")} />
+            </SelectTrigger>
+            <SelectContent>
+              {books.map((book) => (
+                <SelectItem key={book.id} value={book.id}>
+                  <span className="min-w-0 wrap-anywhere">{book.title}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        );
+      }}
+    />
+  );
+}
+
 export function BookNoteLinkedEntity({ book }: { book: NoteBookPreview }) {
-  return <BookSingleSelectValue book={bookSelectOptionFromPreview(book)} />;
+  return <BookSingleSelectValue book={bookSelectOptionFromPreview(book)} className="py-1.5" />;
 }
 
 export function BookNoteLocationFields({
@@ -45,7 +106,7 @@ export function BookNoteLocationFields({
   const chaptersQuery = useBookChapters(bookId, { enabled: true });
 
   return (
-    <div className="flex flex-col gap-4 sm:flex-row">
+    <div className="flex flex-col gap-3.5 sm:flex-row sm:gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <Label className="flex-wrap" htmlFor={NOTE_FORM_FIELD_IDS.chapter}>
           {t("chapter")}{" "}
@@ -111,9 +172,11 @@ export function BookNoteLocationFields({
 export function BookNotePickerField({
   control,
   error,
+  onBookChanged,
 }: {
   control: NoteFormControl;
   error: NoteFormErrors["entity"];
+  onBookChanged: () => void;
 }) {
   const t = useTranslations("notes.form.bookPicker");
   const tBooks = useTranslations("books");
@@ -155,7 +218,11 @@ export function BookNotePickerField({
             retry: t("retry"),
             search: t("search"),
           }}
-          onChange={(book) => field.onChange(noteEntityRefFromBook(book))}
+          onChange={(book) => {
+            const previousId = field.value?.type === "book" ? field.value.book.id : null;
+            field.onChange(noteEntityRefFromBook(book));
+            if (previousId !== null && previousId !== book.id) onBookChanged();
+          }}
           ref={field.ref}
           required
           value={

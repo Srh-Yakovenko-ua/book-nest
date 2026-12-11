@@ -3,7 +3,7 @@
 import type { NoteView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -12,40 +12,60 @@ import { Button } from "@/components/ui/button";
 import type { NoteCardLayout } from "./note-card-layout";
 
 import { useDeleteNote } from "../api/use-delete-note";
+import { useUpdateNote } from "../api/use-update-note";
 import { useNoteFullView } from "../hooks/use-note-full-view";
 import { useNoteToggles } from "../hooks/use-note-toggles";
 import { noteCategoryLabel } from "../model/note-category-label";
+import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { DeleteNoteDialog } from "./delete-note-dialog";
 import { NoteActionsMenu } from "./note-actions-menu";
 import { NOTE_CARD_LAYOUT } from "./note-card-layout";
 import { NoteCategoryBadge } from "./note-category-badge";
+import { NoteCharacterChips } from "./note-character-chips";
 import { NoteEntityHeader } from "./note-entity-header";
 import { NoteEntityLocation } from "./note-entity-location";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NoteFullViewDialog } from "./note-full-view-dialog";
-import { NotePreview } from "./note-preview";
+import { NotePreview, NoteTitle } from "./note-preview";
 import { NoteSpoilerGate } from "./note-spoiler-gate";
+import { UnlinkNoteCharacterDialog } from "./unlink-note-character-dialog";
+
+export type NoteCardCharacterContext = {
+  characterId: string;
+  onLeave: () => void;
+  showsBook: boolean;
+};
 
 type NoteArchiveCardProps = {
+  characterContext?: NoteCardCharacterContext;
   layout: NoteCardLayout;
   note: NoteView;
 };
 
-export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
+export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveCardProps) {
   const t = useTranslations("notes");
   const tCategories = useTranslations("notes.categories");
-  const [card, setCard] = useState<Nullable<HTMLElement>>(null);
   const [isEditOpen, setEditOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
+  const [isUnlinkOpen, setUnlinkOpen] = useState(false);
+  const menuTriggerRef = useRef<Nullable<HTMLButtonElement>>(null);
+  const isUnlinkConfirmedRef = useRef(false);
 
   const toggles = useNoteToggles(note);
   const deleteNote = useDeleteNote();
+  const unlinkNote = useUpdateNote();
   const fullView = useNoteFullView();
 
   const entity = noteEntityRefFromNote(note);
-  const hasEntityHeader = layout !== "embedded" && entity !== null;
+  const hasEntityHeader =
+    layout !== "embedded" && entity !== null && (characterContext?.showsBook ?? true);
+  const linkedIds = linkedCharacterIds(note);
+  const canUnlink =
+    characterContext !== undefined && linkedIds.includes(characterContext.characterId);
   const category = noteCategoryLabel(note, (value) => tCategories(value));
+  const titleAs = hasEntityHeader ? "h4" : "h3";
+  const visibleTitle = note.isSpoiler ? null : note.title;
 
   async function onConfirmDelete() {
     if (deleteNote.isPending) return;
@@ -56,6 +76,35 @@ export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
     } catch {
       toast.error(t("toast.deleteError"));
     }
+  }
+
+  async function onConfirmUnlink() {
+    if (characterContext === undefined || unlinkNote.isPending) return;
+    isUnlinkConfirmedRef.current = true;
+    try {
+      await unlinkNote.mutateAsync({
+        input: {
+          characterIds: linkedIds.filter((id) => id !== characterContext.characterId),
+        },
+        noteId: note.id,
+      });
+      toast.success(t("toast.unlinked"));
+      setUnlinkOpen(false);
+    } catch {
+      isUnlinkConfirmedRef.current = false;
+      toast.error(t("toast.unlinkError"));
+    }
+  }
+
+  function returnFocusAfterUnlinkDialog(event: Event) {
+    if (characterContext === undefined) return;
+    event.preventDefault();
+    const menuTrigger = menuTriggerRef.current;
+    if (!isUnlinkConfirmedRef.current && menuTrigger?.isConnected) {
+      menuTrigger.focus();
+      return;
+    }
+    characterContext.onLeave();
   }
 
   const cardActions = (
@@ -78,6 +127,8 @@ export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
       <NoteActionsMenu
         onDelete={() => setDeleteOpen(true)}
         onEdit={entity === null ? null : () => setEditOpen(true)}
+        onUnlink={canUnlink ? () => setUnlinkOpen(true) : undefined}
+        triggerRef={menuTriggerRef}
       />
     </div>
   );
@@ -87,7 +138,7 @@ export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
       aria-disabled={toggles.isPending}
       aria-label={t("actions.pin")}
       aria-pressed={note.isPinned}
-      className="ml-auto aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       onClick={toggles.togglePin}
       size="icon-sm"
       variant="ghost"
@@ -101,46 +152,52 @@ export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
     </Button>
   );
 
-  const categoryChip =
-    category === null ? null : <NoteCategoryBadge category={category} className="shrink" />;
-
   return (
-    <article className={NOTE_CARD_LAYOUT[layout].shell} ref={setCard}>
+    <article className={NOTE_CARD_LAYOUT[layout].shell}>
       {hasEntityHeader ? (
-        <>
-          <div className="flex shrink-0 items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <NoteEntityHeader entity={entity} placement="card" />
-            </div>
-            {cardActions}
+        <div className="flex shrink-0 items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <NoteEntityHeader entity={entity} placement="card" />
           </div>
-          <div className="flex min-h-8 shrink-0 items-center gap-2">
-            {categoryChip}
-            {pinToggle}
-          </div>
-        </>
-      ) : (
-        <div className="flex min-h-8 shrink-0 items-center gap-2">
-          {categoryChip}
-          {pinToggle}
           {cardActions}
         </div>
-      )}
+      ) : null}
+
+      <div className="flex min-h-8 shrink-0 items-start gap-2">
+        <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          {visibleTitle === null ? null : (
+            <NoteTitle as={titleAs} layout={layout} title={visibleTitle} />
+          )}
+          {category === null ? null : <NoteCategoryBadge category={category} className="shrink" />}
+        </div>
+        {pinToggle}
+        {hasEntityHeader ? null : cardActions}
+      </div>
 
       {note.isSpoiler ? (
         <NoteSpoilerGate entityType={note.entityType} layout={layout} onOpen={fullView.openFrom} />
       ) : (
         <NotePreview
-          card={card}
           layout={layout}
           onExpand={fullView.openFrom}
           text={note.text}
-          title={note.title}
-          titleAs={hasEntityHeader ? "h4" : "h3"}
+          title={null}
+          titleAs={titleAs}
         />
       )}
 
-      <NoteEntityLocation note={note} placement="card" />
+      <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+        <NoteEntityLocation note={note} placement="card" />
+        {note.book === null || note.isSpoiler ? null : (
+          <NoteCharacterChips
+            bookId={note.book.id}
+            characters={note.characters}
+            excludedCharacterId={characterContext?.characterId}
+            limit={NOTE_CARD_LAYOUT[layout].characterLimit}
+            onShowAll={fullView.openFrom}
+          />
+        )}
+      </div>
 
       <NoteFullViewDialog
         note={note}
@@ -153,7 +210,15 @@ export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
         <NoteFormDialog
           onOpenChange={setEditOpen}
           open={isEditOpen}
-          target={{ entity, mode: "edit", note }}
+          target={{
+            context:
+              characterContext === undefined
+                ? undefined
+                : { characterId: characterContext.characterId, onLeave: characterContext.onLeave },
+            entity,
+            mode: "edit",
+            note,
+          }}
         />
       )}
 
@@ -165,6 +230,18 @@ export function NoteArchiveCard({ layout, note }: NoteArchiveCardProps) {
         }}
         open={isDeleteOpen}
       />
+
+      {characterContext === undefined ? null : (
+        <UnlinkNoteCharacterDialog
+          isUnlinking={unlinkNote.isPending}
+          onCloseAutoFocus={returnFocusAfterUnlinkDialog}
+          onConfirm={() => void onConfirmUnlink()}
+          onOpenChange={(open) => {
+            if (!open && !unlinkNote.isPending) setUnlinkOpen(false);
+          }}
+          open={isUnlinkOpen}
+        />
+      )}
     </article>
   );
 }

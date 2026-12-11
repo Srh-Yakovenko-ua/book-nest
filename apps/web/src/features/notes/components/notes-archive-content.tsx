@@ -19,6 +19,7 @@ import type {
   NotesArchiveEmptyReason,
   NotesArchiveListState,
 } from "../model/notes-archive-list-state";
+import type { NoteCardCharacterContext } from "./note-archive-card";
 import type { NoteCardLayout } from "./note-card-layout";
 
 import { NoteArchiveCard } from "./note-archive-card";
@@ -31,6 +32,7 @@ const NOTES_ARCHIVE_LIST = {
 } as const;
 
 type NotesArchiveContentProps = {
+  characterContext?: NoteCardCharacterContext;
   emptyCopy?: NotesArchiveEmptyCopy;
   loadMoreFocus?: NotesArchiveLoadMoreFocus;
   onAddNote: () => void;
@@ -48,6 +50,7 @@ type NotesArchiveLayout = Exclude<NoteCardLayout, "compact">;
 type NotesArchiveLoadMoreFocus = "first-new-note" | "none";
 
 export function NotesArchiveContent({
+  characterContext,
   emptyCopy,
   loadMoreFocus = "first-new-note",
   onAddNote,
@@ -63,6 +66,7 @@ export function NotesArchiveContent({
     filters: onClearFilters,
     library: onAddNote,
     search: onClearSearch,
+    spoilerCharacters: onClearFilters,
   } satisfies Record<NotesArchiveEmptyReason, () => void>;
 
   switch (state.kind) {
@@ -81,6 +85,7 @@ export function NotesArchiveContent({
     case "ready":
       return (
         <NotesArchiveList
+          characterContext={characterContext}
           loadMoreFocus={loadMoreFocus}
           onLoadMore={onLoadMore}
           state={state}
@@ -122,17 +127,25 @@ function NotesArchiveEmpty({
       primary: { icon: "x", label: t("emptySearch.clear") },
       title: t("emptySearch.title"),
     },
+    spoilerCharacters: {
+      desc: t("emptySpoilerCharacters.description"),
+      illu: "empty-search",
+      primary: { icon: "x", label: t("emptyFilters.clear") },
+      title: t("emptySpoilerCharacters.title"),
+    },
   };
 
   return <EmptyState onPrimary={onPrimary} state={copy?.[reason] ?? archiveCopy[reason]} />;
 }
 
 function NotesArchiveList({
+  characterContext,
   loadMoreFocus,
   onLoadMore,
   state,
   view,
 }: {
+  characterContext: NoteCardCharacterContext | undefined;
   loadMoreFocus: NotesArchiveLoadMoreFocus;
   onLoadMore: () => void;
   state: Extract<NotesArchiveListState, { kind: "ready" }>;
@@ -166,7 +179,7 @@ function NotesArchiveList({
               key={note.id}
               ref={index === firstNewNoteIndex ? focusFirstNewNote : undefined}
             >
-              <NoteArchiveCard layout={view} note={note} />
+              <NoteArchiveCard characterContext={characterContext} layout={view} note={note} />
             </li>
           ))}
         </ul>

@@ -60,6 +60,7 @@ function createService(
     findSurvivorTagIds: vi.fn().mockResolvedValue([]),
     hardDeleteCharacter,
     reparentFacts: vi.fn().mockResolvedValue(0),
+    reparentNoteLinks: vi.fn().mockResolvedValue(0),
     repointAliases: vi.fn().mockResolvedValue(undefined),
     repointBookCharacters: vi.fn(() =>
       options.repointError === undefined

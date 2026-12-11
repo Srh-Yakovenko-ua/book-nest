@@ -14,6 +14,9 @@ export type BookNotesDataset = {
   authorIds: string[] | undefined;
   bookIds: string[] | undefined;
   categories: NoteCategory[] | undefined;
+  characterIds: string[] | undefined;
+  contextBookId: string | undefined;
+  contextCharacterId: string | undefined;
   customCategories: string[] | undefined;
   hasChapter: boolean | undefined;
   hasPage: boolean | undefined;
@@ -36,6 +39,9 @@ function buildBookNotesDatasetWhere({
   authorIds,
   bookIds,
   categories,
+  characterIds,
+  contextBookId,
+  contextCharacterId,
   customCategories,
   hasChapter,
   hasPage,
@@ -52,8 +58,19 @@ function buildBookNotesDatasetWhere({
     },
   ];
 
+  if (contextBookId !== undefined) {
+    conditions.push({ bookId: contextBookId });
+  }
+  if (contextCharacterId !== undefined) {
+    conditions.push(linksActiveCharacter({ characterId: contextCharacterId, userId }));
+  }
+
   if (hasValues(bookIds)) {
     conditions.push({ bookId: { in: bookIds } });
+  }
+  if (hasValues(characterIds)) {
+    conditions.push({ isSpoiler: false });
+    conditions.push(linksActiveCharacter({ characterId: { in: characterIds }, userId }));
   }
   if (hasValues(authorIds)) {
     conditions.push({ book: { authors: { some: { authorId: { in: authorIds } } } } });
@@ -121,6 +138,20 @@ function buildNoteCategoryDimension({
     alternatives.push({ customCategory: { in: customCategories } });
   }
   return alternatives.length === 0 ? undefined : { OR: alternatives };
+}
+
+function linksActiveCharacter({
+  characterId,
+  userId,
+}: {
+  characterId: Prisma.BookCharacterWhereInput["characterId"];
+  userId: string;
+}): Prisma.NoteWhereInput {
+  return {
+    characterLinks: {
+      some: { bookCharacter: { character: { ...SOFT_DELETE_SCOPE.active, userId }, characterId } },
+    },
+  };
 }
 
 function parseExactPageSearch(search: string): number | undefined {

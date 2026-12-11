@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stubTextMetrics } from "@/features/quotes/model/quotes.fixtures";
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { NoteCardLayout } from "./note-card-layout";
@@ -519,5 +520,202 @@ describe("NoteArchiveCard pending toggles", () => {
     release();
     await waitFor(() => expect(pin).toHaveAttribute("aria-disabled", "false"));
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+  });
+});
+
+describe("NoteArchiveCard linked characters", () => {
+  const CHARACTERS = ["Пол", "Чані", "Стілгар", "Джессіка"].map((name, index) => ({
+    avatar: null,
+    characterId: `character-${index}`,
+    displayName: null,
+    name,
+    portrait: null,
+  }));
+
+  const unlinkDialog = messages.notes.unlinkDialog;
+
+  async function openUnlinkConfirmation(onLeave: () => void) {
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-0", onLeave, showsBook: false }}
+        layout="list"
+        note={makeBookNote({ characters: CHARACTERS.slice(0, 2) })}
+      />,
+    );
+    const actions = screen.getByRole("button", { name: "Дії з нотаткою" });
+    await userEvent.click(actions);
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Відвʼязати від персонажа" }),
+    );
+    return { actions, confirmation: await screen.findByRole("alertdialog") };
+  }
+
+  function holdUnlinkPatch() {
+    let release: () => void = () => undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = () =>
+            resolve(jsonResponse(makeBookNote({ characters: CHARACTERS.slice(1, 2) })));
+        }),
+    );
+    return () => release();
+  }
+
+  function failUnlinkPatch() {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+  }
+
+  it("links each character to its profile in the note book and folds the rest into +N", async () => {
+    renderCard(makeBookNote({ characters: CHARACTERS }));
+
+    expect(screen.getByRole("link", { name: "Пол" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/characters/character-0?bookId=book-1"),
+    );
+    expect(screen.queryByRole("link", { name: "Джессіка" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Показати всіх персонажів, ще 1" }));
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Джессіка");
+  });
+
+  it("keeps character names of a spoiler note out of the card", () => {
+    renderCard(makeBookNote({ characters: CHARACTERS, isSpoiler: true }));
+
+    expect(screen.queryByText("Пол")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Повʼязані персонажі" })).not.toBeInTheDocument();
+  });
+
+  it("does not repeat the profile character inside its own profile", () => {
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-0", onLeave: vi.fn(), showsBook: false }}
+        layout="list"
+        note={makeBookNote({ characters: CHARACTERS.slice(0, 2) })}
+      />,
+    );
+
+    expect(screen.queryByRole("link", { name: "Пол" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Чані" })).toBeInTheDocument();
+  });
+
+  it("unlinks only the profile character after confirmation", async () => {
+    const onLeave = vi.fn();
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-0", onLeave, showsBook: false }}
+        layout="list"
+        note={makeBookNote({ characters: CHARACTERS.slice(0, 2) })}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Дії з нотаткою" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Відвʼязати від персонажа" }),
+    );
+    const confirmation = await screen.findByRole("alertdialog");
+    expect(noteCall("PATCH")).toBeUndefined();
+    await userEvent.click(within(confirmation).getByRole("button", { name: "Відвʼязати" }));
+
+    await waitFor(() => expect(onLeave).toHaveBeenCalled());
+    expect(patchBody()).toEqual({ characterIds: ["character-1"] });
+  });
+
+  it.each([
+    {
+      cancel: (confirmation: HTMLElement) =>
+        userEvent.click(within(confirmation).getByRole("button", { name: "Скасувати" })),
+      how: "Скасувати",
+    },
+    { cancel: () => userEvent.keyboard("{Escape}"), how: "Escape" },
+  ])("returns focus to the actions menu when $how cancels the unlink", async ({ cancel }) => {
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-0", onLeave: vi.fn(), showsBook: false }}
+        layout="list"
+        note={makeBookNote({ characters: CHARACTERS.slice(0, 2) })}
+      />,
+    );
+    const actions = screen.getByRole("button", { name: "Дії з нотаткою" });
+
+    await userEvent.click(actions);
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Відвʼязати від персонажа" }),
+    );
+    await cancel(await screen.findByRole("alertdialog"));
+
+    await waitFor(() => expect(actions).toHaveFocus());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(noteCall("PATCH")).toBeUndefined();
+  });
+
+  it("hands focus to the character context instead of the actions menu once the unlink is saved", async () => {
+    const onLeave = vi.fn();
+    const { actions, confirmation } = await openUnlinkConfirmation(onLeave);
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
+
+    await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
+    expect(actions).not.toHaveFocus();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the confirmation open and stays in the context when the unlink fails", async () => {
+    failUnlinkPatch();
+    const onLeave = vi.fn();
+    const { confirmation } = await openUnlinkConfirmation(onLeave);
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.unlinkError));
+    expect(confirmation).toBeInTheDocument();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the actions menu when a failed unlink is cancelled", async () => {
+    failUnlinkPatch();
+    const onLeave = vi.fn();
+    const { actions, confirmation } = await openUnlinkConfirmation(onLeave);
+    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.unlinkError));
+    const cancelButton = within(confirmation).getByRole("button", { name: unlinkDialog.cancel });
+    await waitFor(() => expect(cancelButton).toBeEnabled());
+
+    await userEvent.click(cancelButton);
+
+    await waitFor(() => expect(actions).toHaveFocus());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus on the unlink confirm button while the request is pending", async () => {
+    const release = holdUnlinkPatch();
+    const { confirmation } = await openUnlinkConfirmation(vi.fn());
+    const confirm = within(confirmation).getByRole("button", { name: unlinkDialog.confirm });
+
+    await userEvent.click(confirm);
+
+    await waitFor(() => expect(confirm).toHaveTextContent(unlinkDialog.unlinking));
+    expect(confirm).toHaveFocus();
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    expect(confirm).not.toBeDisabled();
+    release();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  it("sends a single PATCH when the unlink is confirmed again while pending", async () => {
+    const release = holdUnlinkPatch();
+    const { confirmation } = await openUnlinkConfirmation(vi.fn());
+    const confirm = within(confirmation).getByRole("button", { name: unlinkDialog.confirm });
+
+    await userEvent.click(confirm);
+    await waitFor(() => expect(confirm).toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(confirm);
+
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+    expect(confirmation).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 });

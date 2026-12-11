@@ -28,6 +28,7 @@ describe("book notes tab URL state", () => {
   it("falls back to the defaults for an empty URL", () => {
     expect(stateFrom("")).toEqual({
       noteCategory: [],
+      noteCharacter: [],
       noteCustomCategory: [],
       noteFilter: "all",
       noteQ: "",
@@ -42,6 +43,7 @@ describe("book notes tab URL state", () => {
       ),
     ).toEqual({
       noteCategory: ["plot", "question"],
+      noteCharacter: [],
       noteCustomCategory: ["Lore"],
       noteFilter: "pinned",
       noteQ: "dune",
@@ -95,6 +97,7 @@ describe("book notes tab params", () => {
   it("scopes the default list to the book with notes-only search", () => {
     expect(toBookNotesListParams(BOOK_ID, stateFrom(""))).toEqual({
       book: [BOOK_ID],
+      contextBookId: BOOK_ID,
       filter: "all",
       pageSize: 20,
       scope: "books",
@@ -111,6 +114,7 @@ describe("book notes tab params", () => {
     expect(toBookNotesListParams(BOOK_ID, state)).toEqual({
       book: [BOOK_ID],
       category: ["plot"],
+      contextBookId: BOOK_ID,
       customCategory: ["Lore"],
       filter: "favorite",
       pageSize: 20,
@@ -122,6 +126,7 @@ describe("book notes tab params", () => {
     expect(toBookNotesFacetsParams(BOOK_ID, state)).toEqual({
       book: [BOOK_ID],
       category: ["plot"],
+      contextBookId: BOOK_ID,
       customCategory: ["Lore"],
       search: "dune",
       searchIn: "notes",
@@ -143,6 +148,7 @@ describe("book notes tab reset patches", () => {
   it("splits the filter reset from the search reset", () => {
     expect(BOOK_NOTES_TAB_RESET.filters).toEqual({
       noteCategory: null,
+      noteCharacter: null,
       noteCustomCategory: null,
       noteFilter: null,
     });

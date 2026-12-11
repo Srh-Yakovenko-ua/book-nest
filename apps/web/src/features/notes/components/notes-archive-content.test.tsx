@@ -97,6 +97,20 @@ describe("NotesArchiveContent", () => {
     expect(onClearFilters).toHaveBeenCalledOnce();
   });
 
+  it("explains why the character filter leaves no spoiler notes", async () => {
+    const { onClearFilters } = renderContent({ kind: "empty", reason: "spoilerCharacters" });
+
+    expect(
+      screen.getByText("Спойлерні нотатки не фільтруються за персонажами"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Фільтр за персонажами показує лише нотатки без спойлерів/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+
+    expect(onClearFilters).toHaveBeenCalledOnce();
+  });
+
   it("retries the first page after it fails", async () => {
     const { onRetry } = renderContent({ kind: "error" });
 

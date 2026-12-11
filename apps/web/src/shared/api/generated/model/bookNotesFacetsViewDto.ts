@@ -8,6 +8,7 @@
 import type { BookNotesFacetsViewDtoAuthorsItem } from "./bookNotesFacetsViewDtoAuthorsItem";
 import type { BookNotesFacetsViewDtoBooksItem } from "./bookNotesFacetsViewDtoBooksItem";
 import type { BookNotesFacetsViewDtoCategoriesItem } from "./bookNotesFacetsViewDtoCategoriesItem";
+import type { BookNotesFacetsViewDtoCharactersItem } from "./bookNotesFacetsViewDtoCharactersItem";
 import type { BookNotesFacetsViewDtoCustomCategoriesItem } from "./bookNotesFacetsViewDtoCustomCategoriesItem";
 import type { BookNotesFacetsViewDtoQuickCounts } from "./bookNotesFacetsViewDtoQuickCounts";
 
@@ -22,4 +23,6 @@ export interface BookNotesFacetsViewDto {
   authors: BookNotesFacetsViewDtoAuthorsItem[];
   /** Books holding a note of the scope, with their note counts. The list answers to search and every advanced filter except its own dimension and the quick filter, so picking one value never makes another value of the same dimension disappear. */
   books: BookNotesFacetsViewDtoBooksItem[];
+  /** Active characters linked to non-spoiler notes of the scope, with their distinct note counts, the context character left out. The list answers to search and every advanced filter except its own dimension and the quick filter, so picking one value never makes another value of the same dimension disappear. */
+  characters: BookNotesFacetsViewDtoCharactersItem[];
 }

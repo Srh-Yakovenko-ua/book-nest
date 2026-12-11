@@ -13,4 +13,6 @@ export const NOTE_CATEGORY_OPTIONS = [
   "other",
 ] as const satisfies readonly NoteCategory[];
 
+export const NOTE_CHARACTERS_CATEGORY = "characters" satisfies NoteCategory;
+
 export const NOTE_CUSTOM_CATEGORY = "other" satisfies NoteCategory;

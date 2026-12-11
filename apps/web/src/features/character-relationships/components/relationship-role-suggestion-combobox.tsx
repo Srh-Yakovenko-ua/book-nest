@@ -8,6 +8,9 @@ import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 
+import type { PickerStatusMessage } from "@/components/picker-status";
+
+import { keepPickerInputFocus, PickerRetryItem, PickerStatus } from "@/components/picker-status";
 import { TruncatedText } from "@/components/truncated-text";
 import { CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -19,15 +22,9 @@ import type {
   RelationshipRoleSuggestions,
   RelationshipRoleSuggestionsState,
 } from "../api/use-relationship-role-suggestions";
-import type { RelationshipPickerStatusMessage } from "./relationship-picker-status";
 
 import { useRelationshipRoleSuggestions } from "../api/use-relationship-role-suggestions";
 import { isPopupOpenKey, keepCaretKeysInInput } from "./relationship-command-keys";
-import {
-  keepPickerInputFocus,
-  RelationshipPickerRetryItem,
-  RelationshipPickerStatus,
-} from "./relationship-picker-status";
 import { useCommandInputExpanded } from "./use-command-input-expanded";
 
 const ROLE_COMBOBOX = {
@@ -117,7 +114,7 @@ export function RelationshipRoleSuggestionCombobox({
             onOpenAutoFocus={(event) => event.preventDefault()}
             sideOffset={6}
           >
-            <RelationshipPickerStatus
+            <PickerStatus
               loadMoreErrorText={t("suggestions.loadMoreError")}
               message={toStatusMessage({
                 isBrowsing: value.trim() === "",
@@ -187,7 +184,7 @@ function RoleSuggestionResults({
           ))
         : null}
       {state.kind === "error" || suggestions.isLoadMoreError ? (
-        <RelationshipPickerRetryItem onRetry={suggestions.retry} />
+        <PickerRetryItem onRetry={suggestions.retry} />
       ) : null}
     </CommandList>
   );
@@ -201,7 +198,7 @@ function toStatusMessage({
   isBrowsing: boolean;
   state: RelationshipRoleSuggestionsState;
   t: ReturnType<typeof useTranslations<"relationships.editor.labels">>;
-}): Nullable<RelationshipPickerStatusMessage> {
+}): Nullable<PickerStatusMessage> {
   switch (state.kind) {
     case "empty":
       return {

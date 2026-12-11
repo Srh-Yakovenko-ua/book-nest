@@ -1,10 +1,6 @@
 import type { EntityNotesView, NoteDeletionResult, NoteView } from "@app/shared";
 
-import {
-  CreateNoteInputSchema,
-  CreateSeriesNoteInputSchema,
-  UpdateNoteInputSchema,
-} from "@app/shared";
+import { CreateNoteInputSchema, UpdateNoteInputSchema } from "@app/shared";
 import {
   Body,
   Controller,
@@ -38,7 +34,10 @@ import { CurrentUser, JwtProtected } from "../../auth/index.js";
 import { NoteLifecycleService } from "../application/note-lifecycle.service.js";
 import { NotesService } from "../application/notes.service.js";
 import { CreateNoteInputDto } from "./input-dto/create-note.input-dto.js";
-import { CreateSeriesNoteInputDto } from "./input-dto/create-series-note.input-dto.js";
+import {
+  CreateSeriesNoteInputDto,
+  CreateSeriesNoteRequestSchema,
+} from "./input-dto/create-series-note.input-dto.js";
 import { UpdateNoteInputDto } from "./input-dto/update-note.input-dto.js";
 import { EntityNotesViewDto } from "./view-dto/entity-notes.view-dto.js";
 import { NoteDeletionResultDto } from "./view-dto/note-deletion-result.view-dto.js";
@@ -110,7 +109,7 @@ export class NoteController {
   createSeriesNote(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodBodyPipe(CreateSeriesNoteInputSchema)) body: CreateSeriesNoteInputDto,
+    @Body(new ZodBodyPipe(CreateSeriesNoteRequestSchema)) body: CreateSeriesNoteInputDto,
   ): Promise<NoteView> {
     return this.notesService.createSeriesNote(user.id, id, body);
   }

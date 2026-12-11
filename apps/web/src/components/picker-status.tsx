@@ -11,10 +11,10 @@ import { CommandItem } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 
 const PICKER_STATUS = {
-  retryValue: "relationship-picker-retry",
+  retryValue: "picker-retry",
 } as const;
 
-export type RelationshipPickerStatusMessage = {
+export type PickerStatusMessage = {
   hint?: string;
   text: string;
   tone: "error" | "info" | "progress";
@@ -29,7 +29,7 @@ export function keepPickerInputFocus(event: MouseEvent<HTMLDivElement>) {
   event.preventDefault();
 }
 
-export function RelationshipPickerRetryItem({ onRetry }: { onRetry: () => void }) {
+export function PickerRetryItem({ onRetry }: { onRetry: () => void }) {
   const t = useTranslations("common");
 
   return (
@@ -45,13 +45,13 @@ export function RelationshipPickerRetryItem({ onRetry }: { onRetry: () => void }
   );
 }
 
-export function RelationshipPickerStatus({
+export function PickerStatus({
   loadMoreErrorText,
   message,
   pagination,
 }: {
   loadMoreErrorText: string;
-  message: Nullable<RelationshipPickerStatusMessage>;
+  message: Nullable<PickerStatusMessage>;
   pagination: PickerPagination;
 }) {
   const t = useTranslations("common");
@@ -89,7 +89,7 @@ function toPaginationMessage({
   loadingMoreText: string;
   loadMoreErrorText: string;
   pagination: PickerPagination;
-}): Nullable<RelationshipPickerStatusMessage> {
+}): Nullable<PickerStatusMessage> {
   if (pagination.isFetchingNextPage) return { text: loadingMoreText, tone: "progress" };
   if (pagination.isLoadMoreError) return { text: loadMoreErrorText, tone: "error" };
   return null;

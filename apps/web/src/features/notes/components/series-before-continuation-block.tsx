@@ -177,7 +177,6 @@ function BeforeContinuationNote({
         <NoteSpoilerGate entityType={note.entityType} layout="compact" onOpen={openNote} />
       ) : (
         <NotePreview
-          card={null}
           layout="compact"
           onExpand={openNote}
           text={note.text}

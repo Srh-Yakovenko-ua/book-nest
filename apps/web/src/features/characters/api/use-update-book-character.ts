@@ -7,6 +7,13 @@ import { bookCharactersControllerUpdateInBook } from "@/shared/api/generated/end
 
 import { characterChangeEffects } from "./character-change-effects";
 
+const NOTE_VISIBLE_BOOK_CHARACTER_FIELDS = [
+  "displayName",
+  "displayNameIsSpoiler",
+  "portraitIsSpoiler",
+  "portraitMediaId",
+] as const satisfies readonly (keyof UpdateBookCharacter)[];
+
 type UpdateBookCharacterVariables = {
   bookId: string;
   characterId: string;
@@ -25,10 +32,13 @@ export function useUpdateBookCharacter() {
       CharacterDetailsViewSchema.parse(
         await bookCharactersControllerUpdateInBook(bookId, characterId, input),
       ),
-    onSuccess: (_character, { bookId }) => {
+    onSuccess: (_character, { bookId, input }) => {
+      const touchesNoteCharacters = NOTE_VISIBLE_BOOK_CHARACTER_FIELDS.some(
+        (field) => input[field] !== undefined,
+      );
       void characterChangeEffects.charactersChanged(queryClient, {
         bookId,
-        change: "updatedInBook",
+        change: touchesNoteCharacters ? "renamedInBook" : "updatedInBook",
       });
     },
   });

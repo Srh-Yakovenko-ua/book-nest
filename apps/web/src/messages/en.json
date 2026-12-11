@@ -6440,6 +6440,10 @@
         "description": "Try changing your search query or filters.",
         "clear": "Reset filters"
       },
+      "emptySpoilerCharacters": {
+        "title": "Spoiler notes are not filtered by character",
+        "description": "The character filter shows only notes without spoilers. Remove the characters from the filter or choose another quick filter."
+      },
       "emptyFilters": {
         "title": "No notes match these filters",
         "description": "Try changing or resetting the filters.",
@@ -6511,7 +6515,9 @@
           "status": "Publication status",
           "reading": "Reading state",
           "hasPage": "Page",
-          "hasChapter": "Chapter"
+          "hasChapter": "Chapter",
+          "character": "Characters",
+          "otherCharacters": "Other characters"
         },
         "fields": {
           "book": {
@@ -6538,6 +6544,12 @@
             "placeholder": "Choose categories...",
             "search": "Search categories",
             "empty": "No categories found"
+          },
+          "character": {
+            "placeholder": "Choose characters...",
+            "search": "Search characters",
+            "empty": "No characters found in notes",
+            "hint": "The character filter shows only notes without spoilers."
           }
         },
         "presence": {
@@ -6555,7 +6567,12 @@
         "status": "Status: {name}",
         "reading": "Reading: {name}",
         "loading": "loading…",
-        "notFound": "not found"
+        "notFound": "not found",
+        "character": "Character: {name}"
+      },
+      "character": {
+        "searchLabel": "Search character notes",
+        "searchPlaceholder": "Search by text or page number…"
       }
     },
     "categories": {
@@ -6604,7 +6621,8 @@
       "edit": "Edit",
       "pin": "Pinned note",
       "favorite": "Favorite note",
-      "delete": "Delete"
+      "delete": "Delete",
+      "unlinkCharacter": "Unlink from character"
     },
     "form": {
       "createTitle": "Add a note",
@@ -6626,7 +6644,8 @@
         "results": "Your books",
         "resultsCount": "Showing {count, plural, one {# book} other {# books}}",
         "retry": "Try again",
-        "search": "Search books by title or author"
+        "search": "Search books by title or author",
+        "choose": "Choose a book"
       },
       "seriesPicker": {
         "change": "Change",
@@ -6667,10 +6686,28 @@
       "favorite": "Add note to favorites",
       "favoriteHelp": "Favorite notes are easy to find with the filter.",
       "pinned": "Pin note",
-      "pinnedHelp": "Pinned notes are shown first.",
+      "pinnedHelp": "Find pinned notes quickly with the filter or the sort.",
       "cancel": "Cancel",
       "submitCreate": "Save note",
-      "submitEdit": "Save changes"
+      "submitEdit": "Save changes",
+      "characters": {
+        "label": "Linked characters",
+        "selected": "Selected characters",
+        "remove": "Remove {name}",
+        "add": "Add character",
+        "search": "Search characters",
+        "results": "Book characters",
+        "loadMoreError": "Could not load more characters",
+        "limitReached": "You can link up to {max} characters.",
+        "pickBookFirst": "Choose a book first to link characters.",
+        "help": "The note will appear in the profiles of the selected characters.",
+        "emptyBook": "This book has no characters yet",
+        "empty": "No characters found",
+        "error": "Could not load characters",
+        "hint": "Type at least 2 characters",
+        "loading": "Loading characters…",
+        "fixed": "The current character stays linked to this note"
+      }
     },
     "errors": {
       "textEmpty": "Enter the note text.",
@@ -6683,11 +6720,12 @@
       "entityRequired": {
         "book": "Choose a book.",
         "series": "Choose a series."
-      }
+      },
+      "charactersTooMany": "You can link up to {max} characters."
     },
     "deleteDialog": {
       "title": "Delete note?",
-      "description": "This action cannot be undone. The note will be removed from your archive.",
+      "description": "The note will be removed from the book, the archive and every linked character's profile and moved to the trash.",
       "cancel": "Cancel",
       "confirm": "Delete",
       "deleting": "Deleting..."
@@ -6702,7 +6740,10 @@
       "favorited": "Note added to favorites.",
       "unfavorited": "Note removed from favorites.",
       "pinned": "Note pinned.",
-      "unpinned": "Note unpinned."
+      "unpinned": "Note unpinned.",
+      "updatedDetached": "Note updated. It is no longer linked to this character.",
+      "unlinked": "Note unlinked from the character.",
+      "unlinkError": "Could not unlink the note."
     },
     "states": {
       "loading": "Loading notes...",
@@ -6797,6 +6838,41 @@
         "recapSubtitle": "From your notes on earlier parts",
         "viewAll": "View all series notes"
       }
+    },
+    "characters": {
+      "listLabel": "Linked characters",
+      "showAll": "Show all characters, {count} more"
+    },
+    "unlinkDialog": {
+      "title": "Unlink the note from this character?",
+      "description": "The note stays in the book, the archive and other characters' profiles.",
+      "cancel": "Cancel",
+      "confirm": "Unlink",
+      "unlinking": "Unlinking..."
+    },
+    "characterTab": {
+      "title": "Character notes",
+      "empty": {
+        "title": "No notes about this character yet",
+        "description": "Keep your thoughts and observations while reading."
+      },
+      "noBooks": {
+        "title": "This character is not in any book yet",
+        "description": "Notes belong to a book. Add the character to a book to write notes."
+      },
+      "resultsFound": "{count, plural, one {Found # note} other {Found # notes}}"
+    },
+    "characterHub": {
+      "recentTitle": "Recent notes",
+      "emptyTitle": "My notes",
+      "emptyDescription": "Keep your thoughts and observations while reading.",
+      "error": "Could not load notes.",
+      "retry": "Try again",
+      "loading": "Loading notes…",
+      "all": "All notes ({count})",
+      "spoilerTitle": "Spoiler note",
+      "spoilerHint": "Open to read",
+      "untitled": "Untitled note"
     }
   },
   "genres": {
@@ -8662,7 +8738,8 @@
       "tabs": {
         "facts": "Facts",
         "overview": "Overview",
-        "relationships": "Relationships"
+        "relationships": "Relationships",
+        "notes": "Notes"
       },
       "toast": {
         "created": "Fact added",
@@ -8872,15 +8949,18 @@
             "facts": "Facts about the character in this book",
             "factsChooseBook": "Facts are kept per book. Choose a book.",
             "relationships": "The character’s relationships in this book",
-            "relationshipsGlobal": "The character’s relationships across all books"
+            "relationshipsGlobal": "The character’s relationships across all books",
+            "notes": "Notes about the character"
           },
           "label": "Character at a glance",
           "relationships": "{count, plural, one {relationship} other {relationships}}",
           "unknown": {
             "characters": "characters",
             "facts": "facts",
-            "relationships": "relationships"
-          }
+            "relationships": "relationships",
+            "notes": "notes"
+          },
+          "notes": "{count, plural, one {note} other {notes}}"
         }
       },
       "impressionCard": "Personal impressions",

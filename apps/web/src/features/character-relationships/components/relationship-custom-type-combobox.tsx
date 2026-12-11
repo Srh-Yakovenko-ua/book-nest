@@ -12,6 +12,9 @@ import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 
+import type { PickerStatusMessage } from "@/components/picker-status";
+
+import { keepPickerInputFocus, PickerRetryItem, PickerStatus } from "@/components/picker-status";
 import { TruncatedText } from "@/components/truncated-text";
 import { CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -24,16 +27,10 @@ import type {
   RelationshipCustomTypeSuggestionsState,
 } from "../api/use-relationship-custom-type-suggestions";
 import type { RelationshipCustomTypeChoice } from "../model/relationship-create-type-actions";
-import type { RelationshipPickerStatusMessage } from "./relationship-picker-status";
 
 import { useRelationshipCustomTypeSuggestions } from "../api/use-relationship-custom-type-suggestions";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { isPopupOpenKey, keepCaretKeysInInput } from "./relationship-command-keys";
-import {
-  keepPickerInputFocus,
-  RelationshipPickerRetryItem,
-  RelationshipPickerStatus,
-} from "./relationship-picker-status";
 import { useCommandInputExpanded } from "./use-command-input-expanded";
 
 const CUSTOM_TYPE_COMBOBOX = {
@@ -147,7 +144,7 @@ export function RelationshipCustomTypeCombobox({
             onOpenAutoFocus={(event) => event.preventDefault()}
             sideOffset={6}
           >
-            <RelationshipPickerStatus
+            <PickerStatus
               loadMoreErrorText={t("customType.loadMoreError")}
               message={toStatusMessage({
                 isBrowsing: typedName === "",
@@ -231,7 +228,7 @@ function SuggestionResults({
           ))
         : null}
       {state.kind === "error" || suggestions.isLoadMoreError ? (
-        <RelationshipPickerRetryItem onRetry={suggestions.retry} />
+        <PickerRetryItem onRetry={suggestions.retry} />
       ) : null}
     </CommandList>
   );
@@ -260,7 +257,7 @@ function toStatusMessage({
   isBrowsing: boolean;
   state: RelationshipCustomTypeSuggestionsState;
   t: ReturnType<typeof useTranslations<"relationships.editor">>;
-}): Nullable<RelationshipPickerStatusMessage> {
+}): Nullable<PickerStatusMessage> {
   switch (state.kind) {
     case "empty":
       return {

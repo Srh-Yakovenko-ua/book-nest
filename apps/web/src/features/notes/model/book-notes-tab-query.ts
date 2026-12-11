@@ -27,6 +27,7 @@ export type BookNotesTabSort = (typeof BOOK_NOTES_TAB.sortOptions)[number];
 
 export const BOOK_NOTES_TAB_PARSERS = {
   noteCategory: NOTES_ARCHIVE_PARSERS.books.category,
+  noteCharacter: NOTES_ARCHIVE_PARSERS.books.character,
   noteCustomCategory: NOTES_ARCHIVE_PARSERS.books.customCategory,
   noteFilter: NOTES_ARCHIVE_PARSERS.books.filter,
   noteQ: NOTES_ARCHIVE_PARSERS.books.q,
@@ -40,7 +41,7 @@ export type BookNotesTabState = inferParserType<typeof BOOK_NOTES_TAB_PARSERS>;
 type BookNotesTabResetPatch = Partial<Record<keyof BookNotesTabState, null>>;
 
 export const BOOK_NOTES_TAB_RESET = {
-  filters: { noteCategory: null, noteCustomCategory: null, noteFilter: null },
+  filters: { noteCategory: null, noteCharacter: null, noteCustomCategory: null, noteFilter: null },
   search: { noteQ: null },
 } satisfies Record<string, BookNotesTabResetPatch>;
 
@@ -60,6 +61,7 @@ export function hasActiveBookNotesFilters(state: BookNotesTabState): boolean {
   return (
     state.noteFilter !== NOTES_ARCHIVE.filterDefault ||
     state.noteCategory.length > 0 ||
+    state.noteCharacter.length > 0 ||
     state.noteCustomCategory.length > 0
   );
 }
@@ -72,9 +74,11 @@ export function toBookNotesFacetsParams(
 
   return {
     book: [bookId],
+    contextBookId: bookId,
     searchIn: BOOK_NOTES_TAB.searchIn,
     ...(search === "" ? {} : { search }),
     ...(state.noteCategory.length === 0 ? {} : { category: state.noteCategory }),
+    ...(state.noteCharacter.length === 0 ? {} : { character: state.noteCharacter }),
     ...(state.noteCustomCategory.length === 0 ? {} : { customCategory: state.noteCustomCategory }),
   };
 }

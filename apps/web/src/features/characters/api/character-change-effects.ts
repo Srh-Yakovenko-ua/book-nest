@@ -3,23 +3,27 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { QueryKeyMatcher } from "@/lib/query-keys";
 
 import { bookKeys, matchesAnyBookChapters } from "@/features/books/api/book-keys";
+import { matchesNotesKey } from "@/features/notes/api/notes-keys";
 import { matchesTagAggregateKey } from "@/features/tags/api/tags-keys";
 import { assertNever } from "@/lib/assert-never";
 import { matchesAnyKeyPrefix } from "@/lib/query-keys";
 
 import { invalidateCharacterIdentityViews } from "./character-identity-sync";
 
-type CharacterKeyFamily = "bookChapters" | "tagAggregates";
+type CharacterKeyFamily = "bookChapters" | "notes" | "tagAggregates";
 
 const CHARACTER_CHANGE_EFFECTS = {
   createdInBook: ["tagAggregates"],
-  restored: ["bookChapters", "tagAggregates"],
-  softDeleted: ["bookChapters", "tagAggregates"],
-  unlinkedFromBook: ["bookChapters"],
+  renamed: ["notes"],
+  renamedInBook: ["bookChapters", "notes", "tagAggregates"],
+  restored: ["bookChapters", "notes", "tagAggregates"],
+  softDeleted: ["bookChapters", "notes", "tagAggregates"],
+  unlinkedFromBook: ["bookChapters", "notes"],
+  updated: [],
   updatedInBook: ["bookChapters", "tagAggregates"],
 } as const satisfies Record<string, readonly CharacterKeyFamily[]>;
 
-type BookScopedCharacterChange = "unlinkedFromBook" | "updatedInBook";
+type BookScopedCharacterChange = "renamedInBook" | "unlinkedFromBook" | "updatedInBook";
 
 type CharacterChange = keyof typeof CHARACTER_CHANGE_EFFECTS;
 
@@ -30,6 +34,7 @@ type CharacterChangeInput =
 function characterKeyFamilies(input: CharacterChangeInput) {
   return {
     bookChapters: matchesChangedChapters(input),
+    notes: matchesNotesKey,
     tagAggregates: matchesTagAggregateKey,
   } as const satisfies Record<CharacterKeyFamily, QueryKeyMatcher>;
 }
@@ -49,9 +54,12 @@ function charactersChanged(queryClient: QueryClient, input: CharacterChangeInput
 function matchesChangedChapters(input: CharacterChangeInput): QueryKeyMatcher {
   switch (input.change) {
     case "createdInBook":
+    case "renamed":
     case "restored":
     case "softDeleted":
+    case "updated":
       return matchesAnyBookChapters;
+    case "renamedInBook":
     case "unlinkedFromBook":
     case "updatedInBook":
       return matchesAnyKeyPrefix(bookKeys.chapters(input.bookId));

@@ -66,6 +66,55 @@ export const NoteControllerListBookNotesResponse = zod.object({
         ])
         .nullable(),
       chapter: zod.string().nullable(),
+      characters: zod
+        .array(
+          zod.object({
+            avatar: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable(),
+            characterId: zod.string(),
+            displayName: zod
+              .string()
+              .nullable()
+              .describe("The name used in the note book, null when absent or marked as a spoiler."),
+            name: zod.string(),
+            portrait: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable()
+              .describe(
+                "The portrait used in the note book, null when absent or marked as a spoiler.",
+              ),
+          }),
+        )
+        .describe("Active characters linked to the note in its book; empty for series notes."),
       createdAt: zod.string(),
       customCategory: zod.string().nullable(),
       entityType: zod.enum(["book", "series"]),
@@ -126,6 +175,11 @@ export const NoteControllerCreateBookNoteParams = zod.object({
 
 export const noteControllerCreateBookNoteBodyChapterMax = 100;
 
+export const noteControllerCreateBookNoteBodyCharacterIdsItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const noteControllerCreateBookNoteBodyCharacterIdsMax = 20;
+
 export const noteControllerCreateBookNoteBodyCustomCategoryMax = 100;
 
 export const noteControllerCreateBookNoteBodyIsFavoriteDefault = false;
@@ -155,6 +209,13 @@ export const NoteControllerCreateBookNoteBody = zod.object({
     ])
     .nullish(),
   chapter: zod.string().max(noteControllerCreateBookNoteBodyChapterMax).nullish(),
+  characterIds: zod
+    .array(zod.uuid().regex(noteControllerCreateBookNoteBodyCharacterIdsItemRegExp))
+    .max(noteControllerCreateBookNoteBodyCharacterIdsMax)
+    .optional()
+    .describe(
+      "Global character ids to link, each one appearing in the note book. On update an omitted list keeps the links, an empty list clears the visible ones, any other list replaces them; links to trashed characters are kept.",
+    ),
   customCategory: zod.string().max(noteControllerCreateBookNoteBodyCustomCategoryMax).nullish(),
   isFavorite: zod.boolean().default(noteControllerCreateBookNoteBodyIsFavoriteDefault),
   isPinned: zod.boolean().default(noteControllerCreateBookNoteBodyIsPinnedDefault),
@@ -215,6 +276,53 @@ export const NoteControllerCreateBookNoteResponse = zod.object({
     ])
     .nullable(),
   chapter: zod.string().nullable(),
+  characters: zod
+    .array(
+      zod.object({
+        avatar: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable(),
+        characterId: zod.string(),
+        displayName: zod
+          .string()
+          .nullable()
+          .describe("The name used in the note book, null when absent or marked as a spoiler."),
+        name: zod.string(),
+        portrait: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable()
+          .describe("The portrait used in the note book, null when absent or marked as a spoiler."),
+      }),
+    )
+    .describe("Active characters linked to the note in its book; empty for series notes."),
   createdAt: zod.string(),
   customCategory: zod.string().nullable(),
   entityType: zod.enum(["book", "series"]),
@@ -319,6 +427,55 @@ export const NoteControllerListSeriesNotesResponse = zod.object({
         ])
         .nullable(),
       chapter: zod.string().nullable(),
+      characters: zod
+        .array(
+          zod.object({
+            avatar: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable(),
+            characterId: zod.string(),
+            displayName: zod
+              .string()
+              .nullable()
+              .describe("The name used in the note book, null when absent or marked as a spoiler."),
+            name: zod.string(),
+            portrait: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable()
+              .describe(
+                "The portrait used in the note book, null when absent or marked as a spoiler.",
+              ),
+          }),
+        )
+        .describe("Active characters linked to the note in its book; empty for series notes."),
       createdAt: zod.string(),
       customCategory: zod.string().nullable(),
       entityType: zod.enum(["book", "series"]),
@@ -457,6 +614,53 @@ export const NoteControllerCreateSeriesNoteResponse = zod.object({
     ])
     .nullable(),
   chapter: zod.string().nullable(),
+  characters: zod
+    .array(
+      zod.object({
+        avatar: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable(),
+        characterId: zod.string(),
+        displayName: zod
+          .string()
+          .nullable()
+          .describe("The name used in the note book, null when absent or marked as a spoiler."),
+        name: zod.string(),
+        portrait: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable()
+          .describe("The portrait used in the note book, null when absent or marked as a spoiler."),
+      }),
+    )
+    .describe("Active characters linked to the note in its book; empty for series notes."),
   createdAt: zod.string(),
   customCategory: zod.string().nullable(),
   entityType: zod.enum(["book", "series"]),
@@ -511,6 +715,11 @@ export const NoteControllerEditNoteParams = zod.object({
 
 export const noteControllerEditNoteBodyChapterMax = 100;
 
+export const noteControllerEditNoteBodyCharacterIdsItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const noteControllerEditNoteBodyCharacterIdsMax = 20;
+
 export const noteControllerEditNoteBodyCustomCategoryMax = 100;
 
 export const noteControllerEditNoteBodyPageExclusiveMin = 0;
@@ -537,6 +746,13 @@ export const NoteControllerEditNoteBody = zod.object({
     ])
     .nullish(),
   chapter: zod.string().max(noteControllerEditNoteBodyChapterMax).nullish(),
+  characterIds: zod
+    .array(zod.uuid().regex(noteControllerEditNoteBodyCharacterIdsItemRegExp))
+    .max(noteControllerEditNoteBodyCharacterIdsMax)
+    .optional()
+    .describe(
+      "Global character ids to link, each one appearing in the note book. On update an omitted list keeps the links, an empty list clears the visible ones, any other list replaces them; links to trashed characters are kept.",
+    ),
   customCategory: zod.string().max(noteControllerEditNoteBodyCustomCategoryMax).nullish(),
   isFavorite: zod.boolean().optional(),
   isPinned: zod.boolean().optional(),
@@ -597,6 +813,53 @@ export const NoteControllerEditNoteResponse = zod.object({
     ])
     .nullable(),
   chapter: zod.string().nullable(),
+  characters: zod
+    .array(
+      zod.object({
+        avatar: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable(),
+        characterId: zod.string(),
+        displayName: zod
+          .string()
+          .nullable()
+          .describe("The name used in the note book, null when absent or marked as a spoiler."),
+        name: zod.string(),
+        portrait: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable()
+          .describe("The portrait used in the note book, null when absent or marked as a spoiler."),
+      }),
+    )
+    .describe("Active characters linked to the note in its book; empty for series notes."),
   createdAt: zod.string(),
   customCategory: zod.string().nullable(),
   entityType: zod.enum(["book", "series"]),
@@ -765,6 +1028,17 @@ export const notesControllerBookFacetsQueryBookItemRegExp = new RegExp(
 );
 export const notesControllerBookFacetsQueryBookMax = 100;
 
+export const notesControllerBookFacetsQueryCharacterItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const notesControllerBookFacetsQueryCharacterMax = 100;
+
+export const notesControllerBookFacetsQueryContextBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const notesControllerBookFacetsQueryContextCharacterIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
 export const notesControllerBookFacetsQuerySearchMax = 100;
 
 export const notesControllerBookFacetsQuerySearchInDefault = `notes_and_book`;
@@ -799,6 +1073,25 @@ export const NotesControllerBookFacetsQueryParams = zod.object({
     .array(zod.uuid().regex(notesControllerBookFacetsQueryBookItemRegExp))
     .max(notesControllerBookFacetsQueryBookMax)
     .optional(),
+  character: zod
+    .array(zod.uuid().regex(notesControllerBookFacetsQueryCharacterItemRegExp))
+    .max(notesControllerBookFacetsQueryCharacterMax)
+    .optional()
+    .describe(
+      "Optional character filter: a note matches when it is not a spoiler and links any of these characters.",
+    ),
+  contextBookId: zod
+    .uuid()
+    .regex(notesControllerBookFacetsQueryContextBookIdRegExp)
+    .optional()
+    .describe("Fixed scope: only notes of this book. Never cleared by facet self-exclusion."),
+  contextCharacterId: zod
+    .uuid()
+    .regex(notesControllerBookFacetsQueryContextCharacterIdRegExp)
+    .optional()
+    .describe(
+      "Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.",
+    ),
   hasChapter: zod.enum(["true", "false"]).optional(),
   hasPage: zod.enum(["true", "false"]).optional(),
   search: zod.string().max(notesControllerBookFacetsQuerySearchMax).optional(),
@@ -833,6 +1126,9 @@ export const notesControllerBookFacetsResponseAuthorsItemCountMax = 900719925474
 
 export const notesControllerBookFacetsResponseBooksItemCountMin = 0;
 export const notesControllerBookFacetsResponseBooksItemCountMax = 9007199254740991;
+
+export const notesControllerBookFacetsResponseCharactersItemCountMin = 0;
+export const notesControllerBookFacetsResponseCharactersItemCountMax = 9007199254740991;
 
 export const NotesControllerBookFacetsResponse = zod.object({
   categories: zod
@@ -930,6 +1226,20 @@ export const NotesControllerBookFacetsResponse = zod.object({
     )
     .describe(
       "Books holding a note of the scope, with their note counts. The list answers to search and every advanced filter except its own dimension and the quick filter, so picking one value never makes another value of the same dimension disappear.",
+    ),
+  characters: zod
+    .array(
+      zod.object({
+        count: zod
+          .int()
+          .min(notesControllerBookFacetsResponseCharactersItemCountMin)
+          .max(notesControllerBookFacetsResponseCharactersItemCountMax),
+        id: zod.string(),
+        name: zod.string(),
+      }),
+    )
+    .describe(
+      "Active characters linked to non-spoiler notes of the scope, with their distinct note counts, the context character left out. The list answers to search and every advanced filter except its own dimension and the quick filter, so picking one value never makes another value of the same dimension disappear.",
     ),
 });
 
@@ -1097,6 +1407,57 @@ export const NotesControllerBookOverviewResponse = zod.object({
           ])
           .nullable(),
         chapter: zod.string().nullable(),
+        characters: zod
+          .array(
+            zod.object({
+              avatar: zod
+                .object({
+                  contentType: zod.string(),
+                  createdAt: zod.string(),
+                  height: zod.number(),
+                  id: zod.string(),
+                  kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                  name: zod.string().nullable(),
+                  sizeBytes: zod.number(),
+                  urls: zod.object({
+                    card: zod.string(),
+                    full: zod.string(),
+                    thumb: zod.string(),
+                  }),
+                  width: zod.number(),
+                })
+                .nullable(),
+              characterId: zod.string(),
+              displayName: zod
+                .string()
+                .nullable()
+                .describe(
+                  "The name used in the note book, null when absent or marked as a spoiler.",
+                ),
+              name: zod.string(),
+              portrait: zod
+                .object({
+                  contentType: zod.string(),
+                  createdAt: zod.string(),
+                  height: zod.number(),
+                  id: zod.string(),
+                  kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                  name: zod.string().nullable(),
+                  sizeBytes: zod.number(),
+                  urls: zod.object({
+                    card: zod.string(),
+                    full: zod.string(),
+                    thumb: zod.string(),
+                  }),
+                  width: zod.number(),
+                })
+                .nullable()
+                .describe(
+                  "The portrait used in the note book, null when absent or marked as a spoiler.",
+                ),
+            }),
+          )
+          .describe("Active characters linked to the note in its book; empty for series notes."),
         createdAt: zod.string(),
         customCategory: zod.string().nullable(),
         entityType: zod.enum(["book", "series"]),
@@ -1461,6 +1822,59 @@ export const NotesControllerSeriesOverviewResponse = zod.object({
               ])
               .nullable(),
             chapter: zod.string().nullable(),
+            characters: zod
+              .array(
+                zod.object({
+                  avatar: zod
+                    .object({
+                      contentType: zod.string(),
+                      createdAt: zod.string(),
+                      height: zod.number(),
+                      id: zod.string(),
+                      kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                      name: zod.string().nullable(),
+                      sizeBytes: zod.number(),
+                      urls: zod.object({
+                        card: zod.string(),
+                        full: zod.string(),
+                        thumb: zod.string(),
+                      }),
+                      width: zod.number(),
+                    })
+                    .nullable(),
+                  characterId: zod.string(),
+                  displayName: zod
+                    .string()
+                    .nullable()
+                    .describe(
+                      "The name used in the note book, null when absent or marked as a spoiler.",
+                    ),
+                  name: zod.string(),
+                  portrait: zod
+                    .object({
+                      contentType: zod.string(),
+                      createdAt: zod.string(),
+                      height: zod.number(),
+                      id: zod.string(),
+                      kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                      name: zod.string().nullable(),
+                      sizeBytes: zod.number(),
+                      urls: zod.object({
+                        card: zod.string(),
+                        full: zod.string(),
+                        thumb: zod.string(),
+                      }),
+                      width: zod.number(),
+                    })
+                    .nullable()
+                    .describe(
+                      "The portrait used in the note book, null when absent or marked as a spoiler.",
+                    ),
+                }),
+              )
+              .describe(
+                "Active characters linked to the note in its book; empty for series notes.",
+              ),
             createdAt: zod.string(),
             customCategory: zod.string().nullable(),
             entityType: zod.enum(["book", "series"]),
@@ -1598,6 +2012,57 @@ export const NotesControllerSeriesOverviewResponse = zod.object({
           ])
           .nullable(),
         chapter: zod.string().nullable(),
+        characters: zod
+          .array(
+            zod.object({
+              avatar: zod
+                .object({
+                  contentType: zod.string(),
+                  createdAt: zod.string(),
+                  height: zod.number(),
+                  id: zod.string(),
+                  kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                  name: zod.string().nullable(),
+                  sizeBytes: zod.number(),
+                  urls: zod.object({
+                    card: zod.string(),
+                    full: zod.string(),
+                    thumb: zod.string(),
+                  }),
+                  width: zod.number(),
+                })
+                .nullable(),
+              characterId: zod.string(),
+              displayName: zod
+                .string()
+                .nullable()
+                .describe(
+                  "The name used in the note book, null when absent or marked as a spoiler.",
+                ),
+              name: zod.string(),
+              portrait: zod
+                .object({
+                  contentType: zod.string(),
+                  createdAt: zod.string(),
+                  height: zod.number(),
+                  id: zod.string(),
+                  kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                  name: zod.string().nullable(),
+                  sizeBytes: zod.number(),
+                  urls: zod.object({
+                    card: zod.string(),
+                    full: zod.string(),
+                    thumb: zod.string(),
+                  }),
+                  width: zod.number(),
+                })
+                .nullable()
+                .describe(
+                  "The portrait used in the note book, null when absent or marked as a spoiler.",
+                ),
+            }),
+          )
+          .describe("Active characters linked to the note in its book; empty for series notes."),
         createdAt: zod.string(),
         customCategory: zod.string().nullable(),
         entityType: zod.enum(["book", "series"]),
@@ -2027,6 +2492,17 @@ export const notesControllerListBookArchiveQueryBookItemRegExp = new RegExp(
 );
 export const notesControllerListBookArchiveQueryBookMax = 100;
 
+export const notesControllerListBookArchiveQueryCharacterItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const notesControllerListBookArchiveQueryCharacterMax = 100;
+
+export const notesControllerListBookArchiveQueryContextBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const notesControllerListBookArchiveQueryContextCharacterIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
 export const notesControllerListBookArchiveQuerySearchMax = 100;
 
 export const notesControllerListBookArchiveQuerySearchInDefault = `notes_and_book`;
@@ -2069,6 +2545,25 @@ export const NotesControllerListBookArchiveQueryParams = zod.object({
     .array(zod.uuid().regex(notesControllerListBookArchiveQueryBookItemRegExp))
     .max(notesControllerListBookArchiveQueryBookMax)
     .optional(),
+  character: zod
+    .array(zod.uuid().regex(notesControllerListBookArchiveQueryCharacterItemRegExp))
+    .max(notesControllerListBookArchiveQueryCharacterMax)
+    .optional()
+    .describe(
+      "Optional character filter: a note matches when it is not a spoiler and links any of these characters.",
+    ),
+  contextBookId: zod
+    .uuid()
+    .regex(notesControllerListBookArchiveQueryContextBookIdRegExp)
+    .optional()
+    .describe("Fixed scope: only notes of this book. Never cleared by facet self-exclusion."),
+  contextCharacterId: zod
+    .uuid()
+    .regex(notesControllerListBookArchiveQueryContextCharacterIdRegExp)
+    .optional()
+    .describe(
+      "Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.",
+    ),
   hasChapter: zod.enum(["true", "false"]).optional(),
   hasPage: zod.enum(["true", "false"]).optional(),
   search: zod.string().max(notesControllerListBookArchiveQuerySearchMax).optional(),
@@ -2154,6 +2649,55 @@ export const NotesControllerListBookArchiveResponse = zod.object({
         ])
         .nullable(),
       chapter: zod.string().nullable(),
+      characters: zod
+        .array(
+          zod.object({
+            avatar: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable(),
+            characterId: zod.string(),
+            displayName: zod
+              .string()
+              .nullable()
+              .describe("The name used in the note book, null when absent or marked as a spoiler."),
+            name: zod.string(),
+            portrait: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable()
+              .describe(
+                "The portrait used in the note book, null when absent or marked as a spoiler.",
+              ),
+          }),
+        )
+        .describe("Active characters linked to the note in its book; empty for series notes."),
       createdAt: zod.string(),
       customCategory: zod.string().nullable(),
       entityType: zod.enum(["book", "series"]),
@@ -2377,6 +2921,55 @@ export const NotesControllerListSeriesArchiveResponse = zod.object({
         ])
         .nullable(),
       chapter: zod.string().nullable(),
+      characters: zod
+        .array(
+          zod.object({
+            avatar: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable(),
+            characterId: zod.string(),
+            displayName: zod
+              .string()
+              .nullable()
+              .describe("The name used in the note book, null when absent or marked as a spoiler."),
+            name: zod.string(),
+            portrait: zod
+              .object({
+                contentType: zod.string(),
+                createdAt: zod.string(),
+                height: zod.number(),
+                id: zod.string(),
+                kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+                name: zod.string().nullable(),
+                sizeBytes: zod.number(),
+                urls: zod.object({
+                  card: zod.string(),
+                  full: zod.string(),
+                  thumb: zod.string(),
+                }),
+                width: zod.number(),
+              })
+              .nullable()
+              .describe(
+                "The portrait used in the note book, null when absent or marked as a spoiler.",
+              ),
+          }),
+        )
+        .describe("Active characters linked to the note in its book; empty for series notes."),
       createdAt: zod.string(),
       customCategory: zod.string().nullable(),
       entityType: zod.enum(["book", "series"]),
