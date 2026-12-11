@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 import { useUnlinkCharacter } from "../api/use-unlink-character";
 import { getBookCharactersPath, getCharacterDetailsPath } from "../model/character-routes";
@@ -27,12 +27,14 @@ type CharacterDetailsActionsMenuProps = {
   characterId: string;
   className?: string;
   contextBookId: Nullable<string>;
+  editHref: string;
 };
 
 export function CharacterDetailsActionsMenu({
   characterId,
   className,
   contextBookId,
+  editHref,
 }: CharacterDetailsActionsMenuProps) {
   const t = useTranslations("characters.page");
   const tCard = useTranslations("characters.card");
@@ -81,15 +83,19 @@ export function CharacterDetailsActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem asChild>
+            <Link href={editHref}>
+              <UiIcon name="edit" size={16} />
+              {t("edit")}
+            </Link>
+          </DropdownMenuItem>
           {contextBookId === null ? null : (
-            <>
-              <DropdownMenuItem onSelect={() => setUnlinkOpen(true)}>
-                <UiIcon name="book-x" size={16} />
-                {tCard("unlink")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
+            <DropdownMenuItem onSelect={() => setUnlinkOpen(true)}>
+              <UiIcon name="book-x" size={16} />
+              {tCard("unlink")}
+            </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setDeleteOpen(true)} variant="destructive">
             <UiIcon name="trash" size={16} />
             {t("deleteAction")}

@@ -8810,7 +8810,46 @@
         },
         "impressions": {
           "add": "Add an impression",
-          "title": "My impressions"
+          "caption": "Impression in this book",
+          "delete": {
+            "cancel": "Cancel",
+            "confirm": "Delete",
+            "deleting": "Deleting…",
+            "description": "Your impression of the character in this book will be deleted. This can't be undone.",
+            "menuItem": "Delete impression",
+            "title": "Delete this impression?"
+          },
+          "editLockedHint": "Show the impression first to edit it.",
+          "editMenuItem": "Edit impression",
+          "emptyHint": "Write down your thoughts about the character in this book",
+          "form": {
+            "cancel": "Cancel",
+            "close": "Close",
+            "createTitle": "Add an impression",
+            "description": "Your personal thoughts about the character",
+            "editTitle": "Edit impression",
+            "errors": {
+              "textRequired": "Write your impression.",
+              "textTooLong": "The impression can't be longer than {max} characters."
+            },
+            "label": "My impression",
+            "placeholder": "What do you think about this character? What feelings do they stir?",
+            "spoiler": "Contains spoilers",
+            "spoilerHint": "Hide the text until it's revealed manually",
+            "submitCreate": "Save impression",
+            "submitEdit": "Save changes"
+          },
+          "hiddenNotice": "The impression contains spoilers",
+          "menu": "Impression actions",
+          "title": "My impression",
+          "toast": {
+            "created": "Impression added",
+            "createError": "Couldn't add the impression",
+            "deleted": "Impression deleted",
+            "deleteError": "Couldn't delete the impression",
+            "updated": "Impression saved",
+            "updateError": "Couldn't save the impression"
+          }
         },
         "inThisBook": "In this book",
         "quickInfo": "Quick information",
@@ -8844,7 +8883,6 @@
           }
         }
       },
-      "impressionCaption": "My notes about the character",
       "impressionCard": "Personal impressions",
       "metaTitle": "Character",
       "narrator": "Narrator",

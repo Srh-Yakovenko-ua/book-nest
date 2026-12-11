@@ -13,6 +13,7 @@ export const REVEAL_FOCUS_TARGET = {
 } as const;
 
 export type CharacterRevealControl = {
+  conceal: (field: CharacterRevealFieldKey) => void;
   isRevealed: (field: CharacterRevealFieldKey) => boolean;
   onReveal: (field: CharacterRevealFieldKey) => Promise<boolean>;
   pending: Nullable<CharacterRevealFieldKey>;

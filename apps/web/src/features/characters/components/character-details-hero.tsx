@@ -16,7 +16,6 @@ import { toast } from "sonner";
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import { useUpdateCharacter } from "../api/use-update-character";
@@ -154,12 +153,6 @@ export function CharacterDetailsHero({
         </div>
 
         <div className="flex items-center gap-2 [grid-area:actions]">
-          <Button asChild className="max-sm:h-10" variant="outline">
-            <Link href={editHref}>
-              <UiIcon name="edit" size={16} />
-              {t("edit")}
-            </Link>
-          </Button>
           <Button
             aria-label={isFavorite ? tCard("unfavorite") : tCard("favorite")}
             aria-pressed={isFavorite}
@@ -180,6 +173,7 @@ export function CharacterDetailsHero({
             characterId={character.id}
             className="max-sm:size-10"
             contextBookId={appearance?.bookId ?? null}
+            editHref={editHref}
           />
         </div>
 

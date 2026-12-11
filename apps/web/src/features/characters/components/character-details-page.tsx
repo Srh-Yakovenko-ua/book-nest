@@ -141,6 +141,7 @@ function CharacterDetailsContextView({
   const details = useCharacterDetails({
     characterId,
     contextBookId,
+    keepsPreviousData: true,
     revealFieldIds: revealState.confirmed,
   });
   useCharacterDetails({
@@ -178,6 +179,13 @@ function CharacterDetailsContextView({
     }
   }
 
+  function concealField(field: CharacterRevealFieldKey) {
+    setRevealState((current) => ({
+      ...current,
+      confirmed: current.confirmed.filter((key) => key !== field),
+    }));
+  }
+
   if (details.isPending) return <DetailsSkeleton />;
 
   if (details.isError) {
@@ -198,6 +206,7 @@ function CharacterDetailsContextView({
   }
 
   const reveal: CharacterRevealControl = {
+    conceal: concealField,
     isRevealed: (field) => revealState.confirmed.includes(field),
     onReveal: revealField,
     pending: revealState.pending,

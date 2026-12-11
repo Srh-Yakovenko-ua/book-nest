@@ -18,15 +18,12 @@ import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts
 import { heroDescriptionOf } from "../model/character-hero-description";
 import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
 import { CharacterAliasCard, hasAliases } from "./character-alias-card";
-import {
-  CharacterAboutSection,
-  CharacterImpressionSection,
-  hasBookAbout,
-  hasBookImpression,
-} from "./character-book-section";
+import { CharacterAboutSection, hasBookAbout, hasBookImpression } from "./character-book-section";
 import { CharacterFormsSection } from "./character-forms-section";
+import { CharacterImpressionSection } from "./character-impression-section";
 import { CharacterFactsNoBook, CharacterRecentFacts } from "./character-recent-facts";
 import { useCharacterFactCreateDialog } from "./use-character-fact-create-dialog";
+import { useCharacterImpressionDialog } from "./use-character-impression-dialog";
 
 export type CharacterRailBlocks = {
   appearances: ReactNode;
@@ -54,6 +51,7 @@ type GrowActionsProps = {
   editHref: string;
   factAction: GrowFactAction;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
+  impression: Nullable<GrowImpressionScope>;
   onAddRelationship: () => void;
 };
 
@@ -61,6 +59,12 @@ type GrowFactAction =
   | { kind: "chooseBook"; onChooseBook: () => void }
   | { kind: "create"; scope: CharacterFactsScope }
   | { kind: "none" };
+
+type GrowImpressionScope = {
+  appearance: BookCharacterView;
+  character: CharacterDetailsView;
+  reveal: CharacterRevealControl;
+};
 
 export function CharacterOverview({
   appearance,
@@ -96,6 +100,7 @@ export function CharacterOverview({
       editHref={editHref}
       factAction={toGrowFactAction({ facts, onChooseBook })}
       fallbackFocusRef={fallbackFocusRef}
+      impression={appearance === undefined ? null : { appearance, character, reveal }}
       onAddRelationship={onAddRelationship}
     />
   ) : null;
@@ -120,7 +125,12 @@ export function CharacterOverview({
   );
   const impressions =
     appearance === undefined || isMinimal ? null : (
-      <CharacterImpressionSection appearance={appearance} editHref={editHref} reveal={reveal} />
+      <CharacterImpressionSection
+        appearance={appearance}
+        character={character}
+        fallbackFocusRef={fallbackFocusRef}
+        reveal={reveal}
+      />
     );
 
   const blocks: [string, ReactNode][] =
@@ -158,6 +168,7 @@ function GrowActions({
   editHref,
   factAction,
   fallbackFocusRef,
+  impression,
   onAddRelationship,
 }: GrowActionsProps) {
   const t = useTranslations("characters.page.hub.grow");
@@ -187,6 +198,9 @@ function GrowActions({
           <UiIcon name="plus" size={14} />
           {t("relationshipAction")}
         </Button>
+        {impression === null ? null : (
+          <GrowImpressionButton {...impression} fallbackFocusRef={fallbackFocusRef} />
+        )}
       </div>
     </FormSection>
   );
@@ -241,6 +255,35 @@ function GrowFactButton({
     default:
       return assertNever(action);
   }
+}
+
+function GrowImpressionButton({
+  appearance,
+  character,
+  fallbackFocusRef,
+  reveal,
+}: GrowImpressionScope & { fallbackFocusRef: RefObject<Nullable<HTMLElement>> }) {
+  const t = useTranslations("characters.page.hub.impressions");
+  const impressionDialog = useCharacterImpressionDialog({
+    appearance,
+    character,
+    focusFallback: () => fallbackFocusRef.current?.focus({ preventScroll: true }),
+    reveal,
+  });
+
+  return (
+    <>
+      <Button
+        onClick={(event) => impressionDialog.open(event.currentTarget)}
+        size="sm"
+        variant="secondary"
+      >
+        <UiIcon name="plus" size={14} />
+        {t("add")}
+      </Button>
+      {impressionDialog.dialog}
+    </>
+  );
 }
 
 function toGrowFactAction({

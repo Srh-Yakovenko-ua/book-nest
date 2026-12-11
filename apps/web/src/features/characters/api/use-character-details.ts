@@ -1,7 +1,7 @@
 import type { CharacterDetailsView, CharacterRevealFieldKey } from "@app/shared";
 
 import { CharacterDetailsViewSchema } from "@app/shared";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 
 import type { CharactersControllerGetByIdParams } from "@/shared/api/generated/model";
 
@@ -17,6 +17,7 @@ type CharacterDetailsQueryArgs = {
 
 type UseCharacterDetailsArgs = CharacterDetailsQueryArgs & {
   enabled?: boolean;
+  keepsPreviousData?: boolean;
 };
 
 export function characterDetailsQueryOptions({
@@ -36,6 +37,14 @@ export function characterDetailsQueryOptions({
   });
 }
 
-export function useCharacterDetails({ enabled = true, ...args }: UseCharacterDetailsArgs) {
-  return useQuery({ ...characterDetailsQueryOptions(args), enabled });
+export function useCharacterDetails({
+  enabled = true,
+  keepsPreviousData = false,
+  ...args
+}: UseCharacterDetailsArgs) {
+  return useQuery({
+    ...characterDetailsQueryOptions(args),
+    enabled,
+    placeholderData: keepsPreviousData ? keepPreviousData : undefined,
+  });
 }

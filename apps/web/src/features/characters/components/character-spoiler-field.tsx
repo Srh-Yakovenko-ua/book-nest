@@ -15,6 +15,7 @@ import { SpoilerRevealButton } from "./spoiler-reveal-button";
 type CharacterSpoilerFieldProps = {
   children: ReactNode;
   hidden: boolean;
+  hiddenMessage?: string;
   label: string;
   reveal?: SpoilerFieldReveal;
 };
@@ -28,6 +29,7 @@ type SpoilerFieldReveal = {
 export function CharacterSpoilerField({
   children,
   hidden,
+  hiddenMessage,
   label,
   reveal,
 }: CharacterSpoilerFieldProps) {
@@ -54,7 +56,7 @@ export function CharacterSpoilerField({
         <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-secondary/50 px-3 py-2.5">
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <UiIcon name="lock" size={16} />
-            {t("hidden")}
+            {hiddenMessage ?? t("hidden")}
           </span>
           {reveal === undefined ? null : (
             <SpoilerRevealButton
