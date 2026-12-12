@@ -1,11 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import type { BookCharacterSummaryQuery } from "@app/shared";
 
-import { CreateCharacterInBookSchema } from "@app/shared";
 import { QueryObserver } from "@tanstack/react-query";
 import { milliseconds } from "date-fns";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
@@ -33,6 +33,10 @@ const copy = {
 };
 
 const book = makeBookView({ id: "book-1" });
+const LinkedCharacterBodySchema = z.object({
+  characterId: z.string(),
+  mode: z.literal("existing"),
+});
 const fetchMock = vi.fn();
 
 let respondToLookup: (url: string) => Promise<Response> | Response;
@@ -144,8 +148,8 @@ beforeEach(() => {
       return Promise.resolve(respondToLookup(url));
     }
     if (method === "POST") {
-      const input = CreateCharacterInBookSchema.parse(JSON.parse(String(init?.body)));
-      const id = input.mode === "existing" ? input.characterId : "char-created";
+      const linked = LinkedCharacterBodySchema.safeParse(JSON.parse(String(init?.body)));
+      const id = linked.success ? linked.data.characterId : "char-created";
       return Promise.resolve(jsonResponse(makeCharacterDetails({ id }), 201));
     }
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
