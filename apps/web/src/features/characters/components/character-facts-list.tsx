@@ -7,22 +7,20 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
+import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
 
-import type { CharacterFactBook } from "../model/character-fact-books";
 import type { CharacterFactFormTarget } from "../model/character-fact-form-schema";
 
 import { useCharacterAggregateFactsInfinite } from "../api/use-character-aggregate-facts-infinite";
-import { useCharacterFactsInfinite } from "../api/use-character-facts-infinite";
 import { toCharacterFactsSearch } from "../model/character-details-query";
 import { characterFactBooksOf, factBookChoiceOf } from "../model/character-fact-books";
 import { useCharacterFactsFilters } from "../model/use-character-details-query";
 import { CharacterFactFormDialog } from "./character-fact-form-dialog";
+import { CharacterFactsBookFilter } from "./character-facts-book-filter";
 import { CharacterFactsContent } from "./character-facts-content";
-import { CharacterFactsRevealDialog } from "./character-facts-reveal-dialog";
-import { CharacterFactsScopeBar } from "./character-facts-scope-bar";
 import { DeleteCharacterFactDialog } from "./delete-character-fact-dialog";
 
 type CharacterFactsListProps = {
@@ -31,11 +29,6 @@ type CharacterFactsListProps = {
 };
 
 type FactsOverlay =
-  | {
-      book: CharacterFactBook;
-      kind: "reveal";
-      open: boolean;
-    }
   | {
       fact: CharacterAggregateFactView;
       isDeleted: boolean;
@@ -49,31 +42,16 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
   const t = useTranslations("characters.facts");
   const tHub = useTranslations("characters.page.hub");
   const [{ factBookId, q }, setFilters] = useCharacterFactsFilters();
-  const [explicitBookId, setExplicitBookId] = useState<Nullable<string>>(null);
-  const factBooks = characterFactBooksOf({ appearances, factBookId });
-  const { books, filter, scoped } = factBooks;
-  const explicitBook = scoped !== null && scoped.id === explicitBookId ? scoped : null;
-  const safeFacts = useCharacterAggregateFactsInfinite({
-    bookId: filter?.id ?? null,
-    characterId,
-    q,
-  });
-  const bookFacts = useCharacterFactsInfinite({ bookId: explicitBook?.id ?? null, characterId, q });
+  const { books, filter, scoped } = characterFactBooksOf({ appearances, factBookId });
+  const facts = useCharacterAggregateFactsInfinite({ bookId: filter?.id ?? null, characterId, q });
   const [overlay, setOverlay] = useState<Nullable<FactsOverlay>>(null);
   const returnFocusRef = useRef<Nullable<HTMLElement>>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const explicitToggleRef = useRef<HTMLButtonElement>(null);
   useReleaseOrphanedHistorySentinel();
 
-  const facts = explicitBook === null ? safeFacts : bookFacts;
-  const items: CharacterAggregateFactView[] =
-    explicitBook === null
-      ? (safeFacts.data?.pages ?? []).flatMap((page) => page.items)
-      : (bookFacts.data?.pages ?? []).flatMap((page) =>
-          page.items.map((fact) => ({ ...fact, book: explicitBook })),
-        );
+  const items = (facts.data?.pages ?? []).flatMap((page) => page.items);
   const resultTotal = facts.data?.pages[0]?.totalCount ?? null;
   const createBooks = factBookChoiceOf({ books, scoped });
   const hasSearch = toCharacterFactsSearch(q) !== "";
@@ -82,11 +60,6 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
   function clearSearch() {
     void setFilters({ q: null });
     searchInputRef.current?.focus();
-  }
-
-  function changeBookFilter(bookId: Nullable<string>) {
-    setExplicitBookId(null);
-    void setFilters({ factBookId: bookId });
   }
 
   function openForm(target: CharacterFactFormTarget, trigger: Nullable<HTMLElement>) {
@@ -113,29 +86,6 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
     setOverlay({ fact, isDeleted: false, kind: "delete", neighborIds, open: true });
   }
 
-  function toggleExplicitView() {
-    if (scoped === null) return;
-    if (explicitBook !== null) {
-      setExplicitBookId(null);
-      return;
-    }
-    setOverlay({ book: scoped, kind: "reveal", open: true });
-  }
-
-  function confirmExplicitView(book: CharacterFactBook) {
-    setExplicitBookId(book.id);
-    closeOverlay();
-  }
-
-  function showBookRecords(bookId: string) {
-    if (explicitBook?.id === bookId) return;
-    const book = books.find((entry) => entry.id === bookId);
-    if (book === undefined) return;
-    setExplicitBookId(null);
-    void setFilters({ factBookId: books.length > 1 ? bookId : null, q: null });
-    setOverlay({ book, kind: "reveal", open: true });
-  }
-
   function finishDelete() {
     setOverlay((current) =>
       current?.kind === "delete" ? { ...current, isDeleted: true, open: false } : current,
@@ -147,13 +97,6 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
     if (target === null || !target.isConnected) return;
     event.preventDefault();
     target.focus();
-  }
-
-  function focusExplicitToggle(event: Event) {
-    const toggle = explicitToggleRef.current;
-    if (toggle === null || !toggle.isConnected) return;
-    event.preventDefault();
-    toggle.focus();
   }
 
   function returnFocus(event: Event) {
@@ -169,30 +112,26 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
 
   return (
     <section className="flex flex-col gap-4" ref={sectionRef}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-heading text-lg text-ink sm:text-xl">{tHub("factsHeading")}</h2>
-          {hasSearch || resultTotal === null || resultTotal === 0 ? null : (
-            <p className="text-sm text-muted-foreground">{t("count", { count: resultTotal })}</p>
-          )}
-        </div>
-        {isEmpty ? null : (
-          <Button
-            className="h-10 self-start"
-            onClick={(event) => openCreate(event.currentTarget)}
-            ref={addButtonRef}
-          >
-            <UiIcon name="plus" size={16} />
-            {t("add")}
-          </Button>
-        )}
-      </header>
-      <CharacterFactsScopeBar
-        books={factBooks}
-        explicitBook={explicitBook}
-        onBookChange={changeBookFilter}
-        onToggleExplicitView={toggleExplicitView}
-        toggleRef={explicitToggleRef}
+      <DetailSectionHeader
+        actions={
+          isEmpty ? null : (
+            <Button onClick={(event) => openCreate(event.currentTarget)} ref={addButtonRef}>
+              <UiIcon name="plus" size={16} />
+              {t("add")}
+            </Button>
+          )
+        }
+        description={
+          hasSearch || resultTotal === null || resultTotal === 0
+            ? null
+            : t("count", { count: resultTotal })
+        }
+        title={tHub("factsHeading")}
+      />
+      <CharacterFactsBookFilter
+        books={books}
+        filter={filter}
+        onChange={(bookId) => void setFilters({ factBookId: bookId })}
       />
       {isEmpty ? null : (
         <DebouncedSearchInput
@@ -224,7 +163,6 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
           fallbackFocusRef={addButtonRef}
           key={overlay.session}
           onClose={closeOverlay}
-          onShowBookRecords={showBookRecords}
           open={overlay.open}
           returnFocusRef={returnFocusRef}
           target={overlay.target}
@@ -241,16 +179,6 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
           onDeleted={finishDelete}
           open={overlay.open}
           scope={{ bookId: overlay.fact.book.id, characterId }}
-        />
-      ) : null}
-
-      {overlay?.kind === "reveal" ? (
-        <CharacterFactsRevealDialog
-          book={overlay.book}
-          onCancel={closeOverlay}
-          onCloseAutoFocus={focusExplicitToggle}
-          onConfirm={confirmExplicitView}
-          open={overlay.open}
         />
       ) : null}
     </section>

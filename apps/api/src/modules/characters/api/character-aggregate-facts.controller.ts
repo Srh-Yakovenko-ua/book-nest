@@ -33,11 +33,10 @@ export class CharacterAggregateFactsController {
     description: "Character not found, or the book filter names a book it does not appear in",
   })
   @ApiOkResponse({
-    description:
-      "The character's facts across the books the reader may see, newest first: a finished or reread book in full, a reading, paused or dnf book only for facts with a page up to the current page",
+    description: "A page of all the character's facts across its books, newest first",
     type: PaginatedCharacterAggregateFactsDto,
   })
-  @ApiOperation({ summary: "List and search a character's reader-safe facts across books" })
+  @ApiOperation({ summary: "List and search all of a character's facts across its books" })
   @ApiParam({ description: "Character id", name: "characterId" })
   @ApiQuery({ name: "bookId", required: false })
   @ApiQuery({ name: "q", required: false })

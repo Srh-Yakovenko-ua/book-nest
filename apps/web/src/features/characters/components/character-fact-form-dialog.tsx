@@ -34,7 +34,6 @@ import type {
 } from "../model/character-fact-form-schema";
 
 import { isCharacterFactGone } from "../api/character-fact-mutation-effects";
-import { useFactsSummaryContains } from "../api/character-facts-summary";
 import { useCreateCharacterFact } from "../api/use-create-character-fact";
 import { useUpdateCharacterFact } from "../api/use-update-character-fact";
 import {
@@ -53,22 +52,15 @@ type CharacterFactFormDialogProps = {
   characterId: string;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   onClose: () => void;
-  onShowBookRecords: (bookId: string) => void;
   open: boolean;
   returnFocusRef: RefObject<Nullable<HTMLElement>>;
   target: CharacterFactFormTarget;
-};
-
-type CreatedFact = {
-  bookId: string;
-  factId: string;
 };
 
 export function CharacterFactFormDialog({
   characterId,
   fallbackFocusRef,
   onClose,
-  onShowBookRecords,
   open,
   returnFocusRef,
   target,
@@ -78,7 +70,6 @@ export function CharacterFactFormDialog({
   const tDiscardChanges = useTranslations("common.discardChanges");
   const createFact = useCreateCharacterFact();
   const updateFact = useUpdateCharacterFact();
-  const factsSummaryContains = useFactsSummaryContains(characterId);
   const isEdit = target.mode === "edit";
   const books = characterFactFormBooksOf(target);
   const [selectedBookId, setSelectedBookId] = useState(() => initialFactBookIdOf(books));
@@ -145,29 +136,16 @@ export function CharacterFactFormDialog({
     toast.error(tToast(isEdit ? "updateError" : "createError"));
   }
 
-  function announceCreated({ bookId: createdInBookId, factId }: CreatedFact) {
-    if (factsSummaryContains(factId)) {
-      toast.success(tToast("created"));
-      return;
-    }
-    toast.success(tToast("createdHidden"), {
-      action: {
-        label: tToast("showBookRecords"),
-        onClick: () => onShowBookRecords(createdInBookId),
-      },
-    });
-  }
-
   const submit = handleSubmit(async (values) => {
     if (bookId === null) return;
     try {
       if (target.mode === "create") {
-        const created = await createFact.mutateAsync({
+        await createFact.mutateAsync({
           bookId,
           characterId,
           input: toCreateCharacterFactInput(values),
         });
-        announceCreated({ bookId, factId: created.id });
+        toast.success(tToast("created"));
         onClose();
         return;
       }

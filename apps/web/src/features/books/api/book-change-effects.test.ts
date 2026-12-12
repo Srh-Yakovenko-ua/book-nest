@@ -262,73 +262,73 @@ describe("bookChangeEffects", () => {
   });
 });
 
-describe("bookChangeEffects reader window", () => {
-  const READER_WINDOW_KEYS = [
-    notesKeys.characterPreview({ contextCharacterId: "char-1", readerSafe: true }),
+describe("bookChangeEffects character notes and facts", () => {
+  const CHARACTER_VIEW_KEYS = [
+    notesKeys.characterPreview({ contextCharacterId: "char-1" }),
     notesKeys.archiveList({
       contextCharacterId: "char-1",
       filter: "all",
       pageSize: 20,
-      readerSafe: true,
       scope: "books",
       sort: "newest",
     }),
-    characterKeys.factsInfinite({ bookId: "book-1", characterId: "char-1", q: "" }),
     characterKeys.factsAggregate("char-2", { bookId: null, q: "" }),
-    notesKeys.characterPreview({ contextCharacterId: "char-1", readerSafe: false }),
     KEYS.unrelated,
   ] as const satisfies readonly QueryKey[];
 
-  const HIDDEN_READER_WINDOW = [false, false, false, false, true, true];
+  const STALE = {
+    factsOnly: [false, false, true, false],
+    none: [false, false, false, false],
+    notesAndFacts: [true, true, true, false],
+  };
 
-  function cachedFlags(client: QueryClient): boolean[] {
-    return READER_WINDOW_KEYS.map((key) => client.getQueryData(key) !== undefined);
-  }
-
-  it.each([
-    "statusChanged",
-    "queueChanged",
-    "seriesChanged",
-    "edited",
-    "created",
-    "removed",
-  ] as const)(
-    "%s hides reader-safe notes and every character facts list until they refetch",
+  it.each(["edited", "removed"] as const)(
+    "%s refreshes the character's notes and facts",
     async (change) => {
-      const client = seededClient(READER_WINDOW_KEYS);
+      const client = seededClient(CHARACTER_VIEW_KEYS);
 
       await bookChangeEffects.booksChanged(client, { changes: [change] });
 
-      expect(cachedFlags(client)).toEqual(HIDDEN_READER_WINDOW);
+      expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.notesAndFacts);
     },
   );
 
-  it("seriesOrderChanged hides reader-safe notes and every character facts list until they refetch", async () => {
-    const client = seededClient(READER_WINDOW_KEYS);
+  it.each(["edited", "removed", "seriesChanged", "statusChanged"] as const)(
+    "%s keeps the character's notes and facts on screen",
+    async (change) => {
+      const client = seededClient(CHARACTER_VIEW_KEYS);
+
+      await bookChangeEffects.booksChanged(client, { changes: [change] });
+
+      expect(CHARACTER_VIEW_KEYS.map((key) => client.getQueryData(key))).toEqual([{}, {}, {}, {}]);
+    },
+  );
+
+  it.each(["statusChanged", "queueChanged", "created"] as const)(
+    "%s leaves the character's notes and facts fresh",
+    async (change) => {
+      const client = seededClient(CHARACTER_VIEW_KEYS);
+
+      await bookChangeEffects.booksChanged(client, { changes: [change] });
+
+      expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.none);
+    },
+  );
+
+  it("seriesChanged refreshes the character's facts and leaves the notes fresh", async () => {
+    const client = seededClient(CHARACTER_VIEW_KEYS);
+
+    await bookChangeEffects.booksChanged(client, { changes: ["seriesChanged"] });
+
+    expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.factsOnly);
+  });
+
+  it("seriesOrderChanged leaves the character's notes and facts fresh and on screen", async () => {
+    const client = seededClient(CHARACTER_VIEW_KEYS);
 
     await bookChangeEffects.seriesOrderChanged(client);
 
-    expect(cachedFlags(client)).toEqual(HIDDEN_READER_WINDOW);
-  });
-
-  it.each(["favorited", "listEdited"] as const)(
-    "%s keeps reader-safe notes and character facts on screen",
-    async (change) => {
-      const client = seededClient(READER_WINDOW_KEYS);
-
-      await bookChangeEffects.booksChanged(client, { changes: [change] });
-
-      expect(cachedFlags(client)).toEqual([true, true, true, true, true, true]);
-    },
-  );
-
-  it("refetches a watched reader-safe notes preview after a status change", async () => {
-    const client = new QueryClient();
-    const watched = await watchedQuery(client, READER_WINDOW_KEYS[0]);
-
-    await bookChangeEffects.booksChanged(client, { changes: ["statusChanged"] });
-    watched.unsubscribe();
-
-    expect(watched.queryFn).toHaveBeenCalledTimes(2);
+    expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.none);
+    expect(CHARACTER_VIEW_KEYS.map((key) => client.getQueryData(key))).toEqual([{}, {}, {}, {}]);
   });
 });

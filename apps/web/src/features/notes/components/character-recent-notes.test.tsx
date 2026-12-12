@@ -31,6 +31,11 @@ const LABELS = {
   otherAction: "Other action",
 } as const;
 
+const SPOILER_NOTE = {
+  text: "Юе відчиняє ворота Харконненам.",
+  title: "Зрада Юе",
+} as const;
+
 function RecentNotesHarness({ notes }: { notes: NoteView[] }) {
   const page: Paginator<NoteView> = {
     items: notes,
@@ -47,12 +52,7 @@ function RecentNotesHarness({ notes }: { notes: NoteView[] }) {
   });
   return (
     <>
-      <CharacterRecentNotes
-        context={CONTEXT}
-        onOpenAll={() => undefined}
-        onShowHiddenNotes={() => undefined}
-        preview={preview}
-      />
+      <CharacterRecentNotes context={CONTEXT} onOpenAll={() => undefined} preview={preview} />
       <button type="button">{LABELS.otherAction}</button>
     </>
   );
@@ -82,5 +82,19 @@ describe("CharacterRecentNotes add button focus", () => {
     expect(emptyStateAdd).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: LABELS.addNote })).not.toHaveFocus();
     expect(otherAction).toHaveFocus();
+  });
+});
+
+describe("CharacterRecentNotes spoilers", () => {
+  it("names a spoiler note as a spoiler without its title or text", () => {
+    renderWithProviders(
+      <RecentNotesHarness notes={[makeBookNote({ ...SPOILER_NOTE, isSpoiler: true })]} />,
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: messages.notes.characterHub.spoilerTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(SPOILER_NOTE.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(SPOILER_NOTE.text)).not.toBeInTheDocument();
   });
 });

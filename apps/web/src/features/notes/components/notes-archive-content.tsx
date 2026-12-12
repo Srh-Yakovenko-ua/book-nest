@@ -32,6 +32,7 @@ const NOTES_ARCHIVE_LIST = {
 } as const;
 
 type NotesArchiveContentProps = {
+  addButtonRef?: Ref<HTMLButtonElement>;
   characterContext?: NoteCardCharacterContext;
   emptyCopy?: NotesArchiveEmptyCopy;
   loadMoreFocus?: NotesArchiveLoadMoreFocus;
@@ -50,6 +51,7 @@ type NotesArchiveLayout = Exclude<NoteCardLayout, "compact">;
 type NotesArchiveLoadMoreFocus = "first-new-note" | "none";
 
 export function NotesArchiveContent({
+  addButtonRef,
   characterContext,
   emptyCopy,
   loadMoreFocus = "first-new-note",
@@ -73,6 +75,7 @@ export function NotesArchiveContent({
     case "empty":
       return (
         <NotesArchiveEmpty
+          addButtonRef={addButtonRef}
           copy={emptyCopy}
           onPrimary={emptyActions[state.reason]}
           reason={state.reason}
@@ -98,10 +101,12 @@ export function NotesArchiveContent({
 }
 
 function NotesArchiveEmpty({
+  addButtonRef,
   copy,
   onPrimary,
   reason,
 }: {
+  addButtonRef: Ref<HTMLButtonElement> | undefined;
   copy: NotesArchiveEmptyCopy | undefined;
   onPrimary: () => void;
   reason: NotesArchiveEmptyReason;
@@ -135,7 +140,13 @@ function NotesArchiveEmpty({
     },
   };
 
-  return <EmptyState onPrimary={onPrimary} state={copy?.[reason] ?? archiveCopy[reason]} />;
+  return (
+    <EmptyState
+      onPrimary={onPrimary}
+      primaryRef={reason === "library" ? addButtonRef : undefined}
+      state={copy?.[reason] ?? archiveCopy[reason]}
+    />
+  );
 }
 
 function NotesArchiveList({

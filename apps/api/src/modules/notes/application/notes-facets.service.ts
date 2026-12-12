@@ -15,15 +15,11 @@ import {
 import { buildBookNotesFacets, buildSeriesNotesFacets } from "../domain/notes-facets-view.js";
 import { toSeriesNoteAuthorLinks } from "../domain/series-note-author-links.js";
 import { NotesFacetsRepository } from "../infrastructure/notes-facets.repository.js";
-import { BookNotesReaderSafetyResolver } from "./book-notes-reader-safety.resolver.js";
 import { toBookNotesDataset, toSeriesNotesDataset } from "./note-archive-dataset.js";
 
 @Injectable()
 export class NotesFacetsService {
-  constructor(
-    private readonly facetsRepository: NotesFacetsRepository,
-    private readonly readerSafetyResolver: BookNotesReaderSafetyResolver,
-  ) {}
+  constructor(private readonly facetsRepository: NotesFacetsRepository) {}
 
   async bookFacets({
     query,
@@ -32,8 +28,7 @@ export class NotesFacetsService {
     query: BookNotesFacetsQuery;
     userId: string;
   }): Promise<BookNotesFacetsView> {
-    const readerSafety = await this.readerSafetyResolver.resolve({ query, userId });
-    const dataset = toBookNotesDataset({ query, readerSafety, userId });
+    const dataset = toBookNotesDataset({ query, userId });
 
     const [flagGroups, bookCounts, authorEntityCounts, categoryCounts, characterCounts] =
       await Promise.all([

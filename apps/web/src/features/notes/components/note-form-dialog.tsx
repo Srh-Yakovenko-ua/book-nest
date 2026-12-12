@@ -64,7 +64,6 @@ export type NoteFormTarget =
 
 type NoteFormDialogProps = {
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
-  onCreated?: (note: NoteView) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   returnFocusRef?: RefObject<Nullable<HTMLElement>>;
@@ -73,7 +72,6 @@ type NoteFormDialogProps = {
 
 export function NoteFormDialog({
   fallbackFocusRef,
-  onCreated,
   onOpenChange,
   open,
   returnFocusRef,
@@ -143,7 +141,6 @@ export function NoteFormDialog({
           <NoteForm
             createNote={createNote}
             onCancel={guard.requestClose}
-            onCreated={onCreated}
             onDirtyChange={setDraftDirty}
             onDone={() => onOpenChange(false)}
             onLeavesContextChange={(leavesContext) => {
@@ -208,7 +205,6 @@ function leavesCharacterContext({
 function NoteForm({
   createNote,
   onCancel,
-  onCreated,
   onDirtyChange,
   onDone,
   onLeavesContextChange,
@@ -217,7 +213,6 @@ function NoteForm({
 }: {
   createNote: ReturnType<typeof useCreateNote>;
   onCancel: () => void;
-  onCreated?: (note: NoteView) => void;
   onDirtyChange: (isDirty: boolean) => void;
   onDone: () => void;
   onLeavesContextChange: (leavesContext: boolean) => void;
@@ -287,9 +282,8 @@ function NoteForm({
   const onSubmit = handleSubmit(async (values) => {
     try {
       if (note === undefined) {
-        const created = await createNote.mutateAsync(noteCreateRequest(values));
-        if (onCreated === undefined) toast.success(tToast("created"));
-        else onCreated(created);
+        await createNote.mutateAsync(noteCreateRequest(values));
+        toast.success(tToast("created"));
         onDone();
         return;
       }

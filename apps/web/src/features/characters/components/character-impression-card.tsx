@@ -14,9 +14,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FormSection } from "@/features/books";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 
 import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
-import { useRefocusWhenRemoved } from "../model/use-refocus-when-removed";
 import { CharacterClampedText } from "./character-clamped-text";
 import { CharacterSpoilerField } from "./character-spoiler-field";
 

@@ -56,7 +56,6 @@ type CharacterOverviewProps = {
   onOpenAllImpressions: () => void;
   onOpenBook: (bookId: string) => void;
   onOpenBooks: () => void;
-  onShowBookRecords: (bookId: string) => void;
   relationshipTotal: Nullable<number>;
   reveal: CharacterRevealControl;
 };
@@ -71,13 +70,7 @@ type GrowActionsProps = {
   onAddRelationship: () => void;
 };
 
-type GrowFactAction =
-  | {
-      books: CharacterFactBookChoice;
-      kind: "create";
-      onShowBookRecords: (bookId: string) => void;
-    }
-  | { kind: "none" };
+type GrowFactAction = { books: CharacterFactBookChoice; kind: "create" } | { kind: "none" };
 
 export function CharacterOverview({
   appearances,
@@ -93,7 +86,6 @@ export function CharacterOverview({
   onOpenAllImpressions,
   onOpenBook,
   onOpenBooks,
-  onShowBookRecords,
   relationshipTotal,
   reveal,
 }: CharacterOverviewProps) {
@@ -124,11 +116,7 @@ export function CharacterOverview({
     <GrowActions
       characterId={character.id}
       editHref={editHref}
-      factAction={
-        factBooks === null
-          ? { kind: "none" }
-          : { books: factBooks, kind: "create", onShowBookRecords }
-      }
+      factAction={factBooks === null ? { kind: "none" } : { books: factBooks, kind: "create" }}
       fallbackFocusRef={fallbackFocusRef}
       impressionAction={impressionAction}
       noteAction={notes.addAction}
@@ -149,7 +137,6 @@ export function CharacterOverview({
       characterId={character.id}
       facts={facts}
       onOpenAll={onOpenAllFacts}
-      onShowBookRecords={onShowBookRecords}
     />
   );
   const impressions =
@@ -277,7 +264,6 @@ function GrowFactButton({
           books={action.books}
           characterId={characterId}
           fallbackFocusRef={fallbackFocusRef}
-          onShowBookRecords={action.onShowBookRecords}
         />
       );
     case "none":

@@ -72,11 +72,6 @@ export function fetchNotesArchiveSummary(
   }
 }
 
-export function toQueryFlag(flag: boolean | undefined): "false" | "true" | undefined {
-  if (flag === undefined) return undefined;
-  return flag ? "true" : "false";
-}
-
 function toBookDatasetParams(params: NotesDatasetParams): NotesControllerBookFacetsParams {
   return {
     author: params.author,
@@ -88,7 +83,6 @@ function toBookDatasetParams(params: NotesDatasetParams): NotesControllerBookFac
     customCategory: params.customCategory,
     hasChapter: toQueryFlag(params.hasChapter),
     hasPage: toQueryFlag(params.hasPage),
-    readerSafe: toQueryFlag(params.readerSafe),
     search: params.search,
     searchIn: params.searchIn,
   };
@@ -105,6 +99,11 @@ function toBookListParams(
     pageSize: params.pageSize,
     sort: params.sort,
   };
+}
+
+function toQueryFlag(flag: boolean | undefined): "false" | "true" | undefined {
+  if (flag === undefined) return undefined;
+  return flag ? "true" : "false";
 }
 
 function toSeriesDatasetParams(params: NotesDatasetParams): NotesControllerSeriesFacetsParams {

@@ -93,39 +93,17 @@ describe("characterKeys.customLabels", () => {
   });
 });
 
-describe("characterKeys facts", () => {
-  const SCOPE = { bookId: BOOK_ID, characterId: "char-1" };
-
+describe("characterKeys.factsAggregate", () => {
   it("separates the facts of two books of the same character", () => {
-    expect(characterKeys.factsInfinite({ ...SCOPE, q: "" })).not.toEqual(
-      characterKeys.factsInfinite({ ...SCOPE, bookId: "other-book", q: "" }),
+    expect(characterKeys.factsAggregate("char-1", { bookId: BOOK_ID, q: "" })).not.toEqual(
+      characterKeys.factsAggregate("char-1", { bookId: "other-book", q: "" }),
     );
   });
 
   it("separates two searches within the same book", () => {
-    expect(characterKeys.factsInfinite({ ...SCOPE, q: "" })).not.toEqual(
-      characterKeys.factsInfinite({ ...SCOPE, q: "silver" }),
+    expect(characterKeys.factsAggregate("char-1", { bookId: BOOK_ID, q: "" })).not.toEqual(
+      characterKeys.factsAggregate("char-1", { bookId: BOOK_ID, q: "silver" }),
     );
-  });
-
-  it("reaches every search of the book from the facts scope and nothing of another book", () => {
-    const client = new QueryClient();
-    const page = { items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 };
-    client.setQueryData(characterKeys.factsInfinite({ ...SCOPE, q: "" }), page);
-    client.setQueryData(characterKeys.factsInfinite({ ...SCOPE, q: "silver" }), page);
-    client.setQueryData(
-      characterKeys.factsInfinite({ ...SCOPE, bookId: "other-book", q: "" }),
-      page,
-    );
-    client.setQueryData(
-      characterKeys.factsInfinite({ ...SCOPE, characterId: "char-2", q: "" }),
-      page,
-    );
-
-    expect(matchedKeys(client, characterKeys.factsScope(SCOPE))).toEqual([
-      characterKeys.factsInfinite({ ...SCOPE, q: "" }),
-      characterKeys.factsInfinite({ ...SCOPE, q: "silver" }),
-    ]);
   });
 });
 
@@ -135,18 +113,8 @@ describe("characterKeys character-wide facts scopes", () => {
   const FACTS_KEYS = {
     aggregateAll: characterKeys.factsAggregate("char-1", { bookId: null, q: "" }),
     aggregateBook: characterKeys.factsAggregate("char-1", { bookId: BOOK_ID, q: "silver" }),
-    bookFacts: characterKeys.factsInfinite({ bookId: BOOK_ID, characterId: "char-1", q: "" }),
-    otherBookFacts: characterKeys.factsInfinite({
-      bookId: OTHER_BOOK_ID,
-      characterId: "char-1",
-      q: "",
-    }),
+    otherBookAggregate: characterKeys.factsAggregate("char-1", { bookId: OTHER_BOOK_ID, q: "" }),
     otherCharacterAggregate: characterKeys.factsAggregate("char-2", { bookId: null, q: "" }),
-    otherCharacterFacts: characterKeys.factsInfinite({
-      bookId: BOOK_ID,
-      characterId: "char-2",
-      q: "",
-    }),
     otherCharacterTotal: characterKeys.factsTotal({ bookId: BOOK_ID, characterId: "char-2" }),
     otherTotal: characterKeys.factsTotal({ bookId: OTHER_BOOK_ID, characterId: "char-1" }),
     total: characterKeys.factsTotal({ bookId: BOOK_ID, characterId: "char-1" }),
@@ -169,12 +137,7 @@ describe("characterKeys character-wide facts scopes", () => {
 
   it.each([
     {
-      expected: [
-        FACTS_KEYS.aggregateAll,
-        FACTS_KEYS.aggregateBook,
-        FACTS_KEYS.bookFacts,
-        FACTS_KEYS.otherBookFacts,
-      ],
+      expected: [FACTS_KEYS.aggregateAll, FACTS_KEYS.aggregateBook, FACTS_KEYS.otherBookAggregate],
       name: "factsCharacterScope",
       scope: characterKeys.factsCharacterScope("char-1"),
     },
@@ -182,18 +145,6 @@ describe("characterKeys character-wide facts scopes", () => {
       expected: [FACTS_KEYS.total, FACTS_KEYS.otherTotal],
       name: "factsTotalCharacterScope",
       scope: characterKeys.factsTotalCharacterScope("char-1"),
-    },
-    {
-      expected: [
-        FACTS_KEYS.aggregateAll,
-        FACTS_KEYS.aggregateBook,
-        FACTS_KEYS.bookFacts,
-        FACTS_KEYS.otherBookFacts,
-        FACTS_KEYS.otherCharacterAggregate,
-        FACTS_KEYS.otherCharacterFacts,
-      ],
-      name: "allFactsScope",
-      scope: characterKeys.allFactsScope(),
     },
   ])("$name reaches exactly its facts entries", ({ expected, scope }) => {
     const matched = matchedKeys(seededFactsClient(), scope);

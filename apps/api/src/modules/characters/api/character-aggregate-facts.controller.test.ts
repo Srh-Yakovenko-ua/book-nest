@@ -2,10 +2,15 @@ import type {
   CharacterAggregateFactView,
   Nullable,
   PaginatedCharacterAggregateFacts,
+  ReadingStatus,
 } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
-import { PaginatedCharacterAggregateFactsSchema, PaginatedCharacterFactsSchema } from "@app/shared";
+import {
+  PaginatedCharacterAggregateFactsSchema,
+  PaginatedCharacterFactsSchema,
+  ReadingStatusSchema,
+} from "@app/shared";
 import { HttpStatus } from "@nestjs/common";
 import { addMinutes } from "date-fns";
 import request from "supertest";
@@ -29,10 +34,7 @@ type BookSeedCase = {
   seedBook: (token: string, characterId: string) => Promise<string>;
 };
 
-type BookState = {
-  body: Record<string, unknown>;
-  storedCurrentPage?: number;
-};
+type BookState = Record<string, unknown>;
 
 type CharacterSeedCase = {
   label: string;
@@ -48,8 +50,6 @@ type SeedFact = {
   title: string;
 };
 
-type VisibilityCase = { expected: string[]; label: string; state: BookState };
-
 const FIXTURE = {
   characterNotFoundCode: "character_not_found",
   factIds: {
@@ -57,53 +57,22 @@ const FIXTURE = {
     laterTie: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   },
   missingId: "99999999-9999-4999-8999-999999999999",
-  positionTitles: {
-    above: "Above progress",
-    at: "At progress",
-    below: "Below progress",
-    chapterOnly: "Chapter only",
-    noPosition: "No position",
-  },
   seededAt: new Date("2026-01-01T09:00:00.000Z"),
   uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
 } as const;
 
 const BOOK_STATES = {
-  dnf: { body: { readingProgress: { currentPage: 100 }, readingStatus: "dnf" } },
+  dnf: { readingProgress: { currentPage: 100 }, readingStatus: "dnf" },
   finished: {
-    body: {
-      readingProgress: { currentPage: 100, finishedAt: "2026-02-05" },
-      readingStatus: "finished",
-    },
+    readingProgress: { currentPage: 100, finishedAt: "2026-02-05" },
+    readingStatus: "finished",
   },
-  notStarted: { body: { readingStatus: "not_started" }, storedCurrentPage: 100 },
-  paused: { body: { readingProgress: { currentPage: 100 }, readingStatus: "paused" } },
-  reading: { body: { readingProgress: { currentPage: 100 }, readingStatus: "reading" } },
-  readingAtPageZero: { body: { readingProgress: { currentPage: 0 }, readingStatus: "reading" } },
-  readingWithoutPage: { body: { readingStatus: "reading" } },
-  rereading: { body: { readingProgress: { currentPage: 100 }, readingStatus: "rereading" } },
-  wantToRead: { body: { readingStatus: "want_to_read" }, storedCurrentPage: 100 },
-} satisfies Record<string, BookState>;
-
-const POSITIONED_FACTS: SeedFact[] = [
-  { page: 99, title: FIXTURE.positionTitles.below },
-  { page: 100, title: FIXTURE.positionTitles.at },
-  { page: 101, title: FIXTURE.positionTitles.above },
-  { chapter: "Chapter 3", title: FIXTURE.positionTitles.chapterOnly },
-  { title: FIXTURE.positionTitles.noPosition },
-];
-
-const VISIBLE_TITLES = {
-  everyPosition: [
-    FIXTURE.positionTitles.above,
-    FIXTURE.positionTitles.at,
-    FIXTURE.positionTitles.below,
-    FIXTURE.positionTitles.chapterOnly,
-    FIXTURE.positionTitles.noPosition,
-  ],
-  none: [],
-  upToProgress: [FIXTURE.positionTitles.at, FIXTURE.positionTitles.below],
-} satisfies Record<string, string[]>;
+  not_started: { readingStatus: "not_started" },
+  paused: { readingProgress: { currentPage: 100 }, readingStatus: "paused" },
+  reading: { readingProgress: { currentPage: 100 }, readingStatus: "reading" },
+  rereading: { readingProgress: { currentPage: 100 }, readingStatus: "rereading" },
+  want_to_read: { readingStatus: "want_to_read" },
+} satisfies Record<ReadingStatus, BookState>;
 
 let context: AuthTestContext;
 let app: INestApplication;
@@ -146,14 +115,10 @@ async function createBook(token: string, seed: BookSeed = {}): Promise<string> {
     authors: [{ name: "J. K. Rowling" }],
     ownershipStatus: "owned",
     title,
-    ...state.body,
+    ...state,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
-  const bookId: string = res.body.id;
-  if (state.storedCurrentPage !== undefined) {
-    await storeCurrentPage(bookId, state.storedCurrentPage);
-  }
-  return bookId;
+  return res.body.id;
 }
 
 async function createCharacterInBook(token: string, bookId: string, name: string): Promise<string> {
@@ -177,7 +142,7 @@ async function createSeriesParts(token: string, parts: readonly BookState[]): Pr
       partNumber: index + 1,
       title: `Harry Potter part ${index + 1}`,
       ...(seriesId === null ? { newSeries: { name: "Harry Potter" } } : { seriesId }),
-      ...part.body,
+      ...part,
     });
     expect(res.status).toBe(HttpStatus.CREATED);
     seriesId = res.body.series.id;
@@ -266,14 +231,6 @@ async function softDeleteCharacter(token: string, characterId: string): Promise<
     confirm: "true",
   });
   expect(res.status).toBe(HttpStatus.OK);
-}
-
-async function storeCurrentPage(bookId: string, currentPage: number): Promise<void> {
-  await prisma.bookReadingProgress.upsert({
-    create: { bookId, currentPage },
-    update: { currentPage },
-    where: { bookId },
-  });
 }
 
 function titlesOf(items: readonly Pick<CharacterAggregateFactView, "title">[]): string[] {
@@ -386,99 +343,50 @@ describe("GET /api/characters/:characterId/facts appearances", () => {
   });
 });
 
-describe("GET /api/characters/:characterId/facts reader visibility", () => {
-  const VISIBILITY_MATRIX: VisibilityCase[] = [
-    {
-      expected: VISIBLE_TITLES.everyPosition,
-      label: "shows every fact of a finished book, past the stored page too",
-      state: BOOK_STATES.finished,
-    },
-    {
-      expected: VISIBLE_TITLES.everyPosition,
-      label: "shows every fact of a reread book",
-      state: BOOK_STATES.rereading,
-    },
-    {
-      expected: VISIBLE_TITLES.upToProgress,
-      label: "shows a reading book's facts up to and including the current page",
-      state: BOOK_STATES.reading,
-    },
-    {
-      expected: VISIBLE_TITLES.upToProgress,
-      label: "treats a paused book like a reading one",
-      state: BOOK_STATES.paused,
-    },
-    {
-      expected: VISIBLE_TITLES.upToProgress,
-      label: "treats a dnf book like a reading one",
-      state: BOOK_STATES.dnf,
-    },
-    {
-      expected: VISIBLE_TITLES.none,
-      label: "hides every fact of a reading book without a current page",
-      state: BOOK_STATES.readingWithoutPage,
-    },
-    {
-      expected: VISIBLE_TITLES.none,
-      label: "hides every fact of a reading book at page 0",
-      state: BOOK_STATES.readingAtPageZero,
-    },
-    {
-      expected: VISIBLE_TITLES.none,
-      label: "hides every fact of a not started book even with a stored page",
-      state: BOOK_STATES.notStarted,
-    },
-    {
-      expected: VISIBLE_TITLES.none,
-      label: "hides every fact of a want-to-read book even with a stored page",
-      state: BOOK_STATES.wantToRead,
-    },
-  ];
-
-  it.each(VISIBILITY_MATRIX)("$label", async ({ expected, state }) => {
+describe("GET /api/characters/:characterId/facts across reading states", () => {
+  it.each(ReadingStatusSchema.options)("lists every fact of a %s book", async (status) => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const ids = await seedAppearance(accessToken, { state });
-    await insertFacts(ids, POSITIONED_FACTS);
+    const ids = await seedAppearance(accessToken, { state: BOOK_STATES[status] });
+    await insertFacts(ids, [
+      { page: 50, title: "Within progress" },
+      { page: 101, title: "Past progress" },
+      { chapter: "Chapter 3", title: "Chapter only" },
+      { title: "No position" },
+    ]);
 
     const page = await listAggregate(accessToken, ids.characterId);
 
-    expect(titlesOf(page.items).sort()).toEqual(expected);
-    expect(page.totalCount).toBe(expected.length);
+    expect(titlesOf(page.items)).toEqual([
+      "No position",
+      "Chapter only",
+      "Past progress",
+      "Within progress",
+    ]);
+    expect(page.totalCount).toBe(4);
   });
 
-  const SERIES_WINDOW_CASES: { expected: string[]; label: string; parts: BookState[] }[] = [
-    {
-      expected: ["Part 1 fact"],
-      label: "hides a reading second part while the first part is the last finished one",
-      parts: [BOOK_STATES.finished, BOOK_STATES.reading],
-    },
-    {
-      expected: ["Part 1 fact"],
-      label: "keeps only the first part while nothing in the series is finished",
-      parts: [BOOK_STATES.reading, BOOK_STATES.reading],
-    },
-    {
-      expected: ["Part 1 fact", "Part 2 fact"],
-      label: "opens the first part up to its progress once the second part is finished",
-      parts: [BOOK_STATES.reading, BOOK_STATES.finished],
-    },
-  ];
-
-  it.each(SERIES_WINDOW_CASES)("$label", async ({ expected, parts }) => {
+  it("lists the facts of a later series part that is not started", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const [firstPartId, secondPartId] = await createSeriesParts(accessToken, parts);
+    const [firstPartId, secondPartId] = await createSeriesParts(accessToken, [
+      BOOK_STATES.reading,
+      BOOK_STATES.not_started,
+    ]);
     if (firstPartId === undefined || secondPartId === undefined) {
       throw new Error("expected two series parts");
     }
     const characterId = await createCharacterInBook(accessToken, firstPartId, "Harry Potter");
     await linkCharacter(accessToken, secondPartId, characterId);
-    await insertFacts({ bookId: firstPartId, characterId }, [{ page: 50, title: "Part 1 fact" }]);
-    await insertFacts({ bookId: secondPartId, characterId }, [{ page: 50, title: "Part 2 fact" }]);
+    await insertFacts({ bookId: firstPartId, characterId }, [
+      { createdAt: addMinutes(FIXTURE.seededAt, 1), page: 50, title: "Part 1 fact" },
+    ]);
+    await insertFacts({ bookId: secondPartId, characterId }, [
+      { createdAt: addMinutes(FIXTURE.seededAt, 2), page: 50, title: "Part 2 fact" },
+    ]);
 
     const page = await listAggregate(accessToken, characterId);
 
-    expect(titlesOf(page.items).sort()).toEqual(expected);
-    expect(page.totalCount).toBe(expected.length);
+    expect(titlesOf(page.items)).toEqual(["Part 2 fact", "Part 1 fact"]);
+    expect(page.totalCount).toBe(2);
   });
 
   it("returns the facts of eight appearances in one response", async () => {
@@ -543,7 +451,7 @@ describe("GET /api/characters/:characterId/facts search", () => {
     expect(page.totalCount).toBe(1);
   });
 
-  it("never surfaces a fact the reader has not reached", async () => {
+  it("finds facts past the current page and facts without a page, newest first", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const ids = await seedAppearance(accessToken, { state: BOOK_STATES.reading });
     await insertFacts(ids, [
@@ -554,8 +462,8 @@ describe("GET /api/characters/:characterId/facts search", () => {
 
     const page = await listAggregate(accessToken, ids.characterId, { q: "basilisk" });
 
-    expect(titlesOf(page.items)).toEqual(["Basilisk rumour"]);
-    expect(page.totalCount).toBe(1);
+    expect(titlesOf(page.items)).toEqual(["Basilisk lair", "Basilisk unmasked", "Basilisk rumour"]);
+    expect(page.totalCount).toBe(3);
   });
 });
 
@@ -641,23 +549,23 @@ describe("GET /api/characters/:characterId/facts book filter", () => {
     expect(page.totalCount).toBe(1);
   });
 
-  it("returns an empty page for a linked book outside the reader window", async () => {
+  it("lists the facts of a linked book that is only wanted", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const { bookIds, characterId } = await seedCharacterInBooks(accessToken, [
       { title: "Philosopher's Stone" },
-      { state: BOOK_STATES.wantToRead, title: "Cursed Child" },
+      { state: BOOK_STATES.want_to_read, title: "Cursed Child" },
     ]);
     const [stone, cursed] = bookIds;
     if (stone === undefined || cursed === undefined) {
       throw new Error("expected two books");
     }
-    await insertFacts({ bookId: stone, characterId }, [{ title: "Visible elsewhere" }]);
+    await insertFacts({ bookId: stone, characterId }, [{ title: "From another book" }]);
     await insertFacts({ bookId: cursed, characterId }, [{ page: 1, title: "Not yet read" }]);
 
     const page = await listAggregate(accessToken, characterId, { bookId: cursed });
 
-    expect(page.items).toEqual([]);
-    expect(page.totalCount).toBe(0);
+    expect(titlesOf(page.items)).toEqual(["Not yet read"]);
+    expect(page.totalCount).toBe(1);
   });
 
   const UNREACHABLE_BOOKS: BookSeedCase[] = [
@@ -759,7 +667,7 @@ describe("GET /api/characters/:characterId/facts ownership", () => {
 });
 
 describe("book-scoped facts next to the aggregate list", () => {
-  it("accepts a fact past progress on the book route and keeps it out of the aggregate list", async () => {
+  it("lists a fact past progress on the book route and in the aggregate list", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const ids = await seedAppearance(accessToken, { state: BOOK_STATES.reading });
     const bookFactsPath = `/api/books/${ids.bookId}/characters/${ids.characterId}/facts`;
@@ -778,7 +686,7 @@ describe("book-scoped facts next to the aggregate list", () => {
 
     const aggregate = await listAggregate(accessToken, ids.characterId);
 
-    expect(aggregate.items).toEqual([]);
-    expect(aggregate.totalCount).toBe(0);
+    expect(titlesOf(aggregate.items)).toEqual(["Ahead of the reader"]);
+    expect(aggregate.totalCount).toBe(1);
   });
 });

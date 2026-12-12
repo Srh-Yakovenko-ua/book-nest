@@ -1,16 +1,17 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type CharacterRailCardProps = {
   children: ReactNode;
   meta?: ReactNode;
+  ref?: Ref<HTMLDivElement>;
   title: string;
 };
 
-export function CharacterRailCard({ children, meta, title }: CharacterRailCardProps) {
+export function CharacterRailCard({ children, meta, ref, title }: CharacterRailCardProps) {
   return (
-    <Card className="min-w-0 gap-4 shadow-detail-block">
+    <Card className="min-w-0 gap-4 shadow-detail-block" ref={ref}>
       <CardHeader>
         <CardTitle asChild>
           <h2>{title}</h2>

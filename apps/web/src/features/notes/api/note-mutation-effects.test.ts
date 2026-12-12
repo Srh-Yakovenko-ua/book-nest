@@ -8,11 +8,7 @@ import { bookKeys } from "@/features/books/api/book-keys";
 import { createTestQueryClient } from "@/test-utils";
 
 import { makeBookNote, makeSeriesNote } from "../model/notes.fixtures";
-import {
-  refreshAfterNoteMutation,
-  resetReaderSafeNotes,
-  writeUpdatedNote,
-} from "./note-mutation-effects";
+import { refreshAfterNoteMutation, writeUpdatedNote } from "./note-mutation-effects";
 import { notesKeys } from "./notes-keys";
 
 async function invalidatedAfter(
@@ -128,11 +124,11 @@ describe("writeUpdatedNote character scopes", () => {
     });
   }
 
-  function page(note: NoteView): Paginator<NoteView> {
-    return { items: [note], page: 1, pagesCount: 1, pageSize: 20, totalCount: 1 };
+  function page(items: NoteView[]): Paginator<NoteView> {
+    return { items, page: 1, pagesCount: 1, pageSize: 20, totalCount: items.length };
   }
 
-  function seededClient(stored: NoteView) {
+  function seededClient(...stored: NoteView[]) {
     const queryClient = new QueryClient();
     const keys = {
       anyCharacter: notesKeys.archiveList({
@@ -155,7 +151,7 @@ describe("writeUpdatedNote character scopes", () => {
         scope: "books",
         sort: "newest",
       }),
-      previewA: notesKeys.characterPreview({ contextCharacterId: CHARACTER_A, readerSafe: false }),
+      previewA: notesKeys.characterPreview({ contextCharacterId: CHARACTER_A }),
     };
     queryClient.setQueryData(keys.plain, { pageParams: [1], pages: [page(stored)] });
     queryClient.setQueryData(keys.characterA, { pageParams: [1], pages: [page(stored)] });
@@ -191,6 +187,23 @@ describe("writeUpdatedNote character scopes", () => {
     expect(stored?.text).toBe("Оновлено");
   });
 
+  it.each<{ change: Partial<NoteView>; name: string }>([
+    { change: { isSpoiler: true }, name: "that became a spoiler" },
+    { change: { page: 42 }, name: "moved to another page" },
+  ])("replaces a note $name in place in the list and preview of its character", ({ change }) => {
+    const before = { ...linkedTo(CHARACTER_A), id: "note-before" };
+    const after = { ...linkedTo(CHARACTER_A), id: "note-after" };
+    const { keys, queryClient } = seededClient(before, linkedTo(CHARACTER_A), after);
+    const updated = { ...linkedTo(CHARACTER_A), ...change };
+
+    writeUpdatedNote(queryClient, updated);
+
+    const list = queryClient.getQueryData<InfiniteData<Paginator<NoteView>>>(keys.characterA);
+    const preview = queryClient.getQueryData<Paginator<NoteView>>(keys.previewA);
+    expect(list?.pages[0]?.items).toEqual([before, updated, after]);
+    expect(preview?.items).toEqual([before, updated, after]);
+  });
+
   it("drops a note that turned into a spoiler from a character filter", () => {
     const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
 
@@ -198,120 +211,6 @@ describe("writeUpdatedNote character scopes", () => {
 
     expect(listIds(queryClient, keys.anyCharacter)).toEqual([]);
     expect(listIds(queryClient, keys.characterA)).toEqual(["note-1"]);
-  });
-});
-
-describe("writeUpdatedNote reader-safe scopes", () => {
-  const CHARACTER_A = "11111111-1111-4111-8111-111111111111";
-  const CHARACTER_B = "22222222-2222-4222-8222-222222222222";
-  const LIST_BASE = { filter: "all", pageSize: 20, scope: "books", sort: "newest" } as const;
-  const KEYS = {
-    fullPreview: notesKeys.characterPreview({ contextCharacterId: CHARACTER_A, readerSafe: false }),
-    safeList: notesKeys.archiveList({
-      ...LIST_BASE,
-      contextCharacterId: CHARACTER_A,
-      readerSafe: true,
-    }),
-    safePreview: notesKeys.characterPreview({ contextCharacterId: CHARACTER_A, readerSafe: true }),
-  };
-
-  function characterLink(characterId: string) {
-    return { avatar: null, characterId, displayName: null, name: characterId, portrait: null };
-  }
-
-  const STORED = makeBookNote({
-    characters: [characterLink(CHARACTER_A)],
-    page: 10,
-    text: "Перевірена версія",
-  });
-
-  function page(note: NoteView): Paginator<NoteView> {
-    return { items: [note], page: 1, pagesCount: 1, pageSize: 20, totalCount: 1 };
-  }
-
-  function seededClient() {
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(KEYS.safeList, { pageParams: [1], pages: [page(STORED)] });
-    queryClient.setQueryData(KEYS.safePreview, page(STORED));
-    queryClient.setQueryData(KEYS.fullPreview, page(STORED));
-    return queryClient;
-  }
-
-  function safeEntries(queryClient: QueryClient) {
-    return {
-      list:
-        queryClient
-          .getQueryData<InfiniteData<Paginator<NoteView>>>(KEYS.safeList)
-          ?.pages.flatMap((entry) => entry.items) ?? [],
-      preview: queryClient.getQueryData<Paginator<NoteView>>(KEYS.safePreview)?.items ?? [],
-    };
-  }
-
-  it.each<{ change: Partial<NoteView>; expected: NoteView[]; name: string }>([
-    { change: {}, expected: [STORED], name: "keeps the verified version after a text edit" },
-    { change: { isSpoiler: true }, expected: [], name: "hides a note that became a spoiler" },
-    { change: { page: 42 }, expected: [], name: "hides a note moved to another page" },
-    {
-      change: { book: { author: "Френк Герберт", cover: null, id: "book-2", title: "Месія" } },
-      expected: [],
-      name: "hides a note moved to another book",
-    },
-    {
-      change: { characters: [characterLink(CHARACTER_B)] },
-      expected: [],
-      name: "hides a note unlinked from the context character",
-    },
-  ])("$name", ({ change, expected }) => {
-    const queryClient = seededClient();
-
-    writeUpdatedNote(queryClient, { ...STORED, text: "Відповідь мутації", ...change });
-
-    expect(safeEntries(queryClient)).toEqual({ list: expected, preview: expected });
-  });
-
-  it("writes the mutation response into the full character preview", () => {
-    const queryClient = seededClient();
-
-    writeUpdatedNote(queryClient, { ...STORED, text: "Відповідь мутації" });
-
-    const preview = queryClient.getQueryData<Paginator<NoteView>>(KEYS.fullPreview);
-
-    expect(preview?.items.map(({ text }) => text)).toEqual(["Відповідь мутації"]);
-  });
-});
-
-describe("resetReaderSafeNotes", () => {
-  it("drops cached reader-safe notes and keeps the full ones", async () => {
-    const queryClient = new QueryClient();
-    const keys = {
-      fullList: notesKeys.archiveList({
-        contextCharacterId: "char-1",
-        filter: "all",
-        pageSize: 20,
-        scope: "books",
-        sort: "newest",
-      }),
-      fullPreview: notesKeys.characterPreview({ contextCharacterId: "char-1", readerSafe: false }),
-      safeList: notesKeys.archiveList({
-        contextCharacterId: "char-1",
-        filter: "all",
-        pageSize: 20,
-        readerSafe: true,
-        scope: "books",
-        sort: "newest",
-      }),
-      safePreview: notesKeys.characterPreview({ contextCharacterId: "char-1", readerSafe: true }),
-    };
-    for (const key of Object.values(keys)) queryClient.setQueryData(key, { items: [] });
-
-    await resetReaderSafeNotes(queryClient);
-
-    expect({
-      fullList: queryClient.getQueryData(keys.fullList) !== undefined,
-      fullPreview: queryClient.getQueryData(keys.fullPreview) !== undefined,
-      safeList: queryClient.getQueryData(keys.safeList) !== undefined,
-      safePreview: queryClient.getQueryData(keys.safePreview) !== undefined,
-    }).toEqual({ fullList: true, fullPreview: true, safeList: false, safePreview: false });
   });
 });
 

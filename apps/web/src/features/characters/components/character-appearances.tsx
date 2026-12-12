@@ -1,6 +1,7 @@
 "use client";
 
 import type { BookCharacterView, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -10,6 +11,7 @@ import { TooltipHint } from "@/components/tooltip-hint";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +28,10 @@ type CharacterAppearanceRowProps = {
   appearance: BookCharacterView;
   isActive: boolean;
   onSelect: (bookId: string) => void;
+};
+
+type CharacterAppearancesPanelProps = CharacterAppearancesProps & {
+  fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
 };
 
 type CharacterAppearancesProps = {
@@ -155,14 +161,21 @@ export function CharacterAppearancesMobile(props: CharacterAppearancesProps) {
   );
 }
 
-export function CharacterAppearancesPanel(props: CharacterAppearancesProps) {
+export function CharacterAppearancesPanel({
+  fallbackFocusRef,
+  ...props
+}: CharacterAppearancesPanelProps) {
   const t = useTranslations("characters.page");
+  const cardRef = useRefocusWhenRemoved<HTMLDivElement>(() =>
+    fallbackFocusRef.current?.focus({ preventScroll: true }),
+  );
 
   if (props.appearances.length === 0) return null;
 
   return (
     <CharacterRailCard
       meta={t("appearancesCount", { count: props.appearances.length })}
+      ref={cardRef}
       title={t("appearancesSection")}
     >
       <AppearanceList {...props} />

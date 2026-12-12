@@ -3250,7 +3250,7 @@ export const getCharacterAggregateFactsControllerListUrl = (
 };
 
 /**
- * @summary List and search a character's reader-safe facts across books
+ * @summary List and search all of a character's facts across its books
  */
 export const characterAggregateFactsControllerList = async (
   characterId: string,
@@ -3388,7 +3388,7 @@ export function useCharacterAggregateFactsControllerList<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List and search a character's reader-safe facts across books
+ * @summary List and search all of a character's facts across its books
  */
 
 export function useCharacterAggregateFactsControllerList<

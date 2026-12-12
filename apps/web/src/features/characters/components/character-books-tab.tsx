@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
+import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -135,31 +136,35 @@ function AddAppearanceButton({ onClick }: { onClick: () => void }) {
   const t = useTranslations("characters.page.hub.books.addAppearance");
 
   return (
-    <Button aria-haspopup="dialog" onClick={onClick} size="sm" variant="secondary">
-      <UiIcon name="plus" size={14} />
+    <Button aria-haspopup="dialog" onClick={onClick}>
+      <UiIcon name="plus" size={16} />
       {t("action")}
     </Button>
   );
 }
 
 function CharacterBooksEmpty({ onAddAppearance }: { onAddAppearance: () => void }) {
+  const tPage = useTranslations("characters.page");
   const t = useTranslations("characters.page.hub.books.empty");
   const titleId = useId();
 
   return (
-    <section
-      aria-labelledby={titleId}
-      className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card/60 px-6 py-10 text-center"
-    >
-      <span className="grid size-12 place-items-center rounded-full bg-accent text-icon">
-        <UiIcon name="book" size={20} />
-      </span>
-      <h2 className="font-heading text-lg font-semibold text-ink" id={titleId}>
-        {t("title")}
-      </h2>
-      <p className="max-w-md text-sm text-muted-foreground">{t("description")}</p>
-      <AddAppearanceButton onClick={onAddAppearance} />
-    </section>
+    <div className="flex flex-col gap-4">
+      <DetailSectionHeader title={tPage("appearancesSection")} />
+      <section
+        aria-labelledby={titleId}
+        className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card/60 px-6 py-10 text-center"
+      >
+        <span className="grid size-12 place-items-center rounded-full bg-accent text-icon">
+          <UiIcon name="book" size={20} />
+        </span>
+        <h3 className="font-heading text-lg font-semibold text-ink" id={titleId}>
+          {t("title")}
+        </h3>
+        <p className="max-w-md text-sm text-muted-foreground">{t("description")}</p>
+        <AddAppearanceButton onClick={onAddAppearance} />
+      </section>
+    </div>
   );
 }
 
@@ -184,17 +189,12 @@ function CharacterBooksList({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold text-ink" id={headingId}>
-          {t("appearancesSection")}
-        </h2>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {t("appearancesCount", { count: appearances.length })}
-          </span>
-          <AddAppearanceButton onClick={onAddAppearance} />
-        </div>
-      </header>
+      <DetailSectionHeader
+        actions={<AddAppearanceButton onClick={onAddAppearance} />}
+        description={t("appearancesCount", { count: appearances.length })}
+        id={headingId}
+        title={t("appearancesSection")}
+      />
 
       {showsSearch || showsImpressionsFilter ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -269,14 +269,18 @@ function CharacterBooksTabContent({
   renderNoteAction,
   view,
 }: CharacterBooksTabContentProps) {
+  const t = useTranslations("characters.page");
+
   switch (view.kind) {
     case "detail":
       return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           {view.canReturn ? null : (
-            <div className="flex justify-end">
-              <AddAppearanceButton onClick={onAddAppearance} />
-            </div>
+            <DetailSectionHeader
+              actions={<AddAppearanceButton onClick={onAddAppearance} />}
+              description={t("appearancesCount", { count: appearances.length })}
+              title={t("appearancesSection")}
+            />
           )}
           <CharacterBookAppearance
             appearance={view.appearance}

@@ -53,7 +53,6 @@ import {
   useCharacterFactsFilters,
   useCharacterHubLocation,
 } from "../model/use-character-details-query";
-import { showsCharacterRail } from "../model/use-character-hub-layout";
 import { CharacterAppearancesMobile, CharacterAppearancesPanel } from "./character-appearances";
 import { CharacterAttitudeCard } from "./character-attitude-card";
 import { CharacterBooksTab } from "./character-books-tab";
@@ -106,9 +105,9 @@ export function CharacterHub({
   const notesContext = characterNotesContext({ appearances, character });
   const notesPreview = useCharacterNotesPreview({
     enabled: notesContext !== null,
-    scope: { contextCharacterId: character.id, readerSafe: true },
+    scope: { contextCharacterId: character.id },
   });
-  const [notesSession, setNotesSession] = useState({ id: 0, revealRequested: false });
+  const [notesSession, setNotesSession] = useState(0);
   const notesTotal = notesContext === null ? 0 : (notesPreview.data?.totalCount ?? null);
   const [booksListSession, setBooksListSession] = useState(0);
   const panelFocusTarget = useRef<Nullable<CharacterDetailsTab>>(null);
@@ -129,8 +128,9 @@ export function CharacterHub({
     scope: relationshipScope,
   });
 
-  const showsRail = showsCharacterRail({ layout, tab });
+  const showsRail = layout === "wide";
   const showsRailRelationships = tab !== "relationships";
+  const showsRailAppearances = tab !== "books" || selectedBookId !== null;
 
   useLayoutEffect(() => {
     const panels = {
@@ -198,39 +198,15 @@ export function CharacterHub({
     });
   }
 
-  function openFacts(factBookId: Nullable<string>) {
-    void setFactsFilters({ factBookId, q: null });
-    openTabAndFocusPanel("facts");
-  }
-
   function openAllFacts() {
-    openFacts(null);
-  }
-
-  function showBookRecords(bookId: string) {
-    openFacts(appearances.length > 1 ? bookId : null);
+    void setFactsFilters({ factBookId: null, q: null });
+    openTabAndFocusPanel("facts");
   }
 
   function openAllNotes() {
     resetNotesTab();
-    setNotesSession((session) => ({ id: session.id + 1, revealRequested: false }));
+    setNotesSession((session) => session + 1);
     openTabAndFocusPanel("notes");
-  }
-
-  function showHiddenNotes(bookId: string) {
-    setNotesSession((session) => ({ id: session.id + 1, revealRequested: true }));
-    router.push(
-      getCharacterDetailsPath({
-        characterId: character.id,
-        ...(appearances.length > 1 ? { noteBook: bookId } : {}),
-        tab: "notes",
-      }),
-      { scroll: false },
-    );
-  }
-
-  function settleNotesReveal() {
-    setNotesSession((session) => ({ ...session, revealRequested: false }));
   }
 
   function openGlobalRelationships() {
@@ -277,7 +253,7 @@ export function CharacterHub({
       layout === "narrow" ? (
         <CharacterAppearancesMobile {...appearancesProps} />
       ) : (
-        <CharacterAppearancesPanel {...appearancesProps} />
+        <CharacterAppearancesPanel {...appearancesProps} fallbackFocusRef={activePanelRef} />
       ),
     attitude: <CharacterAttitudeCard character={character} />,
     explore: (
@@ -347,7 +323,6 @@ export function CharacterHub({
                       <CharacterNoteAddButton
                         context={notesContext}
                         fallbackFocusRef={activePanelRef}
-                        onShowHiddenNotes={showHiddenNotes}
                       />
                     ),
                   recent:
@@ -355,7 +330,6 @@ export function CharacterHub({
                       <CharacterRecentNotes
                         context={notesContext}
                         onOpenAll={openAllNotes}
-                        onShowHiddenNotes={showHiddenNotes}
                         preview={notesPreview}
                       />
                     ),
@@ -366,7 +340,6 @@ export function CharacterHub({
                 onOpenAllImpressions={openImpressionsList}
                 onOpenBook={openBook}
                 onOpenBooks={openBooksList}
-                onShowBookRecords={showBookRecords}
                 relationshipTotal={relationshipTotal}
                 reveal={reveal}
               />
@@ -400,7 +373,6 @@ export function CharacterHub({
                       bookId={bookId}
                       context={notesContext}
                       fallbackFocusRef={activePanelRef}
-                      onShowHiddenNotes={showHiddenNotes}
                     />
                   )
                 }
@@ -409,12 +381,8 @@ export function CharacterHub({
             <PageTabsPanel ref={notesPanelRef} value="notes">
               <CharacterNotesTab
                 context={notesContext}
-                key={notesSession.id}
+                key={notesSession}
                 onOpenBooks={openBooksList}
-                reveal={{
-                  onSettled: settleNotesReveal,
-                  requested: notesSession.revealRequested,
-                }}
               />
             </PageTabsPanel>
           </PageTabs>
@@ -427,7 +395,7 @@ export function CharacterHub({
           >
             {rail.quickInfo}
             {rail.attitude}
-            {rail.appearances}
+            {showsRailAppearances ? rail.appearances : null}
             {showsRailRelationships ? rail.relationships : null}
             {rail.explore}
           </aside>
