@@ -5,7 +5,11 @@ import type { ReactNode } from "react";
 
 import { useState } from "react";
 
-import type { RelationshipAction, RelationshipDetailsTarget } from "../model/relationship-adapter";
+import type {
+  RelationshipAction,
+  RelationshipDeleteOptions,
+  RelationshipDetailsTarget,
+} from "../model/relationship-adapter";
 import type { RelationshipAuthoringContext } from "../model/relationship-authoring";
 import type { RelationshipEditorDialogProps } from "./relationship-editor-dialog";
 import type { RelationshipAuthoringActions } from "./use-relationship-authoring";
@@ -28,11 +32,15 @@ type RelationshipListAuthoring = {
   dialogs: ReactNode;
 };
 
-export function useRelationshipListAuthoring(
-  context: RelationshipAuthoringContext & {
-    fallbackFocusRef?: RelationshipEditorDialogProps["fallbackFocusRef"];
-  },
-): RelationshipListAuthoring {
+type RelationshipListAuthoringContext = RelationshipAuthoringContext & {
+  fallbackFocusRef?: RelationshipEditorDialogProps["fallbackFocusRef"];
+  onDeleteCloseAutoFocus?: RelationshipDeleteOptions["onCloseAutoFocus"];
+};
+
+export function useRelationshipListAuthoring({
+  onDeleteCloseAutoFocus,
+  ...context
+}: RelationshipListAuthoringContext): RelationshipListAuthoring {
   const [details, setDetails] = useState<Nullable<DetailsDialogState>>(null);
   const scopeKey = toRelationshipScopeKey(context.scope);
   const scopeIdentity = [scopeKey.kind, scopeKey.scopeId, scopeKey.contextBookId ?? ""].join(":");
@@ -52,10 +60,30 @@ export function useRelationshipListAuthoring(
 
   const authoring = useRelationshipAuthoring({ ...context, onOpenDetails: openDetails });
   const { onDelete } = authoring.actions;
+  const defaultDeleteOptions: RelationshipDeleteOptions | undefined =
+    onDeleteCloseAutoFocus === undefined ? undefined : { onCloseAutoFocus: onDeleteCloseAutoFocus };
+
+  function deleteReturningFocusTo({
+    relationshipId,
+    returnFocusTo,
+  }: Pick<RelationshipDetailsTarget, "relationshipId" | "returnFocusTo">) {
+    onDelete(relationshipId, {
+      onCloseAutoFocus: (event) => {
+        if (!returnFocusTo?.isConnected) {
+          onDeleteCloseAutoFocus?.(event);
+          return;
+        }
+        event.preventDefault();
+        returnFocusTo.focus({ preventScroll: true });
+      },
+    });
+  }
 
   return {
     actions: {
       ...authoring.actions,
+      onDelete: (relationshipId, options = defaultDeleteOptions) =>
+        onDelete(relationshipId, options),
       onOpen: (relationshipId) =>
         openDetails({ bookId: null, relationshipId, returnFocusTo: focusedElement() }),
     },
@@ -67,7 +95,7 @@ export function useRelationshipListAuthoring(
             onClose={closeDetails}
             onDelete={(relationshipId) => {
               closeDetails();
-              onDelete(relationshipId);
+              deleteReturningFocusTo({ relationshipId, returnFocusTo: details.returnFocusTo });
             }}
             onEdit={(relationshipId) => {
               closeDetails();

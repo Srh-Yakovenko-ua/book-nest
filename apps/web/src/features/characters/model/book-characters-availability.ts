@@ -15,7 +15,8 @@ export type BookCharactersContent = "error" | "list" | "openGraph" | "pending" |
 
 export type CreationAvailability = "available" | "error" | "insufficient" | "pending";
 
-export type Loadable<T> = { kind: "error" } | { kind: "pending" } | { kind: "ready"; value: T };
+export type Loadable<T> =
+  { kind: "error" } | { kind: "pending" } | { kind: "ready"; value: T } | { kind: "retrying" };
 
 export type ModesToolbar = "hidden" | "pending" | "visible";
 
@@ -62,12 +63,12 @@ function toContent({
 }
 
 function toCreation(authoringCount: Loadable<number>): CreationAvailability {
-  if (authoringCount.kind !== "ready") return authoringCount.kind;
+  if (authoringCount.kind !== "ready") return toUnreadyState(authoringCount.kind);
   return isEnoughForPair(authoringCount.value) ? "available" : "insufficient";
 }
 
 function toGraphContent(visibleCount: Loadable<number>): BookCharactersContent {
-  if (visibleCount.kind !== "ready") return visibleCount.kind;
+  if (visibleCount.kind !== "ready") return toUnreadyState(visibleCount.kind);
   return isEnoughForPair(visibleCount.value) ? "openGraph" : "list";
 }
 
@@ -76,7 +77,7 @@ function toRelationshipsContent({
   visibleCount,
 }: Pick<AvailabilityInput, "hasRelationships" | "visibleCount">): BookCharactersContent {
   if (visibleCount.kind !== "ready" || visibleCount.value > 0) return "relationships";
-  if (hasRelationships.kind !== "ready") return hasRelationships.kind;
+  if (hasRelationships.kind !== "ready") return toUnreadyState(hasRelationships.kind);
   return hasRelationships.value ? "relationships" : "list";
 }
 
@@ -85,6 +86,13 @@ function toToolbar({
   visibleCount,
 }: Pick<AvailabilityInput, "hasRelationships" | "visibleCount">): ModesToolbar {
   if (visibleCount.kind === "pending") return "pending";
-  if (visibleCount.kind === "error" || visibleCount.value > 0) return "visible";
+  if (visibleCount.kind === "error" || visibleCount.kind === "retrying") return "visible";
+  if (visibleCount.value > 0) return "visible";
   return hasRelationships.kind === "ready" && hasRelationships.value ? "visible" : "hidden";
+}
+
+function toUnreadyState(
+  kind: Exclude<Loadable<unknown>["kind"], "ready">,
+): Extract<CreationAvailability, "error" | "pending"> {
+  return kind === "retrying" ? "pending" : kind;
 }

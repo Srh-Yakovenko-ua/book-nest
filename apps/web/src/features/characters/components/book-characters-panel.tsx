@@ -57,11 +57,19 @@ export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const wasRelationshipsModeShown = useRef(false);
   const availability = useBookCharactersAvailability({ book, mode });
-  const { canOpenMap, content, creation, retry, shouldResetMode, toolbar } = availability;
+  const { canOpenMap, content, countError, creation, retry, shouldResetMode, toolbar } =
+    availability;
   const addCharacter = useAddCharacterFlow({ book, fallbackFocusRef: addButtonRef });
   const scope: BookRelationshipScope = { bookId: book.id, kind: "book" };
+
+  function returnFocusAfterDelete(event: Event) {
+    event.preventDefault();
+    panelRef.current?.focus({ preventScroll: true });
+  }
+
   const authoring = useRelationshipListAuthoring({
     bookOptions: [{ id: book.id, title: book.title }],
+    onDeleteCloseAutoFocus: returnFocusAfterDelete,
     scope,
   });
   const graphPath = getBookGraphWorkspacePath(book.id);
@@ -83,12 +91,6 @@ export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
     panelRef.current?.focus({ preventScroll: true });
   }, [content, mode, toolbar]);
 
-  function returnFocusAfterDelete(event: Event) {
-    if (wasRelationshipsModeShown.current) return;
-    event.preventDefault();
-    panelRef.current?.focus({ preventScroll: true });
-  }
-
   if (content === "openGraph") return null;
 
   return (
@@ -106,19 +108,15 @@ export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
           <BookCharactersTab
             addButtonRef={addButtonRef}
             book={book}
+            countError={countError}
             onAdd={addCharacter.openDialog}
           />
         }
         onRetry={retry}
         relationships={
           <BookRelationshipList
-            actions={{
-              ...authoring.actions,
-              onDelete: (relationshipId) =>
-                authoring.actions.onDelete(relationshipId, {
-                  onCloseAutoFocus: returnFocusAfterDelete,
-                }),
-            }}
+            actions={authoring.actions}
+            countError={countError}
             creation={creation}
             onAddCharacter={addCharacter.openDialog}
             onRetryAvailability={retry}

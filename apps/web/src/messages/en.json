@@ -9194,6 +9194,7 @@
       "status": "Status"
     },
     "states": {
+      "countError": "The characters could not be counted, so the map and new relationships are unavailable for now.",
       "errorDescription": "Couldn't load characters. Please try again.",
       "errorTitle": "Failed to load",
       "loadMoreError": "Couldn't load more characters",

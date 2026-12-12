@@ -16,6 +16,16 @@ describe("RefetchErrorBanner", () => {
     expect(within(banner).getByRole("button", { name: common.retry })).toBeEnabled();
   });
 
+  it("shows the given message instead of the default text", () => {
+    const message = messages.characters.states.errorTitle;
+    renderWithProviders(
+      <RefetchErrorBanner message={message} state={{ isRetrying: false, onRetry: vi.fn() }} />,
+    );
+
+    expect(within(screen.getByRole("status")).getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
+  });
+
   it("calls onRetry once when the retry button is clicked", async () => {
     const onRetry = vi.fn();
     renderWithProviders(<RefetchErrorBanner state={{ isRetrying: false, onRetry }} />);

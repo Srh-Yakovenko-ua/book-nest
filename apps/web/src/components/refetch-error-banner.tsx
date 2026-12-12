@@ -16,10 +16,11 @@ export type RefetchErrorState = {
 
 type RefetchErrorBannerProps = {
   className?: string;
+  message?: string;
   state: Nullable<RefetchErrorState>;
 };
 
-export function RefetchErrorBanner({ className, state }: RefetchErrorBannerProps) {
+export function RefetchErrorBanner({ className, message, state }: RefetchErrorBannerProps) {
   const t = useTranslations("common");
   const regionRef = useRef<HTMLDivElement>(null);
 
@@ -46,7 +47,7 @@ export function RefetchErrorBanner({ className, state }: RefetchErrorBannerProps
               name="alert-circle"
               size={16}
             />
-            {t("refetchError")}
+            {message ?? t("refetchError")}
           </span>
           <Button
             className="h-7 px-2 text-xs"

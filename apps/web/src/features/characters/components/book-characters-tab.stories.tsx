@@ -118,7 +118,14 @@ type RosterStoryArgs = ComponentProps<typeof BookCharactersTabStory> & {
 
 function BookCharactersTabStory({ book }: Pick<ComponentProps<typeof BookCharactersTab>, "book">) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  return <BookCharactersTab addButtonRef={addButtonRef} book={book} onAdd={() => undefined} />;
+  return (
+    <BookCharactersTab
+      addButtonRef={addButtonRef}
+      book={book}
+      countError={null}
+      onAdd={() => undefined}
+    />
+  );
 }
 
 function boxOf(element: Element) {

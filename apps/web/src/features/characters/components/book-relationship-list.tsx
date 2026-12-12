@@ -1,7 +1,10 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type {
   RelationshipEmptyScope,
   RelationshipListAuthoringActions,
@@ -17,6 +20,7 @@ export type BookRelationshipScope = Extract<RelationshipScope, { kind: "book" }>
 
 type BookRelationshipListProps = {
   actions: RelationshipListAuthoringActions;
+  countError: Nullable<RefetchErrorState>;
   creation: CreationAvailability;
   onAddCharacter: () => void;
   onRetryAvailability: () => void;
@@ -25,6 +29,7 @@ type BookRelationshipListProps = {
 
 export function BookRelationshipList({
   actions,
+  countError,
   creation,
   onAddCharacter,
   onRetryAvailability,
@@ -59,6 +64,7 @@ export function BookRelationshipList({
   return (
     <RelationshipList
       {...actions}
+      banner={{ message: t("states.countError"), state: countError }}
       emptyScope={toEmptyScope()}
       onCreate={creation === "available" ? actions.onCreate : undefined}
       scope={scope}

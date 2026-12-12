@@ -395,6 +395,24 @@ describe("useRelationshipListAuthoring focus after the details close", () => {
     await waitFor(() => expect(card).toHaveFocus());
   });
 
+  it("returns focus to the card when the deletion asked for in its details is cancelled", async () => {
+    renderTab({ search: "" });
+    const card = await screen.findByRole("button", { name: openLabel(ITEMS.created) });
+    await userEvent.click(card);
+    const details = await screen.findByRole("dialog", { name: copy.details.title });
+    await userEvent.click(
+      await within(details).findByRole("button", { name: copy.details.actions.delete }),
+    );
+    const confirmation = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
+
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: copy.deleteDialog.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(card).toHaveFocus());
+  });
+
   it("returns focus to the create button when the editor opened from a match's details is cancelled clean", async () => {
     const details = await openMatchedDetailsFromCreate();
     await userEvent.click(within(details).getByRole("button", { name: copy.details.actions.edit }));

@@ -8,6 +8,7 @@ import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import messages from "@/messages/uk.json";
 import {
   mockIntersectionObserver,
   renderWithProviders,
@@ -129,7 +130,9 @@ function rosterRequestUrls(): string[] {
 
 function TabHarness({ tabBook }: { tabBook: BookView }) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  return <BookCharactersTab addButtonRef={addButtonRef} book={tabBook} onAdd={onAdd} />;
+  return (
+    <BookCharactersTab addButtonRef={addButtonRef} book={tabBook} countError={null} onAdd={onAdd} />
+  );
 }
 
 function twoPageRoster(url: string): Response {
@@ -183,7 +186,10 @@ describe("BookCharactersTab roster", () => {
   it("shows loading skeletons while the roster is pending, then the character cards", async () => {
     renderTab();
 
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    const skeletons = screen
+      .getAllByRole("status")
+      .filter((status) => within(status).queryByText(messages.characters.states.loading) !== null);
+    expect(skeletons).toHaveLength(1);
     expect(await screen.findByRole("heading", { name: "Ґеральт" })).toBeInTheDocument();
   });
 
