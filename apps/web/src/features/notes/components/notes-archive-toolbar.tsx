@@ -48,9 +48,9 @@ export function NotesArchiveToolbar({
   const { config, state } = query;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="min-w-0 lg:flex-1">
+    <div className="@container flex flex-col gap-3">
+      <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center">
+        <div className="min-w-0 @4xl:flex-1">
           <DebouncedSearchInput
             clearLabel={t("toolbar.searchClear")}
             isCommittable={(value) => isNotesSearchCommittable(config.searchRule, value)}
@@ -62,7 +62,7 @@ export function NotesArchiveToolbar({
           />
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
           <MobileSortSheet
             className="max-w-[9.5rem] sm:hidden"
             closeLabel={t("sortMobile.close")}
@@ -84,7 +84,7 @@ export function NotesArchiveToolbar({
             value={state.sort}
           />
 
-          <div className="hidden sm:block sm:w-56 xl:w-64">
+          <div className="hidden w-56 sm:block @4xl:w-64">
             <Select onValueChange={query.setSort} value={state.sort}>
               <SelectTrigger
                 aria-label={t("toolbar.sortLabel")}
@@ -139,7 +139,6 @@ export function NotesArchiveToolbar({
         counts={facets?.quickCounts}
         countsPending={facetsPending}
         onChange={query.setFilter}
-        options={query.config.quickFilters}
         value={state.filter}
       />
 
@@ -161,12 +160,12 @@ export function NotesArchiveToolbar({
 
 export function NotesArchiveToolbarSkeleton() {
   return (
-    <div aria-busy className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Skeleton className="h-10 min-w-0 rounded-md lg:flex-1" />
-        <div className="flex items-center gap-1.5 sm:gap-3">
+    <div aria-busy className="@container flex flex-col gap-3">
+      <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center">
+        <Skeleton className="h-10 min-w-0 rounded-md @4xl:flex-1" />
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
           <Skeleton className="h-10 w-[9.5rem] shrink-0 rounded-md sm:hidden" />
-          <Skeleton className="hidden h-10 rounded-md sm:block sm:w-56 xl:w-64" />
+          <Skeleton className="hidden h-10 w-56 rounded-md sm:block @4xl:w-64" />
           <Skeleton className="h-10 w-10 shrink-0 rounded-md sm:w-28" />
           <Skeleton className="ml-auto h-10 w-20 shrink-0 rounded-full sm:w-40" />
         </div>

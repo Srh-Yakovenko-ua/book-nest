@@ -18,7 +18,6 @@ export function useUnlinkCharacter() {
       await bookCharactersControllerUnlink(bookId, characterId);
     },
     onSuccess: async (_result, { bookId, characterId }) => {
-      queryClient.removeQueries({ queryKey: characterKeys.factsScope({ bookId, characterId }) });
       void characterChangeEffects.charactersChanged(queryClient, {
         bookId,
         change: "unlinkedFromBook",

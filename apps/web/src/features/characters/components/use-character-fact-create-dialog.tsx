@@ -13,7 +13,6 @@ export type CharacterFactCreateDialogOptions = {
   books: CharacterFactBookChoice;
   characterId: string;
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
-  onShowBookRecords: (bookId: string) => void;
 };
 
 type CreateDialogState = {
@@ -25,7 +24,6 @@ export function useCharacterFactCreateDialog({
   books,
   characterId,
   fallbackFocusRef,
-  onShowBookRecords,
 }: CharacterFactCreateDialogOptions): {
   dialog: ReactNode;
   open: (trigger: Nullable<HTMLElement>) => void;
@@ -50,7 +48,6 @@ export function useCharacterFactCreateDialog({
           fallbackFocusRef={fallbackFocusRef ?? returnFocusRef}
           key={state.session}
           onClose={close}
-          onShowBookRecords={onShowBookRecords}
           open={state.open}
           returnFocusRef={returnFocusRef}
           target={{ books, mode: "create" }}

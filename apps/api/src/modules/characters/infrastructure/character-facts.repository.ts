@@ -4,7 +4,6 @@ import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { CharacterFactModel } from "../../../generated/prisma/models.js";
-import type { ReaderSafeBookRule } from "../domain/reader-safe-books.js";
 
 import { acquireSharedAdvisoryLock } from "../../../core/database/advisory-lock.js";
 import { escapeLikePattern } from "../../../core/database/like-pattern.js";
@@ -18,12 +17,16 @@ export type ActiveAppearanceRow = {
 };
 
 export type AggregateFactListScope = {
-  appearances: VisibleFactAppearance[];
+  bookCharacterIds: string[];
   search: string | undefined;
 };
 
 export type AggregateFactRow = Prisma.CharacterFactGetPayload<{
   include: typeof aggregateFactInclude;
+}>;
+
+export type CharacterAppearanceRow = Prisma.BookCharacterGetPayload<{
+  select: typeof characterAppearanceSelect;
 }>;
 
 export type CharacterFactData = {
@@ -35,18 +38,9 @@ export type CharacterFactData = {
 
 export type CharacterFactPatch = Partial<CharacterFactData>;
 
-export type CharacterReaderAppearanceRow = Prisma.BookCharacterGetPayload<{
-  select: typeof characterReaderAppearanceSelect;
-}>;
-
 export type FactListScope = {
   bookCharacterId: string;
   search: string | undefined;
-};
-
-export type VisibleFactAppearance = {
-  bookCharacterId: string;
-  rule: ReaderSafeBookRule;
 };
 
 type FactInAppearance = {
@@ -63,15 +57,8 @@ const aggregateFactInclude = {
   bookCharacter: { select: { book: { select: { id: true, title: true } } } },
 } satisfies Prisma.CharacterFactInclude;
 
-const characterReaderAppearanceSelect = {
-  book: {
-    select: {
-      id: true,
-      readingProgress: { select: { currentPage: true } },
-      readingStatus: true,
-      seriesId: true,
-    },
-  },
+const characterAppearanceSelect = {
+  bookId: true,
   id: true,
 } satisfies Prisma.BookCharacterSelect;
 
@@ -133,17 +120,17 @@ export class CharacterFactsRepository {
     return { bookCharacterId: appearance.id, pagesCount: appearance.book.pagesCount };
   }
 
-  async findCharacterReaderAppearances({
+  async findCharacterAppearances({
     characterId,
     userId,
   }: {
     characterId: string;
     userId: string;
-  }): Promise<Nullable<CharacterReaderAppearanceRow[]>> {
+  }): Promise<Nullable<CharacterAppearanceRow[]>> {
     const character = await this.prisma.character.findFirst({
       select: {
         bookAppearances: {
-          select: characterReaderAppearanceSelect,
+          select: characterAppearanceSelect,
           where: { book: { ...SOFT_DELETE_SCOPE.active, userId } },
         },
       },
@@ -191,14 +178,14 @@ export class CharacterFactsRepository {
 }
 
 function buildAggregateFactsWhere({
-  appearances,
+  bookCharacterIds,
   search,
 }: AggregateFactListScope): Prisma.CharacterFactWhereInput {
-  const visibility = buildFactVisibilityWhere(appearances);
+  const bookCharacterId = { in: bookCharacterIds };
   if (search === undefined) {
-    return visibility;
+    return { bookCharacterId };
   }
-  return { AND: [visibility, { OR: factSearchConditions(search) }] };
+  return { bookCharacterId, OR: factSearchConditions(search) };
 }
 
 function buildFactsWhere({
@@ -209,19 +196,6 @@ function buildFactsWhere({
     return { bookCharacterId };
   }
   return { bookCharacterId, OR: factSearchConditions(search) };
-}
-
-function buildFactVisibilityWhere(
-  appearances: VisibleFactAppearance[],
-): Prisma.CharacterFactWhereInput {
-  const fullyVisibleIds = appearances.flatMap(({ bookCharacterId, rule }) =>
-    rule.kind === "all" ? [bookCharacterId] : [],
-  );
-  const pageBounded = appearances.flatMap(
-    ({ bookCharacterId, rule }): Prisma.CharacterFactWhereInput[] =>
-      rule.kind === "through_page" ? [{ bookCharacterId, page: { lte: rule.page } }] : [],
-  );
-  return { OR: [{ bookCharacterId: { in: fullyVisibleIds } }, ...pageBounded] };
 }
 
 function factSearchConditions(search: string): Prisma.CharacterFactWhereInput[] {

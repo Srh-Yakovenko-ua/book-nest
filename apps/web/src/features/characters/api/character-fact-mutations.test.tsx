@@ -22,27 +22,22 @@ const SEEDED_KEYS = {
   aggregate: characterKeys.factsAggregate(CHARACTER_ID, { bookId: null, q: "" }),
   bookAggregate: characterKeys.factsAggregate(CHARACTER_ID, { bookId: OTHER_BOOK_ID, q: "меч" }),
   details: characterKeys.details(CHARACTER_ID, { contextBookId: BOOK_ID }),
-  facts: characterKeys.factsInfinite({ ...SCOPE, q: "" }),
-  otherBookFacts: characterKeys.factsInfinite({
-    bookId: OTHER_BOOK_ID,
-    characterId: CHARACTER_ID,
-    q: "",
-  }),
+  facts: characterKeys.factsAggregate(CHARACTER_ID, { bookId: BOOK_ID, q: "" }),
+  otherBookFacts: characterKeys.factsAggregate(CHARACTER_ID, { bookId: OTHER_BOOK_ID, q: "" }),
   otherBookTotal: characterKeys.factsTotal({ bookId: OTHER_BOOK_ID, characterId: CHARACTER_ID }),
   otherCharacterAggregate: characterKeys.factsAggregate(OTHER_CHARACTER_ID, {
     bookId: null,
     q: "",
   }),
   otherCharacterDetails: characterKeys.details(OTHER_CHARACTER_ID, { contextBookId: BOOK_ID }),
-  otherCharacterFacts: characterKeys.factsInfinite({
+  otherCharacterFacts: characterKeys.factsAggregate(OTHER_CHARACTER_ID, {
     bookId: BOOK_ID,
-    characterId: OTHER_CHARACTER_ID,
     q: "",
   }),
   otherCharacterPreview: characterKeys.deletionPreview(OTHER_CHARACTER_ID),
   otherCharacterTotal: characterKeys.factsTotal({ ...SCOPE, characterId: OTHER_CHARACTER_ID }),
   preview: characterKeys.deletionPreview(CHARACTER_ID),
-  searchedFacts: characterKeys.factsInfinite({ ...SCOPE, q: "меч" }),
+  searchedFacts: characterKeys.factsAggregate(CHARACTER_ID, { bookId: BOOK_ID, q: "меч" }),
   total: characterKeys.factsTotal(SCOPE),
 } as const;
 

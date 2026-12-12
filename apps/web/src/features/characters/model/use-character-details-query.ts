@@ -24,10 +24,6 @@ export function useCharacterBooksImpressionsFilter() {
   return useQueryState("impressions", characterDetailsParsers.impressions);
 }
 
-export function useCharacterDetailsTab() {
-  return useQueryState("tab", characterDetailsParsers.tab);
-}
-
 export function useCharacterFactsFilters() {
   return useQueryStates(CHARACTER_FACTS_FILTER_PARSERS);
 }

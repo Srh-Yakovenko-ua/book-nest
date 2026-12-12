@@ -13,9 +13,7 @@ import type {
 
 export type NotesArchivePart = "facets" | "list" | "overview" | "preview" | "summary";
 
-export type NotesCharacterPreviewScope = Pick<NotesFixedScope, "contextCharacterId"> & {
-  readerSafe: boolean;
-};
+export type NotesCharacterPreviewScope = Pick<NotesFixedScope, "contextCharacterId">;
 
 const NOTES_ROOT = "/api/notes";
 
@@ -27,12 +25,7 @@ const NOTES_KEY_PARAMS_INDEX = 4;
 const NotesReadScopeSchema = z.object({
   contextBookId: z.string().optional(),
   contextCharacterId: z.string().optional(),
-  readerSafe: z.boolean().optional(),
 });
-
-export function matchesReaderSafeNotesKey(query: { queryKey: QueryKey }): boolean {
-  return matchesNotesKey(query) && notesReadScopeOf(query.queryKey)?.readerSafe === true;
-}
 
 export function sharesNotesReadScope({
   next,
@@ -46,7 +39,6 @@ export function sharesNotesReadScope({
   const nextScope = notesReadScopeOf(next);
   if (previousScope === null || nextScope === null) return false;
   return (
-    previousScope.readerSafe === nextScope.readerSafe &&
     previousScope.contextCharacterId === nextScope.contextCharacterId &&
     previousScope.contextBookId === nextScope.contextBookId
   );

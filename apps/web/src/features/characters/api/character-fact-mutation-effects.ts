@@ -36,7 +36,3 @@ export async function refreshCharacterFactsWhenGone({
     queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope(scope.characterId) }),
   ]);
 }
-
-export function resetReaderWindowCharacterFacts(queryClient: QueryClient): Promise<void> {
-  return queryClient.resetQueries({ queryKey: characterKeys.allFactsScope() });
-}

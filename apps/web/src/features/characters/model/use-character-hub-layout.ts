@@ -4,36 +4,22 @@ import type { Nullable } from "@app/shared";
 
 import { useLayoutEffect, useState } from "react";
 
-import type { CharacterDetailsTab } from "./character-routes";
-
 export const CHARACTER_HUB_LAYOUT = {
   leaveMargin: 24,
-  mediumFrom: 960,
-  wideFrom: 1152,
+  railFrom: 960,
 } as const;
 
-export type CharacterHubLayout = "medium" | "narrow" | "wide";
-
-export function showsCharacterRail({
-  layout,
-  tab,
-}: {
-  layout: CharacterHubLayout;
-  tab: CharacterDetailsTab;
-}): boolean {
-  if (tab === "notes") return false;
-  return layout === "wide" || (layout === "medium" && tab === "overview");
-}
+export type CharacterHubLayout = "narrow" | "wide";
 
 export function toCharacterHubLayout(
   width: number,
   previous?: CharacterHubLayout,
 ): CharacterHubLayout {
-  const reaches = (layout: CharacterHubLayout, from: number) =>
-    width >= (layout === previous ? from - CHARACTER_HUB_LAYOUT.leaveMargin : from);
-
-  if (reaches("wide", CHARACTER_HUB_LAYOUT.wideFrom)) return "wide";
-  return reaches("medium", CHARACTER_HUB_LAYOUT.mediumFrom) ? "medium" : "narrow";
+  const railFrom =
+    previous === "wide"
+      ? CHARACTER_HUB_LAYOUT.railFrom - CHARACTER_HUB_LAYOUT.leaveMargin
+      : CHARACTER_HUB_LAYOUT.railFrom;
+  return width >= railFrom ? "wide" : "narrow";
 }
 
 export function useCharacterHubLayout(): {

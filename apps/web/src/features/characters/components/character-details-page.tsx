@@ -17,8 +17,7 @@ import type { AppearanceListState } from "./character-appearances";
 import { useCharacterFactsSummary } from "../api/character-facts-summary";
 import { sortAppearances } from "../model/character-appearances";
 import { mapLegacyCharacterDetailsHref } from "../model/character-legacy-routes";
-import { useCharacterDetailsTab } from "../model/use-character-details-query";
-import { showsCharacterRail, useCharacterHubLayout } from "../model/use-character-hub-layout";
+import { useCharacterHubLayout } from "../model/use-character-hub-layout";
 import { CharacterHub } from "./character-hub";
 import { CharactersErrorState } from "./characters-error-state";
 import { useRevealedCharacterDetails } from "./use-revealed-character-details";
@@ -98,8 +97,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
 
 function DetailsSkeleton() {
   const { layout, ref: layoutRef } = useCharacterHubLayout();
-  const [tab] = useCharacterDetailsTab();
-  const showsRail = showsCharacterRail({ layout, tab });
+  const showsRail = layout === "wide";
   const stats = (
     <div className="@container">
       <div className="grid grid-cols-2 gap-1 @lg:grid-cols-5">

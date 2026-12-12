@@ -2,9 +2,9 @@
 
 import { useTranslations } from "next-intl";
 
+import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 import type { RelationshipBookOption } from "../model/relationship-adapter";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
@@ -32,13 +32,29 @@ export function CharacterRelationshipGroupsHeader({
   const t = useTranslations("relationships");
 
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="font-heading text-lg text-ink sm:text-xl">{t("groups.heading")}</h2>
+    <DetailSectionHeader
+      actions={
+        view === "emptyScope" ? null : (
+          <>
+            <RelationshipMapLink
+              bookOptions={bookOptions}
+              characterId={scope.characterId}
+              contextBookId={scope.contextBookId}
+            />
+            {onCreate === undefined ? null : (
+              <Button onClick={onCreate} type="button">
+                <UiIcon name="plus" size={16} />
+                {t("toolbar.create")}
+              </Button>
+            )}
+          </>
+        )
+      }
+      description={
         <p
           aria-busy={view === "loading"}
           aria-live="polite"
-          className={cn("text-sm text-muted-foreground", view !== "results" && "sr-only")}
+          className={view === "results" ? undefined : "sr-only"}
           role="status"
         >
           {view === "loading" ? t("list.loading") : null}
@@ -46,22 +62,8 @@ export function CharacterRelationshipGroupsHeader({
             ? t("groups.summary", { characters: totalCount, relationships: relationshipCount })
             : null}
         </p>
-      </div>
-      {view === "emptyScope" ? null : (
-        <div className="flex flex-wrap items-center gap-2">
-          <RelationshipMapLink
-            bookOptions={bookOptions}
-            characterId={scope.characterId}
-            contextBookId={scope.contextBookId}
-          />
-          {onCreate === undefined ? null : (
-            <Button onClick={onCreate} type="button">
-              <UiIcon name="plus" size={16} />
-              {t("toolbar.create")}
-            </Button>
-          )}
-        </div>
-      )}
-    </header>
+      }
+      title={t("groups.heading")}
+    />
   );
 }

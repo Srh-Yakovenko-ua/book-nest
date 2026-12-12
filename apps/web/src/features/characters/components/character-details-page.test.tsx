@@ -168,18 +168,21 @@ function overviewCard(title: string): HTMLElement {
   );
 }
 
+function pageAt(search: string) {
+  return (
+    <NuqsTestingAdapter hasMemory searchParams={search}>
+      <CharacterDetailsPage characterId="char-1" />
+    </NuqsTestingAdapter>
+  );
+}
+
 function pageOf<T>(items: T[], totalCount = items.length) {
   return { items, page: 1, pagesCount: totalCount === 0 ? 0 : 1, pageSize: 20, totalCount };
 }
 
 function renderPage(search = "", options: Parameters<typeof renderWithProviders>[1] = {}) {
   pageSearch = new URLSearchParams(search);
-  return renderWithProviders(
-    <NuqsTestingAdapter hasMemory searchParams={search}>
-      <CharacterDetailsPage characterId="char-1" />
-    </NuqsTestingAdapter>,
-    options,
-  );
+  return renderWithProviders(pageAt(search), options);
 }
 
 function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -421,6 +424,27 @@ describe("CharacterDetailsPage appearances", () => {
     expect(
       within(sidebar()).getByRole("button", { current: true, name: /Книга 7/u }),
     ).toBeInTheDocument();
+  });
+
+  it("leaves the books out of the rail while the books tab lists them", async () => {
+    respondWith(
+      makeCharacterDetails({ appearances: [appearanceIn(firstBook), appearanceIn(secondBook)] }),
+    );
+    renderPage("tab=books");
+
+    const booksPanel = await screen.findByRole("tabpanel", { name: booksTab });
+
+    expect(
+      await within(booksPanel).findByRole("link", { name: "Відкрити книгу: Меч призначення" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sidebar()).queryByRole("heading", {
+        name: messages.characters.page.appearancesSection,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sidebar()).queryByRole("link", { name: /^Відкрити книгу:/u }),
+    ).not.toBeInTheDocument();
   });
 
   it("marks no book as current outside the books tab and opens the book detail from a row", async () => {
@@ -1550,11 +1574,6 @@ describe("CharacterDetailsPage relationships tab", () => {
   });
 
   it("closes the details and masks the revealed type again when relContext changes", async () => {
-    const pageAt = (search: string) => (
-      <NuqsTestingAdapter hasMemory searchParams={search}>
-        <CharacterDetailsPage characterId="char-1" />
-      </NuqsTestingAdapter>
-    );
     const { rerender } = renderWithProviders(pageAt("tab=relationships&relContext=book-1"));
 
     await userEvent.click(await screen.findByRole("button", { name: OPEN_RELATIONSHIP }));
@@ -1756,15 +1775,10 @@ describe("CharacterDetailsPage relationship summary", () => {
     );
   });
 
-  it("hands the focus to the facts panel when the URL hides the rail around the focused empty summary", async () => {
+  it("hands the focus to the relationships panel when the URL hides the focused empty summary of the rail", async () => {
     respondToGroups = () => jsonResponse(makeRelationshipGroupsPage([]));
     const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
     onTestFinished(() => clientWidth.mockRestore());
-    const pageAt = (search: string) => (
-      <NuqsTestingAdapter hasMemory searchParams={search}>
-        <CharacterDetailsPage characterId="char-1" />
-      </NuqsTestingAdapter>
-    );
     const { rerender } = renderWithProviders(pageAt(""));
     await screen.findByText(messages.relationships.summary.empty);
     const create = within(sidebar()).getByRole("button", {
@@ -1772,12 +1786,37 @@ describe("CharacterDetailsPage relationship summary", () => {
     });
 
     act(() => create.focus());
-    rerender(pageAt("tab=facts"));
+    rerender(pageAt("tab=relationships"));
 
-    const factsPanel = await screen.findByRole("tabpanel", {
-      name: new RegExp(`^${tabs.facts}`, "u"),
+    const relationshipsPanel = await screen.findByRole("tabpanel", {
+      name: new RegExp(`^${tabs.relationships}`, "u"),
     });
-    await waitFor(() => expect(factsPanel).toHaveFocus());
+    await waitFor(() => expect(relationshipsPanel).toHaveFocus());
+  });
+
+  it("hands the focus to the books panel when the URL hides the focused book card of the rail", async () => {
+    onTestFinished(stubWideLayout());
+    respondWith(
+      makeCharacterDetails({ appearances: [appearanceIn(firstBook), appearanceIn(secondBook)] }),
+    );
+    const { rerender } = renderWithProviders(pageAt(`tab=books&bookId=${firstBook.id}`));
+    await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
+    const bookLink = within(sidebar()).getByRole("link", {
+      name: "Відкрити книгу: Меч призначення",
+    });
+
+    act(() => bookLink.focus());
+    rerender(pageAt("tab=books"));
+
+    await waitFor(() =>
+      expect(
+        within(sidebar()).queryByRole("heading", {
+          name: messages.characters.page.appearancesSection,
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    const booksPanel = screen.getByRole("tabpanel", { name: new RegExp(`^${tabs.books}`, "u") });
+    await waitFor(() => expect(booksPanel).toHaveFocus());
   });
 });
 
@@ -1935,6 +1974,7 @@ describe("CharacterDetailsPage hero counters", () => {
     { search: "", showsCircle: true },
     { search: "tab=facts", showsCircle: true },
     { search: "tab=books", showsCircle: true },
+    { search: "tab=notes", showsCircle: true },
     { search: "tab=relationships", showsCircle: false },
   ])(
     "keeps the wide rail on $search and shows the character’s circle: $showsCircle",
@@ -1948,93 +1988,50 @@ describe("CharacterDetailsPage hero counters", () => {
       expect(within(rail).queryByRole("heading", { name: circleTitle }) !== null).toBe(showsCircle);
     },
   );
-
-  it("lays the notes tab out over the full width without the rail", async () => {
-    onTestFinished(stubWideLayout());
-    renderPage("tab=notes");
-
-    expect(
-      await screen.findByRole("heading", { name: messages.notes.characterTab.title }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("complementary", { name: "Довідка про персонажа" }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe("CharacterDetailsPage notes", () => {
   const notesTab = new RegExp(`^${messages.characters.facts.tabs.notes}`, "u");
-  const explicitCopy = messages.notes.characterTab.explicit;
 
-  function notesRequests(): Record<string, string>[] {
+  function notesRequests(): URLSearchParams[] {
     return fetchMock.mock.calls
       .map(([input]) => new URL(String(input), "http://localhost"))
       .filter((url) => url.pathname === STUBBED_ROUTES.notes)
-      .map((url) => Object.fromEntries(url.searchParams));
+      .map((url) => url.searchParams);
   }
 
   beforeEach(() => {
-    respondToNotes = (url) =>
-      url.searchParams.get("readerSafe") === "true"
-        ? jsonResponse(pageOf([makeBookNote({ id: "note-safe", text: "Безпечна нотатка" })]))
-        : jsonResponse(
-            pageOf(
-              ["note-1", "note-2", "note-3"].map((id) =>
-                makeBookNote({ id, text: `Нотатка ${id}` }),
-              ),
-            ),
-          );
+    respondToNotes = () =>
+      jsonResponse(
+        pageOf(
+          ["note-1", "note-2", "note-3"].map((id) => makeBookNote({ id, text: `Нотатка ${id}` })),
+          14,
+        ),
+      );
   });
 
-  async function showAllMyNotes() {
-    await userEvent.click(await screen.findByRole("button", { name: explicitCopy.show }));
-    await userEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: explicitCopy.confirm.confirm,
-      }),
-    );
-  }
-
-  it("counts the safe notes of the character in the hero and the notes tab", async () => {
+  it("shows the notes total of the API in the hero and the notes tab", async () => {
     renderPage();
 
-    expect(await screen.findByRole("button", { name: "1 нотатка" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: notesTab })).toHaveTextContent("1");
-    expect(notesRequests()).toContainEqual(
-      expect.objectContaining({ contextCharacterId: "char-1", readerSafe: "true" }),
-    );
-    expect(notesRequests().filter((query) => query.readerSafe !== "true")).toEqual([]);
+    expect(await screen.findByRole("button", { name: "14 нотаток" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: notesTab })).toHaveTextContent("14");
   });
 
-  it("keeps the safe total in the hero and the badge while all notes are shown", async () => {
-    renderPage("tab=notes");
+  it("previews the notes of the character without asking for reader-safe ones only", async () => {
+    renderPage();
 
-    await showAllMyNotes();
+    await screen.findByRole("button", { name: "14 нотаток" });
 
-    expect(
-      await screen.findByText(explicitCopy.activeBook.replace("{title}", firstBook.title)),
-    ).toBeInTheDocument();
-    expect(await screen.findByText("Нотатка note-3")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "1 нотатка" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "3 нотатки" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: notesTab })).toHaveTextContent("1");
+    expect(notesRequests()[0]?.get("contextCharacterId")).toBe("char-1");
+    expect(notesRequests().filter((query) => query.has("readerSafe"))).toEqual([]);
   });
 
-  it("returns to the safe notes once the notes tab is left and opened again", async () => {
+  it("lists every note as soon as the notes tab opens and keeps the total in the hero", async () => {
     renderPage("tab=notes");
-
-    await showAllMyNotes();
-    await screen.findByText("Нотатка note-3");
-    await userEvent.click(
-      screen.getByRole("tab", { name: messages.characters.facts.tabs.overview }),
-    );
-    await userEvent.click(screen.getByRole("tab", { name: notesTab }));
 
     const notesPanel = within(await screen.findByRole("tabpanel", { name: notesTab }));
-    expect(await notesPanel.findByRole("button", { name: explicitCopy.show })).toBeInTheDocument();
-    expect(
-      notesPanel.queryByText(explicitCopy.activeBook.replace("{title}", firstBook.title)),
-    ).not.toBeInTheDocument();
-    expect(await notesPanel.findByText("Безпечна нотатка")).toBeInTheDocument();
+    expect(await notesPanel.findByText("Нотатка note-1")).toBeInTheDocument();
+    expect(notesPanel.getByText("Нотатка note-3")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "14 нотаток" })).toBeInTheDocument();
   });
 });

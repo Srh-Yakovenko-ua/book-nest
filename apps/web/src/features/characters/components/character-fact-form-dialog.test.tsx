@@ -123,11 +123,9 @@ function deferredResponse() {
 
 function FactFormHarness({
   onClose,
-  onShowBookRecords,
   target,
 }: {
   onClose: () => void;
-  onShowBookRecords: (bookId: string) => void;
   target: CharacterFactFormTarget;
 }) {
   const [open, setOpen] = useState(true);
@@ -147,7 +145,6 @@ function FactFormHarness({
           onClose();
           setOpen(false);
         }}
-        onShowBookRecords={onShowBookRecords}
         open={open}
         returnFocusRef={returnFocusRef}
         target={target}
@@ -177,19 +174,8 @@ async function pressBack() {
 
 function renderForm(target: CharacterFactFormTarget = CREATE_TARGET) {
   const onClose = vi.fn();
-  const onShowBookRecords = vi.fn<(bookId: string) => void>();
-  renderWithProviders(
-    <FactFormHarness onClose={onClose} onShowBookRecords={onShowBookRecords} target={target} />,
-  );
-  return { onClose, onShowBookRecords };
-}
-
-function showBookRecordsAction() {
-  const options = vi.mocked(toast.success).mock.lastCall?.[1];
-  if (options === undefined || typeof options.action !== "object" || options.action === null) {
-    return undefined;
-  }
-  return options.action as unknown as { label: string; onClick: () => void };
+  renderWithProviders(<FactFormHarness onClose={onClose} target={target} />);
+  return { onClose };
 }
 
 async function typeNewFact({ page, title }: { page?: string; title: string }) {
@@ -528,33 +514,16 @@ describe("CharacterFactFormDialog book", () => {
 });
 
 describe("CharacterFactFormDialog created fact announcement", () => {
-  it("offers the book records when the safe list does not show the new fact", async () => {
-    renderForm(PICK_TARGET);
+  it("confirms the new fact with one plain toast and closes the form", async () => {
+    const { onClose } = renderForm(PICK_TARGET);
     await typeNewFact({ title: "Плотва" });
     await pickBook("Меч призначення");
 
     await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
 
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        "Факт додано. Безпечний від спойлерів список поки що його приховує.",
-        expect.objectContaining({
-          action: expect.objectContaining({ label: "Показати записи книги" }),
-        }),
-      ),
-    );
-  });
-
-  it("shows the records of the book the fact was added to from the announcement", async () => {
-    const { onShowBookRecords } = renderForm(PICK_TARGET);
-    await typeNewFact({ title: "Плотва" });
-    await pickBook("Меч призначення");
-    await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
-    await waitFor(() => expect(showBookRecordsAction()).toBeDefined());
-
-    act(() => showBookRecordsAction()?.onClick());
-
-    expect(onShowBookRecords).toHaveBeenCalledExactlyOnceWith("book-2");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([["Факт додано"]]);
   });
 });
 

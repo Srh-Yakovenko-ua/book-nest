@@ -24,7 +24,7 @@ const SEEDED_KEYS = {
 const FAVORITE_SEEDED_KEYS = {
   books: characterKeys.books(CHARACTER_ID),
   details: characterKeys.detailsScope(CHARACTER_ID),
-  facts: characterKeys.factsScope({ bookId: BOOK_ID, characterId: CHARACTER_ID }),
+  facts: characterKeys.factsAggregate(CHARACTER_ID, { bookId: null, q: "" }),
   graph: relationshipKeys.graphScope,
   relationshipList: relationshipKeys.list({
     criteria: { sort: "name_asc" },

@@ -5830,7 +5830,7 @@ export const CharacterFactsControllerRemoveParams = zod.object({
 export const CharacterFactsControllerRemoveResponse = zod.void();
 
 /**
- * @summary List and search a character's reader-safe facts across books
+ * @summary List and search all of a character's facts across its books
  */
 export const CharacterAggregateFactsControllerListParams = zod.object({
   characterId: zod.string().describe("Character id"),

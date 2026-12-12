@@ -8,11 +8,11 @@ import { useId, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 
 import type { CharacterRevealControl } from "../model/character-spoiler";
 
 import { firstFocusable } from "../model/character-impression-focus";
-import { useRefocusWhenRemoved } from "../model/use-refocus-when-removed";
 import { hasBookImpression } from "./character-book-section";
 import { CharacterImpressionCard } from "./character-impression-card";
 import { DeleteCharacterImpressionDialog } from "./delete-character-impression-dialog";

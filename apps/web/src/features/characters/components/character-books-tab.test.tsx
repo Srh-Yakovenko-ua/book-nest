@@ -185,14 +185,16 @@ afterEach(() => {
 });
 
 describe("CharacterBooksTab without books", () => {
-  it("explains that the character is in no book yet", async () => {
+  it("explains that the character is in no book yet under the books heading", async () => {
     servedAppearances = [];
     renderTab();
 
-    expect(await screen.findByRole("heading", { name: books.empty.title })).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: page.appearancesSection }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole("heading", { level: 3, name: books.empty.title }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: page.appearancesSection }),
+    ).toBeInTheDocument();
   });
 
   it("opens the add to book dialog from the empty state", async () => {

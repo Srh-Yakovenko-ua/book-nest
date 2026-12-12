@@ -6732,8 +6732,6 @@
     },
     "toast": {
       "created": "Note added.",
-      "createdHidden": "Note added. The spoiler-safe view hides it for now.",
-      "showHidden": "Show all notes",
       "createError": "Could not save the note. Please try again.",
       "updated": "Note updated.",
       "updateError": "Could not update the note. Please try again.",
@@ -6858,28 +6856,12 @@
         "title": "No notes about this character yet",
         "description": "Keep your thoughts and observations while reading."
       },
-      "emptySafe": {
-        "title": "No notes to show here yet",
-        "description": "Spoiler notes and notes past your reading progress stay hidden until you choose to show all your notes."
-      },
       "noBooks": {
         "title": "This character is not in any book yet",
         "description": "Notes belong to a book. Add the character to a book to write notes.",
         "action": "Add to a book"
       },
-      "explicit": {
-        "activeAll": "Showing all your notes about this character, including spoilers and notes past your reading progress.",
-        "activeBook": "Showing all your notes from “{title}”, including spoilers and notes past your reading progress.",
-        "confirm": {
-          "cancel": "Cancel",
-          "confirm": "Show",
-          "descriptionAll": "All your notes about this character will be shown, including ones marked as spoilers and ones written past the point you have read to.",
-          "descriptionBook": "All your notes about this character from “{title}” will be shown, including ones marked as spoilers and ones written past the point you have read to.",
-          "title": "Show all your notes?"
-        },
-        "hide": "Back to the safe view",
-        "show": "Show all my notes"
-      },
+      "count": "{count, plural, one {# note} other {# notes}}",
       "resultsFound": "{count, plural, one {Found # note} other {Found # notes}}"
     },
     "characterHub": {
@@ -8708,19 +8690,8 @@
         "title": "Nothing found"
       },
       "error": "Couldn't load facts. Please try again.",
-      "explicit": {
-        "active": "Showing every record of “{title}”, including ones past your reading progress.",
-        "confirm": {
-          "cancel": "Cancel",
-          "confirm": "Show",
-          "description": "All your facts from “{title}” will be shown, including ones recorded past the point you have read to. They may contain spoilers.",
-          "title": "Show all records of this book?"
-        },
-        "hide": "Back to the safe list",
-        "show": "Show all records of this book"
-      },
       "filter": {
-        "all": "All available books",
+        "all": "All books",
         "label": "Book",
         "source": "Source: {title}"
       },
@@ -8788,13 +8759,11 @@
       },
       "toast": {
         "created": "Fact added",
-        "createdHidden": "Fact added. The spoiler-safe list hides it for now.",
         "createError": "Couldn't add the fact",
         "deleted": "Fact deleted",
         "deletedElsewhere": "This fact was already deleted. The list is refreshed.",
         "deleteError": "Couldn't delete the fact",
         "gone": "The fact or the character in this book no longer exists. The list is refreshed.",
-        "showBookRecords": "Show book records",
         "updated": "Fact saved",
         "updateError": "Couldn't save the fact"
       }

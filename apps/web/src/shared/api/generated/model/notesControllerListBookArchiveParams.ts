@@ -9,7 +9,6 @@ import type { NotesControllerListBookArchiveCategoryItem } from "./notesControll
 import type { NotesControllerListBookArchiveFilter } from "./notesControllerListBookArchiveFilter";
 import type { NotesControllerListBookArchiveHasChapter } from "./notesControllerListBookArchiveHasChapter";
 import type { NotesControllerListBookArchiveHasPage } from "./notesControllerListBookArchiveHasPage";
-import type { NotesControllerListBookArchiveReaderSafe } from "./notesControllerListBookArchiveReaderSafe";
 import type { NotesControllerListBookArchiveSearchIn } from "./notesControllerListBookArchiveSearchIn";
 import type { NotesControllerListBookArchiveSort } from "./notesControllerListBookArchiveSort";
 
@@ -52,10 +51,6 @@ export type NotesControllerListBookArchiveParams = {
   contextCharacterId?: string;
   hasChapter?: NotesControllerListBookArchiveHasChapter;
   hasPage?: NotesControllerListBookArchiveHasPage;
-  /**
-   * Fixed scope for the character hub, requires contextCharacterId: only non-spoiler notes of the character's books inside the default reading window, a finished or reread book whole, a reading, paused or dnf book only for notes with a page up to the current page. Never cleared by facet self-exclusion.
-   */
-  readerSafe?: NotesControllerListBookArchiveReaderSafe;
   /**
    * @maxLength 100
    */

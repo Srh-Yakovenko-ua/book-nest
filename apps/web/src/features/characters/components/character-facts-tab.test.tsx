@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import type { BookCharacterView, CharacterAggregateFactView, CharacterFactView } from "@app/shared";
+import type { BookCharacterView, CharacterAggregateFactView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
@@ -50,7 +50,7 @@ const copy = messages.characters.facts;
 const PATHS = {
   aggregate: "/api/characters/char-1/facts",
   book: /^\/api\/books\/[^/]+$/,
-  bookFacts: /^\/api\/books\/(?<bookId>[^/]+)\/characters\/char-1\/facts$/,
+  bookFacts: /^\/api\/books\/[^/]+\/characters\/char-1\/facts$/,
   chapters: /^\/api\/books\/[^/]+\/chapters$/,
   fact: /^\/api\/books\/[^/]+\/characters\/char-1\/facts\/[^/]+$/,
 } as const;
@@ -67,16 +67,14 @@ const SECOND_BOOK: FactBook = {
 const silverSword = factIn(FIRST_BOOK, "fact-1", "Срібний меч");
 const wolfMedallion = factIn(FIRST_BOOK, "fact-2", "Медальйон школи Вовка");
 const roach = factIn(SECOND_BOOK, "fact-3", "Плотва");
-const soddenProphecy = makeCharacterFact({ id: "fact-4", title: "Пророцтво про Содден" });
 const createdFact = makeCharacterFact({ id: "fact-5", text: "Нова кобила.", title: "Плотва II" });
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let aggregateRequests: Record<string, string>[];
-let bookFactsRequests: string[];
 let respondToAggregate: (query: Record<string, string>) => Promise<Response>;
 let saveRequests: SaveRequest[];
-let safeFacts: CharacterAggregateFactView[];
+let storedFacts: CharacterAggregateFactView[];
 
 async function addFactInBook(bookTitle: string) {
   await userEvent.click(await screen.findByRole("button", { name: copy.add }));
@@ -96,16 +94,6 @@ function appearanceIn(book: FactBook): BookCharacterView {
   });
 }
 
-async function confirmExplicitView() {
-  await userEvent.click(await screen.findByRole("button", { name: copy.explicit.show }));
-  const confirmation = await screen.findByRole("alertdialog", {
-    name: copy.explicit.confirm.title,
-  });
-  await userEvent.click(
-    within(confirmation).getByRole("button", { name: copy.explicit.confirm.confirm }),
-  );
-}
-
 function factIn(book: FactBook, id: string, title: string): CharacterAggregateFactView {
   return {
     ...makeCharacterFact({ chapter: null, id, page: null, text: `Опис: ${title}.`, title }),
@@ -114,7 +102,7 @@ function factIn(book: FactBook, id: string, title: string): CharacterAggregateFa
 }
 
 function factsPage(
-  items: (CharacterAggregateFactView | CharacterFactView)[],
+  items: CharacterAggregateFactView[],
   { page = 1, pagesCount = 1, totalCount = items.length } = {},
 ): Response {
   return jsonResponse({ items, page, pagesCount, pageSize: 20, totalCount });
@@ -159,9 +147,9 @@ function requestedPages(): string[] {
   return aggregateRequests.map((query) => query.pageNumber ?? "");
 }
 
-function respondFromSafeFacts(query: Record<string, string>): Promise<Response> {
+function respondFromStoredFacts(query: Record<string, string>): Promise<Response> {
   const search = (query.q ?? "").toLowerCase();
-  const items = safeFacts.filter(
+  const items = storedFacts.filter(
     (fact) =>
       (query.bookId === undefined || fact.book.id === query.bookId) &&
       fact.title.toLowerCase().includes(search),
@@ -177,11 +165,6 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
     aggregateRequests.push(query);
     return respondToAggregate(query);
   }
-  const bookFactsId = PATHS.bookFacts.exec(url.pathname)?.groups?.bookId;
-  if (method === "GET" && bookFactsId !== undefined) {
-    bookFactsRequests.push(bookFactsId);
-    return Promise.resolve(factsPage([silverSword, wolfMedallion, soddenProphecy]));
-  }
   if (method === "GET" && PATHS.book.test(url.pathname)) {
     return Promise.resolve(jsonResponse(makeBookDetailsView({ pagesCount: 336 })));
   }
@@ -189,7 +172,7 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
     return Promise.resolve(jsonResponse({ chapters: [] }));
   }
   const isSave =
-    (method === "POST" && bookFactsId !== undefined) ||
+    (method === "POST" && PATHS.bookFacts.test(url.pathname)) ||
     (method === "PATCH" && PATHS.fact.test(url.pathname));
   if (isSave) {
     saveRequests.push({ body: JSON.parse(String(init?.body)), method, path: url.pathname });
@@ -207,21 +190,12 @@ function respondWithTwoPages(secondPage: () => Response) {
     );
 }
 
-function showBookRecordsAction() {
-  const options = vi.mocked(toast.success).mock.lastCall?.[1];
-  if (options === undefined || typeof options.action !== "object" || options.action === null) {
-    return undefined;
-  }
-  return options.action as unknown as { label: string; onClick: () => void };
-}
-
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   aggregateRequests = [];
-  bookFactsRequests = [];
   saveRequests = [];
-  safeFacts = [silverSword, wolfMedallion, roach];
-  respondToAggregate = respondFromSafeFacts;
+  storedFacts = [silverSword, wolfMedallion, roach];
+  respondToAggregate = respondFromStoredFacts;
 
   fetchMock.mockReset();
   fetchMock.mockImplementation(respondToFetch);
@@ -260,7 +234,7 @@ describe("CharacterFactsTab book scope", () => {
     expect(screen.queryByRole("combobox", { name: copy.filter.label })).not.toBeInTheDocument();
   });
 
-  it("asks for the safe facts of the character without a book filter", async () => {
+  it("asks for the facts of the character without a book filter", async () => {
     renderTab();
 
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
@@ -280,7 +254,7 @@ describe("CharacterFactsTab book scope", () => {
     expect(roachCard).toHaveTextContent("Меч призначення");
   });
 
-  it("offers all available books and each book of the character in the select", async () => {
+  it("offers all books and each book of the character in the select", async () => {
     renderTab();
 
     await userEvent.click(await screen.findByRole("combobox", { name: copy.filter.label }));
@@ -325,87 +299,23 @@ describe("CharacterFactsTab book scope", () => {
     ]);
   });
 
-  it("offers the full records of a book only once a single book is in scope", async () => {
-    renderTab();
-    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
-
-    expect(screen.queryByRole("button", { name: copy.explicit.show })).not.toBeInTheDocument();
-  });
-});
-
-describe("CharacterFactsTab explicit book records", () => {
-  it("asks for confirmation before loading every record of the only book", async () => {
-    renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
-
-    await userEvent.click(await screen.findByRole("button", { name: copy.explicit.show }));
-
-    const confirmation = await screen.findByRole("alertdialog", {
-      name: copy.explicit.confirm.title,
-    });
-    expect(confirmation).toHaveTextContent("«Останнє бажання»");
-    expect(bookFactsRequests).toEqual([]);
-  });
-
-  it("stays on the safe list when the confirmation is cancelled", async () => {
-    renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
-    await userEvent.click(await screen.findByRole("button", { name: copy.explicit.show }));
-    const confirmation = await screen.findByRole("alertdialog", {
-      name: copy.explicit.confirm.title,
-    });
-
-    await userEvent.click(
-      within(confirmation).getByRole("button", { name: copy.explicit.confirm.cancel }),
-    );
-
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(bookFactsRequests).toEqual([]);
-    expect(screen.getByRole("button", { name: copy.explicit.show })).toBeInTheDocument();
-  });
-
-  it("lists every record of the book with a banner after confirmation", async () => {
-    renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
-
-    await confirmExplicitView();
+  it.each([
+    { books: [FIRST_BOOK], scope: "the only book", search: "" },
+    {
+      books: [FIRST_BOOK, SECOND_BOOK],
+      scope: "the filtered book",
+      search: `factBookId=${FIRST_BOOK.id}`,
+    },
+  ])("lists every fact of $scope at once without a reveal", async ({ books, search }) => {
+    renderTab({ appearances: books.map((book) => appearanceIn(book)), search });
 
     expect(
-      await screen.findByRole("heading", { level: 3, name: "Пророцтво про Содден" }),
+      await screen.findByRole("heading", { level: 3, name: "Срібний меч" }),
     ).toBeInTheDocument();
-    expect(bookFactsRequests).toEqual([FIRST_BOOK.id]);
     expect(
-      screen.getByText(
-        "Показано всі записи книги «Останнє бажання», зокрема ті, що далі за ваш прогрес читання.",
-      ),
+      screen.getByRole("heading", { level: 3, name: "Медальйон школи Вовка" }),
     ).toBeInTheDocument();
-  });
-
-  it("returns to the safe list from the explicit view", async () => {
-    renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
-    await confirmExplicitView();
-    await screen.findByRole("heading", { level: 3, name: "Пророцтво про Содден" });
-
-    await userEvent.click(screen.getByRole("button", { name: copy.explicit.hide }));
-
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("heading", { level: 3, name: "Пророцтво про Содден" }),
-      ).not.toBeInTheDocument(),
-    );
-    expect(screen.queryByText(/^Показано всі записи книги/u)).not.toBeInTheDocument();
-  });
-
-  it("leaves the explicit view when the book filter changes", async () => {
-    renderTab({ search: `factBookId=${FIRST_BOOK.id}` });
-    await confirmExplicitView();
-    await screen.findByRole("heading", { level: 3, name: "Пророцтво про Содден" });
-
-    await pickFilterBook("Меч призначення");
-
-    expect(await screen.findByRole("heading", { level: 3, name: "Плотва" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { level: 3, name: "Пророцтво про Содден" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Показано всі записи книги/u)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.explicit.show })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Показати всі/u })).not.toBeInTheDocument();
   });
 });
 
@@ -461,48 +371,26 @@ describe("CharacterFactsTab editing and creating", () => {
     });
   });
 
-  it("confirms a created fact that the refreshed safe list shows", async () => {
+  it("lists a created fact and confirms it with one plain toast", async () => {
     renderTab();
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
-    safeFacts = [...safeFacts, { ...createdFact, book: SECOND_BOOK }];
+    storedFacts = [...storedFacts, { ...createdFact, book: SECOND_BOOK }];
 
     await addFactInBook("Меч призначення");
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(copy.toast.created));
-    expect(showBookRecordsAction()).toBeUndefined();
+    expect(await screen.findByRole("heading", { level: 3, name: "Плотва II" })).toBeInTheDocument();
+    expect(vi.mocked(toast.success).mock.calls).toEqual([[copy.toast.created]]);
   });
 
-  it("offers the book records when the refreshed safe list hides the created fact", async () => {
-    renderTab();
+  it("confirms a created fact with the same plain toast when the active search leaves it out", async () => {
+    renderTab({ search: "q=меч" });
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+    storedFacts = [...storedFacts, { ...createdFact, book: SECOND_BOOK }];
 
     await addFactInBook("Меч призначення");
 
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        copy.toast.createdHidden,
-        expect.objectContaining({
-          action: expect.objectContaining({ label: copy.toast.showBookRecords }),
-        }),
-      ),
-    );
-  });
-
-  it("asks to show the records of the book the hidden fact was created in", async () => {
-    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
-    renderTab({ onUrlUpdate });
-    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
-    await addFactInBook("Меч призначення");
-    await waitFor(() => expect(showBookRecordsAction()).toBeDefined());
-
-    act(() => showBookRecordsAction()?.onClick());
-
-    const confirmation = await screen.findByRole("alertdialog", {
-      name: copy.explicit.confirm.title,
-    });
-    expect(confirmation).toHaveTextContent("«Меч призначення»");
-    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("factBookId")).toBe(SECOND_BOOK.id);
-    expect(bookFactsRequests).toEqual([]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(vi.mocked(toast.success).mock.calls).toEqual([[copy.toast.created]]);
   });
 });
 
@@ -579,7 +467,7 @@ describe("CharacterFactsTab list states", () => {
     respondToAggregate = (query) =>
       failing
         ? Promise.resolve(jsonResponse({ message: "boom" }, 500))
-        : respondFromSafeFacts(query);
+        : respondFromStoredFacts(query);
     renderTab();
 
     expect(await screen.findByText(copy.error)).toBeInTheDocument();
@@ -592,7 +480,7 @@ describe("CharacterFactsTab list states", () => {
   });
 
   it("offers only adding the first fact when no fact is recorded yet", async () => {
-    safeFacts = [];
+    storedFacts = [];
     renderTab();
 
     expect(await screen.findByRole("heading", { name: copy.empty.title })).toBeInTheDocument();
@@ -601,7 +489,7 @@ describe("CharacterFactsTab list states", () => {
   });
 
   it("hides the search when no fact is recorded yet", async () => {
-    safeFacts = [];
+    storedFacts = [];
     renderTab();
 
     await screen.findByRole("heading", { name: copy.empty.title });
@@ -639,9 +527,9 @@ describe("CharacterFactsTab list states", () => {
   });
 
   it("focuses the toolbar add button after the first fact is saved from the empty state", async () => {
-    safeFacts = [];
+    storedFacts = [];
     fetchMock.mockImplementation((input, init) => {
-      if (init?.method === "POST") safeFacts = [{ ...createdFact, book: FIRST_BOOK }];
+      if (init?.method === "POST") storedFacts = [{ ...createdFact, book: FIRST_BOOK }];
       return respondToFetch(input, init);
     });
     renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });

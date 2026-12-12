@@ -169,24 +169,9 @@ const bookNotesDatasetQueryFields = {
     ),
   hasChapter: NoteBooleanQuerySchema.optional(),
   hasPage: NoteBooleanQuerySchema.optional(),
-  readerSafe: NoteBooleanQuerySchema.optional().describe(
-    "Fixed scope for the character hub, requires contextCharacterId: only non-spoiler notes of the character's books inside the default reading window, a finished or reread book whole, a reading, paused or dnf book only for notes with a page up to the current page. Never cleared by facet self-exclusion.",
-  ),
   search: noteArchiveSearchField,
   searchIn: BookNoteSearchScopeSchema.default(BookNoteSearchScopeSchema.enum.notes_and_book),
 };
-
-const READER_SAFE_REQUIRES_CHARACTER = {
-  message: "readerSafe requires contextCharacterId",
-  path: ["readerSafe"],
-};
-
-function hasReaderSafeCharacter(query: {
-  contextCharacterId?: string;
-  readerSafe?: boolean;
-}): boolean {
-  return query.readerSafe !== true || query.contextCharacterId !== undefined;
-}
 
 const seriesNotesDatasetQueryFields = {
   ...noteCategoryDimensionFields,
@@ -198,20 +183,16 @@ const seriesNotesDatasetQueryFields = {
   status: queryStringArray(SeriesStatusSchema),
 };
 
-export const BookNotesQuerySchema = z
-  .object({
-    ...bookNotesDatasetQueryFields,
-    filter: NoteFilterSchema.default("all"),
-    ...paginationQueryFields({ pageSizeDefault: NOTES_DEFAULT_PAGE_SIZE }),
-    sort: BookNoteSortSchema.default(NOTE_ARCHIVE_SORT_DEFAULT),
-  })
-  .refine(hasReaderSafeCharacter, READER_SAFE_REQUIRES_CHARACTER);
+export const BookNotesQuerySchema = z.object({
+  ...bookNotesDatasetQueryFields,
+  filter: NoteFilterSchema.default("all"),
+  ...paginationQueryFields({ pageSizeDefault: NOTES_DEFAULT_PAGE_SIZE }),
+  sort: BookNoteSortSchema.default(NOTE_ARCHIVE_SORT_DEFAULT),
+});
 
 export type BookNotesQuery = z.infer<typeof BookNotesQuerySchema>;
 
-export const BookNotesFacetsQuerySchema = z
-  .object(bookNotesDatasetQueryFields)
-  .refine(hasReaderSafeCharacter, READER_SAFE_REQUIRES_CHARACTER);
+export const BookNotesFacetsQuerySchema = z.object(bookNotesDatasetQueryFields);
 
 export type BookNotesFacetsQuery = z.infer<typeof BookNotesFacetsQuerySchema>;
 
