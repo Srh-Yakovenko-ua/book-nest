@@ -10,11 +10,14 @@ export function isCharacterFactGone(error: unknown): boolean {
 
 export async function refreshCharacterFacts(
   queryClient: QueryClient,
-  scope: CharacterFactsScope,
+  { characterId }: { characterId: string },
 ): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: characterKeys.factsScope(scope) }),
-    queryClient.invalidateQueries({ queryKey: characterKeys.deletionPreview(scope.characterId) }),
+    queryClient.invalidateQueries({ queryKey: characterKeys.factsCharacterScope(characterId) }),
+    queryClient.invalidateQueries({
+      queryKey: characterKeys.factsTotalCharacterScope(characterId),
+    }),
+    queryClient.invalidateQueries({ queryKey: characterKeys.deletionPreview(characterId) }),
   ]);
 }
 
@@ -29,7 +32,11 @@ export async function refreshCharacterFactsWhenGone({
 }): Promise<void> {
   if (!isCharacterFactGone(error)) return;
   await Promise.all([
-    refreshCharacterFacts(queryClient, scope),
+    refreshCharacterFacts(queryClient, { characterId: scope.characterId }),
     queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope(scope.characterId) }),
   ]);
+}
+
+export function resetReaderWindowCharacterFacts(queryClient: QueryClient): Promise<void> {
+  return queryClient.resetQueries({ queryKey: characterKeys.allFactsScope() });
 }

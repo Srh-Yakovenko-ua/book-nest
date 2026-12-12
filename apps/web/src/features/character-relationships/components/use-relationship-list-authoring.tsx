@@ -11,7 +11,7 @@ import type { RelationshipEditorDialogProps } from "./relationship-editor-dialog
 import type { RelationshipAuthoringActions } from "./use-relationship-authoring";
 
 import { focusedElement } from "../model/relationship-return-focus";
-import { narrowRelationshipScopeToBook } from "../model/relationship-scope";
+import { narrowRelationshipScopeToBook, toRelationshipScopeKey } from "../model/relationship-scope";
 import { RelationshipDetailsDialog } from "./relationship-details-dialog";
 import { useRelationshipAuthoring } from "./use-relationship-authoring";
 
@@ -34,6 +34,13 @@ export function useRelationshipListAuthoring(
   },
 ): RelationshipListAuthoring {
   const [details, setDetails] = useState<Nullable<DetailsDialogState>>(null);
+  const scopeKey = toRelationshipScopeKey(context.scope);
+  const scopeIdentity = [scopeKey.kind, scopeKey.scopeId, scopeKey.contextBookId ?? ""].join(":");
+  const [detailsScopeIdentity, setDetailsScopeIdentity] = useState(scopeIdentity);
+  if (detailsScopeIdentity !== scopeIdentity) {
+    setDetailsScopeIdentity(scopeIdentity);
+    setDetails(null);
+  }
 
   function openDetails(target: RelationshipDetailsTarget) {
     setDetails({ ...target, open: true });

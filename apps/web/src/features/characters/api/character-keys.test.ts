@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import type { BookCharactersControllerListParams } from "@/shared/api/generated/model";
@@ -126,5 +126,85 @@ describe("characterKeys facts", () => {
       characterKeys.factsInfinite({ ...SCOPE, q: "" }),
       characterKeys.factsInfinite({ ...SCOPE, q: "silver" }),
     ]);
+  });
+});
+
+describe("characterKeys character-wide facts scopes", () => {
+  const OTHER_BOOK_ID = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+  const PAGE = { items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 };
+  const FACTS_KEYS = {
+    aggregateAll: characterKeys.factsAggregate("char-1", { bookId: null, q: "" }),
+    aggregateBook: characterKeys.factsAggregate("char-1", { bookId: BOOK_ID, q: "silver" }),
+    bookFacts: characterKeys.factsInfinite({ bookId: BOOK_ID, characterId: "char-1", q: "" }),
+    otherBookFacts: characterKeys.factsInfinite({
+      bookId: OTHER_BOOK_ID,
+      characterId: "char-1",
+      q: "",
+    }),
+    otherCharacterAggregate: characterKeys.factsAggregate("char-2", { bookId: null, q: "" }),
+    otherCharacterFacts: characterKeys.factsInfinite({
+      bookId: BOOK_ID,
+      characterId: "char-2",
+      q: "",
+    }),
+    otherCharacterTotal: characterKeys.factsTotal({ bookId: BOOK_ID, characterId: "char-2" }),
+    otherTotal: characterKeys.factsTotal({ bookId: OTHER_BOOK_ID, characterId: "char-1" }),
+    total: characterKeys.factsTotal({ bookId: BOOK_ID, characterId: "char-1" }),
+  };
+
+  function seededFactsClient(): QueryClient {
+    const client = new QueryClient();
+    for (const key of Object.values(FACTS_KEYS)) client.setQueryData(key, PAGE);
+    return client;
+  }
+
+  it("keeps the aggregate of all books apart from a book-filtered or searched aggregate", () => {
+    expect(FACTS_KEYS.aggregateAll).not.toEqual(
+      characterKeys.factsAggregate("char-1", { bookId: BOOK_ID, q: "" }),
+    );
+    expect(FACTS_KEYS.aggregateAll).not.toEqual(
+      characterKeys.factsAggregate("char-1", { bookId: null, q: "silver" }),
+    );
+  });
+
+  it.each([
+    {
+      expected: [
+        FACTS_KEYS.aggregateAll,
+        FACTS_KEYS.aggregateBook,
+        FACTS_KEYS.bookFacts,
+        FACTS_KEYS.otherBookFacts,
+      ],
+      name: "factsCharacterScope",
+      scope: characterKeys.factsCharacterScope("char-1"),
+    },
+    {
+      expected: [FACTS_KEYS.total, FACTS_KEYS.otherTotal],
+      name: "factsTotalCharacterScope",
+      scope: characterKeys.factsTotalCharacterScope("char-1"),
+    },
+    {
+      expected: [
+        FACTS_KEYS.aggregateAll,
+        FACTS_KEYS.aggregateBook,
+        FACTS_KEYS.bookFacts,
+        FACTS_KEYS.otherBookFacts,
+        FACTS_KEYS.otherCharacterAggregate,
+        FACTS_KEYS.otherCharacterFacts,
+      ],
+      name: "allFactsScope",
+      scope: characterKeys.allFactsScope(),
+    },
+  ])("$name reaches exactly its facts entries", ({ expected, scope }) => {
+    const matched = matchedKeys(seededFactsClient(), scope);
+
+    expect(matched).toEqual(expect.arrayContaining<QueryKey>(expected));
+    expect(matched).toHaveLength(expected.length);
+  });
+
+  it("starts every facts key at the characters API root", () => {
+    expect(Object.values(FACTS_KEYS).map((key) => key[0])).toEqual(
+      Object.values(FACTS_KEYS).map(() => "/api/characters"),
+    );
   });
 });

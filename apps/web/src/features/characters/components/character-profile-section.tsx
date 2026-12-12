@@ -1,24 +1,13 @@
 "use client";
 
-import type { BookCharacterView, CharacterDetailsView } from "@app/shared";
+import type { CharacterDetailsView } from "@app/shared";
 import type { LucideIcon } from "lucide-react";
 
 import { Dna, Shapes, Speech, VenusAndMars } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Separator } from "@/components/ui/separator";
 import { useSpeciesLabel } from "@/features/species";
 
-import type { CharacterRevealControl } from "../model/character-spoiler";
-
-import {
-  BookBasicsFields,
-  BookFirstAppearancePosition,
-  BookNarratorField,
-  hasBookBasics,
-  hasFirstAppearancePosition,
-  hasNarrator,
-} from "./character-book-section";
 import { CharacterRailCard } from "./character-rail-card";
 
 type ProfileFact = {
@@ -29,48 +18,20 @@ type ProfileFact = {
 };
 
 type QuickInfoProps = {
-  appearance: BookCharacterView | undefined;
   character: CharacterDetailsView;
-  reveal: CharacterRevealControl;
 };
 
 const UNKNOWN_VALUE = "unknown";
 
-export function CharacterQuickInfoCard({ appearance, character, reveal }: QuickInfoProps) {
+export function CharacterQuickInfoCard({ character }: QuickInfoProps) {
   const t = useTranslations("characters.page");
-  const tEdit = useTranslations("characters.edit");
   const facts = useGlobalProfileFacts(character);
-  const bookInfo = appearance === undefined ? null : toBookQuickInfo(appearance);
-  const hasBookInfo =
-    bookInfo !== null && (bookInfo.basics || bookInfo.firstAppearance || bookInfo.narrator);
 
-  if (facts.length === 0 && !hasBookInfo) return null;
+  if (facts.length === 0) return null;
 
   return (
     <CharacterRailCard title={t("hub.quickInfo")}>
-      {facts.length === 0 ? null : (
-        <div className="flex flex-col gap-2">
-          {hasBookInfo ? (
-            <h3 className="text-sm font-semibold text-ink">{tEdit("basicsGlobalGroup")}</h3>
-          ) : null}
-          <ProfileFactList facts={facts} />
-        </div>
-      )}
-      {appearance === undefined || bookInfo === null || !hasBookInfo ? null : (
-        <>
-          {facts.length === 0 ? null : <Separator />}
-          <div className="flex flex-col gap-4">
-            <h3 className="text-sm font-semibold text-ink">{tEdit("basicsBookGroup")}</h3>
-            {bookInfo.basics ? <BookBasicsFields appearance={appearance} reveal={reveal} /> : null}
-            {bookInfo.firstAppearance ? (
-              <BookFirstAppearancePosition appearance={appearance} />
-            ) : null}
-            {bookInfo.narrator ? (
-              <BookNarratorField appearance={appearance} reveal={reveal} />
-            ) : null}
-          </div>
-        </>
-      )}
+      <ProfileFactList facts={facts} />
     </CharacterRailCard>
   );
 }
@@ -132,12 +93,4 @@ function ProfileFactList({ facts }: { facts: readonly ProfileFact[] }) {
       ))}
     </dl>
   );
-}
-
-function toBookQuickInfo(appearance: BookCharacterView) {
-  return {
-    basics: hasBookBasics(appearance),
-    firstAppearance: hasFirstAppearancePosition(appearance),
-    narrator: hasNarrator(appearance),
-  };
 }

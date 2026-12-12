@@ -1,4 +1,5 @@
 import type {
+  CharacterAggregateFactView,
   CharacterFactView,
   CreateCharacterFactInput,
   Nullable,
@@ -10,6 +11,8 @@ import { CHARACTER_FACT_INPUT_LIMITS, CreateCharacterFactInputSchema } from "@ap
 import { z } from "zod";
 
 import type { BookPageCeiling } from "@/lib/book-page-ceiling";
+
+import type { CharacterFactBookChoice } from "./character-fact-books";
 
 export type CharacterFactFormControl = Control<
   CharacterFactFormInput,
@@ -35,7 +38,8 @@ export type CharacterFactFormMessages = {
 export type CharacterFactFormRegister = UseFormRegister<CharacterFactFormInput>;
 
 export type CharacterFactFormTarget =
-  { fact: CharacterFactView; mode: "edit" } | { mode: "create" };
+  | { books: CharacterFactBookChoice; mode: "create" }
+  | { fact: CharacterAggregateFactView; mode: "edit" };
 
 export type CharacterFactFormValues = z.output<CharacterFactFormSchema>;
 
@@ -71,11 +75,32 @@ export function buildCharacterFactFormSchema(
   });
 }
 
+export function characterFactFormBooksOf(target: CharacterFactFormTarget): CharacterFactBookChoice {
+  return target.mode === "edit" ? { book: target.fact.book, kind: "fixed" } : target.books;
+}
+
 export function characterFactFormDefaults(target: CharacterFactFormTarget): CharacterFactFormInput {
   if (target.mode === "create") return { chapter: "", page: null, text: "", title: "" };
 
   const { fact } = target;
   return { chapter: fact.chapter ?? "", page: fact.page, text: fact.text, title: fact.title };
+}
+
+export function initialFactBookIdOf(books: CharacterFactBookChoice): Nullable<string> {
+  return books.kind === "fixed" ? books.book.id : null;
+}
+
+export function isFactBookSelectable({
+  bookId,
+  books,
+}: {
+  bookId: Nullable<string>;
+  books: CharacterFactBookChoice;
+}): boolean {
+  if (bookId === null) return false;
+  return books.kind === "fixed"
+    ? books.book.id === bookId
+    : books.books.some((book) => book.id === bookId);
 }
 
 export function toCreateCharacterFactInput(

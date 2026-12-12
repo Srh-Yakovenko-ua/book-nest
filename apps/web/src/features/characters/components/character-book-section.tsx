@@ -186,14 +186,6 @@ export function CharacterAboutSection({
   );
 }
 
-export function hasBookAbout(appearance: BookCharacterView, showsBookDescription: boolean) {
-  return (
-    (showsBookDescription && hasBookText(appearance, "description")) ||
-    hasBookText(appearance, "appearanceNotes") ||
-    (appearance.firstAppearanceNote?.trim() ?? "").length > 0
-  );
-}
-
 export function hasBookBasics(appearance: BookCharacterView): boolean {
   return hasSpeciesOverride(appearance) || hasStatus(appearance) || hasRoles(appearance);
 }

@@ -12,18 +12,21 @@ import { FormSection } from "@/features/books";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 
-import type { CharacterFactsScope } from "../api/character-keys";
+import type { CharacterFactBookChoice } from "../model/character-fact-books";
 
 import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts-summary";
 import { heroDescriptionOf } from "../model/character-hero-description";
+import { characterImpressionPreviewsOf } from "../model/character-impression-previews";
 import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
 import { CharacterAliasCard, hasAliases } from "./character-alias-card";
-import { CharacterAboutSection, hasBookAbout, hasBookImpression } from "./character-book-section";
 import { CharacterFormsSection } from "./character-forms-section";
-import { CharacterImpressionSection } from "./character-impression-section";
+import { CharacterImpressionAddButton } from "./character-impression-add-button";
+import { CharacterImpressionPreviews } from "./character-impression-previews";
 import { CharacterFactsNoBook, CharacterRecentFacts } from "./character-recent-facts";
-import { useCharacterFactCreateDialog } from "./use-character-fact-create-dialog";
-import { useCharacterImpressionDialog } from "./use-character-impression-dialog";
+import {
+  type CharacterFactCreateDialogOptions,
+  useCharacterFactCreateDialog,
+} from "./use-character-fact-create-dialog";
 
 export type CharacterOverviewNotes = {
   addAction: ReactNode;
@@ -40,106 +43,122 @@ export type CharacterRailBlocks = {
 };
 
 type CharacterOverviewProps = {
-  appearance: BookCharacterView | undefined;
+  appearances: readonly BookCharacterView[];
   character: CharacterDetailsView;
   editHref: string;
+  factBooks: Nullable<CharacterFactBookChoice>;
   facts: CharacterFactsSummary;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   inlineRail: Nullable<CharacterRailBlocks>;
   notes: CharacterOverviewNotes;
   onAddRelationship: () => void;
-  onChooseBook: Nullable<() => void>;
   onOpenAllFacts: () => void;
+  onOpenAllImpressions: () => void;
+  onOpenBook: (bookId: string) => void;
+  onOpenBooks: () => void;
+  onShowBookRecords: (bookId: string) => void;
   relationshipTotal: Nullable<number>;
   reveal: CharacterRevealControl;
 };
 
 type GrowActionsProps = {
+  characterId: string;
   editHref: string;
   factAction: GrowFactAction;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
-  impression: Nullable<GrowImpressionScope>;
+  impressionAction: ReactNode;
   noteAction: ReactNode;
   onAddRelationship: () => void;
 };
 
 type GrowFactAction =
-  | { kind: "chooseBook"; onChooseBook: () => void }
-  | { kind: "create"; scope: CharacterFactsScope }
+  | {
+      books: CharacterFactBookChoice;
+      kind: "create";
+      onShowBookRecords: (bookId: string) => void;
+    }
   | { kind: "none" };
 
-type GrowImpressionScope = {
-  appearance: BookCharacterView;
-  character: CharacterDetailsView;
-  reveal: CharacterRevealControl;
-};
-
 export function CharacterOverview({
-  appearance,
+  appearances,
   character,
   editHref,
+  factBooks,
   facts,
   fallbackFocusRef,
   inlineRail,
   notes,
   onAddRelationship,
-  onChooseBook,
   onOpenAllFacts,
+  onOpenAllImpressions,
+  onOpenBook,
+  onOpenBooks,
+  onShowBookRecords,
   relationshipTotal,
   reveal,
 }: CharacterOverviewProps) {
-  const showsBookDescription =
-    heroDescriptionOf({
-      appearance,
-      character,
-      isBookDescriptionRevealed: reveal.isRevealed("description"),
-    })?.kind !== "book";
+  const impressionPreviews = characterImpressionPreviewsOf(appearances);
   const hasProfileText =
-    (character.neutralDescription?.trim() ?? "").length > 0 ||
-    (appearance !== undefined &&
-      (hasBookAbout(appearance, true) || hasBookImpression(appearance))) ||
-    hasAliases({ appearance, character }) ||
+    heroDescriptionOf(character) !== null ||
+    hasAliases({ appearance: undefined, character }) ||
     character.forms.length > 0 ||
     isFieldHidden(character.hiddenFields, "forms");
-  const hasNoFacts = facts.kind === "global" || factsTotalOf(facts) === 0;
-  const isMinimal = !hasProfileText && hasNoFacts && relationshipTotal === 0 && notes.total === 0;
+  const hasNoFacts = factsTotalOf(facts) === 0;
+  const isMinimal =
+    !hasProfileText &&
+    impressionPreviews.length === 0 &&
+    hasNoFacts &&
+    relationshipTotal === 0 &&
+    notes.total === 0;
+  const impressionAction =
+    appearances.length === 0 ? null : (
+      <CharacterImpressionAddButton
+        appearances={appearances}
+        characterId={character.id}
+        fallbackFocusRef={fallbackFocusRef}
+        onOpenBook={onOpenBook}
+      />
+    );
 
   const growActions = isMinimal ? (
     <GrowActions
+      characterId={character.id}
       editHref={editHref}
-      factAction={toGrowFactAction({ facts, onChooseBook })}
+      factAction={
+        factBooks === null
+          ? { kind: "none" }
+          : { books: factBooks, kind: "create", onShowBookRecords }
+      }
       fallbackFocusRef={fallbackFocusRef}
-      impression={appearance === undefined ? null : { appearance, character, reveal }}
+      impressionAction={impressionAction}
       noteAction={notes.addAction}
       onAddRelationship={onAddRelationship}
     />
   ) : null;
-  const about =
-    appearance === undefined ? null : (
-      <CharacterAboutSection
-        appearance={appearance}
-        reveal={reveal}
-        showsBookDescription={showsBookDescription}
-      />
-    );
   const otherNames = (
     <>
-      <CharacterAliasCard appearance={appearance} character={character} reveal={reveal} />
+      <CharacterAliasCard appearance={undefined} character={character} reveal={reveal} />
       <CharacterFormsSection character={character} reveal={reveal} />
     </>
   );
-  const recentFacts = isMinimal ? null : facts.kind === "global" ? (
-    <CharacterFactsNoBook onChooseBook={onChooseBook} />
+  const recentFacts = isMinimal ? null : factBooks === null ? (
+    <CharacterFactsNoBook onOpenBooks={onOpenBooks} />
   ) : (
-    <CharacterRecentFacts facts={facts.facts} onOpenAll={onOpenAllFacts} scope={facts.scope} />
+    <CharacterRecentFacts
+      books={factBooks}
+      characterId={character.id}
+      facts={facts}
+      onOpenAll={onOpenAllFacts}
+      onShowBookRecords={onShowBookRecords}
+    />
   );
   const impressions =
-    appearance === undefined || isMinimal ? null : (
-      <CharacterImpressionSection
-        appearance={appearance}
-        character={character}
-        fallbackFocusRef={fallbackFocusRef}
-        reveal={reveal}
+    appearances.length === 0 || isMinimal ? null : (
+      <CharacterImpressionPreviews
+        addAction={impressionAction}
+        onOpenAll={onOpenAllImpressions}
+        onOpenBook={onOpenBook}
+        previews={impressionPreviews}
       />
     );
 
@@ -148,14 +167,12 @@ export function CharacterOverview({
     inlineRail === null
       ? [
           ["grow", growActions],
-          ["about", about],
           ["other-names", otherNames],
           ["recent-facts", recentFacts],
           ["impressions", impressions],
           ["recent-notes", recentNotes],
         ]
       : [
-          ["about", about],
           ["quick-info", inlineRail.quickInfo],
           ["grow", growActions],
           ["recent-facts", recentFacts],
@@ -179,10 +196,11 @@ export function CharacterOverview({
 }
 
 function GrowActions({
+  characterId,
   editHref,
   factAction,
   fallbackFocusRef,
-  impression,
+  impressionAction,
   noteAction,
   onAddRelationship,
 }: GrowActionsProps) {
@@ -208,29 +226,25 @@ function GrowActions({
             {t("descriptionAction")}
           </Link>
         </Button>
-        <GrowFactButton action={factAction} fallbackFocusRef={fallbackFocusRef} />
+        <GrowFactButton
+          action={factAction}
+          characterId={characterId}
+          fallbackFocusRef={fallbackFocusRef}
+        />
         {noteAction}
         <Button onClick={onAddRelationship} size="sm" variant="secondary">
           <UiIcon name="plus" size={14} />
           {t("relationshipAction")}
         </Button>
-        {impression === null ? null : (
-          <GrowImpressionButton {...impression} fallbackFocusRef={fallbackFocusRef} />
-        )}
+        {impressionAction}
       </div>
     </FormSection>
   );
 }
 
-function GrowCreateFactButton({
-  fallbackFocusRef,
-  scope,
-}: {
-  fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
-  scope: CharacterFactsScope;
-}) {
+function GrowCreateFactButton(options: CharacterFactCreateDialogOptions) {
   const t = useTranslations("characters.page.hub.grow");
-  const createDialog = useCharacterFactCreateDialog(scope, fallbackFocusRef);
+  const createDialog = useCharacterFactCreateDialog(options);
 
   return (
     <>
@@ -249,66 +263,26 @@ function GrowCreateFactButton({
 
 function GrowFactButton({
   action,
+  characterId,
   fallbackFocusRef,
 }: {
   action: GrowFactAction;
+  characterId: string;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
 }) {
-  const t = useTranslations("characters.page.hub.grow");
-
   switch (action.kind) {
-    case "chooseBook":
-      return (
-        <Button onClick={action.onChooseBook} size="sm" variant="secondary">
-          <UiIcon name="book" size={14} />
-          {t("chooseBookAction")}
-        </Button>
-      );
     case "create":
-      return <GrowCreateFactButton fallbackFocusRef={fallbackFocusRef} scope={action.scope} />;
+      return (
+        <GrowCreateFactButton
+          books={action.books}
+          characterId={characterId}
+          fallbackFocusRef={fallbackFocusRef}
+          onShowBookRecords={action.onShowBookRecords}
+        />
+      );
     case "none":
       return null;
     default:
       return assertNever(action);
   }
-}
-
-function GrowImpressionButton({
-  appearance,
-  character,
-  fallbackFocusRef,
-  reveal,
-}: GrowImpressionScope & { fallbackFocusRef: RefObject<Nullable<HTMLElement>> }) {
-  const t = useTranslations("characters.page.hub.impressions");
-  const impressionDialog = useCharacterImpressionDialog({
-    appearance,
-    character,
-    focusFallback: () => fallbackFocusRef.current?.focus({ preventScroll: true }),
-    reveal,
-  });
-
-  return (
-    <>
-      <Button
-        onClick={(event) => impressionDialog.open(event.currentTarget)}
-        size="sm"
-        variant="secondary"
-      >
-        <UiIcon name="plus" size={14} />
-        {t("add")}
-      </Button>
-      {impressionDialog.dialog}
-    </>
-  );
-}
-
-function toGrowFactAction({
-  facts,
-  onChooseBook,
-}: {
-  facts: CharacterFactsSummary;
-  onChooseBook: Nullable<() => void>;
-}): GrowFactAction {
-  if (facts.kind === "book") return { kind: "create", scope: facts.scope };
-  return onChooseBook === null ? { kind: "none" } : { kind: "chooseBook", onChooseBook };
 }

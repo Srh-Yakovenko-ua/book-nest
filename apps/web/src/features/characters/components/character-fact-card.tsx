@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterFactView, Nullable } from "@app/shared";
+import type { CharacterAggregateFactView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
@@ -13,9 +13,9 @@ import { CharacterFactFullViewDialog } from "./character-fact-full-view-dialog";
 import { CharacterFactLocation } from "./character-fact-location";
 
 type CharacterFactCardProps = {
-  fact: CharacterFactView;
-  onDelete: (fact: CharacterFactView, trigger: Nullable<HTMLElement>) => void;
-  onEdit: (fact: CharacterFactView, trigger: Nullable<HTMLElement>) => void;
+  fact: CharacterAggregateFactView;
+  onDelete: (fact: CharacterAggregateFactView, trigger: Nullable<HTMLElement>) => void;
+  onEdit: (fact: CharacterAggregateFactView, trigger: Nullable<HTMLElement>) => void;
 };
 
 export function CharacterFactCard({ fact, onDelete, onEdit }: CharacterFactCardProps) {
@@ -79,7 +79,12 @@ export function CharacterFactCard({ fact, onDelete, onEdit }: CharacterFactCardP
         ) : null}
       </div>
 
-      <CharacterFactLocation chapter={fact.chapter} className="mt-auto" page={fact.page} />
+      <CharacterFactLocation
+        book={fact.book}
+        chapter={fact.chapter}
+        className="mt-auto"
+        page={fact.page}
+      />
 
       <CharacterFactFullViewDialog
         fact={fact}

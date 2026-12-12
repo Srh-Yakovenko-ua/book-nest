@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import type { CharacterFactView } from "@app/shared";
+import type { CharacterAggregateFactView } from "@app/shared";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -19,8 +19,9 @@ function card(): HTMLElement {
   return screen.getByRole("article");
 }
 
-function makeFact(overrides: Partial<CharacterFactView> = {}): CharacterFactView {
+function makeFact(overrides: Partial<CharacterAggregateFactView> = {}): CharacterAggregateFactView {
   return {
+    book: { id: "0b6f3c1e-8a2d-4c5e-9f10-2b3c4d5e6f70", title: "Хрещення вогнем" },
     chapter: "Розділ 3. Вежа ластівки",
     createdAt: "2026-01-01T00:00:00.000Z",
     id: "fact-1",
@@ -32,7 +33,7 @@ function makeFact(overrides: Partial<CharacterFactView> = {}): CharacterFactView
   };
 }
 
-function renderCard(fact: CharacterFactView) {
+function renderCard(fact: CharacterAggregateFactView) {
   const onDelete = vi.fn();
   const onEdit = vi.fn();
   renderWithProviders(<CharacterFactCard fact={fact} onDelete={onDelete} onEdit={onEdit} />);
@@ -83,12 +84,19 @@ describe("CharacterFactCard", () => {
     expect(within(card()).queryByText(/Розділ/)).not.toBeInTheDocument();
   });
 
-  it("renders nothing beyond the title and the text without a chapter or a page", () => {
+  it("names the book the fact belongs to as its source", () => {
+    renderCard(makeFact());
+
+    expect(within(card()).getByText("Хрещення вогнем")).toBeInTheDocument();
+    expect(within(card()).getByText("Джерело:")).toBeInTheDocument();
+  });
+
+  it("names only the book without a chapter or a page", () => {
     renderCard(makeFact({ chapter: null, page: null }));
 
-    expect(card().textContent).toBe(
-      "Два мечіНосить два мечі: сталевий для людей і срібний для чудовиськ.",
-    );
+    expect(within(card()).getByText("Хрещення вогнем")).toBeInTheDocument();
+    expect(within(card()).queryByText(/Розділ/)).not.toBeInTheDocument();
+    expect(within(card()).queryByText(/стор./)).not.toBeInTheDocument();
   });
 
   it("offers only the title and the actions menu named after the fact when nothing is clamped", () => {
@@ -184,6 +192,16 @@ describe("CharacterFactCard full view", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(readMore).toHaveFocus();
+  });
+
+  it("names the source book of the fact in the full view", async () => {
+    renderCard(makeFact());
+
+    await userEvent.click(within(card()).getByRole("button", { name: "Два мечі" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Два мечі" });
+    expect(within(dialog).getByText("Хрещення вогнем")).toBeInTheDocument();
+    expect(within(dialog).getByText("стор. 42")).toBeInTheDocument();
   });
 
   it("opens the whole fact from its title even when nothing is cut off", async () => {

@@ -1,70 +1,84 @@
 import { describe, expect, it } from "vitest";
 
-import { CHARACTER_GLOBAL_VIEW, getCharacterDetailsPath } from "./character-routes";
+import {
+  getBookCharactersPath,
+  getCharacterDetailsPath,
+  getCharacterEditPath,
+} from "./character-routes";
 
 describe("getCharacterDetailsPath", () => {
-  it("leaves the overview tab out of the path", () => {
+  it.each<{ args: Parameters<typeof getCharacterDetailsPath>[0]; expected: string; name: string }>([
+    { args: { characterId: "char-1" }, expected: "/characters/char-1", name: "no tab" },
+    {
+      args: { characterId: "char-1", tab: "overview" },
+      expected: "/characters/char-1",
+      name: "the default overview tab",
+    },
+    {
+      args: { characterId: "char-1", tab: "books" },
+      expected: "/characters/char-1?tab=books",
+      name: "the books tab without a book",
+    },
+    {
+      args: { bookId: "book-1", characterId: "char-1", tab: "books" },
+      expected: "/characters/char-1?tab=books&bookId=book-1",
+      name: "the books tab with a book",
+    },
+    {
+      args: { characterId: "char-1", tab: "facts" },
+      expected: "/characters/char-1?tab=facts",
+      name: "the facts tab without a book filter",
+    },
+    {
+      args: { characterId: "char-1", factBookId: "book-1", tab: "facts" },
+      expected: "/characters/char-1?tab=facts&factBookId=book-1",
+      name: "the facts tab with a book filter",
+    },
+    {
+      args: { characterId: "char-1", tab: "relationships" },
+      expected: "/characters/char-1?tab=relationships",
+      name: "the relationships tab without a context",
+    },
+    {
+      args: { characterId: "char-1", relContext: "book-1", tab: "relationships" },
+      expected: "/characters/char-1?tab=relationships&relContext=book-1",
+      name: "the relationships tab with a book context",
+    },
+    {
+      args: { characterId: "char-1", tab: "notes" },
+      expected: "/characters/char-1?tab=notes",
+      name: "the notes tab without a book",
+    },
+    {
+      args: { characterId: "char-1", noteBook: "book-1", tab: "notes" },
+      expected: "/characters/char-1?tab=notes&noteBook=book-1",
+      name: "the notes tab with a book",
+    },
+  ])("builds the canonical path for $name", ({ args, expected }) => {
+    expect(getCharacterDetailsPath(args)).toBe(expected);
+  });
+
+  it("never writes the legacy view param", () => {
     expect(
-      getCharacterDetailsPath({ bookId: "book-1", characterId: "char-1", tab: "overview" }),
-    ).toBe("/characters/char-1?bookId=book-1");
+      getCharacterDetailsPath({ bookId: "book-1", characterId: "char-1", tab: "books" }),
+    ).not.toContain("view=");
   });
+});
 
-  it("builds a bare path for the smart context without a tab", () => {
-    expect(getCharacterDetailsPath({ characterId: "char-1" })).toBe("/characters/char-1");
+describe("getCharacterEditPath", () => {
+  it.each([
+    { args: { characterId: "char-1" }, expected: "/characters/char-1/edit" },
+    {
+      args: { bookId: "book-1", characterId: "char-1" },
+      expected: "/characters/char-1/edit?bookId=book-1",
+    },
+  ])("builds $expected", ({ args, expected }) => {
+    expect(getCharacterEditPath(args)).toBe(expected);
   });
+});
 
-  it("puts the facts tab after the book", () => {
-    expect(getCharacterDetailsPath({ bookId: "book-1", characterId: "char-1", tab: "facts" })).toBe(
-      "/characters/char-1?bookId=book-1&tab=facts",
-    );
-  });
-
-  it("puts the facts tab after the general profile view", () => {
-    expect(
-      getCharacterDetailsPath({ characterId: "char-1", tab: "facts", view: CHARACTER_GLOBAL_VIEW }),
-    ).toBe("/characters/char-1?view=global&tab=facts");
-  });
-
-  it("keeps the facts tab for the smart context", () => {
-    expect(getCharacterDetailsPath({ characterId: "char-1", tab: "facts" })).toBe(
-      "/characters/char-1?tab=facts",
-    );
-  });
-
-  it("keeps a facts search after the tab", () => {
-    expect(
-      getCharacterDetailsPath({
-        bookId: "book-1",
-        characterId: "char-1",
-        q: "silver",
-        tab: "facts",
-      }),
-    ).toBe("/characters/char-1?bookId=book-1&tab=facts&q=silver");
-  });
-
-  it("encodes a search that contains reserved characters", () => {
-    expect(getCharacterDetailsPath({ characterId: "char-1", q: "меч & кінь", tab: "facts" })).toBe(
-      "/characters/char-1?tab=facts&q=%D0%BC%D0%B5%D1%87+%26+%D0%BA%D1%96%D0%BD%D1%8C",
-    );
-  });
-
-  it("keeps the relationships tab and its list state after the facts search", () => {
-    expect(
-      getCharacterDetailsPath({
-        bookId: "book-1",
-        characterId: "char-1",
-        q: "silver",
-        relationshipSearch: new URLSearchParams({ relQ: "brother", relSort: "newest" }),
-        tab: "relationships",
-      }),
-    ).toBe(
-      "/characters/char-1?bookId=book-1&tab=relationships&q=silver&relQ=brother&relSort=newest",
-    );
-  });
-
-  it("drops an empty search", () => {
-    expect(
-      getCharacterDetailsPath({ bookId: "book-1", characterId: "char-1", q: "", tab: "facts" }),
-    ).toBe("/characters/char-1?bookId=book-1&tab=facts");
+describe("getBookCharactersPath", () => {
+  it("opens the characters tab of the book", () => {
+    expect(getBookCharactersPath("book-1")).toBe("/books/book-1?tab=characters");
   });
 });

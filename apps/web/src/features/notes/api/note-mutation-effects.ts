@@ -11,9 +11,11 @@ import type { NotesArchivePart } from "./notes-keys";
 
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { NOTES_ARCHIVE_SCOPE_BY_ENTITY } from "../model/notes-archive-config";
-import { notesKeys } from "./notes-keys";
+import { matchesReaderSafeNotesKey, notesKeys } from "./notes-keys";
 
 export type NoteRefreshTiming = "awaited" | "background";
+
+type NoteCharacterScopeParams = z.infer<typeof NoteCharacterScopeParamsSchema>;
 
 type NoteMutationKind = "create" | "delete" | "update";
 
@@ -38,6 +40,7 @@ const NOTE_MUTATION_EFFECTS = {
 const NoteCharacterScopeParamsSchema = z.object({
   character: z.array(z.string()).optional(),
   contextCharacterId: z.string().optional(),
+  readerSafe: z.boolean().optional(),
 });
 
 const ARCHIVE_KEY_PARAMS_INDEX = 4;
@@ -68,13 +71,31 @@ export async function refreshAfterNoteMutation(
   ]);
 }
 
+export function resetReaderSafeNotes(queryClient: QueryClient): Promise<void> {
+  return queryClient.resetQueries({ predicate: matchesReaderSafeNotesKey });
+}
+
 export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void {
   const replace = (item: NoteView) => (item.id === note.id ? note : item);
   const scope = NOTES_ARCHIVE_SCOPE_BY_ENTITY[note.entityType];
-  const patchItems = (items: NoteView[], queryKey: QueryKey) =>
-    keepsNoteInCharacterScope(queryKey[ARCHIVE_KEY_PARAMS_INDEX], note)
+  const patchItems = (items: NoteView[], queryKey: QueryKey) => {
+    const parsed = NoteCharacterScopeParamsSchema.safeParse(queryKey[ARCHIVE_KEY_PARAMS_INDEX]);
+    if (!parsed.success) return items.map(replace);
+    if (parsed.data.readerSafe === true) {
+      return items.filter(
+        (item) =>
+          item.id !== note.id ||
+          keepsReaderSafeVisibility({
+            cached: item,
+            contextCharacterId: parsed.data.contextCharacterId,
+            updated: note,
+          }),
+      );
+    }
+    return keepsNoteInCharacterScope(parsed.data, note)
       ? items.map(replace)
       : items.filter((item) => item.id !== note.id);
+  };
 
   for (const [queryKey, data] of queryClient.getQueriesData<InfiniteData<Paginator<NoteView>>>({
     queryKey: notesKeys.archivePart(scope, "list"),
@@ -104,15 +125,33 @@ export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void
   );
 }
 
-function keepsNoteInCharacterScope(params: unknown, note: NoteView): boolean {
-  const parsed = NoteCharacterScopeParamsSchema.safeParse(params);
-  if (!parsed.success) return true;
+function isLinkedTo(note: NoteView, characterId: string): boolean {
+  return note.characters.some((character) => character.characterId === characterId);
+}
 
+function keepsNoteInCharacterScope(params: NoteCharacterScopeParams, note: NoteView): boolean {
   const linkedIds = new Set(note.characters.map((character) => character.characterId));
-  const { character = [], contextCharacterId } = parsed.data;
+  const { character = [], contextCharacterId } = params;
   if (contextCharacterId !== undefined && !linkedIds.has(contextCharacterId)) return false;
   if (character.length === 0) return true;
   return !note.isSpoiler && character.some((characterId) => linkedIds.has(characterId));
+}
+
+function keepsReaderSafeVisibility({
+  cached,
+  contextCharacterId,
+  updated,
+}: {
+  cached: NoteView;
+  contextCharacterId: string | undefined;
+  updated: NoteView;
+}): boolean {
+  return (
+    !updated.isSpoiler &&
+    updated.page === cached.page &&
+    noteBookId(updated) === noteBookId(cached) &&
+    (contextCharacterId === undefined || isLinkedTo(updated, contextCharacterId))
+  );
 }
 
 function noteBookId(note: NoteView): Nullable<string> {

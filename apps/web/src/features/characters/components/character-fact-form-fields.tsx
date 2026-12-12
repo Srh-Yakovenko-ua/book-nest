@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { Controller, useWatch } from "react-hook-form";
@@ -34,7 +36,7 @@ const FIELD_IDS = {
 } as const;
 
 type CharacterFactFormFieldsProps = {
-  bookId: string;
+  bookId: Nullable<string>;
   control: CharacterFactFormControl;
   errors: CharacterFactFormErrors;
   pageMax: number;

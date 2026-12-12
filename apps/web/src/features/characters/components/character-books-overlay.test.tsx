@@ -143,7 +143,7 @@ async function openBooks(hiddenCount: number): Promise<HTMLElement> {
 }
 
 function profilePath(characterId: string): string {
-  return `/characters/${characterId}?view=global`;
+  return `/characters/${characterId}`;
 }
 
 function renderBooks(characters: CharacterCatalogItemView[]) {

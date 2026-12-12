@@ -139,6 +139,7 @@ export function NotesArchiveToolbar({
         counts={facets?.quickCounts}
         countsPending={facetsPending}
         onChange={query.setFilter}
+        options={query.config.quickFilters}
         value={state.filter}
       />
 

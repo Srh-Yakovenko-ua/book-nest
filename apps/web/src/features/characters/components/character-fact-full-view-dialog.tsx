@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterFactView, Nullable } from "@app/shared";
+import type { CharacterAggregateFactView, Nullable } from "@app/shared";
 import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { CharacterFactLocation } from "./character-fact-location";
 
 type CharacterFactFullViewDialogProps = {
-  fact: CharacterFactView;
+  fact: CharacterAggregateFactView;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   triggerRef: RefObject<Nullable<HTMLElement>>;
@@ -56,7 +56,7 @@ export function CharacterFactFullViewDialog({
           <p className="rounded-lg border border-border bg-secondary/40 p-4 text-base leading-relaxed wrap-anywhere whitespace-pre-line text-foreground">
             {fact.text}
           </p>
-          <CharacterFactLocation chapter={fact.chapter} page={fact.page} />
+          <CharacterFactLocation book={fact.book} chapter={fact.chapter} page={fact.page} />
         </div>
       </DialogContent>
     </Dialog>

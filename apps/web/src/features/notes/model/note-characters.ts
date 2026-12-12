@@ -20,25 +20,45 @@ export const NOTE_CHARACTER_CHIPS = {
 } as const;
 
 const NOTE_CHARACTER_PROFILE = {
+  bookParam: "noteBook",
   notesTab: "notes",
   section: "/characters",
+  tabParam: "tab",
 } as const;
+
+export function impliedNoteBookOf(context: NoteCharacterContext): Nullable<NoteBookPreview> {
+  if (context.scope.kind === "book") return context.scope.book;
+  const [onlyBook, ...otherBooks] = context.scope.books;
+  return onlyBook !== undefined && otherBooks.length === 0 ? onlyBook : null;
+}
 
 export function linkedCharacterIds(note: NoteView): string[] {
   return note.characters.map(({ characterId }) => characterId);
 }
 
+export function noteCharacterContextForBook({
+  bookId,
+  context,
+}: {
+  bookId: Nullable<string>;
+  context: NoteCharacterContext;
+}): NoteCharacterContext {
+  if (bookId === null || context.scope.kind === "book") return context;
+  const book = context.scope.books.find((candidate) => candidate.id === bookId);
+  return book === undefined ? context : { ...context, scope: { book, kind: "book" } };
+}
+
 export function noteCharacterHref({
   bookId,
   characterId,
-  tab,
 }: {
   bookId: string;
   characterId: string;
-  tab?: "notes";
 }): string {
-  const search = new URLSearchParams({ bookId });
-  if (tab !== undefined) search.set("tab", NOTE_CHARACTER_PROFILE.notesTab);
+  const search = new URLSearchParams([
+    [NOTE_CHARACTER_PROFILE.tabParam, NOTE_CHARACTER_PROFILE.notesTab],
+    [NOTE_CHARACTER_PROFILE.bookParam, bookId],
+  ]);
   return `${NOTE_CHARACTER_PROFILE.section}/${characterId}?${search.toString()}`;
 }
 

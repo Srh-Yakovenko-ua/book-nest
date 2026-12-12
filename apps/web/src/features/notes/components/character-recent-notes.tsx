@@ -12,8 +12,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FormSection } from "@/features/books/components/form-section";
 import { formatDate } from "@/lib/format";
 
+import type { ShowHiddenCharacterNotes } from "../hooks/use-character-note-created-feedback";
 import type { NoteCharacterContext } from "../model/note-characters";
 
+import { useCharacterNoteCreatedFeedback } from "../hooks/use-character-note-created-feedback";
 import { useSelectedNoteFullView } from "../hooks/use-note-full-view";
 import { characterNoteCreateTarget } from "./character-notes-tab";
 import { NoteEntityLocation } from "./note-entity-location";
@@ -27,10 +29,16 @@ const RECENT_NOTES = {
 type CharacterRecentNotesProps = {
   context: NoteCharacterContext;
   onOpenAll: () => void;
+  onShowHiddenNotes: ShowHiddenCharacterNotes;
   preview: UseQueryResult<Paginator<NoteView>>;
 };
 
-export function CharacterRecentNotes({ context, onOpenAll, preview }: CharacterRecentNotesProps) {
+export function CharacterRecentNotes({
+  context,
+  onOpenAll,
+  onShowHiddenNotes,
+  preview,
+}: CharacterRecentNotesProps) {
   const t = useTranslations("notes.characterHub");
   const tArchive = useTranslations("notes.archive");
   const [isCreateOpen, setCreateOpen] = useState(false);
@@ -49,20 +57,26 @@ export function CharacterRecentNotes({ context, onOpenAll, preview }: CharacterR
     button.focus();
   });
   const fullView = useSelectedNoteFullView();
+  const announceCreated = useCharacterNoteCreatedFeedback({
+    characterId: context.character.id,
+    onShowHidden: onShowHiddenNotes,
+  });
   const notes = preview.data?.items ?? [];
   const totalCount = preview.data?.totalCount ?? 0;
+  const viewedNote = notes.find((note) => note.id === fullView.note?.id) ?? null;
 
   const dialogs = (
     <>
       <NoteFormDialog
+        onCreated={announceCreated}
         onOpenChange={setCreateOpen}
         open={isCreateOpen}
         returnFocusRef={addButtonRef}
         target={characterNoteCreateTarget(context)}
       />
-      {fullView.note === null ? null : (
+      {viewedNote === null ? null : (
         <NoteFullViewDialog
-          note={fullView.note}
+          note={viewedNote}
           onOpenChange={fullView.onOpenChange}
           open={fullView.isOpen}
           triggerRef={fullView.triggerRef}

@@ -1,49 +1,39 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { BookCharacterView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 
-import type { CharacterDetailsMode } from "../model/character-details-context";
-
 import { CharacterFactsList } from "./character-facts-list";
 
 type CharacterFactsTabProps = {
+  appearances: BookCharacterView[];
   characterId: string;
-  mode: CharacterDetailsMode;
-  onChooseBook: Nullable<() => void>;
+  onOpenBooks: () => void;
 };
 
-export function CharacterFactsTab({ characterId, mode, onChooseBook }: CharacterFactsTabProps) {
-  const t = useTranslations("characters.facts");
+export function CharacterFactsTab({
+  appearances,
+  characterId,
+  onOpenBooks,
+}: CharacterFactsTabProps) {
+  const t = useTranslations("characters.facts.noAppearances");
 
-  if (mode.kind === "book") {
-    return <CharacterFactsList bookId={mode.bookId} characterId={characterId} />;
-  }
-
-  if (onChooseBook === null) {
+  if (appearances.length === 0) {
     return (
       <EmptyState
+        onPrimary={onOpenBooks}
         state={{
-          desc: t("noAppearances.description"),
+          desc: t("description"),
           illu: "empty-library",
-          title: t("noAppearances.title"),
+          primary: { icon: "book", label: t("action") },
+          title: t("title"),
         }}
       />
     );
   }
 
-  return (
-    <EmptyState
-      onPrimary={onChooseBook}
-      state={{
-        desc: t("noBook.description"),
-        illu: "empty-library",
-        primary: { icon: "book", label: t("noBook.action") },
-        title: t("noBook.title"),
-      }}
-    />
-  );
+  return <CharacterFactsList appearances={appearances} characterId={characterId} />;
 }

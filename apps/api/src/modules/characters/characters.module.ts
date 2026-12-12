@@ -11,6 +11,7 @@ import { BookCharacterRelationshipsController } from "./api/book-character-relat
 import { BookCharacterSuggestionsController } from "./api/book-character-suggestions.controller.js";
 import { BookCharacterSummaryController } from "./api/book-character-summary.controller.js";
 import { BookCharactersController } from "./api/book-characters.controller.js";
+import { CharacterAggregateFactsController } from "./api/character-aggregate-facts.controller.js";
 import { CharacterCustomLabelsController } from "./api/character-custom-labels.controller.js";
 import { CharacterFactsController } from "./api/character-facts.controller.js";
 import { CharacterFormsController } from "./api/character-forms.controller.js";
@@ -30,6 +31,7 @@ import { SeriesCharactersController } from "./api/series-characters.controller.j
 import { SeriesReadingContextController } from "./api/series-reading-context.controller.js";
 import { BookCharactersService } from "./application/book-characters.service.js";
 import { CharacterAccessAsserter } from "./application/character-access.asserter.js";
+import { CharacterAggregateFactsService } from "./application/character-aggregate-facts.service.js";
 import { CharacterCustomLabelsService } from "./application/character-custom-labels.service.js";
 import { CharacterDetailsAssembler } from "./application/character-details.assembler.js";
 import { CharacterFacetsService } from "./application/character-facets.service.js";
@@ -83,6 +85,7 @@ import { RelationshipRoleSuggestionsRepository } from "./infrastructure/relation
     CharacterRelationshipRoleSuggestionsController,
     CharacterTheoriesController,
     CharacterFactsController,
+    CharacterAggregateFactsController,
     CharacterFormsController,
     CharacterCustomLabelsController,
     BookCharactersController,
@@ -141,6 +144,7 @@ import { RelationshipRoleSuggestionsRepository } from "./infrastructure/relation
     CharacterTheoriesService,
     CharacterTheoriesRepository,
     CharacterFactsService,
+    CharacterAggregateFactsService,
     CharacterFactsRepository,
     CharacterFormsService,
     CharacterFormsRepository,

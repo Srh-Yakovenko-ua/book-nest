@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import type { CharacterFactView } from "@app/shared";
+import type { BookCharacterView, CharacterAggregateFactView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { CHARACTER_FACT_ERROR_CODES } from "@app/shared";
@@ -15,7 +15,11 @@ import {
   within,
 } from "@/test-utils";
 
-import { makeCharacterFact } from "../model/characters.fixtures";
+import {
+  makeBookCharacterView,
+  makeCharacterAppearanceBook,
+  makeCharacterFact,
+} from "../model/characters.fixtures";
 import { CharacterFactsList } from "./character-facts-list";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -29,19 +33,31 @@ vi.mock("@/i18n/navigation", () => ({
 
 mockIntersectionObserver();
 
-const FACTS_PATH = "/api/books/book-1/characters/char-1/facts";
-const FACT_PATH = /^\/api\/books\/book-1\/characters\/char-1\/facts\/(?<factId>[^/]+)$/;
+const FACTS_PATH = "/api/characters/char-1/facts";
+const FACT_PATH = /^\/api\/books\/(?<bookId>[^/]+)\/characters\/char-1\/facts\/(?<factId>[^/]+)$/;
 
-const silverSword = makeCharacterFact({ id: "fact-1", title: "Срібний меч" });
-const wolfMedallion = makeCharacterFact({ id: "fact-2", title: "Медальйон школи Вовка" });
-const roach = makeCharacterFact({ id: "fact-3", title: "Плотва" });
+const firstBook = makeCharacterAppearanceBook({ id: "book-1", title: "Останнє бажання" });
+const secondBook = makeCharacterAppearanceBook({ id: "book-2", title: "Меч призначення" });
+
+const silverSword = factIn(firstBook, { id: "fact-1", title: "Срібний меч" });
+const wolfMedallion = factIn(firstBook, { id: "fact-2", title: "Медальйон школи Вовка" });
+const roach = factIn(secondBook, { id: "fact-3", title: "Плотва" });
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+let deletedFromBooks: string[];
 let deleteRequests: string[];
 let listRequestCount: number;
 let respondToDelete: (factId: string) => Promise<Response>;
-let storedFacts: CharacterFactView[];
+let storedFacts: CharacterAggregateFactView[];
+
+function appearanceIn(book: { id: string; title: string }): BookCharacterView {
+  return makeBookCharacterView({
+    book: makeCharacterAppearanceBook(book),
+    bookId: book.id,
+    id: `appearance-${book.id}`,
+  });
+}
 
 function deferredResponse() {
   let release: (response: Response) => void = () => undefined;
@@ -53,6 +69,13 @@ function deferredResponse() {
 
 function factHeading(title: string): HTMLElement {
   return screen.getByRole("heading", { hidden: true, level: 3, name: title });
+}
+
+function factIn(
+  book: { id: string; title: string },
+  overrides: { id: string; title: string },
+): CharacterAggregateFactView {
+  return { ...makeCharacterFact(overrides), book: { id: book.id, title: book.title } };
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -72,16 +95,17 @@ function removeStored(factId: string) {
   storedFacts = storedFacts.filter((fact) => fact.id !== factId);
 }
 
-async function renderList() {
+async function renderList(appearances = [appearanceIn(firstBook), appearanceIn(secondBook)]) {
   renderWithProviders(
     <NuqsTestingAdapter>
-      <CharacterFactsList bookId="book-1" characterId="char-1" />
+      <CharacterFactsList appearances={appearances} characterId="char-1" />
     </NuqsTestingAdapter>,
   );
   await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
 }
 
 beforeEach(() => {
+  deletedFromBooks = [];
   deleteRequests = [];
   listRequestCount = 0;
   storedFacts = [silverSword, wolfMedallion, roach];
@@ -105,8 +129,10 @@ beforeEach(() => {
         }),
       );
     }
-    const factId = FACT_PATH.exec(url.pathname)?.groups?.factId;
+    const factPath = FACT_PATH.exec(url.pathname)?.groups;
+    const factId = factPath?.factId;
     if (factId !== undefined && init?.method === "DELETE") {
+      deletedFromBooks.push(factPath?.bookId ?? "");
       deleteRequests.push(factId);
       return respondToDelete(factId);
     }
@@ -158,6 +184,27 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
         screen.queryByRole("heading", { level: 3, name: "Медальйон школи Вовка" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("deletes a fact through the book it belongs to", async () => {
+    await renderList();
+    const dialog = await openDeleteFor("Плотва");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+
+    await waitFor(() => expect(deleteRequests).toEqual(["fact-3"]));
+    expect(deletedFromBooks).toEqual(["book-2"]);
+  });
+
+  it("deletes the fact of the only book through that book", async () => {
+    storedFacts = [silverSword, wolfMedallion];
+    await renderList([appearanceIn(firstBook)]);
+    const dialog = await openDeleteFor("Медальйон школи Вовка");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+
+    await waitFor(() => expect(deleteRequests).toEqual(["fact-2"]));
+    expect(deletedFromBooks).toEqual(["book-1"]);
   });
 
   it("disables both actions while the delete is in flight", async () => {

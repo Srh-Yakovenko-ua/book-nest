@@ -12,10 +12,17 @@ type NotesQuickChipsProps = {
   counts: NoteQuickCounts | undefined;
   countsPending?: boolean;
   onChange: (filter: NoteFilter) => void;
+  options?: readonly NoteFilter[];
   value: NoteFilter;
 };
 
-export function NotesQuickChips({ counts, countsPending, onChange, value }: NotesQuickChipsProps) {
+export function NotesQuickChips({
+  counts,
+  countsPending,
+  onChange,
+  options = NOTES_ARCHIVE.quickFilters,
+  value,
+}: NotesQuickChipsProps) {
   const t = useTranslations("notes.archive");
 
   return (
@@ -26,10 +33,10 @@ export function NotesQuickChips({ counts, countsPending, onChange, value }: Note
         label={t("toolbar.quickFilterLabel")}
         mode="single"
         onValueChange={(next) => {
-          const match = NOTES_ARCHIVE.quickFilters.find((option) => option === next);
+          const match = options.find((option) => option === next);
           if (match !== undefined) onChange(match);
         }}
-        options={NOTES_ARCHIVE.quickFilters.map((option) => ({
+        options={options.map((option) => ({
           count: counts?.[option],
           label: t(`quickFilter.${option}`),
           value: option,

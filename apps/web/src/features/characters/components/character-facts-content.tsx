@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterFactView, Nullable } from "@app/shared";
+import type { CharacterAggregateFactView, Nullable } from "@app/shared";
 import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
@@ -11,8 +11,6 @@ import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
-
-import type { useCharacterFactsInfinite } from "../api/use-character-facts-infinite";
 
 import { CharacterFactCard } from "./character-fact-card";
 import { CharacterFactCardSkeleton } from "./character-fact-card-skeleton";
@@ -25,9 +23,9 @@ const FACTS_GRID = {
 
 type CharacterFactsContentProps = {
   addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
-  facts: CharacterFactsQuery;
+  facts: CharacterFactsResults;
   hasSearch: boolean;
-  items: CharacterFactView[];
+  items: CharacterAggregateFactView[];
   onAdd: () => void;
   onClearSearch: () => void;
   onDelete: FactAction;
@@ -35,9 +33,17 @@ type CharacterFactsContentProps = {
   totalCount: number;
 };
 
-type CharacterFactsQuery = ReturnType<typeof useCharacterFactsInfinite>;
+type CharacterFactsResults = {
+  fetchNextPage: () => Promise<unknown>;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  isLoadingError: boolean;
+  isPending: boolean;
+  refetch: () => Promise<unknown>;
+};
 
-type FactAction = (fact: CharacterFactView, trigger: Nullable<HTMLElement>) => void;
+type FactAction = (fact: CharacterAggregateFactView, trigger: Nullable<HTMLElement>) => void;
 
 type FactsView = "emptyBook" | "emptySearch" | "error" | "loading" | "results";
 
@@ -160,9 +166,9 @@ function toFactsView({
   hasSearch,
   items,
 }: {
-  facts: CharacterFactsQuery;
+  facts: CharacterFactsResults;
   hasSearch: boolean;
-  items: CharacterFactView[];
+  items: CharacterAggregateFactView[];
 }): FactsView {
   if (facts.isLoadingError) return "error";
   if (facts.isPending) return "loading";
@@ -170,7 +176,7 @@ function toFactsView({
   return hasSearch ? "emptySearch" : "emptyBook";
 }
 
-function toLoadMoreState(facts: CharacterFactsQuery): InfiniteScrollState {
+function toLoadMoreState(facts: CharacterFactsResults): InfiniteScrollState {
   if (facts.isFetchNextPageError) return "error";
   if (facts.isFetchingNextPage) return "loading";
   return facts.hasNextPage ? "idle" : "none";

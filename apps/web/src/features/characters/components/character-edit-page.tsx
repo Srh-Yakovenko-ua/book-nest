@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 import { CHARACTER_INT4_MAX, CHARACTER_TEXT_MAX } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -23,7 +24,11 @@ import { useRouter } from "@/i18n/navigation";
 import { applyFieldErrors } from "@/lib/api-errors";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 
-import type { CharacterEditMessages, CharacterEditValues } from "../model/character-edit-form";
+import type {
+  CharacterEditMessages,
+  CharacterEditScope,
+  CharacterEditValues,
+} from "../model/character-edit-form";
 import type { CharacterAliasesHandle } from "../model/use-character-alias-editor";
 import type { CharacterImageUpload } from "./character-image-field";
 
@@ -31,10 +36,8 @@ import { useCharacterDetails } from "../api/use-character-details";
 import { useUpdateBookCharacter } from "../api/use-update-book-character";
 import { useUpdateCharacter } from "../api/use-update-character";
 import {
-  type CharacterDetailsMode,
-  characterRouteArgsOf,
   isUnavailableContextError,
-  resolveCharacterDetailsRequest,
+  resolveCharacterEditRequest,
 } from "../model/character-details-context";
 import {
   buildCharacterEditSchema,
@@ -45,6 +48,7 @@ import {
   toGlobalUpdate,
   withSpeciesChange,
 } from "../model/character-edit-form";
+import { mapLegacyCharacterEditHref } from "../model/character-legacy-routes";
 import { getCharacterDetailsPath } from "../model/character-routes";
 import { ALL_REVEAL_FIELD_KEYS } from "../model/character-spoiler";
 import { CharacterAliasesSection } from "./character-aliases-section";
@@ -57,6 +61,7 @@ import {
   CharacterBasicsSection,
 } from "./character-edit-sections";
 import { CharacterPortraitPanel } from "./character-portrait-panel";
+import { CharacterScopeBadge } from "./character-scope-badge";
 import { CharacterUnavailableContext } from "./character-unavailable-context";
 import { CharactersErrorState } from "./characters-error-state";
 
@@ -64,10 +69,14 @@ type CharacterEditPageProps = {
   characterId: string;
 };
 
+type CharacterEditTarget = { appearance: BookCharacterView; kind: "book" } | { kind: "global" };
+
 export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [bookId] = useQueryState("bookId", parseAsString);
-  const [view] = useQueryState("view", parseAsString);
-  const request = resolveCharacterDetailsRequest({ bookId, view });
+  const legacyHref = mapLegacyCharacterEditHref({ characterId, search: searchParams });
+  const request = resolveCharacterEditRequest(bookId);
   const details = useCharacterDetails({
     characterId,
     enabled: request.kind !== "invalid-book",
@@ -75,6 +84,12 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
     ...(request.kind === "book" ? { contextBookId: request.bookId } : {}),
   });
   useReleaseOrphanedHistorySentinel();
+
+  useEffect(() => {
+    if (legacyHref !== null) router.replace(legacyHref);
+  }, [legacyHref, router]);
+
+  if (legacyHref !== null) return <EditSkeleton />;
 
   if (request.kind === "invalid-book") {
     return <CharacterUnavailableContext characterId={characterId} />;
@@ -102,27 +117,24 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
     return <CharacterUnavailableContext characterId={characterId} />;
   }
 
+  const target: CharacterEditTarget =
+    appearance === undefined ? { kind: "global" } : { appearance, kind: "book" };
+
   return (
     <CharacterEditForm
-      appearance={appearance}
       character={details.data}
-      contextBookId={appearance?.bookId ?? null}
-      key={characterId}
-      mode={request}
+      key={`${characterId}:${appearance?.bookId ?? "global"}`}
+      target={target}
     />
   );
 }
 
 function CharacterEditForm({
-  appearance,
   character,
-  contextBookId,
-  mode,
+  target,
 }: {
-  appearance: BookCharacterView | undefined;
   character: CharacterDetailsView;
-  contextBookId: null | string;
-  mode: CharacterDetailsMode;
+  target: CharacterEditTarget;
 }) {
   const t = useTranslations("characters.edit");
   const tAliases = useTranslations("characters.aliases");
@@ -132,6 +144,9 @@ function CharacterEditForm({
   const router = useRouter();
   const updateCharacter = useUpdateCharacter();
   const updateBookCharacter = useUpdateBookCharacter();
+  const scope: CharacterEditScope = target.kind;
+  const appearance = target.kind === "book" ? target.appearance : undefined;
+  const contextBookId = appearance?.bookId ?? null;
 
   const locale = useSpeciesLocale();
   const initialValues = toCharacterEditValues({
@@ -192,16 +207,7 @@ function CharacterEditForm({
   const current = useWatch({ control });
   const currentValues = current as CharacterEditValues;
   const maskedFields = maskedEditFields({ appearance, character });
-  const globalDirty = isScopeDirty({
-    baseline,
-    current: currentValues,
-    maskedFields,
-    scope: "global",
-  });
-  const bookDirty =
-    contextBookId !== null &&
-    isScopeDirty({ baseline, current: currentValues, maskedFields, scope: "book" });
-  const isDirty = globalDirty || bookDirty;
+  const isDirty = isScopeDirty({ baseline, current: currentValues, maskedFields, scope });
   const isSaving = updateCharacter.isPending || updateBookCharacter.isPending;
   const hasUnsavedChanges = isDirty || aliasDraftDirty;
   const avatarMediaId = useWatch({ control, name: "global.avatarMediaId" });
@@ -218,9 +224,10 @@ function CharacterEditForm({
   });
   const previewImageUrl = portraitMediaId === null ? avatarUrl : portraitUrl;
 
-  const detailsHref = getCharacterDetailsPath(
-    characterRouteArgsOf({ characterId: character.id, mode }),
-  );
+  const returnHref =
+    contextBookId === null
+      ? getCharacterDetailsPath({ characterId: character.id })
+      : getCharacterDetailsPath({ bookId: contextBookId, characterId: character.id, tab: "books" });
 
   function rememberUploadedImage(upload: CharacterImageUpload) {
     setUploadedImageUrls((previous) => ({ ...previous, [upload.mediaId]: upload.previewUrl }));
@@ -235,7 +242,7 @@ function CharacterEditForm({
   }
 
   const guard = useCloseGuard({
-    focusFallback: () => setFocus("global.name"),
+    focusFallback: () => setFocus(scope === "global" ? "global.name" : "book.description"),
     guardHistory: true,
     isDirty: hasUnsavedChanges,
     isOpen: !leaving,
@@ -243,7 +250,7 @@ function CharacterEditForm({
     onClose: () => setLeaving(true),
     onLeave: () => {
       if (linkDestination === null) {
-        router.push(detailsHref);
+        router.push(returnHref);
         return;
       }
       router.push(linkDestination.href, { locale: linkDestination.locale });
@@ -258,34 +265,30 @@ function CharacterEditForm({
     },
   });
 
+  async function saveScope(values: CharacterEditValues) {
+    if (contextBookId === null) {
+      await updateCharacter.mutateAsync({
+        characterId: character.id,
+        input: toGlobalUpdate(values.global, maskedFields),
+      });
+      setBaseline((previous) => ({ ...previous, global: values.global }));
+    } else {
+      await updateBookCharacter.mutateAsync({
+        bookId: contextBookId,
+        characterId: character.id,
+        input: toBookPatch({ baseline: baseline.book, current: values.book, maskedFields }),
+      });
+      setBaseline((previous) => ({ ...previous, book: values.book }));
+    }
+    aliasesRef.current?.expireUndo(scope);
+  }
+
   async function save(values: CharacterEditValues) {
-    let savedGlobal = false;
-
     try {
-      if (globalDirty) {
-        await updateCharacter.mutateAsync({
-          characterId: character.id,
-          input: toGlobalUpdate(values.global, maskedFields),
-        });
-        setBaseline((previous) => ({ ...previous, global: values.global }));
-        aliasesRef.current?.expireUndo("global");
-        savedGlobal = true;
-      }
-
-      if (bookDirty && contextBookId !== null) {
-        await updateBookCharacter.mutateAsync({
-          bookId: contextBookId,
-          characterId: character.id,
-          input: toBookPatch({ baseline: baseline.book, current: values.book, maskedFields }),
-        });
-        setBaseline((previous) => ({ ...previous, book: values.book }));
-        aliasesRef.current?.expireUndo("book");
-      }
-
+      if (isDirty) await saveScope(values);
       toast.success(tToast("updated"));
       guard.close();
     } catch (error) {
-      if (savedGlobal) toast.warning(t("partialSuccess"));
       if (!applyFieldErrors(form, error)) toast.error(tErrors("generic"));
     }
   }
@@ -309,10 +312,10 @@ function CharacterEditForm({
           <CharacterPortraitPanel
             avatarUrl={avatarUrl}
             control={control}
-            hasBookScope={contextBookId !== null}
             maskedFields={maskedFields}
             onImageUpload={rememberUploadedImage}
             portraitUrl={portraitUrl}
+            scope={scope}
           />
         </div>
 
@@ -322,13 +325,18 @@ function CharacterEditForm({
       </div>
 
       <div className="flex min-w-0 flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:col-start-1 lg:row-start-1">
+        <CharacterEditScopeHeading
+          bookTitle={appearance?.book.title ?? null}
+          characterName={character.name}
+        />
+
         <CharacterBasicsSection
           control={control}
           errors={errors}
-          hasBookScope={contextBookId !== null}
           maskedFields={maskedFields}
           onSpeciesChange={applySpeciesChange}
           register={register}
+          scope={scope}
         />
 
         {contextBookId === null ? null : (
@@ -346,21 +354,16 @@ function CharacterEditForm({
           />
         )}
 
-        <CharacterAttitudeSection
-          control={control}
-          errors={errors}
-          hasBookScope={contextBookId !== null}
-          register={register}
-        />
+        <CharacterAttitudeSection control={control} scope={scope} />
 
         <CharacterAliasesSection
           control={control}
           errors={errors}
           getValues={getValues}
-          hasBookScope={contextBookId !== null}
           onDraftDirtyChange={setAliasDraftDirty}
           ref={aliasesRef}
           saving={isSaving}
+          scope={scope}
           setValue={setValue}
         />
 
@@ -400,6 +403,32 @@ function CharacterEditForm({
         }}
       />
     </form>
+  );
+}
+
+function CharacterEditScopeHeading({
+  bookTitle,
+  characterName,
+}: {
+  bookTitle: Nullable<string>;
+  characterName: string;
+}) {
+  const t = useTranslations("characters.edit");
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h2 className="min-w-0 font-heading text-xl leading-tight font-semibold wrap-anywhere text-ink">
+          {bookTitle === null
+            ? t("scopeHeading.global", { name: characterName })
+            : t("scopeHeading.book", { name: characterName, title: bookTitle })}
+        </h2>
+        <CharacterScopeBadge scope={bookTitle === null ? "global" : "book"} />
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {bookTitle === null ? t("scopeHint.global") : t("scopeHint.book")}
+      </p>
+    </div>
   );
 }
 

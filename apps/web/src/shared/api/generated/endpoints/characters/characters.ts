@@ -24,6 +24,7 @@ import type {
   BookCharacterSummaryViewDto,
   BookCharactersControllerGetByIdParams,
   BookCharactersControllerListParams,
+  CharacterAggregateFactsControllerListParams,
   CharacterBundleDto,
   CharacterCustomLabelsViewDto,
   CharacterDeletionPreviewDto,
@@ -53,6 +54,7 @@ import type {
   CreateCharacterInputDto,
   MergeCharacterInputDto,
   PaginatedBookCharacterRosterDto,
+  PaginatedCharacterAggregateFactsDto,
   PaginatedCharacterBooksDto,
   PaginatedCharacterCatalogDto,
   PaginatedCharacterFactsDto,
@@ -3218,6 +3220,198 @@ export function useCharacterFactsControllerRemove<
     bookId,
     characterId,
     factId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getCharacterAggregateFactsControllerListUrl = (
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/characters/${characterId}/facts?${stringifiedParams}`
+    : `/api/characters/${characterId}/facts`;
+};
+
+/**
+ * @summary List and search a character's reader-safe facts across books
+ */
+export const characterAggregateFactsControllerList = async (
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<PaginatedCharacterAggregateFactsDto> => {
+  return customInstance<PaginatedCharacterAggregateFactsDto>(
+    getCharacterAggregateFactsControllerListUrl(characterId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getCharacterAggregateFactsControllerListQueryKey = (
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+) => {
+  return [`/api/characters/${characterId}/facts`, ...(params ? [params] : [])] as const;
+};
+
+export const getCharacterAggregateFactsControllerListQueryOptions = <
+  TData = Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+  TError = void,
+>(
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCharacterAggregateFactsControllerListQueryKey(characterId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof characterAggregateFactsControllerList>>
+  > = ({ signal }) =>
+    characterAggregateFactsControllerList(characterId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: characterId !== null && characterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CharacterAggregateFactsControllerListQueryResult = NonNullable<
+  Awaited<ReturnType<typeof characterAggregateFactsControllerList>>
+>;
+export type CharacterAggregateFactsControllerListQueryError = void;
+
+export function useCharacterAggregateFactsControllerList<
+  TData = Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+  TError = void,
+>(
+  characterId: string,
+  params: undefined | CharacterAggregateFactsControllerListParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+          TError,
+          Awaited<ReturnType<typeof characterAggregateFactsControllerList>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterAggregateFactsControllerList<
+  TData = Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+  TError = void,
+>(
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+          TError,
+          Awaited<ReturnType<typeof characterAggregateFactsControllerList>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterAggregateFactsControllerList<
+  TData = Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+  TError = void,
+>(
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List and search a character's reader-safe facts across books
+ */
+
+export function useCharacterAggregateFactsControllerList<
+  TData = Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+  TError = void,
+>(
+  characterId: string,
+  params?: CharacterAggregateFactsControllerListParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterAggregateFactsControllerList>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getCharacterAggregateFactsControllerListQueryOptions(
+    characterId,
+    params,
     options,
   );
 

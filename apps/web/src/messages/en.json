@@ -6732,6 +6732,8 @@
     },
     "toast": {
       "created": "Note added.",
+      "createdHidden": "Note added. The spoiler-safe view hides it for now.",
+      "showHidden": "Show all notes",
       "createError": "Could not save the note. Please try again.",
       "updated": "Note updated.",
       "updateError": "Could not update the note. Please try again.",
@@ -6856,9 +6858,27 @@
         "title": "No notes about this character yet",
         "description": "Keep your thoughts and observations while reading."
       },
+      "emptySafe": {
+        "title": "No notes to show here yet",
+        "description": "Spoiler notes and notes past your reading progress stay hidden until you choose to show all your notes."
+      },
       "noBooks": {
         "title": "This character is not in any book yet",
-        "description": "Notes belong to a book. Add the character to a book to write notes."
+        "description": "Notes belong to a book. Add the character to a book to write notes.",
+        "action": "Add to a book"
+      },
+      "explicit": {
+        "activeAll": "Showing all your notes about this character, including spoilers and notes past your reading progress.",
+        "activeBook": "Showing all your notes from “{title}”, including spoilers and notes past your reading progress.",
+        "confirm": {
+          "cancel": "Cancel",
+          "confirm": "Show",
+          "descriptionAll": "All your notes about this character will be shown, including ones marked as spoilers and ones written past the point you have read to.",
+          "descriptionBook": "All your notes about this character from “{title}” will be shown, including ones marked as spoilers and ones written past the point you have read to.",
+          "title": "Show all your notes?"
+        },
+        "hide": "Back to the safe view",
+        "show": "Show all my notes"
       },
       "resultsFound": "{count, plural, one {Found # note} other {Found # notes}}"
     },
@@ -8567,10 +8587,10 @@
       "appearanceNotes": "Appearance in this book",
       "appearanceNotesPlaceholder": "How the character looks in this book…",
       "attitude": "My attitude",
-      "attitudeBookGroup": "Impressions of this book",
+      "attitudeBookGroup": "Attitude in this book",
       "attitudeGlobalGroup": "Overall attitude",
       "attitudePlaceholder": "Not specified",
-      "attitudeSection": "My attitude and impressions",
+      "attitudeSection": "My attitude",
       "basicsBookGroup": "Specifics in this book",
       "basicsGlobalGroup": "General information",
       "basicsSection": "Character basics",
@@ -8617,7 +8637,6 @@
       "narratorType": "Narration method",
       "narratorTypePlaceholder": "Not specified",
       "optional": "(optional)",
-      "partialSuccess": "The shared details were saved, the book details were not. Try again.",
       "personalImpression": "My impression",
       "personalImpressionPlaceholder": "What you think of this character…",
       "perspectiveGroup": "Perspective and narration",
@@ -8633,6 +8652,14 @@
       "save": "Save",
       "scopeBook": "This book",
       "scopeGlobal": "All books",
+      "scopeHeading": {
+        "book": "{name} in “{title}”",
+        "global": "Shared profile of {name}"
+      },
+      "scopeHint": {
+        "book": "Only how the character appears in this book. The shared profile and other books stay unchanged.",
+        "global": "Name, image and details shared by every book. What is specific to a book is edited from its card in the Books tab."
+      },
       "species": "Species",
       "speciesInBook": "Species in this book",
       "speciesInBookPlaceholder": "Search, e.g. “vampire”",
@@ -8672,7 +8699,7 @@
         "title": "Delete this fact?"
       },
       "empty": {
-        "description": "Separate facts about this character in this book will appear here.",
+        "description": "Separate facts about this character will appear here.",
         "title": "No facts yet"
       },
       "emptySearch": {
@@ -8681,11 +8708,31 @@
         "title": "Nothing found"
       },
       "error": "Couldn't load facts. Please try again.",
+      "explicit": {
+        "active": "Showing every record of “{title}”, including ones past your reading progress.",
+        "confirm": {
+          "cancel": "Cancel",
+          "confirm": "Show",
+          "description": "All your facts from “{title}” will be shown, including ones recorded past the point you have read to. They may contain spoilers.",
+          "title": "Show all records of this book?"
+        },
+        "hide": "Back to the safe list",
+        "show": "Show all records of this book"
+      },
+      "filter": {
+        "all": "All available books",
+        "label": "Book",
+        "source": "Source: {title}"
+      },
       "form": {
+        "book": "Book",
+        "bookCaption": "Book: {title}",
+        "bookHint": "The fact stays with this book and can't be moved later.",
+        "bookPlaceholder": "Choose a book",
         "cancel": "Cancel",
         "chapter": "Chapter",
         "chapterPlaceholder": "For example, 3 or Prologue",
-        "createDescription": "Write down a single fact about this character in this book.",
+        "createDescription": "Write down a single fact about this character.",
         "createTitle": "New fact",
         "discard": {
           "description": "Unsaved changes to the fact will be lost.",
@@ -8721,13 +8768,9 @@
       "loadMoreError": "Couldn't load more facts",
       "loading": "Loading facts",
       "noAppearances": {
+        "action": "Go to books",
         "description": "Facts are kept separately for each book. Add this character to a book to keep its facts.",
         "title": "This character isn't in any book yet"
-      },
-      "noBook": {
-        "action": "Choose a book",
-        "description": "Facts are kept separately for each book. Choose a book to see this character's facts.",
-        "title": "Pick a book first"
       },
       "page": "p. {page}",
       "search": {
@@ -8735,19 +8778,23 @@
         "label": "Search facts",
         "placeholder": "Search by title or text…"
       },
+      "source": "Source:",
       "tabs": {
         "facts": "Facts",
         "overview": "Overview",
         "relationships": "Relationships",
+        "books": "Books",
         "notes": "Notes"
       },
       "toast": {
         "created": "Fact added",
+        "createdHidden": "Fact added. The spoiler-safe list hides it for now.",
         "createError": "Couldn't add the fact",
         "deleted": "Fact deleted",
         "deletedElsewhere": "This fact was already deleted. The list is refreshed.",
         "deleteError": "Couldn't delete the fact",
         "gone": "The fact or the character in this book no longer exists. The list is refreshed.",
+        "showBookRecords": "Show book records",
         "updated": "Fact saved",
         "updateError": "Couldn't save the fact"
       }
@@ -8830,14 +8877,12 @@
       "appearancesCount": "{count, plural, one {# book} other {# books}}",
       "appearancesSection": "Appearances in books",
       "attitude": "Attitude",
-      "backToBook": "Characters",
       "backToLibrary": "My library",
       "bookAliases": "Other names in this book",
       "bookDescription": "General description in this book",
       "bookSection": "In the selected book",
       "collapse": "Collapse",
       "collapseDescription": "Collapse description",
-      "contextLabel": "Viewing profile",
       "currentBook": "Current book",
       "deleteAction": "Delete the character entirely",
       "descriptionCard": "Description and appearance",
@@ -8851,7 +8896,6 @@
       "gender": "Gender",
       "generalInfoCard": "General information",
       "globalAliases": "Other names of the character",
-      "globalProfile": "General profile",
       "hiddenAliasesNotice": "Some names are hidden",
       "hiddenFormsNotice": "Some forms are hidden",
       "hiddenRolesNotice": "Some roles are hidden",
@@ -8862,23 +8906,31 @@
           "inherit": "Same as the general profile",
           "inheritedCurrent": "Current attitude: {attitude}",
           "inheritedUnset": "Current attitude: not set",
-          "title": "My attitude"
-        },
-        "context": {
-          "bookLink": "Book page",
-          "bookLinkLabel": "Book page: {title}"
+          "title": "My attitude",
+          "overridesGlobal": "Only for this book. Overall attitude: {attitude}",
+          "overridesUnset": "Only for this book. Overall attitude: not set"
         },
         "explore": {
           "chooseBook": "The relationship map and the family tree are built for a single book.",
-          "chooseBookAction": "Choose a book",
           "personHint": "A map of their relationships",
+          "picker": {
+            "books": "Books with the character",
+            "cancel": "Cancel",
+            "close": "Close",
+            "description": "Choose one of the books the character appears in.",
+            "submit": "Open",
+            "title": {
+              "person": "Open the relationship map",
+              "tree": "Open the family tree"
+            }
+          },
           "title": "Explore the character",
-          "treeHint": "Family and generations"
+          "treeHint": "Family and generations",
+          "unlinked": "The relationship map and the family tree appear once the character is linked to a book.",
+          "unlinkedAction": "Go to books"
         },
         "factsHeading": "Character facts",
-        "factsTotal": "{count, plural, one {# fact in this book} other {# facts in this book}}",
         "grow": {
-          "chooseBookAction": "Choose a book for facts",
           "description": "Add a description, a first fact or a relationship to start filling in the profile.",
           "descriptionAction": "Add a description",
           "factAction": "Add a first fact",
@@ -8926,6 +8978,76 @@
             "deleteError": "Couldn't delete the impression",
             "updated": "Impression saved",
             "updateError": "Couldn't save the impression"
+          },
+          "overview": {
+            "all": "All impressions",
+            "chooseBook": "Choose a book",
+            "empty": "No impressions to show yet.",
+            "openError": "Couldn't open the impression for this book",
+            "previewIn": "Impression in",
+            "revealFirst": "This impression is hidden as a spoiler. Reveal it in the book to edit it.",
+            "title": "Impressions"
+          }
+        },
+        "books": {
+          "actions": {
+            "edit": "Edit in this book",
+            "menu": "Actions in this book"
+          },
+          "addAppearance": {
+            "action": "Add to a book",
+            "book": "Book",
+            "cancel": "Cancel",
+            "close": "Close",
+            "description": "Choose a book from your library where this character also appears.",
+            "linkError": "Couldn’t add the character to this book",
+            "linked": "Character added to “{title}”",
+            "picker": {
+              "change": "Change",
+              "collapse": "Collapse",
+              "empty": "No other books in your library",
+              "loadError": "Could not load the books",
+              "loadMoreError": "Could not load more books",
+              "loading": "Searching books...",
+              "noMatch": "Nothing found for this search",
+              "results": "Your books",
+              "resultsCount": "Showing {count, plural, one {# book} other {# books}}",
+              "retry": "Try again",
+              "search": "Search by title or author"
+            },
+            "submit": "Add",
+            "title": "Add the character to a book"
+          },
+          "back": "All the character’s books",
+          "bookPage": "Book page",
+          "empty": {
+            "description": "Add the character to a book from your library to fill in how they appear there.",
+            "title": "The character doesn’t appear in any book yet"
+          },
+          "explore": {
+            "facts": "Facts in this book",
+            "graph": "Relationship map",
+            "notes": "Notes for this book",
+            "relationships": "Relationships in this book",
+            "title": "Explore in this book",
+            "tree": "Family tree"
+          },
+          "filters": {
+            "clearSearch": "Clear search",
+            "search": "Search books by title",
+            "searchPlaceholder": "Book title",
+            "withImpressions": "With impressions ({count})"
+          },
+          "noResults": {
+            "description": "None of the character’s books match the filters.",
+            "reset": "Reset filters",
+            "title": "Nothing found"
+          },
+          "profile": {
+            "generalName": "General name: {name}",
+            "inheritedName": "Name from the general profile",
+            "inheritedSpecies": "Species from the general profile: {species}",
+            "title": "Profile in this book"
           }
         },
         "inThisBook": "In this book",
@@ -8933,9 +9055,15 @@
         "railLabel": "Character details",
         "recentFacts": {
           "all": "All facts ({count})",
-          "empty": "No facts about this character in this book yet.",
+          "empty": "No facts about this character yet.",
           "retry": "Try again",
           "title": "Recent facts"
+        },
+        "relationshipsContext": {
+          "active": "Showing relationships in “{title}”.",
+          "showAll": "Show all relationships",
+          "unknownDescription": "The character is not linked to this book, or the book is unavailable, so its relationships are not shown.",
+          "unknownTitle": "Book unavailable"
         },
         "relationshipsTitle": "Character’s circle",
         "stats": {
@@ -8944,11 +9072,8 @@
           "facts": "{count, plural, one {fact} other {facts}}",
           "hints": {
             "books": "Every book the character appears in",
-            "characters": "Related characters in this book",
             "charactersGlobal": "Related characters across all books",
-            "facts": "Facts about the character in this book",
-            "factsChooseBook": "Facts are kept per book. Choose a book.",
-            "relationships": "The character’s relationships in this book",
+            "facts": "Facts about the character across your books",
             "relationshipsGlobal": "The character’s relationships across all books",
             "notes": "Notes about the character"
           },
@@ -8960,7 +9085,13 @@
             "relationships": "relationships",
             "notes": "notes"
           },
-          "notes": "{count, plural, one {note} other {notes}}"
+          "notes": "{count, plural, one {note} other {notes}}",
+          "unavailable": {
+            "characters": "characters unavailable",
+            "facts": "facts unavailable",
+            "notes": "notes unavailable",
+            "relationships": "relationships unavailable"
+          }
         }
       },
       "impressionCard": "Personal impressions",

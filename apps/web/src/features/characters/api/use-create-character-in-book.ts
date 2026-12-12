@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bookCharactersControllerCreate } from "@/shared/api/generated/endpoints/characters/characters";
 
 import { characterChangeEffects } from "./character-change-effects";
+import { characterKeys } from "./character-keys";
 
 type CreateCharacterInBookVariables = {
   bookId: string;
@@ -21,8 +22,12 @@ export function useCreateCharacterInBook() {
       input,
     }: CreateCharacterInBookVariables): Promise<CharacterDetailsView> =>
       CharacterDetailsViewSchema.parse(await bookCharactersControllerCreate(bookId, input)),
-    onSuccess: () => {
+    onSuccess: async (character) => {
       void characterChangeEffects.charactersChanged(queryClient, { change: "createdInBook" });
+      await queryClient.invalidateQueries(
+        { queryKey: characterKeys.detailsScope(character.id) },
+        { cancelRefetch: false },
+      );
     },
   });
 }

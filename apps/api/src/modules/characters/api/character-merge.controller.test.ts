@@ -437,7 +437,8 @@ describe("POST /api/characters/:characterId/merge with species", () => {
         expect.objectContaining({
           bookId: spoilerBook,
           characterId: survivor,
-          speciesOverride: { id: elfId, key: "elf", labels: { en: "Elf", uk: "Ельф" } },
+          hiddenFields: expect.arrayContaining(["speciesOverride"]),
+          speciesOverride: null,
           speciesOverrideIsSpoiler: true,
         }),
         expect.objectContaining({
@@ -448,6 +449,21 @@ describe("POST /api/characters/:characterId/merge with species", () => {
         }),
       ]),
     );
+
+    const revealedInBook = await authed(
+      "get",
+      `/api/characters/${survivor}?contextBookId=${spoilerBook}&revealFieldIds=speciesOverride`,
+      accessToken,
+    );
+    expect(revealedInBook.status).toBe(HttpStatus.OK);
+    expect(revealedInBook.body.appearances).toEqual([
+      expect.objectContaining({
+        bookId: spoilerBook,
+        characterId: survivor,
+        speciesOverride: { id: elfId, key: "elf", labels: { en: "Elf", uk: "Ельф" } },
+        speciesOverrideIsSpoiler: true,
+      }),
+    ]);
 
     const masked = await authed(
       "get",

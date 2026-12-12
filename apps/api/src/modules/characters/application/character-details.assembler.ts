@@ -77,7 +77,7 @@ export class CharacterDetailsAssembler {
 
     const revealedFields = new Set(revealFieldIds);
     return this.viewMapper.toMaskedDetailsView({
-      revealedFields,
+      revealScope: { contextBookId, revealedFields },
       row,
       visibleAliases: selectVisibleAliases({ aliases: row.aliases, contextBookId, revealedFields }),
       visibleForms: selectVisibleForms({ forms: row.forms, revealedFields }),
@@ -100,7 +100,7 @@ export class CharacterDetailsAssembler {
 
     const revealedFields = new Set(revealFieldIds);
     return this.viewMapper.toMaskedDetailsView({
-      revealedFields,
+      revealScope: { contextBookId: null, revealedFields },
       row,
       visibleAliases: selectVisibleAliases({
         aliases: row.aliases,

@@ -276,7 +276,7 @@ describe("GraphPersonCharacterDetails", () => {
       name: (name) =>
         name.includes(copy.person.viewProfile) && name.includes(copy.common.opensInNewTab),
     });
-    const href = `/characters/${CAST.selected.id}?bookId=${RELATIONSHIP_FIXTURE.book.id}`;
+    const href = `/characters/${CAST.selected.id}?tab=books&bookId=${RELATIONSHIP_FIXTURE.book.id}`;
     expect(link).toHaveAttribute("href", href);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");

@@ -52,7 +52,7 @@ export function GraphCharacterDetails({ bookId, node, onExplore }: GraphCharacte
           {t("explore")}
         </Button>
         <Button asChild size="sm" variant="ghost">
-          <Link href={getCharacterDetailsPath({ bookId, characterId: node.id })}>
+          <Link href={getCharacterDetailsPath({ bookId, characterId: node.id, tab: "books" })}>
             {t("profile")}
           </Link>
         </Button>

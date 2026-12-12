@@ -47,7 +47,12 @@ function RecentNotesHarness({ notes }: { notes: NoteView[] }) {
   });
   return (
     <>
-      <CharacterRecentNotes context={CONTEXT} onOpenAll={() => undefined} preview={preview} />
+      <CharacterRecentNotes
+        context={CONTEXT}
+        onOpenAll={() => undefined}
+        onShowHiddenNotes={() => undefined}
+        preview={preview}
+      />
       <button type="button">{LABELS.otherAction}</button>
     </>
   );

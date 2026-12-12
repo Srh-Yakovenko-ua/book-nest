@@ -19,11 +19,18 @@ const OTHER_CHARACTER_ID = "char-2";
 const SCOPE = { bookId: BOOK_ID, characterId: CHARACTER_ID } as const;
 
 const SEEDED_KEYS = {
+  aggregate: characterKeys.factsAggregate(CHARACTER_ID, { bookId: null, q: "" }),
+  bookAggregate: characterKeys.factsAggregate(CHARACTER_ID, { bookId: OTHER_BOOK_ID, q: "меч" }),
   details: characterKeys.details(CHARACTER_ID, { contextBookId: BOOK_ID }),
   facts: characterKeys.factsInfinite({ ...SCOPE, q: "" }),
   otherBookFacts: characterKeys.factsInfinite({
     bookId: OTHER_BOOK_ID,
     characterId: CHARACTER_ID,
+    q: "",
+  }),
+  otherBookTotal: characterKeys.factsTotal({ bookId: OTHER_BOOK_ID, characterId: CHARACTER_ID }),
+  otherCharacterAggregate: characterKeys.factsAggregate(OTHER_CHARACTER_ID, {
+    bookId: null,
     q: "",
   }),
   otherCharacterDetails: characterKeys.details(OTHER_CHARACTER_ID, { contextBookId: BOOK_ID }),
@@ -33,40 +40,60 @@ const SEEDED_KEYS = {
     q: "",
   }),
   otherCharacterPreview: characterKeys.deletionPreview(OTHER_CHARACTER_ID),
+  otherCharacterTotal: characterKeys.factsTotal({ ...SCOPE, characterId: OTHER_CHARACTER_ID }),
   preview: characterKeys.deletionPreview(CHARACTER_ID),
   searchedFacts: characterKeys.factsInfinite({ ...SCOPE, q: "меч" }),
+  total: characterKeys.factsTotal(SCOPE),
 } as const;
 
 const EXPECTED = {
   factsAndDetailsRefreshed: {
+    aggregate: true,
+    bookAggregate: true,
     details: true,
     facts: true,
-    otherBookFacts: false,
+    otherBookFacts: true,
+    otherBookTotal: true,
+    otherCharacterAggregate: false,
     otherCharacterDetails: false,
     otherCharacterFacts: false,
     otherCharacterPreview: false,
+    otherCharacterTotal: false,
     preview: true,
     searchedFacts: true,
+    total: true,
   },
   factsRefreshed: {
+    aggregate: true,
+    bookAggregate: true,
     details: false,
     facts: true,
-    otherBookFacts: false,
+    otherBookFacts: true,
+    otherBookTotal: true,
+    otherCharacterAggregate: false,
     otherCharacterDetails: false,
     otherCharacterFacts: false,
     otherCharacterPreview: false,
+    otherCharacterTotal: false,
     preview: true,
     searchedFacts: true,
+    total: true,
   },
   nothingRefreshed: {
+    aggregate: false,
+    bookAggregate: false,
     details: false,
     facts: false,
     otherBookFacts: false,
+    otherBookTotal: false,
+    otherCharacterAggregate: false,
     otherCharacterDetails: false,
     otherCharacterFacts: false,
     otherCharacterPreview: false,
+    otherCharacterTotal: false,
     preview: false,
     searchedFacts: false,
+    total: false,
   },
 } as const;
 
@@ -83,8 +110,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("character fact mutations refresh only the facts they changed", () => {
-  it("refreshes the facts of that character in that book after a fact is created", async () => {
+describe("character fact mutations refresh every facts view of that character", () => {
+  it("refreshes every book and aggregate facts list of that character after a fact is created", async () => {
     replyWith(201, makeCharacterFact());
     const client = seededClient();
     const { result } = renderHook(() => useCreateCharacterFact(), {
@@ -96,7 +123,7 @@ describe("character fact mutations refresh only the facts they changed", () => {
     expect(invalidation(client)).toEqual(EXPECTED.factsRefreshed);
   });
 
-  it("refreshes the facts of that character in that book after a fact is updated", async () => {
+  it("refreshes every book and aggregate facts list of that character after a fact is updated", async () => {
     replyWith(200, makeCharacterFact({ title: "Плотва" }));
     const client = seededClient();
     const { result } = renderHook(() => useUpdateCharacterFact(), {
@@ -110,7 +137,7 @@ describe("character fact mutations refresh only the facts they changed", () => {
     expect(invalidation(client)).toEqual(EXPECTED.factsRefreshed);
   });
 
-  it("refreshes the facts of that character in that book after a fact is deleted", async () => {
+  it("refreshes every book and aggregate facts list of that character after a fact is deleted", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
     const client = seededClient();
     const { result } = renderHook(() => useDeleteCharacterFact(), {
@@ -185,14 +212,20 @@ describe("character fact mutations that find their target gone", () => {
 
 function invalidation(client: QueryClient): Record<keyof typeof SEEDED_KEYS, boolean> {
   return {
+    aggregate: isInvalidated(client, SEEDED_KEYS.aggregate),
+    bookAggregate: isInvalidated(client, SEEDED_KEYS.bookAggregate),
     details: isInvalidated(client, SEEDED_KEYS.details),
     facts: isInvalidated(client, SEEDED_KEYS.facts),
     otherBookFacts: isInvalidated(client, SEEDED_KEYS.otherBookFacts),
+    otherBookTotal: isInvalidated(client, SEEDED_KEYS.otherBookTotal),
+    otherCharacterAggregate: isInvalidated(client, SEEDED_KEYS.otherCharacterAggregate),
     otherCharacterDetails: isInvalidated(client, SEEDED_KEYS.otherCharacterDetails),
     otherCharacterFacts: isInvalidated(client, SEEDED_KEYS.otherCharacterFacts),
     otherCharacterPreview: isInvalidated(client, SEEDED_KEYS.otherCharacterPreview),
+    otherCharacterTotal: isInvalidated(client, SEEDED_KEYS.otherCharacterTotal),
     preview: isInvalidated(client, SEEDED_KEYS.preview),
     searchedFacts: isInvalidated(client, SEEDED_KEYS.searchedFacts),
+    total: isInvalidated(client, SEEDED_KEYS.total),
   };
 }
 

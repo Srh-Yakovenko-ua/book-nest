@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { RelationshipListQueryState } from "./relationship-list-query";
 
-import { countRelationshipFilterValues } from "./relationship-list-query";
+import {
+  countRelationshipFilterValues,
+  toRelationshipCategoryLink,
+} from "./relationship-list-query";
 import { RELATIONSHIP_FIXTURE } from "./relationships.fixtures";
 
 const EMPTY_STATE: RelationshipListQueryState = {
@@ -37,4 +40,40 @@ describe("countRelationshipFilterValues", () => {
 
     expect(countRelationshipFilterValues(state)).toBe(0);
   });
+});
+
+describe("toRelationshipCategoryLink", () => {
+  const LINKED_STATE: RelationshipListQueryState = {
+    relBook: RELATIONSHIP_FIXTURE.book.id,
+    relCanon: "true",
+    relCat: ["family", "conflict"],
+    relQ: "Цірі",
+    relSort: "name_desc",
+    relStatus: ["ended"],
+    relType: ["ally_of", "enemy_of", "friend_of", "adoptive_parent_of"],
+  };
+
+  it.each<{
+    category: Parameters<typeof toRelationshipCategoryLink>[0]["category"];
+    expected: Pick<RelationshipListQueryState, "relCat" | "relType">;
+  }>([
+    {
+      category: "social",
+      expected: { relCat: ["social"], relType: ["ally_of", "friend_of"] },
+    },
+    { category: "conflict", expected: { relCat: ["conflict"], relType: ["enemy_of"] } },
+    { category: "mentorship", expected: { relCat: ["mentorship"], relType: [] } },
+    {
+      category: null,
+      expected: {
+        relCat: [],
+        relType: ["ally_of", "enemy_of", "friend_of", "adoptive_parent_of"],
+      },
+    },
+  ])(
+    "replaces the categories with $category and touches no other list param",
+    ({ category, expected }) => {
+      expect(toRelationshipCategoryLink({ category, state: LINKED_STATE })).toEqual(expected);
+    },
+  );
 });

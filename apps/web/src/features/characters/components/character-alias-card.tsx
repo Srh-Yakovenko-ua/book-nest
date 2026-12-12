@@ -12,6 +12,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FormSection } from "@/features/books";
 import { cn } from "@/lib/utils";
 
 import {
@@ -77,6 +78,23 @@ export function CharacterAliasCard({ appearance, character, reveal }: CharacterA
       icon="tag"
       title={tAliases("sectionTitle")}
     />
+  );
+}
+
+export function CharacterBookAliasCard({
+  appearance,
+  character,
+  reveal,
+}: CharacterAliasCardProps & { appearance: BookCharacterView }) {
+  const t = useTranslations("characters.page");
+  const bookGroup = bookAliasGroupOf({ appearance, character });
+
+  if (bookGroup === null || !isAliasGroupShown(bookGroup)) return null;
+
+  return (
+    <FormSection icon="tag" title={t("bookAliases")}>
+      <AliasGroup field="bookAliases" group={bookGroup} reveal={reveal} title={t("bookAliases")} />
+    </FormSection>
   );
 }
 

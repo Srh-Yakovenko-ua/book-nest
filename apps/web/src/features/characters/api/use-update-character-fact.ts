@@ -32,7 +32,6 @@ export function useUpdateCharacterFact() {
       ),
     onError: (error, { bookId, characterId }) =>
       refreshCharacterFactsWhenGone({ error, queryClient, scope: { bookId, characterId } }),
-    onSuccess: (_fact, { bookId, characterId }) =>
-      refreshCharacterFacts(queryClient, { bookId, characterId }),
+    onSuccess: (_fact, { characterId }) => refreshCharacterFacts(queryClient, { characterId }),
   });
 }

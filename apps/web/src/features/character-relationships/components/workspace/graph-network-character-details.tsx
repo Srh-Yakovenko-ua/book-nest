@@ -155,7 +155,7 @@ export function GraphNetworkCharacterDetails({
             size="xs"
             variant="link"
           >
-            <Link href={getCharacterDetailsPath({ bookId, characterId: node.id })}>
+            <Link href={getCharacterDetailsPath({ bookId, characterId: node.id, tab: "books" })}>
               <UserRound aria-hidden />
               {t("actions.profile")}
             </Link>

@@ -24,7 +24,7 @@ const STORY = {
     "Основне про персонажа",
     "Описи в цій книзі",
     "Роль у розповіді",
-    "Моє ставлення та враження",
+    "Моє ставлення",
     "Інші імена",
     "Спойлери",
   ],
@@ -374,9 +374,7 @@ export const Global: Story = {
     await expect(
       canvas.getByRole("heading", { level: 2, name: "Основне про персонажа" }),
     ).toBeVisible();
-    await expect(
-      canvas.getByRole("heading", { level: 2, name: "Моє ставлення та враження" }),
-    ).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 2, name: "Моє ставлення" })).toBeVisible();
     await expect(canvas.getByRole("heading", { level: 2, name: "Інші імена" })).toBeVisible();
     await expect(canvas.queryByRole("heading", { name: "Описи в цій книзі" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Роль у розповіді" })).toBeNull();

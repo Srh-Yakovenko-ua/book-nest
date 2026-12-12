@@ -6,7 +6,7 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 
-import { CHARACTER_GLOBAL_VIEW, getCharacterDetailsPath } from "../model/character-routes";
+import { getCharacterDetailsPath } from "../model/character-routes";
 
 type CharacterUnavailableContextProps = {
   characterId: string;
@@ -26,9 +26,7 @@ export function CharacterUnavailableContext({ characterId }: CharacterUnavailabl
       <h1 className="font-heading text-2xl text-ink">{t("unavailableTitle")}</h1>
       <p className="text-sm text-muted-foreground">{t("unavailableDescription")}</p>
       <Button asChild variant="secondary">
-        <Link href={getCharacterDetailsPath({ characterId, view: CHARACTER_GLOBAL_VIEW })}>
-          {t("openGlobalProfile")}
-        </Link>
+        <Link href={getCharacterDetailsPath({ characterId })}>{t("openGlobalProfile")}</Link>
       </Button>
     </div>
   );

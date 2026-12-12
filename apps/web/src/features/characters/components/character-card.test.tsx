@@ -69,7 +69,7 @@ describe("CharacterCard roster affordances", () => {
 
     expect(screen.getByRole("link", { name: "Ґеральт" })).toHaveAttribute(
       "href",
-      "/characters/char-9?bookId=book-1",
+      "/characters/char-9?tab=books&bookId=book-1",
     );
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });

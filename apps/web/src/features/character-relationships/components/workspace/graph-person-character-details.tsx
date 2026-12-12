@@ -216,7 +216,7 @@ export function GraphPersonCharacterDetails({
             variant="link"
           >
             <Link
-              href={getCharacterDetailsPath({ bookId, characterId: node.id })}
+              href={getCharacterDetailsPath({ bookId, characterId: node.id, tab: "books" })}
               rel="noopener noreferrer"
               target="_blank"
             >

@@ -17,12 +17,16 @@ export function useUnlinkCharacter() {
     mutationFn: async ({ bookId, characterId }: UnlinkCharacterVariables): Promise<void> => {
       await bookCharactersControllerUnlink(bookId, characterId);
     },
-    onSuccess: (_result, { bookId, characterId }) => {
+    onSuccess: async (_result, { bookId, characterId }) => {
       queryClient.removeQueries({ queryKey: characterKeys.factsScope({ bookId, characterId }) });
       void characterChangeEffects.charactersChanged(queryClient, {
         bookId,
         change: "unlinkedFromBook",
       });
+      await queryClient.invalidateQueries(
+        { queryKey: characterKeys.detailsScope(characterId) },
+        { cancelRefetch: false },
+      );
     },
   });
 }

@@ -395,7 +395,7 @@ describe("RelationshipGraph details and preview", () => {
     const preview = await screen.findByRole("complementary", { name: graphCopy.preview.label });
     expect(within(preview).getByRole("link", { name: graphCopy.preview.openPage })).toHaveAttribute(
       "href",
-      `/characters/${GERALT.id}?bookId=${BOOK_ID}`,
+      `/characters/${GERALT.id}?tab=books&bookId=${BOOK_ID}`,
     );
   });
 

@@ -4,10 +4,7 @@ import type { BookCharacterView, Nullable } from "@app/shared";
 
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
-import { useId } from "react";
 
-import { BookCoverFallback } from "@/components/book-cover-fallback";
 import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Badge } from "@/components/ui/badge";
@@ -18,22 +15,97 @@ import { cn } from "@/lib/utils";
 
 import { appearanceListWindow } from "../model/character-appearances";
 import { explicitImportance } from "../model/character-options";
-import { getCharacterDetailsPath } from "../model/character-routes";
-import { useCharacterDetailsTab } from "../model/use-character-details-query";
+import { CharacterBookCover } from "./character-book-cover";
 import { CharacterRailCard } from "./character-rail-card";
 
 export type AppearanceListState = {
-  expanded: boolean;
   mobileOpen: boolean;
+};
+
+type CharacterAppearanceRowProps = {
+  appearance: BookCharacterView;
+  isActive: boolean;
+  onSelect: (bookId: string) => void;
 };
 
 type CharacterAppearancesProps = {
   activeBookId: Nullable<string>;
   appearances: BookCharacterView[];
-  characterId: string;
   listState: AppearanceListState;
   onListStateChange: (next: AppearanceListState) => void;
+  onOpenAll: () => void;
+  onOpenBook: (bookId: string) => void;
 };
+
+export function CharacterAppearanceRow({
+  appearance,
+  isActive,
+  onSelect,
+}: CharacterAppearanceRowProps) {
+  const t = useTranslations("characters.page");
+  const tImportance = useTranslations("characters.importance");
+  const importance = explicitImportance(appearance.importance);
+  const { book } = appearance;
+
+  return (
+    <li
+      className={cn(
+        "flex items-stretch gap-1 rounded-lg border transition-colors",
+        isActive
+          ? "border-accent-border bg-secondary/60"
+          : "border-border hover:border-accent-border",
+      )}
+    >
+      <TooltipHint label={book.title}>
+        <button
+          aria-current={isActive ? "true" : undefined}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          data-appearance-row={appearance.bookId}
+          onClick={() => {
+            if (!isActive) onSelect(appearance.bookId);
+          }}
+          type="button"
+        >
+          <CharacterBookCover className="w-10" cover={book.cover} seed={book.id} />
+
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="line-clamp-2 text-sm font-medium break-words text-foreground">
+              {book.title}
+            </span>
+            {book.series === null ? null : (
+              <span className="truncate text-xs text-muted-foreground">
+                {book.series.partNumber === null
+                  ? book.series.name
+                  : t("seriesPart", { name: book.series.name, part: book.series.partNumber })}
+              </span>
+            )}
+            {importance === null && !appearance.isPovCharacter && !isActive ? null : (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {importance === null ? null : (
+                  <Badge variant="secondary">{tImportance(importance)}</Badge>
+                )}
+                {appearance.isPovCharacter ? <Badge variant="info">{t("pov")}</Badge> : null}
+                {isActive ? (
+                  <span className="text-xs font-medium text-brand">{t("currentBook")}</span>
+                ) : null}
+              </span>
+            )}
+          </span>
+        </button>
+      </TooltipHint>
+
+      <TooltipHint label={t("openBook", { title: book.title })}>
+        <Link
+          aria-label={t("openBook", { title: book.title })}
+          className="grid w-10 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          href={`/books/${book.id}`}
+        >
+          <UiIcon name="external" size={16} />
+        </Link>
+      </TooltipHint>
+    </li>
+  );
+}
 
 export function CharacterAppearancesMobile(props: CharacterAppearancesProps) {
   const t = useTranslations("characters.page");
@@ -45,10 +117,10 @@ export function CharacterAppearancesMobile(props: CharacterAppearancesProps) {
   if (otherAppearances.length === 0) {
     return (
       <ul>
-        <AppearanceRow
+        <CharacterAppearanceRow
           appearance={onlyAppearance}
-          characterId={props.characterId}
           isActive={onlyAppearance.bookId === props.activeBookId}
+          onSelect={props.onOpenBook}
         />
       </ul>
     );
@@ -101,17 +173,11 @@ export function CharacterAppearancesPanel(props: CharacterAppearancesProps) {
 function AppearanceList({
   activeBookId,
   appearances,
-  characterId,
-  listState,
-  onListStateChange,
+  onOpenAll,
+  onOpenBook,
 }: CharacterAppearancesProps) {
   const t = useTranslations("characters.page");
-  const listId = useId();
-  const { canToggle, pinned, rows } = appearanceListWindow({
-    activeBookId,
-    appearances,
-    expanded: listState.expanded,
-  });
+  const { hasMore, pinned, rows } = appearanceListWindow({ activeBookId, appearances });
 
   return (
     <div className="flex flex-col gap-3">
@@ -121,121 +187,25 @@ function AppearanceList({
             {t("pinnedContext")}
           </span>
           <ul>
-            <AppearanceRow appearance={pinned} characterId={characterId} isActive />
+            <CharacterAppearanceRow appearance={pinned} isActive onSelect={onOpenBook} />
           </ul>
         </div>
       )}
-      <ul className="flex flex-col gap-2" id={listId}>
+      <ul className="flex flex-col gap-2">
         {rows.map((appearance) => (
-          <AppearanceRow
+          <CharacterAppearanceRow
             appearance={appearance}
-            characterId={characterId}
             isActive={appearance.bookId === activeBookId}
             key={appearance.bookId}
+            onSelect={onOpenBook}
           />
         ))}
       </ul>
-      {canToggle ? (
-        <Button
-          aria-controls={listId}
-          aria-expanded={listState.expanded}
-          className="self-start"
-          onClick={() => onListStateChange({ ...listState, expanded: !listState.expanded })}
-          size="sm"
-          variant="ghost"
-        >
-          {listState.expanded
-            ? t("collapse")
-            : t("showAllAppearances", { count: appearances.length })}
+      {hasMore ? (
+        <Button className="self-start" onClick={onOpenAll} size="sm" variant="ghost">
+          {t("showAllAppearances", { count: appearances.length })}
         </Button>
       ) : null}
     </div>
-  );
-}
-
-function AppearanceRow({
-  appearance,
-  characterId,
-  isActive,
-}: {
-  appearance: BookCharacterView;
-  characterId: string;
-  isActive: boolean;
-}) {
-  const t = useTranslations("characters.page");
-  const tImportance = useTranslations("characters.importance");
-  const [tab] = useCharacterDetailsTab();
-  const importance = explicitImportance(appearance.importance);
-  const { book } = appearance;
-
-  return (
-    <li
-      className={cn(
-        "flex items-stretch gap-1 rounded-lg border transition-colors",
-        isActive
-          ? "border-accent-border bg-secondary/60"
-          : "border-border hover:border-accent-border",
-      )}
-    >
-      <TooltipHint label={book.title}>
-        <Link
-          aria-current={isActive ? "page" : undefined}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          href={getCharacterDetailsPath({ bookId: book.id, characterId, tab })}
-          onClick={(event) => {
-            if (isActive) event.preventDefault();
-          }}
-        >
-          <span className="relative aspect-[3/4] w-10 shrink-0 overflow-hidden rounded-sm bg-accent">
-            {book.cover === null ? (
-              <BookCoverFallback className="size-full" seed={book.id} sizes="40px" />
-            ) : (
-              <Image
-                alt=""
-                className="object-cover"
-                fill
-                sizes="40px"
-                src={book.cover.urls.thumb}
-                unoptimized
-              />
-            )}
-          </span>
-
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="line-clamp-2 text-sm font-medium break-words text-foreground">
-              {book.title}
-            </span>
-            {book.series === null ? null : (
-              <span className="truncate text-xs text-muted-foreground">
-                {book.series.partNumber === null
-                  ? book.series.name
-                  : t("seriesPart", { name: book.series.name, part: book.series.partNumber })}
-              </span>
-            )}
-            {importance === null && !appearance.isPovCharacter && !isActive ? null : (
-              <span className="flex flex-wrap items-center gap-1.5">
-                {importance === null ? null : (
-                  <Badge variant="secondary">{tImportance(importance)}</Badge>
-                )}
-                {appearance.isPovCharacter ? <Badge variant="info">{t("pov")}</Badge> : null}
-                {isActive ? (
-                  <span className="text-xs font-medium text-brand">{t("currentBook")}</span>
-                ) : null}
-              </span>
-            )}
-          </span>
-        </Link>
-      </TooltipHint>
-
-      <TooltipHint label={t("openBook", { title: book.title })}>
-        <Link
-          aria-label={t("openBook", { title: book.title })}
-          className="grid w-10 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-          href={`/books/${book.id}`}
-        >
-          <UiIcon name="external" size={16} />
-        </Link>
-      </TooltipHint>
-    </li>
   );
 }

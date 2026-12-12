@@ -6,6 +6,7 @@ import type {
   Nullable,
 } from "@app/shared";
 
+import { getCharacterDetailsPath } from "@/features/characters";
 import { assertNever } from "@/lib/assert-never";
 
 import type { RelationshipScope } from "./relationship-scope";
@@ -29,8 +30,8 @@ export function toRelationshipGraphCharacterHref({
   scope,
 }: RelationshipGraphCharacterLinkArgs): string {
   const bookId = toCharacterPageBookId({ node, scope });
-  if (bookId === null) return `/characters/${node.id}`;
-  return `/characters/${node.id}?${new URLSearchParams({ bookId }).toString()}`;
+  if (bookId === null) return getCharacterDetailsPath({ characterId: node.id });
+  return getCharacterDetailsPath({ bookId, characterId: node.id, tab: "books" });
 }
 
 export function toRelationshipGraphContextBookId(scope: RelationshipGraphScope): Nullable<string> {

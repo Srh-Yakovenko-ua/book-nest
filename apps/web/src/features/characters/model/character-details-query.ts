@@ -1,12 +1,16 @@
 import { CHARACTER_FACT_INPUT_LIMITS, normalizeSearch } from "@app/shared";
-import { parseAsString, parseAsStringLiteral } from "nuqs/server";
+import { parseAsBoolean, parseAsString, parseAsStringLiteral } from "nuqs/server";
 
 import type { CharacterDetailsTab } from "./character-routes";
 
 import { CHARACTER_DETAILS_TAB_DEFAULT, CHARACTER_DETAILS_TABS } from "./character-routes";
 
 export const characterDetailsParsers = {
+  bookId: parseAsString,
+  factBookId: parseAsString,
+  impressions: parseAsBoolean.withDefault(false),
   q: parseAsString.withDefault(""),
+  relContext: parseAsString,
   tab: parseAsStringLiteral(CHARACTER_DETAILS_TABS).withDefault(CHARACTER_DETAILS_TAB_DEFAULT),
 };
 

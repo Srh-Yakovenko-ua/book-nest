@@ -4,11 +4,13 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { QueryKeyMatcher } from "@/lib/query-keys";
 
 import { wishlistKeys } from "@/features/books-to-buy/api/wishlist-keys";
+import { resetReaderWindowCharacterFacts } from "@/features/characters/api/character-fact-mutation-effects";
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { matchesDeliveryKey } from "@/features/delivery/api/delivery-keys";
 import { genresKeys, matchesGenreDerivedKey } from "@/features/genres/api/genres-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
 import { matchesLoans } from "@/features/loans/api/loan-keys";
+import { resetReaderSafeNotes } from "@/features/notes/api/note-mutation-effects";
 import { matchesNotesKey } from "@/features/notes/api/notes-keys";
 import {
   matchesPublisherCatalogKey,
@@ -156,6 +158,15 @@ const BOOK_CHANGE_EFFECTS = {
 
 type BookChange = keyof typeof BOOK_CHANGE_EFFECTS;
 
+const BOOK_READER_VISIBILITY_CHANGES: ReadonlySet<BookChange> = new Set<BookChange>([
+  "created",
+  "edited",
+  "queueChanged",
+  "removed",
+  "seriesChanged",
+  "statusChanged",
+]);
+
 function bookSaved(
   queryClient: QueryClient,
   { book, change }: { book: BookView; change: BookChange },
@@ -173,17 +184,23 @@ function bookSaved(
   return booksChanged(queryClient, { changes: [change], keep: [matchesBookDetail(book.id)] });
 }
 
-function booksChanged(
+async function booksChanged(
   queryClient: QueryClient,
   { changes, keep = [] }: { changes: readonly BookChange[]; keep?: readonly QueryKeyMatcher[] },
 ): Promise<void> {
   const families = new Set(changes.flatMap((change) => BOOK_CHANGE_EFFECTS[change]));
   const matchers: QueryKeyMatcher[] = [...families].map((family) => BOOK_KEY_FAMILIES[family]);
+  const changesReaderVisibility = changes.some((change) =>
+    BOOK_READER_VISIBILITY_CHANGES.has(change),
+  );
 
-  return queryClient.invalidateQueries({
-    predicate: (query) =>
-      matchers.some((matches) => matches(query)) && !keep.some((kept) => kept(query)),
-  });
+  await Promise.all([
+    changesReaderVisibility ? resetReaderWindowViews(queryClient) : undefined,
+    queryClient.invalidateQueries({
+      predicate: (query) =>
+        matchers.some((matches) => matches(query)) && !keep.some((kept) => kept(query)),
+    }),
+  ]);
 }
 
 function booksRemoved(queryClient: QueryClient, ids: readonly string[]): Promise<void> {
@@ -219,15 +236,25 @@ function readingQueueChanged(
   });
 }
 
-function seriesOrderChanged(queryClient: QueryClient): Promise<void> {
+async function resetReaderWindowViews(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    resetReaderSafeNotes(queryClient),
+    resetReaderWindowCharacterFacts(queryClient),
+  ]);
+}
+
+async function seriesOrderChanged(queryClient: QueryClient): Promise<void> {
   const seriesOrderViews = [
     matchesAnyKeyPrefix(readingQueueKeys.seriesOrderIssues.all),
     BOOK_KEY_FAMILIES.home,
   ];
 
-  return queryClient.invalidateQueries({
-    predicate: (query) => seriesOrderViews.some((matches) => matches(query)),
-  });
+  await Promise.all([
+    resetReaderWindowViews(queryClient),
+    queryClient.invalidateQueries({
+      predicate: (query) => seriesOrderViews.some((matches) => matches(query)),
+    }),
+  ]);
 }
 
 export const bookChangeEffects = {

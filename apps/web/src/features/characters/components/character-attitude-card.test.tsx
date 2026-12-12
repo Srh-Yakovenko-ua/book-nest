@@ -7,7 +7,7 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { makeBookCharacterView, makeCharacterDetails } from "../model/characters.fixtures";
-import { CharacterAttitudeCard } from "./character-attitude-card";
+import { CharacterAttitudeCard, CharacterBookAttitudeCard } from "./character-attitude-card";
 
 type SentPatch = {
   body: unknown;
@@ -69,7 +69,14 @@ function sentPatches(): SentPatch[] {
 }
 
 function showCard(character: CharacterDetailsView, appearance?: BookCharacterView) {
-  renderWithProviders(<CharacterAttitudeCard appearance={appearance} character={character} />);
+  renderWithProviders(
+    <>
+      <CharacterAttitudeCard character={character} />
+      {appearance === undefined ? null : (
+        <CharacterBookAttitudeCard appearance={appearance} character={character} />
+      )}
+    </>,
+  );
 }
 
 beforeEach(() => {
@@ -152,16 +159,92 @@ describe("CharacterAttitudeCard", () => {
     },
   );
 
-  it("drops the inherited hint once the book has an attitude of its own", () => {
+  it.each<{ globalAttitude: CharacterDetailsView["globalAttitude"]; hint: string }>([
+    { globalAttitude: null, hint: "Лише для цієї книги. Загальне ставлення: не вказано" },
+    { globalAttitude: "neutral", hint: "Лише для цієї книги. Загальне ставлення: Нейтрально" },
+  ])(
+    "explains that an attitude of the book overrides the general $globalAttitude",
+    ({ globalAttitude, hint }) => {
+      showCard(
+        makeCharacterDetails({ globalAttitude }),
+        makeBookCharacterView({ attitude: "like" }),
+      );
+      const bookSelect = screen.getByRole("combobox", { name: "Ставлення в цій книзі" });
+
+      expect(bookSelect).toHaveTextContent("Подобається");
+      expect(bookSelect).toHaveAccessibleDescription(hint);
+      expect(screen.queryByText(/Поточне ставлення/u)).not.toBeInTheDocument();
+    },
+  );
+
+  it("offers only the general attitude on the character card", () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
+
+    expect(screen.getByRole("combobox", { name: copy.card.global })).toHaveTextContent(
+      copy.attitude.neutral,
+    );
+    expect(screen.queryByRole("combobox", { name: copy.card.book })).not.toBeInTheDocument();
+  });
+
+  it("offers no general attitude on the book card", () => {
+    renderWithProviders(
+      <CharacterBookAttitudeCard
+        appearance={makeBookCharacterView()}
+        character={makeCharacterDetails({ globalAttitude: "neutral" })}
+      />,
+    );
+
+    expect(screen.getByRole("combobox", { name: copy.card.book })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.clear })).not.toBeInTheDocument();
+  });
+
+  it("shows the saved attitude of the book again when its save fails", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: "boom" }), {
+          headers: { "Content-Type": "application/json" },
+          status: 500,
+        }),
+      ),
+    );
     showCard(
       makeCharacterDetails({ globalAttitude: "neutral" }),
       makeBookCharacterView({ attitude: "like" }),
     );
-    const bookSelect = screen.getByRole("combobox", { name: "Ставлення в цій книзі" });
+    const trigger = screen.getByRole("combobox", { name: copy.card.book });
 
-    expect(bookSelect).toHaveTextContent("Подобається");
-    expect(bookSelect).not.toHaveAttribute("aria-describedby");
-    expect(screen.queryByText(/Поточне ставлення/u)).not.toBeInTheDocument();
+    await pickAttitude(trigger, copy.attitude.distrust);
+    await waitFor(() => expect(sentPatches()).toHaveLength(1));
+
+    await waitFor(() => expect(trigger).toHaveTextContent(copy.attitude.like));
+  });
+
+  it("sends a book choice made after an earlier save resolved, not a stale one", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const trigger = screen.getByRole("combobox", { name: copy.card.book });
+
+    await pickAttitude(trigger, copy.attitude.distrust);
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-disabled", "true"));
+    await act(async () =>
+      releaseSave(
+        makeCharacterDetails({
+          appearances: [makeBookCharacterView({ attitude: "distrust" })],
+          globalAttitude: "neutral",
+        }),
+      ),
+    );
+    await waitFor(() => expect(trigger).not.toHaveAttribute("aria-disabled"));
+    answerPatchesWith(makeCharacterDetails());
+
+    await pickAttitude(trigger, copy.attitude.hate);
+
+    await waitFor(() => expect(sentPatches()).toHaveLength(2));
+    expect(sentPatches().map(({ body }) => body)).toEqual([
+      { attitude: "distrust" },
+      { attitude: "hate" },
+    ]);
   });
 
   it.each<{ globalAttitude: CharacterDetailsView["globalAttitude"] }>([

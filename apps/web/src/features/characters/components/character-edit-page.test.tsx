@@ -32,6 +32,13 @@ import {
 import { CharacterEditPage } from "./character-edit-page";
 
 const push = vi.fn();
+const replace = vi.fn();
+
+const navigation = vi.hoisted(() => ({ search: "" }));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(navigation.search),
+}));
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href, ...rest }: { children: ReactNode; href: string }) => (
@@ -39,7 +46,7 @@ vi.mock("@/i18n/navigation", () => ({
       {children}
     </a>
   ),
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push, replace }),
 }));
 
 type ToastOptions = { action?: { label: string; onClick: () => void }; id?: string };
@@ -143,6 +150,7 @@ function patchCount(): number {
 }
 
 function renderEdit(search = "bookId=book-1") {
+  navigation.search = search;
   return renderWithProviders(
     <NuqsTestingAdapter searchParams={search}>
       <CharacterEditPage characterId="char-1" />
@@ -222,15 +230,15 @@ afterEach(() => {
 
 describe("CharacterEditPage scope orchestration", () => {
   it("keeps save disabled until something actually changes", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
     expect(screen.getByRole("button", { name: /Зберегти/ })).toBeDisabled();
   });
 
-  it("sends only the global update when only a global field changed", async () => {
-    renderEdit();
+  it("saves only the general update from the general editor", async () => {
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
@@ -241,7 +249,7 @@ describe("CharacterEditPage scope orchestration", () => {
     expect(bookPatchBody()).toBeUndefined();
   });
 
-  it("sends only the book update when only a book field changed", async () => {
+  it("saves only the book update from the book editor", async () => {
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
@@ -253,43 +261,71 @@ describe("CharacterEditPage scope orchestration", () => {
     expect(globalPatchBody()).toBeUndefined();
   });
 
-  it("sends both updates when both scopes changed", async () => {
+  it("sends no impression with the book update", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
-    await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(globalPatchBody()).toBeDefined();
+    expect(bookPatchBody()).not.toHaveProperty("personalImpression");
+    expect(bookPatchBody()).not.toHaveProperty("personalImpressionIsSpoiler");
   });
 
-  it("keeps the failed scope dirty and does not resend the saved one on retry", async () => {
+  it("offers no general field in the book editor", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
+
+    expect(screen.queryByRole("textbox", { name: /Ім’я/ })).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Ґеральт")).not.toBeInTheDocument();
+  });
+
+  it("offers no book field in the general editor", async () => {
+    renderEdit("");
+
+    await screen.findByDisplayValue("Ґеральт");
+
+    expect(screen.queryByRole("textbox", { name: /^Дані в цій книзі/ })).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Опис у книзі")).not.toBeInTheDocument();
+  });
+
+  it("names the general profile as the scope of the general editor", async () => {
+    renderEdit("");
+
+    expect(
+      await screen.findByRole("heading", { name: "Загальний профіль: Ґеральт" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the book as the scope of the book editor", async () => {
+    renderEdit();
+
+    expect(
+      await screen.findByRole("heading", { name: "Ґеральт у книзі «Останнє бажання»" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the edit when the book update fails", async () => {
     bookPatchStatus = 500;
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
-    await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
-    await waitFor(() => expect(patchCount()).toBe(2));
+    await waitFor(() => expect(patchCount()).toBe(1));
     expect(screen.getByRole("textbox", { name: /^Дані в цій книзі/ })).toHaveValue(
       "Опис у книзі ще трохи",
     );
     expect(push).not.toHaveBeenCalled();
-
-    bookPatchStatus = 200;
-    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
-
-    await waitFor(() => expect(patchCount()).toBe(3));
   });
 });
 
 describe("CharacterEditPage leaving a dirty form", () => {
   it("offers to keep editing instead of losing the changes", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
@@ -303,30 +339,92 @@ describe("CharacterEditPage leaving a dirty form", () => {
 });
 
 describe("CharacterEditPage return to the details context", () => {
-  it.each([
-    { href: "/characters/char-1?view=global", search: "view=global" },
-    { href: "/characters/char-1?bookId=book-1", search: "bookId=book-1" },
-    { href: "/characters/char-1", search: "" },
-  ])("returns to $href after a cancel without changes", async ({ href, search }) => {
-    renderEdit(search);
+  it("returns to the character after a cancel of the general editor", async () => {
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
-    expect(push).toHaveBeenCalledWith(href);
+    expect(push).toHaveBeenCalledWith("/characters/char-1");
   });
 
-  it("refuses to open the general editor for a book the character is not in", async () => {
+  it("returns to the book on the books tab after a cancel of the book editor", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
+    await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+
+    expect(push).toHaveBeenCalledWith("/characters/char-1?tab=books&bookId=book-1");
+  });
+
+  it("returns to the character after the general editor saves", async () => {
+    renderEdit("");
+
+    await screen.findByDisplayValue("Ґеральт");
+    await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
+    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/characters/char-1"));
+  });
+
+  it("returns to the book on the books tab after the book editor saves", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
+    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/characters/char-1?tab=books&bookId=book-1"),
+    );
+  });
+
+  it("refuses to open any editor for a book the character is not in", async () => {
     renderEdit("bookId=book-404");
 
     expect(
       await screen.findByRole("heading", { name: "Персонаж недоступний у цій книзі" }),
     ).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Ґеральт")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Зберегти/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Відкрити загальний профіль" })).toHaveAttribute(
       "href",
-      "/characters/char-1?view=global",
+      "/characters/char-1",
     );
+  });
+
+  it("refuses to open any editor for an empty book and asks for no character", async () => {
+    renderEdit("bookId=");
+
+    expect(
+      await screen.findByRole("heading", { name: "Персонаж недоступний у цій книзі" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Ґеральт")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("CharacterEditPage legacy links", () => {
+  it("replaces a legacy general view link with the general editor", async () => {
+    renderEdit("view=global");
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/characters/char-1/edit"));
+  });
+
+  it("keeps the book of a legacy book view link", async () => {
+    renderEdit("view=book&bookId=book-1");
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith("/characters/char-1/edit?bookId=book-1"),
+    );
+  });
+
+  it("leaves a current link in place", async () => {
+    renderEdit("");
+
+    await screen.findByDisplayValue("Ґеральт");
+
+    expect(replace).not.toHaveBeenCalled();
   });
 });
 
@@ -369,7 +467,7 @@ describe("CharacterEditPage inheritance", () => {
   it("shows the effective global value while the book value is inherited", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     const displayName = inheritedField("Ім’я в цій книзі");
     expect(within(displayName).getByText("Ґеральт")).toBeInTheDocument();
@@ -382,7 +480,7 @@ describe("CharacterEditPage inheritance", () => {
   it("prefills the book value from the global one and sends it on save", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     const displayName = inheritedField("Ім’я в цій книзі");
 
     await userEvent.click(within(displayName).getByRole("button", { name: "Змінити для книги" }));
@@ -400,7 +498,7 @@ describe("CharacterEditPage inheritance", () => {
   it("writes no book value when the field is reset to the global one", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     const species = inheritedField("Вид у цій книзі");
 
     expect(within(species).getByText("Для книги")).toBeInTheDocument();
@@ -630,21 +728,6 @@ describe("CharacterEditPage inheritance", () => {
     });
   });
 
-  it("shows the main name as it is typed in the inherited book name and the preview, sending nothing", async () => {
-    renderEdit();
-
-    await screen.findByDisplayValue("Опис у книзі");
-    await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
-
-    expect(
-      within(inheritedField("Ім’я в цій книзі")).getByText("Ґеральт із Рівії"),
-    ).toBeInTheDocument();
-    expect(
-      within(previewRegion()).getByRole("heading", { name: "Ґеральт із Рівії" }),
-    ).toBeInTheDocument();
-    expect(patchCount()).toBe(0);
-  });
-
   it("keeps the book species inherited when a search over no main species is dismissed", async () => {
     serveBookValues({ speciesOverride: null });
     servedCharacter = { ...servedCharacter, species: null };
@@ -858,36 +941,6 @@ describe("CharacterEditPage inheritance", () => {
         }
         return pageFetch?.(input, init);
       });
-    });
-
-    it("keeps the book species inherited and shows the main species under its new name once it is renamed mid-edit", async () => {
-      serveBookValues({ speciesOverride: null });
-      servedCharacter = { ...servedCharacter, species: SPECIES_REFS.mutant };
-      renderEdit();
-
-      await screen.findByDisplayValue("Опис у книзі");
-      const species = inheritedField("Вид у цій книзі");
-      await userEvent.click(within(species).getByRole("button", { name: "Змінити для книги" }));
-      expect(within(species).getByRole("combobox")).toHaveValue("Мутант");
-      await userEvent.click(screen.getByRole("button", { name: "Керування власними видами" }));
-      const dialog = await screen.findByRole("dialog", { name: "Керування власними видами" });
-      await userEvent.click(
-        await within(dialog).findByRole("button", { name: "Дії з видом «Мутант»" }),
-      );
-      await userEvent.click(await screen.findByRole("menuitem", { name: "Перейменувати" }));
-      await typeOver(within(dialog).getByRole("textbox", { name: "Нова назва" }), "Мутантка");
-      await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
-      expect(await within(dialog).findByText("Мутантка")).toBeInTheDocument();
-      await userEvent.keyboard("{Escape}");
-
-      expect(within(species).getByText("Мутантка")).toBeInTheDocument();
-      expect(within(species).queryByText("Мутант")).not.toBeInTheDocument();
-      expect(within(species).getByText("Основне")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Зберегти/ })).toBeDisabled();
-      expect(bookPatchBody()).toBeUndefined();
-
-      await userEvent.click(within(species).getByRole("button", { name: "Змінити для книги" }));
-      expect(within(species).getByRole("combobox")).toHaveValue("Мутантка");
     });
 
     it("follows a rename of the book's own species and keeps its spoiler mark", async () => {
@@ -1203,8 +1256,8 @@ describe("CharacterEditPage aliases", () => {
     act(() => restore());
   }
 
-  it("adds a name per group through the inline editor and saves each into its own scope", async () => {
-    renderEdit();
+  it("adds a general name through the inline editor and saves it into the general update", async () => {
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -1219,7 +1272,22 @@ describe("CharacterEditPage aliases", () => {
       within(globalAliases()).queryByRole("textbox", { name: "Альтернативне ім’я" }),
     ).not.toBeInTheDocument();
     expect(within(globalAliases()).getByRole("button", { name: "Додати ім’я" })).toHaveFocus();
+    expect(within(globalAliases()).getByText("1 / 30")).toBeInTheDocument();
+    expect(patchCount()).toBe(0);
 
+    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
+
+    await waitFor(() => expect(globalPatchBody()).toBeDefined());
+    expect(globalPatchBody()).toHaveProperty("aliases", [
+      { isSpoiler: false, name: "Білий Вовк", position: 0, type: "other" },
+    ]);
+    expect(bookPatchBody()).toBeUndefined();
+  });
+
+  it("adds a book name through the inline editor and saves it into the book update", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(await openAliasEditor(bookAliases()), "Різник");
     await userEvent.click(
       within(aliasEditor("Додавання імені")).getByRole("button", { name: "Додати ім’я" }),
@@ -1228,23 +1296,20 @@ describe("CharacterEditPage aliases", () => {
     expect(
       within(bookAliases()).queryByRole("textbox", { name: "Альтернативне ім’я" }),
     ).not.toBeInTheDocument();
-    expect(within(globalAliases()).getByText("1 / 30")).toBeInTheDocument();
     expect(within(bookAliases()).getByText("1 / 30")).toBeInTheDocument();
     expect(patchCount()).toBe(0);
 
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
-    await waitFor(() => expect(patchCount()).toBe(2));
-    expect(globalPatchBody()).toHaveProperty("aliases", [
-      { isSpoiler: false, name: "Білий Вовк", position: 0, type: "other" },
-    ]);
+    await waitFor(() => expect(bookPatchBody()).toBeDefined());
     expect(bookPatchBody()).toHaveProperty("aliases", [
       { isSpoiler: false, name: "Різник", position: 0, type: "other" },
     ]);
+    expect(globalPatchBody()).toBeUndefined();
   });
 
   it("cancels adding on Escape and returns focus to the add field", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк{Escape}");
@@ -1262,7 +1327,7 @@ describe("CharacterEditPage aliases", () => {
       { name: "Білий Вовк", type: "nickname" },
       { name: "Різник", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1302,7 +1367,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("leaves the name untouched when editing is cancelled", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1326,7 +1391,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("toggles the spoiler mark from the eye without opening the editor", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1357,7 +1422,7 @@ describe("CharacterEditPage aliases", () => {
       { name: "Білий Вовк", type: "nickname" },
       { name: "Різник", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1378,7 +1443,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("refuses the same name of the same type but accepts it under another type", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const input = await openAliasEditor(globalAliases());
@@ -1405,7 +1470,7 @@ describe("CharacterEditPage aliases", () => {
   });
 
   it("refuses an alias that repeats the main name", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(await openAliasEditor(globalAliases()), " ґеральт {Enter}");
@@ -1418,7 +1483,7 @@ describe("CharacterEditPage aliases", () => {
   it("refuses a book alias that repeats the name the character goes by in this book", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(await openAliasEditor(bookAliases()), "ҐЕРАЛЬТ{Enter}");
 
     expect(within(bookAliases()).getByText("Це ім’я персонажа в цій книзі")).toBeInTheDocument();
@@ -1427,7 +1492,7 @@ describe("CharacterEditPage aliases", () => {
   });
 
   it("asks for a name only after an attempt to add an empty one and clears the error once typed", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const input = await openAliasEditor(globalAliases());
@@ -1449,7 +1514,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("hides adding at the limit but keeps editing and removing", async () => {
     serveAliases(numberedAliases(30));
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -1479,7 +1544,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("hides adding once a new name fills the last slot and moves focus to that name", async () => {
     serveAliases(numberedAliases(29));
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк{Enter}");
@@ -1495,7 +1560,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("marks a saved name as soon as the main name repeats it and clears it once the name changes back", async () => {
     serveAliases([{ name: "Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const nameField = screen.getByRole("textbox", { name: /Ім’я/ });
@@ -1529,7 +1594,7 @@ describe("CharacterEditPage aliases", () => {
       { name: "Різник", type: "other" },
       { name: "Ґвинблейдд", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1560,7 +1625,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("moves focus into the open add editor when the last name is removed", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const input = await openAliasEditor(globalAliases());
@@ -1573,7 +1638,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("still saves a scope that already holds more names than the limit", async () => {
     serveAliases(numberedAliases(32));
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -1591,7 +1656,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("edits a name in a scope over the limit and saves every name", async () => {
     serveAliases(numberedAliases(32));
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1614,19 +1679,27 @@ describe("CharacterEditPage aliases", () => {
     });
   });
 
-  it("says that a group has no names yet", async () => {
+  it("says that the book group has no names yet while only general names exist", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(within(bookAliases()).getByText("Імена ще не додані")).toBeInTheDocument();
+  });
+
+  it("keeps the no-names note out of a group that has names", async () => {
+    serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
+    renderEdit("");
+
+    await screen.findByDisplayValue("Ґеральт");
+
     expect(within(globalAliases()).queryByText("Імена ще не додані")).not.toBeInTheDocument();
   });
 
   it("puts the edit, spoiler and remove actions on each name in that order, before the add button", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const [edit, spoiler, remove, add, ...rest] = within(globalAliases()).getAllByRole("button");
@@ -1640,7 +1713,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("explains the edit action of a name in a tooltip", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.hover(
@@ -1657,7 +1730,7 @@ describe("CharacterEditPage aliases", () => {
       { name: "Білий Вовк", type: "nickname" },
       { name: "Різник", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const edit = within(globalAliases()).getByRole("button", {
@@ -1681,7 +1754,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("titles the edit form with the original name and its scope while the name is retyped", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1702,7 +1775,7 @@ describe("CharacterEditPage aliases", () => {
   it("titles the add form of the book group with the book scope", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await openAliasEditor(bookAliases());
 
     const editor = aliasEditor("Додавання імені");
@@ -1711,7 +1784,7 @@ describe("CharacterEditPage aliases", () => {
   });
 
   it("ignores Enter and Escape that only finish an input method composition", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const input = await openAliasEditor(globalAliases());
@@ -1729,9 +1802,12 @@ describe("CharacterEditPage aliases", () => {
     expect(within(globalAliases()).getByText("1 / 30")).toBeInTheDocument();
   });
 
-  it("switches from an unchanged editor in one group to adding in the other at once", async () => {
-    serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+  it("switches from an unchanged editor of one name to another name at once", async () => {
+    serveAliases([
+      { name: "Білий Вовк", type: "nickname" },
+      { name: "Різник", type: "other" },
+    ]);
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1739,33 +1815,40 @@ describe("CharacterEditPage aliases", () => {
         name: "Змінити ім’я «Білий Вовк» (Прізвисько)",
       }),
     );
-    await openAliasEditor(bookAliases());
+    await userEvent.click(
+      within(globalAliases()).getByRole("button", { name: "Змінити ім’я «Різник» (Інше)" }),
+    );
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getAllByRole("textbox", { name: "Альтернативне ім’я" })).toHaveLength(1);
-    expect(bookAliases()).toContainElement(aliasEditor("Додавання імені"));
+    expect(globalAliases()).toContainElement(aliasEditor("Редагування: Різник"));
   });
 
   it("switches from an add editor holding only a chosen type without asking", async () => {
-    renderEdit();
+    serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await openAliasEditor(globalAliases());
     await userEvent.click(within(globalAliases()).getByRole("combobox", { name: "Тип імені" }));
     await userEvent.click(await screen.findByRole("option", { name: "Титул" }));
-    await openAliasEditor(bookAliases());
+    await userEvent.click(
+      within(globalAliases()).getByRole("button", {
+        name: "Змінити ім’я «Білий Вовк» (Прізвисько)",
+      }),
+    );
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getAllByRole("textbox", { name: "Альтернативне ім’я" })).toHaveLength(1);
-    expect(bookAliases()).toContainElement(aliasEditor("Додавання імені"));
+    expect(globalAliases()).toContainElement(aliasEditor("Редагування: Білий Вовк"));
   });
 
   it("asks before dropping a changed draft for another name and keeps the draft and focus on refusal", async () => {
     serveAliases([
       { name: "Білий Вовк", type: "nickname" },
-      { bookId: "book-1", name: "Різник", type: "other" },
+      { name: "Різник", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1778,7 +1861,7 @@ describe("CharacterEditPage aliases", () => {
       " із Рівії",
     );
     await userEvent.click(
-      within(bookAliases()).getByRole("button", { name: "Змінити ім’я «Різник» (Інше)" }),
+      within(globalAliases()).getByRole("button", { name: "Змінити ім’я «Різник» (Інше)" }),
     );
 
     const dialog = await screen.findByRole("alertdialog", { name: "Відхилити зміни в імені?" });
@@ -1788,17 +1871,15 @@ describe("CharacterEditPage aliases", () => {
     const input = within(globalAliases()).getByRole("textbox", { name: "Альтернативне ім’я" });
     expect(input).toHaveValue("Білий Вовк із Рівії");
     await waitFor(() => expect(input).toHaveFocus());
-    expect(
-      within(bookAliases()).queryByRole("textbox", { name: "Альтернативне ім’я" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Редагування: Різник" })).not.toBeInTheDocument();
   });
 
   it("drops the changed draft and opens the other name once the user agrees", async () => {
     serveAliases([
       { name: "Білий Вовк", type: "nickname" },
-      { bookId: "book-1", name: "Різник", type: "other" },
+      { name: "Різник", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1811,15 +1892,15 @@ describe("CharacterEditPage aliases", () => {
       " із Рівії",
     );
     await userEvent.click(
-      within(bookAliases()).getByRole("button", { name: "Змінити ім’я «Різник» (Інше)" }),
+      within(globalAliases()).getByRole("button", { name: "Змінити ім’я «Різник» (Інше)" }),
     );
     const dialog = await screen.findByRole("alertdialog", { name: "Відхилити зміни в імені?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Відхилити зміни" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(bookAliases()).toContainElement(aliasEditor("Редагування: Різник"));
+    expect(globalAliases()).toContainElement(aliasEditor("Редагування: Різник"));
     expect(
-      within(globalAliases()).queryByRole("textbox", { name: "Альтернативне ім’я" }),
+      screen.queryByRole("group", { name: "Редагування: Білий Вовк" }),
     ).not.toBeInTheDocument();
     expect(
       within(globalAliases()).getByRole("button", {
@@ -1834,7 +1915,7 @@ describe("CharacterEditPage aliases", () => {
       { name: "Білий Вовк", type: "nickname" },
       { name: "Різник", type: "other" },
     ]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1865,7 +1946,7 @@ describe("CharacterEditPage aliases", () => {
 
   it("keeps the eye of the edited name and the spoiler checkbox on one draft that Cancel throws away", async () => {
     serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
@@ -1935,7 +2016,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("offers to undo a removal in a toast without sending anything", async () => {
       serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -1957,7 +2038,7 @@ describe("CharacterEditPage aliases", () => {
       ]);
       renderEdit();
 
-      await screen.findByDisplayValue("Ґеральт");
+      await screen.findByDisplayValue("Опис у книзі");
       await removeAlias(bookAliases(), "Різник із Блавікену");
       undo(lastUndo());
 
@@ -1970,7 +2051,7 @@ describe("CharacterEditPage aliases", () => {
           name: "Прибрати позначку спойлера з імені «Різник із Блавікену»",
         }),
       ).toHaveAttribute("aria-pressed", "true");
-      expect(within(globalAliases()).getByText("1 / 30")).toBeInTheDocument();
+      expect(within(bookAliases()).getByText("3 / 30")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Зберегти/ })).toBeDisabled();
     });
 
@@ -1980,7 +2061,7 @@ describe("CharacterEditPage aliases", () => {
         { name: "Різник", type: "other" },
         { name: "Ґвинблейдд", type: "other" },
       ]);
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -2009,7 +2090,7 @@ describe("CharacterEditPage aliases", () => {
         { name: "Різник", type: "other" },
         { name: "Ґвинблейдд", type: "other" },
       ]);
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -2037,7 +2118,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("refuses to undo a removal that would repeat a name added since", async () => {
       serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -2059,7 +2140,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("refuses to undo a removal once a new name has taken the last slot", async () => {
       serveAliases(numberedAliases(30));
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Ім’я 30");
@@ -2075,7 +2156,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("restores a removed name into a scope that was already over the limit", async () => {
       serveAliases(numberedAliases(32));
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Ім’я 5");
@@ -2090,7 +2171,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("refuses to undo a removal once it is saved", async () => {
       serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -2104,36 +2185,16 @@ describe("CharacterEditPage aliases", () => {
       expect(within(globalAliases()).getByText("0 / 30")).toBeInTheDocument();
     });
 
-    it("refuses to undo a global removal once only the global update is saved", async () => {
-      bookPatchStatus = 500;
-      serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-      renderEdit();
-
-      await screen.findByDisplayValue("Опис у книзі");
-      await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
-      await removeAlias(globalAliases(), "Білий Вовк");
-      const restore = lastUndo();
-      await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
-      await waitFor(() => expect(patchCount()).toBe(2));
-      await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
-
-      undo(restore);
-
-      expect(toastMock.warning).toHaveBeenLastCalledWith(EXPIRED);
-      expect(within(globalAliases()).getByText("0 / 30")).toBeInTheDocument();
-    });
-
-    it("still undoes a book removal when only the global update is saved", async () => {
+    it("still undoes a book removal when the book update fails", async () => {
       bookPatchStatus = 500;
       serveAliases([{ bookId: "book-1", name: "Різник", type: "other" }]);
       renderEdit();
 
-      await screen.findByDisplayValue("Ґеральт");
-      await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
+      await screen.findByDisplayValue("Опис у книзі");
       await removeAlias(bookAliases(), "Різник");
       const restore = lastUndo();
       await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
-      await waitFor(() => expect(patchCount()).toBe(2));
+      await waitFor(() => expect(patchCount()).toBe(1));
       await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
 
       undo(restore);
@@ -2148,7 +2209,7 @@ describe("CharacterEditPage aliases", () => {
     it("refuses to undo a removal while the form is saving", async () => {
       serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
       const release = holdPatches();
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -2167,7 +2228,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("refuses to undo a removal once the page is gone", async () => {
       serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-      const { unmount } = renderEdit();
+      const { unmount } = renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await removeAlias(globalAliases(), "Білий Вовк");
@@ -2198,7 +2259,7 @@ describe("CharacterEditPage aliases", () => {
     }
 
     it("enables Save for the draft alone and explains in the editor instead of saving", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк");
@@ -2214,8 +2275,8 @@ describe("CharacterEditPage aliases", () => {
       serveAliases([{ bookId: "book-1", name: "Різник", type: "other" }]);
       renderEdit();
 
-      await screen.findByDisplayValue("Ґеральт");
-      await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
+      await screen.findByDisplayValue("Опис у книзі");
+      await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
       await userEvent.click(
         within(bookAliases()).getByRole("button", { name: "Змінити ім’я «Різник» (Інше)" }),
       );
@@ -2230,7 +2291,7 @@ describe("CharacterEditPage aliases", () => {
     });
 
     it("points at the draft rather than an invalid field when Save is pressed", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.clear(screen.getByRole("textbox", { name: /Ім’я/ }));
@@ -2245,7 +2306,7 @@ describe("CharacterEditPage aliases", () => {
     });
 
     it("saves normally once the blocked draft is added", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк");
@@ -2263,7 +2324,7 @@ describe("CharacterEditPage aliases", () => {
 
     it("lets an open but unchanged editor stay out of the way of a normal save", async () => {
       serveAliases([{ name: "Білий Вовк", type: "nickname" }]);
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
@@ -2280,7 +2341,7 @@ describe("CharacterEditPage aliases", () => {
     });
 
     it("asks before leaving when only the draft has changes", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк");
@@ -2293,18 +2354,18 @@ describe("CharacterEditPage aliases", () => {
     });
 
     it("leaves without asking while the open add editor is still empty", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await openAliasEditor(globalAliases());
       await userEvent.click(pageCancelButton());
 
-      expect(push).toHaveBeenCalledWith("/characters/char-1?bookId=book-1");
+      expect(push).toHaveBeenCalledWith("/characters/char-1");
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
     it("treats an add editor without a name as empty even with a type and spoiler chosen", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await openAliasEditor(globalAliases());
@@ -2326,7 +2387,7 @@ describe("CharacterEditPage aliases", () => {
     });
 
     it("warns before the page unloads only while the draft has changes", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       const input = await openAliasEditor(globalAliases());
@@ -2343,7 +2404,7 @@ describe("CharacterEditPage aliases", () => {
     });
 
     it("stops warning before unload once leaving is confirmed", async () => {
-      renderEdit();
+      renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк");
@@ -2351,12 +2412,12 @@ describe("CharacterEditPage aliases", () => {
       const dialog = await screen.findByRole("alertdialog", { name: "Відхилити зміни?" });
       await userEvent.click(within(dialog).getByRole("button", { name: "Так, вийти" }));
 
-      await waitFor(() => expect(push).toHaveBeenCalledWith("/characters/char-1?bookId=book-1"));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/characters/char-1"));
       expect(unloadIsWarned()).toBe(false);
     });
 
     it("stops warning before unload once the page is gone", async () => {
-      const { unmount } = renderEdit();
+      const { unmount } = renderEdit("");
 
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк");
@@ -2371,7 +2432,7 @@ describe("CharacterEditPage narrative metadata", () => {
   it("reveals the narration and unreliable narrator controls only while the character is a point of view", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     expect(screen.queryByRole("combobox", { name: "Спосіб оповіді" })).not.toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Ненадійний оповідач" })).not.toBeInTheDocument();
 
@@ -2386,7 +2447,7 @@ describe("CharacterEditPage narrative metadata", () => {
   it("lets no minus sign, exponent or letters into the page", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(firstAppearancePageField(), "-5");
     expect(firstAppearancePageField()).toHaveValue(5);
 
@@ -2421,7 +2482,7 @@ describe("CharacterEditPage narrative metadata", () => {
     });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(firstAppearancePageField(), "400");
     await userEvent.tab();
     expect(screen.queryByText("У книзі лише 300 сторінок")).not.toBeInTheDocument();
@@ -2447,7 +2508,7 @@ describe("CharacterEditPage narrative metadata", () => {
     servedPagesCount = null;
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await waitFor(() => expect(bookDetailRequests()).toEqual(["/api/books/book-1"]));
     expect(firstAppearancePageField()).toHaveAttribute("max", "2147483647");
 
@@ -2479,7 +2540,7 @@ describe("CharacterEditPage narrative metadata", () => {
   it("keeps a non-numeric chapter exactly as typed", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(screen.getByRole("textbox", { name: /^Розділ/ }), "Пролог");
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
@@ -2518,15 +2579,14 @@ const SPOILER_SWITCH_NAMES = [
   "Статус",
   "Вид у цій книзі",
   "Дані в цій книзі",
-  "Моє враження",
   "Зовнішність у цій книзі",
 ];
 
 describe("CharacterEditPage spoilers", () => {
-  it("lists all seven spoiler switches in their groups with no disclosure step", async () => {
+  it("lists all six spoiler switches in their groups with no disclosure step", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     const expected = SPOILER_SWITCH_NAMES.map((name) => screen.getByRole("switch", { name }));
     expect(screen.getAllByRole("switch").filter((element) => expected.includes(element))).toEqual(
@@ -2550,7 +2610,7 @@ describe("CharacterEditPage spoilers", () => {
   it("offers no way to hide the character's presence in the book", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(screen.queryByRole("switch", { name: /факт появи/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/не з’явиться у списках цієї книги/)).not.toBeInTheDocument();
@@ -2559,7 +2619,7 @@ describe("CharacterEditPage spoilers", () => {
   it("saves a granular spoiler switch without any presence flag", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.click(screen.getByRole("switch", { name: "Дані в цій книзі" }));
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
@@ -2571,9 +2631,9 @@ describe("CharacterEditPage spoilers", () => {
   it("offers no spoiler switch for the point of view or the first appearance", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
-    expect(screen.getAllByRole("switch")).toHaveLength(8);
+    expect(screen.getAllByRole("switch")).toHaveLength(7);
     expect(screen.queryByRole("switch", { name: "Перша поява" })).not.toBeInTheDocument();
   });
 });
@@ -2604,6 +2664,7 @@ function sectionTitles(): string[] {
   const sidePanels = [imagesPanel(), previewRegion()];
   return screen
     .getAllByRole("heading", { level: 2 })
+    .filter((heading) => heading.closest("section") !== null)
     .filter((heading) => !sidePanels.some((panel) => panel.contains(heading)))
     .map((heading) => heading.textContent ?? "");
 }
@@ -2612,51 +2673,54 @@ describe("CharacterEditPage layout by mode", () => {
   it("lays out the six book sections in reading order", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(sectionTitles()).toEqual([
       "Основне про персонажа",
       "Описи в цій книзі",
       "Роль у розповіді",
-      "Моє ставлення та враження",
+      "Моє ставлення",
       "Інші імена",
       "Спойлери",
     ]);
-    expect(groupTitles("Основне про персонажа")).toEqual([
-      "Загальна інформація",
-      "Особливості в цій книзі",
-    ]);
+    expect(groupTitles("Основне про персонажа")).toEqual(["Особливості в цій книзі"]);
     expect(groupTitles("Роль у розповіді")).toEqual(["Перша поява", "Перспектива та оповідь"]);
-    expect(groupTitles("Моє ставлення та враження")).toEqual([
-      "Загальне ставлення",
-      "Враження від цієї книги",
-    ]);
-    expect(groupTitles("Інші імена")).toEqual(["Альтернативні імена", "Інші імена в цій книзі"]);
+    expect(groupTitles("Моє ставлення")).toEqual(["Ставлення в цій книзі"]);
+    expect(groupTitles("Інші імена")).toEqual(["Інші імена в цій книзі"]);
   });
 
-  it("marks each card or group with the scope it edits", async () => {
+  it("marks every card of the book editor with the book scope", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
-    expect(scopeChips("Основне про персонажа")).toEqual(["Усі книги", "Ця книга"]);
+    expect(scopeChips("Основне про персонажа")).toEqual(["Ця книга"]);
     expect(scopeChips("Описи в цій книзі")).toEqual(["Ця книга"]);
     expect(scopeChips("Роль у розповіді")).toEqual(["Ця книга"]);
-    expect(scopeChips("Моє ставлення та враження")).toEqual(["Усі книги", "Ця книга"]);
-    expect(scopeChips("Інші імена")).toEqual(["Усі книги", "Ця книга"]);
+    expect(scopeChips("Моє ставлення")).toEqual(["Ця книга"]);
+    expect(scopeChips("Інші імена")).toEqual(["Ця книга"]);
     expect(scopeChips("Спойлери")).toEqual(["Ця книга"]);
   });
 
-  it("places each moved field once, in its card", async () => {
-    renderEdit();
+  it("marks every card of the general editor with the general scope", async () => {
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
+
+    expect(scopeChips("Основне про персонажа")).toEqual(["Усі книги"]);
+    expect(scopeChips("Моє ставлення")).toEqual(["Усі книги"]);
+    expect(scopeChips("Інші імена")).toEqual(["Усі книги"]);
+  });
+
+  it("places each book field once, in its card", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
 
     const fieldsByCard = [
       {
         card: "Основне про персонажа",
         fields: [
-          ["textbox", "Ім’я"],
           ["combobox", "Важливість"],
           ["combobox", "Статус"],
           ["combobox", "Ролі"],
@@ -2676,13 +2740,6 @@ describe("CharacterEditPage layout by mode", () => {
           ["switch", "Персонаж із власною перспективою (POV)"],
         ],
       },
-      {
-        card: "Моє ставлення та враження",
-        fields: [
-          ["combobox", "Моє ставлення"],
-          ["textbox", /^Моє враження/],
-        ],
-      },
     ] as const;
 
     for (const { card, fields } of fieldsByCard) {
@@ -2696,18 +2753,65 @@ describe("CharacterEditPage layout by mode", () => {
     expect(inheritedField("Моє ставлення в цій книзі")).toBeInTheDocument();
   });
 
+  it("places each general field once, in its card", async () => {
+    renderEdit("");
+
+    await screen.findByDisplayValue("Ґеральт");
+
+    const fieldsByCard = [
+      {
+        card: "Основне про персонажа",
+        fields: [
+          ["textbox", "Ім’я"],
+          ["combobox", "Тип персонажа"],
+          ["combobox", "Гендер"],
+          ["combobox", "Вид (необов’язково)"],
+          ["combobox", "Займенники (необов’язково)"],
+          ["textbox", "Коротко про персонажа (необов’язково)"],
+        ],
+      },
+      {
+        card: "Моє ставлення",
+        fields: [["combobox", "Моє ставлення"]],
+      },
+    ] as const;
+
+    for (const { card, fields } of fieldsByCard) {
+      for (const [role, name] of fields) {
+        expect(screen.getAllByRole(role, { name })).toHaveLength(1);
+        expect(within(editCard(card)).getByRole(role, { name })).toBeInTheDocument();
+      }
+    }
+  });
+
+  it("keeps every general field out of the book editor", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
+
+    expect(screen.queryByRole("textbox", { name: "Ім’я" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Тип персонажа" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Гендер" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Вид (необов’язково)" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "Займенники (необов’язково)" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Коротко про персонажа (необов’язково)" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Моє ставлення" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Альтернативні імена" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Усі книги")).not.toBeInTheDocument();
+  });
+
   it("renders only the shared sections without a book context", async () => {
     renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
-    expect(sectionTitles()).toEqual([
-      "Основне про персонажа",
-      "Моє ставлення та враження",
-      "Інші імена",
-    ]);
+    expect(sectionTitles()).toEqual(["Основне про персонажа", "Моє ставлення", "Інші імена"]);
     expect(groupTitles("Основне про персонажа")).toEqual(["Загальна інформація"]);
-    expect(groupTitles("Моє ставлення та враження")).toEqual(["Загальне ставлення"]);
+    expect(groupTitles("Моє ставлення")).toEqual(["Загальне ставлення"]);
     expect(groupTitles("Інші імена")).toEqual(["Альтернативні імена"]);
     expect(screen.queryByText("Ім’я в цій книзі")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Важливість" })).not.toBeInTheDocument();
@@ -2718,15 +2822,16 @@ describe("CharacterEditPage layout by mode", () => {
     expect(customLabelRequests()).toEqual([]);
   });
 
-  it("shows the image panel with the book image choice next to the preview in a book context", async () => {
+  it("shows only the book image choice in the image panel of the book editor, next to the preview", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
-    expect(imagesPanel()).toBeInTheDocument();
-    expect(mainAvatarGroup()).toBeInTheDocument();
     expect(bookImageSource()).toBeInTheDocument();
     expect(previewRegion()).toBeInTheDocument();
+    expect(
+      within(imagesPanel()).queryByRole("group", { name: "Основний аватар" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows only the main avatar in the image panel without a book context", async () => {
@@ -2822,13 +2927,13 @@ describe("CharacterEditPage live preview", () => {
   it("shows the global name while the display name is inherited", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(within(previewRegion()).getByRole("heading", { name: "Ґеральт" })).toBeInTheDocument();
   });
 
   it("follows the global name as it is typed, before saving", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
@@ -2842,7 +2947,7 @@ describe("CharacterEditPage live preview", () => {
   it("shows the book display name once it is overridden", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     const displayName = inheritedField("Ім’я в цій книзі");
     await userEvent.click(within(displayName).getByRole("button", { name: "Змінити для книги" }));
     const input = within(displayName).getByRole("textbox");
@@ -2860,7 +2965,7 @@ describe("CharacterEditPage live preview", () => {
   it("falls back to the global name while the overridden display name is blank", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     const displayName = inheritedField("Ім’я в цій книзі");
     await userEvent.click(within(displayName).getByRole("button", { name: "Змінити для книги" }));
     const input = within(displayName).getByRole("textbox");
@@ -2873,7 +2978,7 @@ describe("CharacterEditPage live preview", () => {
   it("returns to the global name when the display name is reset", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     const displayName = inheritedField("Ім’я в цій книзі");
     await userEvent.click(within(displayName).getByRole("button", { name: "Змінити для книги" }));
     const input = within(displayName).getByRole("textbox");
@@ -2892,7 +2997,7 @@ describe("CharacterEditPage live preview", () => {
   it("shows the book importance as the role and the book status as a trait", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(within(previewRegion()).getByText("Центральний")).toBeInTheDocument();
     expect(within(previewRegion()).getByText("Живий")).toBeInTheDocument();
@@ -2901,7 +3006,7 @@ describe("CharacterEditPage live preview", () => {
   it("adds the POV trait once the character becomes a point of view", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     expect(within(previewRegion()).queryByText("POV")).not.toBeInTheDocument();
 
     await userEvent.click(
@@ -2924,7 +3029,7 @@ describe("CharacterEditPage live preview", () => {
   it("shows an uploaded portrait in the preview before saving", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     expect(within(previewRegion()).queryByRole("img")).not.toBeInTheDocument();
 
     await uploadBookPortrait();
@@ -2939,7 +3044,7 @@ describe("CharacterEditPage live preview", () => {
   it("returns the preview to the initial fallback when the book goes back to the main avatar", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await uploadBookPortrait();
     await selectMainAvatar();
 
@@ -2947,17 +3052,16 @@ describe("CharacterEditPage live preview", () => {
     expect(within(previewRegion()).getByText("Ґ")).toBeInTheDocument();
   });
 
-  it("follows a new main avatar while the book inherits it", async () => {
+  it("shows the saved main avatar while the book inherits it", async () => {
+    serveCharacterImages({ avatar: globalAvatar });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
-    await chooseImageFile(mainAvatarGroup());
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(await within(previewRegion()).findByRole("img", { name: "Ґеральт" })).toHaveAttribute(
       "src",
-      uploadedPortrait.urls.card,
+      globalAvatar.urls.card,
     );
-    expect(patchCount()).toBe(0);
   });
 
   it("follows a new main avatar without a book context", async () => {
@@ -3057,7 +3161,7 @@ describe("CharacterEditPage main avatar", () => {
   }
 
   it("shows the fallback and an add button while the character has no main avatar", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3067,12 +3171,11 @@ describe("CharacterEditPage main avatar", () => {
     expect(
       within(mainAvatarGroup()).queryByRole("button", { name: "Прибрати" }),
     ).not.toBeInTheDocument();
-    expect(within(imagesPanel()).getByText("Основний аватар не додано")).toBeInTheDocument();
   });
 
   it("offers to replace or remove an existing main avatar", async () => {
     serveCharacterImages({ avatar: globalAvatar });
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3082,11 +3185,10 @@ describe("CharacterEditPage main avatar", () => {
     );
     expect(within(mainAvatarGroup()).getByRole("button", { name: "Замінити" })).toBeInTheDocument();
     expect(within(mainAvatarGroup()).getByRole("button", { name: "Прибрати" })).toBeInTheDocument();
-    expect(within(imagesPanel()).queryByText("Основний аватар не додано")).not.toBeInTheDocument();
   });
 
   it("saves a newly added main avatar through the global update only", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup());
@@ -3102,7 +3204,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("saves a replaced main avatar", async () => {
     serveCharacterImages({ avatar: globalAvatar });
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup(), "Замінити");
@@ -3118,7 +3220,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("clears the main avatar on save once it is removed and moves focus to the add button", async () => {
     serveCharacterImages({ avatar: globalAvatar });
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(within(mainAvatarGroup()).getByRole("button", { name: "Прибрати" }));
@@ -3133,22 +3235,9 @@ describe("CharacterEditPage main avatar", () => {
     expect(bookPatchBody()).toBeUndefined();
   });
 
-  it("saves the main avatar without a book context", async () => {
-    renderEdit("");
-
-    await screen.findByDisplayValue("Ґеральт");
-    await chooseImageFile(mainAvatarGroup());
-    await within(mainAvatarGroup()).findByRole("button", { name: "Замінити" });
-    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
-
-    await waitFor(() => expect(globalPatchBody()).toBeDefined());
-    expect(globalPatchBody()).toHaveProperty("avatarMediaId", uploadedPortrait.id);
-    expect(bookPatchBody()).toBeUndefined();
-  });
-
   it("announces the upload and locks the button while the image is uploading", async () => {
     holdImageUpload();
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup());
@@ -3163,7 +3252,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("keeps the status region mounted and empty until the upload starts", async () => {
     holdImageUpload();
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const status = within(mainAvatarGroup()).getByRole("status");
@@ -3176,7 +3265,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("drops the upload status and shows the image once the upload finishes", async () => {
     const finishUpload = holdImageUpload();
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup());
@@ -3194,7 +3283,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("leaves focus on the field the user moved to while the upload was running", async () => {
     const finishUpload = holdImageUpload();
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup());
@@ -3209,7 +3298,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("returns focus to the re-enabled button when the upload fails", async () => {
     const failUpload = holdImageUpload(jsonResponse({ message: "boom" }, 500));
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup());
@@ -3221,7 +3310,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("moves focus to the replace button once the upload finishes", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup());
@@ -3234,7 +3323,7 @@ describe("CharacterEditPage main avatar", () => {
   it("locks the remove button while a replacement upload is in flight", async () => {
     serveCharacterImages({ avatar: globalAvatar });
     holdImageUpload();
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await chooseImageFile(mainAvatarGroup(), "Замінити");
@@ -3245,7 +3334,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("describes the add button with the clipboard shortcut", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3253,7 +3342,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("highlights the row while an image is dragged over it and calms down when it leaves", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     fireEvent.dragEnter(addButton(), { dataTransfer: { types: ["Files"] } });
@@ -3269,7 +3358,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("stays calm while dragged text rather than a file passes over the row", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     fireEvent.dragEnter(addButton(), { dataTransfer: { types: ["text/plain"] } });
@@ -3281,7 +3370,7 @@ describe("CharacterEditPage main avatar", () => {
 
   it("explains on hover that removing the main avatar leaves inheriting books with a placeholder", async () => {
     serveCharacterImages({ avatar: globalAvatar });
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.hover(within(mainAvatarGroup()).getByRole("button", { name: "Прибрати" }));
@@ -3292,7 +3381,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("uploads an image dropped onto the main avatar and saves it", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     fireEvent.dragEnter(addButton(), { dataTransfer: { types: ["Files"] } });
@@ -3313,7 +3402,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("uploads an image pasted while the main avatar block has focus", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     addButton().focus();
@@ -3326,7 +3415,7 @@ describe("CharacterEditPage main avatar", () => {
   });
 
   it("ignores a paste that carries no image", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     fireEvent.paste(addButton(), {
@@ -3351,7 +3440,7 @@ describe("CharacterEditPage book image", () => {
   it("uses the main avatar while the book has no portrait of its own", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(within(bookImageSource()).getByRole("radio", { name: "Основний аватар" })).toBeChecked();
     expect(
@@ -3367,7 +3456,7 @@ describe("CharacterEditPage book image", () => {
     serveCharacterImages({ avatar: globalAvatar });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     const mainOption = within(bookImageSource()).getByRole("radio", { name: "Основний аватар" });
     const bookOption = within(bookImageSource()).getByRole("radio", {
       name: "Окремий портрет для цієї книги",
@@ -3386,24 +3475,11 @@ describe("CharacterEditPage book image", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("tells the main source that no main avatar is left once it is removed", async () => {
-    serveCharacterImages({ avatar: globalAvatar });
-    renderEdit();
-
-    await screen.findByDisplayValue("Ґеральт");
-    await userEvent.click(within(mainAvatarGroup()).getByRole("button", { name: "Прибрати" }));
-
-    expect(
-      within(bookImageSource()).getByRole("radio", { name: "Основний аватар" }),
-    ).toHaveAccessibleDescription("Основний аватар не додано");
-    expect(within(previewRegion()).queryByRole("img")).not.toBeInTheDocument();
-  });
-
   it("picks the separate image when the book already has its own portrait", async () => {
     serveCharacterImages({ avatar: globalAvatar, portrait: savedPortrait });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(
       within(bookImageSource()).getByRole("radio", { name: "Окремий портрет для цієї книги" }),
@@ -3423,7 +3499,7 @@ describe("CharacterEditPage book image", () => {
     serveCharacterImages({ avatar: globalAvatar });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await selectBookPortrait();
 
     expect(within(bookPortraitGroup()).getByRole("button", { name: "Додати" })).toBeInTheDocument();
@@ -3438,7 +3514,7 @@ describe("CharacterEditPage book image", () => {
   it("saves an uploaded book portrait for this book only", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await uploadBookPortrait();
     expect(patchCount()).toBe(0);
     await userEvent.click(saveButton());
@@ -3454,7 +3530,7 @@ describe("CharacterEditPage book image", () => {
   it("restores the temporary book portrait after switching back before saving", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await uploadBookPortrait();
     await selectMainAvatar();
 
@@ -3478,7 +3554,7 @@ describe("CharacterEditPage book image", () => {
   it("keeps the form clean when a temporary book portrait is dropped before saving", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await uploadBookPortrait();
     expect(saveButton()).toBeEnabled();
 
@@ -3491,7 +3567,7 @@ describe("CharacterEditPage book image", () => {
     serveCharacterImages({ avatar: globalAvatar, portrait: savedPortrait });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await selectMainAvatar();
 
     expect(within(previewRegion()).getByRole("img", { name: "Ґеральт" })).toHaveAttribute(
@@ -3510,7 +3586,7 @@ describe("CharacterEditPage book image", () => {
     serveCharacterImages({ portrait: savedPortrait });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await selectMainAvatar();
     expect(saveButton()).toBeEnabled();
 
@@ -3522,20 +3598,13 @@ describe("CharacterEditPage book image", () => {
     expect(saveButton()).toBeDisabled();
   });
 
-  it("keeps the book portrait in the preview while the main avatar changes", async () => {
+  it("shows the book portrait rather than the main avatar in the preview", async () => {
     serveCharacterImages({ avatar: globalAvatar, portrait: savedPortrait });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
+
     expect(await within(previewRegion()).findByRole("img", { name: "Ґеральт" })).toHaveAttribute(
-      "src",
-      savedPortrait.urls.card,
-    );
-
-    await chooseImageFile(mainAvatarGroup(), "Замінити");
-    await within(mainAvatarGroup()).findByRole("img", { name: "Ґеральт" });
-
-    expect(within(previewRegion()).getByRole("img", { name: "Ґеральт" })).toHaveAttribute(
       "src",
       savedPortrait.urls.card,
     );
@@ -3549,7 +3618,6 @@ describe("CharacterEditPage book image", () => {
 
     expect(within(imagesPanel()).getByText("Приховано (спойлер)")).toBeInTheDocument();
     expect(within(imagesPanel()).queryByRole("radiogroup")).not.toBeInTheDocument();
-    expect(within(mainAvatarGroup()).getByRole("button", { name: "Замінити" })).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
     await userEvent.click(saveButton());
@@ -3561,7 +3629,7 @@ describe("CharacterEditPage book image", () => {
   it("uploads a dropped image as the book portrait without touching the main avatar", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await selectBookPortrait();
     fireEvent.drop(within(bookPortraitGroup()).getByRole("button", { name: "Додати" }), {
       dataTransfer: { files: [imageFile()] },
@@ -3570,7 +3638,6 @@ describe("CharacterEditPage book image", () => {
     expect(
       await within(bookPortraitGroup()).findByRole("img", { name: "Ґеральт" }),
     ).toHaveAttribute("src", uploadedPortrait.urls.card);
-    expect(within(mainAvatarGroup()).queryByRole("img")).not.toBeInTheDocument();
 
     await userEvent.click(saveButton());
 
@@ -3579,10 +3646,10 @@ describe("CharacterEditPage book image", () => {
     expect(globalPatchBody()).toBeUndefined();
   });
 
-  it("pastes into the block that has focus only", async () => {
+  it("uploads an image pasted while the book portrait block has focus", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await selectBookPortrait();
     const bookAddButton = within(bookPortraitGroup()).getByRole("button", { name: "Додати" });
     bookAddButton.focus();
@@ -3591,7 +3658,6 @@ describe("CharacterEditPage book image", () => {
     expect(
       await within(bookPortraitGroup()).findByRole("img", { name: "Ґеральт" }),
     ).toHaveAttribute("src", uploadedPortrait.urls.card);
-    expect(within(mainAvatarGroup()).queryByRole("img")).not.toBeInTheDocument();
   });
 });
 
@@ -3599,7 +3665,7 @@ describe("CharacterEditPage preview card", () => {
   it("renders the preview card without a link or any action button", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(within(previewRegion()).getByRole("heading", { name: "Ґеральт" })).toBeInTheDocument();
     expect(within(previewRegion()).queryByRole("link")).not.toBeInTheDocument();
@@ -3609,7 +3675,7 @@ describe("CharacterEditPage preview card", () => {
 
 describe("CharacterEditPage field requirements", () => {
   it("marks the name as required for assistive technology", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3617,7 +3683,7 @@ describe("CharacterEditPage field requirements", () => {
   });
 
   it("refuses an emptied name and links the error to the field", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     const name = screen.getByRole("textbox", { name: "Ім’я" });
@@ -3633,7 +3699,7 @@ describe("CharacterEditPage field requirements", () => {
   });
 
   it("marks the optional text fields as optional in their accessible names", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3646,18 +3712,25 @@ describe("CharacterEditPage field requirements", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the optional marker off the required name and the selects", async () => {
-    renderEdit();
+  it("keeps the optional marker off the required name and the general selects", async () => {
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
     expect(screen.getByRole("textbox", { name: "Ім’я" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Важливість" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Гендер" })).toBeInTheDocument();
   });
 
-  it("suggests an example in each text field", async () => {
+  it("keeps the optional marker off the book selects", async () => {
     renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
+
+    expect(screen.getByRole("combobox", { name: "Важливість" })).toBeInTheDocument();
+  });
+
+  it("suggests an example in each text field", async () => {
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3679,7 +3752,7 @@ describe("CharacterEditPage field requirements", () => {
   });
 
   it("caps each text field at its own length", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -3712,7 +3785,7 @@ describe("CharacterEditPage field requirements", () => {
   it("names the roles picker once, with a visible caption that is neither a label nor announced", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(screen.getAllByRole("combobox", { name: "Ролі" })).toHaveLength(1);
     expect(screen.getByText("Ролі", { ignore: "label, script, style" })).toHaveAttribute(
@@ -3731,7 +3804,7 @@ describe("CharacterEditPage text over the limit", () => {
 
   it("refuses a saved global description longer than 5000 characters", async () => {
     servedCharacter = { ...character, neutralDescription: "а".repeat(5001) };
-    renderEdit();
+    renderEdit("");
 
     await saveAfterRenamingTheCharacter();
 
@@ -3754,7 +3827,11 @@ describe("CharacterEditPage text over the limit", () => {
     };
     renderEdit();
 
-    await saveAfterRenamingTheCharacter();
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: /^Дані в цій книзі/ }),
+      " ще трохи",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     const displayNameInBook = inheritedField("Ім’я в цій книзі");
     expect(
@@ -3766,16 +3843,12 @@ describe("CharacterEditPage text over the limit", () => {
     expect(patchCount()).toBe(0);
   });
 
-  it("caps the species in this book at the same length as the shared species", async () => {
+  it("caps the species in this book at the 60 characters of the shared species", async () => {
     renderEdit();
 
     await screen.findByDisplayValue("Мутант");
 
     expect(within(inheritedField("Вид у цій книзі")).getByRole("combobox")).toHaveAttribute(
-      "maxlength",
-      "60",
-    );
-    expect(screen.getByRole("combobox", { name: "Вид (необов’язково)" })).toHaveAttribute(
       "maxlength",
       "60",
     );
@@ -3804,7 +3877,7 @@ describe("CharacterEditPage status", () => {
   it("sends a picked standard status with no custom text in the book update only", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.click(statusCombobox());
     await userEvent.click(await screen.findByRole("option", { name: "Мертвий" }));
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
@@ -3817,7 +3890,7 @@ describe("CharacterEditPage status", () => {
   it("sends a created custom status with its text", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await typeOver(statusCombobox(), "У полоні{Enter}");
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
@@ -3829,7 +3902,7 @@ describe("CharacterEditPage status", () => {
     servedCharacter = servedWithBookStatus("other", "Зник безвісти");
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(statusCombobox()).toHaveValue("Зник безвісти");
     expect(screen.queryByDisplayValue("Інше")).not.toBeInTheDocument();
@@ -3851,7 +3924,7 @@ describe("CharacterEditPage status", () => {
   it("offers the matching standard status instead of a use-custom option for its name typed in lower case", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await typeOver(statusCombobox(), "живий");
 
     expect(await screen.findByRole("option", { name: "Живий" })).toBeInTheDocument();
@@ -3861,7 +3934,7 @@ describe("CharacterEditPage status", () => {
   it("does not save the form when Enter uses a custom status", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await typeOver(statusCombobox(), "У полоні{Enter}");
 
     expect(statusCombobox()).toHaveValue("У полоні");
@@ -3872,7 +3945,7 @@ describe("CharacterEditPage status", () => {
   it("keeps a picked custom status local and marked not saved, sending nothing, until the form is saved", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await typeOver(statusCombobox(), "У полоні");
     await userEvent.click(await screen.findByRole("option", { name: "Використати «У полоні»" }));
     await userEvent.click(statusCombobox());
@@ -3898,7 +3971,7 @@ describe("CharacterEditPage status", () => {
     servedCharacter = servedWithBookStatus("other", null);
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     expect(statusCombobox()).toHaveValue("Інше");
   });
@@ -3923,7 +3996,7 @@ describe("CharacterEditPage status", () => {
     servedCustomLabels = { roles: [], statuses: [{ count: 2, label: "У полоні" }] };
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.click(statusCombobox());
     const yourStatuses = await screen.findByRole("group", { name: "Ваші статуси" });
     await userEvent.click(
@@ -3938,7 +4011,7 @@ describe("CharacterEditPage status", () => {
   it("shows a created custom status in the preview instead of «Інше»", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await typeOver(statusCombobox(), "У полоні{Enter}");
 
     expect(within(previewRegion()).getByText("У полоні")).toBeInTheDocument();
@@ -3958,7 +4031,7 @@ describe("CharacterEditPage your roles", () => {
   it("offers your roles with counts and sends a picked one as a custom role", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await userEvent.click(rolesCombobox());
     const yourRoles = await screen.findByRole("group", { name: "Ваші ролі" });
     await userEvent.click(
@@ -3975,7 +4048,7 @@ describe("CharacterEditPage your roles", () => {
   it("offers your role instead of creating it again when typed in another case with stray spaces", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     await waitFor(() => expect(customLabelRequests()).toHaveLength(1));
     await userEvent.type(rolesCombobox(), "  наставник   ЦІРІ ");
 
@@ -3998,7 +4071,7 @@ describe("CharacterEditPage gender", () => {
   }
 
   it("sends a created custom gender with its text in the global update only", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await typeOver(genderCombobox(), "Гендерфлюїдна{Enter}");
@@ -4011,7 +4084,7 @@ describe("CharacterEditPage gender", () => {
 
   it("shows an existing custom gender as its text", async () => {
     servedCharacter = customGenderCharacter;
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
 
@@ -4021,7 +4094,7 @@ describe("CharacterEditPage gender", () => {
 
   it("sends a standard gender without the old custom text once a custom gender is replaced", async () => {
     servedCharacter = customGenderCharacter;
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Гендерфлюїдна");
     await userEvent.click(genderCombobox());
@@ -4033,7 +4106,7 @@ describe("CharacterEditPage gender", () => {
   });
 
   it("offers no custom sentinel in the open gender list", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(genderCombobox());
@@ -4042,25 +4115,9 @@ describe("CharacterEditPage gender", () => {
     expect(screen.queryByRole("option", { name: "Свій варіант" })).not.toBeInTheDocument();
   });
 
-  it("keeps your statuses and roles out of the gender list", async () => {
-    servedCustomLabels = {
-      roles: [{ count: 3, label: "Наставник Цірі" }],
-      statuses: [{ count: 2, label: "У полоні" }],
-    };
-    renderEdit();
-
-    await screen.findByDisplayValue("Ґеральт");
-    await waitFor(() => expect(customLabelRequests()).toHaveLength(1));
-    await userEvent.click(genderCombobox());
-
-    const genders = await screen.findByRole("listbox", { name: "Гендер" });
-    expect(within(genders).queryByRole("group")).not.toBeInTheDocument();
-    expect(within(genders).queryByRole("option", { name: /У полоні|Наставник/ })).toBeNull();
-  });
-
   it("has no separate custom gender field", async () => {
     servedCharacter = customGenderCharacter;
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Гендерфлюїдна");
 
@@ -4069,7 +4126,7 @@ describe("CharacterEditPage gender", () => {
 
   it("requires the text of a custom gender, describes the gender combobox with the error and sends nothing", async () => {
     servedCharacter = { ...character, customGender: null, gender: "custom" };
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(screen.getByRole("textbox", { name: "Ім’я" }), " із Рівії");
@@ -4083,7 +4140,7 @@ describe("CharacterEditPage gender", () => {
   describe("with a legacy custom gender that has no text", () => {
     async function saveAfterRenaming() {
       servedCharacter = { ...character, customGender: null, gender: "custom" };
-      renderEdit();
+      renderEdit("");
       await screen.findByDisplayValue("Ґеральт");
       await userEvent.type(screen.getByRole("textbox", { name: "Ім’я" }), " із Рівії");
       await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
@@ -4132,7 +4189,7 @@ describe("CharacterEditPage pronouns", () => {
 
   it("loads stored pronouns in another language as their preset and saves a newly picked preset as its label", async () => {
     servedCharacter = { ...character, pronouns: "he/him" };
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     expect(pronounsCombobox()).toHaveValue("він/його");
@@ -4149,7 +4206,7 @@ describe("CharacterEditPage pronouns", () => {
   });
 
   it("saves typed pronouns that match no preset as free text", async () => {
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(pronounsCombobox(), "  ксе/їх ");
@@ -4163,7 +4220,7 @@ describe("CharacterEditPage pronouns", () => {
 
   it("shows legacy pronouns as they are and sends them unchanged when another field is saved", async () => {
     servedCharacter = { ...character, pronouns: "Він (у другій книзі — вона)" };
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     expect(pronounsCombobox()).toHaveValue("Він (у другій книзі — вона)");
@@ -4290,7 +4347,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
       appearanceHiddenFields: ["roles"],
       characterHiddenFields: ["globalAliases"],
     });
-    renderEdit();
+    renderEdit("");
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
@@ -4319,7 +4376,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
   it("asks the server to reveal every spoiler field", async () => {
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
 
     const detailsUrl = fetchMock.mock.calls
       .map(([url]) => String(url))
@@ -4365,7 +4422,6 @@ describe("CharacterEditPage spoiler collections round trip", () => {
       description: "Мутант, що полює на чудовиськ",
       displayName: "Вовк із Рівії",
       firstAppearanceNote: "Корчма в Блавікені",
-      personalImpression: "Похмурий, але чесний",
       portraitMediaId: savedPortrait.id,
       roles: [
         { customRole: null, isSpoiler: false, position: 0, roleType: "protagonist" },
@@ -4378,10 +4434,9 @@ describe("CharacterEditPage spoiler collections round trip", () => {
 
   it("keeps the spoiler global alias when an unrelated global field is saved", async () => {
     serveWithHiddenFields({ appearanceHiddenFields: [], characterHiddenFields: [] });
-    renderEdit();
+    renderEdit("");
 
-    await screen.findByDisplayValue("Опис у книзі");
-    await userEvent.type(screen.getByDisplayValue("Ґеральт"), " із Рівії");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(globalPatchBody()).toBeDefined());
@@ -4395,7 +4450,6 @@ const ALL_SPOILER_FLAGS_ON = {
   appearanceNotesIsSpoiler: true,
   descriptionIsSpoiler: true,
   displayNameIsSpoiler: true,
-  personalImpressionIsSpoiler: true,
   portraitIsSpoiler: true,
   speciesOverrideIsSpoiler: true,
   statusIsSpoiler: true,
@@ -4407,7 +4461,6 @@ function filledSpoilerValues(): Partial<BookCharacterView> {
     appearanceNotes: "Шрам через ліве око",
     description: "Мутант, що полює на чудовиськ",
     displayName: "Вовк із Рівії",
-    personalImpression: "Похмурий, але чесний",
     portrait: savedPortrait,
     speciesOverride: SPECIES_REFS.mutant,
     status: "dead",
@@ -4432,7 +4485,6 @@ const SPOILER_SWITCH_HINTS = {
   "Зображення в цій книзі": "Замість нього — основний аватар або заглушка",
   "Зовнішність у цій книзі": "Лише текст про зовнішність, не зображення",
   "Ім’я в цій книзі": "Замість нього — основне ім’я",
-  "Моє враження": "Ваші особисті нотатки",
   Статус: "Прихований на картці, розкривається в деталях",
 } as const satisfies Record<(typeof SPOILER_SWITCH_NAMES)[number], string>;
 
@@ -4470,21 +4522,20 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
       appearanceNotes: null,
       description: null,
       displayName: null,
-      personalImpression: null,
       portrait: null,
       speciesOverride: null,
       status: "not_specified",
     });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByRole("heading", { name: "Ґеральт у книзі «Останнє бажання»" });
 
     for (const name of SPOILER_SWITCH_NAMES) {
       expect(spoilerSwitch(name)).toBeDisabled();
       expect(spoilerSwitch(name)).not.toBeChecked();
       expect(spoilerSwitch(name)).toHaveAccessibleDescription("Спочатку заповніть поле");
     }
-    expect(screen.getAllByText("Спочатку заповніть поле")).toHaveLength(7);
+    expect(screen.getAllByText("Спочатку заповніть поле")).toHaveLength(6);
   });
 
   it("saves a stale flag over an empty value as off", async () => {
@@ -4493,7 +4544,6 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
       appearanceNotes: null,
       description: null,
       displayName: null,
-      personalImpression: null,
       portrait: null,
       speciesOverride: null,
       status: "not_specified",
@@ -4511,7 +4561,6 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
       appearanceNotesIsSpoiler: false,
       descriptionIsSpoiler: false,
       displayNameIsSpoiler: false,
-      personalImpressionIsSpoiler: false,
       portraitIsSpoiler: false,
       speciesOverrideIsSpoiler: false,
       statusIsSpoiler: false,
@@ -4522,7 +4571,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     serveBookValues({ status: "not_specified" });
     renderEdit();
 
-    await screen.findByDisplayValue("Ґеральт");
+    await screen.findByDisplayValue("Опис у книзі");
     expect(spoilerSwitch("Статус")).toBeDisabled();
 
     await pickStatus("Невідомо");
@@ -4581,13 +4630,6 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
         userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), "Новий опис"),
     },
     {
-      clear: () => userEvent.clear(screen.getByRole("textbox", { name: /^Моє враження/ })),
-      flag: "personalImpressionIsSpoiler",
-      name: "Моє враження",
-      refill: () =>
-        userEvent.type(screen.getByRole("textbox", { name: /^Моє враження/ }), "Нове враження"),
-    },
-    {
       clear: () =>
         userEvent.clear(screen.getByRole("textbox", { name: /^Зовнішність у цій книзі/ })),
       flag: "appearanceNotesIsSpoiler",
@@ -4628,8 +4670,9 @@ describe("CharacterEditPage leaving through an in-app link", () => {
   const editCopy = messages.characters.edit;
 
   function renderEditBesideAppLink() {
+    navigation.search = "";
     return renderWithProviders(
-      <NuqsTestingAdapter searchParams="bookId=book-1">
+      <NuqsTestingAdapter searchParams="">
         <CharacterEditPage characterId="char-1" />
         <a href={APP_LINK.href}>{APP_LINK.name}</a>
       </NuqsTestingAdapter>,
@@ -4684,9 +4727,7 @@ describe("CharacterEditPage leaving through an in-app link", () => {
       within(cancelPrompt).getByRole("button", { name: discardChanges.confirm }),
     );
 
-    await waitFor(() =>
-      expect(push).toHaveBeenCalledExactlyOnceWith("/characters/char-1?bookId=book-1"),
-    );
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/characters/char-1"));
   });
 
   it("lets a link through on a clean form", async () => {

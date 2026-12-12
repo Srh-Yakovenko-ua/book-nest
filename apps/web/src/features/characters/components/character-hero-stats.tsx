@@ -10,9 +10,12 @@ import { useId } from "react";
 import type { CharacterRelationshipSummaryQuery } from "@/features/character-relationships";
 
 import { TooltipHint } from "@/components/tooltip-hint";
+import { Skeleton } from "@/components/ui/skeleton";
+import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
 import { type CharacterFactsSummary, factsTotalOf } from "../api/character-facts-summary";
+import { type HeroStatValue, heroStatValueOf } from "../model/character-hero-stat";
 
 type CharacterHeroStatsProps = {
   appearancesCount: number;
@@ -25,8 +28,8 @@ type CharacterHeroStatsProps = {
 };
 
 type HeroNotesStat = {
-  count: Nullable<number>;
   onOpen: Nullable<() => void>;
+  value: HeroStatValue;
 };
 
 type HeroStat = {
@@ -35,7 +38,13 @@ type HeroStat = {
   key: string;
   label: string;
   onSelect: Nullable<() => void>;
-  value: Nullable<number>;
+  value: HeroStatValue;
+};
+
+type HeroStatLabels = {
+  count: (count: number) => string;
+  error: string;
+  loading: string;
 };
 
 const HERO_STAT = {
@@ -55,10 +64,15 @@ export function CharacterHeroStats({
 }: CharacterHeroStatsProps) {
   const t = useTranslations("characters.page.hub.stats");
   const tFacts = useTranslations("characters.facts");
-  const factsTotal = factsTotalOf(facts);
-  const charactersTotal = relationships.data?.totalCount ?? null;
-  const relationshipsTotal = relationships.data?.relationshipCount ?? null;
-  const isBookContext = facts.kind === "book";
+  const factsValue = heroStatValueOf({ count: factsTotalOf(facts), isError: facts.isError });
+  const charactersValue = heroStatValueOf({
+    count: relationships.data?.totalCount ?? null,
+    isError: relationships.isError,
+  });
+  const relationshipsValue = heroStatValueOf({
+    count: relationships.data?.relationshipCount ?? null,
+    isError: relationships.isError,
+  });
 
   const stats: HeroStat[] = [
     {
@@ -67,49 +81,67 @@ export function CharacterHeroStats({
       key: "books",
       label: t("books", { count: appearancesCount }),
       onSelect: appearancesCount === 0 ? null : onOpenAppearances,
-      value: appearancesCount,
+      value: { count: appearancesCount, kind: "count" },
     },
     {
-      hint: isBookContext
-        ? t("hints.facts")
-        : onOpenFacts === null
-          ? tFacts("noAppearances.title")
-          : t("hints.factsChooseBook"),
+      hint: onOpenFacts === null ? tFacts("noAppearances.title") : t("hints.facts"),
       icon: NotebookPen,
       key: "facts",
-      label: factsTotal === null ? t("unknown.facts") : t("facts", { count: factsTotal }),
+      label: statLabelOf({
+        labels: {
+          count: (count) => t("facts", { count }),
+          error: t("unavailable.facts"),
+          loading: t("unknown.facts"),
+        },
+        value: factsValue,
+      }),
       onSelect: onOpenFacts,
-      value: factsTotal,
+      value: factsValue,
     },
     {
-      hint: isBookContext ? t("hints.characters") : t("hints.charactersGlobal"),
+      hint: t("hints.charactersGlobal"),
       icon: Users,
       key: "characters",
-      label:
-        charactersTotal === null
-          ? t("unknown.characters")
-          : t("characters", { count: charactersTotal }),
+      label: statLabelOf({
+        labels: {
+          count: (count) => t("characters", { count }),
+          error: t("unavailable.characters"),
+          loading: t("unknown.characters"),
+        },
+        value: charactersValue,
+      }),
       onSelect: onOpenRelationships,
-      value: charactersTotal,
+      value: charactersValue,
     },
     {
-      hint: isBookContext ? t("hints.relationships") : t("hints.relationshipsGlobal"),
+      hint: t("hints.relationshipsGlobal"),
       icon: Network,
       key: "relationships",
-      label:
-        relationshipsTotal === null
-          ? t("unknown.relationships")
-          : t("relationships", { count: relationshipsTotal }),
+      label: statLabelOf({
+        labels: {
+          count: (count) => t("relationships", { count }),
+          error: t("unavailable.relationships"),
+          loading: t("unknown.relationships"),
+        },
+        value: relationshipsValue,
+      }),
       onSelect: onOpenRelationships,
-      value: relationshipsTotal,
+      value: relationshipsValue,
     },
     {
       hint: t("hints.notes"),
       icon: StickyNote,
       key: "notes",
-      label: notes.count === null ? t("unknown.notes") : t("notes", { count: notes.count }),
+      label: statLabelOf({
+        labels: {
+          count: (count) => t("notes", { count }),
+          error: t("unavailable.notes"),
+          loading: t("unknown.notes"),
+        },
+        value: notes.value,
+      }),
       onSelect: notes.onOpen,
-      value: notes.count,
+      value: notes.value,
     },
   ];
 
@@ -132,6 +164,34 @@ export function CharacterHeroStats({
   );
 }
 
+function HeroStatFigure({ value }: { value: HeroStatValue }) {
+  const tCommon = useTranslations("common");
+
+  switch (value.kind) {
+    case "count":
+      return (
+        <span className="font-heading text-2xl leading-none font-semibold text-ink tabular-nums">
+          {value.count}
+        </span>
+      );
+    case "error":
+      return (
+        <span className="font-heading text-2xl leading-none font-semibold text-error">
+          {HERO_STAT.unknownValue}
+        </span>
+      );
+    case "loading":
+      return (
+        <>
+          <Skeleton aria-hidden className="h-6 w-8 rounded-md" />
+          <span className="sr-only">{tCommon("loading")}</span>
+        </>
+      );
+    default:
+      return assertNever(value);
+  }
+}
+
 function HeroStatItem({ stat }: { stat: HeroStat }) {
   const hintId = useId();
   const Icon = stat.icon;
@@ -139,12 +199,15 @@ function HeroStatItem({ stat }: { stat: HeroStat }) {
     <>
       <span className="flex items-center gap-1.5">
         <Icon aria-hidden className="size-4.5 shrink-0 text-brand" />
-        <span className="font-heading text-2xl leading-none font-semibold text-ink tabular-nums">
-          {stat.value ?? HERO_STAT.unknownValue}
-        </span>
+        <HeroStatFigure value={stat.value} />
       </span>
       <span className="sr-only"> </span>
-      <span className="text-xs leading-snug break-words text-muted-foreground transition-colors group-hover/stat:text-foreground">
+      <span
+        className={cn(
+          "text-xs leading-snug break-words transition-colors group-hover/stat:text-foreground",
+          stat.value.kind === "error" ? "text-error" : "text-muted-foreground",
+        )}
+      >
         {stat.label}
       </span>
     </>
@@ -179,4 +242,17 @@ function HeroStatItem({ stat }: { stat: HeroStat }) {
       </span>
     </>
   );
+}
+
+function statLabelOf({ labels, value }: { labels: HeroStatLabels; value: HeroStatValue }): string {
+  switch (value.kind) {
+    case "count":
+      return labels.count(value.count);
+    case "error":
+      return labels.error;
+    case "loading":
+      return labels.loading;
+    default:
+      return assertNever(value);
+  }
 }

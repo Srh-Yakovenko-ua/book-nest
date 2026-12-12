@@ -296,7 +296,7 @@ function CharacterActions({
           {t("findPath")}
         </Button>
         <Button asChild className="w-full group-data-compact/panel:h-11" variant="outline">
-          <Link href={getCharacterDetailsPath({ bookId, characterId })}>
+          <Link href={getCharacterDetailsPath({ bookId, characterId, tab: "books" })}>
             <UserRound aria-hidden />
             {t("profile")}
           </Link>
