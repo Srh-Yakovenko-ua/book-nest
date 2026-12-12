@@ -16,16 +16,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MobilePageOverviewLink } from "@/components/ui/mobile-page-overview-panel";
 import { assertNever } from "@/lib/assert-never";
+import { cn } from "@/lib/utils";
 
 import type { OpenNoteFullView } from "../hooks/use-note-full-view";
 
 import { noteCategoryLabel } from "../model/note-category-label";
 import { noteEntityHref } from "../model/note-entity";
 import { notesArchiveHref } from "../model/notes-archive-href";
-import { NOTE_CARD_LAYOUT } from "./note-card-layout";
+import { NOTE_CARD_HINT_LAYER, NOTE_CARD_LAYOUT } from "./note-card-layout";
 import { NoteCategoryBadge } from "./note-category-badge";
 import { NoteEntityCover } from "./note-entity-cover";
 import { NoteEntityLocation } from "./note-entity-location";
+import { NoteOpenTrigger } from "./note-open-trigger";
 import { NotePreview } from "./note-preview";
 import { SeriesBookSourceLabel } from "./note-source-label";
 import { NoteSpoilerGate } from "./note-spoiler-gate";
@@ -164,28 +166,43 @@ function BeforeContinuationNote({
   onOpenNote: OpenNoteFullView;
 }) {
   const tCategories = useTranslations("notes.categories");
+  const titleId = useId();
   const category = noteCategoryLabel(note, (value) => tCategories(value));
   const openNote = (trigger: HTMLButtonElement) => onOpenNote(note, trigger);
 
   return (
     <li className={NOTE_CARD_LAYOUT.compact.shell}>
-      <SeriesBookSourceLabel book={note.sourceBook} />
+      <div className={NOTE_CARD_HINT_LAYER}>
+        <SeriesBookSourceLabel book={note.sourceBook} />
+      </div>
 
-      {category === null ? null : <NoteCategoryBadge category={category} className="self-start" />}
+      {category === null ? null : (
+        <NoteCategoryBadge category={category} className={cn(NOTE_CARD_HINT_LAYER, "self-start")} />
+      )}
 
       {note.isSpoiler ? (
         <NoteSpoilerGate entityType={note.entityType} layout="compact" onOpen={openNote} />
       ) : (
-        <NotePreview
-          layout="compact"
-          onExpand={openNote}
-          text={note.text}
-          title={note.title}
-          titleAs="h4"
-        />
+        <>
+          <NoteOpenTrigger
+            layout="compact"
+            onOpen={openNote}
+            title={note.title}
+            titleAs="h4"
+            titleId={titleId}
+          />
+          <NotePreview
+            layout="compact"
+            onExpand={openNote}
+            text={note.text}
+            titleId={note.title === null ? undefined : titleId}
+          />
+        </>
       )}
 
-      <NoteEntityLocation note={note} placement="card" />
+      <div className={cn(NOTE_CARD_HINT_LAYER, "empty:hidden")}>
+        <NoteEntityLocation note={note} placement="card" />
+      </div>
     </li>
   );
 }

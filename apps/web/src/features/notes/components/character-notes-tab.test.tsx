@@ -299,6 +299,22 @@ describe("CharacterNotesTab own notes", () => {
   });
 });
 
+describe("CharacterNotesTab filters", () => {
+  it("explains why filtering by other characters leaves spoiler notes out", async () => {
+    showTab();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.archive.advancedFilters.trigger }),
+    );
+
+    expect(
+      within(await screen.findByRole("dialog")).getByText(
+        "Щоб уникнути спойлерів, фільтрація за іншими персонажами виконується лише серед нотаток без спойлерів.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("CharacterNotesTab list states", () => {
   it("shows the heading without a toolbar or an add button while the first notes load", () => {
     respondToList = () => new Promise<Response>(() => undefined);

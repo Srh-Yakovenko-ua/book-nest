@@ -1,7 +1,5 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -16,28 +14,15 @@ type NotePreviewProps = {
   layout: NoteCardLayout;
   onExpand: (trigger: HTMLButtonElement) => void;
   text: string;
-  title: Nullable<string>;
-  titleAs: NoteTitleAs;
+  titleId?: string;
 };
 
-type NoteTitleAs = "h3" | "h4";
-
-type NoteTitleProps = {
-  as: NoteTitleAs;
-  className?: string;
-  layout: NoteCardLayout;
-  title: string;
-};
-
-export function NotePreview({ layout, onExpand, text, title, titleAs }: NotePreviewProps) {
+export function NotePreview({ layout, onExpand, text, titleId }: NotePreviewProps) {
   const t = useTranslations("notes.card");
   const { isClamped, ref } = useFittedLineClamp<HTMLParagraphElement>(text);
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
-      {title === null ? null : (
-        <NoteTitle as={titleAs} className="w-full" layout={layout} title={title} />
-      )}
       <p
         className={cn(
           "w-full text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-foreground",
@@ -49,7 +34,8 @@ export function NotePreview({ layout, onExpand, text, title, titleAs }: NotePrev
       </p>
       {isClamped ? (
         <Button
-          className="h-auto p-0"
+          aria-describedby={titleId}
+          className="relative z-10 h-auto p-0"
           onClick={(event) => onExpand(event.currentTarget)}
           size="sm"
           variant="link"
@@ -58,19 +44,5 @@ export function NotePreview({ layout, onExpand, text, title, titleAs }: NotePrev
         </Button>
       ) : null}
     </div>
-  );
-}
-
-export function NoteTitle({ as: Heading, className, layout, title }: NoteTitleProps) {
-  return (
-    <Heading
-      className={cn(
-        "min-w-0 font-heading leading-snug font-semibold wrap-anywhere text-ink",
-        NOTE_CARD_LAYOUT[layout].title,
-        className,
-      )}
-    >
-      {title}
-    </Heading>
   );
 }

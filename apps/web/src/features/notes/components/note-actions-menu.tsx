@@ -7,6 +7,7 @@ import { Unlink } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
+import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,11 +29,13 @@ export function NoteActionsMenu({ onDelete, onEdit, onUnlink, triggerRef }: Note
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button aria-label={t("card.menu")} ref={triggerRef} size="icon-sm" variant="ghost">
-          <UiIcon className="text-muted-foreground" name="more" size={16} />
-        </Button>
-      </DropdownMenuTrigger>
+      <TooltipHint label={t("card.menu")}>
+        <DropdownMenuTrigger asChild>
+          <Button aria-label={t("card.menu")} ref={triggerRef} size="icon-sm" variant="ghost">
+            <UiIcon className="text-muted-foreground" name="more" size={16} />
+          </Button>
+        </DropdownMenuTrigger>
+      </TooltipHint>
       <DropdownMenuContent align="end" className="w-auto">
         {onEdit === null ? null : (
           <>

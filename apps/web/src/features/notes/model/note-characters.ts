@@ -5,6 +5,11 @@ export type NoteCharacterContext = {
   scope: NoteCharacterScope;
 };
 
+export type NoteCharacterCounter = {
+  hiddenCount: number;
+  viewport: "every" | "narrow" | "wide";
+};
+
 export type NoteCharacterOption = {
   avatarUrl: Nullable<string>;
   id: string;
@@ -14,9 +19,8 @@ export type NoteCharacterOption = {
 export type NoteCharacterScope =
   { book: NoteBookPreview; kind: "book" } | { books: readonly NoteBookPreview[]; kind: "global" };
 
-export const NOTE_CHARACTER_CHIPS = {
-  narrowLimit: 2,
-  wideLimit: 3,
+export const NOTE_CHARACTER_AVATARS = {
+  narrowLimit: 3,
 } as const;
 
 const NOTE_CHARACTER_PROFILE = {
@@ -25,6 +29,24 @@ const NOTE_CHARACTER_PROFILE = {
   section: "/characters",
   tabParam: "tab",
 } as const;
+
+export function hiddenCharacterCounters({
+  limit,
+  total,
+}: {
+  limit: number;
+  total: number;
+}): NoteCharacterCounter[] {
+  const { narrowLimit } = NOTE_CHARACTER_AVATARS;
+  const counters: NoteCharacterCounter[] =
+    limit <= narrowLimit
+      ? [{ hiddenCount: total - limit, viewport: "every" }]
+      : [
+          { hiddenCount: total - narrowLimit, viewport: "narrow" },
+          { hiddenCount: total - limit, viewport: "wide" },
+        ];
+  return counters.filter(({ hiddenCount }) => hiddenCount > 0);
+}
 
 export function impliedNoteBookOf(context: NoteCharacterContext): Nullable<NoteBookPreview> {
   if (context.scope.kind === "book") return context.scope.book;

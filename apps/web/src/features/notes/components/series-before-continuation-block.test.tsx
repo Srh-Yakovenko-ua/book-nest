@@ -192,6 +192,35 @@ describe("SeriesBeforeContinuationBlock recap notes", () => {
     expect(onOpenNote).toHaveBeenCalledWith(spoiler, expect.any(HTMLButtonElement));
   });
 
+  it.each([
+    { kind: "titled", title: "Клятва фрименів", trigger: "Клятва фрименів" },
+    { kind: "untitled", title: null, trigger: "Відкрити нотатку" },
+  ])("opens the full view of an ordinary $kind note", async ({ title, trigger }) => {
+    const note = recapNote("note-1", { id: "book-1", seriesPosition: 1, title: "Дюна" }, { title });
+    const { onOpenNote } = renderBlock(beforeNextBook({ notes: [note] }));
+    const openTrigger = within(firstRecapItem()).getByRole("button", { name: trigger });
+
+    await userEvent.click(openTrigger);
+
+    expect(onOpenNote).toHaveBeenCalledExactlyOnceWith(note, openTrigger);
+  });
+
+  it.each([
+    { kind: "titled", title: "Імператор Пол" },
+    { kind: "untitled", title: null },
+  ])("leaves the gate as the only button of a $kind spoiler note", ({ title }) => {
+    const spoiler = recapNote(
+      "note-1",
+      { id: "book-1", seriesPosition: 1, title: "Дюна" },
+      { isSpoiler: true, title },
+    );
+    renderBlock(beforeNextBook({ notes: [spoiler] }));
+
+    const buttons = within(firstRecapItem()).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAccessibleName("Показати нотатку");
+  });
+
   it("shows the title of a note as a heading above its text", () => {
     renderBlock(
       beforeNextBook({

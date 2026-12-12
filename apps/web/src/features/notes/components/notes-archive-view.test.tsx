@@ -353,6 +353,23 @@ describe("NotesArchiveView layout", () => {
   });
 });
 
+describe("NotesArchiveView filters", () => {
+  it("explains that the character filter of the books archive skips spoiler notes", async () => {
+    mockArchive("books");
+
+    renderArchive("books");
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.notes.archive.advancedFilters.trigger }),
+    );
+
+    expect(
+      within(await screen.findByRole("dialog")).getByText(
+        "Фільтр за персонажами показує лише нотатки без спойлерів.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("NotesArchiveView series overview", () => {
   it("shows the before-continuation recap above the rediscovered note", async () => {
     mockArchive("series", {

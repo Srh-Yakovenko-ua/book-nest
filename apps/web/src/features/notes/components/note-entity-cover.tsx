@@ -27,7 +27,7 @@ export function NoteEntityCover({ alt, cover, href, icon, placement }: NoteEntit
   return (
     <Link
       aria-hidden
-      className="shrink-0 cursor-pointer rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="relative z-10 shrink-0 cursor-pointer rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       href={href}
       tabIndex={-1}
     >

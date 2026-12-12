@@ -6549,7 +6549,8 @@
             "placeholder": "Choose characters...",
             "search": "Search characters",
             "empty": "No characters found in notes",
-            "hint": "The character filter shows only notes without spoilers."
+            "hint": "The character filter shows only notes without spoilers.",
+            "otherHint": "To avoid spoilers, filtering by other characters covers only notes without spoilers."
           }
         },
         "presence": {
@@ -6596,6 +6597,13 @@
     },
     "card": {
       "menu": "Note actions",
+      "open": "Open note",
+      "hints": {
+        "pin": "Pin note",
+        "unpin": "Unpin note",
+        "favorite": "Add to favorites",
+        "unfavorite": "Remove from favorites"
+      },
       "page": "p. {page}",
       "showFull": "Show in full",
       "spoilerGate": {
@@ -6841,7 +6849,8 @@
     },
     "characters": {
       "listLabel": "Linked characters",
-      "showAll": "Show all characters, {count} more"
+      "showAll": "Show all characters, {count} more",
+      "hiddenCount": "{count, plural, one {# more character} other {# more characters}}"
     },
     "unlinkDialog": {
       "title": "Unlink the note from this character?",
