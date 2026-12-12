@@ -1,6 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { CharacterRelationshipListItemView } from "@app/shared";
+import type {
+  BookCharacterRosterItem,
+  BookView,
+  CharacterRelationshipListItemView,
+} from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
@@ -11,6 +16,7 @@ import { makeBookView } from "@/features/books/components/book-details.fixtures"
 import {
   makeCharacterPage,
   makeEditableRelationship,
+  makeRelationshipDetails,
   makeRelationshipGraph,
   makeRelationshipListItem,
   makeRelationshipPage,
@@ -27,7 +33,7 @@ import {
   within,
 } from "@/test-utils";
 
-import { makeBookCharacterSummary } from "../model/characters.fixtures";
+import { makeBookCharacterSummary, makeCharacterDetails } from "../model/characters.fixtures";
 import { BookCharactersPanel } from "./book-characters-panel";
 
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -41,14 +47,22 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
+type BookServer = {
+  charactersAheadOfReader: number;
+  relationships: CharacterRelationshipListItemView[];
+  roster: BookCharacterRosterItem[];
+};
+
 type PanelRender = {
+  book?: BookView;
   onUrlUpdate?: OnUrlUpdateFunction;
   search?: string;
 };
 
+const characters = messages.characters;
 const copy = messages.relationships;
 const editor = copy.editor;
-const viewModes = messages.characters.viewModes;
+const viewModes = characters.viewModes;
 
 const { book: BOOK, ciri: CIRI, geralt: GERALT } = RELATIONSHIP_FIXTURE;
 
@@ -69,19 +83,50 @@ const READING_BOOK = makeBookView({
   title: BOOK.title,
 });
 
+const FINISHED_BOOK = makeBookView({
+  id: BOOK.id,
+  readingStatus: "finished",
+  title: BOOK.title,
+});
+
 const API = {
+  details: `/api/character-relationships/${RELATIONSHIP_FIXTURE.relationshipId}`,
+  duplicates: "/api/characters/duplicate-candidates",
   graph: `/api/books/${BOOK.id}/character-graph`,
   layout: "/api/character-graph-layouts",
   relationships: "/api/character-relationships",
   roster: `/api/books/${BOOK.id}/characters`,
+  suggestions: `/api/books/${BOOK.id}/character-suggestions`,
   summary: `/api/books/${BOOK.id}/character-summary`,
 } as const;
 
 const RELATIONSHIP = makeRelationshipListItem();
 
+const RELATIONSHIPS_SEARCH = "?tab=characters&charactersView=relationships";
+
+const ROSTER = {
+  ciri: makeRosterCharacter(CIRI),
+  geralt: makeRosterCharacter(GERALT),
+} as const;
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+let respondToSummary: (url: URL) => Promise<Response>;
+let server: BookServer;
+
 mockIntersectionObserver();
+
+function bookSummary(url: URL): Promise<Response> {
+  const unseenCharacters = url.searchParams.has("contextBookId")
+    ? 0
+    : server.charactersAheadOfReader;
+  return json(
+    makeBookCharacterSummary({
+      bookId: BOOK.id,
+      totalVisibleCharacters: server.roster.length + unseenCharacters,
+    }),
+  );
+}
 
 function createBodies(): unknown[] {
   return fetchMock.mock.calls.flatMap(([input, init]) => {
@@ -96,11 +141,28 @@ function endingWith(text: string): RegExp {
   return new RegExp(`${text}$`);
 }
 
+async function findMode(name: string): Promise<HTMLElement> {
+  const modes = await screen.findByRole("radiogroup", { name: viewModes.label });
+  return within(modes).getByRole("radio", { name });
+}
+
 function getRequests(pathname: string): URL[] {
   return fetchMock.mock.calls
     .filter(([, init]) => (init?.method ?? "GET") === "GET")
     .map(([input]) => new URL(String(input), "http://localhost"))
     .filter((url) => url.pathname === pathname);
+}
+
+function holdSummary(): () => void {
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  respondToSummary = async (url) => {
+    await released;
+    return bookSummary(url);
+  };
+  return release;
 }
 
 function json(body: unknown, status = 200): Promise<Response> {
@@ -116,12 +178,6 @@ function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
   const event = events.at(-1);
   if (event === undefined) throw new Error("no url update");
   return event.searchParams;
-}
-
-function modeSwitch(name: string): HTMLElement {
-  return within(screen.getByRole("radiogroup", { name: viewModes.label })).getByRole("radio", {
-    name,
-  });
 }
 
 function openLabel(item: CharacterRelationshipListItemView): string {
@@ -140,6 +196,14 @@ async function pickType(type: string) {
   await userEvent.click(await screen.findByRole("option", { name: new RegExp(`^${type}`) }));
 }
 
+function queryMapLink() {
+  return screen.queryByRole("link", { name: viewModes.openGraph });
+}
+
+function queryModes() {
+  return screen.queryByRole("radiogroup", { name: viewModes.label });
+}
+
 function relationshipScopeParams() {
   return getRequests(API.relationships).map((url) => ({
     contextBookId: url.searchParams.get("contextBookId"),
@@ -148,10 +212,22 @@ function relationshipScopeParams() {
   }));
 }
 
-function renderPanel({ onUrlUpdate, search = "?tab=characters" }: PanelRender = {}) {
+function relationshipsMatching(url: URL): CharacterRelationshipListItemView[] {
+  const categories = url.searchParams.getAll("categories");
+  if (categories.length === 0) return server.relationships;
+  return server.relationships.filter(({ relationship }) =>
+    categories.some((category) => category === relationship.category),
+  );
+}
+
+function renderPanel({
+  book = READING_BOOK,
+  onUrlUpdate,
+  search = "?tab=characters",
+}: PanelRender = {}) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <BookCharactersPanel book={READING_BOOK} />
+      <BookCharactersPanel book={book} />
     </NuqsTestingAdapter>,
   );
 }
@@ -159,26 +235,82 @@ function renderPanel({ onUrlUpdate, search = "?tab=characters" }: PanelRender = 
 function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
   const route = `${init?.method ?? "GET"} ${url.pathname}`;
+  if (route.startsWith(`DELETE ${API.roster}/`)) return unlinkFromBook(url);
+  if (route.startsWith(`GET ${API.roster}/`) && route.endsWith("/facts")) {
+    return json(makeCharacterPage([]));
+  }
   switch (route) {
+    case `GET ${API.details}`:
+      return json(makeRelationshipDetails());
+    case `GET ${API.duplicates}`:
+      return json({ candidates: [] });
     case `GET ${API.graph}`:
       return json(makeRelationshipGraph({ edges: [] }));
     case `GET ${API.layout}`:
       return json({ message: "Layout not found" }, 404);
     case `GET ${API.relationships}`:
-      return json(makeRelationshipPage([RELATIONSHIP]));
+      return json(makeRelationshipPage(relationshipsMatching(url)));
     case `GET ${API.roster}`:
-      return json(makeCharacterPage([GERALT, CIRI].map(makeRosterCharacter)));
+      return json(makeCharacterPage(rosterMatching(url)));
+    case `GET ${API.suggestions}`:
+      return json({ suggestions: [] });
     case `GET ${API.summary}`:
-      return json(makeBookCharacterSummary({ bookId: BOOK.id }));
+      return respondToSummary(url);
     case `POST ${API.relationships}`:
       return json(makeEditableRelationship(), 201);
+    case `POST ${API.roster}`:
+      seed({ roster: [...server.roster, ROSTER.ciri] });
+      return json(makeCharacterDetails(CIRI), 201);
     default:
       return Promise.reject(new Error(`unexpected fetch: ${route}`));
   }
 }
 
+function rosterMatching(url: URL): BookCharacterRosterItem[] {
+  const search = url.searchParams.get("search") ?? "";
+  return server.roster.filter(({ name }) => name.includes(search));
+}
+
+function seed(overrides: Partial<BookServer>) {
+  server = { ...server, ...overrides };
+}
+
+async function settleRequests(queryClient: QueryClient, heldRequests = 0) {
+  await waitFor(() => expect(queryClient.isFetching()).toBe(heldRequests));
+}
+
+async function unlinkCharacter(name: string) {
+  await screen.findByRole("heading", { name });
+  const card = screen
+    .getAllByRole("listitem")
+    .find((item) => within(item).queryByRole("heading", { name }) !== null);
+  if (card === undefined) throw new Error(`no card for ${name}`);
+  await userEvent.click(within(card).getByRole("button", { name: characters.card.menu }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: characters.card.unlink }));
+  const confirmation = await screen.findByRole("alertdialog", { name: characters.unlink.title });
+  const confirm = within(confirmation).getByRole("button", { name: characters.unlink.confirm });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await userEvent.click(confirm);
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+}
+
+function unlinkFromBook(url: URL): Promise<Response> {
+  seed({
+    roster: server.roster.filter(
+      ({ characterId }) => url.pathname !== `${API.roster}/${characterId}`,
+    ),
+  });
+  return Promise.resolve(new Response(null, { status: 204 }));
+}
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  respondToSummary = bookSummary;
+  server = {
+    charactersAheadOfReader: 0,
+    relationships: [RELATIONSHIP],
+    roster: [ROSTER.geralt, ROSTER.ciri],
+  };
   fetchMock.mockReset();
   fetchMock.mockImplementation(respond);
   vi.stubGlobal("fetch", fetchMock);
@@ -194,7 +326,7 @@ describe("BookCharactersPanel list mode", () => {
     renderPanel();
 
     expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
-    expect(modeSwitch(viewModes.list)).toBeChecked();
+    expect(await findMode(viewModes.list)).toBeChecked();
     expect(getRequests(API.relationships)).toEqual([]);
   });
 });
@@ -204,7 +336,7 @@ describe("BookCharactersPanel relationships mode", () => {
     const events: UrlUpdateEvent[] = [];
     renderPanel({ onUrlUpdate: (event) => events.push(event) });
 
-    await userEvent.click(modeSwitch(viewModes.relationships));
+    await userEvent.click(await findMode(viewModes.relationships));
 
     await waitFor(() => expect(lastUrl(events).get("charactersView")).toBe("relationships"));
     expect(lastUrl(events).get("tab")).toBe("characters");
@@ -213,7 +345,7 @@ describe("BookCharactersPanel relationships mode", () => {
   it("lists the relationships of this book without a reading-context book", async () => {
     renderPanel();
 
-    await userEvent.click(modeSwitch(viewModes.relationships));
+    await userEvent.click(await findMode(viewModes.relationships));
 
     expect(
       await screen.findByRole("button", { name: openLabel(RELATIONSHIP) }),
@@ -231,7 +363,7 @@ describe("BookCharactersPanel relationships mode", () => {
     });
     await screen.findByRole("button", { name: openLabel(RELATIONSHIP) });
 
-    await userEvent.click(modeSwitch(viewModes.list));
+    await userEvent.click(await findMode(viewModes.list));
 
     await waitFor(() => expect(lastUrl(events).has("charactersView")).toBe(false));
     expect(lastUrl(events).get("tab")).toBe("characters");
@@ -250,7 +382,7 @@ describe("BookCharactersPanel relationships mode", () => {
     expect(lastUrl(events).has("relCat")).toBe(false);
     expect(lastUrl(events).get("charactersView")).toBe("relationships");
     expect(lastUrl(events).get("tab")).toBe("characters");
-    expect(modeSwitch(viewModes.relationships)).toBeChecked();
+    expect(await findMode(viewModes.relationships)).toBeChecked();
   });
 
   it("creates a relationship pinned to this book without asking for a book", async () => {
@@ -290,12 +422,10 @@ describe("BookCharactersPanel relationship map entry", () => {
     renderPanel();
     await screen.findByRole("heading", { name: GERALT.name });
 
-    expect(
-      within(screen.getByRole("radiogroup", { name: viewModes.label })).queryByRole("radio", {
-        name: viewModes.graph,
-      }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: viewModes.openGraph })).toHaveAttribute(
+    const modes = await screen.findByRole("radiogroup", { name: viewModes.label });
+
+    expect(within(modes).queryByRole("radio", { name: viewModes.graph })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toHaveAttribute(
       "href",
       GRAPH_PATH,
     );
@@ -308,5 +438,317 @@ describe("BookCharactersPanel relationship map entry", () => {
 
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(GRAPH_PATH));
     expect(getRequests(API.graph)).toEqual([]);
+  });
+
+  it("shows the list for the legacy graph deep link of a book with one character", async () => {
+    const events: UrlUpdateEvent[] = [];
+    seed({ relationships: [], roster: [ROSTER.geralt] });
+    renderPanel({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?tab=characters&charactersView=graph",
+    });
+
+    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+    expect(await findMode(viewModes.list)).toBeChecked();
+    await waitFor(() => expect(lastUrl(events).has("charactersView")).toBe(false));
+    expect(lastUrl(events).get("tab")).toBe("characters");
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("follows the legacy graph deep link only once the characters are counted", async () => {
+    const events: UrlUpdateEvent[] = [];
+    const releaseSummary = holdSummary();
+    const { queryClient } = renderPanel({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?tab=characters&charactersView=graph",
+    });
+    await waitFor(() => expect(getRequests(API.summary)).not.toHaveLength(0));
+    await settleRequests(queryClient, 1);
+
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+
+    releaseSummary();
+
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(GRAPH_PATH));
+  });
+});
+
+describe("BookCharactersPanel without characters", () => {
+  beforeEach(() => {
+    seed({ relationships: [], roster: [] });
+  });
+
+  it("offers nothing but adding the first character", async () => {
+    const { queryClient } = renderPanel();
+
+    expect(
+      await screen.findByRole("heading", { name: characters.empty.title }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(getRequests(API.relationships)).not.toHaveLength(0));
+    await settleRequests(queryClient);
+
+    expect(queryModes()).not.toBeInTheDocument();
+    expect(queryMapLink()).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: characters.empty.add })).toHaveLength(1);
+  });
+
+  it("opens the add dialog from the empty list", async () => {
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: characters.empty.add }));
+
+    expect(await screen.findByRole("dialog", { name: characters.add.title })).toBeInTheDocument();
+  });
+
+  it("drops the relationships mode from the URL and keeps the other params", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderPanel({
+      onUrlUpdate: (event) => events.push(event),
+      search: `${RELATIONSHIPS_SEARCH}&characterSort=name`,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: characters.empty.title }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(lastUrl(events).has("charactersView")).toBe(false));
+    expect(lastUrl(events).get("tab")).toBe("characters");
+    expect(lastUrl(events).get("characterSort")).toBe("name");
+  });
+});
+
+describe("BookCharactersPanel relationships mode with one character", () => {
+  const needsSecond = characters.needsSecond;
+
+  beforeEach(() => {
+    seed({ relationships: [], roster: [ROSTER.geralt] });
+  });
+
+  it("asks for a second character instead of offering a relationship or the map", async () => {
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    expect(await screen.findByRole("heading", { name: needsSecond.title })).toBeInTheDocument();
+    await settleRequests(queryClient);
+
+    expect(screen.getByText(needsSecond.description)).toBeInTheDocument();
+    expect(await findMode(viewModes.relationships)).toBeChecked();
+    expect(queryMapLink()).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.toolbar.create })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks for a second character in a finished book too", async () => {
+    renderPanel({ book: FINISHED_BOOK, search: RELATIONSHIPS_SEARCH });
+
+    expect(await screen.findByRole("heading", { name: needsSecond.title })).toBeInTheDocument();
+  });
+
+  it("opens the add dialog from the relationships mode", async () => {
+    renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    await userEvent.click(await screen.findByRole("button", { name: characters.empty.add }));
+
+    expect(await screen.findByRole("dialog", { name: characters.add.title })).toBeInTheDocument();
+  });
+
+  it("offers the map and a relationship once the second character is added", async () => {
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+    await userEvent.click(await screen.findByRole("button", { name: characters.empty.add }));
+    const dialog = await screen.findByRole("dialog", { name: characters.add.title });
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: characters.add.searchLabel }),
+      CIRI.name,
+    );
+    await userEvent.click(
+      await within(dialog).findByRole("button", {
+        name: characters.add.createNew.replace("{name}", CIRI.name),
+      }),
+    );
+
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
+    expect(await findMode(viewModes.relationships)).toBeChecked();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await settleRequests(queryClient);
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it("offers a relationship but no map when the second character is ahead of the reader", async () => {
+    seed({ charactersAheadOfReader: 1 });
+    renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    expect(await screen.findByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
+    expect(await findMode(viewModes.relationships)).toBeChecked();
+    expect(queryMapLink()).not.toBeInTheDocument();
+  });
+});
+
+describe("BookCharactersPanel relationships mode with two characters", () => {
+  it("offers the map and the first relationship", async () => {
+    seed({ relationships: [] });
+    renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.empty.book.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+  });
+
+  it("counts the characters only within the reading position", async () => {
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+    await screen.findByRole("button", { name: openLabel(RELATIONSHIP) });
+    await screen.findByRole("link", { name: viewModes.openGraph });
+    await settleRequests(queryClient);
+
+    const contexts = getRequests(API.summary).map((url) => url.searchParams.get("contextBookId"));
+    expect(new Set(contexts)).toEqual(new Set([BOOK.id]));
+  });
+
+  it("keeps the switcher and the map when the filters match nothing", async () => {
+    renderPanel({ search: `${RELATIONSHIPS_SEARCH}&relCat=romantic` });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.noResults.title }),
+    ).toBeInTheDocument();
+    expect(await findMode(viewModes.relationships)).toBeChecked();
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+  });
+});
+
+describe("BookCharactersPanel relationships that outlived their characters", () => {
+  const SHRUNKEN_ROSTERS = [
+    { count: 0, roster: [] },
+    { count: 1, roster: [ROSTER.geralt] },
+  ];
+
+  it.each(SHRUNKEN_ROSTERS)(
+    "opens a recorded relationship with $count characters left",
+    async ({ roster }) => {
+      seed({ roster });
+      renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+      await userEvent.click(await screen.findByRole("button", { name: openLabel(RELATIONSHIP) }));
+
+      expect(await screen.findByRole("dialog", { name: copy.details.title })).toBeInTheDocument();
+    },
+  );
+
+  it.each(SHRUNKEN_ROSTERS)(
+    "keeps the switcher without offering a new relationship with $count characters left",
+    async ({ roster }) => {
+      seed({ roster });
+      const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+      await screen.findByRole("button", { name: openLabel(RELATIONSHIP) });
+      await settleRequests(queryClient);
+
+      expect(await findMode(viewModes.relationships)).toBeChecked();
+      expect(screen.queryByRole("button", { name: copy.toolbar.create })).not.toBeInTheDocument();
+      expect(queryMapLink()).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the relationships mode when the filters hide every record of an empty book", async () => {
+    seed({ roster: [] });
+    renderPanel({ search: `${RELATIONSHIPS_SEARCH}&relCat=romantic` });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.noResults.title }),
+    ).toBeInTheDocument();
+    expect(await findMode(viewModes.relationships)).toBeChecked();
+  });
+});
+
+describe("BookCharactersPanel after an unlink", () => {
+  it("takes the map away when one character is left", async () => {
+    seed({ relationships: [] });
+    renderPanel();
+    await screen.findByRole("link", { name: viewModes.openGraph });
+
+    await unlinkCharacter(CIRI.name);
+
+    expect(await findMode(viewModes.list)).toBeChecked();
+    await waitFor(() => expect(queryMapLink()).not.toBeInTheDocument());
+  });
+
+  it("takes the switcher away when no character is left", async () => {
+    seed({ relationships: [], roster: [ROSTER.geralt] });
+    renderPanel();
+    await findMode(viewModes.list);
+
+    await unlinkCharacter(GERALT.name);
+
+    expect(
+      await screen.findByRole("heading", { name: characters.empty.title }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(queryModes()).not.toBeInTheDocument());
+  });
+
+  it("moves focus to the add button of the empty list when no character is left", async () => {
+    seed({ relationships: [], roster: [ROSTER.geralt] });
+    renderPanel();
+
+    await unlinkCharacter(GERALT.name);
+    await screen.findByRole("heading", { name: characters.empty.title });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: characters.empty.add })).toHaveFocus(),
+    );
+  });
+});
+
+describe("BookCharactersPanel with an unknown character count", () => {
+  beforeEach(() => {
+    seed({ relationships: [] });
+  });
+
+  it("offers nothing it may have to take back until the characters are counted", async () => {
+    const events: UrlUpdateEvent[] = [];
+    const releaseSummary = holdSummary();
+    const { queryClient } = renderPanel({
+      onUrlUpdate: (event) => events.push(event),
+      search: RELATIONSHIPS_SEARCH,
+    });
+    await waitFor(() => expect(getRequests(API.relationships)).not.toHaveLength(0));
+    await settleRequests(queryClient, 1);
+
+    expect(queryModes()).not.toBeInTheDocument();
+    expect(queryMapLink()).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.list.empty.create })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: characters.needsSecond.title }),
+    ).not.toBeInTheDocument();
+    expect(events).toEqual([]);
+
+    releaseSummary();
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.empty.book.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("reports a failed count and recovers through the retry", async () => {
+    respondToSummary = () => json({ message: "boom" }, 500);
+    renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: characters.needsSecond.title }),
+    ).not.toBeInTheDocument();
+
+    respondToSummary = bookSummary;
+    await userEvent.click(within(alert).getByRole("button", { name: copy.list.error.retry }));
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.empty.book.title }),
+    ).toBeInTheDocument();
   });
 });

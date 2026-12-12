@@ -1,8 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+import type { BookView } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
@@ -58,6 +60,7 @@ const bookSummary = makeBookCharacterSummary({
 });
 
 const fetchMock = vi.fn();
+const onAdd = vi.fn<() => void>();
 const viewport = mockIntersectionObserver();
 
 let respondToRoster: (url: string) => Promise<Response> | Response;
@@ -93,7 +96,7 @@ function nextPageRequestCount(): number {
 function renderTab(search = "", tabBook = book, onUrlUpdate?: OnUrlUpdateFunction) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <BookCharactersTab book={tabBook} />
+      <TabHarness tabBook={tabBook} />
     </NuqsTestingAdapter>,
   );
 }
@@ -122,6 +125,11 @@ function rosterRequestUrls(): string[] {
     .filter(([, init]) => ((init as RequestInit | undefined)?.method ?? "GET") === "GET")
     .map(([input]) => String(input))
     .filter((url) => url.includes("/characters?"));
+}
+
+function TabHarness({ tabBook }: { tabBook: BookView }) {
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  return <BookCharactersTab addButtonRef={addButtonRef} book={tabBook} onAdd={onAdd} />;
 }
 
 function twoPageRoster(url: string): Response {

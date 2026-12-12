@@ -49,6 +49,7 @@ const PICKER = {
 type AddCharacterDialogProps = {
   book: BookView;
   bookContext: BookCharacterSummaryQuery;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   onOpenDetails: (characterId: string) => void;
   onOpenEdit: (characterId: string) => void;
@@ -66,6 +67,7 @@ type DuplicateWarning = {
 export function AddCharacterDialog({
   book,
   bookContext,
+  onCloseAutoFocus,
   onOpenChange,
   onOpenDetails,
   onOpenEdit,
@@ -75,7 +77,7 @@ export function AddCharacterDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>

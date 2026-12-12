@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import type { ComponentProps } from "react";
 
 import { UpdateCharacterSchema } from "@app/shared";
+import { useRef } from "react";
 import { expect, waitFor, within } from "storybook/test";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
@@ -111,9 +112,14 @@ type MeasuredName = {
 
 type RealPointer = Awaited<ReturnType<typeof loadRealPointer>>;
 
-type RosterStoryArgs = ComponentProps<typeof BookCharactersTab> & {
+type RosterStoryArgs = ComponentProps<typeof BookCharactersTabStory> & {
   roster: BookCharacterRosterItem[];
 };
+
+function BookCharactersTabStory({ book }: Pick<ComponentProps<typeof BookCharactersTab>, "book">) {
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  return <BookCharactersTab addButtonRef={addButtonRef} book={book} onAdd={() => undefined} />;
+}
 
 function boxOf(element: Element) {
   const { height, left, top, width } = element.getBoundingClientRect();
@@ -301,7 +307,7 @@ const meta = {
       restoreFetch();
     };
   },
-  component: BookCharactersTab,
+  component: BookCharactersTabStory,
   decorators: [
     (Story) => (
       <div className="mx-auto w-full max-w-3xl p-6">
@@ -310,7 +316,7 @@ const meta = {
     ),
   ],
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true } },
-  render: ({ book }) => <BookCharactersTab book={book} />,
+  render: ({ book }) => <BookCharactersTabStory book={book} />,
   tags: ["ai-generated", "!dev"],
   title: "Characters/BookCharactersTab/RealBrowser",
 } satisfies Meta<RosterStoryArgs>;
