@@ -4,7 +4,7 @@ import type { CharacterRelationshipListItemView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
-import type { EmptyStateAction } from "@/lib/empty-states";
+import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
@@ -25,15 +25,22 @@ const RELATIONSHIP_LIST_GRID = {
   skeletonCount: 4,
 } as const;
 
+export type RelationshipEmptyScope =
+  | { kind: "custom"; onPrimary: () => void; state: EmptyStateEntry }
+  | { kind: "error"; onRetry: () => void }
+  | { kind: "loading" };
+
 export type RelationshipListView = "emptyScope" | "error" | "loading" | "noResults" | "results";
 
 type RelationshipListContentProps = {
   actions: RelationshipActions;
+  emptyScope?: RelationshipEmptyScope;
   items: CharacterRelationshipListItemView[];
   list: RelationshipListQuery;
   onClearCriteria: () => void;
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
+  onRetry: () => void;
   scope: BookOrSeriesRelationshipScope;
   totalCount: number;
   view: RelationshipListView;
@@ -48,11 +55,13 @@ type RelationshipListQuery = ReturnType<typeof useRelationshipList>;
 
 export function RelationshipListContent({
   actions,
+  emptyScope,
   items,
   list,
   onClearCriteria,
   onCreate,
   onOpen,
+  onRetry,
   scope,
   totalCount,
   view,
@@ -60,26 +69,28 @@ export function RelationshipListContent({
   const t = useTranslations("relationships.list");
   const createAction: EmptyStateAction | undefined =
     onCreate === undefined ? undefined : { icon: "plus", label: t("empty.create") };
+  const emptyState =
+    emptyScope?.kind === "custom"
+      ? emptyScope
+      : {
+          onPrimary: onCreate,
+          state: {
+            desc: t(`empty.${scope.kind}.description`),
+            illu: "character-relationships/person-guided-start",
+            primary: createAction,
+            title: t(`empty.${scope.kind}.title`),
+          } satisfies EmptyStateEntry,
+        };
 
   function renderView() {
     switch (view) {
       case "emptyScope":
-        return (
-          <EmptyState
-            onPrimary={onCreate}
-            state={{
-              desc: t(`empty.${scope.kind}.description`),
-              illu: "character-relationships/person-guided-start",
-              primary: createAction,
-              title: t(`empty.${scope.kind}.title`),
-            }}
-          />
-        );
+        return <EmptyState onPrimary={emptyState.onPrimary} state={emptyState.state} />;
       case "error":
         return (
           <RelationshipsErrorState
             description={t("error.description")}
-            onRetry={() => void list.refetch()}
+            onRetry={onRetry}
             retryLabel={t("error.retry")}
             title={t("error.title")}
           />
@@ -146,6 +157,22 @@ export function RelationshipListContent({
       {renderView()}
     </>
   );
+}
+
+export function toEmptyScopeView(
+  emptyScope: RelationshipEmptyScope | undefined,
+): Extract<RelationshipListView, "emptyScope" | "error" | "loading"> {
+  if (emptyScope === undefined) return "emptyScope";
+  switch (emptyScope.kind) {
+    case "custom":
+      return "emptyScope";
+    case "error":
+      return "error";
+    case "loading":
+      return "loading";
+    default:
+      return assertNever(emptyScope);
+  }
 }
 
 export function toRelationshipListView({

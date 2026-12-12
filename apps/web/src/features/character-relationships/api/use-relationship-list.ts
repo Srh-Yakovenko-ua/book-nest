@@ -16,14 +16,17 @@ import { relationshipKeys } from "./relationship-keys";
 
 export function useRelationshipList({
   criteria,
+  enabled = true,
   scope,
 }: {
   criteria: RelationshipListCriteria;
+  enabled?: boolean;
   scope: RelationshipScope;
 }) {
   const scopeParams = toRelationshipScopeParams(scope);
 
   return useInfiniteQuery({
+    enabled,
     getNextPageParam: (lastPage: PaginatedCharacterRelationshipListView) =>
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,

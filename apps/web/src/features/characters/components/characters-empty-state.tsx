@@ -1,5 +1,7 @@
 "use client";
 
+import type { Ref } from "react";
+
 import { useTranslations } from "next-intl";
 
 import type { EmptyStateEntry } from "@/lib/empty-states";
@@ -7,6 +9,7 @@ import type { EmptyStateEntry } from "@/lib/empty-states";
 import { EmptyState } from "@/components/empty-state";
 
 type CharactersEmptyStateProps = {
+  addRef?: Ref<HTMLButtonElement>;
   onAdd: () => void;
 };
 
@@ -14,7 +17,7 @@ type CharactersNoResultsProps = {
   onClear: () => void;
 };
 
-export function CharactersEmptyState({ onAdd }: CharactersEmptyStateProps) {
+export function CharactersEmptyState({ addRef, onAdd }: CharactersEmptyStateProps) {
   const t = useTranslations("characters.empty");
 
   const state: EmptyStateEntry = {
@@ -24,7 +27,7 @@ export function CharactersEmptyState({ onAdd }: CharactersEmptyStateProps) {
     title: t("title"),
   };
 
-  return <EmptyState onPrimary={onAdd} state={state} />;
+  return <EmptyState onPrimary={onAdd} primaryRef={addRef} state={state} />;
 }
 
 export function CharactersNoResults({ onClear }: CharactersNoResultsProps) {

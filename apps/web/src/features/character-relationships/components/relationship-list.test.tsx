@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import type { CharacterRelationshipListItemView } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
+import type { ComponentProps } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,10 @@ import {
 } from "../model/relationships.fixtures";
 import { RelationshipList } from "./relationship-list";
 
+type EmptyScope = NonNullable<ComponentProps<typeof RelationshipList>["emptyScope"]>;
+
 type ListRender = {
+  emptyScope?: EmptyScope;
   onCreate?: () => void;
   onUrlUpdate?: OnUrlUpdateFunction;
   scope?: RelationshipScope;
@@ -116,10 +120,21 @@ function pageNumberOf(url: URL): number {
   return Number(url.searchParams.get("pageNumber"));
 }
 
-function renderList({ onCreate, onUrlUpdate, scope = SCOPES.book, search = "" }: ListRender = {}) {
+function renderList({
+  emptyScope,
+  onCreate,
+  onUrlUpdate,
+  scope = SCOPES.book,
+  search = "",
+}: ListRender = {}) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <RelationshipList onCreate={onCreate} onOpen={openDetails} scope={scope} />
+      <RelationshipList
+        emptyScope={emptyScope}
+        onCreate={onCreate}
+        onOpen={openDetails}
+        scope={scope}
+      />
     </NuqsTestingAdapter>,
   );
 }
@@ -280,6 +295,75 @@ describe("RelationshipList empty states", () => {
     await waitFor(() => expect(lastUrl(events).has("relCat")).toBe(false));
     expect(lastUrl(events).has("relQ")).toBe(false);
     expect(lastUrl(events).get("tab")).toBe("relationships");
+  });
+});
+
+describe("RelationshipList empty scope replacement", () => {
+  const replacement = messages.characters.empty;
+
+  function customScope(onPrimary: () => void): EmptyScope {
+    return {
+      kind: "custom",
+      onPrimary,
+      state: {
+        desc: replacement.description,
+        illu: "empty-characters",
+        primary: { icon: "plus", label: replacement.add },
+        title: replacement.title,
+      },
+    };
+  }
+
+  it("shows the custom state of the page in place of its own empty state", async () => {
+    const onPrimary = vi.fn<() => void>();
+    respondToList = () => json(makeRelationshipPage([]));
+
+    renderList({ emptyScope: customScope(onPrimary) });
+
+    const empty = await findEmptyState(replacement.title);
+    expect(
+      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(empty).getByRole("button", { name: replacement.add }));
+
+    expect(onPrimary).toHaveBeenCalledOnce();
+  });
+
+  it("offers the retry of the page when the page cannot tell why the list is empty", async () => {
+    const onRetry = vi.fn<() => void>();
+    respondToList = () => json(makeRelationshipPage([]));
+
+    renderList({ emptyScope: { kind: "error", onRetry } });
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(alert).getByRole("button", { name: copy.list.error.retry }));
+
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the loading status for an empty list while the page is still deciding", async () => {
+    respondToList = () => json(makeRelationshipPage([]));
+
+    const { queryClient } = renderList({ emptyScope: { kind: "loading" } });
+    await waitFor(() => expect(listRequests()).toHaveLength(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    expect(await screen.findByText(copy.list.loading)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still lists the recorded relationships", async () => {
+    renderList({ emptyScope: customScope(vi.fn<() => void>()) });
+
+    expect(await screen.findByRole("button", { name: openLabel(ITEMS.first) })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: replacement.title })).not.toBeInTheDocument();
   });
 });
 

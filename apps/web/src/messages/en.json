@@ -8845,6 +8845,10 @@
       "third_person_limited": "The narration stays with one character’s perception.",
       "third_person_omniscient": "The narrator knows thoughts and events beyond any single character’s perspective."
     },
+    "needsSecond": {
+      "description": "To create a relationship, the book needs at least two characters.",
+      "title": "Add one more character"
+    },
     "noResults": {
       "clear": "Clear search and filters",
       "description": "Try adjusting your search or filters.",
@@ -11237,7 +11241,7 @@
       "count": "{count, plural, one {# relationship} other {# relationships}}",
       "empty": {
         "book": {
-          "description": "Relationships between the characters of this book will appear here.",
+          "description": "Create the first relationship between the characters of this book.",
           "title": "No relationships in this book yet"
         },
         "character": {

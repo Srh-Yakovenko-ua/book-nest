@@ -1,6 +1,7 @@
 "use client";
 
 import type { BookCharacterRosterItem, BookView, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -9,32 +10,31 @@ import { toast } from "sonner";
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
+import { focusedElement } from "@/features/character-relationships";
 import { useRouter } from "@/i18n/navigation";
 
 import { useBookCharacterSummary } from "../api/use-book-character-summary";
 import { useBookCharactersInfinite } from "../api/use-book-characters-infinite";
 import { useUnlinkCharacter } from "../api/use-unlink-character";
-import { getCharacterDetailsPath, getCharacterEditPath } from "../model/character-routes";
+import { getCharacterDetailsPath } from "../model/character-routes";
 import { toCharacterBookContext } from "../model/characters-roster-query";
 import { useCharactersRosterQuery } from "../model/use-characters-roster-query";
-import { AddCharacterDialog } from "./add-character-dialog";
 import { CharacterCard } from "./character-card";
-import { CharacterCardSkeleton } from "./character-card-skeleton";
 import { CharacterCommandPalette } from "./character-command-palette";
 import { CharactersEmptyState, CharactersNoResults } from "./characters-empty-state";
 import { CharactersErrorState } from "./characters-error-state";
+import { CHARACTERS_ROSTER_GRID, CharactersRosterSkeleton } from "./characters-roster-skeleton";
 import { CharactersToolbar } from "./characters-toolbar";
 import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 
-const SKELETON_COUNT = 6;
-
-const ROSTER_GRID = "grid grid-cols-1 gap-4 @2xl/roster:grid-cols-2";
-
 type BookCharactersTabProps = {
+  addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
   book: BookView;
+  onAdd: () => void;
 };
 
 type RosterListProps = {
+  addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
   bookId: string;
   characters: ReturnType<typeof useBookCharactersInfinite>;
   hasActiveCriteria: boolean;
@@ -42,6 +42,7 @@ type RosterListProps = {
   items: BookCharacterRosterItem[];
   onAdd: () => void;
   onClearCriteria: () => void;
+  onRetry: () => void;
   onUnlink: (characterId: string, trigger: Nullable<HTMLElement>) => void;
 };
 
@@ -50,7 +51,7 @@ type UnlinkTarget = {
   open: boolean;
 };
 
-export function BookCharactersTab({ book }: BookCharactersTabProps) {
+export function BookCharactersTab({ addButtonRef, book, onAdd }: BookCharactersTabProps) {
   const bookId = book.id;
   const tToast = useTranslations("characters.toast");
 
@@ -61,24 +62,29 @@ export function BookCharactersTab({ book }: BookCharactersTabProps) {
   const unlinkCharacter = useUnlinkCharacter();
   const router = useRouter();
 
-  const [addOpen, setAddOpen] = useState(false);
   const [unlinkTarget, setUnlinkTarget] = useState<Nullable<UnlinkTarget>>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const rosterStartRef = useRef<HTMLDivElement>(null);
   const rosterCriteriaKey = JSON.stringify(roster.listParams);
   const previousCriteriaKey = useRef(rosterCriteriaKey);
+  const previousIsEmptyBook = useRef<Nullable<boolean>>(null);
   const unlinkTriggerRef = useRef<Nullable<HTMLElement>>(null);
-  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const rosterItems = (characters.data?.pages ?? []).flatMap((page) => page.items);
   const hasLoadedRoster = characters.data !== undefined;
   const hasRosterError = characters.isError && !hasLoadedRoster;
-  const isEmptyBook =
-    hasLoadedRoster &&
-    !characters.isPlaceholderData &&
-    rosterItems.length === 0 &&
-    !roster.hasActiveCriteria;
+  const isRosterSettled = hasLoadedRoster && !characters.isPlaceholderData;
+  const isEmptyBook = isRosterSettled && rosterItems.length === 0 && !roster.hasActiveCriteria;
   const showControls = !isEmptyBook && (hasLoadedRoster || roster.hasActiveCriteria);
+
+  useEffect(() => {
+    if (!isRosterSettled) return;
+    const wasEmptyBook = previousIsEmptyBook.current;
+    previousIsEmptyBook.current = isEmptyBook;
+    const hasFlipped = wasEmptyBook !== null && wasEmptyBook !== isEmptyBook;
+    if (!hasFlipped || focusedElement() !== null) return;
+    addButtonRef.current?.focus({ preventScroll: true });
+  }, [addButtonRef, isEmptyBook, isRosterSettled]);
 
   useEffect(() => {
     if (previousCriteriaKey.current === rosterCriteriaKey) return;
@@ -104,8 +110,9 @@ export function BookCharactersTab({ book }: BookCharactersTabProps) {
     router.push(getCharacterDetailsPath({ bookId, characterId, tab: "books" }));
   }
 
-  function openEdit(characterId: string) {
-    router.push(getCharacterEditPath({ bookId, characterId }));
+  function retryRoster() {
+    void characters.refetch();
+    if (summary.isLoadingError) void summary.refetch();
   }
 
   function requestUnlink(characterId: string, trigger: Nullable<HTMLElement>) {
@@ -145,7 +152,7 @@ export function BookCharactersTab({ book }: BookCharactersTabProps) {
       {showControls ? (
         <CharactersToolbar
           addButtonRef={addButtonRef}
-          onAdd={() => setAddOpen(true)}
+          onAdd={onAdd}
           roster={roster}
           summary={summary.data}
           summaryPending={summary.isPending}
@@ -153,23 +160,16 @@ export function BookCharactersTab({ book }: BookCharactersTabProps) {
       ) : null}
 
       <RosterList
+        addButtonRef={addButtonRef}
         bookId={bookId}
         characters={characters}
         hasActiveCriteria={roster.hasActiveCriteria}
         hasError={hasRosterError}
         items={rosterItems}
-        onAdd={() => setAddOpen(true)}
+        onAdd={onAdd}
         onClearCriteria={roster.clearSearchAndFilters}
+        onRetry={retryRoster}
         onUnlink={requestUnlink}
-      />
-
-      <AddCharacterDialog
-        book={book}
-        bookContext={bookContext}
-        onOpenChange={setAddOpen}
-        onOpenDetails={openDetails}
-        onOpenEdit={openEdit}
-        open={addOpen}
       />
 
       {unlinkTarget === null ? null : (
@@ -197,6 +197,7 @@ export function BookCharactersTab({ book }: BookCharactersTabProps) {
 }
 
 function RosterList({
+  addButtonRef,
   bookId,
   characters,
   hasActiveCriteria,
@@ -204,6 +205,7 @@ function RosterList({
   items,
   onAdd,
   onClearCriteria,
+  onRetry,
   onUnlink,
 }: RosterListProps) {
   const t = useTranslations("characters.states");
@@ -211,24 +213,17 @@ function RosterList({
   if (hasError) {
     return (
       <div aria-live="assertive" role="alert">
-        <CharactersErrorState onRetry={() => void characters.refetch()} />
+        <CharactersErrorState onRetry={onRetry} />
       </div>
     );
   }
 
   if (characters.isPending || characters.isPlaceholderData) {
-    return (
-      <div aria-busy className={ROSTER_GRID} role="status">
-        <span className="sr-only">{t("loading")}</span>
-        {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-          <CharacterCardSkeleton key={index} />
-        ))}
-      </div>
-    );
+    return <CharactersRosterSkeleton />;
   }
 
   if (items.length === 0 && !hasActiveCriteria) {
-    return <CharactersEmptyState onAdd={onAdd} />;
+    return <CharactersEmptyState addRef={addButtonRef} onAdd={onAdd} />;
   }
 
   if (items.length === 0) {
@@ -237,7 +232,7 @@ function RosterList({
 
   return (
     <div className="flex flex-col gap-6">
-      <ul className={ROSTER_GRID}>
+      <ul className={CHARACTERS_ROSTER_GRID}>
         {items.map((character) => (
           <li className="flex" key={character.id}>
             <CharacterCard

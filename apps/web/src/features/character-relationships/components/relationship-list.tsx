@@ -5,6 +5,7 @@ import { useRef } from "react";
 
 import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
 import type { BookOrSeriesRelationshipScope, RelationshipScope } from "../model/relationship-scope";
+import type { RelationshipEmptyScope } from "./relationship-list-content";
 
 import { useRelationshipList } from "../api/use-relationship-list";
 import { toRelationshipScopeKey } from "../model/relationship-scope";
@@ -12,7 +13,11 @@ import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useRelationshipListQuery } from "../model/use-relationship-list-query";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
 import { CharacterRelationshipGroups } from "./character-relationship-groups";
-import { RelationshipListContent, toRelationshipListView } from "./relationship-list-content";
+import {
+  RelationshipListContent,
+  toEmptyScopeView,
+  toRelationshipListView,
+} from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
 import { RelationshipResultsSection } from "./relationship-results-section";
 
@@ -22,6 +27,7 @@ type FlatRelationshipListProps = Omit<RelationshipListProps, "bookOptions" | "sc
 
 type RelationshipListProps = {
   bookOptions?: readonly RelationshipBookOption[];
+  emptyScope?: RelationshipEmptyScope;
   onCreate?: () => void;
   onDelete?: RelationshipAction;
   onEdit?: RelationshipAction;
@@ -31,6 +37,7 @@ type RelationshipListProps = {
 
 export function RelationshipList({
   bookOptions,
+  emptyScope,
   onCreate,
   onDelete,
   onEdit,
@@ -44,10 +51,11 @@ export function RelationshipList({
       <CharacterRelationshipGroups {...listProps} bookOptions={bookOptions ?? []} scope={scope} />
     );
   }
-  return <FlatRelationshipList {...listProps} scope={scope} />;
+  return <FlatRelationshipList {...listProps} emptyScope={emptyScope} scope={scope} />;
 }
 
 function FlatRelationshipList({
+  emptyScope,
   onCreate,
   onDelete,
   onEdit,
@@ -61,11 +69,14 @@ function FlatRelationshipList({
 
   const items = list.data?.items ?? [];
   const totalCount = list.data?.totalCount ?? items.length;
-  const view = toRelationshipListView({
+  const listView = toRelationshipListView({
     hasActiveCriteria: query.hasActiveCriteria,
     list,
     resultCount: items.length,
   });
+  const isEmptyScope = listView === "emptyScope";
+  const view = isEmptyScope ? toEmptyScopeView(emptyScope) : listView;
+  const isToolbarShown = !isEmptyScope || view === "loading";
   const actions = { onDelete, onEdit };
 
   const captureScrollPosition = useRelationshipScrollRestoration({
@@ -84,19 +95,29 @@ function FlatRelationshipList({
     onOpen(relationshipId);
   }
 
+  function retry() {
+    if (isEmptyScope && emptyScope?.kind === "error") {
+      emptyScope.onRetry();
+      return;
+    }
+    void list.refetch();
+  }
+
   return (
     <RelationshipResultsSection ref={resultsStartRef}>
       <h2 className="sr-only">{t("heading")}</h2>
-      {view === "emptyScope" ? null : (
+      {isToolbarShown ? (
         <RelationshipListToolbar bookOptions={null} onCreate={onCreate} query={query} />
-      )}
+      ) : null}
       <RelationshipListContent
         actions={actions}
+        emptyScope={emptyScope}
         items={items}
         list={list}
         onClearCriteria={query.clearAll}
         onCreate={onCreate}
         onOpen={openDetails}
+        onRetry={retry}
         scope={scope}
         totalCount={totalCount}
         view={view}
