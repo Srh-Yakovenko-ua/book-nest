@@ -1,7 +1,13 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
+
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 
 import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
 import type { BookOrSeriesRelationshipScope, RelationshipScope } from "../model/relationship-scope";
@@ -26,6 +32,7 @@ type FlatRelationshipListProps = Omit<RelationshipListProps, "bookOptions" | "sc
 };
 
 type RelationshipListProps = {
+  banner?: { message: string; state: Nullable<RefetchErrorState> };
   bookOptions?: readonly RelationshipBookOption[];
   emptyScope?: RelationshipEmptyScope;
   onCreate?: () => void;
@@ -36,6 +43,7 @@ type RelationshipListProps = {
 };
 
 export function RelationshipList({
+  banner,
   bookOptions,
   emptyScope,
   onCreate,
@@ -51,10 +59,13 @@ export function RelationshipList({
       <CharacterRelationshipGroups {...listProps} bookOptions={bookOptions ?? []} scope={scope} />
     );
   }
-  return <FlatRelationshipList {...listProps} emptyScope={emptyScope} scope={scope} />;
+  return (
+    <FlatRelationshipList {...listProps} banner={banner} emptyScope={emptyScope} scope={scope} />
+  );
 }
 
 function FlatRelationshipList({
+  banner,
   emptyScope,
   onCreate,
   onDelete,
@@ -76,6 +87,7 @@ function FlatRelationshipList({
   });
   const isEmptyScope = listView === "emptyScope";
   const view = isEmptyScope ? toEmptyScopeView(emptyScope) : listView;
+  const isBannerShown = view === "results" || view === "noResults";
   const isToolbarShown = !isEmptyScope || view === "loading";
   const actions = { onDelete, onEdit };
 
@@ -106,6 +118,9 @@ function FlatRelationshipList({
   return (
     <RelationshipResultsSection ref={resultsStartRef}>
       <h2 className="sr-only">{t("heading")}</h2>
+      {banner === undefined ? null : (
+        <RefetchErrorBanner message={banner.message} state={isBannerShown ? banner.state : null} />
+      )}
       {isToolbarShown ? (
         <RelationshipListToolbar bookOptions={null} onCreate={onCreate} query={query} />
       ) : null}

@@ -7,9 +7,11 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { focusedElement } from "@/features/character-relationships";
 import { useRouter } from "@/i18n/navigation";
 
@@ -30,6 +32,7 @@ import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 type BookCharactersTabProps = {
   addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
   book: BookView;
+  countError: Nullable<RefetchErrorState>;
   onAdd: () => void;
 };
 
@@ -51,8 +54,14 @@ type UnlinkTarget = {
   open: boolean;
 };
 
-export function BookCharactersTab({ addButtonRef, book, onAdd }: BookCharactersTabProps) {
+export function BookCharactersTab({
+  addButtonRef,
+  book,
+  countError,
+  onAdd,
+}: BookCharactersTabProps) {
   const bookId = book.id;
+  const t = useTranslations("characters.states");
   const tToast = useTranslations("characters.toast");
 
   const bookContext = toCharacterBookContext(book);
@@ -149,6 +158,8 @@ export function BookCharactersTab({ addButtonRef, book, onAdd }: BookCharactersT
 
   return (
     <div className="@container/roster flex scroll-mt-4 flex-col gap-5" ref={rosterStartRef}>
+      <RefetchErrorBanner message={t("countError")} state={hasLoadedRoster ? countError : null} />
+
       {showControls ? (
         <CharactersToolbar
           addButtonRef={addButtonRef}

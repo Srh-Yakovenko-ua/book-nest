@@ -4,6 +4,7 @@ import type {
   BookCharacterRosterItem,
   BookView,
   CharacterRelationshipListItemView,
+  Nullable,
 } from "@app/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
@@ -17,9 +18,11 @@ import {
   makeCharacterPage,
   makeEditableRelationship,
   makeRelationshipDetails,
+  makeRelationshipEdge,
   makeRelationshipGraph,
   makeRelationshipListItem,
   makeRelationshipPage,
+  makeRelationshipParticipant,
   makeRosterCharacter,
   RELATIONSHIP_FIXTURE,
 } from "@/features/character-relationships/model/relationships.fixtures";
@@ -92,6 +95,7 @@ const FINISHED_BOOK = makeBookView({
 const API = {
   details: `/api/character-relationships/${RELATIONSHIP_FIXTURE.relationshipId}`,
   duplicates: "/api/characters/duplicate-candidates",
+  editable: `/api/character-relationships/${RELATIONSHIP_FIXTURE.relationshipId}/edit`,
   graph: `/api/books/${BOOK.id}/character-graph`,
   layout: "/api/character-graph-layouts",
   relationships: "/api/character-relationships",
@@ -102,7 +106,17 @@ const API = {
 
 const RELATIONSHIP = makeRelationshipListItem();
 
+const REVERSE_RELATIONSHIP = makeRelationshipListItem({
+  relationship: makeRelationshipEdge({
+    id: "rel-reverse",
+    source: makeRelationshipParticipant(CIRI),
+    target: makeRelationshipParticipant(GERALT),
+  }),
+});
+
 const RELATIONSHIPS_SEARCH = "?tab=characters&charactersView=relationships";
+
+const RETRY_LABELS = [messages.common.retry, characters.states.retry, copy.list.error.retry];
 
 const ROSTER = {
   ciri: makeRosterCharacter(CIRI),
@@ -115,6 +129,12 @@ let respondToSummary: (url: URL) => Promise<Response>;
 let server: BookServer;
 
 mockIntersectionObserver();
+
+async function answerDeletion(answer: string) {
+  const confirmation = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
+  await userEvent.click(within(confirmation).getByRole("button", { name: answer }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+}
 
 function bookSummary(url: URL): Promise<Response> {
   const unseenCharacters = url.searchParams.has("contextBookId")
@@ -137,13 +157,41 @@ function createBodies(): unknown[] {
   });
 }
 
+function deleteRelationship(): Promise<Response> {
+  const id = RELATIONSHIP_FIXTURE.relationshipId;
+  seed({
+    relationships: server.relationships.filter(({ relationship }) => relationship.id !== id),
+  });
+  return json({ bookStateCount: 1, id });
+}
+
 function endingWith(text: string): RegExp {
   return new RegExp(`${text}$`);
+}
+
+function failSummary(): Promise<Response> {
+  return json({ message: "boom" }, 500);
 }
 
 async function findMode(name: string): Promise<HTMLElement> {
   const modes = await screen.findByRole("radiogroup", { name: viewModes.label });
   return within(modes).getByRole("radio", { name });
+}
+
+async function findSettledRetry({
+  label = messages.common.retry,
+  queryClient,
+}: {
+  label?: string;
+  queryClient: QueryClient;
+}): Promise<HTMLElement> {
+  await screen.findByRole("button", { name: label });
+  await settleRequests(queryClient);
+  return screen.getByRole("button", { name: label });
+}
+
+function focusedElement(): Nullable<HTMLElement> {
+  return document.activeElement instanceof HTMLElement ? document.activeElement : null;
 }
 
 function getRequests(pathname: string): URL[] {
@@ -204,6 +252,10 @@ function queryModes() {
   return screen.queryByRole("radiogroup", { name: viewModes.label });
 }
 
+function queryRetryButtons() {
+  return screen.queryAllByRole("button", { name: (name) => RETRY_LABELS.includes(name) });
+}
+
 function relationshipScopeParams() {
   return getRequests(API.relationships).map((url) => ({
     contextBookId: url.searchParams.get("contextBookId"),
@@ -232,6 +284,23 @@ function renderPanel({
   );
 }
 
+async function requestDeletionFromCardMenu() {
+  const { source, target } = RELATIONSHIP.relationship;
+  const menu = copy.card.actions.menu
+    .replace("{source}", source.name)
+    .replace("{target}", target.name);
+  await userEvent.click(await screen.findByRole("button", { name: menu }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.delete }));
+}
+
+async function requestDeletionFromDetails() {
+  await userEvent.click(await screen.findByRole("button", { name: openLabel(RELATIONSHIP) }));
+  const details = await screen.findByRole("dialog", { name: copy.details.title });
+  await userEvent.click(
+    await within(details).findByRole("button", { name: copy.details.actions.delete }),
+  );
+}
+
 function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
   const route = `${init?.method ?? "GET"} ${url.pathname}`;
@@ -240,10 +309,14 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
     return json(makeCharacterPage([]));
   }
   switch (route) {
+    case `DELETE ${API.details}`:
+      return deleteRelationship();
     case `GET ${API.details}`:
       return json(makeRelationshipDetails());
     case `GET ${API.duplicates}`:
       return json({ candidates: [] });
+    case `GET ${API.editable}`:
+      return json(makeEditableRelationship());
     case `GET ${API.graph}`:
       return json(makeRelationshipGraph({ edges: [] }));
     case `GET ${API.layout}`:
@@ -699,6 +772,61 @@ describe("BookCharactersPanel after an unlink", () => {
   });
 });
 
+describe("BookCharactersPanel after the last relationship of a book without characters is deleted", () => {
+  it.each([
+    { origin: "the details dialog", requestDeletion: requestDeletionFromDetails },
+    { origin: "the card menu", requestDeletion: requestDeletionFromCardMenu },
+  ])(
+    "falls back to the empty list and keeps focus on it after a deletion from $origin",
+    async ({ requestDeletion }) => {
+      seed({ roster: [] });
+      const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+      await requestDeletion();
+      await answerDeletion(copy.deleteDialog.confirm);
+      const emptyTitle = await screen.findByRole("heading", { name: characters.empty.title });
+      await settleRequests(queryClient);
+
+      await waitFor(() => expect(document.body).not.toHaveFocus());
+      expect(document.activeElement).toContainElement(emptyTitle);
+    },
+  );
+});
+
+describe("BookCharactersPanel relationship deletion that leaves relationships behind", () => {
+  it("keeps the other card and puts focus on the panel after a deletion from the details dialog", async () => {
+    seed({ relationships: [RELATIONSHIP, REVERSE_RELATIONSHIP] });
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    await requestDeletionFromDetails();
+    await answerDeletion(copy.deleteDialog.confirm);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: openLabel(RELATIONSHIP) }),
+      ).not.toBeInTheDocument(),
+    );
+    await settleRequests(queryClient);
+
+    expect(
+      screen.getByRole("button", { name: openLabel(REVERSE_RELATIONSHIP) }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(document.activeElement).toContainElement(
+      screen.getByRole("radiogroup", { name: viewModes.label }),
+    );
+  });
+
+  it("keeps focus in the panel when a deletion asked for in the card menu is cancelled", async () => {
+    const { container } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    await requestDeletionFromCardMenu();
+    await answerDeletion(copy.deleteDialog.cancel);
+
+    await waitFor(() => expect(container).toContainElement(focusedElement()));
+    expect(screen.getByRole("button", { name: openLabel(RELATIONSHIP) })).toBeInTheDocument();
+  });
+});
+
 describe("BookCharactersPanel with an unknown character count", () => {
   beforeEach(() => {
     seed({ relationships: [] });
@@ -733,10 +861,12 @@ describe("BookCharactersPanel with an unknown character count", () => {
   });
 
   it("reports a failed count and recovers through the retry", async () => {
-    respondToSummary = () => json({ message: "boom" }, 500);
+    respondToSummary = failSummary;
     renderPanel({ search: RELATIONSHIPS_SEARCH });
 
     const alert = await screen.findByRole("alert");
+    expect(screen.queryByText(characters.states.countError)).not.toBeInTheDocument();
+    expect(queryRetryButtons()).toHaveLength(1);
     expect(
       screen.queryByRole("heading", { name: copy.list.empty.book.title }),
     ).not.toBeInTheDocument();
@@ -750,5 +880,128 @@ describe("BookCharactersPanel with an unknown character count", () => {
     expect(
       await screen.findByRole("heading", { name: copy.list.empty.book.title }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("BookCharactersPanel with a failed character count", () => {
+  const countError = characters.states.countError;
+
+  beforeEach(() => {
+    respondToSummary = failSummary;
+  });
+
+  it("reports the failed count next to the loaded roster and offers no map", async () => {
+    const { queryClient } = renderPanel();
+
+    expect(await screen.findByText(countError)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+    await settleRequests(queryClient);
+
+    expect(queryRetryButtons()).toHaveLength(1);
+    expect(queryMapLink()).not.toBeInTheDocument();
+  });
+
+  it("replaces the report with the map link once the retry succeeds", async () => {
+    const { queryClient } = renderPanel();
+    const retry = await findSettledRetry({ queryClient });
+    respondToSummary = bookSummary;
+
+    await userEvent.click(retry);
+
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+    expect(screen.queryByText(countError)).not.toBeInTheDocument();
+  });
+
+  it("keeps focus on the status region after the report goes away", async () => {
+    const { queryClient } = renderPanel();
+    const retry = await findSettledRetry({ queryClient });
+    respondToSummary = bookSummary;
+
+    await userEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText(countError)).not.toBeInTheDocument());
+    await settleRequests(queryClient);
+
+    expect(document.body).not.toHaveFocus();
+    expect(document.activeElement).toHaveRole("status");
+  });
+
+  it("keeps the recorded relationships listed without offering a new one or the map", async () => {
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+
+    expect(await screen.findByText(countError)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: openLabel(RELATIONSHIP) }),
+    ).toBeInTheDocument();
+    await settleRequests(queryClient);
+
+    expect(queryRetryButtons()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: copy.toolbar.create })).not.toBeInTheDocument();
+    expect(queryMapLink()).not.toBeInTheDocument();
+  });
+
+  it("offers a new relationship and the map once the retry succeeds", async () => {
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+    const retry = await findSettledRetry({ queryClient });
+    respondToSummary = bookSummary;
+
+    await userEvent.click(retry);
+
+    expect(await screen.findByRole("button", { name: copy.toolbar.create })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: openLabel(RELATIONSHIP) })).toBeInTheDocument();
+    expect(screen.queryByText(countError)).not.toBeInTheDocument();
+  });
+
+  it("offers the retry again over the same roster when it fails once more", async () => {
+    const { queryClient } = renderPanel();
+    const retry = await findSettledRetry({ queryClient });
+    const failedAttempts = getRequests(API.summary).length;
+
+    await userEvent.click(retry);
+    await waitFor(() => expect(getRequests(API.summary).length).toBeGreaterThan(failedAttempts));
+    await settleRequests(queryClient);
+
+    expect(await screen.findByText(countError)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.common.retry })).toBeEnabled(),
+    );
+    expect(screen.getByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+  });
+
+  it.each([
+    { label: messages.common.retry, origin: "the report", search: "?tab=characters" },
+    {
+      label: copy.list.error.retry,
+      origin: "the empty relationship list",
+      search: RELATIONSHIPS_SEARCH,
+    },
+  ])("keeps the mode switcher while a retry from $origin runs", async ({ label, search }) => {
+    seed({ relationships: [] });
+    const { queryClient } = renderPanel({ search });
+    const retry = await findSettledRetry({ label, queryClient });
+    const releaseSummary = holdSummary();
+
+    await userEvent.click(retry);
+    await settleRequests(queryClient, 1);
+
+    expect(screen.getByRole("radiogroup", { name: viewModes.label })).toBeInTheDocument();
+
+    releaseSummary();
+
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+  });
+
+  it("leaves the only retry to the roster when the roster fails too", async () => {
+    fetchMock.mockImplementation((input, init) =>
+      new URL(String(input), "http://localhost").pathname === API.roster
+        ? json({ message: "boom" }, 500)
+        : respond(input, init),
+    );
+    const { queryClient } = renderPanel();
+
+    await findSettledRetry({ label: characters.states.retry, queryClient });
+
+    expect(queryRetryButtons()).toHaveLength(1);
+    expect(screen.queryByText(countError)).not.toBeInTheDocument();
   });
 });
