@@ -3,7 +3,9 @@ import type { BookNoteSearchScope, NoteCategory, NoteFilter } from "@app/shared"
 import { BookNoteSearchScopeSchema, NOTE_INPUT_LIMITS, NoteEntityTypeSchema } from "@app/shared";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { ReaderSafeBookRules } from "../../characters/index.js";
 
+import { assertNever } from "../../../core/assert-never.js";
 import { escapeLikePattern } from "../../../core/database/like-pattern.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { buildBookTextSearchConditions } from "../../books/index.js";
@@ -20,10 +22,15 @@ export type BookNotesDataset = {
   customCategories: string[] | undefined;
   hasChapter: boolean | undefined;
   hasPage: boolean | undefined;
+  readerSafety: BookNotesReaderSafety;
   search: string | undefined;
   searchIn: BookNoteSearchScope;
   userId: string;
 };
+
+export type BookNotesReaderSafety = { kind: "off" } | { kind: "on"; rules: ReaderSafeBookRules };
+
+export const BOOK_NOTES_READER_SAFETY_OFF: BookNotesReaderSafety = { kind: "off" };
 
 export function buildBookNotesWhere({
   dataset,
@@ -45,6 +52,7 @@ function buildBookNotesDatasetWhere({
   customCategories,
   hasChapter,
   hasPage,
+  readerSafety,
   search,
   searchIn,
   userId,
@@ -63,6 +71,10 @@ function buildBookNotesDatasetWhere({
   }
   if (contextCharacterId !== undefined) {
     conditions.push(linksActiveCharacter({ characterId: contextCharacterId, userId }));
+  }
+  const readerSafetyCondition = buildReaderSafetyWhere(readerSafety);
+  if (readerSafetyCondition !== undefined) {
+    conditions.push(readerSafetyCondition);
   }
 
   if (hasValues(bookIds)) {
@@ -138,6 +150,32 @@ function buildNoteCategoryDimension({
     alternatives.push({ customCategory: { in: customCategories } });
   }
   return alternatives.length === 0 ? undefined : { OR: alternatives };
+}
+
+function buildReaderSafeNotesWhere(rules: ReaderSafeBookRules): Prisma.NoteWhereInput {
+  const fullyVisibleBookIds: string[] = [];
+  const pageBounded: Prisma.NoteWhereInput[] = [];
+  for (const [bookId, rule] of rules) {
+    if (rule.kind === "all") {
+      fullyVisibleBookIds.push(bookId);
+      continue;
+    }
+    pageBounded.push({ bookId, page: { lte: rule.page } });
+  }
+  return { isSpoiler: false, OR: [{ bookId: { in: fullyVisibleBookIds } }, ...pageBounded] };
+}
+
+function buildReaderSafetyWhere(
+  readerSafety: BookNotesReaderSafety,
+): Prisma.NoteWhereInput | undefined {
+  switch (readerSafety.kind) {
+    case "off":
+      return undefined;
+    case "on":
+      return buildReaderSafeNotesWhere(readerSafety.rules);
+    default:
+      return assertNever(readerSafety);
+  }
 }
 
 function linksActiveCharacter({

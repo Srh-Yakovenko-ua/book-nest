@@ -2,14 +2,19 @@ import type { BookNotesFacetsQuery, SeriesNotesFacetsQuery } from "@app/shared";
 
 import { normalizeSearch } from "@app/shared";
 
-import type { BookNotesDataset } from "../infrastructure/book-notes-where.js";
+import type {
+  BookNotesDataset,
+  BookNotesReaderSafety,
+} from "../infrastructure/book-notes-where.js";
 import type { SeriesNotesDataset } from "../infrastructure/series-notes-sql.js";
 
 export function toBookNotesDataset({
   query,
+  readerSafety,
   userId,
 }: {
   query: BookNotesFacetsQuery;
+  readerSafety: BookNotesReaderSafety;
   userId: string;
 }): BookNotesDataset {
   return {
@@ -22,6 +27,7 @@ export function toBookNotesDataset({
     customCategories: query.customCategory,
     hasChapter: query.hasChapter,
     hasPage: query.hasPage,
+    readerSafety,
     search: normalizeSearch(query.search),
     searchIn: query.searchIn,
     userId,

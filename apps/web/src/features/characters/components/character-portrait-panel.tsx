@@ -10,9 +10,8 @@ import { Controller, useController, useWatch } from "react-hook-form";
 import { UiIcon } from "@/components/icons";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Separator } from "@/components/ui/separator";
 
-import type { CharacterEditValues } from "../model/character-edit-form";
+import type { CharacterEditScope, CharacterEditValues } from "../model/character-edit-form";
 import type { CharacterImageUpload } from "./character-image-field";
 
 import { hasSpoilerValue } from "../model/book-spoiler-flags";
@@ -31,19 +30,19 @@ type BookImageSource = ValueOf<typeof BOOK_IMAGE_SOURCE>;
 type CharacterPortraitPanelProps = {
   avatarUrl: Nullable<string>;
   control: Control<CharacterEditValues>;
-  hasBookScope: boolean;
   maskedFields: readonly string[];
   onImageUpload: (upload: CharacterImageUpload) => void;
   portraitUrl: Nullable<string>;
+  scope: CharacterEditScope;
 };
 
 export function CharacterPortraitPanel({
   avatarUrl,
   control,
-  hasBookScope,
   maskedFields,
   onImageUpload,
   portraitUrl,
+  scope,
 }: CharacterPortraitPanelProps) {
   const t = useTranslations("characters.edit");
   const tInheritance = useTranslations("characters.inheritance");
@@ -65,64 +64,61 @@ export function CharacterPortraitPanel({
         </h2>
       </div>
 
-      <div aria-labelledby={avatarTitleId} className="flex flex-col gap-3" role="group">
-        <div className="flex flex-col gap-0.5">
-          <h3 className="text-sm font-semibold text-ink" id={avatarTitleId}>
-            {t("mainAvatar")}
-          </h3>
-          <p className="text-xs text-muted-foreground">{t("mainAvatarHint")}</p>
-        </div>
-        <Controller
-          control={control}
-          name="global.avatarMediaId"
-          render={({ field }) => (
-            <CharacterImageField
-              alt={globalName}
-              fallbackText={globalName}
-              onUpload={(upload) => {
-                onImageUpload(upload);
-                field.onChange(upload.mediaId);
-              }}
-              previewUrl={avatarUrl}
-              reset={
-                field.value === null
-                  ? undefined
-                  : {
-                      label: t("imageRemove"),
-                      onReset: () => field.onChange(null),
-                      tooltip: t("mainAvatarRemoveHint"),
-                    }
-              }
-              uploadLabel={field.value === null ? t("imageAdd") : t("imageReplace")}
-              variant="compact"
-            />
-          )}
-        />
-      </div>
-
-      {hasBookScope ? (
-        <>
-          <Separator />
-          <div className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-ink" id={bookTitleId}>
-              {t("portrait")}
+      {scope === "global" ? (
+        <div aria-labelledby={avatarTitleId} className="flex flex-col gap-3" role="group">
+          <div className="flex flex-col gap-0.5">
+            <h3 className="text-sm font-semibold text-ink" id={avatarTitleId}>
+              {t("mainAvatar")}
             </h3>
-            {isBookFieldMasked(maskedFields, "portrait") ? (
-              <CharacterSpoilerField hidden label={tInheritance("bookOnly")}>
-                {null}
-              </CharacterSpoilerField>
-            ) : (
-              <BookImageSourceField
-                control={control}
-                hasMainAvatar={avatarMediaId !== null}
-                labelledBy={bookTitleId}
-                onImageUpload={onImageUpload}
-                portraitUrl={portraitUrl}
+            <p className="text-xs text-muted-foreground">{t("mainAvatarHint")}</p>
+          </div>
+          <Controller
+            control={control}
+            name="global.avatarMediaId"
+            render={({ field }) => (
+              <CharacterImageField
+                alt={globalName}
+                fallbackText={globalName}
+                onUpload={(upload) => {
+                  onImageUpload(upload);
+                  field.onChange(upload.mediaId);
+                }}
+                previewUrl={avatarUrl}
+                reset={
+                  field.value === null
+                    ? undefined
+                    : {
+                        label: t("imageRemove"),
+                        onReset: () => field.onChange(null),
+                        tooltip: t("mainAvatarRemoveHint"),
+                      }
+                }
+                uploadLabel={field.value === null ? t("imageAdd") : t("imageReplace")}
+                variant="compact"
               />
             )}
-          </div>
-        </>
-      ) : null}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <h3 className="text-sm font-semibold text-ink" id={bookTitleId}>
+            {t("portrait")}
+          </h3>
+          {isBookFieldMasked(maskedFields, "portrait") ? (
+            <CharacterSpoilerField hidden label={tInheritance("bookOnly")}>
+              {null}
+            </CharacterSpoilerField>
+          ) : (
+            <BookImageSourceField
+              control={control}
+              hasMainAvatar={avatarMediaId !== null}
+              labelledBy={bookTitleId}
+              onImageUpload={onImageUpload}
+              portraitUrl={portraitUrl}
+            />
+          )}
+        </div>
+      )}
     </section>
   );
 }

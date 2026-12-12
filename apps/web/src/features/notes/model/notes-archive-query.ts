@@ -132,6 +132,7 @@ export type NotesArchiveState<Scope extends NotesArchiveScope = NotesArchiveScop
 export type NotesDatasetParams = Partial<NotesFixedScope> &
   Partial<Pick<NotesAdvancedValues, NotesValueDimension>> &
   Partial<Record<NotesPresenceDimension, boolean>> & {
+    readerSafe?: boolean;
     search?: string;
     searchIn?: BookNoteSearchScope;
   };

@@ -1163,7 +1163,7 @@ describe("CharactersCatalogView cards", () => {
 
     expect(await screen.findByRole("menuitem", { name: cardCopy.edit })).toHaveAttribute(
       "href",
-      `/characters/${CARD_CHARACTER_ID}/edit?view=global`,
+      `/characters/${CARD_CHARACTER_ID}/edit`,
     );
     expect(
       screen.getByRole("menuitem", { name: messages.characters.page.deleteAction }),

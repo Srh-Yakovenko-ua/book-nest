@@ -348,12 +348,12 @@ describe("CharacterRelationshipGroups row actions", () => {
 describe("CharacterRelationshipGroups profile link", () => {
   it.each([
     {
-      expectedHref: `/characters/${PEOPLE.ciri.id}?view=global`,
+      expectedHref: `/characters/${PEOPLE.ciri.id}`,
       name: "links the counterpart's global profile in the global view",
       scope: SCOPES.global,
     },
     {
-      expectedHref: `/characters/${PEOPLE.ciri.id}?bookId=${BOOKS.context.id}`,
+      expectedHref: `/characters/${PEOPLE.ciri.id}?tab=books&bookId=${BOOKS.context.id}`,
       name: "links the counterpart's profile in the context book",
       scope: SCOPES.inBook,
     },

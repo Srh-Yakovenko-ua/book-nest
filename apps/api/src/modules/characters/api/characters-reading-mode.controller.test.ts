@@ -152,7 +152,7 @@ describe("character details reading-mode masking", () => {
     expect(res.body.appearances[0].hiddenFields).toEqual(["displayName", "status"]);
   });
 
-  it("returns full appearance values in the global profile for the revealed fields", async () => {
+  it("keeps appearance values masked in the global profile even for the revealed fields", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const { bookId } = await createSeriesFirstBook(accessToken, "Dune Saga");
     const characterId = await createInBook(
@@ -173,9 +173,10 @@ describe("character details reading-mode masking", () => {
       accessToken,
     );
     expect(res.status).toBe(HttpStatus.OK);
-    expect(res.body.appearances[0].displayName).toBe("Muad'Dib");
-    expect(res.body.appearances[0].status).toBe("dead");
-    expect(res.body.appearances[0].hiddenFields).toEqual([]);
+    expect(res.body.appearances[0].displayName).toBeNull();
+    expect(res.body.appearances[0].status).toBeNull();
+    expect(res.body.appearances[0].hiddenFields).toEqual(["displayName", "status"]);
+    expect(JSON.stringify(res.body)).not.toContain("Muad'Dib");
   });
 
   it("masks appearances beyond the context book", async () => {
@@ -434,5 +435,147 @@ describe("series default reading context", () => {
       owner.accessToken,
     );
     expect(missing.status).toBe(HttpStatus.NOT_FOUND);
+  });
+});
+
+describe("reveal isolation between book appearances", () => {
+  type BookScopedReveal = {
+    field: "appearanceNotes" | "description" | "displayName" | "personalImpression";
+    values: { contextBook: string; earlierBook: string };
+  };
+
+  const BOOK_SCOPED_REVEALS: BookScopedReveal[] = [
+    {
+      field: "appearanceNotes",
+      values: { contextBook: "Blue-within-blue eyes", earlierBook: "Grey Atreides eyes" },
+    },
+    {
+      field: "description",
+      values: { contextBook: "Walks into the desert blind", earlierBook: "Leads the Fremen" },
+    },
+    {
+      field: "displayName",
+      values: { contextBook: "The Preacher", earlierBook: "Usul" },
+    },
+    {
+      field: "personalImpression",
+      values: { contextBook: "A tragic tyrant", earlierBook: "A brave heir" },
+    },
+  ];
+
+  async function seedTwoAppearances(
+    token: string,
+    { field, values }: BookScopedReveal,
+  ): Promise<{ characterId: string; contextBook: string; earlierBook: string }> {
+    const { bookId: earlierBook, seriesId } = await createSeriesFirstBook(token, "Dune Saga");
+    const contextBook = await addSeriesBook(token, seriesId, 2, "Dune Messiah");
+    const characterId = await createInBook(
+      token,
+      earlierBook,
+      { name: "Paul Atreides" },
+      { [`${field}IsSpoiler`]: true, [field]: values.earlierBook },
+    );
+    await linkExisting(token, contextBook, characterId, {
+      [`${field}IsSpoiler`]: true,
+      [field]: values.contextBook,
+    });
+    return { characterId, contextBook, earlierBook };
+  }
+
+  function appearanceIn(
+    body: { appearances: { bookId: string }[] },
+    bookId: string,
+  ): Record<string, unknown> {
+    const appearance = body.appearances.find((entry) => entry.bookId === bookId);
+    expect(appearance).toBeDefined();
+    return { ...appearance };
+  }
+
+  it.each(BOOK_SCOPED_REVEALS)(
+    "reveals $field only in the context book appearance",
+    async (reveal) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const seed = await seedTwoAppearances(accessToken, reveal);
+
+      const res = await authed(
+        "get",
+        `/api/characters/${seed.characterId}?contextBookId=${seed.contextBook}&revealFieldIds=${reveal.field}`,
+        accessToken,
+      );
+
+      expect(res.status).toBe(HttpStatus.OK);
+      expect(appearanceIn(res.body, seed.contextBook)).toMatchObject({
+        hiddenFields: [],
+        [reveal.field]: reveal.values.contextBook,
+      });
+      expect(appearanceIn(res.body, seed.earlierBook)).toMatchObject({
+        hiddenFields: [reveal.field],
+        [reveal.field]: null,
+      });
+      expect(res.body.hiddenFields).toEqual([reveal.field]);
+      expect(JSON.stringify(res.body)).not.toContain(reveal.values.earlierBook);
+    },
+  );
+
+  it.each(BOOK_SCOPED_REVEALS)(
+    "reveals $field in no appearance of the global profile",
+    async (reveal) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const seed = await seedTwoAppearances(accessToken, reveal);
+
+      const res = await authed(
+        "get",
+        `/api/characters/${seed.characterId}?revealFieldIds=${reveal.field}`,
+        accessToken,
+      );
+
+      expect(res.status).toBe(HttpStatus.OK);
+      for (const bookId of [seed.contextBook, seed.earlierBook]) {
+        expect(appearanceIn(res.body, bookId)).toMatchObject({
+          hiddenFields: [reveal.field],
+          [reveal.field]: null,
+        });
+      }
+      expect(JSON.stringify(res.body)).not.toContain(reveal.values.contextBook);
+      expect(JSON.stringify(res.body)).not.toContain(reveal.values.earlierBook);
+    },
+  );
+
+  it("keeps revealing spoiler global aliases and forms in the global profile", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId } = await createSeriesFirstBook(accessToken, "Dune Saga");
+    const characterId = await createInBook(
+      accessToken,
+      bookId,
+      {
+        aliases: [{ isSpoiler: true, name: "Mahdi of the Fremen", type: "title" }],
+        name: "Paul Atreides",
+      },
+      { description: "Leads the Fremen", descriptionIsSpoiler: true },
+    );
+    const form = await authed("post", `/api/characters/${characterId}/forms`, accessToken).send({
+      isSpoiler: true,
+      name: "Kwisatz Haderach",
+    });
+    expect(form.status).toBe(HttpStatus.CREATED);
+
+    const res = await authed(
+      "get",
+      `/api/characters/${characterId}?revealFieldIds=globalAliases&revealFieldIds=forms&revealFieldIds=description`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.aliases.map((alias: { name: string }) => alias.name)).toEqual([
+      "Mahdi of the Fremen",
+    ]);
+    expect(res.body.forms.map((entry: { name: string }) => entry.name)).toEqual([
+      "Kwisatz Haderach",
+    ]);
+    expect(res.body.appearances[0]).toMatchObject({
+      description: null,
+      hiddenFields: ["description"],
+    });
+    expect(res.body.hiddenFields).toEqual(["description"]);
   });
 });

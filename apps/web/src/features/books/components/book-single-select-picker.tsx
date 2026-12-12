@@ -29,6 +29,7 @@ export type BookSingleSelectPickerLabels = SingleSelectPickerLabels;
 type BookSingleSelectPickerProps = {
   baseParams?: Partial<LibraryListParams>;
   describedBy?: string;
+  excludedBookIds?: readonly string[];
   id: string;
   invalid?: boolean;
   labelledBy: string;
@@ -42,6 +43,7 @@ type BookSingleSelectPickerProps = {
 export function BookSingleSelectPicker({
   baseParams,
   describedBy,
+  excludedBookIds = [],
   id,
   invalid,
   labelledBy,
@@ -91,7 +93,9 @@ export function BookSingleSelectPicker({
         isFetchNextPageError,
         isPending,
         isPlaceholderData,
-        items: (data?.pages ?? []).flatMap((page) => page.items),
+        items: (data?.pages ?? [])
+          .flatMap((page) => page.items)
+          .filter((book) => !excludedBookIds.includes(book.id)),
       }}
       search={search}
       staleResultsClassName="[&_[data-slot=book-thumb]]:opacity-40"

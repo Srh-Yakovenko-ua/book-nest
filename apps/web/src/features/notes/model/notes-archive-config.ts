@@ -1,4 +1,10 @@
-import type { BookNoteSort, NoteEntityType, SeriesNoteSort, ValueOf } from "@app/shared";
+import type {
+  BookNoteSort,
+  NoteEntityType,
+  NoteFilter,
+  SeriesNoteSort,
+  ValueOf,
+} from "@app/shared";
 
 import { BookNoteSortSchema, NOTE_ARCHIVE_SORT_DEFAULT, SeriesNoteSortSchema } from "@app/shared";
 
@@ -11,6 +17,7 @@ export type NotesArchiveConfig = {
   dimensions: readonly NotesArchiveDimension[];
   entityDimension: Extract<NotesFacetDimension, "book" | "series">;
   entityType: NoteEntityType;
+  quickFilters?: readonly NoteFilter[];
   route: string;
   scope: NotesArchiveScope;
   searchRule: NotesSearchRule;

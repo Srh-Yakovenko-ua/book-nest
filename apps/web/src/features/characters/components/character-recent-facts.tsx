@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterFactView, Nullable } from "@app/shared";
+import type { CharacterAggregateFactView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -11,8 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FormSection } from "@/features/books";
 import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
 
-import type { CharacterFactsQuery } from "../api/character-facts-summary";
-import type { CharacterFactsScope } from "../api/character-keys";
+import type { CharacterFactsSummary } from "../api/character-facts-summary";
+import type { CharacterFactCreateDialogOptions } from "./use-character-fact-create-dialog";
 
 import { CharacterFactFullViewDialog } from "./character-fact-full-view-dialog";
 import { CharacterFactLocation } from "./character-fact-location";
@@ -24,54 +24,53 @@ const RECENT_FACTS = {
 } as const;
 
 type CharacterFactsNoBookProps = {
-  onChooseBook: Nullable<() => void>;
+  onOpenBooks: () => void;
 };
 
-type CharacterRecentFactsProps = {
-  facts: CharacterFactsQuery;
+type CharacterRecentFactsProps = CharacterFactCreateDialogOptions & {
+  facts: CharacterFactsSummary;
   onOpenAll: () => void;
-  scope: CharacterFactsScope;
 };
 
 type FactView = {
-  fact: CharacterFactView;
+  fact: CharacterAggregateFactView;
   open: boolean;
 };
 
-export function CharacterFactsNoBook({ onChooseBook }: CharacterFactsNoBookProps) {
-  const t = useTranslations("characters.facts");
+export function CharacterFactsNoBook({ onOpenBooks }: CharacterFactsNoBookProps) {
+  const t = useTranslations("characters.facts.noAppearances");
   const tHub = useTranslations("characters.page.hub.recentFacts");
 
   return (
     <FormSection icon="note" title={tHub("title")}>
       <div className="flex flex-col items-start gap-3">
-        <p className="text-sm text-muted-foreground">
-          {onChooseBook === null ? t("noAppearances.description") : t("noBook.description")}
-        </p>
-        {onChooseBook === null ? null : (
-          <Button onClick={onChooseBook} size="sm" variant="secondary">
-            <UiIcon name="book" size={14} />
-            {t("noBook.action")}
-          </Button>
-        )}
+        <p className="text-sm text-muted-foreground">{t("description")}</p>
+        <Button onClick={onOpenBooks} size="sm" variant="secondary">
+          <UiIcon name="book" size={14} />
+          {t("action")}
+        </Button>
       </div>
     </FormSection>
   );
 }
 
-export function CharacterRecentFacts({ facts, onOpenAll, scope }: CharacterRecentFactsProps) {
+export function CharacterRecentFacts({
+  facts,
+  onOpenAll,
+  ...createOptions
+}: CharacterRecentFactsProps) {
   const t = useTranslations("characters.facts");
   const tHub = useTranslations("characters.page.hub.recentFacts");
   const [factView, setFactView] = useState<Nullable<FactView>>(null);
   const factViewTriggerRef = useRef<Nullable<HTMLElement>>(null);
-  const createDialog = useCharacterFactCreateDialog(scope);
+  const createDialog = useCharacterFactCreateDialog(createOptions);
   useReleaseOrphanedHistorySentinel();
 
   const firstPage = facts.data?.pages[0];
   const recent = (firstPage?.items ?? []).slice(0, RECENT_FACTS.limit);
   const totalCount = firstPage?.totalCount ?? 0;
 
-  function openFact(fact: CharacterFactView, trigger: HTMLElement) {
+  function openFact(fact: CharacterAggregateFactView, trigger: HTMLElement) {
     factViewTriggerRef.current = trigger;
     setFactView({ fact, open: true });
   }
@@ -131,7 +130,11 @@ export function CharacterRecentFacts({ facts, onOpenAll, scope }: CharacterRecen
                     <p className="line-clamp-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-muted-foreground">
                       {fact.text}
                     </p>
-                    <CharacterFactLocation chapter={fact.chapter} page={fact.page} />
+                    <CharacterFactLocation
+                      book={fact.book}
+                      chapter={fact.chapter}
+                      page={fact.page}
+                    />
                   </div>
                   <UiIcon
                     className="text-muted-foreground transition group-hover/fact:translate-x-0.5 group-hover/fact:text-foreground motion-reduce:transition-none"

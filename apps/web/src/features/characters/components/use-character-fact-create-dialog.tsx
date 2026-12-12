@@ -5,19 +5,28 @@ import type { ReactNode, RefObject } from "react";
 
 import { useRef, useState } from "react";
 
-import type { CharacterFactsScope } from "../api/character-keys";
+import type { CharacterFactBookChoice } from "../model/character-fact-books";
 
 import { CharacterFactFormDialog } from "./character-fact-form-dialog";
+
+export type CharacterFactCreateDialogOptions = {
+  books: CharacterFactBookChoice;
+  characterId: string;
+  fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
+  onShowBookRecords: (bookId: string) => void;
+};
 
 type CreateDialogState = {
   open: boolean;
   session: number;
 };
 
-export function useCharacterFactCreateDialog(
-  scope: CharacterFactsScope,
-  fallbackFocusRef?: RefObject<Nullable<HTMLElement>>,
-): {
+export function useCharacterFactCreateDialog({
+  books,
+  characterId,
+  fallbackFocusRef,
+  onShowBookRecords,
+}: CharacterFactCreateDialogOptions): {
   dialog: ReactNode;
   open: (trigger: Nullable<HTMLElement>) => void;
 } {
@@ -37,13 +46,14 @@ export function useCharacterFactCreateDialog(
     dialog:
       state === null ? null : (
         <CharacterFactFormDialog
+          characterId={characterId}
           fallbackFocusRef={fallbackFocusRef ?? returnFocusRef}
           key={state.session}
           onClose={close}
+          onShowBookRecords={onShowBookRecords}
           open={state.open}
           returnFocusRef={returnFocusRef}
-          scope={scope}
-          target={{ mode: "create" }}
+          target={{ books, mode: "create" }}
         />
       ),
     open,

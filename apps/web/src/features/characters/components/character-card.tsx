@@ -150,7 +150,11 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
           </div>
         )
       }
-      href={getCharacterDetailsPath({ bookId, characterId: character.characterId })}
+      href={getCharacterDetailsPath({
+        bookId,
+        characterId: character.characterId,
+        tab: "books",
+      })}
       linkComponent={Link}
       meta={
         hasMetadata ? (

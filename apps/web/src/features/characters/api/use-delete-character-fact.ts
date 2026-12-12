@@ -26,7 +26,6 @@ export function useDeleteCharacterFact() {
     },
     onError: (error, { bookId, characterId }) =>
       refreshCharacterFactsWhenGone({ error, queryClient, scope: { bookId, characterId } }),
-    onSuccess: (_result, { bookId, characterId }) =>
-      refreshCharacterFacts(queryClient, { bookId, characterId }),
+    onSuccess: (_result, { characterId }) => refreshCharacterFacts(queryClient, { characterId }),
   });
 }

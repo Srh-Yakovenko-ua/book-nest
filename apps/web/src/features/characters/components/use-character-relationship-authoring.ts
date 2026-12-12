@@ -8,13 +8,11 @@ import type { CharacterRelationshipScope } from "@/features/character-relationsh
 import { useRelationshipListAuthoring } from "@/features/character-relationships";
 
 export function useCharacterRelationshipAuthoring({
-  appearance,
   appearances,
   character,
   fallbackFocusRef,
   scope,
 }: {
-  appearance: BookCharacterView | undefined;
   appearances: readonly BookCharacterView[];
   character: CharacterDetailsView;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
@@ -25,10 +23,10 @@ export function useCharacterRelationshipAuthoring({
     bookOptions,
     fallbackFocusRef,
     focusCharacter: {
-      avatarUrl: (appearance?.portrait ?? character.avatar)?.urls.thumb ?? null,
+      avatarUrl: character.avatar?.urls.thumb ?? null,
       gender: character.gender,
       id: character.id,
-      name: appearance?.displayName ?? character.name,
+      name: character.name,
     },
     scope,
   });

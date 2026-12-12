@@ -21,7 +21,7 @@ const ROSTER = {
   bookId: "book-1",
   cardBodyInsetPx: 12,
   characterId: "char-1",
-  detailsHref: "/uk/characters/char-1?bookId=book-1",
+  detailsHref: "/uk/characters/char-1?tab=books&bookId=book-1",
   editHref: "/uk/characters/char-1/edit?bookId=book-1",
   name: "Ґеральт",
 } as const;

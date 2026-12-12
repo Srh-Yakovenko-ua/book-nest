@@ -17,6 +17,7 @@ import { Injectable } from "@nestjs/common";
 
 import type { MediaAssetModel } from "../../../generated/prisma/models.js";
 import type { VisibleAliases } from "../domain/alias-groups.js";
+import type { CharacterRevealScope } from "../domain/appearance-reveal-scope.js";
 import type { VisibleForms } from "../domain/visible-forms.js";
 import type {
   CharacterDetailsRow,
@@ -26,6 +27,7 @@ import type {
 } from "../infrastructure/characters.repository.js";
 
 import { MediaService } from "../../media/index.js";
+import { revealedFieldsForAppearance } from "../domain/appearance-reveal-scope.js";
 import { toBookCharacterRosterItem } from "../domain/book-character-roster-item.js";
 import { toCharacterBookOrderKey } from "../domain/character-books.js";
 import {
@@ -88,19 +90,25 @@ export class CharacterViewMapper {
   }
 
   toMaskedDetailsView({
-    revealedFields,
+    revealScope,
     row,
     visibleAliases,
     visibleForms,
   }: {
-    revealedFields: ReadonlySet<CharacterRevealFieldKey>;
+    revealScope: CharacterRevealScope;
     row: CharacterDetailsRow;
     visibleAliases: VisibleAliases<CharacterDetailsRow["aliases"][number]>;
     visibleForms: VisibleForms<CharacterDetailsRow["forms"][number]>;
   }): CharacterDetailsView {
     return toCharacterDetailsView({
       appearances: row.bookAppearances.map((appearance) =>
-        this.mapMaskedAppearance({ appearance, revealedFields }),
+        this.mapMaskedAppearance({
+          appearance,
+          revealedFields: revealedFieldsForAppearance({
+            bookId: appearance.bookId,
+            scope: revealScope,
+          }),
+        }),
       ),
       avatar: this.mediaViewOf(row.avatarMedia),
       character: { ...row, aliases: visibleAliases.aliases },

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { BookCharacterSummaryQuery } from "@app/shared";
 
+import { QueryObserver } from "@tanstack/react-query";
 import { milliseconds } from "date-fns";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { makeBookView } from "@/features/books/components/book-details.fixtures"
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import { characterKeys } from "../api/character-keys";
 import {
   makeCharacterDetails,
   makeCharacterGlobalSummary,
@@ -246,6 +248,38 @@ describe("AddCharacterDialog intent sections", () => {
     await waitFor(() => expect(createBody()).toBeDefined());
     expect(createBody()).toMatchObject({ characterId: "char-7", mode: "existing" });
     expect(onOpenDetails).not.toHaveBeenCalled();
+  });
+
+  it("closes after linking only once the linked character profile has refetched", async () => {
+    respondToSuggestions = () =>
+      jsonResponse({ suggestions: [makeCharacterGlobalSummary({ id: "char-7" })] });
+    const { onOpenChange, queryClient } = renderDialog();
+    const profileKey = characterKeys.details("char-7", { contextBookId: "book-1" });
+    const finishRefetch: { current: () => void } = { current: () => undefined };
+    const fetchProfile = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finishRefetch.current = () => resolve(makeCharacterDetails({ id: "char-7" }));
+        }),
+    );
+    queryClient.setQueryData(profileKey, makeCharacterDetails({ id: "char-7" }));
+    const unsubscribe = new QueryObserver(queryClient, {
+      queryFn: fetchProfile,
+      queryKey: profileKey,
+      staleTime: Infinity,
+    }).subscribe(() => undefined);
+
+    await search("Geralt");
+    expect(await screen.findByText("З інших книг")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Додати" }));
+
+    await waitFor(() => expect(fetchProfile).toHaveBeenCalled());
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    finishRefetch.current();
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    unsubscribe();
   });
 
   it("creates the normalized query without a second screen", async () => {

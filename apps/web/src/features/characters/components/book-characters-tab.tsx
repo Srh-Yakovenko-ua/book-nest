@@ -101,7 +101,7 @@ export function BookCharactersTab({ book }: BookCharactersTabProps) {
   }, []);
 
   function openDetails(characterId: string) {
-    router.push(getCharacterDetailsPath({ bookId, characterId }));
+    router.push(getCharacterDetailsPath({ bookId, characterId, tab: "books" }));
   }
 
   function openEdit(characterId: string) {

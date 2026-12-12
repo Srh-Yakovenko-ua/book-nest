@@ -116,12 +116,12 @@ describe("characterChangeEffects", () => {
     expect(staleFlags(client, keys)).toEqual([true, false]);
   });
 
-  it("refreshes the character overview and the tag summary but not chapters after a character is created in a book", async () => {
-    const keys = [KEYS.overview, KEYS.tagSummary, KEYS.chapters];
+  it("refreshes the character overview, the tag summary and the notes but not chapters after a character is created in a book", async () => {
+    const keys = [KEYS.overview, KEYS.tagSummary, KEYS.notes, KEYS.chapters];
     const client = seededClient(keys);
 
     await characterChangeEffects.charactersChanged(client, { change: "createdInBook" });
 
-    expect(staleFlags(client, keys)).toEqual([true, true, false]);
+    expect(staleFlags(client, keys)).toEqual([true, true, true, false]);
   });
 });

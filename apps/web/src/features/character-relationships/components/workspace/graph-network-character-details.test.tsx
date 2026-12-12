@@ -268,7 +268,7 @@ describe("GraphNetworkCharacterDetails", () => {
 
     expect(screen.getByRole("link", { name: copy.character.actions.profile })).toHaveAttribute(
       "href",
-      `/characters/${NODE.id}?bookId=${BOOK_ID}`,
+      `/characters/${NODE.id}?tab=books&bookId=${BOOK_ID}`,
     );
   });
 

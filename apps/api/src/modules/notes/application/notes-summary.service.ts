@@ -8,6 +8,7 @@ import { buildBookNotesSummary } from "../domain/book-notes-summary.js";
 import { NOTES_SUMMARY_RULES } from "../domain/note-summary-leader.js";
 import { toSeriesNoteAuthorLinks } from "../domain/series-note-author-links.js";
 import { buildSeriesNotesSummary } from "../domain/series-notes-summary.js";
+import { BOOK_NOTES_READER_SAFETY_OFF } from "../infrastructure/book-notes-where.js";
 import { NotesFacetsRepository } from "../infrastructure/notes-facets.repository.js";
 import { NotesSummaryRepository } from "../infrastructure/notes-summary.repository.js";
 import { toBookNotesDataset, toSeriesNotesDataset } from "./note-archive-dataset.js";
@@ -26,7 +27,11 @@ export class NotesSummaryService {
 
   async bookSummary({ userId }: { userId: string }): Promise<BookNotesSummaryView> {
     const since = recentWindowStart(new Date());
-    const dataset = toBookNotesDataset({ query: UNFILTERED_ARCHIVE_QUERY.book, userId });
+    const dataset = toBookNotesDataset({
+      query: UNFILTERED_ARCHIVE_QUERY.book,
+      readerSafety: BOOK_NOTES_READER_SAFETY_OFF,
+      userId,
+    });
 
     const [bookCounts, createdLast30DaysCount] = await Promise.all([
       this.facetsRepository.bookNoteCounts(dataset),

@@ -1,12 +1,12 @@
 "use client";
 
-import type { BookNoteSort } from "@app/shared";
+import type { BookNoteSort, NoteFilter, Nullable } from "@app/shared";
 
 import { useQueryStates } from "nuqs";
 import { parseAsStringLiteral } from "nuqs/server";
 
 import type { NotesArchiveConfig } from "./notes-archive-config";
-import type { NotesFixedScope } from "./notes-archive-query";
+import type { NotesDatasetParams } from "./notes-archive-query";
 import type { UseNotesArchiveQueryResult } from "./use-notes-archive-query";
 
 import { BOOK_NOTES_TAB } from "./book-notes-tab-query";
@@ -14,12 +14,20 @@ import { NOTES_ARCHIVE_CONFIG } from "./notes-archive-config";
 import { NOTES_ARCHIVE, NOTES_ARCHIVE_PARSERS } from "./notes-archive-query";
 import { notesArchiveQueryResult } from "./use-notes-archive-query";
 
+export type CharacterNotesReadPolicy = "explicit" | "safe";
+
+export type CharacterNotesTabQuery = UseNotesArchiveQueryResult & {
+  bookSelection: string;
+  policy: CharacterNotesReadPolicy;
+};
+
 export type CharacterNotesTabScope =
   { bookId: string; characterId: string; kind: "book" } | { characterId: string; kind: "global" };
 
 type CharacterNotesKind = CharacterNotesTabScope["kind"];
 
 const CHARACTER_NOTES_TAB = {
+  explicitOnlyFilter: "with_spoiler" satisfies NoteFilter,
   globalOnlyBookSort: "page" satisfies BookNoteSort,
   globalSortFallback: "newest" satisfies BookNoteSort,
   sortOptions: BOOK_NOTES_TAB.sortOptions,
@@ -83,9 +91,13 @@ const CHARACTER_NOTES_PARSERS = {
   },
 };
 
-export function useCharacterNotesTabQuery(
-  scope: CharacterNotesTabScope,
-): UseNotesArchiveQueryResult {
+export function useCharacterNotesTabQuery({
+  explicitSelection,
+  scope,
+}: {
+  explicitSelection: Nullable<string>;
+  scope: CharacterNotesTabScope;
+}): CharacterNotesTabQuery {
   const [bookParsed, setBookState] = useQueryStates(CHARACTER_NOTES_PARSERS.book, {
     urlKeys: CHARACTER_NOTES_TAB.urlKeys,
   });
@@ -104,11 +116,29 @@ export function useCharacterNotesTabQuery(
     : CHARACTER_NOTES_TAB.sortOptions.filter(
         (option) => option !== CHARACTER_NOTES_TAB.globalOnlyBookSort,
       );
-  const config: NotesArchiveConfig = { ...CHARACTER_NOTES_CONFIG[scope.kind], sortOptions };
-  const fixedScope: Partial<NotesFixedScope> =
-    scope.kind === "book"
-      ? { contextBookId: scope.bookId, contextCharacterId: scope.characterId }
-      : { contextCharacterId: scope.characterId };
+  const bookSelection = [...parsed.book].sort().join(" ");
+  const policy: CharacterNotesReadPolicy =
+    explicitSelection === bookSelection ? "explicit" : "safe";
+  const isSafe = policy === "safe";
+  const filter =
+    isSafe && parsed.filter === CHARACTER_NOTES_TAB.explicitOnlyFilter
+      ? NOTES_ARCHIVE.filterDefault
+      : parsed.filter;
+  const quickFilters = isSafe
+    ? NOTES_ARCHIVE.quickFilters.filter(
+        (option) => option !== CHARACTER_NOTES_TAB.explicitOnlyFilter,
+      )
+    : NOTES_ARCHIVE.quickFilters;
+  const config: NotesArchiveConfig = {
+    ...CHARACTER_NOTES_CONFIG[scope.kind],
+    quickFilters,
+    sortOptions,
+  };
+  const fixedScope: NotesDatasetParams = {
+    ...(scope.kind === "book" ? { contextBookId: scope.bookId } : {}),
+    contextCharacterId: scope.characterId,
+    readerSafe: isSafe,
+  };
 
   const result = notesArchiveQueryResult(
     {
@@ -119,7 +149,7 @@ export function useCharacterNotesTabQuery(
         if (isGlobal) void setGlobalState({ sort: next });
         else void setBookState({ sort: next });
       },
-      state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed, sort },
+      state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed, filter, sort },
       update: (patch, options) => {
         if (isGlobal) void setGlobalState(patch, options);
         else void setBookState(patch, options);
@@ -130,8 +160,10 @@ export function useCharacterNotesTabQuery(
 
   return {
     ...result,
+    bookSelection,
     datasetParams: { ...result.datasetParams, ...fixedScope },
     listParams: { ...result.listParams, ...fixedScope },
+    policy,
   };
 }
 

@@ -98,3 +98,28 @@ export const CharacterFactsQuerySchema = z.object({
 });
 
 export type CharacterFactsQuery = z.infer<typeof CharacterFactsQuerySchema>;
+
+export const CharacterAggregateFactsQuerySchema = CharacterFactsQuerySchema.extend({
+  bookId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Optional book filter: only facts of the character's appearance in this book. An unknown or foreign book answers not found.",
+    ),
+});
+
+export type CharacterAggregateFactsQuery = z.infer<typeof CharacterAggregateFactsQuerySchema>;
+
+export const CharacterAggregateFactViewSchema = CharacterFactViewSchema.extend({
+  book: z.object({ id: z.string(), title: z.string() }),
+});
+
+export type CharacterAggregateFactView = z.infer<typeof CharacterAggregateFactViewSchema>;
+
+export const PaginatedCharacterAggregateFactsSchema = createPaginatedSchema(
+  CharacterAggregateFactViewSchema,
+);
+
+export type PaginatedCharacterAggregateFacts = z.infer<
+  typeof PaginatedCharacterAggregateFactsSchema
+>;

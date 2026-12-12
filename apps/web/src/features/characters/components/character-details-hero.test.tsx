@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen } from "@/test-utils";
+import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
-import { makeCharacterDetails } from "../model/characters.fixtures";
+import { makeBookCharacterView, makeCharacterDetails } from "../model/characters.fixtures";
 import { CharacterDetailsHero } from "./character-details-hero";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -31,18 +31,7 @@ const portrait: MediaView = {
 
 function showHero(character: CharacterDetailsView) {
   renderWithProviders(
-    <CharacterDetailsHero
-      appearance={undefined}
-      character={character}
-      editHref="/characters/char-1/edit"
-      reveal={{
-        conceal: vi.fn(),
-        isRevealed: () => false,
-        onReveal: () => Promise.resolve(true),
-        pending: null,
-      }}
-      stats={null}
-    />,
+    <CharacterDetailsHero character={character} editHref="/characters/char-1/edit" stats={null} />,
   );
 }
 
@@ -68,5 +57,41 @@ describe("CharacterDetailsHero portrait", () => {
     const portraitImage = screen.getByRole("img", { name: "Ґеральт" });
     expect(portraitImage).toHaveAttribute("src", portrait.urls.card);
     expect(screen.queryByRole("presentation")).not.toBeInTheDocument();
+  });
+});
+
+describe("CharacterDetailsHero global profile", () => {
+  it("names no book of the character", () => {
+    showHero(
+      makeCharacterDetails({
+        appearances: [
+          makeBookCharacterView({
+            appearanceNotes: "Під час бенкету в Цінтрі.",
+            book: { cover: null, id: "book-1", series: null, title: "Останнє бажання" },
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.getByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
+    expect(screen.queryByText("Останнє бажання")).not.toBeInTheDocument();
+    expect(screen.queryByText("Під час бенкету в Цінтрі.")).not.toBeInTheDocument();
+  });
+
+  it("shows the general description of the character", () => {
+    showHero(makeCharacterDetails({ neutralDescription: "Відьмак зі школи Вовка." }));
+
+    expect(screen.getByText("Відьмак зі школи Вовка.")).toBeInTheDocument();
+  });
+
+  it("links to the general profile edit", async () => {
+    showHero(makeCharacterDetails());
+
+    await userEvent.click(screen.getByRole("button", { name: /^Дії/u }));
+
+    expect(await screen.findByRole("link", { name: /Редагувати/u })).toHaveAttribute(
+      "href",
+      "/characters/char-1/edit",
+    );
   });
 });

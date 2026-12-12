@@ -17,12 +17,27 @@ import type { NoteFormTarget } from "./note-form-dialog";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
+import { useCharacterNoteCreatedFeedback } from "../hooks/use-character-note-created-feedback";
+import { impliedNoteBookOf, noteCharacterContextForBook } from "../model/note-characters";
 import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
 import { useCharacterNotesTabQuery } from "../model/use-character-notes-tab-query";
 import { CharacterNotesResultsStatus } from "./character-notes-results-status";
+import { CharacterNotesRevealDialog } from "./character-notes-reveal-dialog";
+import { CharacterNotesVisibilityStatus } from "./character-notes-visibility-status";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
 import { NotesArchiveToolbar, NotesArchiveToolbarSkeleton } from "./notes-archive-toolbar";
+
+type CharacterNotesReveal = {
+  onSettled: () => void;
+  requested: boolean;
+};
+
+type CharacterNotesTabProps = {
+  context: Nullable<NoteCharacterContext>;
+  onOpenBooks: () => void;
+  reveal: CharacterNotesReveal;
+};
 
 export function characterNoteCreateTarget(context: NoteCharacterContext): NoteFormTarget {
   switch (context.scope.kind) {
@@ -43,35 +58,68 @@ export function characterNoteCreateTarget(context: NoteCharacterContext): NoteFo
   }
 }
 
-export function CharacterNotesTab({ context }: { context: Nullable<NoteCharacterContext> }) {
+export function CharacterNotesTab({ context, onOpenBooks, reveal }: CharacterNotesTabProps) {
   const t = useTranslations("notes.characterTab");
 
   if (context === null) {
     return (
       <EmptyState
+        onPrimary={onOpenBooks}
         state={{
           desc: t("noBooks.description"),
           illu: "empty-library",
+          primary: { icon: "book", label: t("noBooks.action") },
           title: t("noBooks.title"),
         }}
       />
     );
   }
 
-  return <CharacterNotesList context={context} key={scopeKeyOf(context)} />;
+  return <CharacterNotesList context={context} key={scopeKeyOf(context)} reveal={reveal} />;
 }
 
-function CharacterNotesList({ context }: { context: NoteCharacterContext }) {
+function CharacterNotesList({
+  context,
+  reveal,
+}: {
+  context: NoteCharacterContext;
+  reveal: CharacterNotesReveal;
+}) {
   const t = useTranslations("notes.characterTab");
   const tArchive = useTranslations("notes.archive");
   const tCommon = useTranslations("common");
   const headingRef = useRef<Nullable<HTMLHeadingElement>>(null);
   const addButtonRef = useRef<Nullable<HTMLButtonElement>>(null);
+  const visibilityToggleRef = useRef<Nullable<HTMLButtonElement>>(null);
   const [isCreateOpen, setCreateOpen] = useState(false);
-  const query = useCharacterNotesTabQuery(tabScopeOf(context));
+  const [isRevealOpen, setRevealOpen] = useState(reveal.requested);
+  const [explicitSelection, setExplicitSelection] = useState<Nullable<string>>(null);
+  const tabScope = tabScopeOf(context);
+  const query = useCharacterNotesTabQuery({ explicitSelection, scope: tabScope });
+  const [previousSelection, setPreviousSelection] = useState(query.bookSelection);
+  if (previousSelection !== query.bookSelection) {
+    setPreviousSelection(query.bookSelection);
+    setExplicitSelection(null);
+  }
+  const isExplicit = query.policy === "explicit";
+  const createContext = noteCharacterContextForBook({
+    bookId: onlyIdOf(query.state.book),
+    context,
+  });
+  const selectedBook = impliedNoteBookOf(createContext);
   const notes = useNotesArchiveList(query.listParams);
   const facets = useNotesFacets("books", query.datasetParams);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
+
+  function showHiddenNote(bookId: string) {
+    if (tabScope.kind === "global" && selectedBook?.id !== bookId) query.showBookNotes(bookId);
+    setRevealOpen(true);
+  }
+
+  const announceCreated = useCharacterNoteCreatedFeedback({
+    characterId: context.character.id,
+    onShowHidden: isExplicit ? null : showHiddenNote,
+  });
 
   const listState = notesArchiveListState({
     hasActiveFilters: query.hasActiveFilters,
@@ -84,6 +132,31 @@ function CharacterNotesList({ context }: { context: NoteCharacterContext }) {
     headingRef.current?.focus({ preventScroll: true });
   }
 
+  function focusVisibilityToggle(event: Event) {
+    const toggle = visibilityToggleRef.current;
+    if (toggle === null || !toggle.isConnected) return;
+    event.preventDefault();
+    toggle.focus();
+  }
+
+  function settleReveal() {
+    setRevealOpen(false);
+    reveal.onSettled();
+  }
+
+  function confirmReveal() {
+    setExplicitSelection(query.bookSelection);
+    settleReveal();
+  }
+
+  function toggleVisibility() {
+    if (isExplicit) {
+      setExplicitSelection(null);
+      return;
+    }
+    setRevealOpen(true);
+  }
+
   function counter(): Nullable<string> {
     if (listState.kind !== "ready") return null;
     if (listState.isRefreshing) return tCommon("updating");
@@ -93,19 +166,30 @@ function CharacterNotesList({ context }: { context: NoteCharacterContext }) {
 
   return (
     <section aria-labelledby="character-notes-heading" className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2
-          className="font-heading text-xl font-semibold text-ink outline-none"
-          id="character-notes-heading"
-          ref={headingRef}
-          tabIndex={-1}
-        >
-          {t("title")}
-        </h2>
-        <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
-          <UiIcon name="plus" size={16} />
-          {tArchive("addNote")}
-        </Button>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            className="font-heading text-xl font-semibold text-ink outline-none"
+            id="character-notes-heading"
+            ref={headingRef}
+            tabIndex={-1}
+          >
+            {t("title")}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={toggleVisibility} ref={visibilityToggleRef} variant="outline">
+              <UiIcon name={isExplicit ? "eye-off" : "eye"} size={16} />
+              {isExplicit ? t("explicit.hide") : t("explicit.show")}
+            </Button>
+            <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
+              <UiIcon name="plus" size={16} />
+              {tArchive("addNote")}
+            </Button>
+          </div>
+        </div>
+        {isExplicit ? (
+          <CharacterNotesVisibilityStatus bookTitle={selectedBook?.title ?? null} />
+        ) : null}
       </div>
 
       <CharacterNotesResultsStatus
@@ -128,14 +212,14 @@ function CharacterNotesList({ context }: { context: NoteCharacterContext }) {
         characterContext={{
           characterId: context.character.id,
           onLeave: focusHeading,
-          showsBook: context.scope.kind === "global",
+          showsBook: tabScope.kind === "global",
         }}
         emptyCopy={{
           library: {
-            desc: t("empty.description"),
+            desc: isExplicit ? t("empty.description") : t("emptySafe.description"),
             illu: "empty-notes",
             primary: { icon: "plus", label: tArchive("addNote") },
-            title: t("empty.title"),
+            title: isExplicit ? t("empty.title") : t("emptySafe.title"),
           },
         }}
         onAddNote={() => setCreateOpen(true)}
@@ -149,23 +233,39 @@ function CharacterNotesList({ context }: { context: NoteCharacterContext }) {
 
       <NoteFormDialog
         fallbackFocusRef={headingRef}
+        onCreated={announceCreated}
         onOpenChange={setCreateOpen}
         open={isCreateOpen}
         returnFocusRef={addButtonRef}
-        target={characterNoteCreateTarget(context)}
+        target={characterNoteCreateTarget(createContext)}
+      />
+
+      <CharacterNotesRevealDialog
+        bookTitle={selectedBook?.title ?? null}
+        onCancel={settleReveal}
+        onCloseAutoFocus={focusVisibilityToggle}
+        onConfirm={confirmReveal}
+        open={isRevealOpen}
       />
     </section>
   );
 }
 
+function onlyIdOf(ids: readonly string[]): Nullable<string> {
+  const [onlyId, ...otherIds] = ids;
+  return onlyId !== undefined && otherIds.length === 0 ? onlyId : null;
+}
+
 function scopeKeyOf(context: NoteCharacterContext): string {
-  return context.scope.kind === "book"
-    ? `${context.character.id}:${context.scope.book.id}`
-    : `${context.character.id}:global`;
+  const scope = tabScopeOf(context);
+  return scope.kind === "book"
+    ? `${scope.characterId}:${scope.bookId}`
+    : `${scope.characterId}:global`;
 }
 
 function tabScopeOf(context: NoteCharacterContext): CharacterNotesTabScope {
-  return context.scope.kind === "book"
-    ? { bookId: context.scope.book.id, characterId: context.character.id, kind: "book" }
-    : { characterId: context.character.id, kind: "global" };
+  const impliedBook = impliedNoteBookOf(context);
+  return impliedBook === null
+    ? { characterId: context.character.id, kind: "global" }
+    : { bookId: impliedBook.id, characterId: context.character.id, kind: "book" };
 }

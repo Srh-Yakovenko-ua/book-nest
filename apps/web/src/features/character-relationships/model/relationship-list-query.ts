@@ -1,7 +1,10 @@
+import type { Nullable, RelationshipCategory } from "@app/shared";
+
 import {
   CHARACTER_RELATIONSHIP_LIST_LIMITS,
   CharacterRelationshipListSortSchema,
   normalizeSearch,
+  RELATIONSHIP_CATEGORY_TYPES,
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipTypeSchema,
@@ -146,6 +149,21 @@ export function toRelationshipAdvancedFilters(
     relCanon: state.relCanon,
     relStatus: state.relStatus,
     relType: state.relType,
+  };
+}
+
+export function toRelationshipCategoryLink({
+  category,
+  state,
+}: {
+  category: Nullable<RelationshipCategory>;
+  state: RelationshipListQueryState;
+}): Pick<RelationshipListQueryState, "relCat" | "relType"> {
+  if (category === null) return { relCat: [], relType: state.relType };
+  const categoryTypes = RELATIONSHIP_CATEGORY_TYPES[category];
+  return {
+    relCat: [category],
+    relType: state.relType.filter((type) => categoryTypes.includes(type)),
   };
 }
 

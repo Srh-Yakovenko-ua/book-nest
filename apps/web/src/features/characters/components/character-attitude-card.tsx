@@ -39,7 +39,11 @@ type AttitudeSelectProps = {
 };
 
 type CharacterAttitudeCardProps = {
-  appearance: BookCharacterView | undefined;
+  character: CharacterDetailsView;
+};
+
+type CharacterBookAttitudeCardProps = {
+  appearance: BookCharacterView;
   character: CharacterDetailsView;
 };
 
@@ -48,27 +52,18 @@ const ATTITUDE_SELECT = {
   unset: "",
 } as const;
 
-export function CharacterAttitudeCard({ appearance, character }: CharacterAttitudeCardProps) {
+export function CharacterAttitudeCard({ character }: CharacterAttitudeCardProps) {
   const t = useTranslations("characters.page.hub.attitude");
   const tCommon = useTranslations("common");
-  const tAttitude = useTranslations("characters.attitude");
   const tEdit = useTranslations("characters.edit");
   const tToast = useTranslations("characters.toast");
   const globalId = useId();
-  const bookId = useId();
-  const inheritedHintId = useId();
   const updateCharacter = useUpdateCharacter();
-  const updateBookCharacter = useUpdateBookCharacter();
 
   const savedGlobalAttitude =
     updateCharacter.data === undefined
       ? character.globalAttitude
       : updateCharacter.data.globalAttitude;
-  const savedAppearance = updateBookCharacter.data?.appearances.find(
-    (entry) => entry.bookId === appearance?.bookId,
-  );
-  const savedBookAttitude =
-    savedAppearance === undefined ? (appearance?.attitude ?? null) : savedAppearance.attitude;
 
   async function saveGlobalAttitude(globalAttitude: Nullable<CharacterAttitude>) {
     try {
@@ -78,32 +73,10 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
     }
   }
 
-  async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
-    if (appearance === undefined) return;
-    try {
-      await updateBookCharacter.mutateAsync({
-        bookId: appearance.bookId,
-        characterId: character.id,
-        input: { attitude },
-      });
-    } catch {
-      toast.error(tToast("updateError"));
-    }
-  }
-
   const globalChoice = useLatestAttitudeSave({
     save: saveGlobalAttitude,
     saved: savedGlobalAttitude,
   });
-  const bookChoice = useLatestAttitudeSave({
-    save: saveBookAttitude,
-    saved: savedBookAttitude,
-  });
-  const attitudeOptions = ATTITUDE_OPTIONS.map((option) => (
-    <SelectItem key={option} value={option}>
-      {tAttitude(option)}
-    </SelectItem>
-  ));
 
   return (
     <CharacterRailCard title={t("title")}>
@@ -119,36 +92,91 @@ export function CharacterAttitudeCard({ appearance, character }: CharacterAttitu
           placeholder={tEdit("attitudePlaceholder")}
           value={globalChoice.attitude ?? ATTITUDE_SELECT.unset}
         >
-          {attitudeOptions}
+          <AttitudeItems />
         </AttitudeSelect>
       </div>
-
-      {appearance === undefined ? null : (
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor={bookId}>
-            {t("book")}
-          </label>
-          <AttitudeSelect
-            describedBy={bookChoice.attitude === null ? inheritedHintId : undefined}
-            id={bookId}
-            locked={updateBookCharacter.isPending}
-            onChoose={(value) => bookChoice.choose(toAttitude(value))}
-            value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
-          >
-            <SelectItem value={ATTITUDE_SELECT.inherit}>{t("inherit")}</SelectItem>
-            {attitudeOptions}
-          </AttitudeSelect>
-          {bookChoice.attitude === null ? (
-            <p className="text-xs text-muted-foreground" id={inheritedHintId}>
-              {globalChoice.attitude === null
-                ? t("inheritedUnset")
-                : t("inheritedCurrent", { attitude: tAttitude(globalChoice.attitude) })}
-            </p>
-          ) : null}
-        </div>
-      )}
     </CharacterRailCard>
   );
+}
+
+export function CharacterBookAttitudeCard({
+  appearance,
+  character,
+}: CharacterBookAttitudeCardProps) {
+  const t = useTranslations("characters.page.hub.attitude");
+  const tAttitude = useTranslations("characters.attitude");
+  const tToast = useTranslations("characters.toast");
+  const bookSelectId = useId();
+  const hintId = useId();
+  const updateBookCharacter = useUpdateBookCharacter();
+
+  const savedAppearance = updateBookCharacter.data?.appearances.find(
+    (entry) => entry.bookId === appearance.bookId,
+  );
+  const savedBookAttitude =
+    savedAppearance === undefined ? appearance.attitude : savedAppearance.attitude;
+  const globalAttitude = character.globalAttitude;
+
+  async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
+    try {
+      await updateBookCharacter.mutateAsync({
+        bookId: appearance.bookId,
+        characterId: character.id,
+        input: { attitude },
+      });
+    } catch {
+      toast.error(tToast("updateError"));
+    }
+  }
+
+  const bookChoice = useLatestAttitudeSave({
+    save: saveBookAttitude,
+    saved: savedBookAttitude,
+  });
+
+  function inheritanceHint(): string {
+    if (bookChoice.attitude === null) {
+      return globalAttitude === null
+        ? t("inheritedUnset")
+        : t("inheritedCurrent", { attitude: tAttitude(globalAttitude) });
+    }
+    return globalAttitude === null
+      ? t("overridesUnset")
+      : t("overridesGlobal", { attitude: tAttitude(globalAttitude) });
+  }
+
+  return (
+    <CharacterRailCard title={t("title")}>
+      <div className="flex flex-col gap-1.5">
+        <label className="text-xs font-medium text-muted-foreground" htmlFor={bookSelectId}>
+          {t("book")}
+        </label>
+        <AttitudeSelect
+          describedBy={hintId}
+          id={bookSelectId}
+          locked={updateBookCharacter.isPending}
+          onChoose={(value) => bookChoice.choose(toAttitude(value))}
+          value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
+        >
+          <SelectItem value={ATTITUDE_SELECT.inherit}>{t("inherit")}</SelectItem>
+          <AttitudeItems />
+        </AttitudeSelect>
+        <p className="text-xs text-muted-foreground" id={hintId}>
+          {inheritanceHint()}
+        </p>
+      </div>
+    </CharacterRailCard>
+  );
+}
+
+function AttitudeItems() {
+  const tAttitude = useTranslations("characters.attitude");
+
+  return ATTITUDE_OPTIONS.map((option) => (
+    <SelectItem key={option} value={option}>
+      {tAttitude(option)}
+    </SelectItem>
+  ));
 }
 
 function AttitudeSelect({

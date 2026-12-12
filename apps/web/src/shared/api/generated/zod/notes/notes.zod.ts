@@ -1094,6 +1094,12 @@ export const NotesControllerBookFacetsQueryParams = zod.object({
     ),
   hasChapter: zod.enum(["true", "false"]).optional(),
   hasPage: zod.enum(["true", "false"]).optional(),
+  readerSafe: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Fixed scope for the character hub, requires contextCharacterId: only non-spoiler notes of the character's books inside the default reading window, a finished or reread book whole, a reading, paused or dnf book only for notes with a page up to the current page. Never cleared by facet self-exclusion.",
+    ),
   search: zod.string().max(notesControllerBookFacetsQuerySearchMax).optional(),
   searchIn: zod
     .enum(["notes_and_book", "notes"])
@@ -2566,6 +2572,12 @@ export const NotesControllerListBookArchiveQueryParams = zod.object({
     ),
   hasChapter: zod.enum(["true", "false"]).optional(),
   hasPage: zod.enum(["true", "false"]).optional(),
+  readerSafe: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Fixed scope for the character hub, requires contextCharacterId: only non-spoiler notes of the character's books inside the default reading window, a finished or reread book whole, a reading, paused or dnf book only for notes with a page up to the current page. Never cleared by facet self-exclusion.",
+    ),
   search: zod.string().max(notesControllerListBookArchiveQuerySearchMax).optional(),
   searchIn: zod
     .enum(["notes_and_book", "notes"])

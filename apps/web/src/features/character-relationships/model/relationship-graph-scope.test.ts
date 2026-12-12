@@ -55,7 +55,7 @@ describe("toRelationshipGraphCharacterHref", () => {
         node: { id: CHARACTER_ID, importance: "major" },
         scope: SCOPES.book,
       }),
-    ).toBe(`/characters/${CHARACTER_ID}?bookId=${BOOK_ID}`);
+    ).toBe(`/characters/${CHARACTER_ID}?tab=books&bookId=${BOOK_ID}`);
   });
 
   it("opens the plain character page for a book graph character who does not appear in that book", () => {

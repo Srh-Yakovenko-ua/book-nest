@@ -8,6 +8,7 @@ import { ProfileModule } from "../profile/index.js";
 import { SeriesModule } from "../series/index.js";
 import { NoteController } from "./api/note.controller.js";
 import { NotesController } from "./api/notes.controller.js";
+import { BookNotesReaderSafetyResolver } from "./application/book-notes-reader-safety.resolver.js";
 import { NoteLifecycleService } from "./application/note-lifecycle.service.js";
 import { NotePostFinishService } from "./application/note-post-finish.service.js";
 import { NotePurgeProcessor } from "./application/note-purge.processor.js";
@@ -21,6 +22,7 @@ import { NotesService } from "./application/notes.service.js";
 import { SeriesBeforeContinuationService } from "./application/series-before-continuation.service.js";
 import { NOTE_PURGE_QUEUE_NAME } from "./domain/note-purge.js";
 import { NotePostFinishRepository } from "./infrastructure/note-post-finish.repository.js";
+import { NoteReaderBooksRepository } from "./infrastructure/note-reader-books.repository.js";
 import { NoteRediscoveryRepository } from "./infrastructure/note-rediscovery.repository.js";
 import { NotesFacetsRepository } from "./infrastructure/notes-facets.repository.js";
 import { NotesSummaryRepository } from "./infrastructure/notes-summary.repository.js";
@@ -46,12 +48,14 @@ import { SeriesBeforeContinuationRepository } from "./infrastructure/series-befo
     NotePostFinishService,
     SeriesBeforeContinuationService,
     NotesOverviewService,
+    BookNotesReaderSafetyResolver,
     NotePurgeScheduler,
     NotePurgeProcessor,
     NotePurgeReconciler,
     NotesRepository,
     NotesFacetsRepository,
     NotesSummaryRepository,
+    NoteReaderBooksRepository,
     NoteRediscoveryRepository,
     NotePostFinishRepository,
     SeriesBeforeContinuationRepository,

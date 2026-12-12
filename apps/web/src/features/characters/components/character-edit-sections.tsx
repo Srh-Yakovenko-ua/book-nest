@@ -32,7 +32,7 @@ import {
 import { emptyToNull } from "@/lib/empty-to-null";
 
 import type { BookSpoilerFlag } from "../model/book-spoiler-flags";
-import type { CharacterEditValues } from "../model/character-edit-form";
+import type { CharacterEditScope, CharacterEditValues } from "../model/character-edit-form";
 
 import { useCharacterCustomLabels } from "../api/use-character-custom-labels";
 import { hasSpoilerValue, spoilerValuePresence } from "../model/book-spoiler-flags";
@@ -76,7 +76,6 @@ const SPOILER_FIELDS = [
     fields: [
       { flag: "speciesOverrideIsSpoiler", label: "speciesOverride" },
       { flag: "descriptionIsSpoiler", label: "description" },
-      { flag: "personalImpressionIsSpoiler", label: "personalImpression" },
       { flag: "appearanceNotesIsSpoiler", label: "appearanceNotes" },
     ],
     title: "details",
@@ -486,14 +485,10 @@ export function BookCharacterSpoilerSection({ control }: { control: EditControl 
 
 export function CharacterAttitudeSection({
   control,
-  errors,
-  hasBookScope,
-  register,
+  scope,
 }: {
   control: EditControl;
-  errors: EditErrors;
-  hasBookScope: boolean;
-  register: EditRegister;
+  scope: CharacterEditScope;
 }) {
   const t = useTranslations("characters.edit");
   const tInheritance = useTranslations("characters.inheritance");
@@ -501,97 +496,68 @@ export function CharacterAttitudeSection({
   const tCommon = useTranslations("common");
 
   const globalAttitude = useWatch({ control, name: "global.attitude" });
-  const personalImpressionSpoiler = useController({
-    control,
-    name: "book.personalImpressionIsSpoiler",
-  });
 
   return (
     <EditSection icon="heart" title={t("attitudeSection")}>
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="min-w-0 text-sm font-semibold text-ink">{t("attitudeGlobalGroup")}</h3>
-          <CharacterScopeBadge scope="global" />
-        </div>
-
-        <Controller
-          control={control}
-          name="global.attitude"
-          render={({ field }) => (
-            <LabeledField htmlFor="character-attitude" label={t("attitude")}>
-              <Select onValueChange={field.onChange} value={field.value}>
-                <SelectTrigger
-                  className="w-full data-[size=default]:h-10"
-                  clearLabel={tCommon("clear")}
-                  id="character-attitude"
-                  isClearable={field.value !== ""}
-                  onClear={() => field.onChange("")}
-                >
-                  <SelectValue placeholder={t("attitudePlaceholder")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {ATTITUDE_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {tAttitude(option)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </LabeledField>
-          )}
-        />
-      </div>
-
-      {hasBookScope ? (
-        <>
-          <Separator />
-
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="min-w-0 text-sm font-semibold text-ink">{t("attitudeBookGroup")}</h3>
-              <CharacterScopeBadge scope="book" />
-            </div>
-
-            <Controller
-              control={control}
-              name="book.attitude"
-              render={({ field }) => (
-                <InheritedSelectField
-                  globalLabel={globalAttitude === "" ? null : tAttitude(globalAttitude)}
-                  globalValue={globalAttitude === "" ? null : globalAttitude}
-                  id="character-book-attitude"
-                  label={tInheritance("attitude")}
-                  onChange={field.onChange}
-                  optionLabel={(option) => tAttitude(option)}
-                  options={ATTITUDE_OPTIONS}
-                  value={field.value}
-                />
-              )}
-            />
-
-            <LabeledField
-              htmlFor="character-personal-impression"
-              label={t("personalImpression")}
-              requirement="optional"
-            >
-              <CharacterLongTextField
-                control={control}
-                error={errors.book?.personalImpression}
-                id="character-personal-impression"
-                name="book.personalImpression"
-                onValueChange={(next) => {
-                  if (!hasSpoilerValue.personalImpressionIsSpoiler(next)) {
-                    personalImpressionSpoiler.field.onChange(false);
-                  }
-                }}
-                placeholder={t("personalImpressionPlaceholder")}
-                register={register}
-                rows={3}
-              />
-            </LabeledField>
+      {scope === "global" ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("attitudeGlobalGroup")}</h3>
+            <CharacterScopeBadge scope="global" />
           </div>
-        </>
-      ) : null}
+
+          <Controller
+            control={control}
+            name="global.attitude"
+            render={({ field }) => (
+              <LabeledField htmlFor="character-attitude" label={t("attitude")}>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <SelectTrigger
+                    className="w-full data-[size=default]:h-10"
+                    clearLabel={tCommon("clear")}
+                    id="character-attitude"
+                    isClearable={field.value !== ""}
+                    onClear={() => field.onChange("")}
+                  >
+                    <SelectValue placeholder={t("attitudePlaceholder")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ATTITUDE_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {tAttitude(option)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </LabeledField>
+            )}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("attitudeBookGroup")}</h3>
+            <CharacterScopeBadge scope="book" />
+          </div>
+
+          <Controller
+            control={control}
+            name="book.attitude"
+            render={({ field }) => (
+              <InheritedSelectField
+                globalLabel={globalAttitude === "" ? null : tAttitude(globalAttitude)}
+                globalValue={globalAttitude === "" ? null : globalAttitude}
+                id="character-book-attitude"
+                label={tInheritance("attitude")}
+                onChange={field.onChange}
+                optionLabel={(option) => tAttitude(option)}
+                options={ATTITUDE_OPTIONS}
+                value={field.value}
+              />
+            )}
+          />
+        </div>
+      )}
     </EditSection>
   );
 }
@@ -599,17 +565,17 @@ export function CharacterAttitudeSection({
 export function CharacterBasicsSection({
   control,
   errors,
-  hasBookScope,
   maskedFields,
   onSpeciesChange,
   register,
+  scope,
 }: {
   control: EditControl;
   errors: EditErrors;
-  hasBookScope: boolean;
   maskedFields: readonly string[];
   onSpeciesChange: (change: OwnSpeciesChange) => void;
   register: EditRegister;
+  scope: CharacterEditScope;
 }) {
   const t = useTranslations("characters.edit");
   const tEntity = useTranslations("characters.entityKind");
@@ -631,277 +597,273 @@ export function CharacterBasicsSection({
   const statusCustomText = useController({ control, name: "book.statusCustomText" });
   const statusSpoiler = useController({ control, name: "book.statusIsSpoiler" });
   const statusError = errors.book?.statusCustomText;
-  const customLabels = useCharacterCustomLabels({ enabled: hasBookScope });
+  const customLabels = useCharacterCustomLabels({ enabled: scope === "book" });
 
   return (
     <EditSection icon="user" title={t("basicsSection")}>
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsGlobalGroup")}</h3>
-          <CharacterScopeBadge scope="global" />
-        </div>
-
-        <LabeledField htmlFor="character-name" label={t("name")} requirement="required">
-          <Input
-            aria-describedby={errors.global?.name ? "character-name-error" : undefined}
-            aria-invalid={errors.global?.name !== undefined}
-            aria-required="true"
-            autoComplete="off"
-            className="h-10"
-            id="character-name"
-            maxLength={CHARACTER_TEXT_MAX.name}
-            placeholder={t("namePlaceholder")}
-            {...register("global.name")}
-          />
-          <FieldErrorText error={errors.global?.name} id="character-name-error" />
-        </LabeledField>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            control={control}
-            name="global.entityKind"
-            render={({ field }) => (
-              <LabeledField htmlFor="character-entity-kind" label={t("entityKind")}>
-                <Select onValueChange={field.onChange} value={field.value}>
-                  <SelectTrigger
-                    className="w-full data-[size=default]:h-10"
-                    id="character-entity-kind"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ENTITY_KIND_OPTIONS.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {tEntity(option)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </LabeledField>
-            )}
-          />
-
-          <div className="flex flex-col gap-2">
-            <PickerCaption label={t("gender")} />
-            <CharacterCreatableSingleSelect
-              clearTo="unknown"
-              customText={customGender.field.value}
-              customTextSaved={!customGender.fieldState.isDirty}
-              describedBy={genderError ? "character-gender-error" : undefined}
-              invalid={genderError !== undefined}
-              label={t("gender")}
-              maxLength={CHARACTER_TEXT_MAX.customGender}
-              onBlur={customGender.field.onBlur}
-              onChange={(choice) => {
-                gender.field.onChange(choice.option);
-                customGender.field.onChange(choice.customText);
-              }}
-              optionLabel={(option) => tGender(option)}
-              options={GENDER_OPTIONS}
-              ref={(element) => customGender.field.ref(element)}
-              sentinel={GENDER_CUSTOM}
-              value={gender.field.value}
-            />
-            <FieldErrorText error={genderError} id="character-gender-error" />
+      {scope === "global" ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsGlobalGroup")}</h3>
+            <CharacterScopeBadge scope="global" />
           </div>
-        </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <LabeledField htmlFor="character-species" label={t("species")} requirement="optional">
+          <LabeledField htmlFor="character-name" label={t("name")} requirement="required">
+            <Input
+              aria-describedby={errors.global?.name ? "character-name-error" : undefined}
+              aria-invalid={errors.global?.name !== undefined}
+              aria-required="true"
+              autoComplete="off"
+              className="h-10"
+              id="character-name"
+              maxLength={CHARACTER_TEXT_MAX.name}
+              placeholder={t("namePlaceholder")}
+              {...register("global.name")}
+            />
+            <FieldErrorText error={errors.global?.name} id="character-name-error" />
+          </LabeledField>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <Controller
               control={control}
-              name="global.species"
+              name="global.entityKind"
               render={({ field }) => (
-                <>
-                  <SpeciesPicker
-                    inputId="character-species"
-                    label={t("species")}
-                    onBlur={field.onBlur}
-                    onChange={field.onChange}
-                    placeholder={t("speciesPlaceholder")}
-                    ref={field.ref}
-                    value={field.value}
-                  />
-                  <ManageOwnSpeciesButton onSpeciesChange={onSpeciesChange} />
-                </>
+                <LabeledField htmlFor="character-entity-kind" label={t("entityKind")}>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <SelectTrigger
+                      className="w-full data-[size=default]:h-10"
+                      id="character-entity-kind"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ENTITY_KIND_OPTIONS.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {tEntity(option)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </LabeledField>
               )}
             />
-          </LabeledField>
-
-          <LabeledField htmlFor="character-pronouns" label={t("pronouns")} requirement="optional">
-            <CharacterPronounsSelect
-              describedBy={pronounsError ? "character-pronouns-error" : undefined}
-              inputId="character-pronouns"
-              invalid={pronounsError !== undefined}
-              label={t("pronouns")}
-              onBlur={pronouns.field.onBlur}
-              onChange={pronouns.field.onChange}
-              ref={(element) => pronouns.field.ref(element)}
-              saved={!pronouns.fieldState.isDirty}
-              value={pronouns.field.value}
-            />
-            <FieldErrorText error={pronounsError} id="character-pronouns-error" />
-          </LabeledField>
-        </div>
-
-        <LabeledField
-          htmlFor="character-global-description"
-          label={t("globalDescription")}
-          requirement="optional"
-        >
-          <CharacterLongTextField
-            control={control}
-            error={errors.global?.neutralDescription}
-            id="character-global-description"
-            name="global.neutralDescription"
-            placeholder={t("globalDescriptionPlaceholder")}
-            register={register}
-            rows={4}
-          />
-        </LabeledField>
-      </div>
-
-      {hasBookScope ? (
-        <>
-          <Separator />
-
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsBookGroup")}</h3>
-              <CharacterScopeBadge scope="book" />
-            </div>
-
-            <div className="@container/book-fields">
-              <div className="grid grid-cols-1 items-start gap-4 @xl/book-fields:grid-cols-2">
-                <MaskedOr field="displayName" label={t("displayName")} maskedFields={maskedFields}>
-                  <Controller
-                    control={control}
-                    name="book.displayName"
-                    render={({ field }) => (
-                      <InheritedTextField
-                        error={errors.book?.displayName}
-                        globalValue={emptyToNull(globalName)}
-                        id="character-display-name"
-                        label={t("displayName")}
-                        maxLength={CHARACTER_TEXT_MAX.shortText}
-                        onChange={(next) => {
-                          field.onChange(next);
-                          if (!hasSpoilerValue.displayNameIsSpoiler(next)) {
-                            displayNameSpoiler.field.onChange(false);
-                          }
-                        }}
-                        placeholder={t("displayNamePlaceholder")}
-                        value={field.value}
-                      />
-                    )}
-                  />
-                </MaskedOr>
-
-                <MaskedOr
-                  field="speciesOverride"
-                  label={t("speciesInBook")}
-                  maskedFields={maskedFields}
-                >
-                  <Controller
-                    control={control}
-                    name="book.speciesOverride"
-                    render={({ field }) => (
-                      <InheritedSpeciesField
-                        globalValue={globalSpecies}
-                        id="character-species-override"
-                        label={t("speciesInBook")}
-                        onBlur={field.onBlur}
-                        onChange={(next) => {
-                          field.onChange(next);
-                          if (!hasSpoilerValue.speciesOverrideIsSpoiler(next)) {
-                            speciesOverrideSpoiler.field.onChange(false);
-                          }
-                        }}
-                        onSpeciesChange={onSpeciesChange}
-                        placeholder={t("speciesInBookPlaceholder")}
-                        ref={field.ref}
-                        value={field.value}
-                      />
-                    )}
-                  />
-                </MaskedOr>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Controller
-                control={control}
-                name="book.importance"
-                render={({ field }) => (
-                  <LabeledField htmlFor="character-importance" label={t("importance")}>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <SelectTrigger
-                        className="w-full data-[size=default]:h-10"
-                        id="character-importance"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {BOOK_CHARACTER_IMPORTANCE.options.map((option) => (
-                          <SelectItem key={option} value={option}>
-                            {tImportance(option)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </LabeledField>
-                )}
-              />
-
-              <div className="flex flex-col gap-2">
-                <PickerCaption label={t("status")} />
-                <CharacterCreatableSingleSelect
-                  clearTo={BOOK_CHARACTER_UNSPECIFIED.status}
-                  customText={statusCustomText.field.value}
-                  customTextSaved={!statusCustomText.fieldState.isDirty}
-                  describedBy={statusError ? "character-status-error" : undefined}
-                  invalid={statusError !== undefined}
-                  label={t("status")}
-                  maxLength={CHARACTER_TEXT_MAX.shortText}
-                  onBlur={statusCustomText.field.onBlur}
-                  onChange={(choice) => {
-                    status.field.onChange(choice.option);
-                    statusCustomText.field.onChange(choice.customText);
-                    if (!hasSpoilerValue.statusIsSpoiler(choice.option)) {
-                      statusSpoiler.field.onChange(false);
-                    }
-                  }}
-                  optionLabel={(option) => tStatus(option)}
-                  options={BOOK_CHARACTER_STATUS.options}
-                  ref={(element) => statusCustomText.field.ref(element)}
-                  sentinel={BOOK_CHARACTER_STATUS.custom}
-                  suggestions={{
-                    heading: t("customStatusesHeading"),
-                    labels: customLabels.data?.statuses ?? [],
-                  }}
-                  value={status.field.value}
-                />
-                <FieldErrorText error={statusError} id="character-status-error" />
-              </div>
-            </div>
 
             <div className="flex flex-col gap-2">
-              <PickerCaption label={tRoles("roles")} />
-              <Controller
-                control={control}
-                name="book.roles"
-                render={({ field }) => (
-                  <CharacterRolePicker
-                    customRoles={customLabels.data?.roles ?? []}
-                    onChange={field.onChange}
-                    value={field.value}
-                  />
-                )}
+              <PickerCaption label={t("gender")} />
+              <CharacterCreatableSingleSelect
+                clearTo="unknown"
+                customText={customGender.field.value}
+                customTextSaved={!customGender.fieldState.isDirty}
+                describedBy={genderError ? "character-gender-error" : undefined}
+                invalid={genderError !== undefined}
+                label={t("gender")}
+                maxLength={CHARACTER_TEXT_MAX.customGender}
+                onBlur={customGender.field.onBlur}
+                onChange={(choice) => {
+                  gender.field.onChange(choice.option);
+                  customGender.field.onChange(choice.customText);
+                }}
+                optionLabel={(option) => tGender(option)}
+                options={GENDER_OPTIONS}
+                ref={(element) => customGender.field.ref(element)}
+                sentinel={GENDER_CUSTOM}
+                value={gender.field.value}
               />
+              <FieldErrorText error={genderError} id="character-gender-error" />
             </div>
           </div>
-        </>
-      ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <LabeledField htmlFor="character-species" label={t("species")} requirement="optional">
+              <Controller
+                control={control}
+                name="global.species"
+                render={({ field }) => (
+                  <>
+                    <SpeciesPicker
+                      inputId="character-species"
+                      label={t("species")}
+                      onBlur={field.onBlur}
+                      onChange={field.onChange}
+                      placeholder={t("speciesPlaceholder")}
+                      ref={field.ref}
+                      value={field.value}
+                    />
+                    <ManageOwnSpeciesButton onSpeciesChange={onSpeciesChange} />
+                  </>
+                )}
+              />
+            </LabeledField>
+
+            <LabeledField htmlFor="character-pronouns" label={t("pronouns")} requirement="optional">
+              <CharacterPronounsSelect
+                describedBy={pronounsError ? "character-pronouns-error" : undefined}
+                inputId="character-pronouns"
+                invalid={pronounsError !== undefined}
+                label={t("pronouns")}
+                onBlur={pronouns.field.onBlur}
+                onChange={pronouns.field.onChange}
+                ref={(element) => pronouns.field.ref(element)}
+                saved={!pronouns.fieldState.isDirty}
+                value={pronouns.field.value}
+              />
+              <FieldErrorText error={pronounsError} id="character-pronouns-error" />
+            </LabeledField>
+          </div>
+
+          <LabeledField
+            htmlFor="character-global-description"
+            label={t("globalDescription")}
+            requirement="optional"
+          >
+            <CharacterLongTextField
+              control={control}
+              error={errors.global?.neutralDescription}
+              id="character-global-description"
+              name="global.neutralDescription"
+              placeholder={t("globalDescriptionPlaceholder")}
+              register={register}
+              rows={4}
+            />
+          </LabeledField>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsBookGroup")}</h3>
+            <CharacterScopeBadge scope="book" />
+          </div>
+
+          <div className="@container/book-fields">
+            <div className="grid grid-cols-1 items-start gap-4 @xl/book-fields:grid-cols-2">
+              <MaskedOr field="displayName" label={t("displayName")} maskedFields={maskedFields}>
+                <Controller
+                  control={control}
+                  name="book.displayName"
+                  render={({ field }) => (
+                    <InheritedTextField
+                      error={errors.book?.displayName}
+                      globalValue={emptyToNull(globalName)}
+                      id="character-display-name"
+                      label={t("displayName")}
+                      maxLength={CHARACTER_TEXT_MAX.shortText}
+                      onChange={(next) => {
+                        field.onChange(next);
+                        if (!hasSpoilerValue.displayNameIsSpoiler(next)) {
+                          displayNameSpoiler.field.onChange(false);
+                        }
+                      }}
+                      placeholder={t("displayNamePlaceholder")}
+                      value={field.value}
+                    />
+                  )}
+                />
+              </MaskedOr>
+
+              <MaskedOr
+                field="speciesOverride"
+                label={t("speciesInBook")}
+                maskedFields={maskedFields}
+              >
+                <Controller
+                  control={control}
+                  name="book.speciesOverride"
+                  render={({ field }) => (
+                    <InheritedSpeciesField
+                      globalValue={globalSpecies}
+                      id="character-species-override"
+                      label={t("speciesInBook")}
+                      onBlur={field.onBlur}
+                      onChange={(next) => {
+                        field.onChange(next);
+                        if (!hasSpoilerValue.speciesOverrideIsSpoiler(next)) {
+                          speciesOverrideSpoiler.field.onChange(false);
+                        }
+                      }}
+                      onSpeciesChange={onSpeciesChange}
+                      placeholder={t("speciesInBookPlaceholder")}
+                      ref={field.ref}
+                      value={field.value}
+                    />
+                  )}
+                />
+              </MaskedOr>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Controller
+              control={control}
+              name="book.importance"
+              render={({ field }) => (
+                <LabeledField htmlFor="character-importance" label={t("importance")}>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <SelectTrigger
+                      className="w-full data-[size=default]:h-10"
+                      id="character-importance"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BOOK_CHARACTER_IMPORTANCE.options.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {tImportance(option)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </LabeledField>
+              )}
+            />
+
+            <div className="flex flex-col gap-2">
+              <PickerCaption label={t("status")} />
+              <CharacterCreatableSingleSelect
+                clearTo={BOOK_CHARACTER_UNSPECIFIED.status}
+                customText={statusCustomText.field.value}
+                customTextSaved={!statusCustomText.fieldState.isDirty}
+                describedBy={statusError ? "character-status-error" : undefined}
+                invalid={statusError !== undefined}
+                label={t("status")}
+                maxLength={CHARACTER_TEXT_MAX.shortText}
+                onBlur={statusCustomText.field.onBlur}
+                onChange={(choice) => {
+                  status.field.onChange(choice.option);
+                  statusCustomText.field.onChange(choice.customText);
+                  if (!hasSpoilerValue.statusIsSpoiler(choice.option)) {
+                    statusSpoiler.field.onChange(false);
+                  }
+                }}
+                optionLabel={(option) => tStatus(option)}
+                options={BOOK_CHARACTER_STATUS.options}
+                ref={(element) => statusCustomText.field.ref(element)}
+                sentinel={BOOK_CHARACTER_STATUS.custom}
+                suggestions={{
+                  heading: t("customStatusesHeading"),
+                  labels: customLabels.data?.statuses ?? [],
+                }}
+                value={status.field.value}
+              />
+              <FieldErrorText error={statusError} id="character-status-error" />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <PickerCaption label={tRoles("roles")} />
+            <Controller
+              control={control}
+              name="book.roles"
+              render={({ field }) => (
+                <CharacterRolePicker
+                  customRoles={customLabels.data?.roles ?? []}
+                  onChange={field.onChange}
+                  value={field.value}
+                />
+              )}
+            />
+          </div>
+        </div>
+      )}
     </EditSection>
   );
 }

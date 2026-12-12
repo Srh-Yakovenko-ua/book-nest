@@ -13,7 +13,7 @@ import { invalidateCharacterIdentityViews } from "./character-identity-sync";
 type CharacterKeyFamily = "bookChapters" | "notes" | "tagAggregates";
 
 const CHARACTER_CHANGE_EFFECTS = {
-  createdInBook: ["tagAggregates"],
+  createdInBook: ["notes", "tagAggregates"],
   renamed: ["notes"],
   renamedInBook: ["bookChapters", "notes", "tagAggregates"],
   restored: ["bookChapters", "notes", "tagAggregates"],

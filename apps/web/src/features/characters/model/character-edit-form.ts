@@ -467,8 +467,6 @@ function toBookProfileUpdate(
     descriptionIsSpoiler: values.descriptionIsSpoiler,
     displayName: values.displayName === null ? null : emptyToNull(values.displayName),
     displayNameIsSpoiler: values.displayNameIsSpoiler,
-    personalImpression: emptyToNull(values.personalImpression),
-    personalImpressionIsSpoiler: values.personalImpressionIsSpoiler,
     portraitIsSpoiler: values.portraitIsSpoiler,
     portraitMediaId: values.portraitMediaId,
     roles: values.roles.map((role, index) => ({

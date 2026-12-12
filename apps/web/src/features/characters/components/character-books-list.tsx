@@ -15,7 +15,7 @@ import { Link } from "@/i18n/navigation";
 
 import type { useCharacterBooks } from "../api/use-character-books";
 
-import { CHARACTER_GLOBAL_VIEW, getCharacterDetailsPath } from "../model/character-routes";
+import { getCharacterDetailsPath } from "../model/character-routes";
 import { CharacterBookCover } from "./character-book-cover";
 
 const BOOKS_LIST = {
@@ -33,10 +33,7 @@ type CharacterBooksQuery = ReturnType<typeof useCharacterBooks>;
 export function CharacterBooksList({ character, query, title }: CharacterBooksListProps) {
   const t = useTranslations("characters.catalog.books");
   const totalCount = query.data?.pages[0]?.totalCount ?? character.appearanceCount;
-  const profileHref = getCharacterDetailsPath({
-    characterId: character.id,
-    view: CHARACTER_GLOBAL_VIEW,
-  });
+  const profileHref = getCharacterDetailsPath({ characterId: character.id });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

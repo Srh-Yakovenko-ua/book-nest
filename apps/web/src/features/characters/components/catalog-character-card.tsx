@@ -23,11 +23,7 @@ import { cn } from "@/lib/utils";
 import type { CharactersCatalogState } from "../model/characters-catalog-query";
 
 import { useToggleCatalogCharacterFavorite } from "../api/use-toggle-catalog-character-favorite";
-import {
-  CHARACTER_GLOBAL_VIEW,
-  getCharacterDetailsPath,
-  getCharacterEditPath,
-} from "../model/character-routes";
+import { getCharacterDetailsPath, getCharacterEditPath } from "../model/character-routes";
 import { useDeleteCharacterWithUndo } from "../model/use-delete-character-with-undo";
 import { CatalogCharacterBooks } from "./catalog-character-books";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
@@ -114,12 +110,7 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuItem asChild>
-                  <Link
-                    href={getCharacterEditPath({
-                      characterId: character.id,
-                      view: CHARACTER_GLOBAL_VIEW,
-                    })}
-                  >
+                  <Link href={getCharacterEditPath({ characterId: character.id })}>
                     <UiIcon name="edit" size={16} />
                     {t("edit")}
                   </Link>

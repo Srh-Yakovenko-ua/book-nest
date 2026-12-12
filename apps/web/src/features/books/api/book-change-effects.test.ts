@@ -9,6 +9,7 @@ import { relationshipKeys } from "@/features/character-relationships/api/relatio
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { deliveryKeys } from "@/features/delivery/api/delivery-keys";
 import { loanKeys } from "@/features/loans/api/loan-keys";
+import { notesKeys } from "@/features/notes/api/notes-keys";
 import { seriesKeys } from "@/features/series/api/series-keys";
 import { statisticsKeys } from "@/features/statistics/api/statistics-keys";
 import { seededClient, staleFlags, watchedQuery } from "@/test-query-cache";
@@ -258,5 +259,76 @@ describe("bookChangeEffects", () => {
     await bookChangeEffects.booksChanged(client, { changes: ["wishlistOutdated"] });
 
     expect(staleFlags(client, keys)).toEqual([true, true, true, false, false]);
+  });
+});
+
+describe("bookChangeEffects reader window", () => {
+  const READER_WINDOW_KEYS = [
+    notesKeys.characterPreview({ contextCharacterId: "char-1", readerSafe: true }),
+    notesKeys.archiveList({
+      contextCharacterId: "char-1",
+      filter: "all",
+      pageSize: 20,
+      readerSafe: true,
+      scope: "books",
+      sort: "newest",
+    }),
+    characterKeys.factsInfinite({ bookId: "book-1", characterId: "char-1", q: "" }),
+    characterKeys.factsAggregate("char-2", { bookId: null, q: "" }),
+    notesKeys.characterPreview({ contextCharacterId: "char-1", readerSafe: false }),
+    KEYS.unrelated,
+  ] as const satisfies readonly QueryKey[];
+
+  const HIDDEN_READER_WINDOW = [false, false, false, false, true, true];
+
+  function cachedFlags(client: QueryClient): boolean[] {
+    return READER_WINDOW_KEYS.map((key) => client.getQueryData(key) !== undefined);
+  }
+
+  it.each([
+    "statusChanged",
+    "queueChanged",
+    "seriesChanged",
+    "edited",
+    "created",
+    "removed",
+  ] as const)(
+    "%s hides reader-safe notes and every character facts list until they refetch",
+    async (change) => {
+      const client = seededClient(READER_WINDOW_KEYS);
+
+      await bookChangeEffects.booksChanged(client, { changes: [change] });
+
+      expect(cachedFlags(client)).toEqual(HIDDEN_READER_WINDOW);
+    },
+  );
+
+  it("seriesOrderChanged hides reader-safe notes and every character facts list until they refetch", async () => {
+    const client = seededClient(READER_WINDOW_KEYS);
+
+    await bookChangeEffects.seriesOrderChanged(client);
+
+    expect(cachedFlags(client)).toEqual(HIDDEN_READER_WINDOW);
+  });
+
+  it.each(["favorited", "listEdited"] as const)(
+    "%s keeps reader-safe notes and character facts on screen",
+    async (change) => {
+      const client = seededClient(READER_WINDOW_KEYS);
+
+      await bookChangeEffects.booksChanged(client, { changes: [change] });
+
+      expect(cachedFlags(client)).toEqual([true, true, true, true, true, true]);
+    },
+  );
+
+  it("refetches a watched reader-safe notes preview after a status change", async () => {
+    const client = new QueryClient();
+    const watched = await watchedQuery(client, READER_WINDOW_KEYS[0]);
+
+    await bookChangeEffects.booksChanged(client, { changes: ["statusChanged"] });
+    watched.unsubscribe();
+
+    expect(watched.queryFn).toHaveBeenCalledTimes(2);
   });
 });

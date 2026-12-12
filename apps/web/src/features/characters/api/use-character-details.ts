@@ -1,13 +1,15 @@
 import type { CharacterDetailsView, CharacterRevealFieldKey } from "@app/shared";
 
 import { CharacterDetailsViewSchema } from "@app/shared";
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import type { CharactersControllerGetByIdParams } from "@/shared/api/generated/model";
 
 import { charactersControllerGetById } from "@/shared/api/generated/endpoints/characters/characters";
 
 import { characterKeys } from "./character-keys";
+
+type CharacterDetailsKey = ReturnType<typeof characterKeys.details>;
 
 type CharacterDetailsQueryArgs = {
   characterId: string;
@@ -42,9 +44,31 @@ export function useCharacterDetails({
   keepsPreviousData = false,
   ...args
 }: UseCharacterDetailsArgs) {
+  const options = characterDetailsQueryOptions(args);
+
   return useQuery({
-    ...characterDetailsQueryOptions(args),
+    ...options,
     enabled,
-    placeholderData: keepsPreviousData ? keepPreviousData : undefined,
+    placeholderData: (previousData, previousQuery) =>
+      keepsPreviousData &&
+      previousQuery !== undefined &&
+      keepsVisibilityScope({ next: options.queryKey, previous: previousQuery.queryKey })
+        ? previousData
+        : undefined,
   });
+}
+
+function keepsVisibilityScope({
+  next,
+  previous,
+}: {
+  next: CharacterDetailsKey;
+  previous: CharacterDetailsKey;
+}): boolean {
+  const [, , previousCharacterId, previousParams] = previous;
+  const [, , nextCharacterId, nextParams] = next;
+  if (previousCharacterId !== nextCharacterId) return false;
+  if (previousParams.contextBookId !== nextParams.contextBookId) return false;
+  const nextRevealFieldIds = nextParams.revealFieldIds ?? [];
+  return (previousParams.revealFieldIds ?? []).every((field) => nextRevealFieldIds.includes(field));
 }

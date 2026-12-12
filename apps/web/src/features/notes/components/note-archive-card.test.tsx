@@ -571,7 +571,7 @@ describe("NoteArchiveCard linked characters", () => {
 
     expect(screen.getByRole("link", { name: "Пол" })).toHaveAttribute(
       "href",
-      expect.stringContaining("/characters/character-0?bookId=book-1"),
+      expect.stringContaining("/characters/character-0?tab=notes&noteBook=book-1"),
     );
     expect(screen.queryByRole("link", { name: "Джессіка" })).not.toBeInTheDocument();
 

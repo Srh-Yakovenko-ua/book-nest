@@ -1056,7 +1056,7 @@ describe("global character profile spoilers", () => {
     ).toEqual([]);
   });
 
-  it("returns every global alias and unmasked appearance values to the editor request with every reveal key", async () => {
+  it("returns every global alias but keeps appearance values masked for the global editor request with every reveal key", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const characterId = await createAliasedCharacter(accessToken, {
       displayName: "Muad'Dib",
@@ -1073,12 +1073,13 @@ describe("global character profile spoilers", () => {
 
     expect(res.status).toBe(HttpStatus.OK);
     expect(aliasNamesOf(res)).toEqual([ALIAS.globalSpoiler, ALIAS.globalPlain].sort());
-    expect(res.body.hiddenFields).toEqual([]);
+    expect(res.body.hiddenFields).toEqual(["displayName", "status"]);
     expect(res.body.appearances[0]).toMatchObject({
-      displayName: "Muad'Dib",
-      hiddenFields: [],
-      status: "dead",
+      displayName: null,
+      hiddenFields: ["displayName", "status"],
+      status: null,
     });
+    expect(JSON.stringify(res.body)).not.toContain("Muad'Dib");
   });
 
   it("returns 404 for another user's character even when the editor request sends every reveal key", async () => {

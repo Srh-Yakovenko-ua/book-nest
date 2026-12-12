@@ -13,7 +13,6 @@ import { useTranslations } from "next-intl";
 import { useImperativeHandle } from "react";
 
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { Separator } from "@/components/ui/separator";
 
 import type { CharacterEditScope, CharacterEditValues } from "../model/character-edit-form";
 
@@ -31,10 +30,10 @@ type CharacterAliasesSectionProps = {
   control: Control<CharacterEditValues>;
   errors: FieldErrors<CharacterEditValues>;
   getValues: UseFormGetValues<CharacterEditValues>;
-  hasBookScope: boolean;
   onDraftDirtyChange: (dirty: boolean) => void;
   ref: Ref<CharacterAliasesHandle>;
   saving: boolean;
+  scope: CharacterEditScope;
   setValue: UseFormSetValue<CharacterEditValues>;
 };
 
@@ -42,10 +41,10 @@ export function CharacterAliasesSection({
   control,
   errors,
   getValues,
-  hasBookScope,
   onDraftDirtyChange,
   ref,
   saving,
+  scope,
   setValue,
 }: CharacterAliasesSectionProps) {
   const t = useTranslations("characters.aliases");
@@ -60,9 +59,9 @@ export function CharacterAliasesSection({
 
   useImperativeHandle(ref, () => aliasEditor.handle);
 
-  function renderGroup(scope: CharacterEditScope, scopeErrors: AliasFieldErrors) {
-    const group = aliasEditor.groupOf(scope);
-    const editor = aliasEditor.editorOf(scope);
+  function renderGroup(groupScope: CharacterEditScope, scopeErrors: AliasFieldErrors) {
+    const group = aliasEditor.groupOf(groupScope);
+    const editor = aliasEditor.editorOf(groupScope);
     return (
       <CharacterAliasGroup
         active={group.active}
@@ -81,7 +80,7 @@ export function CharacterAliasesSection({
               onChange={editor.onChange}
               onConfirm={editor.onConfirm}
               originalName={editor.originalName}
-              scope={scope}
+              scope={groupScope}
             />
           )
         }
@@ -92,21 +91,16 @@ export function CharacterAliasesSection({
         onRemove={group.onRemove}
         onToggleSpoiler={group.onToggleSpoiler}
         reservedName={group.reservedName}
-        scope={scope}
+        scope={groupScope}
       />
     );
   }
 
   return (
     <EditSection description={t("sectionHint")} icon="tag" title={t("sectionTitle")}>
-      {renderGroup("global", errors.global?.aliases)}
-
-      {hasBookScope ? (
-        <>
-          <Separator />
-          {renderGroup("book", errors.book?.aliases)}
-        </>
-      ) : null}
+      {scope === "global"
+        ? renderGroup("global", errors.global?.aliases)
+        : renderGroup("book", errors.book?.aliases)}
 
       <span aria-live="polite" className="sr-only">
         {aliasEditor.announcement}

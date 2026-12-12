@@ -80,9 +80,11 @@ function makeBook(index: number): BookView {
 }
 
 function PickerHarness({
+  excludedBookIds,
   initialValue = null,
   required = false,
 }: {
+  excludedBookIds?: readonly string[];
   initialValue?: Nullable<BookSelectOption>;
   required?: boolean;
 }) {
@@ -94,6 +96,7 @@ function PickerHarness({
         Книга
       </label>
       <BookSingleSelectPicker
+        excludedBookIds={excludedBookIds}
         id="picker"
         labelledBy="picker-label"
         labels={LABELS}
@@ -232,6 +235,18 @@ describe("BookSingleSelectPicker results", () => {
     renderWithProviders(<PickerHarness />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Не вдалося завантажити книги");
+  });
+});
+
+describe("BookSingleSelectPicker excluded books", () => {
+  it("leaves the excluded books out of the results", async () => {
+    respondToBooks = () => booksPage([makeBook(1), makeBook(2), makeBook(3)]);
+
+    renderWithProviders(<PickerHarness excludedBookIds={["book-2"]} />);
+
+    await screen.findByRole("radio", { name: bookOptionName(1) });
+    expect(screen.getByRole("radio", { name: bookOptionName(3) })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: bookOptionName(2) })).not.toBeInTheDocument();
   });
 });
 

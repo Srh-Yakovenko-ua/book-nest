@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { CHARACTER_FACT_ERROR_CODES } from "@app/shared";
 import { act, useRef, useState } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
@@ -23,21 +24,45 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
+vi.mock("sonner", () => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
+}));
+
 const PATHS = {
   book: "/api/books/book-1",
-  chapters: "/api/books/book-1/chapters",
+  chapters: /^\/api\/books\/[^/]*\/chapters$/,
   fact: "/api/books/book-1/characters/char-1/facts/fact-1",
   facts: "/api/books/book-1/characters/char-1/facts",
+  otherBook: "/api/books/book-2",
+  otherBookFacts: "/api/books/book-2/characters/char-1/facts",
 } as const;
 
+const BOOKS = {
+  first: { id: "book-1", title: "Останнє бажання" },
+  second: { id: "book-2", title: "Меч призначення" },
+} as const;
+
+const CREATE_TARGET: CharacterFactFormTarget = {
+  books: { book: BOOKS.first, kind: "fixed" },
+  mode: "create",
+};
+
+const PICK_TARGET: CharacterFactFormTarget = {
+  books: { books: [BOOKS.first, BOOKS.second], kind: "pick" },
+  mode: "create",
+};
+
 const EDIT_TARGET = {
-  fact: makeCharacterFact({
-    chapter: "Розділ 3",
-    id: "fact-1",
-    page: 42,
-    text: "Носить два мечі.",
-    title: "Два мечі",
-  }),
+  fact: {
+    ...makeCharacterFact({
+      chapter: "Розділ 3",
+      id: "fact-1",
+      page: 42,
+      text: "Носить два мечі.",
+      title: "Два мечі",
+    }),
+    book: BOOKS.first,
+  },
   mode: "edit",
 } as const satisfies CharacterFactFormTarget;
 
@@ -79,6 +104,7 @@ type SaveRequest = { body: unknown; method: string; path: string };
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+let bookRequests: string[];
 let respondToBook: () => Promise<Response>;
 let respondToSave: () => Promise<Response>;
 let saveRequests: SaveRequest[];
@@ -97,9 +123,11 @@ function deferredResponse() {
 
 function FactFormHarness({
   onClose,
+  onShowBookRecords,
   target,
 }: {
   onClose: () => void;
+  onShowBookRecords: (bookId: string) => void;
   target: CharacterFactFormTarget;
 }) {
   const [open, setOpen] = useState(true);
@@ -113,14 +141,15 @@ function FactFormHarness({
         {FALLBACK_FOCUS_LABEL}
       </button>
       <CharacterFactFormDialog
+        characterId="char-1"
         fallbackFocusRef={fallbackFocusRef}
         onClose={() => {
           onClose();
           setOpen(false);
         }}
+        onShowBookRecords={onShowBookRecords}
         open={open}
         returnFocusRef={returnFocusRef}
-        scope={{ bookId: "book-1", characterId: "char-1" }}
         target={target}
       />
     </>
@@ -134,6 +163,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+async function pickBook(title: string) {
+  await userEvent.click(screen.getByRole("combobox", { name: "Книга" }));
+  await userEvent.click(await screen.findByRole("option", { name: title }));
+}
+
 async function pressBack() {
   await act(async () => {
     window.history.back();
@@ -141,10 +175,21 @@ async function pressBack() {
   });
 }
 
-function renderForm(target: CharacterFactFormTarget = { mode: "create" }) {
+function renderForm(target: CharacterFactFormTarget = CREATE_TARGET) {
   const onClose = vi.fn();
-  renderWithProviders(<FactFormHarness onClose={onClose} target={target} />);
-  return { onClose };
+  const onShowBookRecords = vi.fn<(bookId: string) => void>();
+  renderWithProviders(
+    <FactFormHarness onClose={onClose} onShowBookRecords={onShowBookRecords} target={target} />,
+  );
+  return { onClose, onShowBookRecords };
+}
+
+function showBookRecordsAction() {
+  const options = vi.mocked(toast.success).mock.lastCall?.[1];
+  if (options === undefined || typeof options.action !== "object" || options.action === null) {
+    return undefined;
+  }
+  return options.action as unknown as { label: string; onClick: () => void };
 }
 
 async function typeNewFact({ page, title }: { page?: string; title: string }) {
@@ -160,6 +205,8 @@ function unloadIsBlocked(): boolean {
 }
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  bookRequests = [];
   saveRequests = [];
   respondToBook = () => Promise.resolve(bookWithPages(336));
   respondToSave = () => Promise.resolve(jsonResponse(makeCharacterFact(), 201));
@@ -168,12 +215,19 @@ beforeEach(() => {
   fetchMock.mockImplementation((input, init) => {
     const url = new URL(String(input), "http://localhost");
     const method = init?.method ?? "GET";
+    if (method === "GET" && /^\/api\/books\/[^/]*$/.test(url.pathname)) {
+      bookRequests.push(url.pathname);
+    }
     if (method === "GET" && url.pathname === PATHS.book) return respondToBook();
-    if (method === "GET" && url.pathname === PATHS.chapters) {
+    if (method === "GET" && url.pathname === PATHS.otherBook) {
+      return Promise.resolve(bookWithPages(10));
+    }
+    if (method === "GET" && PATHS.chapters.test(url.pathname)) {
       return Promise.resolve(jsonResponse({ chapters: [] }));
     }
     const isSave =
       (method === "POST" && url.pathname === PATHS.facts) ||
+      (method === "POST" && url.pathname === PATHS.otherBookFacts) ||
       (method === "PATCH" && url.pathname === PATHS.fact);
     if (isSave) {
       saveRequests.push({ body: JSON.parse(String(init?.body)), method, path: url.pathname });
@@ -186,6 +240,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
 describe("CharacterFactFormDialog validation", () => {
@@ -387,6 +442,119 @@ describe("CharacterFactFormDialog saving", () => {
         { body: { title: "Срібний меч" }, method: "PATCH", path: PATHS.fact },
       ]),
     );
+  });
+});
+
+describe("CharacterFactFormDialog book", () => {
+  it("names the prefilled book of a new fact without offering a choice", () => {
+    renderForm();
+
+    expect(screen.getByText("Книга: Останнє бажання")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Книга" })).not.toBeInTheDocument();
+  });
+
+  it("names the book of an edited fact without offering a choice", () => {
+    renderForm(EDIT_TARGET);
+
+    expect(screen.getByText("Книга: Останнє бажання")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Книга" })).not.toBeInTheDocument();
+  });
+
+  it("offers every book of the character when no book is prefilled", async () => {
+    renderForm(PICK_TARGET);
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Книга" }));
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Останнє бажання",
+      "Меч призначення",
+    ]);
+  });
+
+  it("keeps adding disabled until a book is picked", async () => {
+    renderForm(PICK_TARGET);
+    await typeNewFact({ title: "Плотва" });
+
+    expect(screen.getByRole("button", { name: "Додати факт" })).toBeDisabled();
+
+    await pickBook("Меч призначення");
+
+    expect(screen.getByRole("button", { name: "Додати факт" })).toBeEnabled();
+  });
+
+  it("asks for no book before one is picked", async () => {
+    renderForm(PICK_TARGET);
+    await typeNewFact({ page: "5", title: "Плотва" });
+    await userEvent.tab();
+
+    expect(bookRequests).toEqual([]);
+  });
+
+  it("adds the fact to the picked book", async () => {
+    renderForm(PICK_TARGET);
+    await typeNewFact({ title: "Плотва" });
+    await pickBook("Меч призначення");
+
+    await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
+
+    await waitFor(() => expect(saveRequests).toHaveLength(1));
+    expect(saveRequests[0]?.path).toBe(PATHS.otherBookFacts);
+    expect(bookRequests).toEqual([PATHS.otherBook]);
+  });
+
+  it("checks the page against the book picked last", async () => {
+    renderForm(PICK_TARGET);
+    await pickBook("Останнє бажання");
+    await userEvent.type(fields.page(), "50");
+    await userEvent.tab();
+    await waitFor(() => expect(bookRequests).toEqual([PATHS.book]));
+    expect(screen.queryByText(/^У книзі лише/u)).not.toBeInTheDocument();
+
+    await pickBook("Меч призначення");
+
+    expect(await screen.findByText("У книзі лише 10 сторінок.")).toBeInTheDocument();
+  });
+
+  it("keeps the typed title and text when the book changes", async () => {
+    renderForm(PICK_TARGET);
+    await pickBook("Останнє бажання");
+    await typeNewFact({ title: "Плотва" });
+
+    await pickBook("Меч призначення");
+
+    expect(fields.title()).toHaveValue("Плотва");
+    expect(fields.text()).toHaveValue("Кобила відьмака.");
+  });
+});
+
+describe("CharacterFactFormDialog created fact announcement", () => {
+  it("offers the book records when the safe list does not show the new fact", async () => {
+    renderForm(PICK_TARGET);
+    await typeNewFact({ title: "Плотва" });
+    await pickBook("Меч призначення");
+
+    await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Факт додано. Безпечний від спойлерів список поки що його приховує.",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Показати записи книги" }),
+        }),
+      ),
+    );
+  });
+
+  it("shows the records of the book the fact was added to from the announcement", async () => {
+    const { onShowBookRecords } = renderForm(PICK_TARGET);
+    await typeNewFact({ title: "Плотва" });
+    await pickBook("Меч призначення");
+    await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
+    await waitFor(() => expect(showBookRecordsAction()).toBeDefined());
+
+    act(() => showBookRecordsAction()?.onClick());
+
+    expect(onShowBookRecords).toHaveBeenCalledExactlyOnceWith("book-2");
   });
 });
 

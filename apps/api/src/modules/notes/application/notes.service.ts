@@ -41,6 +41,7 @@ import {
   type NoteWithEntity,
   type UpdateNoteFields,
 } from "../infrastructure/notes.repository.js";
+import { BookNotesReaderSafetyResolver } from "./book-notes-reader-safety.resolver.js";
 import { toBookNotesDataset, toSeriesNotesDataset } from "./note-archive-dataset.js";
 
 type SeriesNoteCreateInput = CreateSeriesNoteInput & { characterIds?: unknown };
@@ -53,6 +54,7 @@ export class NotesService {
     private readonly seriesService: SeriesService,
     private readonly mediaService: MediaService,
     private readonly transactionRunner: TransactionRunner,
+    private readonly readerSafetyResolver: BookNotesReaderSafetyResolver,
   ) {}
 
   async createBookNote(userId: string, bookId: string, input: CreateNoteInput): Promise<NoteView> {
@@ -164,7 +166,11 @@ export class NotesService {
     query: BookNotesQuery;
     userId: string;
   }): Promise<Paginator<NoteView>> {
-    const selection = { dataset: toBookNotesDataset({ query, userId }), quickFilter: query.filter };
+    const readerSafety = await this.readerSafetyResolver.resolve({ query, userId });
+    const selection = {
+      dataset: toBookNotesDataset({ query, readerSafety, userId }),
+      quickFilter: query.filter,
+    };
 
     const [items, totalCount] = await Promise.all([
       this.notesRepository.listBookArchive({

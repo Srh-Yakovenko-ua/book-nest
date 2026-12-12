@@ -9,6 +9,7 @@ import type { MediaService } from "../../media/index.js";
 import type { SeriesService } from "../../series/index.js";
 import type { NoteLinkedAppearance } from "../domain/note-characters.js";
 import type { NotesRepository, NoteWithEntity } from "../infrastructure/notes.repository.js";
+import type { BookNotesReaderSafetyResolver } from "./book-notes-reader-safety.resolver.js";
 
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { NotesService } from "./notes.service.js";
@@ -73,6 +74,9 @@ function createService(config: ServiceConfig = {}): {
   const mediaService = {
     buildViewOrNull: vi.fn().mockReturnValue(null),
   } as unknown as MediaService;
+  const readerSafetyResolver = {
+    resolve: vi.fn().mockResolvedValue({ kind: "off" }),
+  } as unknown as BookNotesReaderSafetyResolver;
 
   const service = new NotesService(
     notesRepository,
@@ -80,6 +84,7 @@ function createService(config: ServiceConfig = {}): {
     seriesService,
     mediaService,
     transactionRunner,
+    readerSafetyResolver,
   );
 
   return {

@@ -6,7 +6,7 @@ import type { RefObject } from "react";
 import { CHARACTER_FACT_ERROR_CODES, CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -26,7 +26,6 @@ import { applyFieldErrors } from "@/lib/api-errors";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { ApiError } from "@/lib/http-client";
 
-import type { CharacterFactsScope } from "../api/character-keys";
 import type {
   CharacterFactFormInput,
   CharacterFactFormMessages,
@@ -35,31 +34,43 @@ import type {
 } from "../model/character-fact-form-schema";
 
 import { isCharacterFactGone } from "../api/character-fact-mutation-effects";
+import { useFactsSummaryContains } from "../api/character-facts-summary";
 import { useCreateCharacterFact } from "../api/use-create-character-fact";
 import { useUpdateCharacterFact } from "../api/use-update-character-fact";
 import {
   buildCharacterFactFormSchema,
+  characterFactFormBooksOf,
   characterFactFormDefaults,
+  initialFactBookIdOf,
+  isFactBookSelectable,
   toCreateCharacterFactInput,
   toUpdateCharacterFactInput,
 } from "../model/character-fact-form-schema";
+import { CharacterFactBookField } from "./character-fact-book-field";
 import { CharacterFactFormFields } from "./character-fact-form-fields";
 
 type CharacterFactFormDialogProps = {
+  characterId: string;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   onClose: () => void;
+  onShowBookRecords: (bookId: string) => void;
   open: boolean;
   returnFocusRef: RefObject<Nullable<HTMLElement>>;
-  scope: CharacterFactsScope;
   target: CharacterFactFormTarget;
 };
 
+type CreatedFact = {
+  bookId: string;
+  factId: string;
+};
+
 export function CharacterFactFormDialog({
+  characterId,
   fallbackFocusRef,
   onClose,
+  onShowBookRecords,
   open,
   returnFocusRef,
-  scope,
   target,
 }: CharacterFactFormDialogProps) {
   const t = useTranslations("characters.facts.form");
@@ -67,9 +78,13 @@ export function CharacterFactFormDialog({
   const tDiscardChanges = useTranslations("common.discardChanges");
   const createFact = useCreateCharacterFact();
   const updateFact = useUpdateCharacterFact();
+  const factsSummaryContains = useFactsSummaryContains(characterId);
   const isEdit = target.mode === "edit";
+  const books = characterFactFormBooksOf(target);
+  const [selectedBookId, setSelectedBookId] = useState(() => initialFactBookIdOf(books));
+  const bookId = isFactBookSelectable({ bookId: selectedBookId, books }) ? selectedBookId : null;
 
-  const pagesCount = useBookPagesCount(scope.bookId);
+  const pagesCount = useBookPagesCount(bookId);
   const pageCeiling = bookPageCeiling({
     pagesCount,
     technicalMax: CHARACTER_FACT_INPUT_LIMITS.pageMax,
@@ -115,7 +130,7 @@ export function CharacterFactFormDialog({
   useEffect(() => {
     if (!getFieldState("page").isTouched && getValues("page") === null) return;
     void trigger("page");
-  }, [getFieldState, getValues, pageCeiling.max, trigger]);
+  }, [bookId, getFieldState, getValues, pageCeiling.max, trigger]);
 
   function reportSaveError(error: unknown) {
     if (error instanceof ApiError && error.code === CHARACTER_FACT_ERROR_CODES.pageExceedsBook) {
@@ -130,17 +145,35 @@ export function CharacterFactFormDialog({
     toast.error(tToast(isEdit ? "updateError" : "createError"));
   }
 
+  function announceCreated({ bookId: createdInBookId, factId }: CreatedFact) {
+    if (factsSummaryContains(factId)) {
+      toast.success(tToast("created"));
+      return;
+    }
+    toast.success(tToast("createdHidden"), {
+      action: {
+        label: tToast("showBookRecords"),
+        onClick: () => onShowBookRecords(createdInBookId),
+      },
+    });
+  }
+
   const submit = handleSubmit(async (values) => {
+    if (bookId === null) return;
     try {
       if (target.mode === "create") {
-        await createFact.mutateAsync({ ...scope, input: toCreateCharacterFactInput(values) });
-        toast.success(tToast("created"));
+        const created = await createFact.mutateAsync({
+          bookId,
+          characterId,
+          input: toCreateCharacterFactInput(values),
+        });
+        announceCreated({ bookId, factId: created.id });
         onClose();
         return;
       }
       const input = toUpdateCharacterFactInput(target.fact, values);
       if (input !== null) {
-        await updateFact.mutateAsync({ ...scope, factId: target.fact.id, input });
+        await updateFact.mutateAsync({ bookId, characterId, factId: target.fact.id, input });
         toast.success(tToast("updated"));
       }
       onClose();
@@ -189,8 +222,14 @@ export function CharacterFactFormDialog({
             }}
           >
             <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 py-0.5">
+              <CharacterFactBookField
+                books={books}
+                disabled={isSubmitting}
+                onChange={setSelectedBookId}
+                value={bookId}
+              />
               <CharacterFactFormFields
-                bookId={scope.bookId}
+                bookId={bookId}
                 control={control}
                 errors={errors}
                 pageMax={pageCeiling.max}
@@ -207,7 +246,7 @@ export function CharacterFactFormDialog({
                 {t("cancel")}
               </Button>
               <Button
-                disabled={isSubmitting || (isEdit && !isDirty)}
+                disabled={isSubmitting || bookId === null || (isEdit && !isDirty)}
                 loading={isSubmitting}
                 type="submit"
               >

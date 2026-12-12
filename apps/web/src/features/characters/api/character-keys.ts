@@ -1,4 +1,4 @@
-import type { BookCharacterSummaryQuery } from "@app/shared";
+import type { BookCharacterSummaryQuery, Nullable } from "@app/shared";
 
 import type {
   BookCharactersControllerListParams,
@@ -9,6 +9,11 @@ import type {
   CharactersControllerGetByIdParams,
   CharactersControllerListParams,
 } from "@/shared/api/generated/model";
+
+export type CharacterAggregateFactsFilters = {
+  bookId: Nullable<string>;
+  q: string;
+};
 
 export type CharacterFactsScope = {
   bookId: string;
@@ -25,6 +30,7 @@ const BOOK_ROSTER = {
 } as const;
 
 const FACTS = {
+  aggregate: "aggregate",
   infinite: "infinite",
   root: "facts",
   total: "facts-total",
@@ -34,6 +40,7 @@ export const characterKeys = {
   all: [CHARACTERS_ROOT] as const,
   allBookRostersScope: () => [CHARACTERS_ROOT, BOOK_ROSTER.root] as const,
   allBookSummariesScope: () => [CHARACTERS_ROOT, "book-summary"] as const,
+  allFactsScope: () => [CHARACTERS_ROOT, FACTS.root] as const,
   bookRoster: (bookId: string, params: BookCharactersControllerListParams) =>
     [CHARACTERS_ROOT, BOOK_ROSTER.root, bookId, BOOK_ROSTER.finite, params] as const,
   bookRosterFiniteScope: (bookId: string) =>
@@ -58,12 +65,17 @@ export const characterKeys = {
   facets: (params: CharactersControllerFacetsParams) =>
     [...characterKeys.facetsScope(), params] as const,
   facetsScope: () => [CHARACTERS_ROOT, "facets"] as const,
+  factsAggregate: (characterId: string, filters: CharacterAggregateFactsFilters) =>
+    [CHARACTERS_ROOT, FACTS.root, characterId, FACTS.aggregate, filters] as const,
+  factsCharacterScope: (characterId: string) => [CHARACTERS_ROOT, FACTS.root, characterId] as const,
   factsInfinite: ({ bookId, characterId, q }: CharacterFactsScope & { q: string }) =>
     [CHARACTERS_ROOT, FACTS.root, characterId, bookId, FACTS.infinite, q] as const,
   factsScope: ({ bookId, characterId }: CharacterFactsScope) =>
     [CHARACTERS_ROOT, FACTS.root, characterId, bookId] as const,
   factsTotal: ({ bookId, characterId }: CharacterFactsScope) =>
-    [CHARACTERS_ROOT, FACTS.total, characterId, bookId] as const,
+    [...characterKeys.factsTotalCharacterScope(characterId), bookId] as const,
+  factsTotalCharacterScope: (characterId: string) =>
+    [CHARACTERS_ROOT, FACTS.total, characterId] as const,
   groupOptions: (params: CharacterGroupsControllerListParams) =>
     [CHARACTER_GROUPS_ROOT, "options", params] as const,
   overview: () => [CHARACTERS_ROOT, "overview"] as const,

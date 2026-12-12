@@ -10,18 +10,18 @@ import type {
 import type {
   BookContextRow,
   ReaderBookRow,
-  SeriesMemberReadingContextRow,
   SeriesReadingContextBookRow,
 } from "../infrastructure/characters.repository.js";
 
 import { assertNever } from "../../../core/assert-never.js";
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
+import {
+  collectDefaultAllowedSeriesBookIds,
+  pickDefaultContextBook,
+} from "../domain/default-reader-window.js";
 import { resolveReaderBookPosition } from "../domain/relationship-reader-projection.js";
 import { warnOnAmbiguousSeriesOrder } from "../domain/series-order-warning.js";
-import {
-  resolveAllowedBookIds,
-  resolveDefaultReadingContext,
-} from "../domain/series-representative.js";
+import { resolveAllowedBookIds } from "../domain/series-representative.js";
 import { CharactersRepository } from "../infrastructure/characters.repository.js";
 import { CharacterAccessAsserter } from "./character-access.asserter.js";
 
@@ -253,48 +253,6 @@ function assertParticipant({
   throw new NotFoundError("Character relationship not found", {
     code: CHARACTER_RELATIONSHIP_ERROR_CODES.notFound,
   });
-}
-
-function collectDefaultAllowedSeriesBookIds(members: SeriesMemberReadingContextRow[]): Set<string> {
-  const booksBySeries = new Map<string, SeriesMemberReadingContextRow[]>();
-  for (const member of members) {
-    if (member.seriesId === null) {
-      continue;
-    }
-    const seriesBooks = booksBySeries.get(member.seriesId) ?? [];
-    seriesBooks.push(member);
-    booksBySeries.set(member.seriesId, seriesBooks);
-  }
-  const allowed = new Set<string>();
-  for (const [seriesId, seriesBooks] of booksBySeries) {
-    warnOnAmbiguousSeriesOrder({ seriesBooks, seriesId });
-    const contextBook = pickDefaultContextBook(seriesBooks);
-    if (contextBook === null) {
-      continue;
-    }
-    for (const bookId of resolveAllowedBookIds({
-      contextBook,
-      includeFuture: false,
-      seriesBooks,
-    })) {
-      allowed.add(bookId);
-    }
-  }
-  return allowed;
-}
-
-function pickDefaultContextBook<Book extends SeriesReadingContextBookRow>(
-  seriesBooks: Book[],
-): Nullable<Book> {
-  const defaultContext = resolveDefaultReadingContext({
-    books: seriesBooks.map((book) => ({
-      createdAt: book.createdAt,
-      finishedAt: book.readingProgress?.finishedAt ?? null,
-      id: book.id,
-      partNumber: book.partNumber,
-    })),
-  });
-  return seriesBooks.find((book) => book.id === defaultContext.contextBookId) ?? null;
 }
 
 function requireSeriesMember({

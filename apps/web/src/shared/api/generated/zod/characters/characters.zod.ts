@@ -5830,6 +5830,109 @@ export const CharacterFactsControllerRemoveParams = zod.object({
 export const CharacterFactsControllerRemoveResponse = zod.void();
 
 /**
+ * @summary List and search a character's reader-safe facts across books
+ */
+export const CharacterAggregateFactsControllerListParams = zod.object({
+  characterId: zod.string().describe("Character id"),
+});
+
+export const characterAggregateFactsControllerListQueryPageNumberDefault = 1;
+export const characterAggregateFactsControllerListQueryPageNumberMax = 21474836;
+
+export const characterAggregateFactsControllerListQueryPageSizeDefault = 20;
+export const characterAggregateFactsControllerListQueryPageSizeMax = 20;
+
+export const characterAggregateFactsControllerListQueryQMax = 100;
+
+export const characterAggregateFactsControllerListQueryBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const CharacterAggregateFactsControllerListQueryParams = zod.object({
+  pageNumber: zod
+    .int()
+    .min(1)
+    .max(characterAggregateFactsControllerListQueryPageNumberMax)
+    .default(characterAggregateFactsControllerListQueryPageNumberDefault),
+  pageSize: zod
+    .int()
+    .min(1)
+    .max(characterAggregateFactsControllerListQueryPageSizeMax)
+    .default(characterAggregateFactsControllerListQueryPageSizeDefault),
+  q: zod.string().max(characterAggregateFactsControllerListQueryQMax).optional(),
+  bookId: zod
+    .uuid()
+    .regex(characterAggregateFactsControllerListQueryBookIdRegExp)
+    .optional()
+    .describe(
+      "Optional book filter: only facts of the character's appearance in this book. An unknown or foreign book answers not found.",
+    ),
+});
+
+export const characterAggregateFactsControllerListResponseItemsItemCreatedAtRegExp = new RegExp(
+  "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+);
+export const characterAggregateFactsControllerListResponseItemsItemPageMin = -9007199254740991;
+export const characterAggregateFactsControllerListResponseItemsItemPageMax = 9007199254740991;
+
+export const characterAggregateFactsControllerListResponseItemsItemUpdatedAtRegExp = new RegExp(
+  "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+);
+export const characterAggregateFactsControllerListResponsePageMin = -9007199254740991;
+export const characterAggregateFactsControllerListResponsePageMax = 9007199254740991;
+
+export const characterAggregateFactsControllerListResponsePagesCountMin = -9007199254740991;
+export const characterAggregateFactsControllerListResponsePagesCountMax = 9007199254740991;
+
+export const characterAggregateFactsControllerListResponsePageSizeMin = -9007199254740991;
+export const characterAggregateFactsControllerListResponsePageSizeMax = 9007199254740991;
+
+export const characterAggregateFactsControllerListResponseTotalCountMin = -9007199254740991;
+export const characterAggregateFactsControllerListResponseTotalCountMax = 9007199254740991;
+
+export const CharacterAggregateFactsControllerListResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      chapter: zod.string().nullable(),
+      createdAt: zod.iso
+        .datetime({ offset: true })
+        .regex(characterAggregateFactsControllerListResponseItemsItemCreatedAtRegExp),
+      id: zod.string(),
+      page: zod
+        .int()
+        .min(characterAggregateFactsControllerListResponseItemsItemPageMin)
+        .max(characterAggregateFactsControllerListResponseItemsItemPageMax)
+        .nullable(),
+      text: zod.string(),
+      title: zod.string(),
+      updatedAt: zod.iso
+        .datetime({ offset: true })
+        .regex(characterAggregateFactsControllerListResponseItemsItemUpdatedAtRegExp),
+      book: zod.object({
+        id: zod.string(),
+        title: zod.string(),
+      }),
+    }),
+  ),
+  page: zod
+    .int()
+    .min(characterAggregateFactsControllerListResponsePageMin)
+    .max(characterAggregateFactsControllerListResponsePageMax),
+  pagesCount: zod
+    .int()
+    .min(characterAggregateFactsControllerListResponsePagesCountMin)
+    .max(characterAggregateFactsControllerListResponsePagesCountMax),
+  pageSize: zod
+    .int()
+    .min(characterAggregateFactsControllerListResponsePageSizeMin)
+    .max(characterAggregateFactsControllerListResponsePageSizeMax),
+  totalCount: zod
+    .int()
+    .min(characterAggregateFactsControllerListResponseTotalCountMin)
+    .max(characterAggregateFactsControllerListResponseTotalCountMax),
+});
+
+/**
  * @summary List the custom character roles and statuses the user has already typed
  */
 export const characterCustomLabelsControllerListResponseRolesItemCountMin = 0;

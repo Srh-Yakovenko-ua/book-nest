@@ -9,20 +9,34 @@ import { useRef, useState } from "react";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
+import type { ShowHiddenCharacterNotes } from "../hooks/use-character-note-created-feedback";
 import type { NoteCharacterContext } from "../model/note-characters";
 
+import { useCharacterNoteCreatedFeedback } from "../hooks/use-character-note-created-feedback";
+import { noteCharacterContextForBook } from "../model/note-characters";
 import { characterNoteCreateTarget } from "./character-notes-tab";
 import { NoteFormDialog } from "./note-form-dialog";
 
 type CharacterNoteAddButtonProps = {
+  bookId?: string;
   context: NoteCharacterContext;
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
+  onShowHiddenNotes: ShowHiddenCharacterNotes;
 };
 
-export function CharacterNoteAddButton({ context, fallbackFocusRef }: CharacterNoteAddButtonProps) {
+export function CharacterNoteAddButton({
+  bookId,
+  context,
+  fallbackFocusRef,
+  onShowHiddenNotes,
+}: CharacterNoteAddButtonProps) {
   const t = useTranslations("notes.archive");
   const [isOpen, setOpen] = useState(false);
   const buttonRef = useRef<Nullable<HTMLButtonElement>>(null);
+  const announceCreated = useCharacterNoteCreatedFeedback({
+    characterId: context.character.id,
+    onShowHidden: onShowHiddenNotes,
+  });
 
   return (
     <>
@@ -32,10 +46,13 @@ export function CharacterNoteAddButton({ context, fallbackFocusRef }: CharacterN
       </Button>
       <NoteFormDialog
         fallbackFocusRef={fallbackFocusRef}
+        onCreated={announceCreated}
         onOpenChange={setOpen}
         open={isOpen}
         returnFocusRef={buttonRef}
-        target={characterNoteCreateTarget(context)}
+        target={characterNoteCreateTarget(
+          noteCharacterContextForBook({ bookId: bookId ?? null, context }),
+        )}
       />
     </>
   );

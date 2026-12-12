@@ -8,7 +8,7 @@ import { useId } from "react";
 import { UiIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
-import { CHARACTER_GLOBAL_VIEW, getCharacterDetailsPath } from "@/features/characters";
+import { getCharacterDetailsPath } from "@/features/characters";
 import { Link } from "@/i18n/navigation";
 
 import type { RelationshipActions } from "../model/relationship-adapter";
@@ -34,11 +34,14 @@ export function RelationshipGroupCard({
   const t = useTranslations("relationships.list");
   const headingId = useId();
   const { counterpart, relationships } = group;
-  const profileHref = getCharacterDetailsPath(
+  const profileHref =
     scope.contextBookId === null
-      ? { characterId: counterpart.id, view: CHARACTER_GLOBAL_VIEW }
-      : { bookId: scope.contextBookId, characterId: counterpart.id },
-  );
+      ? getCharacterDetailsPath({ characterId: counterpart.id })
+      : getCharacterDetailsPath({
+          bookId: scope.contextBookId,
+          characterId: counterpart.id,
+          tab: "books",
+        });
 
   return (
     <article
