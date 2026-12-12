@@ -55,10 +55,10 @@ export function noteCharacterHref({
   bookId: string;
   characterId: string;
 }): string {
-  const search = new URLSearchParams({
-    [NOTE_CHARACTER_PROFILE.bookParam]: bookId,
-    [NOTE_CHARACTER_PROFILE.tabParam]: NOTE_CHARACTER_PROFILE.notesTab,
-  });
+  const search = new URLSearchParams([
+    [NOTE_CHARACTER_PROFILE.tabParam, NOTE_CHARACTER_PROFILE.notesTab],
+    [NOTE_CHARACTER_PROFILE.bookParam, bookId],
+  ]);
   return `${NOTE_CHARACTER_PROFILE.section}/${characterId}?${search.toString()}`;
 }
 

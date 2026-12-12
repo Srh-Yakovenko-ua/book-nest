@@ -341,6 +341,7 @@ describe("CharacterBooksTab list", () => {
   });
 
   it("returns to the list once the open book is unlinked", async () => {
+    servedAppearances = appearancesOf(3);
     renderTab(`bookId=${bookIdOf(1)}`);
     await screen.findByRole("heading", { level: 2, name: "Меч призначення" });
 

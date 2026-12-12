@@ -51,6 +51,7 @@ type CharacterExploreCardProps = {
 type ExplorePicker = {
   action: CharacterExploreAction;
   open: boolean;
+  opener: HTMLButtonElement;
 };
 
 export function CharacterExploreCard({
@@ -109,7 +110,7 @@ export function CharacterExploreCard({
               <button
                 aria-haspopup="dialog"
                 className={cn(CHARACTER_EXPLORE.itemClassName, "w-full cursor-pointer text-left")}
-                onClick={() => setPicker({ action, open: true })}
+                onClick={(event) => setPicker({ action, open: true, opener: event.currentTarget })}
                 type="button"
               >
                 <ExploreItemBody action={action} />
@@ -124,6 +125,10 @@ export function CharacterExploreCard({
           hrefOf={(bookId) =>
             CHARACTER_EXPLORE.actions[picker.action].pathOf({ bookId, characterId })
           }
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            picker.opener.focus();
+          }}
           onOpenChange={(open) => setPicker({ ...picker, open })}
           open={picker.open}
           title={t(CHARACTER_EXPLORE.actions[picker.action].pickerTitle)}

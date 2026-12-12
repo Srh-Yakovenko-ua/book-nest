@@ -14,6 +14,8 @@ import { RelationshipList } from "@/features/character-relationships";
 
 import type { CharacterRelationshipContext } from "../model/character-relationship-context";
 
+import { relationshipContextBookIdOf } from "../model/character-relationship-context";
+
 type CharacterRelationshipsTabProps = {
   actions: RelationshipListAuthoringActions;
   bookOptions: readonly { id: string; title: string }[];
@@ -41,7 +43,12 @@ export function CharacterRelationshipsTab({
       {context.kind === "book" ? (
         <RelationshipContextBar onShowAll={onShowAll} title={context.appearance.book.title} />
       ) : null}
-      <RelationshipList bookOptions={bookOptions} scope={scope} {...actions} />
+      <RelationshipList
+        bookOptions={bookOptions}
+        key={relationshipContextBookIdOf(context) ?? "global"}
+        scope={scope}
+        {...actions}
+      />
     </>
   );
 }

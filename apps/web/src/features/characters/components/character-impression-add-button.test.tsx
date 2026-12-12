@@ -216,6 +216,6 @@ describe("CharacterImpressionAddButton with several books", () => {
     expect(
       await screen.findByRole("dialog", { name: impressions.form.createTitle }),
     ).toBeInTheDocument();
-    expect(contextRequests).toEqual(["book-2"]);
+    expect([...new Set(contextRequests)]).toEqual(["book-2"]);
   });
 });

@@ -19,7 +19,7 @@ import {
 
 type CharacterNotesRevealDialogProps = {
   bookTitle: Nullable<string>;
-  onCancel: () => void;
+  onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
   onConfirm: () => void;
   open: boolean;
@@ -27,7 +27,7 @@ type CharacterNotesRevealDialogProps = {
 
 export function CharacterNotesRevealDialog({
   bookTitle,
-  onCancel,
+  onClose,
   onCloseAutoFocus,
   onConfirm,
   open,
@@ -37,7 +37,7 @@ export function CharacterNotesRevealDialog({
   return (
     <AlertDialog
       onOpenChange={(next) => {
-        if (!next) onCancel();
+        if (!next) onClose();
       }}
       open={open}
     >

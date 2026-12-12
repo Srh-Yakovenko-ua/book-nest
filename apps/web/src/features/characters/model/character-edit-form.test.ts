@@ -663,11 +663,6 @@ describe("spoiler flags follow their values", () => {
     { empty: { speciesOverride: null }, flag: "speciesOverrideIsSpoiler", label: "no species" },
     { empty: { description: "  " }, flag: "descriptionIsSpoiler", label: "a blank description" },
     {
-      empty: { personalImpression: "" },
-      flag: "personalImpressionIsSpoiler",
-      label: "an empty impression",
-    },
-    {
       empty: { appearanceNotes: "\n " },
       flag: "appearanceNotesIsSpoiler",
       label: "blank appearance notes",
@@ -677,6 +672,13 @@ describe("spoiler flags follow their values", () => {
 
     expect(toBookUpdate(filled)).toHaveProperty(flag, true);
     expect(toBookUpdate({ ...filled, ...empty })).toHaveProperty(flag, false);
+  });
+
+  it("leaves the impression and its spoiler flag to the impression dialog", () => {
+    const payload = toBookUpdate(editValuesOf(filledSpoilerAppearance));
+
+    expect(payload).not.toHaveProperty("personalImpression");
+    expect(payload).not.toHaveProperty("personalImpressionIsSpoiler");
   });
 
   it("keeps the status spoiler flag for an unknown status and drops it for an unset one", () => {

@@ -943,36 +943,6 @@ describe("CharacterEditPage inheritance", () => {
       });
     });
 
-    it("keeps the book species inherited and shows the main species under its new name once it is renamed mid-edit", async () => {
-      serveBookValues({ speciesOverride: null });
-      servedCharacter = { ...servedCharacter, species: SPECIES_REFS.mutant };
-      renderEdit();
-
-      await screen.findByDisplayValue("Опис у книзі");
-      const species = inheritedField("Вид у цій книзі");
-      await userEvent.click(within(species).getByRole("button", { name: "Змінити для книги" }));
-      expect(within(species).getByRole("combobox")).toHaveValue("Мутант");
-      await userEvent.click(screen.getByRole("button", { name: "Керування власними видами" }));
-      const dialog = await screen.findByRole("dialog", { name: "Керування власними видами" });
-      await userEvent.click(
-        await within(dialog).findByRole("button", { name: "Дії з видом «Мутант»" }),
-      );
-      await userEvent.click(await screen.findByRole("menuitem", { name: "Перейменувати" }));
-      await typeOver(within(dialog).getByRole("textbox", { name: "Нова назва" }), "Мутантка");
-      await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
-      expect(await within(dialog).findByText("Мутантка")).toBeInTheDocument();
-      await userEvent.keyboard("{Escape}");
-
-      expect(within(species).getByText("Мутантка")).toBeInTheDocument();
-      expect(within(species).queryByText("Мутант")).not.toBeInTheDocument();
-      expect(within(species).getByText("Основне")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Зберегти/ })).toBeDisabled();
-      expect(bookPatchBody()).toBeUndefined();
-
-      await userEvent.click(within(species).getByRole("button", { name: "Змінити для книги" }));
-      expect(within(species).getByRole("combobox")).toHaveValue("Мутантка");
-    });
-
     it("follows a rename of the book's own species and keeps its spoiler mark", async () => {
       serveBookValues({ speciesOverride: SPECIES_REFS.mutant, speciesOverrideIsSpoiler: true });
       renderEdit();

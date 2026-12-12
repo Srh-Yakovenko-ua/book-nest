@@ -146,7 +146,6 @@ function CharacterNotesList({
 
   function confirmReveal() {
     setExplicitSelection(query.bookSelection);
-    settleReveal();
   }
 
   function toggleVisibility() {
@@ -242,7 +241,7 @@ function CharacterNotesList({
 
       <CharacterNotesRevealDialog
         bookTitle={selectedBook?.title ?? null}
-        onCancel={settleReveal}
+        onClose={settleReveal}
         onCloseAutoFocus={focusVisibilityToggle}
         onConfirm={confirmReveal}
         open={isRevealOpen}

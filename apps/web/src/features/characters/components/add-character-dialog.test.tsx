@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { BookCharacterSummaryQuery } from "@app/shared";
 
+import { CreateCharacterInBookSchema } from "@app/shared";
 import { QueryObserver } from "@tanstack/react-query";
 import { milliseconds } from "date-fns";
 import { toast } from "sonner";
@@ -143,7 +144,9 @@ beforeEach(() => {
       return Promise.resolve(respondToLookup(url));
     }
     if (method === "POST") {
-      return Promise.resolve(jsonResponse(makeCharacterDetails({ id: "char-created" }), 201));
+      const input = CreateCharacterInBookSchema.parse(JSON.parse(String(init?.body)));
+      const id = input.mode === "existing" ? input.characterId : "char-created";
+      return Promise.resolve(jsonResponse(makeCharacterDetails({ id }), 201));
     }
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });

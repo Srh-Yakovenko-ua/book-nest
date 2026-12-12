@@ -24,6 +24,7 @@ import { CharacterBookCover } from "./character-book-cover";
 type CharacterExploreBookDialogProps = {
   appearances: readonly BookCharacterView[];
   hrefOf: (bookId: string) => string;
+  onCloseAutoFocus: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   title: string;
@@ -39,6 +40,7 @@ type ExploreBookFormProps = Pick<
 export function CharacterExploreBookDialog({
   appearances,
   hrefOf,
+  onCloseAutoFocus,
   onOpenChange,
   open,
   title,
@@ -47,7 +49,11 @@ export function CharacterExploreBookDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md" closeLabel={t("close")}>
+      <DialogContent
+        className="sm:max-w-md"
+        closeLabel={t("close")}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <ExploreBookForm
           appearances={appearances}
           hrefOf={hrefOf}
