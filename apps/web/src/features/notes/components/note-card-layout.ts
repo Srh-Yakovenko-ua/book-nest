@@ -1,45 +1,61 @@
-import { NOTE_CHARACTER_CHIPS } from "../model/note-characters";
-
 export type NoteCardLayout = keyof typeof NOTE_CARD_LAYOUT;
 
 type NoteCardLayoutSpec = {
-  characterLimit: number;
+  avatarLimit: number;
   gate: string;
   preview: string;
   shell: string;
   title: string;
+  triggerRadius: NoteCardTriggerRadius;
 };
 
+type NoteCardTriggerRadius = {
+  overlay: string;
+  stretched: string;
+};
+
+export const NOTE_CARD_HINT_LAYER = "pointer-events-none relative z-10";
+
 const NOTE_CARD_SHELL =
-  "flex w-full min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-4 shadow-card transition-[box-shadow,border-color] duration-200 ease-out focus-within:border-accent-border focus-within:shadow-hover hover:border-accent-border hover:shadow-hover motion-reduce:transition-none";
+  "relative isolate flex w-full min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-4 shadow-card transition-[box-shadow,border-color] duration-200 ease-out focus-within:border-accent-border focus-within:shadow-hover hover:border-accent-border hover:shadow-hover motion-reduce:transition-none";
+
+const NOTE_CARD_TRIGGER_RADIUS = {
+  lg: { overlay: "rounded-lg", stretched: "after:rounded-lg" },
+  xl: { overlay: "rounded-xl", stretched: "after:rounded-xl" },
+} as const satisfies Record<string, NoteCardTriggerRadius>;
 
 export const NOTE_CARD_LAYOUT = {
   compact: {
-    characterLimit: NOTE_CHARACTER_CHIPS.narrowLimit,
+    avatarLimit: 3,
     gate: "gap-1 px-3 py-4 md:h-auto",
     preview: "line-clamp-3",
-    shell: "flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3",
+    shell:
+      "relative isolate flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3",
     title: "text-sm",
+    triggerRadius: NOTE_CARD_TRIGGER_RADIUS.lg,
   },
   embedded: {
-    characterLimit: NOTE_CHARACTER_CHIPS.wideLimit,
+    avatarLimit: 6,
     gate: "md:h-auto",
     preview: "line-clamp-5",
     shell: NOTE_CARD_SHELL,
     title: "text-base",
+    triggerRadius: NOTE_CARD_TRIGGER_RADIUS.xl,
   },
   grid: {
-    characterLimit: NOTE_CHARACTER_CHIPS.narrowLimit,
-    gate: "md:h-auto",
-    preview: "line-clamp-5",
-    shell: `${NOTE_CARD_SHELL} flex-1`,
-    title: "text-base",
-  },
-  list: {
-    characterLimit: NOTE_CHARACTER_CHIPS.wideLimit,
+    avatarLimit: 4,
     gate: "md:h-auto",
     preview: "line-clamp-3",
     shell: NOTE_CARD_SHELL,
     title: "text-base",
+    triggerRadius: NOTE_CARD_TRIGGER_RADIUS.xl,
+  },
+  list: {
+    avatarLimit: 6,
+    gate: "md:h-auto",
+    preview: "line-clamp-5",
+    shell: NOTE_CARD_SHELL,
+    title: "text-base",
+    triggerRadius: NOTE_CARD_TRIGGER_RADIUS.xl,
   },
 } as const satisfies Record<string, NoteCardLayoutSpec>;

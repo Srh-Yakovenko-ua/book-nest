@@ -3,11 +3,13 @@
 import type { NoteView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
+import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import type { NoteCardLayout } from "./note-card-layout";
 
@@ -20,14 +22,15 @@ import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { DeleteNoteDialog } from "./delete-note-dialog";
 import { NoteActionsMenu } from "./note-actions-menu";
-import { NOTE_CARD_LAYOUT } from "./note-card-layout";
+import { NOTE_CARD_HINT_LAYER, NOTE_CARD_LAYOUT } from "./note-card-layout";
 import { NoteCategoryBadge } from "./note-category-badge";
 import { NoteCharacterChips } from "./note-character-chips";
 import { NoteEntityHeader } from "./note-entity-header";
 import { NoteEntityLocation } from "./note-entity-location";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NoteFullViewDialog } from "./note-full-view-dialog";
-import { NotePreview, NoteTitle } from "./note-preview";
+import { NoteOpenTrigger } from "./note-open-trigger";
+import { NotePreview } from "./note-preview";
 import { NoteSpoilerGate } from "./note-spoiler-gate";
 import { UnlinkNoteCharacterDialog } from "./unlink-note-character-dialog";
 
@@ -51,6 +54,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
   const [isUnlinkOpen, setUnlinkOpen] = useState(false);
   const menuTriggerRef = useRef<Nullable<HTMLButtonElement>>(null);
   const isUnlinkConfirmedRef = useRef(false);
+  const titleId = useId();
 
   const toggles = useNoteToggles(note);
   const deleteNote = useDeleteNote();
@@ -64,8 +68,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
   const canUnlink =
     characterContext !== undefined && linkedIds.includes(characterContext.characterId);
   const category = noteCategoryLabel(note, (value) => tCategories(value));
-  const titleAs = hasEntityHeader ? "h4" : "h3";
-  const visibleTitle = note.isSpoiler ? null : note.title;
+  const isTitleBesideActions = !hasEntityHeader && category === null;
 
   async function onConfirmDelete() {
     if (deleteNote.isPending) return;
@@ -107,72 +110,73 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
     characterContext.onLeave();
   }
 
-  const cardActions = (
-    <div className="flex shrink-0 items-center gap-0.5">
-      <Button
-        aria-disabled={toggles.isPending}
-        aria-label={t("actions.favorite")}
-        aria-pressed={note.isFavorite}
-        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-        onClick={toggles.toggleFavorite}
-        size="icon-sm"
-        variant="ghost"
-      >
-        <UiIcon
-          className={note.isFavorite ? "text-favorite" : "text-muted-foreground"}
-          name={note.isFavorite ? "heart-fill" : "heart"}
-          size={16}
-        />
-      </Button>
-      <NoteActionsMenu
-        onDelete={() => setDeleteOpen(true)}
-        onEdit={entity === null ? null : () => setEditOpen(true)}
-        onUnlink={canUnlink ? () => setUnlinkOpen(true) : undefined}
-        triggerRef={menuTriggerRef}
-      />
-    </div>
-  );
-
-  const pinToggle = (
-    <Button
-      aria-disabled={toggles.isPending}
-      aria-label={t("actions.pin")}
-      aria-pressed={note.isPinned}
-      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      onClick={toggles.togglePin}
-      size="icon-sm"
-      variant="ghost"
-    >
-      <UiIcon
-        className={note.isPinned ? "text-primary" : "text-muted-foreground"}
-        fill={note.isPinned ? "currentColor" : "none"}
-        name="bookmark"
-        size={16}
-      />
-    </Button>
+  const openTrigger = note.isSpoiler ? null : (
+    <NoteOpenTrigger
+      layout={layout}
+      onOpen={fullView.openFrom}
+      title={note.title}
+      titleAs={hasEntityHeader ? "h4" : "h3"}
+      titleId={titleId}
+    />
   );
 
   return (
     <article className={NOTE_CARD_LAYOUT[layout].shell}>
-      {hasEntityHeader ? (
-        <div className="flex shrink-0 items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <NoteEntityHeader entity={entity} placement="card" />
-          </div>
-          {cardActions}
-        </div>
-      ) : null}
-
-      <div className="flex min-h-8 shrink-0 items-start gap-2">
-        <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          {visibleTitle === null ? null : (
-            <NoteTitle as={titleAs} layout={layout} title={visibleTitle} />
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-h-8 min-w-0 flex-1 flex-col items-start justify-center gap-2">
+          {hasEntityHeader ? <NoteEntityHeader entity={entity} placement="card" /> : null}
+          {category === null ? null : (
+            <NoteCategoryBadge category={category} className={NOTE_CARD_HINT_LAYER} />
           )}
-          {category === null ? null : <NoteCategoryBadge category={category} className="shrink" />}
+          {isTitleBesideActions ? openTrigger : null}
         </div>
-        {pinToggle}
-        {hasEntityHeader ? null : cardActions}
+
+        <div className="relative z-10 flex min-h-8 shrink-0 items-center gap-0.5">
+          <TooltipHint label={t(note.isPinned ? "card.hints.unpin" : "card.hints.pin")}>
+            <Button
+              aria-disabled={toggles.isPending}
+              aria-label={t("actions.pin")}
+              aria-pressed={note.isPinned}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              onClick={toggles.togglePin}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <UiIcon
+                className={note.isPinned ? "text-primary" : "text-muted-foreground"}
+                fill={note.isPinned ? "currentColor" : "none"}
+                name="bookmark"
+                size={16}
+              />
+            </Button>
+          </TooltipHint>
+          <TooltipHint label={t(note.isFavorite ? "card.hints.unfavorite" : "card.hints.favorite")}>
+            <Button
+              aria-disabled={toggles.isPending}
+              aria-label={t("actions.favorite")}
+              aria-pressed={note.isFavorite}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              onClick={toggles.toggleFavorite}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <UiIcon
+                className={note.isFavorite ? "text-favorite" : "text-muted-foreground"}
+                name={note.isFavorite ? "heart-fill" : "heart"}
+                size={16}
+              />
+            </Button>
+          </TooltipHint>
+          <NoteActionsMenu
+            onDelete={() => setDeleteOpen(true)}
+            onEdit={entity === null ? null : () => setEditOpen(true)}
+            onUnlink={canUnlink ? () => setUnlinkOpen(true) : undefined}
+            triggerRef={menuTriggerRef}
+          />
+        </div>
       </div>
+
+      {isTitleBesideActions ? null : openTrigger}
 
       {note.isSpoiler ? (
         <NoteSpoilerGate entityType={note.entityType} layout={layout} onOpen={fullView.openFrom} />
@@ -181,20 +185,26 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
           layout={layout}
           onExpand={fullView.openFrom}
           text={note.text}
-          title={null}
-          titleAs={titleAs}
+          titleId={note.title === null ? undefined : titleId}
         />
       )}
 
-      <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+      <div
+        className={cn(
+          NOTE_CARD_HINT_LAYER,
+          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 empty:hidden",
+        )}
+      >
         <NoteEntityLocation note={note} placement="card" />
         {note.book === null || note.isSpoiler ? null : (
           <NoteCharacterChips
             bookId={note.book.id}
             characters={note.characters}
             excludedCharacterId={characterContext?.characterId}
-            limit={NOTE_CARD_LAYOUT[layout].characterLimit}
-            onShowAll={fullView.openFrom}
+            summary={{
+              limit: NOTE_CARD_LAYOUT[layout].avatarLimit,
+              onShowAll: fullView.openFrom,
+            }}
           />
         )}
       </div>

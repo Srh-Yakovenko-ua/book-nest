@@ -181,19 +181,22 @@ function CategoryField({ draft, facets, onChange }: DimensionFieldProps) {
 
 function CharacterField({ config, draft, facets, onChange }: DimensionFieldProps) {
   const t = useTranslations("notes.archive.advancedFilters");
+  const sectionKey = notesSectionKey(config, "character");
 
   return (
     <div className="flex flex-col gap-1.5">
       <FacetField
         dimension="character"
-        label={t(`sections.${notesSectionKey(config, "character")}`)}
+        label={t(`sections.${sectionKey}`)}
         onValueChange={(character) => onChange({ character })}
         options={facets?.options.character ?? []}
         value={draft.character}
       />
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <UiIcon className="mt-px shrink-0" name="eye-off" size={12} />
-        {t("fields.character.hint")}
+        {t(
+          sectionKey === "otherCharacters" ? "fields.character.otherHint" : "fields.character.hint",
+        )}
       </p>
     </div>
   );

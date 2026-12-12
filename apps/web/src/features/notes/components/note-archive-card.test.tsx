@@ -25,12 +25,46 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
+type CharacterViewport = "phone" | "wide";
+
 const fetchMock = vi.fn();
 
 let restoreMetrics: () => void = () => undefined;
 
+function characterList() {
+  return within(screen.getByRole("list", { name: messages.notes.characters.listLabel }));
+}
+
+function charactersShownAt(viewport: CharacterViewport) {
+  const items = characterList()
+    .getAllByRole("listitem")
+    .filter((item) => isShownAt(item, viewport));
+  return {
+    avatars: items.filter((item) => within(item).queryByRole("link") !== null).length,
+    counters: items.flatMap((item) =>
+      within(item)
+        .queryAllByRole("button")
+        .map((button) => button.textContent),
+    ),
+  };
+}
+
 function clampEverything() {
   restoreMetrics = stubTextMetrics({ clientHeight: 100, scrollHeight: 500 });
+}
+
+function inDocumentOrder(parts: Record<string, HTMLElement>): string[] {
+  return Object.entries(parts)
+    .sort(([, left], [, right]) =>
+      (left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING) === 0 ? 1 : -1,
+    )
+    .map(([name]) => name);
+}
+
+function isShownAt({ classList }: HTMLElement, viewport: CharacterViewport): boolean {
+  const isHiddenOnPhone = classList.contains("hidden");
+  if (viewport === "phone") return !isHiddenOnPhone;
+  return !classList.contains("sm:hidden") && (!isHiddenOnPhone || classList.contains("sm:block"));
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -38,6 +72,16 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
     status,
   });
+}
+
+function makeCharacters(count: number): NoteView["characters"] {
+  return Array.from({ length: count }, (_, index) => ({
+    avatar: null,
+    characterId: `character-${index + 1}`,
+    displayName: null,
+    name: `Персонаж ${index + 1}`,
+    portrait: null,
+  }));
 }
 
 function noteCall(method: string) {
@@ -56,6 +100,10 @@ function patchBody(): unknown {
 
 function renderCard(note: NoteView, layout: NoteCardLayout = "list") {
   return renderWithProviders(<NoteArchiveCard layout={layout} note={note} />);
+}
+
+function stayOnPageAfterNextClick() {
+  document.addEventListener("click", (event) => event.preventDefault(), { once: true });
 }
 
 beforeEach(() => {
@@ -135,7 +183,50 @@ describe("NoteArchiveCard embedded layout", () => {
       within(screen.getByRole("article"))
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Закріплена нотатка", "Улюблена нотатка", "Дії з нотаткою"]);
+    ).toEqual(["Закріплена нотатка", "Улюблена нотатка", "Дії з нотаткою", "Відкрити нотатку"]);
+  });
+});
+
+describe("NoteArchiveCard structure", () => {
+  it("reads the entity header, the category, the actions, the title and then the text", () => {
+    renderCard(makeBookNote({ category: "plot", title: "Видіння Пола" }));
+
+    expect(
+      inDocumentOrder({
+        actions: screen.getByRole("button", { name: "Закріплена нотатка" }),
+        category: screen.getByText("Сюжет"),
+        entityHeader: screen.getByRole("heading", { level: 3, name: "Дюна" }),
+        text: screen.getByText(NOTE_FIXTURE.text),
+        title: screen.getByRole("heading", { level: 4, name: "Видіння Пола" }),
+      }),
+    ).toEqual(["entityHeader", "category", "actions", "title", "text"]);
+  });
+
+  it.each(["embedded", "list"] as const)(
+    "keeps the pin, the favorite and the menu in one group in the %s layout",
+    (layout) => {
+      renderCard(makeBookNote(), layout);
+
+      const group = screen.getByRole("button", { name: "Закріплена нотатка" }).parentElement;
+
+      expect(screen.getByRole("button", { name: "Улюблена нотатка" }).parentElement).toBe(group);
+      expect(screen.getByRole("button", { name: "Дії з нотаткою" }).parentElement).toBe(group);
+    },
+  );
+
+  it("nests no button or link inside another button or link", () => {
+    renderCard(
+      makeBookNote({ category: "plot", characters: makeCharacters(7), title: "Видіння Пола" }),
+    );
+
+    const card = within(screen.getByRole("article"));
+    const buttons = card.getAllByRole("button", { hidden: true });
+    const links = card.getAllByRole("link", { hidden: true });
+    const controls = [...buttons, ...links];
+    const holdsAnotherControl = (outer: HTMLElement) =>
+      controls.some((control) => control !== outer && outer.contains(control));
+
+    expect(controls.filter(holdsAnotherControl)).toHaveLength(0);
   });
 });
 
@@ -224,6 +315,15 @@ describe("NoteArchiveCard spoilers", () => {
       within(screen.getByRole("article", { hidden: true })).queryByText(NOTE_FIXTURE.text),
     ).not.toBeInTheDocument();
   });
+
+  it("leaves the gate as the only way to open a spoiler note", async () => {
+    renderCard(makeBookNote({ isSpoiler: true }));
+
+    expect(screen.queryByRole("button", { name: "Відкрити нотатку" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("article"));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 describe("NoteArchiveCard title", () => {
@@ -283,7 +383,7 @@ describe("NoteArchiveCard title", () => {
 });
 
 describe("NoteArchiveCard preview", () => {
-  it("shows the whole text without a trigger while it fits the clamp", () => {
+  it("shows the whole text without the show-full button while it fits the clamp", () => {
     renderCard(makeBookNote());
 
     expect(screen.getByText(NOTE_FIXTURE.text)).toBeInTheDocument();
@@ -311,6 +411,59 @@ describe("NoteArchiveCard preview", () => {
         name: "Показати повністю",
       }),
     ).toBeInTheDocument();
+  });
+});
+
+describe.each([
+  { kind: "titled", title: "Видіння Пола", trigger: "Видіння Пола" },
+  { kind: "untitled", title: null, trigger: "Відкрити нотатку" },
+])("NoteArchiveCard opening a $kind note", ({ title, trigger }) => {
+  it("opens the Full View on a click even when the text fits the card", async () => {
+    renderCard(makeBookNote({ title }));
+
+    await userEvent.click(screen.getByRole("button", { name: trigger }));
+
+    expect(await screen.findByRole("dialog", { name: "Дюна" })).toBeInTheDocument();
+  });
+
+  it.each([
+    { key: "Enter", press: "{Enter}" },
+    { key: "Space", press: " " },
+  ])("opens the Full View with $key", async ({ press }) => {
+    renderCard(makeBookNote({ title }));
+    screen.getByRole("button", { name: trigger }).focus();
+
+    await userEvent.keyboard(press);
+
+    expect(await screen.findByRole("dialog", { name: "Дюна" })).toBeInTheDocument();
+  });
+
+  it("returns focus to the trigger on Escape", async () => {
+    renderCard(makeBookNote({ title }));
+    const openTrigger = screen.getByRole("button", { name: trigger });
+
+    await userEvent.click(openTrigger);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(openTrigger).toHaveFocus();
+  });
+});
+
+describe("NoteArchiveCard controls beside the open trigger", () => {
+  it.each([
+    { control: "pin", name: "Закріплена нотатка", role: "button" },
+    { control: "actions menu", name: "Дії з нотаткою", role: "button" },
+    { control: "book link", name: "Дюна", role: "link" },
+    { control: "character link", name: "Персонаж 1", role: "link" },
+  ])("does not open the Full View from the $control", async ({ name, role }) => {
+    stayOnPageAfterNextClick();
+    renderCard(makeBookNote({ characters: makeCharacters(2), title: "Видіння Пола" }));
+
+    await userEvent.click(screen.getByRole(role, { name }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 
@@ -569,11 +722,16 @@ describe("NoteArchiveCard linked characters", () => {
   it("links each character to its profile in the note book and folds the rest into +N", async () => {
     renderCard(makeBookNote({ characters: CHARACTERS }));
 
-    expect(screen.getByRole("link", { name: "Пол" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("/characters/character-0?tab=notes&noteBook=book-1"),
-    );
-    expect(screen.queryByRole("link", { name: "Джессіка" })).not.toBeInTheDocument();
+    expect(
+      characterList()
+        .getAllByRole("link")
+        .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")]),
+    ).toEqual([
+      ["Пол", "/characters/character-0?tab=notes&noteBook=book-1"],
+      ["Чані", "/characters/character-1?tab=notes&noteBook=book-1"],
+      ["Стілгар", "/characters/character-2?tab=notes&noteBook=book-1"],
+      ["Джессіка", "/characters/character-3?tab=notes&noteBook=book-1"],
+    ]);
 
     await userEvent.click(screen.getByRole("button", { name: "Показати всіх персонажів, ще 1" }));
 
@@ -583,8 +741,11 @@ describe("NoteArchiveCard linked characters", () => {
   it("keeps character names of a spoiler note out of the card", () => {
     renderCard(makeBookNote({ characters: CHARACTERS, isSpoiler: true }));
 
-    expect(screen.queryByText("Пол")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Пол" })).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Повʼязані персонажі" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Показати всіх персонажів/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("does not repeat the profile character inside its own profile", () => {
@@ -597,7 +758,8 @@ describe("NoteArchiveCard linked characters", () => {
     );
 
     expect(screen.queryByRole("link", { name: "Пол" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Чані" })).toBeInTheDocument();
+    const otherCharacter = screen.getByRole("link", { name: "Чані" });
+    expect(within(otherCharacter).getByText("Чані")).toBeInTheDocument();
   });
 
   it("unlinks only the profile character after confirmation", async () => {
@@ -717,5 +879,123 @@ describe("NoteArchiveCard linked characters", () => {
     expect(confirmation).toBeInTheDocument();
     release();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("NoteArchiveCard character summary", () => {
+  it("shows no character list for a note without characters", () => {
+    renderCard(makeBookNote({ characters: [] }));
+
+    expect(screen.queryByRole("list", { name: "Повʼязані персонажі" })).not.toBeInTheDocument();
+  });
+
+  it("names a single character in visible text", () => {
+    renderCard(makeBookNote({ characters: makeCharacters(1) }));
+
+    const links = characterList().getAllByRole("link");
+
+    expect(links).toHaveLength(1);
+    expect(characterList().getByRole("link", { name: "Персонаж 1" })).toBeInTheDocument();
+    expect(characterList().getByText("Персонаж 1")).toBeInTheDocument();
+  });
+
+  it("tells characters with the same initial apart by accessible name only", () => {
+    renderCard(makeBookNote({ characters: makeCharacters(2) }));
+
+    expect(characterList().getAllByText("П")).toHaveLength(2);
+    expect(characterList().getByRole("link", { name: "Персонаж 1" })).toBeInTheDocument();
+    expect(characterList().getByRole("link", { name: "Персонаж 2" })).toBeInTheDocument();
+    expect(characterList().queryByText(/Персонаж/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { phone: { avatars: 2, counters: [] }, total: 2, wide: { avatars: 2, counters: [] } },
+    { phone: { avatars: 3, counters: [] }, total: 3, wide: { avatars: 3, counters: [] } },
+    { phone: { avatars: 3, counters: ["+1"] }, total: 4, wide: { avatars: 4, counters: [] } },
+    { phone: { avatars: 3, counters: ["+2"] }, total: 5, wide: { avatars: 5, counters: [] } },
+    { phone: { avatars: 3, counters: ["+3"] }, total: 6, wide: { avatars: 6, counters: [] } },
+    { phone: { avatars: 3, counters: ["+4"] }, total: 7, wide: { avatars: 6, counters: ["+1"] } },
+    {
+      phone: { avatars: 3, counters: ["+17"] },
+      total: 20,
+      wide: { avatars: 6, counters: ["+14"] },
+    },
+  ])("accounts for all $total characters at both widths of the list", ({ phone, total, wide }) => {
+    renderCard(makeBookNote({ characters: makeCharacters(total) }));
+
+    expect(charactersShownAt("phone")).toEqual(phone);
+    expect(charactersShownAt("wide")).toEqual(wide);
+  });
+
+  it.each([
+    { layout: "embedded", wide: { avatars: 6, counters: ["+14"] } },
+    { layout: "grid", wide: { avatars: 4, counters: ["+16"] } },
+  ] as const)("accounts for 20 characters at both widths of the $layout", ({ layout, wide }) => {
+    renderCard(makeBookNote({ characters: makeCharacters(20) }), layout);
+
+    expect(charactersShownAt("phone")).toEqual({ avatars: 3, counters: ["+17"] });
+    expect(charactersShownAt("wide")).toEqual(wide);
+  });
+
+  it("keeps the same single counter at every width of the compact layout", () => {
+    renderCard(makeBookNote({ characters: makeCharacters(20) }), "compact");
+
+    expect(characterList().getAllByRole("button")).toHaveLength(1);
+    expect(charactersShownAt("phone")).toEqual({ avatars: 3, counters: ["+17"] });
+    expect(charactersShownAt("wide")).toEqual({ avatars: 3, counters: ["+17"] });
+  });
+
+  it("counts only the other characters inside a character profile", () => {
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-1", onLeave: vi.fn(), showsBook: false }}
+        layout="list"
+        note={makeBookNote({ characters: makeCharacters(7) })}
+      />,
+    );
+
+    expect(charactersShownAt("phone")).toEqual({ avatars: 3, counters: ["+3"] });
+    expect(charactersShownAt("wide")).toEqual({ avatars: 6, counters: [] });
+  });
+
+  it("opens the Full View with every character named from the +N button", async () => {
+    renderCard(makeBookNote({ characters: makeCharacters(20) }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Показати всіх персонажів, ще 14" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    const list = dialog.getByRole("list", { name: "Повʼязані персонажі" });
+    const links = within(list).getAllByRole("link");
+    expect(links.map((link) => within(link).getByText(/^Персонаж \d+$/).textContent)).toEqual(
+      makeCharacters(20).map(({ name }) => name),
+    );
+  });
+
+  it("returns focus to the +N button when the Full View closes", async () => {
+    renderCard(makeBookNote({ characters: makeCharacters(20) }));
+    const showAll = screen.getByRole("button", { name: "Показати всіх персонажів, ще 14" });
+
+    await userEvent.click(showAll);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(showAll).toHaveFocus();
+  });
+
+  it("names a character in a tooltip when its avatar is hovered", async () => {
+    renderCard(makeBookNote({ characters: makeCharacters(2) }));
+
+    await userEvent.hover(screen.getByRole("link", { name: "Персонаж 2" }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Персонаж 2$/);
+  });
+
+  it("says how many characters are hidden when the +N button is hovered", async () => {
+    renderCard(makeBookNote({ characters: makeCharacters(7) }));
+
+    await userEvent.hover(screen.getByRole("button", { name: "Показати всіх персонажів, ще 1" }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Ще 1 персонаж$/);
   });
 });

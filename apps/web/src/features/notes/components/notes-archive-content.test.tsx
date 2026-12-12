@@ -42,16 +42,47 @@ function readyState(
   };
 }
 
-function renderContent(state: NotesArchiveListState) {
+function renderContent(
+  state: NotesArchiveListState,
+  view: ComponentProps<typeof NotesArchiveContent>["view"] = "grid",
+) {
   const handlers = {
     onAddNote: vi.fn(),
     onClearFilters: vi.fn(),
     onLoadMore: vi.fn(),
     onRetry: vi.fn(),
   };
-  renderWithProviders(<NotesArchiveContent {...handlers} state={state} view="grid" />);
+  renderWithProviders(<NotesArchiveContent {...handlers} state={state} view={view} />);
   return handlers;
 }
+
+describe("NotesArchiveContent columns", () => {
+  it("splits the grid view in two by the width of its own container", () => {
+    renderContent(readyState({ notes: [LOADED_NOTE, NEXT_PAGE_NOTE] }), "grid");
+
+    const list = screen.getByRole("list");
+    expect(list).toHaveClass("grid-cols-1", "@xl:grid-cols-2");
+    expect(list.parentElement).toHaveClass("@container");
+  });
+
+  it("lays the loading placeholders out on the same columns as the grid view", () => {
+    renderContent({ kind: "loading" }, "grid");
+    renderContent(readyState(), "grid");
+
+    const skeleton = screen.getByLabelText("Завантажуємо нотатки...");
+    expect(skeleton).toHaveClass("@container");
+    expect(skeleton.firstElementChild).toHaveClass("@xl:grid-cols-2");
+    expect(skeleton.firstElementChild?.className).toBe(screen.getByRole("list").className);
+  });
+
+  it("stacks the loading placeholders in one column for the list view", () => {
+    renderContent({ kind: "loading" }, "list");
+
+    const grid = screen.getByLabelText("Завантажуємо нотатки...").firstElementChild;
+    expect(grid).toHaveClass("grid-cols-1");
+    expect(grid).not.toHaveClass("@xl:grid-cols-2");
+  });
+});
 
 describe("NotesArchiveContent", () => {
   it("shows placeholders without inventing notes while the first page loads", () => {
@@ -236,7 +267,7 @@ describe("NotesArchiveContent in the book notes tab", () => {
 
     const list = screen.getByRole("list");
     expect(list).toHaveClass("grid-cols-1");
-    expect(list).not.toHaveClass("lg:grid-cols-2");
+    expect(list).not.toHaveClass("@xl:grid-cols-2");
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByRole("link", { name: "Дюна" })).not.toBeInTheDocument();
   });

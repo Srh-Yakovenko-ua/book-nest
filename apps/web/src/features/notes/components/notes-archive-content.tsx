@@ -12,7 +12,6 @@ import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { assertNever } from "@/lib/assert-never";
-import { cn } from "@/lib/utils";
 
 import type {
   NotesArchiveEmptyCopy,
@@ -30,6 +29,12 @@ const NOTES_ARCHIVE_LIST = {
   firstCardControl: "a[href]:not([tabindex='-1']), button:not([tabindex='-1'])",
   skeletonCount: 6,
 } as const;
+
+const NOTES_ARCHIVE_GRID = {
+  embedded: "grid grid-cols-1 gap-4",
+  grid: "grid grid-cols-1 items-start gap-4 @xl:grid-cols-2",
+  list: "grid grid-cols-1 gap-4",
+} as const satisfies Record<NotesArchiveLayout, string>;
 
 type NotesArchiveContentProps = {
   addButtonRef?: Ref<HTMLButtonElement>;
@@ -182,18 +187,20 @@ function NotesArchiveList({
   return (
     <div className="flex flex-col gap-6">
       <RefreshingRegion isRefreshing={state.isRefreshing}>
-        <ul className={notesGridClassName(view)}>
-          {state.notes.map((note, index) => (
-            <li
-              className="flex min-w-0 flex-col"
-              data-note-id={note.id}
-              key={note.id}
-              ref={index === firstNewNoteIndex ? focusFirstNewNote : undefined}
-            >
-              <NoteArchiveCard characterContext={characterContext} layout={view} note={note} />
-            </li>
-          ))}
-        </ul>
+        <div className="@container">
+          <ul className={NOTES_ARCHIVE_GRID[view]}>
+            {state.notes.map((note, index) => (
+              <li
+                className="min-w-0"
+                data-note-id={note.id}
+                key={note.id}
+                ref={index === firstNewNoteIndex ? focusFirstNewNote : undefined}
+              >
+                <NoteArchiveCard characterContext={characterContext} layout={view} note={note} />
+              </li>
+            ))}
+          </ul>
+        </div>
       </RefreshingRegion>
 
       <InfiniteScrollFooter
@@ -210,14 +217,12 @@ function NotesArchiveSkeleton({ view }: { view: NotesArchiveLayout }) {
   const t = useTranslations("notes.states");
 
   return (
-    <div aria-busy aria-label={t("loading")} className={notesGridClassName(view)}>
-      {Array.from({ length: NOTES_ARCHIVE_LIST.skeletonCount }, (_, index) => (
-        <NoteCardSkeleton key={index} />
-      ))}
+    <div aria-busy aria-label={t("loading")} className="@container">
+      <div className={NOTES_ARCHIVE_GRID[view]}>
+        {Array.from({ length: NOTES_ARCHIVE_LIST.skeletonCount }, (_, index) => (
+          <NoteCardSkeleton key={index} />
+        ))}
+      </div>
     </div>
   );
-}
-
-function notesGridClassName(view: NotesArchiveLayout): string {
-  return cn("grid grid-cols-1 gap-4", view === "grid" && "lg:grid-cols-2");
 }
