@@ -9030,6 +9030,7 @@
           },
           "filters": {
             "clearSearch": "Clear search",
+            "closeSearch": "Hide search",
             "found": "Found {shown} of {total}",
             "impressions": {
               "all": "All",
@@ -9037,6 +9038,7 @@
               "with": "With impression",
               "without": "Without impression"
             },
+            "openSearch": "Search by book title",
             "reset": "Reset",
             "search": "Search books by title",
             "searchPlaceholder": "Book title"

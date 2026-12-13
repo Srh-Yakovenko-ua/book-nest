@@ -31,6 +31,14 @@ type UrlParams = Record<string, string>;
 const SWORD = appearanceIn("book-2", "Меч призначення");
 const WISH = appearanceIn("book-1", "Останнє бажання");
 
+const HUB_APPEARANCES: readonly BookCharacterView[] = [
+  WISH,
+  SWORD,
+  ...Array.from({ length: 14 }, (_, index) =>
+    appearanceIn(`book-${index + 3}`, `Книга ${index + 3}`),
+  ),
+];
+
 const FACTS = {
   criteria: { q: "меч" },
   scope: { factBookId: "book-1" },
@@ -96,7 +104,7 @@ function hubAt(start: UrlParams) {
     ({ appearances }: { appearances: readonly BookCharacterView[] }) =>
       useCharacterHubNavigation(appearances),
     {
-      initialProps: { appearances: [WISH, SWORD] },
+      initialProps: { appearances: HUB_APPEARANCES },
       wrapper: withNuqsTestingAdapter({
         hasMemory: true,
         onUrlUpdate: (event) => events.push(event),
@@ -119,8 +127,11 @@ function hubAt(start: UrlParams) {
       impressions: result.current.location.impressions,
       query: result.current.booksList.query,
     }),
+    drop: (...bookIds: string[]) =>
+      rerender({
+        appearances: HUB_APPEARANCES.filter(({ bookId }) => !bookIds.includes(bookId)),
+      }),
     historySteps: () => events.map((event) => event.options.history),
-    keepOnly: (appearance: BookCharacterView) => rerender({ appearances: [appearance] }),
     navigate,
     url: () => Object.fromEntries(events.at(-1)?.searchParams ?? []),
   };
@@ -163,7 +174,7 @@ describe("useCharacterHubNavigation switchTab", () => {
     const hub = hubAt({ bookId: "book-1", tab: "books" });
 
     await hub.navigate((navigation) => navigation.switchTab("facts"));
-    hub.keepOnly(SWORD);
+    hub.drop("book-1");
     await hub.navigate((navigation) => navigation.switchTab("books"));
 
     expect(hub.url()).toEqual({ tab: "books" });
@@ -465,10 +476,21 @@ describe("useCharacterHubNavigation books list view", () => {
     const hub = hubAt({ bookId: "book-2", impressions: "with", tab: "books" });
     await hub.navigate((navigation) => navigation.booksList.onQueryChange("меч"));
     await hub.navigate((navigation) => navigation.switchTab("facts"));
-    hub.keepOnly(WISH);
+    hub.drop("book-2");
 
     await hub.navigate((navigation) => navigation.switchTab("books"));
 
     expect(hub.books()).toEqual({ bookId: null, impressions: "with", query: "меч" });
+  });
+
+  it("keeps the filter but clears the search once the books left while away fall below fifteen", async () => {
+    const hub = hubAt({ bookId: "book-2", impressions: "with", tab: "books" });
+    await hub.navigate((navigation) => navigation.booksList.onQueryChange("меч"));
+    await hub.navigate((navigation) => navigation.switchTab("facts"));
+    hub.drop("book-2", "book-3");
+
+    await hub.navigate((navigation) => navigation.switchTab("books"));
+
+    expect(hub.books()).toEqual({ bookId: null, impressions: "with", query: "" });
   });
 });

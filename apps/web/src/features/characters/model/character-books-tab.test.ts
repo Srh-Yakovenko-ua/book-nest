@@ -206,9 +206,10 @@ describe("resolveCharacterBooksTabView", () => {
 
 describe("showsCharacterBooksSearch", () => {
   it.each([
-    { count: 5, expected: false },
-    { count: 6, expected: true },
-    { count: 7, expected: true },
+    { count: 7, expected: false },
+    { count: 14, expected: false },
+    { count: 15, expected: true },
+    { count: 16, expected: true },
   ])("shows the search for $count books: $expected", ({ count, expected }) => {
     const appearances = Array.from({ length: count }, (_, index) =>
       appearanceIn(`book-${index}`, `Книга ${index}`),

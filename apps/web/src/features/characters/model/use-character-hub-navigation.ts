@@ -13,7 +13,11 @@ import type { CharacterBooksFocus, CharacterBooksImpressionFilter } from "./char
 import type { CharacterDetailsTab, CharacterScopedTab } from "./character-routes";
 
 import { createCharacterBooksListMemory } from "./character-books-list-memory";
-import { CHARACTER_BOOKS_LIST, resolveCharacterBooksTabView } from "./character-books-tab";
+import {
+  CHARACTER_BOOKS_LIST,
+  resolveCharacterBooksTabView,
+  showsCharacterBooksSearch,
+} from "./character-books-tab";
 import { characterDetailsParsers } from "./character-details-query";
 import { useCharacterHubLocation } from "./use-character-details-query";
 
@@ -44,6 +48,13 @@ export function useCharacterHubNavigation(appearances: readonly BookCharacterVie
     (lastBooksView.bookId !== bookId || lastBooksView.impressions !== impressions)
   ) {
     setLastBooksView({ bookId, impressions });
+  }
+
+  if (
+    !showsCharacterBooksSearch(appearances) &&
+    booksQuery !== CHARACTER_BOOKS_LIST.noFilters.query
+  ) {
+    setBooksQuery(CHARACTER_BOOKS_LIST.noFilters.query);
   }
 
   function restoredBooksView(): BooksTabView {
