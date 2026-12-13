@@ -468,6 +468,24 @@ describe("CharacterNotesTab list states", () => {
     expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
   });
 
+  it("shows the empty book at once while its notes load when the book is known to have none", async () => {
+    respondToList = () => new Promise<Response>(() => undefined);
+    showTab({ unfilteredTotal: 0 });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.characterTab.empty.bookTitle }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.archive.addNote })).toHaveLength(1);
+    expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
+  });
+
+  it("keeps the add button while a book known to have notes loads", async () => {
+    respondToList = () => new Promise<Response>(() => undefined);
+    showTab({ unfilteredTotal: 2 });
+
+    expect(await screen.findByRole("button", { name: copy.archive.addNote })).toBeInTheDocument();
+  });
+
   it.each<{ name: string; setup: TabSetup; title: string }>([
     { name: "book", setup: {}, title: copy.characterTab.empty.bookTitle },
     {

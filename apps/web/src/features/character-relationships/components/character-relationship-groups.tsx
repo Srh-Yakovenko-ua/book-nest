@@ -66,7 +66,7 @@ export function CharacterRelationshipGroups({
     hasActiveCriteria: query.hasActiveCriteria && unfilteredTotal !== 0,
     list: {
       isLoadingError: groupsQuery.isError && groups.length === 0,
-      isPending: groupsQuery.isPending,
+      isPending: groupsQuery.isPending && (unfilteredTotal !== 0 || query.hasActiveCriteria),
     },
     resultCount: groups.length,
   });
