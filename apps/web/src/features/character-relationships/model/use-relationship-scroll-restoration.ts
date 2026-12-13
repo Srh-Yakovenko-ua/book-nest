@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BookTabScrollScope } from "@/lib/book-tab-scroll-anchor";
 
 import { captureBookTabScrollAnchor, resolveBookTabScrollTop } from "@/lib/book-tab-scroll-anchor";
+import { isAboveScrollMargin } from "@/lib/reveal-start";
 
 import type { RelationshipScrollEntry } from "./relationship-scroll-anchor";
 
@@ -97,11 +98,6 @@ export function useRelationshipScrollRestoration({
   }, [containerRef, criteriaKey]);
 
   return () => persistRelationshipScroll({ readerRef, restorableKeyRef });
-}
-
-function isAboveScrollMargin(element: HTMLElement): boolean {
-  const scrollMargin = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-  return element.getBoundingClientRect().top < scrollMargin;
 }
 
 function persistRelationshipScroll({ readerRef, restorableKeyRef }: RelationshipScrollRefs): void {

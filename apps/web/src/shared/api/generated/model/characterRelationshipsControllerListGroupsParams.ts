@@ -42,7 +42,7 @@ export type CharacterRelationshipsControllerListGroupsParams = {
    */
   pageSize?: number;
   /**
-   * Only relationships with a visible state in this book (without contextBookId)
+   * Only relationships that also have a visible state in this book, judged by its saved reading progress (narrows contextBookId when both are set)
    * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
    */
   bookId?: string;

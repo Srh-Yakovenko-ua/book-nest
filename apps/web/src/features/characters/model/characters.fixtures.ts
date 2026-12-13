@@ -3,12 +3,14 @@ import type {
   BookCharacterSummaryView,
   BookCharacterView,
   CharacterAppearanceBook,
+  CharacterBookExploreSummaryView,
   CharacterCatalogItemView,
   CharacterDeletionPreview,
   CharacterDeletionResult,
   CharacterDetailsView,
   CharacterFactView,
   CharacterGlobalSummaryView,
+  RelationshipCategoryCounts,
   SpeciesRefView,
 } from "@app/shared";
 
@@ -97,6 +99,23 @@ export function makeCharacterAppearanceBook(
     id: "book-1",
     series: null,
     title: "Останнє бажання",
+    ...overrides,
+  };
+}
+
+export function makeCharacterBookExploreSummary(
+  overrides: Partial<CharacterBookExploreSummaryView> = {},
+): CharacterBookExploreSummaryView {
+  return {
+    bookId: "book-1",
+    factsCount: 0,
+    graph: { canExploreFamilyTree: false, canExplorePerson: false },
+    notesCount: 0,
+    relationships: {
+      categoryCounts: makeRelationshipCategoryCounts(),
+      relatedCharacterCount: 0,
+      relationshipCount: 0,
+    },
     ...overrides,
   };
 }
@@ -235,5 +254,25 @@ export function makeDeletionResult(
     deletedAt: "2026-07-23T10:00:00.000Z",
     purgeAt: "2026-07-30T10:00:00.000Z",
     ...overrides,
+  };
+}
+
+export function makeRelationshipCategoryCounts(
+  overrides: Partial<RelationshipCategoryCounts["byCategory"]> = {},
+): RelationshipCategoryCounts {
+  const byCategory = {
+    conflict: 0,
+    custom: 0,
+    family: 0,
+    hierarchy: 0,
+    mentorship: 0,
+    romantic: 0,
+    social: 0,
+    supernatural: 0,
+    ...overrides,
+  };
+  return {
+    all: Object.values(byCategory).reduce((total, count) => total + count, 0),
+    byCategory,
   };
 }

@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useRouter } from "@/i18n/navigation";
 
+import { useCharacterBookSeriesLabel } from "../model/use-character-book-series-label";
 import { CharacterBookCover } from "./character-book-cover";
 
 type CharacterExploreBookDialogProps = {
@@ -53,6 +54,7 @@ export function CharacterExploreBookDialog({
         className="sm:max-w-md"
         closeLabel={t("close")}
         onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={focusFirstBook}
       >
         <ExploreBookForm
           appearances={appearances}
@@ -67,6 +69,7 @@ export function CharacterExploreBookDialog({
 
 function ExploreBookForm({ appearances, hrefOf, onClose, title }: ExploreBookFormProps) {
   const t = useTranslations("characters.page.hub.explore.picker");
+  const seriesLabelOf = useCharacterBookSeriesLabel();
   const router = useRouter();
   const optionIdPrefix = useId();
   const [bookId, setBookId] = useState<Nullable<string>>(null);
@@ -93,6 +96,7 @@ function ExploreBookForm({ appearances, hrefOf, onClose, title }: ExploreBookFor
       >
         {appearances.map(({ book }) => {
           const optionId = `${optionIdPrefix}-${book.id}`;
+          const seriesLabel = seriesLabelOf(book.series);
 
           return (
             <Label
@@ -102,8 +106,11 @@ function ExploreBookForm({ appearances, hrefOf, onClose, title }: ExploreBookFor
             >
               <RadioGroupItem id={optionId} value={book.id} />
               <CharacterBookCover className="w-8" cover={book.cover} seed={book.id} />
-              <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere text-ink">
-                {book.title}
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-snug wrap-anywhere">
+                <span className="font-medium text-ink">{book.title}</span>
+                {seriesLabel === null ? null : (
+                  <span className="text-xs text-muted-foreground">{seriesLabel}</span>
+                )}
               </span>
             </Label>
           );
@@ -120,4 +127,10 @@ function ExploreBookForm({ appearances, hrefOf, onClose, title }: ExploreBookFor
       </DialogFooter>
     </form>
   );
+}
+
+function focusFirstBook(event: Event) {
+  event.preventDefault();
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  event.currentTarget.querySelector<HTMLElement>('[data-slot="radio-group-item"]')?.focus();
 }

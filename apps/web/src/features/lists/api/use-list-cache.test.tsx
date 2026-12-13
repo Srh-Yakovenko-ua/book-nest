@@ -6,6 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import { characterKeys } from "@/features/characters/api/character-keys";
 import { genresKeys } from "@/features/genres/api/genres-keys";
 import { queryClientWrapper, staleFlags } from "@/test-query-cache";
 
@@ -93,6 +94,19 @@ describe("list mutations and the pages a book change feeds", () => {
     await act(() => result.current.mutateAsync({ bookId: BOOK_ID, readingStatus: "finished" }));
 
     expect(staleFlags(client, progressKeys)).toEqual([true, true]);
+  });
+
+  it("drops the character explore summaries after a reading-status change from a list", async () => {
+    const summaryKey = characterKeys.exploreSummary("char-1");
+    replyWith(makeBookView({ id: BOOK_ID }));
+    const client = seededClient([summaryKey]);
+    const { result } = renderHook(() => useSetListBookReadingStatus(LIST_ID), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() => result.current.mutateAsync({ bookId: BOOK_ID, readingStatus: "not_started" }));
+
+    expect(client.getQueryData(summaryKey)).toBeUndefined();
   });
 });
 

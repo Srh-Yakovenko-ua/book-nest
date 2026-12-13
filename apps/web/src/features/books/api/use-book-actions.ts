@@ -4,6 +4,7 @@ import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { BulkActionResultSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { resetRelationshipReaderViews } from "@/features/character-relationships/api/relationship-mutation-effects";
 import {
   booksControllerDelete,
   booksControllerUpdate,
@@ -100,6 +101,7 @@ export function useBulkReadingStatus() {
       BulkActionResultSchema.parse(await bulkBooksControllerReadingStatus(input)),
     onSuccess: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
+      void resetRelationshipReaderViews(queryClient);
     },
   });
 }

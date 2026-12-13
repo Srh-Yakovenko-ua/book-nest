@@ -3,27 +3,24 @@
 import type { BookCharacterView, Nullable } from "@app/shared";
 import type { ReactNode, RefObject } from "react";
 
-import { GitFork, Network } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FormSection } from "@/features/books";
-import {
-  getCharacterFamilyTreePath,
-  getCharacterGraphWorkspacePath,
-} from "@/features/character-relationships";
 import { Link } from "@/i18n/navigation";
 
-import type { CharacterDetailsTarget } from "../model/character-routes";
+import type { CharacterExploreSummaryQuery } from "../model/character-explore-state";
+import type { CharacterScopedTab } from "../model/character-routes";
 
 import { isUnavailableContextError } from "../model/character-details-context";
+import { useCharacterBookSeriesLabel } from "../model/use-character-book-series-label";
 import { CharacterBookAliasCard } from "./character-alias-card";
 import { CharacterBookAttitudeCard } from "./character-attitude-card";
 import { CharacterBookActionsMenu } from "./character-book-actions-menu";
 import { CharacterBookCover } from "./character-book-cover";
+import { CharacterBookExplore } from "./character-book-explore";
 import { CharacterBookProfileCard } from "./character-book-profile-card";
 import { CharacterAboutSection } from "./character-book-section";
 import { CharacterBooksRecovery } from "./character-books-recovery";
@@ -31,25 +28,20 @@ import { CharacterImpressionSection } from "./character-impression-section";
 import { CharactersErrorState } from "./characters-error-state";
 import { useRevealedCharacterDetails } from "./use-revealed-character-details";
 
-type BookExploreProps = {
-  bookId: string;
-  characterId: string;
-  onOpenTarget: (target: CharacterDetailsTarget) => void;
-};
-
 type CharacterBookAppearanceProps = {
   appearance: BookCharacterView;
   characterId: string;
+  exploreSummary: CharacterExploreSummaryQuery;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   onBack: Nullable<() => void>;
-  onOpenTarget: (target: CharacterDetailsTarget) => void;
+  onOpenBookContent: (content: { bookId: string; tab: CharacterScopedTab }) => void;
   onUnlinked: () => void;
-  renderNoteAction: (bookId: string) => ReactNode;
+  renderAddMenu: (appearance: BookCharacterView) => ReactNode;
 };
 
 type CharacterBookProfileProps = Omit<
   CharacterBookAppearanceProps,
-  "appearance" | "onUnlinked" | "renderNoteAction"
+  "appearance" | "onUnlinked" | "renderAddMenu"
 > & {
   bookId: string;
 };
@@ -58,13 +50,15 @@ export function CharacterBookAppearance({
   appearance,
   onBack,
   onUnlinked,
-  renderNoteAction,
+  renderAddMenu,
   ...profileProps
 }: CharacterBookAppearanceProps) {
   const t = useTranslations("characters.page");
   const tBooks = useTranslations("characters.page.hub.books");
+  const seriesLabelOf = useCharacterBookSeriesLabel();
   const headingId = useId();
   const { book } = appearance;
+  const seriesLabel = seriesLabelOf(book.series);
 
   return (
     <article aria-labelledby={headingId} className="flex flex-col gap-5">
@@ -88,16 +82,12 @@ export function CharacterBookAppearance({
           >
             {book.title}
           </h2>
-          {book.series === null ? null : (
-            <p className="text-sm text-muted-foreground">
-              {book.series.partNumber === null
-                ? book.series.name
-                : t("seriesPart", { name: book.series.name, part: book.series.partNumber })}
-            </p>
+          {seriesLabel === null ? null : (
+            <p className="text-sm break-words text-muted-foreground">{seriesLabel}</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {renderNoteAction(appearance.bookId)}
+          {renderAddMenu(appearance)}
           <Button asChild size="sm" variant="secondary">
             <Link href={`/books/${book.id}`}>
               <UiIcon name="external" size={14} />
@@ -117,53 +107,6 @@ export function CharacterBookAppearance({
   );
 }
 
-function BookExplore({ bookId, characterId, onOpenTarget }: BookExploreProps) {
-  const t = useTranslations("characters.page.hub.books.explore");
-
-  return (
-    <FormSection icon="sparkles" title={t("title")}>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          onClick={() => onOpenTarget({ factBookId: bookId, tab: "facts" })}
-          size="sm"
-          variant="secondary"
-        >
-          <UiIcon name="note" size={14} />
-          {t("facts")}
-        </Button>
-        <Button
-          onClick={() => onOpenTarget({ relContext: bookId, tab: "relationships" })}
-          size="sm"
-          variant="secondary"
-        >
-          <UiIcon name="users-round" size={14} />
-          {t("relationships")}
-        </Button>
-        <Button
-          onClick={() => onOpenTarget({ noteBook: bookId, tab: "notes" })}
-          size="sm"
-          variant="secondary"
-        >
-          <UiIcon name="file-text" size={14} />
-          {t("notes")}
-        </Button>
-        <Button asChild size="sm" variant="secondary">
-          <Link href={getCharacterGraphWorkspacePath({ bookId, characterId })}>
-            <Network aria-hidden className="size-3.5" />
-            {t("graph")}
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant="secondary">
-          <Link href={getCharacterFamilyTreePath({ bookId, characterId })}>
-            <GitFork aria-hidden className="size-3.5" />
-            {t("tree")}
-          </Link>
-        </Button>
-      </div>
-    </FormSection>
-  );
-}
-
 function BookProfileSkeleton() {
   const t = useTranslations("common");
 
@@ -180,9 +123,10 @@ function BookProfileSkeleton() {
 function CharacterBookProfile({
   bookId,
   characterId,
+  exploreSummary,
   fallbackFocusRef,
   onBack,
-  onOpenTarget,
+  onOpenBookContent,
 }: CharacterBookProfileProps) {
   const [container, setContainer] = useState<Nullable<HTMLElement>>(null);
   const { details, reveal } = useRevealedCharacterDetails({
@@ -215,7 +159,12 @@ function CharacterBookProfile({
         fallbackFocusRef={fallbackFocusRef}
         reveal={reveal}
       />
-      <BookExplore bookId={bookId} characterId={characterId} onOpenTarget={onOpenTarget} />
+      <CharacterBookExplore
+        bookId={bookId}
+        fallbackFocusRef={fallbackFocusRef}
+        onOpenBookContent={onOpenBookContent}
+        summary={exploreSummary}
+      />
     </div>
   );
 }

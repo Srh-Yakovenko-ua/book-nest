@@ -2,6 +2,7 @@ export { useBookHasRelationships } from "./api/use-book-has-relationships";
 export { useCharacterRelationshipSummary } from "./api/use-character-relationship-summary";
 export type { CharacterRelationshipSummaryQuery } from "./api/use-character-relationship-summary";
 export { CharacterRelationshipSummary } from "./components/character-relationship-summary";
+export type { CharacterRelationshipSummaryView } from "./components/character-relationship-summary";
 export { RelationshipGraph } from "./components/relationship-graph";
 export { RelationshipList } from "./components/relationship-list";
 export type { RelationshipEmptyScope } from "./components/relationship-list-content";
@@ -10,7 +11,7 @@ export type { RelationshipListAuthoringActions } from "./components/use-relation
 export { BookGraphWorkspace } from "./components/workspace/book-graph-workspace";
 export { focusedElement } from "./model/relationship-return-focus";
 export type { CharacterRelationshipScope, RelationshipScope } from "./model/relationship-scope";
-export { useRelationshipListReset } from "./model/use-relationship-list-link";
+export { useRelationshipListNavigation } from "./model/use-relationship-list-navigation";
 export {
   getBookGraphWorkspacePath,
   getCharacterFamilyTreePath,

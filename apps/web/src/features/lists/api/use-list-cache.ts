@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
+import { resetRelationshipReaderViews } from "@/features/character-relationships/api/relationship-mutation-effects";
 
 import { listKeys } from "./list-keys";
 
@@ -43,6 +44,7 @@ export function useListCacheInvalidation(listId: string): ListCacheInvalidation 
     },
     readingStatusChanged: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
+      void resetRelationshipReaderViews(queryClient);
     },
   };
 }

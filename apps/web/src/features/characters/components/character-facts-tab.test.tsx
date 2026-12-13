@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import type { BookCharacterView, CharacterAggregateFactView } from "@app/shared";
+import type { BookCharacterView, CharacterAggregateFactView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
@@ -19,11 +19,13 @@ import {
   within,
 } from "@/test-utils";
 
+import { resolveCharacterBookContext } from "../model/character-book-context";
 import {
   makeBookCharacterView,
   makeCharacterAppearanceBook,
   makeCharacterFact,
 } from "../model/characters.fixtures";
+import { useCharacterHubNavigation } from "../model/use-character-hub-navigation";
 import { CharacterFactsTab } from "./character-facts-tab";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -41,11 +43,18 @@ vi.mock("sonner", () => ({
 
 type FactBook = { id: string; title: string };
 
+type FactsHarnessProps = {
+  appearances: BookCharacterView[];
+  onOpenBooks: () => void;
+  unfilteredTotal: Nullable<number>;
+};
+
 type SaveRequest = { body: unknown; method: string; path: string };
 
 const viewport = mockIntersectionObserver();
 
 const copy = messages.characters.facts;
+const hubCopy = messages.characters.page.hub;
 
 const PATHS = {
   aggregate: "/api/characters/char-1/facts",
@@ -63,6 +72,8 @@ const SECOND_BOOK: FactBook = {
   id: "7a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
   title: "Меч призначення",
 };
+
+const UNLINKED_BOOK_ID = "9c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 
 const silverSword = factIn(FIRST_BOOK, "fact-1", "Срібний меч");
 const wolfMedallion = factIn(FIRST_BOOK, "fact-2", "Медальйон школи Вовка");
@@ -108,6 +119,25 @@ function factsPage(
   return jsonResponse({ items, page, pagesCount, pageSize: 20, totalCount });
 }
 
+function FactsTabHarness({ appearances, onOpenBooks, unfilteredTotal }: FactsHarnessProps) {
+  const navigation = useCharacterHubNavigation(appearances);
+  return (
+    <CharacterFactsTab
+      appearances={appearances}
+      characterId="char-1"
+      context={resolveCharacterBookContext({
+        appearances,
+        bookId: navigation.location.factBookId,
+        withoutSelection: "onlyBook",
+      })}
+      onOpenBooks={onOpenBooks}
+      onRecover={() => navigation.recoverContext("facts")}
+      onSelectBook={(bookId) => navigation.selectContextBook({ bookId, tab: "facts" })}
+      unfilteredTotal={unfilteredTotal}
+    />
+  );
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
@@ -119,8 +149,8 @@ function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function pickFilterBook(title: string) {
-  await userEvent.click(await screen.findByRole("combobox", { name: copy.filter.label }));
+async function pickContextBook(title: string) {
+  await userEvent.click(await screen.findByRole("combobox", { name: hubCopy.bookContext.label }));
   await userEvent.click(await screen.findByRole("option", { name: title }));
 }
 
@@ -128,15 +158,21 @@ function renderTab({
   appearances = [appearanceIn(FIRST_BOOK), appearanceIn(SECOND_BOOK)],
   onUrlUpdate,
   search = "",
+  unfilteredTotal = null,
 }: {
   appearances?: BookCharacterView[];
   onUrlUpdate?: OnUrlUpdateFunction;
   search?: string;
+  unfilteredTotal?: Nullable<number>;
 } = {}) {
   const onOpenBooks = vi.fn();
   const view = renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <CharacterFactsTab appearances={appearances} characterId="char-1" onOpenBooks={onOpenBooks} />
+      <FactsTabHarness
+        appearances={appearances}
+        onOpenBooks={onOpenBooks}
+        unfilteredTotal={unfilteredTotal}
+      />
     </NuqsTestingAdapter>,
     { queryClient: createTestQueryClient({ staleTime: Infinity }) },
   );
@@ -227,14 +263,25 @@ describe("CharacterFactsTab without books", () => {
 });
 
 describe("CharacterFactsTab book scope", () => {
-  it("names the only book as the source and offers no book select", async () => {
+  it("names the only book and offers no book select", async () => {
+    storedFacts = [];
     renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
 
-    expect(await screen.findByText("Джерело: Останнє бажання")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: copy.filter.label })).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: copy.empty.bookTitle });
+
+    expect(screen.getByText("Останнє бажання")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("asks for the facts of the character without a book filter", async () => {
+  it("asks for the facts of the only book", async () => {
+    renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
+
+    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+
+    expect(aggregateRequests).toEqual([{ bookId: FIRST_BOOK.id, pageNumber: "1", pageSize: "20" }]);
+  });
+
+  it("asks for the facts of every book when none of several is chosen", async () => {
     renderTab();
 
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
@@ -257,10 +304,10 @@ describe("CharacterFactsTab book scope", () => {
   it("offers all books and each book of the character in the select", async () => {
     renderTab();
 
-    await userEvent.click(await screen.findByRole("combobox", { name: copy.filter.label }));
+    await userEvent.click(await screen.findByRole("combobox", { name: hubCopy.bookContext.label }));
 
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
-      copy.filter.all,
+      hubCopy.bookContext.all,
       "Останнє бажання",
       "Меч призначення",
     ]);
@@ -271,7 +318,7 @@ describe("CharacterFactsTab book scope", () => {
     renderTab({ onUrlUpdate });
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
 
-    await pickFilterBook("Меч призначення");
+    await pickContextBook("Меч призначення");
 
     await waitFor(() =>
       expect(
@@ -287,11 +334,40 @@ describe("CharacterFactsTab book scope", () => {
     expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("factBookId")).toBe(SECOND_BOOK.id);
   });
 
-  it("opens filtered to the book named in the URL", async () => {
+  it("clears the search when a book is chosen", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderTab({ onUrlUpdate, search: "q=меч" });
+    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+
+    await pickContextBook("Меч призначення");
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Плотва" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.search.label })).toHaveValue("");
+    expect(aggregateRequests.at(-1)).toEqual({
+      bookId: SECOND_BOOK.id,
+      pageNumber: "1",
+      pageSize: "20",
+    });
+    await waitFor(() => expect(onUrlUpdate.mock.lastCall?.[0].searchParams.has("q")).toBe(false));
+  });
+
+  it("keeps focus on the select after a book is chosen", async () => {
+    renderTab({ search: "q=меч" });
+    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+
+    await pickContextBook("Меч призначення");
+    await screen.findByRole("heading", { level: 3, name: "Плотва" });
+
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: hubCopy.bookContext.label })).toHaveFocus(),
+    );
+  });
+
+  it("opens in the book named in the URL", async () => {
     renderTab({ search: `factBookId=${SECOND_BOOK.id}` });
 
     expect(await screen.findByRole("heading", { level: 3, name: "Плотва" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: copy.filter.label })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: hubCopy.bookContext.label })).toHaveTextContent(
       "Меч призначення",
     );
     expect(aggregateRequests).toEqual([
@@ -303,7 +379,7 @@ describe("CharacterFactsTab book scope", () => {
     { books: [FIRST_BOOK], scope: "the only book", search: "" },
     {
       books: [FIRST_BOOK, SECOND_BOOK],
-      scope: "the filtered book",
+      scope: "the chosen book",
       search: `factBookId=${FIRST_BOOK.id}`,
     },
   ])("lists every fact of $scope at once without a reveal", async ({ books, search }) => {
@@ -316,6 +392,54 @@ describe("CharacterFactsTab book scope", () => {
       screen.getByRole("heading", { level: 3, name: "Медальйон школи Вовка" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Показати всі/u })).not.toBeInTheDocument();
+  });
+});
+
+describe("CharacterFactsTab with a book the character no longer belongs to", () => {
+  it.each([
+    { books: [FIRST_BOOK, SECOND_BOOK], name: "several books" },
+    { books: [FIRST_BOOK], name: "exactly one book" },
+  ])("offers recovery and requests no facts for a character in $name", async ({ books }) => {
+    renderTab({
+      appearances: books.map((book) => appearanceIn(book)),
+      search: `factBookId=${UNLINKED_BOOK_ID}&q=меч`,
+    });
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: hubCopy.factsHeading }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: hubCopy.contextRecovery.title }),
+    ).toBeInTheDocument();
+    await pause(50);
+    expect(aggregateRequests).toEqual([]);
+  });
+
+  it.each([
+    {
+      books: [FIRST_BOOK, SECOND_BOOK],
+      expected: { pageNumber: "1", pageSize: "20" },
+      name: "the facts of every book",
+    },
+    {
+      books: [FIRST_BOOK],
+      expected: { bookId: FIRST_BOOK.id, pageNumber: "1", pageSize: "20" },
+      name: "the facts of the only book",
+    },
+  ])("recovers to $name", async ({ books, expected }) => {
+    renderTab({
+      appearances: books.map((book) => appearanceIn(book)),
+      search: `factBookId=${UNLINKED_BOOK_ID}`,
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: hubCopy.contextRecovery.showAllBooks }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "Срібний меч" }),
+    ).toBeInTheDocument();
+    expect(aggregateRequests).toEqual([expected]);
   });
 });
 
@@ -346,7 +470,7 @@ describe("CharacterFactsTab editing and creating", () => {
     expect(within(form).getByText("Книга: Меч призначення")).toBeInTheDocument();
   });
 
-  it("prefills the filtered book for a new fact", async () => {
+  it("prefills the chosen book for a new fact", async () => {
     renderTab({ search: `factBookId=${SECOND_BOOK.id}` });
     await screen.findByRole("heading", { level: 3, name: "Плотва" });
 
@@ -488,6 +612,19 @@ describe("CharacterFactsTab list states", () => {
     expect(screen.getByRole("button", { name: copy.add })).toBeInTheDocument();
   });
 
+  it("announces that the chosen book has no facts", async () => {
+    storedFacts = [silverSword];
+    renderTab();
+    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+
+    await pickContextBook(SECOND_BOOK.title);
+    await screen.findByRole("heading", { name: copy.empty.bookTitle });
+
+    expect(
+      screen.getByText(copy.empty.bookTitle, { selector: "[role='status']" }),
+    ).toBeInTheDocument();
+  });
+
   it("hides the search when no fact is recorded yet", async () => {
     storedFacts = [];
     renderTab();
@@ -495,6 +632,45 @@ describe("CharacterFactsTab list states", () => {
     await screen.findByRole("heading", { name: copy.empty.title });
 
     expect(screen.queryByRole("textbox", { name: copy.search.label })).not.toBeInTheDocument();
+  });
+
+  it("offers only adding a fact when the scope is known to be empty despite a search in the URL", async () => {
+    storedFacts = [];
+    renderTab({ search: "q=дракон", unfilteredTotal: 0 });
+
+    await screen.findByRole("heading", { name: copy.empty.title });
+
+    expect(screen.getAllByRole("button", { name: copy.add })).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: copy.search.label })).not.toBeInTheDocument();
+  });
+
+  it("blames the search for an empty list while the size of the scope is unknown", async () => {
+    storedFacts = [];
+    renderTab({ search: "q=дракон", unfilteredTotal: null });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.emptySearch.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.emptySearch.clear, { selector: "button" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.empty.title })).not.toBeInTheDocument();
+  });
+
+  it("offers a retry instead of the empty scope when the facts fail to load", async () => {
+    respondToAggregate = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    renderTab({ unfilteredTotal: 0 });
+
+    expect(await screen.findByText(copy.error)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Спробувати ще раз" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.empty.title })).not.toBeInTheDocument();
+  });
+
+  it("lists the loaded facts when the known total is a stale zero", async () => {
+    renderTab({ unfilteredTotal: 0 });
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "Срібний меч" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.empty.title })).not.toBeInTheDocument();
   });
 
   it("offers to clear a search that finds nothing and then shows every fact", async () => {
@@ -533,7 +709,7 @@ describe("CharacterFactsTab list states", () => {
       return respondToFetch(input, init);
     });
     renderTab({ appearances: [appearanceIn(FIRST_BOOK)] });
-    await screen.findByRole("heading", { name: copy.empty.title });
+    await screen.findByRole("heading", { name: copy.empty.bookTitle });
     await userEvent.click(screen.getByRole("button", { name: copy.add }));
     const form = await screen.findByRole("dialog", { name: copy.form.createTitle });
 

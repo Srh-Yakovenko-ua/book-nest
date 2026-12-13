@@ -2,6 +2,7 @@ import type { BookCharacterView, Nullable } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
+import type { CharacterBookContext } from "./character-book-context";
 import type { CharacterFactBookChoice, CharacterFactBooks } from "./character-fact-books";
 
 import { characterFactBooksOf, factBookChoiceOf } from "./character-fact-books";
@@ -24,54 +25,40 @@ describe("characterFactBooksOf and factBookChoiceOf", () => {
   it.each<{
     appearances: BookCharacterView[];
     choice: Nullable<CharacterFactBookChoice>;
+    context: CharacterBookContext;
     expected: CharacterFactBooks;
-    factBookId: Nullable<string>;
     name: string;
   }>([
     {
       appearances: [],
       choice: null,
-      expected: { books: [], filter: null, scoped: null },
-      factBookId: null,
+      context: { kind: "unlinked" },
+      expected: { books: [], filter: null },
       name: "no books",
     },
     {
       appearances: [WISH],
       choice: { book: WISH_BOOK, kind: "fixed" },
-      expected: { books: [WISH_BOOK], filter: null, scoped: WISH_BOOK },
-      factBookId: null,
-      name: "one book",
-    },
-    {
-      appearances: [WISH],
-      choice: { book: WISH_BOOK, kind: "fixed" },
-      expected: { books: [WISH_BOOK], filter: null, scoped: WISH_BOOK },
-      factBookId: "book-9",
-      name: "one book and a foreign filter",
+      context: { appearance: WISH, kind: "book" },
+      expected: { books: [WISH_BOOK], filter: WISH_BOOK },
+      name: "the only book",
     },
     {
       appearances: [WISH, SWORD],
       choice: { books: [WISH_BOOK, SWORD_BOOK], kind: "pick" },
-      expected: { books: [WISH_BOOK, SWORD_BOOK], filter: null, scoped: null },
-      factBookId: null,
-      name: "many books without a filter",
+      context: { kind: "global" },
+      expected: { books: [WISH_BOOK, SWORD_BOOK], filter: null },
+      name: "all books",
     },
     {
       appearances: [WISH, SWORD],
       choice: { book: SWORD_BOOK, kind: "fixed" },
-      expected: { books: [WISH_BOOK, SWORD_BOOK], filter: SWORD_BOOK, scoped: SWORD_BOOK },
-      factBookId: "book-2",
-      name: "many books filtered to one",
+      context: { appearance: SWORD, kind: "book" },
+      expected: { books: [WISH_BOOK, SWORD_BOOK], filter: SWORD_BOOK },
+      name: "one of many books",
     },
-    {
-      appearances: [WISH, SWORD],
-      choice: { books: [WISH_BOOK, SWORD_BOOK], kind: "pick" },
-      expected: { books: [WISH_BOOK, SWORD_BOOK], filter: null, scoped: null },
-      factBookId: "book-9",
-      name: "many books and a foreign filter",
-    },
-  ])("resolves $name", ({ appearances, choice, expected, factBookId }) => {
-    const factBooks = characterFactBooksOf({ appearances, factBookId });
+  ])("offers $name", ({ appearances, choice, context, expected }) => {
+    const factBooks = characterFactBooksOf({ appearances, context });
 
     expect(factBooks).toEqual(expected);
     expect(factBookChoiceOf(factBooks)).toEqual(choice);

@@ -1,7 +1,5 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-
 import { RelationshipBookStateStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -22,30 +20,19 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-import type { RelationshipBookOption } from "../model/relationship-adapter";
 import type { RelationshipAdvancedFilters } from "../model/relationship-list-query";
 
 import { RELATIONSHIP_LIST_RESET } from "../model/relationship-list-query";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
-import {
-  RelationshipBookField,
-  RelationshipCanonicalField,
-  RelationshipTypeField,
-} from "./relationship-filter-fields";
+import { RelationshipCanonicalField, RelationshipTypeField } from "./relationship-filter-fields";
 
 type RelationshipFiltersProps = {
   activeCount: number;
-  bookOptions: Nullable<readonly RelationshipBookOption[]>;
   onApply: (filters: RelationshipAdvancedFilters) => void;
   values: RelationshipAdvancedFilters;
 };
 
-export function RelationshipFilters({
-  activeCount,
-  bookOptions,
-  onApply,
-  values,
-}: RelationshipFiltersProps) {
+export function RelationshipFilters({ activeCount, onApply, values }: RelationshipFiltersProps) {
   const t = useTranslations("relationships.filters");
   const labels = useRelationshipLabels();
   const [open, setOpen] = useState(false);
@@ -115,16 +102,6 @@ export function RelationshipFilters({
           <FilterSection title={t("canonical.label")}>
             <RelationshipCanonicalField draft={draft} onChange={patchDraft} />
           </FilterSection>
-
-          {bookOptions === null ? null : (
-            <FilterSection title={t("book.label")}>
-              <RelationshipBookField
-                bookOptions={bookOptions}
-                draft={draft}
-                onChange={patchDraft}
-              />
-            </FilterSection>
-          )}
         </div>
 
         <SheetFooter className="border-t">

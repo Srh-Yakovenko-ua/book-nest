@@ -1,23 +1,39 @@
 "use client";
 
 import type { BookCharacterView, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { GitFork, Network } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   getCharacterFamilyTreePath,
   getCharacterGraphWorkspacePath,
 } from "@/features/character-relationships";
 import { Link } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
-import { resolveCharacterExploreTarget } from "../model/character-explore-target";
+import type { CharacterExploreSummaryQuery } from "../model/character-explore-state";
+import type {
+  CharacterExploreAction,
+  CharacterExploreTarget,
+} from "../model/character-explore-target";
+import type { CharacterRailScope } from "../model/character-rail-scope";
+import type { CharacterExploreRegionProps } from "./character-explore-region";
+
+import { scopedExploreStateOf } from "../model/character-explore-state";
+import {
+  CHARACTER_EXPLORE_ACTIONS,
+  resolveCharacterExploreTarget,
+} from "../model/character-explore-target";
 import { CharacterExploreBookDialog } from "./character-explore-book-dialog";
+import { CharacterExploreRegion } from "./character-explore-region";
 import { CharacterRailCard } from "./character-rail-card";
+import { CharacterRailScopeLine } from "./character-rail-scope-line";
 
 const CHARACTER_EXPLORE = {
   actions: {
@@ -36,92 +52,114 @@ const CHARACTER_EXPLORE = {
   },
   itemClassName:
     "group/explore flex min-h-11 items-center gap-3 rounded-lg p-2 transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-  order: ["person", "tree"],
 } as const;
-
-type CharacterExploreAction = keyof typeof CHARACTER_EXPLORE.actions;
 
 type CharacterExploreCardProps = {
   appearances: readonly BookCharacterView[];
   characterId: string;
-  onOpenBooks: () => void;
-  selectedBookId: Nullable<string>;
+  fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
+  scope: CharacterRailScope;
+  summary: CharacterExploreSummaryQuery;
+};
+
+type ExploreActionsProps = Pick<ExploreItemProps, "characterId"> & {
+  items: readonly Pick<ExploreItemProps, "action" | "target">[];
+};
+
+type ExploreItemProps = {
+  action: CharacterExploreAction;
+  characterId: string;
+  onChoose: (picker: ExplorePicker) => void;
+  target: ShownExploreTarget;
 };
 
 type ExplorePicker = {
   action: CharacterExploreAction;
+  appearances: readonly BookCharacterView[];
   open: boolean;
   opener: HTMLButtonElement;
 };
 
+type ExploreRailCardProps = CharacterExploreRegionProps & { scope: CharacterRailScope };
+
+type ShownExploreTarget = Exclude<CharacterExploreTarget, { kind: "hidden" }>;
+
 export function CharacterExploreCard({
   appearances,
   characterId,
-  onOpenBooks,
-  selectedBookId,
+  fallbackFocusRef,
+  scope,
+  summary,
 }: CharacterExploreCardProps) {
+  const state = scopedExploreStateOf({ query: summary, scope });
+
+  if (appearances.length === 0) return null;
+
+  switch (state.kind) {
+    case "error":
+      return (
+        <ExploreRailCard
+          fallbackFocusRef={fallbackFocusRef}
+          onRetry={state.onRetry}
+          scope={scope}
+        />
+      );
+    case "pending":
+      return (
+        <ExploreRailCard fallbackFocusRef={fallbackFocusRef} scope={scope}>
+          <ExploreSkeleton />
+        </ExploreRailCard>
+      );
+    case "ready": {
+      const items = CHARACTER_EXPLORE_ACTIONS.flatMap((action) => {
+        const target = resolveCharacterExploreTarget({
+          action,
+          appearances,
+          books: state.value,
+          scope,
+        });
+        return target.kind === "hidden" ? [] : [{ action, target }];
+      });
+
+      if (items.length === 0) return null;
+
+      return (
+        <ExploreRailCard fallbackFocusRef={fallbackFocusRef} scope={scope}>
+          <ExploreActions characterId={characterId} items={items} />
+        </ExploreRailCard>
+      );
+    }
+    default:
+      return assertNever(state);
+  }
+}
+
+function ExploreActions({ characterId, items }: ExploreActionsProps) {
   const t = useTranslations("characters.page.hub.explore");
   const [picker, setPicker] = useState<Nullable<ExplorePicker>>(null);
-  const target = resolveCharacterExploreTarget({ appearances, selectedBookId });
-
-  if (target.kind === "unlinked") {
-    return (
-      <CharacterRailCard title={t("title")}>
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted-foreground">{t("unlinked")}</p>
-          <Button onClick={onOpenBooks} size="sm" variant="secondary">
-            <UiIcon name="book" size={14} />
-            {t("unlinkedAction")}
-          </Button>
-        </div>
-      </CharacterRailCard>
-    );
-  }
-
-  if (target.kind === "direct") {
-    return (
-      <CharacterRailCard title={t("title")}>
-        <ul className="-mx-2 flex flex-col gap-1">
-          {CHARACTER_EXPLORE.order.map((action) => (
-            <li key={action}>
-              <Link
-                className={CHARACTER_EXPLORE.itemClassName}
-                href={CHARACTER_EXPLORE.actions[action].pathOf({
-                  bookId: target.bookId,
-                  characterId,
-                })}
-              >
-                <ExploreItemBody action={action} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </CharacterRailCard>
-    );
-  }
 
   return (
-    <CharacterRailCard title={t("title")}>
+    <>
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-muted-foreground">{t("chooseBook")}</p>
+        {items.some(({ target }) => target.kind === "choose") ? (
+          <p className="text-sm text-muted-foreground">{t("chooseBook")}</p>
+        ) : null}
         <ul className="-mx-2 flex flex-col gap-1">
-          {CHARACTER_EXPLORE.order.map((action) => (
+          {items.map(({ action, target }) => (
             <li key={action}>
-              <button
-                aria-haspopup="dialog"
-                className={cn(CHARACTER_EXPLORE.itemClassName, "w-full cursor-pointer text-left")}
-                onClick={(event) => setPicker({ action, open: true, opener: event.currentTarget })}
-                type="button"
-              >
-                <ExploreItemBody action={action} />
-              </button>
+              <ExploreItem
+                action={action}
+                characterId={characterId}
+                onChoose={setPicker}
+                target={target}
+              />
             </li>
           ))}
         </ul>
       </div>
       {picker === null ? null : (
         <CharacterExploreBookDialog
-          appearances={target.appearances}
+          appearances={picker.appearances}
           hrefOf={(bookId) =>
             CHARACTER_EXPLORE.actions[picker.action].pathOf({ bookId, characterId })
           }
@@ -134,8 +172,42 @@ export function CharacterExploreCard({
           title={t(CHARACTER_EXPLORE.actions[picker.action].pickerTitle)}
         />
       )}
-    </CharacterRailCard>
+    </>
   );
+}
+
+function ExploreItem({ action, characterId, onChoose, target }: ExploreItemProps) {
+  switch (target.kind) {
+    case "choose":
+      return (
+        <button
+          aria-haspopup="dialog"
+          className={cn(CHARACTER_EXPLORE.itemClassName, "w-full cursor-pointer text-left")}
+          onClick={(event) =>
+            onChoose({
+              action,
+              appearances: target.appearances,
+              open: true,
+              opener: event.currentTarget,
+            })
+          }
+          type="button"
+        >
+          <ExploreItemBody action={action} />
+        </button>
+      );
+    case "direct":
+      return (
+        <Link
+          className={CHARACTER_EXPLORE.itemClassName}
+          href={CHARACTER_EXPLORE.actions[action].pathOf({ bookId: target.bookId, characterId })}
+        >
+          <ExploreItemBody action={action} />
+        </Link>
+      );
+    default:
+      return assertNever(target);
+  }
 }
 
 function ExploreItemBody({ action }: { action: CharacterExploreAction }) {
@@ -162,5 +234,31 @@ function ExploreItemBody({ action }: { action: CharacterExploreAction }) {
         size={16}
       />
     </>
+  );
+}
+
+function ExploreRailCard({ scope, ...regionProps }: ExploreRailCardProps) {
+  const t = useTranslations("characters.page.hub.explore");
+
+  return (
+    <CharacterRailCard
+      scopeLine={scope.kind === "book" ? <CharacterRailScopeLine scope={scope} /> : null}
+      title={t("title")}
+    >
+      <CharacterExploreRegion {...regionProps} />
+    </CharacterRailCard>
+  );
+}
+
+function ExploreSkeleton() {
+  const t = useTranslations("common");
+
+  return (
+    <div aria-busy className="flex flex-col gap-2" role="status">
+      <span className="sr-only">{t("loading")}</span>
+      {CHARACTER_EXPLORE_ACTIONS.map((action) => (
+        <Skeleton className="h-12 w-full rounded-lg" key={action} />
+      ))}
+    </div>
   );
 }

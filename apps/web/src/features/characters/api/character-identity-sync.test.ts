@@ -18,6 +18,7 @@ const RELATIONSHIP_ID = "22222222-2222-4222-8222-222222222222";
 const SEEDED_KEYS = {
   book: bookKeys.detail(BOOK_ID),
   character: characterKeys.books(CHARACTER_ID),
+  exploreSummary: characterKeys.exploreSummary(CHARACTER_ID),
   relationship: relationshipKeys.editable(RELATIONSHIP_ID),
 } as const;
 
@@ -42,8 +43,9 @@ describe("invalidateCharacterIdentityViews", () => {
     expect({
       book: client.getQueryState(SEEDED_KEYS.book)?.isInvalidated,
       character: client.getQueryState(SEEDED_KEYS.character)?.isInvalidated,
+      exploreSummary: client.getQueryState(SEEDED_KEYS.exploreSummary)?.isInvalidated,
       relationship: client.getQueryState(SEEDED_KEYS.relationship)?.isInvalidated,
-    }).toEqual({ book: false, character: true, relationship: true });
+    }).toEqual({ book: false, character: true, exploreSummary: true, relationship: true });
   });
 });
 

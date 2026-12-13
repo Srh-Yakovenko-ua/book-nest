@@ -32,8 +32,6 @@ const PATHS = {
   relationships: "/api/character-relationships",
 } as const;
 
-const MISSING_ID = "99999999-9999-4999-8999-999999999999";
-
 const CATALOG = {
   ally_of: { category: "social", directionality: "symmetric" },
   companion_of: { category: "social", directionality: "symmetric" },
@@ -73,6 +71,14 @@ type EdgeSeed = {
 type GroupsQuery = Record<string, number | string>;
 
 type GroupSummary = { counterpartId: string; relationshipIds: string[] };
+
+type NarrowedBooks = {
+  ged: string;
+  scopeBookId: string;
+  secondBookId: string;
+  sharedEdge: string;
+  tenar: string;
+};
 
 type PagedCircle = { arya: GroupSummary; bran: GroupSummary; hub: string; tom: GroupSummary };
 
@@ -263,6 +269,34 @@ async function seedHiddenMentorship(
     type: "mentor_of",
   });
   return { bookId, edgeId, ged, ogion };
+}
+
+async function seedNarrowedBooks(
+  token: string,
+  {
+    secondBookPage,
+    secondState = {},
+  }: { secondBookPage?: number; secondState?: Partial<UpsertRelationshipBookState> } = {},
+): Promise<NarrowedBooks> {
+  const scopeBookId = await createBook(token, { title: "Tehanu" });
+  const secondBookId = await createBook(token, {
+    currentPage: secondBookPage,
+    title: "The Farthest Shore",
+  });
+  const [ged, tenar, lebannen] = await createCast(token, ["Ged", "Tenar", "Lebannen"]);
+  const sharedEdge = await createEdge(token, {
+    source: ged,
+    states: [{ bookId: scopeBookId }, { ...secondState, bookId: secondBookId }],
+    target: tenar,
+    type: "friend_of",
+  });
+  await createEdge(token, {
+    source: ged,
+    states: [{ bookId: scopeBookId }],
+    target: lebannen,
+    type: "mentor_of",
+  });
+  return { ged, scopeBookId, secondBookId, sharedEdge, tenar };
 }
 
 async function seedPagedCircle(token: string): Promise<PagedCircle> {
@@ -808,6 +842,99 @@ describe("GET /api/character-relationships/groups category counts", () => {
   });
 });
 
+describe("GET /api/character-relationships/groups bookId next to contextBookId", () => {
+  const NOTHING_FOUND = {
+    categoryCounts: categoryCounts(0),
+    groups: [],
+    relationshipCount: 0,
+    totalCount: 0,
+  };
+
+  function resultOf(page: PaginatedCharacterRelationshipGroupsView): unknown {
+    return {
+      categoryCounts: page.categoryCounts,
+      groups: summarize(page),
+      relationshipCount: page.relationshipCount,
+      totalCount: page.totalCount,
+    };
+  }
+
+  it("keeps only the context book relationships that are also visible in the bookId book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedNarrowedBooks(accessToken);
+
+    const page = await groupsPage(accessToken, {
+      bookId: fixture.secondBookId,
+      characterId: fixture.ged,
+      contextBookId: fixture.scopeBookId,
+    });
+
+    expect(resultOf(page)).toEqual({
+      categoryCounts: categoryCounts(1, { social: 1 }),
+      groups: [{ counterpartId: fixture.tenar, relationshipIds: [fixture.sharedEdge] }],
+      relationshipCount: 1,
+      totalCount: 1,
+    });
+  });
+
+  it("returns an empty result when no context book relationship is in the bookId book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedNarrowedBooks(accessToken);
+    const unrelatedBookId = await createBook(accessToken, { title: "Tales from Earthsea" });
+
+    const page = await groupsPage(accessToken, {
+      bookId: unrelatedBookId,
+      characterId: fixture.ged,
+      contextBookId: fixture.scopeBookId,
+    });
+
+    expect(resultOf(page)).toEqual(NOTHING_FOUND);
+  });
+
+  it("does not match a relationship hidden as a spoiler in the bookId book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedNarrowedBooks(accessToken, {
+      secondState: { hideRelationshipAsSpoiler: true },
+    });
+
+    const page = await groupsPage(accessToken, {
+      bookId: fixture.secondBookId,
+      characterId: fixture.ged,
+      contextBookId: fixture.scopeBookId,
+    });
+
+    expect(resultOf(page)).toEqual(NOTHING_FOUND);
+  });
+
+  it("judges the bookId book by its saved progress, not by the explicit reading position", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedNarrowedBooks(accessToken, {
+      secondBookPage: 10,
+      secondState: { introducedPage: 50 },
+    });
+
+    const page = await groupsPage(accessToken, {
+      bookId: fixture.secondBookId,
+      characterId: fixture.ged,
+      contextBookId: fixture.scopeBookId,
+      contextPage: 400,
+    });
+
+    expect(resultOf(page)).toEqual(NOTHING_FOUND);
+  });
+
+  it("changes nothing when bookId is the context book itself", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedNarrowedBooks(accessToken);
+    const scope = { characterId: fixture.ged, contextBookId: fixture.scopeBookId };
+
+    const page = await groupsPage(accessToken, { ...scope, bookId: fixture.scopeBookId });
+
+    expect(page.relationshipCount).toBe(2);
+    expect(page).toEqual(await groupsPage(accessToken, scope));
+  });
+});
+
 describe("GET /api/character-relationships/groups validation and ownership", () => {
   it("returns 400 when characterId is missing", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
@@ -816,19 +943,6 @@ describe("GET /api/character-relationships/groups validation and ownership", () 
 
     expect(res.status).toBe(HttpStatus.BAD_REQUEST);
     expect(res.body.errorsMessages).toEqual(includesErrorOn("characterId"));
-  });
-
-  it("returns 400 when bookId is combined with contextBookId", async () => {
-    const { accessToken } = await context.registerVerifyAndLogin();
-
-    const res = await groupsRequest(accessToken, {
-      bookId: MISSING_ID,
-      characterId: MISSING_ID,
-      contextBookId: MISSING_ID,
-    });
-
-    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
-    expect(res.body.errorsMessages).toEqual(includesErrorOn("bookId"));
   });
 
   it("returns 404 for another user's character", async () => {

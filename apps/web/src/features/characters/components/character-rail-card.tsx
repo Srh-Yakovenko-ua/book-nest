@@ -6,10 +6,17 @@ type CharacterRailCardProps = {
   children: ReactNode;
   meta?: ReactNode;
   ref?: Ref<HTMLDivElement>;
+  scopeLine?: ReactNode;
   title: string;
 };
 
-export function CharacterRailCard({ children, meta, ref, title }: CharacterRailCardProps) {
+export function CharacterRailCard({
+  children,
+  meta,
+  ref,
+  scopeLine,
+  title,
+}: CharacterRailCardProps) {
   return (
     <Card className="min-w-0 gap-4 shadow-detail-block" ref={ref}>
       <CardHeader>
@@ -21,6 +28,7 @@ export function CharacterRailCard({ children, meta, ref, title }: CharacterRailC
             {meta}
           </CardAction>
         )}
+        {scopeLine}
       </CardHeader>
       <CardContent className="flex min-w-0 flex-col gap-4">{children}</CardContent>
     </Card>

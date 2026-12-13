@@ -22,6 +22,13 @@ import { PrismaService } from "../../../core/database/prisma.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { ACTIVE_PARTICIPANTS_SCOPE } from "./character-relationships.repository.js";
 
+export type BookRelationshipCounts = {
+  bookId: string;
+  categoryCountRows: RelationshipCategoryCountRow[];
+  groupCount: number;
+  relationshipCount: number;
+};
+
 export type RelationshipCategoryCountRow = {
   category: Nullable<RelationshipCategory>;
   count: number;
@@ -60,6 +67,7 @@ export type RelationshipListItemRow = Prisma.CharacterRelationshipGetPayload<{
 export type RelationshipListSearchInput = {
   characterFocus: Nullable<RelationshipListCharacterFocus>;
   filters: RelationshipListFilters;
+  narrowingBooks: Nullable<ReaderBook[]>;
   readerBooks: ReaderBook[];
   scope: ReaderScope;
   skip: number;
@@ -71,6 +79,12 @@ export type RelationshipListSearchInput = {
 export type RelationshipListSearchResult = {
   ids: string[];
   totalCount: number;
+};
+
+type BookCountsInput = {
+  characterId: string;
+  readerBooks: ReaderBook[];
+  userId: string;
 };
 
 type CandidateQueryInput = Omit<RelationshipListSearchInput, "skip" | "sort" | "take">;
@@ -121,6 +135,10 @@ const CategoryCountRowSchema = z.object({
 });
 
 const GroupCountRowSchema = z.object({ groupCount: z.number(), relationshipCount: z.number() });
+
+const BookCategoryCountRowSchema = CategoryCountRowSchema.extend({ bookId: z.string() });
+
+const BookGroupCountRowSchema = GroupCountRowSchema.extend({ bookId: z.string() });
 
 const GroupEdgeRowSchema = z.object({ counterpartId: z.string(), id: z.string() });
 
@@ -173,6 +191,34 @@ const EDGES_WITHIN_GROUP_ORDER_BY = Prisma.sql`
 @Injectable()
 export class CharacterRelationshipsListRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async countVisibleByBook(input: BookCountsInput): Promise<BookRelationshipCounts[]> {
+    if (input.readerBooks.length === 0) {
+      return [];
+    }
+    const bookEdges = buildBookEdgesQuery(input);
+    const [countRows, categoryCountRows] = await Promise.all([
+      this.prisma.$queryRaw(Prisma.sql`
+        ${bookEdges}
+        SELECT
+          book_id AS "bookId",
+          (count(DISTINCT counterpart_id))::int AS "groupCount",
+          (count(*))::int AS "relationshipCount"
+        FROM book_edges
+        GROUP BY book_id
+      `),
+      this.prisma.$queryRaw(Prisma.sql`
+        ${bookEdges}
+        SELECT book_id AS "bookId", category, (count(*))::int AS "count"
+        FROM book_edges
+        GROUP BY book_id, category
+      `),
+    ]);
+    return assembleBookCounts({
+      categoryRows: z.array(BookCategoryCountRowSchema).parse(categoryCountRows),
+      countRows: z.array(BookGroupCountRowSchema).parse(countRows),
+    });
+  }
 
   findReaderRelationships({
     ids,
@@ -305,33 +351,53 @@ export class CharacterRelationshipsListRepository {
   }
 }
 
+function assembleBookCounts({
+  categoryRows,
+  countRows,
+}: {
+  categoryRows: z.infer<typeof BookCategoryCountRowSchema>[];
+  countRows: z.infer<typeof BookGroupCountRowSchema>[];
+}): BookRelationshipCounts[] {
+  return countRows.map(({ bookId, groupCount, relationshipCount }) => ({
+    bookId,
+    categoryCountRows: categoryRows
+      .filter((row) => row.bookId === bookId)
+      .map(({ category, count }) => ({ category, count })),
+    groupCount,
+    relationshipCount,
+  }));
+}
+
+function buildBookEdgesQuery({ characterId, readerBooks, userId }: BookCountsInput): Prisma.Sql {
+  const characterFocus = { characterId, otherCharacterId: null };
+  return Prisma.sql`
+    WITH ${buildPositionsCte(readerBooks)},
+    ${buildGatedCte({ characterFocus, userId })},
+    book_edges AS (
+      SELECT
+        gated.book_id,
+        ${participantColumns(characterFocus)},
+        ${maskedEdgeColumns(Prisma.sql`gated.is_type_spoiler`)}
+      FROM gated
+      JOIN character_relationships rel ON rel.id = gated.relationship_id
+      ${PARTICIPANTS_JOIN}
+      WHERE gated.permitted
+        AND ${edgeScopeCondition({ characterFocus, userId })}
+    )
+  `;
+}
+
 function buildCandidatesQuery(input: CandidateQueryInput): Prisma.Sql {
   const scopeCtes = buildScopeCtes(input);
   return Prisma.sql`
     WITH ${buildPositionsCte(input.readerBooks)},
-    gated AS (
-      SELECT
-        st.id,
-        st.relationship_id,
-        st.book_id,
-        st.status,
-        st.description,
-        st.is_type_spoiler,
-        st.is_description_spoiler,
-        st.created_at,
-        st.updated_at,
-        pos.part_number,
-        (NOT st.hide_relationship_as_spoiler AND ${reachedSql(INTRODUCTION_MARKER)}) AS permitted,
-        ${reachedSql(END_MARKER)} AS end_reached
-      FROM character_relationship_book_states st
-      JOIN pos ON pos.book_id = st.book_id
-      ${incidentStatesFilter(input)}
-    ),
+    ${buildGatedCte(input)},
     ${scopeCtes}
   `;
 }
 
-function buildCandidateWhere({ filters, scope }: CandidateQueryInput): Prisma.Sql {
+function buildCandidateWhere(input: CandidateQueryInput): Prisma.Sql {
+  const { filters } = input;
   const conditions: Prisma.Sql[] = [];
   if (filters.categories !== undefined && filters.categories.length > 0) {
     conditions.push(Prisma.sql`category = ANY(${filters.categories}::text[])`);
@@ -342,7 +408,7 @@ function buildCandidateWhere({ filters, scope }: CandidateQueryInput): Prisma.Sq
   if (filters.isCanonical !== undefined) {
     conditions.push(Prisma.sql`is_canonical = ${filters.isCanonical}`);
   }
-  conditions.push(...scopedStateConditions({ filters, scope }));
+  conditions.push(...scopedStateConditions(input));
   return conditions.length === 0 ? Prisma.sql`true` : Prisma.join(conditions, " AND ");
 }
 
@@ -384,6 +450,29 @@ function buildEffectiveStateCtes(input: CandidateQueryInput): Prisma.Sql {
       WHERE eff.effective_rank = 1
         AND eff.permitted
         AND ${edgeScopeCondition(input)}
+    )
+  `;
+}
+
+function buildGatedCte(input: EdgeScopeInput): Prisma.Sql {
+  return Prisma.sql`
+    gated AS (
+      SELECT
+        st.id,
+        st.relationship_id,
+        st.book_id,
+        st.status,
+        st.description,
+        st.is_type_spoiler,
+        st.is_description_spoiler,
+        st.created_at,
+        st.updated_at,
+        pos.part_number,
+        (NOT st.hide_relationship_as_spoiler AND ${reachedSql(INTRODUCTION_MARKER)}) AS permitted,
+        ${reachedSql(END_MARKER)} AS end_reached
+      FROM character_relationship_book_states st
+      JOIN pos ON pos.book_id = st.book_id
+      ${incidentStatesFilter(input)}
     )
   `;
 }
@@ -588,6 +677,23 @@ function maskedEdgeColumns(typeHidden: Prisma.Sql): Prisma.Sql {
   `;
 }
 
+function narrowingBookConditions({
+  characterFocus,
+  narrowingBooks,
+  userId,
+}: CandidateQueryInput): Prisma.Sql[] {
+  if (narrowingBooks === null) {
+    return [];
+  }
+  return [
+    Prisma.sql`id IN (
+      WITH ${buildPositionsCte(narrowingBooks)},
+      ${buildGatedCte({ characterFocus, userId })}
+      SELECT gated.relationship_id FROM gated WHERE gated.permitted
+    )`,
+  ];
+}
+
 function participantColumns(characterFocus: Nullable<RelationshipListCharacterFocus>): Prisma.Sql {
   if (characterFocus === null) {
     return Prisma.sql`
@@ -639,14 +745,13 @@ function readerUnitsOf(position: ReaderBookPosition): ReaderUnits {
   };
 }
 
-function scopedStateConditions({
-  filters,
-  scope,
-}: Pick<CandidateQueryInput, "filters" | "scope">): Prisma.Sql[] {
+function scopedStateConditions(input: CandidateQueryInput): Prisma.Sql[] {
+  const { filters, scope } = input;
   switch (scope.kind) {
     case "as_of":
-    case "direct":
       return effectiveStateConditions(filters);
+    case "direct":
+      return [...effectiveStateConditions(filters), ...narrowingBookConditions(input)];
     case "global":
       return globalStateConditions(filters);
     default:

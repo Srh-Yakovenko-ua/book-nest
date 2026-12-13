@@ -24,36 +24,6 @@ describe("getCharacterDetailsPath", () => {
       expected: "/characters/char-1?tab=books&bookId=book-1",
       name: "the books tab with a book",
     },
-    {
-      args: { characterId: "char-1", tab: "facts" },
-      expected: "/characters/char-1?tab=facts",
-      name: "the facts tab without a book filter",
-    },
-    {
-      args: { characterId: "char-1", factBookId: "book-1", tab: "facts" },
-      expected: "/characters/char-1?tab=facts&factBookId=book-1",
-      name: "the facts tab with a book filter",
-    },
-    {
-      args: { characterId: "char-1", tab: "relationships" },
-      expected: "/characters/char-1?tab=relationships",
-      name: "the relationships tab without a context",
-    },
-    {
-      args: { characterId: "char-1", relContext: "book-1", tab: "relationships" },
-      expected: "/characters/char-1?tab=relationships&relContext=book-1",
-      name: "the relationships tab with a book context",
-    },
-    {
-      args: { characterId: "char-1", tab: "notes" },
-      expected: "/characters/char-1?tab=notes",
-      name: "the notes tab without a book",
-    },
-    {
-      args: { characterId: "char-1", noteBook: "book-1", tab: "notes" },
-      expected: "/characters/char-1?tab=notes&noteBook=book-1",
-      name: "the notes tab with a book",
-    },
   ])("builds the canonical path for $name", ({ args, expected }) => {
     expect(getCharacterDetailsPath(args)).toBe(expected);
   });

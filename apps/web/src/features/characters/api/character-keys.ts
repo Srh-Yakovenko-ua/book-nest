@@ -60,6 +60,9 @@ export const characterKeys = {
   detailsScope: (characterId: string) => [CHARACTERS_ROOT, "details", characterId] as const,
   duplicates: (params: CharactersControllerDuplicateCandidatesParams) =>
     [CHARACTERS_ROOT, "duplicates", params] as const,
+  exploreSummary: (characterId: string) =>
+    [...characterKeys.exploreSummaryScope(), characterId] as const,
+  exploreSummaryScope: () => [CHARACTERS_ROOT, "explore-summary"] as const,
   facets: (params: CharactersControllerFacetsParams) =>
     [...characterKeys.facetsScope(), params] as const,
   facetsScope: () => [CHARACTERS_ROOT, "facets"] as const,

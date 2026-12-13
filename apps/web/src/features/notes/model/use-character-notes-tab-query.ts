@@ -1,62 +1,71 @@
 "use client";
 
-import type { BookNoteSort } from "@app/shared";
-
 import { useQueryStates } from "nuqs";
 import { parseAsStringLiteral } from "nuqs/server";
 
+import { assertNever } from "@/lib/assert-never";
+import { historyStepFor } from "@/lib/history-step";
+
+import type { BookNotesTabSort } from "./book-notes-tab-query";
 import type { NotesArchiveConfig } from "./notes-archive-config";
-import type { NotesDatasetParams } from "./notes-archive-query";
+import type { NotesArchiveState, NotesDatasetParams } from "./notes-archive-query";
 import type { UseNotesArchiveQueryResult } from "./use-notes-archive-query";
 
 import { BOOK_NOTES_TAB } from "./book-notes-tab-query";
 import { NOTES_ARCHIVE_CONFIG } from "./notes-archive-config";
-import { NOTES_ARCHIVE, NOTES_ARCHIVE_PARSERS } from "./notes-archive-query";
+import {
+  hasActiveNotesFilters,
+  NOTES_ARCHIVE,
+  NOTES_ARCHIVE_PARSERS,
+  notesClearAllPatch,
+} from "./notes-archive-query";
 import { notesArchiveQueryResult } from "./use-notes-archive-query";
 
 export type CharacterNotesTabScope =
-  { bookId: string; characterId: string; kind: "book" } | { characterId: string; kind: "global" };
+  | { bookId: string; characterId: string; kind: "book" }
+  | { bookIds: readonly string[]; characterId: string; kind: "subset" }
+  | { characterId: string; kind: "global" };
 
-type CharacterNotesKind = CharacterNotesTabScope["kind"];
+type CharacterNotesSorting = {
+  sortDefault: BookNotesTabSort;
+  sortOptions: readonly BookNotesTabSort[];
+};
 
-const CHARACTER_NOTES_TAB = {
-  globalOnlyBookSort: "page" satisfies BookNoteSort,
-  globalSortFallback: "newest" satisfies BookNoteSort,
-  sortOptions: BOOK_NOTES_TAB.sortOptions,
-  urlKeys: {
-    book: "noteBook",
-    category: "noteCategory",
-    character: "noteCharacter",
-    customCategory: "noteCustomCategory",
-    filter: "noteFilter",
-    hasChapter: "noteHasChapter",
-    hasPage: "noteHasPage",
-    q: "noteQ",
-    sort: "noteSort",
-    view: "noteView",
-  },
-} as const;
+type UseCharacterNotesTabQueryResult = UseNotesArchiveQueryResult & {
+  hasFiltersBesidesSearch: boolean;
+};
+
+const MANY_BOOKS_SORTING: CharacterNotesSorting = {
+  sortDefault: "newest",
+  sortOptions: BOOK_NOTES_TAB.sortOptions.filter((option) => option !== "page"),
+};
+
+const CHARACTER_NOTES_SORTING: Record<CharacterNotesTabScope["kind"], CharacterNotesSorting> = {
+  book: { sortDefault: BOOK_NOTES_TAB.sortDefault, sortOptions: BOOK_NOTES_TAB.sortOptions },
+  global: MANY_BOOKS_SORTING,
+  subset: MANY_BOOKS_SORTING,
+};
 
 const CHARACTER_NOTES_CONFIG = {
-  book: {
-    ...NOTES_ARCHIVE_CONFIG.books,
-    copy: "character",
-    dimensions: ["category", "character", "hasPage", "hasChapter"],
-    sortDefault: "page",
-    sortOptions: CHARACTER_NOTES_TAB.sortOptions,
-    viewSwitchOnMobile: false,
-  },
-  global: {
-    ...NOTES_ARCHIVE_CONFIG.books,
-    copy: "character",
-    dimensions: ["book", "category", "character", "hasPage", "hasChapter"],
-    sortDefault: CHARACTER_NOTES_TAB.globalSortFallback,
-    sortOptions: CHARACTER_NOTES_TAB.sortOptions,
-    viewSwitchOnMobile: false,
-  },
-} as const satisfies Record<CharacterNotesKind, NotesArchiveConfig>;
+  ...NOTES_ARCHIVE_CONFIG.books,
+  copy: "character",
+  dimensions: ["category", "character", "hasPage", "hasChapter"],
+  viewSwitchOnMobile: false,
+} as const satisfies NotesArchiveConfig;
 
-const CHARACTER_NOTES_SHARED_PARSERS = {
+const CHARACTER_NOTES_URL_KEYS = {
+  category: "noteCategory",
+  character: "noteCharacter",
+  customCategory: "noteCustomCategory",
+  filter: "noteFilter",
+  hasChapter: "noteHasChapter",
+  hasPage: "noteHasPage",
+  q: "noteQ",
+  sort: "noteSort",
+  view: "noteView",
+} as const;
+
+const CHARACTER_NOTES_PARSERS = {
   category: NOTES_ARCHIVE_PARSERS.books.category,
   character: NOTES_ARCHIVE_PARSERS.books.character,
   customCategory: NOTES_ARCHIVE_PARSERS.books.customCategory,
@@ -64,66 +73,36 @@ const CHARACTER_NOTES_SHARED_PARSERS = {
   hasChapter: NOTES_ARCHIVE_PARSERS.books.hasChapter,
   hasPage: NOTES_ARCHIVE_PARSERS.books.hasPage,
   q: NOTES_ARCHIVE_PARSERS.books.q,
+  sort: parseAsStringLiteral(BOOK_NOTES_TAB.sortOptions),
   view: parseAsStringLiteral(NOTES_ARCHIVE.viewModes).withDefault("list"),
-};
-
-const CHARACTER_NOTES_PARSERS = {
-  book: {
-    ...CHARACTER_NOTES_SHARED_PARSERS,
-    sort: parseAsStringLiteral(CHARACTER_NOTES_TAB.sortOptions).withDefault(
-      CHARACTER_NOTES_CONFIG.book.sortDefault,
-    ),
-  },
-  global: {
-    ...CHARACTER_NOTES_SHARED_PARSERS,
-    book: NOTES_ARCHIVE_PARSERS.books.book,
-    sort: parseAsStringLiteral(CHARACTER_NOTES_TAB.sortOptions).withDefault(
-      CHARACTER_NOTES_CONFIG.global.sortDefault,
-    ),
-  },
 };
 
 export function useCharacterNotesTabQuery(
   scope: CharacterNotesTabScope,
-): UseNotesArchiveQueryResult {
-  const [bookParsed, setBookState] = useQueryStates(CHARACTER_NOTES_PARSERS.book, {
-    urlKeys: CHARACTER_NOTES_TAB.urlKeys,
+): UseCharacterNotesTabQueryResult {
+  const [parsed, setState] = useQueryStates(CHARACTER_NOTES_PARSERS, {
+    urlKeys: CHARACTER_NOTES_URL_KEYS,
   });
-  const [globalParsed, setGlobalState] = useQueryStates(CHARACTER_NOTES_PARSERS.global, {
-    urlKeys: CHARACTER_NOTES_TAB.urlKeys,
-  });
-  const isGlobal = scope.kind === "global";
-  const parsed = isGlobal ? globalParsed : { ...bookParsed, book: [] };
-  const allowsPageSort = !isGlobal || parsed.book.length === 1;
-  const sort =
-    parsed.sort === CHARACTER_NOTES_TAB.globalOnlyBookSort && !allowsPageSort
-      ? CHARACTER_NOTES_TAB.globalSortFallback
-      : parsed.sort;
-  const sortOptions = allowsPageSort
-    ? CHARACTER_NOTES_TAB.sortOptions
-    : CHARACTER_NOTES_TAB.sortOptions.filter(
-        (option) => option !== CHARACTER_NOTES_TAB.globalOnlyBookSort,
-      );
-  const config: NotesArchiveConfig = { ...CHARACTER_NOTES_CONFIG[scope.kind], sortOptions };
-  const fixedScope: NotesDatasetParams = {
-    ...(scope.kind === "book" ? { contextBookId: scope.bookId } : {}),
-    contextCharacterId: scope.characterId,
+  const { sortDefault, sortOptions } = CHARACTER_NOTES_SORTING[scope.kind];
+  const config: NotesArchiveConfig = { ...CHARACTER_NOTES_CONFIG, sortDefault, sortOptions };
+  const state: NotesArchiveState<"books"> = {
+    ...NOTES_ARCHIVE.emptyDimensions,
+    ...parsed,
+    sort: sortOptions.find((option) => option === parsed.sort) ?? sortDefault,
   };
+  const fixedScope = fixedScopeParams(scope);
+  const hasFiltersBesidesSearch =
+    scope.kind === "subset" || hasActiveNotesFilters(config, { ...state, q: "" });
 
   const result = notesArchiveQueryResult(
     {
       scope: "books",
       setSort: (value) => {
         const next = sortOptions.find((option) => option === value);
-        if (next === undefined) return;
-        if (isGlobal) void setGlobalState({ sort: next });
-        else void setBookState({ sort: next });
+        if (next !== undefined) void setState({ sort: next === sortDefault ? null : next });
       },
-      state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed, sort },
-      update: (patch, options) => {
-        if (isGlobal) void setGlobalState(patch, options);
-        else void setBookState(patch, options);
-      },
+      state,
+      update: (patch, options) => void setState(patch, options),
     },
     config,
   );
@@ -131,13 +110,32 @@ export function useCharacterNotesTabQuery(
   return {
     ...result,
     datasetParams: { ...result.datasetParams, ...fixedScope },
+    hasActiveFilters: result.hasActiveSearch || hasFiltersBesidesSearch,
+    hasFiltersBesidesSearch,
     listParams: { ...result.listParams, ...fixedScope },
   };
 }
 
 export function useCharacterNotesTabReset(): () => void {
-  const [, setState] = useQueryStates(CHARACTER_NOTES_PARSERS.global, {
-    urlKeys: CHARACTER_NOTES_TAB.urlKeys,
+  const [state, setState] = useQueryStates(CHARACTER_NOTES_PARSERS, {
+    urlKeys: CHARACTER_NOTES_URL_KEYS,
   });
-  return () => void setState(null);
+  return () => {
+    const patch = notesClearAllPatch(CHARACTER_NOTES_CONFIG);
+    const history = historyStepFor({ parsers: CHARACTER_NOTES_PARSERS, patch, state });
+    void setState(patch, { history });
+  };
+}
+
+function fixedScopeParams(scope: CharacterNotesTabScope): NotesDatasetParams {
+  switch (scope.kind) {
+    case "book":
+      return { contextBookId: scope.bookId, contextCharacterId: scope.characterId };
+    case "global":
+      return { contextCharacterId: scope.characterId };
+    case "subset":
+      return { book: [...scope.bookIds], contextCharacterId: scope.characterId };
+    default:
+      return assertNever(scope);
+  }
 }

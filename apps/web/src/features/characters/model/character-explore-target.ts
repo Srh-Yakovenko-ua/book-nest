@@ -1,21 +1,46 @@
-import type { BookCharacterView, Nullable } from "@app/shared";
+import type { BookCharacterView, CharacterBookExploreSummaryView } from "@app/shared";
+
+import type { CharacterRailScope } from "./character-rail-scope";
+
+export const CHARACTER_EXPLORE_ACTIONS = ["person", "tree"] as const;
+
+const EXPLORE_FLAGS = {
+  person: "canExplorePerson",
+  tree: "canExploreFamilyTree",
+} as const satisfies Record<CharacterExploreAction, keyof CharacterBookExploreSummaryView["graph"]>;
+
+export type CharacterExploreAction = (typeof CHARACTER_EXPLORE_ACTIONS)[number];
 
 export type CharacterExploreTarget =
   | { appearances: readonly BookCharacterView[]; kind: "choose" }
   | { bookId: string; kind: "direct" }
-  | { kind: "unlinked" };
+  | { kind: "hidden" };
 
 export function resolveCharacterExploreTarget({
+  action,
   appearances,
-  selectedBookId,
+  books,
+  scope,
 }: {
+  action: CharacterExploreAction;
   appearances: readonly BookCharacterView[];
-  selectedBookId: Nullable<string>;
+  books: readonly CharacterBookExploreSummaryView[];
+  scope: CharacterRailScope;
 }): CharacterExploreTarget {
-  const selected = appearances.find((entry) => entry.bookId === selectedBookId);
-  if (selected !== undefined) return { bookId: selected.bookId, kind: "direct" };
-  const [onlyAppearance, ...otherAppearances] = appearances;
-  if (onlyAppearance === undefined) return { kind: "unlinked" };
-  if (otherAppearances.length === 0) return { bookId: onlyAppearance.bookId, kind: "direct" };
-  return { appearances, kind: "choose" };
+  const flag = EXPLORE_FLAGS[action];
+  const suitable = appearances.filter(({ bookId }) =>
+    books.some((book) => book.bookId === bookId && book.graph[flag]),
+  );
+
+  if (scope.kind === "book") {
+    const { bookId } = scope.appearance;
+    return suitable.some((entry) => entry.bookId === bookId)
+      ? { bookId, kind: "direct" }
+      : { kind: "hidden" };
+  }
+
+  const [onlySuitable, ...otherSuitable] = suitable;
+  if (onlySuitable === undefined) return { kind: "hidden" };
+  if (otherSuitable.length === 0) return { bookId: onlySuitable.bookId, kind: "direct" };
+  return { appearances: suitable, kind: "choose" };
 }

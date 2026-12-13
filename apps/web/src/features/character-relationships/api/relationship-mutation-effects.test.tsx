@@ -3,12 +3,16 @@ import { renderHook } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { queryClientWrapper } from "@/test-query-cache";
+import { characterKeys } from "@/features/characters/api/character-keys";
+import { queryClientWrapper, stalledQuery } from "@/test-query-cache";
 
 import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { makeEditableRelationship, RELATIONSHIP_FIXTURE } from "../model/relationships.fixtures";
 import { relationshipKeys } from "./relationship-keys";
-import { resetRelationshipReaderViews } from "./relationship-mutation-effects";
+import {
+  refreshRelationships,
+  resetRelationshipReaderViews,
+} from "./relationship-mutation-effects";
 import { useCreateRelationship } from "./use-create-relationship";
 import { useUpdateRelationship } from "./use-update-relationship";
 
@@ -19,25 +23,34 @@ type SavedRelationshipRoute = { method: "PATCH" | "POST"; path: string; status: 
 const BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 
 const SEEDED_KEYS = {
+  bookSummary: characterKeys.bookSummary(BOOK_ID, { contextBookId: BOOK_ID }),
   customTypes: relationshipKeys.customTypes({ directionality: "directed", term: "побр" }),
+  exploreSummary: characterKeys.exploreSummary(RELATIONSHIP_FIXTURE.geralt.id),
   list: relationshipKeys.list({
     criteria: { sort: "name_asc" },
     scopeKey: toRelationshipScopeKey({ bookId: BOOK_ID, kind: "book" }),
   }),
+  relatedExploreSummary: characterKeys.exploreSummary(RELATIONSHIP_FIXTURE.ciri.id),
   roleSuggestions: relationshipKeys.roleSuggestions("наставник"),
   roster: relationshipKeys.roster({ bookId: BOOK_ID, sort: "name", term: "" }),
 } as const;
 
 const AFTER_SAVE = {
+  bookSummary: "untouched",
   customTypes: "cleared",
+  exploreSummary: "invalidated",
   list: "invalidated",
+  relatedExploreSummary: "invalidated",
   roleSuggestions: "cleared",
   roster: "untouched",
 } as const satisfies Record<keyof typeof SEEDED_KEYS, CacheEntryState>;
 
 const AFTER_READER_RESET = {
+  bookSummary: "cleared",
   customTypes: "untouched",
+  exploreSummary: "cleared",
   list: "cleared",
+  relatedExploreSummary: "cleared",
   roleSuggestions: "untouched",
   roster: "untouched",
 } as const satisfies Record<keyof typeof SEEDED_KEYS, CacheEntryState>;
@@ -61,8 +74,11 @@ function cacheEntryState(client: QueryClient, queryKey: readonly unknown[]): Cac
 
 function cacheStates(client: QueryClient): Record<keyof typeof SEEDED_KEYS, CacheEntryState> {
   return {
+    bookSummary: cacheEntryState(client, SEEDED_KEYS.bookSummary),
     customTypes: cacheEntryState(client, SEEDED_KEYS.customTypes),
+    exploreSummary: cacheEntryState(client, SEEDED_KEYS.exploreSummary),
     list: cacheEntryState(client, SEEDED_KEYS.list),
+    relatedExploreSummary: cacheEntryState(client, SEEDED_KEYS.relatedExploreSummary),
     roleSuggestions: cacheEntryState(client, SEEDED_KEYS.roleSuggestions),
     roster: cacheEntryState(client, SEEDED_KEYS.roster),
   };
@@ -141,8 +157,33 @@ describe("relationship saves refresh the suggestion dictionaries", () => {
   });
 });
 
+describe("relationship changes and the explore summaries", () => {
+  it("marks the summaries of both participants stale and keeps them on screen", async () => {
+    const client = seededClient();
+
+    await refreshRelationships(client);
+
+    const { exploreSummary, relatedExploreSummary } = cacheStates(client);
+    expect({ exploreSummary, relatedExploreSummary }).toEqual({
+      exploreSummary: "invalidated",
+      relatedExploreSummary: "invalidated",
+    });
+  });
+
+  it("does not wait for a summary that never reloads", async () => {
+    const client = seededClient();
+    const summary = stalledQuery(client, SEEDED_KEYS.exploreSummary);
+
+    await refreshRelationships(client);
+
+    expect(summary.queryFn).toHaveBeenCalledOnce();
+    expect(client.getQueryState(SEEDED_KEYS.exploreSummary)?.fetchStatus).toBe("fetching");
+    summary.unsubscribe();
+  });
+});
+
 describe("reading progress moving backwards", () => {
-  it("drops the cached relationship views and keeps the views outside the relationship root", async () => {
+  it("drops the relationship views and the character counts of the old position and keeps the rest", async () => {
     const client = seededClient();
 
     await resetRelationshipReaderViews(client);

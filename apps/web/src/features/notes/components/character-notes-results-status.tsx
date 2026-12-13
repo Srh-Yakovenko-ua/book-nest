@@ -8,13 +8,16 @@ import type {
   NotesArchiveEmptyReason,
   NotesArchiveListState,
 } from "../model/notes-archive-list-state";
+import type { CharacterNotesEmptyCopy } from "../model/use-character-notes-empty-copy";
 
 type CharacterNotesResultsStatusProps = {
+  emptyCopy: CharacterNotesEmptyCopy;
   state: NotesArchiveListState;
   totalCount: number;
 };
 
 export function CharacterNotesResultsStatus({
+  emptyCopy,
   state,
   totalCount,
 }: CharacterNotesResultsStatusProps) {
@@ -22,8 +25,8 @@ export function CharacterNotesResultsStatus({
 
   const emptyTitles = {
     filters: t("archive.emptyFilters.title"),
-    library: t("characterTab.empty.title"),
-    search: t("archive.emptySearch.title"),
+    library: emptyCopy.library.title,
+    search: emptyCopy.search.title,
     spoilerCharacters: t("archive.emptySpoilerCharacters.title"),
   } satisfies Record<NotesArchiveEmptyReason, string>;
 

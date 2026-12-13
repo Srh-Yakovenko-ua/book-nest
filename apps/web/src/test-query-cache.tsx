@@ -30,6 +30,13 @@ export function staleFlags(client: QueryClient, keys: readonly QueryKey[]): bool
   return keys.map((key) => client.getQueryState(key)?.isInvalidated ?? false);
 }
 
+export function stalledQuery(client: QueryClient, queryKey: QueryKey) {
+  const queryFn = vi.fn(() => new Promise<object>(() => undefined));
+  client.setQueryData(queryKey, {});
+  const observer = new QueryObserver(client, { queryFn, queryKey, staleTime: Infinity });
+  return { queryFn, unsubscribe: observer.subscribe(() => undefined) };
+}
+
 export async function watchedQuery(client: QueryClient, queryKey: QueryKey) {
   const queryFn = vi.fn(() => Promise.resolve({}));
   await client.prefetchQuery({ queryFn, queryKey });

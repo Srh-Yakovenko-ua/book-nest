@@ -3,11 +3,10 @@ import type {
   CharacterRelationshipGroupView,
   CharacterRelationshipListItemView,
   CharacterRelationshipListQuery,
+  Nullable,
   PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
   ReadingPosition,
-  RelationshipCategory,
-  RelationshipCategoryCounts,
   SafeBookStateView,
   SafeParticipantView,
   SafeRelationshipEdgeView,
@@ -17,19 +16,18 @@ import {
   CHARACTER_RELATIONSHIP_ERROR_CODES,
   CharacterGenderSchema,
   readingPositionFromQuery,
-  RelationshipCategorySchema,
 } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type {
   PermittedBookState,
+  ReaderBook,
   ReaderScope,
   RelationshipReaderContext,
   RelationshipReaderProjection,
   SafeParticipants,
 } from "../domain/relationship-reader-projection.js";
 import type {
-  RelationshipCategoryCountRow,
   RelationshipGroupIds,
   RelationshipListFilters,
   RelationshipListItemRow,
@@ -38,6 +36,7 @@ import type {
 import { assertNever } from "../../../core/assert-never.js";
 import { createLogger } from "../../../core/logger.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
+import { toCategoryCounts } from "../domain/relationship-category-counts.js";
 import {
   projectRelationshipForReader,
   toSafeBookStateView,
@@ -80,6 +79,11 @@ export class CharacterRelationshipsListService {
           ? { characterId: query.scopeId, otherCharacterId: query.otherCharacterId ?? null }
           : null,
       filters: listFiltersOf(query),
+      narrowingBooks: await this.resolveNarrowingBooks({
+        bookId: query.bookId,
+        scope: context.scope,
+        userId,
+      }),
       readerBooks: [...context.books.values()],
       scope: context.scope,
       sort: query.sort,
@@ -115,6 +119,11 @@ export class CharacterRelationshipsListService {
         ...pageSlice({ pageNumber, pageSize }),
         characterFocus: { characterId, otherCharacterId: null },
         filters: listFiltersOf(query),
+        narrowingBooks: await this.resolveNarrowingBooks({
+          bookId: query.bookId,
+          scope: context.scope,
+          userId,
+        }),
         readerBooks: [...context.books.values()],
         scope: context.scope,
         sort: query.sort,
@@ -233,6 +242,22 @@ export class CharacterRelationshipsListService {
     }
   }
 
+  private async resolveNarrowingBooks({
+    bookId,
+    scope,
+    userId,
+  }: {
+    bookId: string | undefined;
+    scope: ReaderScope;
+    userId: string;
+  }): Promise<Nullable<ReaderBook[]>> {
+    if (bookId === undefined || scope.kind !== "direct" || scope.bookId === bookId) {
+      return null;
+    }
+    const { books } = await this.scopeResolver.resolveGlobal({ bookIds: [bookId], userId });
+    return [...books.values()];
+  }
+
   private toParticipantView(character: ListParticipantRow): SafeParticipantView {
     return {
       avatar: this.viewMapper.mediaViewOf(character.avatarMedia),
@@ -292,20 +317,6 @@ function listFiltersOf(query: RelationshipListFilters): RelationshipListFilters 
     q: query.q,
     relationshipTypes: query.relationshipTypes,
     statuses: query.statuses,
-  };
-}
-
-function toCategoryCounts(rows: RelationshipCategoryCountRow[]): RelationshipCategoryCounts {
-  const countByCategory = new Map(rows.map((row) => [row.category, row.count]));
-  const byCategory = Object.fromEntries(
-    RelationshipCategorySchema.options.map((category) => [
-      category,
-      countByCategory.get(category) ?? 0,
-    ]),
-  ) as Record<RelationshipCategory, number>;
-  return {
-    all: rows.reduce((total, row) => total + row.count, 0),
-    byCategory,
   };
 }
 

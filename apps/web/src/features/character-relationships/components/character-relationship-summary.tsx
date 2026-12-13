@@ -1,7 +1,7 @@
 "use client";
 
 import type { Nullable, RelationshipCategory, RelationshipCategoryCounts } from "@app/shared";
-import type { RefObject } from "react";
+import type { Ref, RefObject } from "react";
 
 import { RelationshipCategorySchema } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -10,38 +10,68 @@ import { useEffectEvent, useLayoutEffect, useRef } from "react";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
+import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
-import type { CharacterRelationshipSummaryQuery } from "../api/use-character-relationship-summary";
-
 import { useRelationshipLabels } from "../model/use-relationship-labels";
-import { useRelationshipListLink } from "../model/use-relationship-list-link";
 import { GRAPH_PERSON_TONES } from "./workspace/graph-person-tones";
 
 const SUMMARY_SKELETON_ROWS = 3;
 
+const EMPTY_COPY = {
+  book: "list.empty.character.bookTitle",
+  global: "summary.empty",
+} as const satisfies Record<SummaryScopeKind, string>;
+
+export type CharacterRelationshipSummaryView =
+  | {
+      categoryCounts: Nullable<RelationshipCategoryCounts>;
+      kind: "ready";
+      relatedCharacterCount: number;
+      relationshipCount: number;
+    }
+  | { kind: "error"; onRetry: () => void }
+  | { kind: "pending" };
+
 type CharacterRelationshipSummaryProps = {
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
   onCreate: () => void;
-  onOpenList: () => void;
-  summary: CharacterRelationshipSummaryQuery;
+  onOpenCategory: (category: Nullable<RelationshipCategory>) => void;
+  scopeKind: SummaryScopeKind;
+  summary: CharacterRelationshipSummaryView;
 };
 
-export function CharacterRelationshipSummary({
+type SummaryBodyProps = CharacterRelationshipSummaryProps & {
+  retryButtonRef: Ref<HTMLButtonElement>;
+  withRetryFocus: (onRetry: () => void) => () => void;
+};
+
+type SummaryScopeKind = "book" | "global";
+
+export function CharacterRelationshipSummary(props: CharacterRelationshipSummaryProps) {
+  const regionRef = useRef<HTMLDivElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
+
+  return (
+    <div className={RETRY_FOCUS_RING.onTarget} ref={regionRef} tabIndex={-1}>
+      <SummaryBody {...props} retryButtonRef={retryButtonRef} withRetryFocus={withRetryFocus} />
+    </div>
+  );
+}
+
+function SummaryBody({
   fallbackFocusRef,
   onCreate,
-  onOpenList,
+  onOpenCategory,
+  retryButtonRef,
+  scopeKind,
   summary,
-}: CharacterRelationshipSummaryProps) {
+  withRetryFocus,
+}: SummaryBodyProps) {
   const t = useTranslations("relationships");
-  const openRelationshipList = useRelationshipListLink();
 
-  function openList(category: Nullable<RelationshipCategory>) {
-    openRelationshipList(category);
-    onOpenList();
-  }
-
-  if (summary.isPending) {
+  if (summary.kind === "pending") {
     return (
       <div aria-busy className="flex flex-col gap-2.5" role="status">
         <span className="sr-only">{t("list.loading")}</span>
@@ -53,11 +83,16 @@ export function CharacterRelationshipSummary({
     );
   }
 
-  if (summary.isError) {
+  if (summary.kind === "error") {
     return (
       <div className="flex flex-col items-start gap-2" role="alert">
         <p className="text-sm text-muted-foreground">{t("summary.error")}</p>
-        <Button onClick={() => void summary.refetch()} size="sm" variant="outline">
+        <Button
+          onClick={withRetryFocus(summary.onRetry)}
+          ref={retryButtonRef}
+          size="sm"
+          variant="outline"
+        >
           <UiIcon name="refresh" size={14} />
           {t("list.error.retry")}
         </Button>
@@ -65,26 +100,31 @@ export function CharacterRelationshipSummary({
     );
   }
 
-  const { categoryCounts, relationshipCount, totalCount } = summary.data;
+  const { categoryCounts, relatedCharacterCount, relationshipCount } = summary;
 
-  if (totalCount === 0) {
-    return <SummaryEmpty fallbackFocusRef={fallbackFocusRef} onCreate={onCreate} />;
+  if (relationshipCount === 0) {
+    return (
+      <SummaryEmpty fallbackFocusRef={fallbackFocusRef} onCreate={onCreate} scopeKind={scopeKind} />
+    );
   }
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-foreground/90">
-        {t("groups.summary", { characters: totalCount, relationships: relationshipCount })}
+        {t("groups.summary", {
+          characters: relatedCharacterCount,
+          relationships: relationshipCount,
+        })}
       </p>
       {categoryCounts === null ? null : (
-        <SummaryCategoryList counts={categoryCounts} onOpen={openList} />
+        <SummaryCategoryList counts={categoryCounts} onOpen={onOpenCategory} />
       )}
       <Button
         className="relative h-auto self-start p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
-        onClick={() => openList(null)}
+        onClick={() => onOpenCategory(null)}
         variant="link"
       >
-        {t("summary.all", { count: categoryCounts?.all ?? relationshipCount })}
+        {t("summary.all", { count: relationshipCount })}
         <UiIcon
           className="transition-transform group-hover/button:translate-x-0.5 motion-reduce:transition-none"
           name="arrow-right"
@@ -147,7 +187,8 @@ function SummaryCategoryList({
 function SummaryEmpty({
   fallbackFocusRef,
   onCreate,
-}: Pick<CharacterRelationshipSummaryProps, "fallbackFocusRef" | "onCreate">) {
+  scopeKind,
+}: Pick<CharacterRelationshipSummaryProps, "fallbackFocusRef" | "onCreate" | "scopeKind">) {
   const t = useTranslations("relationships");
   const emptyRef = useRef<HTMLDivElement>(null);
   const focusFallbackIfLost = useEffectEvent(() => {
@@ -166,7 +207,7 @@ function SummaryEmpty({
 
   return (
     <div className="flex flex-col items-start gap-3" ref={emptyRef}>
-      <p className="text-sm text-muted-foreground">{t("summary.empty")}</p>
+      <p className="text-sm text-muted-foreground">{t(EMPTY_COPY[scopeKind])}</p>
       <Button onClick={onCreate} size="sm" variant="secondary">
         <UiIcon name="plus" size={14} />
         {t("toolbar.create")}

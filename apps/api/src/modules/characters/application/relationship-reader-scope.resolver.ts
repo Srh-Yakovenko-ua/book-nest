@@ -65,6 +65,24 @@ export class RelationshipReaderScopeResolver {
     return { books, scope: { bookId, kind: "direct" } };
   }
 
+  async resolveBooks({
+    bookIds,
+    userId,
+  }: {
+    bookIds: string[];
+    userId: string;
+  }): Promise<Map<string, RelationshipReaderContext>> {
+    const books = await this.loadReaderBooks({ bookIds, explicit: null, userId });
+    const contextByBookId = new Map<string, RelationshipReaderContext>();
+    for (const [bookId, book] of books) {
+      contextByBookId.set(bookId, {
+        books: new Map([[bookId, book]]),
+        scope: { bookId, kind: "direct" },
+      });
+    }
+    return contextByBookId;
+  }
+
   async resolveContextBook({
     contextBookId,
     reader,

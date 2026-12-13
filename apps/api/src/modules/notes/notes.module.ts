@@ -8,6 +8,7 @@ import { ProfileModule } from "../profile/index.js";
 import { SeriesModule } from "../series/index.js";
 import { NoteController } from "./api/note.controller.js";
 import { NotesController } from "./api/notes.controller.js";
+import { BookNoteCountsService } from "./application/book-note-counts.service.js";
 import { NoteLifecycleService } from "./application/note-lifecycle.service.js";
 import { NotePostFinishService } from "./application/note-post-finish.service.js";
 import { NotePurgeProcessor } from "./application/note-purge.processor.js";
@@ -29,6 +30,7 @@ import { SeriesBeforeContinuationRepository } from "./infrastructure/series-befo
 
 @Module({
   controllers: [NoteController, NotesController],
+  exports: [BookNoteCountsService],
   imports: [
     AuthModule,
     BooksModule,
@@ -38,6 +40,7 @@ import { SeriesBeforeContinuationRepository } from "./infrastructure/series-befo
     BullModule.registerQueue({ name: NOTE_PURGE_QUEUE_NAME }),
   ],
   providers: [
+    BookNoteCountsService,
     NotesService,
     NotesFacetsService,
     NotesSummaryService,

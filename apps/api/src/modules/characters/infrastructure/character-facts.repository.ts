@@ -25,6 +25,11 @@ export type AggregateFactRow = Prisma.CharacterFactGetPayload<{
   include: typeof aggregateFactInclude;
 }>;
 
+export type AppearanceFactCount = {
+  bookCharacterId: string;
+  count: number;
+};
+
 export type CharacterAppearanceRow = Prisma.BookCharacterGetPayload<{
   select: typeof characterAppearanceSelect;
 }>;
@@ -75,6 +80,20 @@ export class CharacterFactsRepository {
 
   countAggregateFacts(scope: AggregateFactListScope): Promise<number> {
     return this.prisma.characterFact.count({ where: buildAggregateFactsWhere(scope) });
+  }
+
+  async countAggregateFactsByAppearance(
+    bookCharacterIds: string[],
+  ): Promise<AppearanceFactCount[]> {
+    const groups = await this.prisma.characterFact.groupBy({
+      _count: { _all: true },
+      by: ["bookCharacterId"],
+      where: buildAggregateFactsWhere({ bookCharacterIds, search: undefined }),
+    });
+    return groups.map((group) => ({
+      bookCharacterId: group.bookCharacterId,
+      count: group._count._all,
+    }));
   }
 
   countFacts(

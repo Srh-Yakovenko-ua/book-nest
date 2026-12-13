@@ -264,7 +264,11 @@ export class CharacterRelationshipsRepository {
   }
 
   listRelationshipsInBooks(
-    { bookIds, userId }: { bookIds: string[]; userId: string },
+    {
+      bookIds,
+      participantId,
+      userId,
+    }: { bookIds: string[]; participantId?: string; userId: string },
     client: Prisma.TransactionClient = this.prisma,
   ): Promise<RelationshipDetailsRow[]> {
     if (bookIds.length === 0) {
@@ -283,6 +287,10 @@ export class CharacterRelationshipsRepository {
       where: {
         ...ACTIVE_PARTICIPANTS_SCOPE,
         bookStates: { some: { bookId: { in: bookIds } } },
+        OR:
+          participantId === undefined
+            ? undefined
+            : [{ sourceCharacterId: participantId }, { targetCharacterId: participantId }],
         userId,
       },
     });

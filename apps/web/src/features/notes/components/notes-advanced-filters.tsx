@@ -59,6 +59,7 @@ type NotesAdvancedFiltersProps = {
   config: NotesArchiveConfig;
   facets: NotesArchiveFacets | undefined;
   onApply: (values: NotesAdvancedValues) => void;
+  onReset: () => void;
   values: NotesAdvancedValues;
 };
 
@@ -69,20 +70,36 @@ export function NotesAdvancedFilters({
   config,
   facets,
   onApply,
+  onReset,
   values,
 }: NotesAdvancedFiltersProps) {
   const t = useTranslations("notes.archive.advancedFilters");
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<NotesAdvancedValues>(values);
+  const [isDraftReset, setDraftReset] = useState(false);
 
   function patchDraft(patch: Partial<NotesAdvancedValues>) {
     setDraft((previous) => ({ ...previous, ...patch }));
   }
 
+  function resetDraft() {
+    setDraft(NOTES_ARCHIVE.emptyDimensions);
+    setDraftReset(true);
+  }
+
+  function applyDraft() {
+    onApply(draft);
+    if (isDraftReset) onReset();
+    setOpen(false);
+  }
+
   return (
     <Sheet
       onOpenChange={(next) => {
-        if (next) setDraft(values);
+        if (next) {
+          setDraft(values);
+          setDraftReset(false);
+        }
         setOpen(next);
       }}
       open={open}
@@ -126,20 +143,10 @@ export function NotesAdvancedFilters({
         </div>
 
         <SheetFooter className="border-t">
-          <Button
-            onClick={() => setDraft(NOTES_ARCHIVE.emptyDimensions)}
-            type="button"
-            variant="ghost"
-          >
+          <Button onClick={resetDraft} type="button" variant="ghost">
             {t("clear")}
           </Button>
-          <Button
-            onClick={() => {
-              onApply(draft);
-              setOpen(false);
-            }}
-            type="button"
-          >
+          <Button onClick={applyDraft} type="button">
             {t("apply")}
           </Button>
         </SheetFooter>

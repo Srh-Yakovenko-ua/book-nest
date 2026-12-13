@@ -14,6 +14,7 @@ import { useBookCharacterSummary } from "../api/use-book-character-summary";
 import {
   RELATIONSHIP_PARTICIPANTS_MIN,
   resolveBookCharactersAvailability,
+  toConfirmedCount,
 } from "./book-characters-availability";
 import { toCharacterBookContext } from "./characters-roster-query";
 
@@ -66,6 +67,11 @@ export function useBookCharactersAvailability({
 
   const availability = resolveBookCharactersAvailability({
     authoringCount,
+    confirmedCount: toConfirmedCount({
+      count: visibleCount,
+      isPlaceholderData: visible.isPlaceholderData,
+      isRefetchError: visible.isRefetchError,
+    }),
     hasRelationships,
     mode,
     visibleCount,
@@ -73,7 +79,7 @@ export function useBookCharactersAvailability({
   const isDeciding = visible.isFetching || relationships.isFetching;
 
   function retry() {
-    if (visible.isLoadingError) void visible.refetch();
+    if (visible.isError) void visible.refetch();
     if (ungated.isLoadingError) void ungated.refetch();
     if (relationships.isLoadingError) void relationships.refetch();
   }

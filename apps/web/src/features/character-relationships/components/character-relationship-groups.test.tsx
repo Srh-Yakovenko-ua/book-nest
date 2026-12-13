@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import type {
   CharacterRelationshipGroupView,
   CharacterRelationshipListItemView,
+  Nullable,
   RelationshipCategoryCounts,
   SafeBookStateView,
   SafeRelationshipEdgeView,
@@ -44,11 +45,13 @@ vi.mock("@/i18n/navigation", () => ({
 
 type GroupsRender = {
   bookOptions?: readonly RelationshipBookOption[];
+  onCreate?: () => void;
   onDelete?: RelationshipAction;
   onEdit?: RelationshipAction;
   onUrlUpdate?: OnUrlUpdateFunction;
   scope?: RelationshipScope;
   search?: string;
+  unfilteredTotal?: Nullable<number>;
 };
 
 type GroupsReply = (url: URL) => Promise<Response>;
@@ -66,6 +69,8 @@ const BOOKS = {
   context: RELATIONSHIP_FIXTURE.book,
   other: RELATIONSHIP_FIXTURE.secondBook,
 } as const;
+
+const CONTEXT_CONTROL = "Вибір книги";
 
 const PATHS = {
   flat: "/api/character-relationships",
@@ -161,11 +166,11 @@ async function findRow(counterpartName: string, position: number): Promise<HTMLE
   return row;
 }
 
-function json(body: unknown): Promise<Response> {
+function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
       headers: { "Content-Type": "application/json" },
-      status: 200,
+      status,
     }),
   );
 }
@@ -182,20 +187,25 @@ function removeChipLabel(label: string): string {
 
 function renderGroups({
   bookOptions,
+  onCreate,
   onDelete,
   onEdit,
   onUrlUpdate,
   scope = SCOPES.global,
   search = "",
+  unfilteredTotal,
 }: GroupsRender = {}) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
       <RelationshipList
         bookOptions={bookOptions}
+        contextControl={<p>{CONTEXT_CONTROL}</p>}
+        onCreate={onCreate}
         onDelete={onDelete}
         onEdit={onEdit}
         onOpen={openDetails}
         scope={scope}
+        unfilteredTotal={unfilteredTotal}
       />
     </NuqsTestingAdapter>,
   );
@@ -369,52 +379,109 @@ describe("CharacterRelationshipGroups profile link", () => {
   });
 });
 
-describe("CharacterRelationshipGroups map link", () => {
+describe("CharacterRelationshipGroups header", () => {
   it.each([
-    {
-      bookOptions: [BOOKS.other, BOOKS.context],
-      expectedBookId: BOOKS.context.id,
-      name: "links the map of the context book",
-      scope: SCOPES.inBook,
-    },
-    {
-      bookOptions: [BOOKS.other],
-      expectedBookId: BOOKS.other.id,
-      name: "links the map of the only book of a global character",
-      scope: SCOPES.global,
-    },
-  ])("$name", async ({ bookOptions, expectedBookId, scope }) => {
-    renderGroups({ bookOptions, scope });
-    await findCard(PEOPLE.ciri.name);
-
-    expect(screen.getByRole("link", { name: openGraphLabel })).toHaveAttribute(
-      "href",
-      `/books/${expectedBookId}/characters/graph?characterId=${PEOPLE.focus.id}`,
-    );
-  });
-
-  it("lets the reader pick the map book when a global character appears in two", async () => {
-    renderGroups({ bookOptions: [BOOKS.context, BOOKS.other], scope: SCOPES.global });
-    await findCard(PEOPLE.ciri.name);
-
-    await userEvent.click(screen.getByRole("button", { name: openGraphLabel }));
-
-    expect(await screen.findByRole("menuitem", { name: BOOKS.context.title })).toHaveAttribute(
-      "href",
-      `/books/${BOOKS.context.id}/characters/graph?characterId=${PEOPLE.focus.id}`,
-    );
-    expect(screen.getByRole("menuitem", { name: BOOKS.other.title })).toHaveAttribute(
-      "href",
-      `/books/${BOOKS.other.id}/characters/graph?characterId=${PEOPLE.focus.id}`,
-    );
-  });
-
-  it("offers no map when a global character belongs to no book", async () => {
-    renderGroups({ bookOptions: [], scope: SCOPES.global });
+    { books: [BOOKS.context], name: "one book" },
+    { books: [BOOKS.context, BOOKS.other], name: "two books" },
+  ])("offers no map for a character in $name", async ({ books }) => {
+    renderGroups({ bookOptions: books });
     await findCard(PEOPLE.ciri.name);
 
     expect(screen.queryByRole("link", { name: openGraphLabel })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: openGraphLabel })).not.toBeInTheDocument();
+  });
+
+  it.each<{ name: string; reply: GroupsReply; settled: () => Promise<HTMLElement> }>([
+    {
+      name: "while the groups load",
+      reply: () => new Promise<Response>(() => {}),
+      settled: () => screen.findByText(copy.list.loading),
+    },
+    {
+      name: "when the groups fail to load",
+      reply: () => json({ message: "boom" }, 500),
+      settled: () => screen.findByText(copy.list.error.title),
+    },
+    {
+      name: "when the character has no relationships",
+      reply: () => json(makeRelationshipGroupsPage([])),
+      settled: () => screen.findByRole("heading", { name: copy.list.empty.character.title }),
+    },
+  ])("keeps the book choice $name", async ({ reply, settled }) => {
+    respondToGroups = reply;
+
+    renderGroups();
+
+    expect(await settled()).toBeInTheDocument();
+    expect(screen.getByText(CONTEXT_CONTROL)).toBeInTheDocument();
+  });
+});
+
+describe("CharacterRelationshipGroups empty scope", () => {
+  it.each([
+    { name: "no criteria are set", search: "", unfilteredTotal: null },
+    {
+      name: "the URL still carries criteria",
+      search: "?relQ=Цірі&relCat=conflict",
+      unfilteredTotal: 0,
+    },
+  ])("offers one create button and no toolbar when $name", async ({ search, unfilteredTotal }) => {
+    const onCreate = vi.fn<() => void>();
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+
+    renderGroups({ onCreate, search, unfilteredTotal });
+
+    await screen.findByRole("heading", { name: copy.list.empty.character.title });
+    await userEvent.click(screen.getByRole("button", { name: copy.list.empty.create }));
+
+    expect(onCreate).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("toolbar", { name: copy.toolbar.categoriesLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the book scope when the chosen book has no relationships", async () => {
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+
+    renderGroups({ scope: SCOPES.inBook });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.empty.character.bookTitle }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("CharacterRelationshipGroups announcements without results", () => {
+  it.each<{ name: string; scope?: RelationshipScope; search?: string; title: string }>([
+    {
+      name: "a book without relationships",
+      scope: SCOPES.inBook,
+      title: copy.list.empty.character.bookTitle,
+    },
+    {
+      name: "a character without relationships",
+      title: copy.list.empty.character.title,
+    },
+    {
+      name: "filters that match nothing",
+      search: "?relCat=conflict",
+      title: copy.groups.noResults.filters.title,
+    },
+    {
+      name: "a search that matches nothing",
+      search: "?relQ=дракон",
+      title: copy.groups.noResults.search.title,
+    },
+  ])("announces the shown title of $name", async ({ scope, search, title }) => {
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+
+    renderGroups({ scope, search });
+
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    expect(screen.getByText(title, { selector: "[role='status']" })).toBeInTheDocument();
   });
 });
 
@@ -425,27 +492,51 @@ describe("CharacterRelationshipGroups no results", () => {
     renderGroups({ search: "?relCat=conflict&relSort=name_desc" });
 
     expect(
-      await screen.findByRole("heading", { name: copy.groups.noResults.title }),
+      await screen.findByRole("heading", { name: copy.groups.noResults.filters.title }),
     ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
     expect(categoryChip(copy.categories.conflict, 0)).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("clears every criterion but the sort from the no-results state", async () => {
+  it.each([
+    {
+      criteria: "relQ=дракон",
+      name: "only the search",
+      reason: copy.groups.noResults.search,
+    },
+    {
+      criteria: "relCat=conflict&relCanon=true",
+      name: "every filter",
+      reason: copy.groups.noResults.filters,
+    },
+    {
+      criteria: `relBook=${BOOKS.other.id}`,
+      name: "a book filter left over in the URL",
+      reason: copy.groups.noResults.filters,
+    },
+    {
+      criteria: `relQ=дракон&relStatus=ended&relBook=${BOOKS.other.id}`,
+      name: "the search together with every filter",
+      reason: copy.groups.noResults.searchAndFilters,
+    },
+  ])("clears $name and keeps the chosen book and the sort", async ({ criteria, reason }) => {
     const events: UrlUpdateEvent[] = [];
     respondToGroups = () => json(makeRelationshipGroupsPage([]));
-
     renderGroups({
       onUrlUpdate: (event) => events.push(event),
-      search: "?relCat=conflict&relCanon=true&relSort=name_desc",
+      scope: SCOPES.inBook,
+      search: `?relContext=${BOOKS.context.id}&relSort=name_desc&${criteria}`,
     });
+    await screen.findByRole("heading", { name: reason.title });
 
-    await screen.findByRole("heading", { name: copy.groups.noResults.title });
-    await userEvent.click(screen.getByRole("button", { name: copy.list.noResults.clear }));
+    await userEvent.click(screen.getByText(reason.clear, { selector: "button" }));
 
-    await waitFor(() => expect(lastUrl(events).has("relCat")).toBe(false));
-    expect(Array.from(lastUrl(events).keys())).toEqual(["relSort"]);
-    expect(lastUrl(events).get("relSort")).toBe("name_desc");
+    await waitFor(() =>
+      expect(Object.fromEntries(lastUrl(events))).toEqual({
+        relContext: BOOKS.context.id,
+        relSort: "name_desc",
+      }),
+    );
   });
 });
 

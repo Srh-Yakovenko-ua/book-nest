@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
@@ -27,36 +28,49 @@ import {
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
 import { RelationshipResultsSection } from "./relationship-results-section";
 
-type FlatRelationshipListProps = Omit<RelationshipListProps, "bookOptions" | "scope"> & {
+type FlatRelationshipListProps = Omit<
+  RelationshipListProps,
+  "bookOptions" | "contextControl" | "scope" | "unfilteredTotal"
+> & {
   scope: BookOrSeriesRelationshipScope;
 };
 
 type RelationshipListProps = {
   banner?: { message: string; state: Nullable<RefetchErrorState> };
   bookOptions?: readonly RelationshipBookOption[];
+  contextControl?: ReactNode;
   emptyScope?: RelationshipEmptyScope;
   onCreate?: () => void;
   onDelete?: RelationshipAction;
   onEdit?: RelationshipAction;
   onOpen: RelationshipAction;
   scope: RelationshipScope;
+  unfilteredTotal?: Nullable<number>;
 };
 
 export function RelationshipList({
   banner,
   bookOptions,
+  contextControl,
   emptyScope,
   onCreate,
   onDelete,
   onEdit,
   onOpen,
   scope,
+  unfilteredTotal = null,
 }: RelationshipListProps) {
   const listProps = { onCreate, onDelete, onEdit, onOpen };
 
   if (scope.kind === "character") {
     return (
-      <CharacterRelationshipGroups {...listProps} bookOptions={bookOptions ?? []} scope={scope} />
+      <CharacterRelationshipGroups
+        {...listProps}
+        bookOptions={bookOptions ?? []}
+        contextControl={contextControl}
+        scope={scope}
+        unfilteredTotal={unfilteredTotal}
+      />
     );
   }
   return (
@@ -121,9 +135,7 @@ function FlatRelationshipList({
       {banner === undefined ? null : (
         <RefetchErrorBanner message={banner.message} state={isBannerShown ? banner.state : null} />
       )}
-      {isToolbarShown ? (
-        <RelationshipListToolbar bookOptions={null} onCreate={onCreate} query={query} />
-      ) : null}
+      {isToolbarShown ? <RelationshipListToolbar onCreate={onCreate} query={query} /> : null}
       <RelationshipListContent
         actions={actions}
         emptyScope={emptyScope}
