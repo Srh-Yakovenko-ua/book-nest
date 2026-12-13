@@ -62,7 +62,10 @@ import { CharacterHubNotes } from "./character-hub-notes";
 import { CharacterOverview } from "./character-overview";
 import { CharacterQuickInfoCard } from "./character-profile-section";
 import { CharacterRelationshipsTab } from "./character-relationships-tab";
-import { CharacterSurroundingsCard } from "./character-surroundings-card";
+import {
+  CharacterBookSurroundingsCard,
+  CharacterSurroundingsCard,
+} from "./character-surroundings-card";
 import { useCharacterRelationshipAuthoring } from "./use-character-relationship-authoring";
 
 const FOCUSED_PANEL_CLASS_NAME = "scroll-mt-[calc(var(--shell-header-height)+1rem)]";
@@ -122,8 +125,9 @@ export function CharacterHub({
     contextBookId: isRelationshipsTab ? relContext : null,
     filterBookId: isRelationshipsTab ? navigation.relationshipBookFilterId : null,
   });
+  const booksView = resolveCharacterBooksTabView({ appearances, selectedBookId });
   const railScope = resolveCharacterRailScope({
-    booksView: resolveCharacterBooksTabView({ appearances, selectedBookId }),
+    booksView,
     contexts: {
       facts: factsContext,
       notes: notesBookContext,
@@ -147,7 +151,6 @@ export function CharacterHub({
   const isWide = layout === "wide";
   const showsRail = isWide || tab !== "overview";
   const showsRailRelationships = !isRelationshipsTab;
-  const showsRailAppearances = tab !== "books" || selectedBookId !== null;
 
   useLayoutEffect(() => {
     const panels = {
@@ -197,8 +200,13 @@ export function CharacterHub({
   }
 
   function openBook(bookId: string) {
-    requestPanelFocus("books");
+    if (tab === "books") navigation.booksList.memory.requestFocus({ kind: "detail" });
+    else requestPanelFocus("books");
     navigation.openBook(bookId);
+  }
+
+  function returnToBooksList() {
+    if (navigation.returnToBooksList() === "fresh") requestPanelFocus("books");
   }
 
   function openBookContent(content: { bookId: string; tab: CharacterScopedTab }) {
@@ -229,11 +237,12 @@ export function CharacterHub({
     }),
   );
   const appearancesProps = {
-    activeBookId: tab === "books" ? selectedBookId : null,
+    activeBookId:
+      tab === "books" && booksView.kind === "detail" ? booksView.appearance.bookId : null,
     appearances,
     listState,
     onListStateChange,
-    onOpenAll: () => openAll("books"),
+    onOpenAll: returnToBooksList,
     onOpenBook: openBook,
   };
   const tabCounts = {
@@ -303,6 +312,35 @@ export function CharacterHub({
         />
       ),
   };
+  const booksRail =
+    booksView.kind === "detail" ? (
+      <>
+        {isWide && appearances.length > 1 ? (
+          <CharacterAppearancesPanel
+            {...appearancesProps}
+            fallbackFocusRef={activePanelRef}
+            variant="book-navigation"
+          />
+        ) : null}
+        <CharacterBookSurroundingsCard
+          exploreSummary={exploreSummary}
+          fallbackFocusRef={activePanelRef}
+          onCreate={relationships.authoring.actions.onCreate}
+          onOpenCategory={openRailCategory}
+          relationshipSummary={relationshipSummary}
+          scope={{ appearance: booksView.appearance, kind: "book" }}
+        />
+        {rail.explore}
+        {rail.quickInfo}
+      </>
+    ) : (
+      <>
+        {rail.quickInfo}
+        {rail.attitude}
+        {rail.relationships}
+        {rail.explore}
+      </>
+    );
 
   return (
     <>
@@ -408,12 +446,17 @@ export function CharacterHub({
                 exploreSummary={exploreSummary}
                 fallbackFocusRef={activePanelRef}
                 key={contentSession}
+                layout={layout}
+                list={navigation.booksList}
                 onOpenBookContent={openBookContent}
+                onReturnToList={returnToBooksList}
+                onSelectBook={navigation.openBook}
                 renderAddMenu={({ book }) =>
                   notesContext === null ? null : (
                     <CharacterBookAddMenu
                       book={{ id: book.id, title: book.title }}
                       characterId={character.id}
+                      className="flex-1 sm:flex-none"
                       fallbackFocusRef={activePanelRef}
                       noteContext={notesContext}
                       onAddRelationship={relationships.authoring.actions.onCreate}
@@ -444,11 +487,17 @@ export function CharacterHub({
             aria-label={t("hub.railLabel")}
             className={cn("flex min-w-0 flex-col gap-5", isWide && "details-sidebar-leaf")}
           >
-            {rail.quickInfo}
-            {rail.attitude}
-            {showsRailAppearances ? rail.appearances : null}
-            {showsRailRelationships ? rail.relationships : null}
-            {rail.explore}
+            {tab === "books" ? (
+              booksRail
+            ) : (
+              <>
+                {rail.quickInfo}
+                {rail.attitude}
+                {rail.appearances}
+                {showsRailRelationships ? rail.relationships : null}
+                {rail.explore}
+              </>
+            )}
           </aside>
         ) : null}
       </div>

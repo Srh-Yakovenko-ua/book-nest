@@ -10,18 +10,27 @@ import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { ChipGroup } from "@/components/ui/chip-group";
+import { useBookTabScrollAnchor } from "@/hooks/use-book-tab-scroll-anchor";
 import { assertNever } from "@/lib/assert-never";
+import { keepStartInViewUntilLoaded } from "@/lib/reveal-start";
 
-import type { CharacterBooksFilters, CharacterBooksTabView } from "../model/character-books-tab";
+import type { CharacterBooksListMemory } from "../model/character-books-list-memory";
+import type {
+  CharacterBooksFilters,
+  CharacterBooksFocus,
+  CharacterBooksTabView,
+} from "../model/character-books-tab";
 import type { CharacterExploreSummaryQuery } from "../model/character-explore-state";
 import type { CharacterScopedTab } from "../model/character-routes";
+import type { CharacterHubLayout } from "../model/use-character-hub-layout";
 
 import {
+  CHARACTER_BOOKS_IMPRESSION_FILTERS,
   CHARACTER_BOOKS_LIST,
+  countCharacterBooksByImpression,
   filterCharacterBooks,
-  hasVisibleImpression,
+  hasCharacterBooksCriteria,
   resolveCharacterBooksTabView,
   showsCharacterBooksSearch,
 } from "../model/character-books-tab";
@@ -32,20 +41,32 @@ import {
 import { CharacterAddAppearanceDialog } from "./character-add-appearance-dialog";
 import { CharacterAppearanceRow } from "./character-appearances";
 import { CharacterBookAppearance } from "./character-book-appearance";
+import { CharacterBookSwitcher } from "./character-book-switcher";
 import { CharacterBooksRecovery } from "./character-books-recovery";
 
-type BooksTabFocus = { bookId: string; kind: "row" } | { kind: "detail" };
+type BooksResults = "all" | "filtered" | "none";
 
 type CharacterBooksListProps = {
   appearances: BookCharacterView[];
+  characterId: string;
   filters: CharacterBooksFilters;
+  listMemory: CharacterBooksListMemory;
   onAddAppearance: () => void;
   onFiltersChange: (next: CharacterBooksFilters) => void;
   onSelect: (bookId: string) => void;
 };
 
-type CharacterBooksTabContentProps = CharacterBooksListProps &
-  CharacterBooksTabProps & {
+type CharacterBooksListState = {
+  memory: CharacterBooksListMemory;
+  onQueryChange: (query: string) => void;
+  query: string;
+};
+
+type CharacterBooksTabContentProps = Omit<
+  CharacterBooksTabProps,
+  "list" | "onReturnToList" | "onSelectBook"
+> &
+  CharacterBooksListProps & {
     onBack: () => void;
     onUnlinked: () => void;
     view: CharacterBooksTabView;
@@ -56,7 +77,11 @@ type CharacterBooksTabProps = {
   characterId: string;
   exploreSummary: CharacterExploreSummaryQuery;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
+  layout: CharacterHubLayout;
+  list: CharacterBooksListState;
   onOpenBookContent: (content: { bookId: string; tab: CharacterScopedTab }) => void;
+  onReturnToList: () => void;
+  onSelectBook: (bookId: string) => void;
   renderAddMenu: (appearance: BookCharacterView) => ReactNode;
 };
 
@@ -65,38 +90,46 @@ export function CharacterBooksTab({
   characterId,
   exploreSummary,
   fallbackFocusRef,
+  layout,
+  list,
   onOpenBookContent,
+  onReturnToList,
+  onSelectBook,
   renderAddMenu,
 }: CharacterBooksTabProps) {
   const [selectedBookId, setSelectedBookId] = useCharacterBookSelection();
-  const [query, setQuery] = useState<string>(CHARACTER_BOOKS_LIST.noFilters.query);
-  const [withImpressions, setWithImpressions] = useCharacterBooksImpressionsFilter();
+  const [impressions, setImpressions] = useCharacterBooksImpressionsFilter();
   const [isAddOpen, setAddOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const focusRequest = useRef<Nullable<BooksTabFocus>>(null);
+  const { memory: listMemory, onQueryChange, query } = list;
   const view = resolveCharacterBooksTabView({ appearances, selectedBookId });
 
   useEffect(() => {
-    const request = focusRequest.current;
+    const request = listMemory.takeFocusRequest();
     if (request === null) return;
-    focusRequest.current = null;
-    const target = containerRef.current?.querySelector<HTMLElement>(focusSelectorOf(request));
-    (target ?? fallbackFocusRef.current)?.focus({ preventScroll: true });
-  }, [fallbackFocusRef, selectedBookId]);
+    const selector = focusSelectorOf(request);
+    const target =
+      selector === null
+        ? null
+        : (containerRef.current?.querySelector<HTMLElement>(selector) ?? null);
+    const panel = fallbackFocusRef.current;
+    if (target === null) {
+      panel?.focus({ preventScroll: true });
+      return;
+    }
+    target.focus({ preventScroll: request.kind !== "row" });
+    if (request.kind !== "detail" || panel === null) return;
+    return keepStartInViewUntilLoaded(panel);
+  }, [fallbackFocusRef, listMemory, selectedBookId]);
 
   function changeFilters(next: CharacterBooksFilters) {
-    setQuery(next.query);
-    void setWithImpressions(next.withImpressions ? true : null);
+    onQueryChange(next.query);
+    void setImpressions(next.impressions);
   }
 
   function selectBook(bookId: string) {
-    focusRequest.current = { kind: "detail" };
-    void setSelectedBookId(bookId);
-  }
-
-  function returnToList() {
-    focusRequest.current = selectedBookId === null ? null : { bookId: selectedBookId, kind: "row" };
-    void setSelectedBookId(null);
+    listMemory.requestFocus({ kind: "detail" });
+    onSelectBook(bookId);
   }
 
   function returnAfterUnlink() {
@@ -115,9 +148,11 @@ export function CharacterBooksTab({
         characterId={characterId}
         exploreSummary={exploreSummary}
         fallbackFocusRef={fallbackFocusRef}
-        filters={{ query, withImpressions }}
+        filters={{ impressions, query }}
+        layout={layout}
+        listMemory={listMemory}
         onAddAppearance={() => setAddOpen(true)}
-        onBack={returnToList}
+        onBack={onReturnToList}
         onFiltersChange={changeFilters}
         onOpenBookContent={onOpenBookContent}
         onSelect={selectBook}
@@ -147,6 +182,17 @@ function AddAppearanceButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+function booksResultsOf({
+  filters,
+  shownCount,
+}: {
+  filters: CharacterBooksFilters;
+  shownCount: number;
+}): BooksResults {
+  if (shownCount === 0) return "none";
+  return hasCharacterBooksCriteria(filters) ? "filtered" : "all";
+}
+
 function CharacterBooksEmpty({ onAddAppearance }: { onAddAppearance: () => void }) {
   const tPage = useTranslations("characters.page");
   const t = useTranslations("characters.page.hub.books.empty");
@@ -174,7 +220,9 @@ function CharacterBooksEmpty({ onAddAppearance }: { onAddAppearance: () => void 
 
 function CharacterBooksList({
   appearances,
+  characterId,
   filters,
+  listMemory,
   onAddAppearance,
   onFiltersChange,
   onSelect,
@@ -182,13 +230,38 @@ function CharacterBooksList({
   const t = useTranslations("characters.page");
   const tBooks = useTranslations("characters.page.hub.books");
   const headingId = useId();
-  const switchId = useId();
-  const impressionsCount = appearances.filter(hasVisibleImpression).length;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const counts = countCharacterBooksByImpression(appearances);
   const showsSearch = showsCharacterBooksSearch(appearances);
-  const showsImpressionsFilter = impressionsCount > 0 || filters.withImpressions;
-  const shown = filterCharacterBooks({
-    appearances,
-    filters: showsSearch ? filters : { ...filters, query: "" },
+  const showsImpressionsFilter =
+    counts.with > 0 || filters.impressions !== CHARACTER_BOOKS_LIST.noFilters.impressions;
+  const appliedFilters = showsSearch
+    ? filters
+    : { ...filters, query: CHARACTER_BOOKS_LIST.noFilters.query };
+  const shown = filterCharacterBooks({ appearances, filters: appliedFilters });
+  const results = booksResultsOf({ filters: appliedFilters, shownCount: shown.length });
+  const isFiltered = results === "filtered";
+  const resultsStatus = {
+    all: "",
+    filtered: tBooks("filters.found", { shown: shown.length, total: appearances.length }),
+    none: tBooks("noResults.title"),
+  } satisfies Record<BooksResults, string>;
+
+  function resetFilters() {
+    onFiltersChange(CHARACTER_BOOKS_LIST.noFilters);
+    const focusTarget = showsSearch ? searchInputRef.current : headingRef.current;
+    focusTarget?.focus();
+  }
+
+  useBookTabScrollAnchor({
+    bookId: characterId,
+    cardAttribute: "data-appearance-id",
+    containerRef: resultsRef,
+    criteriaKey: JSON.stringify(appliedFilters),
+    isListRendered: shown.length > 0,
+    memory: listMemory.scroll,
   });
 
   return (
@@ -197,64 +270,79 @@ function CharacterBooksList({
         actions={<AddAppearanceButton onClick={onAddAppearance} />}
         description={t("appearancesCount", { count: appearances.length })}
         id={headingId}
+        ref={headingRef}
         title={t("appearancesSection")}
       />
 
-      {showsSearch || showsImpressionsFilter ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          {showsSearch ? (
-            <div className="min-w-0 flex-1">
-              <DebouncedSearchInput
-                clearLabel={tBooks("filters.clearSearch")}
-                label={tBooks("filters.search")}
-                onClear={() => onFiltersChange({ ...filters, query: "" })}
-                onSearch={(query) => onFiltersChange({ ...filters, query })}
-                placeholder={tBooks("filters.searchPlaceholder")}
-                value={filters.query}
-              />
-            </div>
-          ) : null}
-          {showsImpressionsFilter ? (
-            <div className="flex items-center gap-2">
-              <Switch
-                checked={filters.withImpressions}
-                id={switchId}
-                onCheckedChange={(withImpressions) =>
-                  onFiltersChange({ ...filters, withImpressions })
-                }
-              />
-              <Label className="cursor-pointer" htmlFor={switchId}>
-                {tBooks("filters.withImpressions", { count: impressionsCount })}
-              </Label>
-            </div>
-          ) : null}
-        </div>
+      {showsSearch ? (
+        <DebouncedSearchInput
+          clearLabel={tBooks("filters.clearSearch")}
+          inputRef={searchInputRef}
+          label={tBooks("filters.search")}
+          onClear={() => onFiltersChange({ ...filters, query: "" })}
+          onSearch={(query) => onFiltersChange({ ...filters, query })}
+          placeholder={tBooks("filters.searchPlaceholder")}
+          value={filters.query}
+        />
       ) : null}
 
-      {shown.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-8 text-center">
-          <p className="font-medium text-foreground">{tBooks("noResults.title")}</p>
-          <p className="text-sm text-muted-foreground">{tBooks("noResults.description")}</p>
-          <Button
-            onClick={() => onFiltersChange(CHARACTER_BOOKS_LIST.noFilters)}
-            size="sm"
-            variant="secondary"
+      {showsImpressionsFilter ? (
+        <ChipGroup
+          label={tBooks("filters.impressions.label")}
+          mode="single"
+          onValueChange={(next) => {
+            const match = CHARACTER_BOOKS_IMPRESSION_FILTERS.find((filter) => filter === next);
+            if (match !== undefined) onFiltersChange({ ...filters, impressions: match });
+          }}
+          options={CHARACTER_BOOKS_IMPRESSION_FILTERS.map((filter) => ({
+            count: counts[filter],
+            label: tBooks(`filters.impressions.${filter}`),
+            value: filter,
+          }))}
+          size="sm"
+          value={filters.impressions}
+        />
+      ) : null}
+
+      <div className="flex flex-col gap-3" ref={resultsRef}>
+        <div
+          className={isFiltered ? "flex flex-wrap items-center justify-between gap-2" : "contents"}
+        >
+          <p
+            className={isFiltered ? "text-sm text-muted-foreground tabular-nums" : "sr-only"}
+            role="status"
           >
-            {tBooks("noResults.reset")}
-          </Button>
+            {resultsStatus[results]}
+          </p>
+          {isFiltered ? (
+            <Button onClick={resetFilters} size="sm" variant="ghost">
+              {tBooks("filters.reset")}
+            </Button>
+          ) : null}
         </div>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {shown.map((appearance) => (
-            <CharacterAppearanceRow
-              appearance={appearance}
-              isActive={false}
-              key={appearance.bookId}
-              onSelect={onSelect}
-            />
-          ))}
-        </ul>
-      )}
+        {results === "none" ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-8 text-center">
+            <p aria-hidden className="font-medium text-foreground">
+              {tBooks("noResults.title")}
+            </p>
+            <p className="text-sm text-muted-foreground">{tBooks("noResults.description")}</p>
+            <Button onClick={resetFilters} size="sm" variant="secondary">
+              {tBooks("noResults.reset")}
+            </Button>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {shown.map((appearance) => (
+              <CharacterAppearanceRow
+                appearance={appearance}
+                key={appearance.bookId}
+                onSelect={onSelect}
+                variant="books-list"
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -265,6 +353,8 @@ function CharacterBooksTabContent({
   exploreSummary,
   fallbackFocusRef,
   filters,
+  layout,
+  listMemory,
   onAddAppearance,
   onBack,
   onFiltersChange,
@@ -289,6 +379,15 @@ function CharacterBooksTabContent({
           )}
           <CharacterBookAppearance
             appearance={view.appearance}
+            bookSwitcher={
+              layout === "wide" || appearances.length < 2 ? null : (
+                <CharacterBookSwitcher
+                  appearances={appearances}
+                  currentBookId={view.appearance.bookId}
+                  onSelect={onSelect}
+                />
+              )
+            }
             characterId={characterId}
             exploreSummary={exploreSummary}
             fallbackFocusRef={fallbackFocusRef}
@@ -306,7 +405,9 @@ function CharacterBooksTabContent({
       return (
         <CharacterBooksList
           appearances={appearances}
+          characterId={characterId}
           filters={filters}
+          listMemory={listMemory}
           onAddAppearance={onAddAppearance}
           onFiltersChange={onFiltersChange}
           onSelect={onSelect}
@@ -319,10 +420,12 @@ function CharacterBooksTabContent({
   }
 }
 
-function focusSelectorOf(request: BooksTabFocus): string {
+function focusSelectorOf(request: CharacterBooksFocus): Nullable<string> {
   switch (request.kind) {
     case "detail":
       return "[data-book-appearance-heading]";
+    case "list":
+      return null;
     case "row":
       return `[data-appearance-row="${CSS.escape(request.bookId)}"]`;
     default:

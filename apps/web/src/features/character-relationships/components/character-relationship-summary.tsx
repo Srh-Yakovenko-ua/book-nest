@@ -1,7 +1,7 @@
 "use client";
 
 import type { Nullable, RelationshipCategory, RelationshipCategoryCounts } from "@app/shared";
-import type { Ref, RefObject } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import { RelationshipCategorySchema } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -35,6 +35,7 @@ export type CharacterRelationshipSummaryView =
   | { kind: "pending" };
 
 type CharacterRelationshipSummaryProps = {
+  createAction?: ReactNode;
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
   onCreate: () => void;
   onOpenCategory: (category: Nullable<RelationshipCategory>) => void;
@@ -61,6 +62,7 @@ export function CharacterRelationshipSummary(props: CharacterRelationshipSummary
 }
 
 function SummaryBody({
+  createAction,
   fallbackFocusRef,
   onCreate,
   onOpenCategory,
@@ -104,7 +106,12 @@ function SummaryBody({
 
   if (relationshipCount === 0) {
     return (
-      <SummaryEmpty fallbackFocusRef={fallbackFocusRef} onCreate={onCreate} scopeKind={scopeKind} />
+      <SummaryEmpty
+        createAction={createAction}
+        fallbackFocusRef={fallbackFocusRef}
+        onCreate={onCreate}
+        scopeKind={scopeKind}
+      />
     );
   }
 
@@ -185,10 +192,14 @@ function SummaryCategoryList({
 }
 
 function SummaryEmpty({
+  createAction,
   fallbackFocusRef,
   onCreate,
   scopeKind,
-}: Pick<CharacterRelationshipSummaryProps, "fallbackFocusRef" | "onCreate" | "scopeKind">) {
+}: Pick<
+  CharacterRelationshipSummaryProps,
+  "createAction" | "fallbackFocusRef" | "onCreate" | "scopeKind"
+>) {
   const t = useTranslations("relationships");
   const emptyRef = useRef<HTMLDivElement>(null);
   const focusFallbackIfLost = useEffectEvent(() => {
@@ -208,10 +219,14 @@ function SummaryEmpty({
   return (
     <div className="flex flex-col items-start gap-3" ref={emptyRef}>
       <p className="text-sm text-muted-foreground">{t(EMPTY_COPY[scopeKind])}</p>
-      <Button onClick={onCreate} size="sm" variant="secondary">
-        <UiIcon name="plus" size={14} />
-        {t("toolbar.create")}
-      </Button>
+      {createAction === undefined ? (
+        <Button onClick={onCreate} size="sm" variant="secondary">
+          <UiIcon name="plus" size={14} />
+          {t("toolbar.create")}
+        </Button>
+      ) : (
+        createAction
+      )}
     </div>
   );
 }

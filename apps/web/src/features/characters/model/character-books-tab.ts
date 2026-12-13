@@ -1,22 +1,42 @@
 import type { BookCharacterView, Nullable } from "@app/shared";
 
+import { assertNever } from "@/lib/assert-never";
+
 import { isFieldHidden } from "./character-spoiler";
 
+export const CHARACTER_BOOKS_IMPRESSION_FILTERS = ["all", "with", "without"] as const;
+
 export type CharacterBooksFilters = {
+  impressions: CharacterBooksImpressionFilter;
   query: string;
-  withImpressions: boolean;
 };
 
+export type CharacterBooksImpressionFilter = (typeof CHARACTER_BOOKS_IMPRESSION_FILTERS)[number];
+
 export const CHARACTER_BOOKS_LIST = {
-  noFilters: { query: "", withImpressions: false } satisfies CharacterBooksFilters,
+  noFilters: { impressions: "all", query: "" } satisfies CharacterBooksFilters,
   searchFrom: 6,
 } as const;
+
+export type CharacterBooksFocus =
+  { bookId: string; kind: "row" } | { kind: "detail" } | { kind: "list" };
 
 export type CharacterBooksTabView =
   | { appearance: BookCharacterView; canReturn: boolean; kind: "detail" }
   | { canReturn: boolean; kind: "missing" }
   | { kind: "empty" }
   | { kind: "list" };
+
+export function countCharacterBooksByImpression(
+  appearances: readonly BookCharacterView[],
+): Record<CharacterBooksImpressionFilter, number> {
+  const withImpression = appearances.filter(hasVisibleImpression).length;
+  return {
+    all: appearances.length,
+    with: withImpression,
+    without: appearances.length - withImpression,
+  };
+}
 
 export function filterCharacterBooks({
   appearances,
@@ -28,8 +48,15 @@ export function filterCharacterBooks({
   const query = filters.query.trim().toLocaleLowerCase();
   return appearances.filter(
     (appearance) =>
-      (!filters.withImpressions || hasVisibleImpression(appearance)) &&
+      matchesImpressionFilter({ appearance, filter: filters.impressions }) &&
       (query.length === 0 || appearance.book.title.toLocaleLowerCase().includes(query)),
+  );
+}
+
+export function hasCharacterBooksCriteria(filters: CharacterBooksFilters): boolean {
+  return (
+    filters.query.trim().length > 0 ||
+    filters.impressions !== CHARACTER_BOOKS_LIST.noFilters.impressions
   );
 }
 
@@ -61,4 +88,23 @@ export function resolveCharacterBooksTabView({
 
 export function showsCharacterBooksSearch(appearances: readonly BookCharacterView[]): boolean {
   return appearances.length >= CHARACTER_BOOKS_LIST.searchFrom;
+}
+
+function matchesImpressionFilter({
+  appearance,
+  filter,
+}: {
+  appearance: BookCharacterView;
+  filter: CharacterBooksImpressionFilter;
+}): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "with":
+      return hasVisibleImpression(appearance);
+    case "without":
+      return !hasVisibleImpression(appearance);
+    default:
+      return assertNever(filter);
+  }
 }

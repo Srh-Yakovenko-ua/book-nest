@@ -8863,7 +8863,7 @@
     "page": {
       "appearanceNotes": "Appearance details",
       "appearancesCount": "{count, plural, one {# book} other {# books}}",
-      "appearancesSection": "Appearances in books",
+      "appearancesSection": "Book appearances",
       "attitude": "Attitude",
       "backToLibrary": "My library",
       "bookAliases": "Other names in this book",
@@ -8874,6 +8874,7 @@
       "currentBook": "Current book",
       "deleteAction": "Delete the character entirely",
       "descriptionCard": "Description and appearance",
+      "descriptionLabel": "Description",
       "edit": "Edit",
       "entityKind": "Character type",
       "firstAppearance": "First appearance",
@@ -8892,11 +8893,11 @@
           "book": "Attitude in this book",
           "global": "Overall attitude",
           "inherit": "Same as the general profile",
-          "inheritedCurrent": "Current attitude: {attitude}",
-          "inheritedUnset": "Current attitude: not set",
-          "title": "My attitude",
-          "overridesGlobal": "Only for this book. Overall attitude: {attitude}",
-          "overridesUnset": "Only for this book. Overall attitude: not set"
+          "globalHint": "For every book without its own attitude.",
+          "inheritedCurrent": "Current: {attitude} · inherited",
+          "inheritedUnset": "Current: not set · inherited",
+          "overrideCurrent": "Current: {attitude} · this book only",
+          "title": "My attitude"
         },
         "allRelationships": "All relationships",
         "explore": {
@@ -8978,12 +8979,13 @@
           }
         },
         "books": {
+          "about": "About the character in this book",
           "actions": {
-            "edit": "Edit in this book",
+            "edit": "Edit profile",
             "menu": "Actions in this book"
           },
           "add": {
-            "action": "Add",
+            "action": "Add entry",
             "fact": "Fact",
             "needsAnotherCharacter": "To add a relationship, the book needs one more character",
             "note": "Note",
@@ -9013,23 +9015,34 @@
             "submit": "Add",
             "title": "Add the character to a book"
           },
-          "back": "All the character’s books",
-          "bookPage": "Book page",
+          "back": "All character’s books",
+          "bookPage": "Go to book",
+          "characterInBook": "Character in this book",
           "empty": {
             "description": "Add the character to a book from your library to fill in how they appear there.",
-            "title": "The character doesn’t appear in any book yet"
+            "title": "This character hasn’t been added to any book yet"
           },
           "explore": {
             "facts": "Facts in this book: {count}",
             "notes": "Notes in this book: {count}",
             "relationships": "Relationships in this book: {count}",
-            "title": "Explore in this book"
+            "title": "Entries in this book"
           },
           "filters": {
             "clearSearch": "Clear search",
+            "found": "Found {shown} of {total}",
+            "impressions": {
+              "all": "All",
+              "label": "Filter by impression",
+              "with": "With impression",
+              "without": "Without impression"
+            },
+            "reset": "Reset",
             "search": "Search books by title",
-            "searchPlaceholder": "Book title",
-            "withImpressions": "With impressions ({count})"
+            "searchPlaceholder": "Book title"
+          },
+          "navigation": {
+            "all": "{count, plural, one {All # book} other {All # books}}"
           },
           "noResults": {
             "description": "None of the character’s books match the filters.",
@@ -9037,13 +9050,19 @@
             "title": "Nothing found"
           },
           "profile": {
+            "emptyHint": "Add a role, status or other details for this character in this book.",
+            "emptyTitle": "The book profile isn’t filled in yet.",
             "generalName": "General name: {name}",
-            "inheritedName": "Name from the general profile",
-            "inheritedSpecies": "Species from the general profile: {species}",
+            "perspective": "Perspective",
+            "povCharacter": "POV character",
             "title": "Profile in this book"
+          },
+          "surroundingsTitle": "Surroundings in this book",
+          "switcher": {
+            "change": "Change book",
+            "position": "Book {position} of {total}"
           }
         },
-        "inThisBook": "In this book",
         "quickInfo": "Quick information",
         "railLabel": "Character details",
         "recentFacts": {
@@ -9098,7 +9117,6 @@
       "openGlobalProfile": "Open the global profile",
       "pinnedContext": "Current context",
       "pov": "POV",
-      "profileSection": "About the character",
       "pronouns": "Pronouns",
       "readFullDescription": "Read in full",
       "revealHiddenAliases": "Show hidden",
