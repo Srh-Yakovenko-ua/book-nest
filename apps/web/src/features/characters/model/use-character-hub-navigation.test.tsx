@@ -64,7 +64,7 @@ const RELATIONSHIPS = {
 } as const;
 
 const TAB_PARAMS = {
-  books: { bookId: "book-1", impressions: "true" },
+  books: { bookId: "book-1", impressions: "with" },
   facts: { ...FACTS.criteria, ...FACTS.scope },
   notes: { ...NOTES.criteria, ...NOTES.layout, ...NOTES.scope },
   relationships: {
@@ -105,14 +105,20 @@ function hubAt(start: UrlParams) {
     },
   );
 
-  async function navigate(run: (navigation: HubNavigation) => void) {
-    await act(async () => {
-      run(result.current);
+  async function navigate<Outcome>(run: (navigation: HubNavigation) => Outcome): Promise<Outcome> {
+    return act(async () => {
+      const outcome = run(result.current);
       await new Promise((resolve) => setTimeout(resolve, 20));
+      return outcome;
     });
   }
 
   return {
+    books: () => ({
+      bookId: result.current.location.bookId,
+      impressions: result.current.location.impressions,
+      query: result.current.booksList.query,
+    }),
     historySteps: () => events.map((event) => event.options.history),
     keepOnly: (appearance: BookCharacterView) => rerender({ appearances: [appearance] }),
     navigate,
@@ -201,8 +207,8 @@ describe("useCharacterHubNavigation transitions that add a history step", () => 
       start: ON_BOOKS_TAB,
     },
     {
-      expected: { ...SCOPED_TABS_PARAMS, bookId: "book-2", tab: "books" },
-      name: "openBook opens the book without the impressions filter",
+      expected: { ...ON_BOOKS_TAB, bookId: "book-2" },
+      name: "openBook opens the book and keeps the impressions filter",
       run: (navigation) => navigation.openBook("book-2"),
       start: ON_BOOKS_TAB,
     },
@@ -397,5 +403,72 @@ describe("useCharacterHubNavigation recoverContext", () => {
 
     expect(hub.url()).toEqual(without(start, dropped));
     expect(hub.historySteps()).toEqual(["replace"]);
+  });
+});
+
+describe("useCharacterHubNavigation books list view", () => {
+  it("reads a legacy impressions=true link as the books with impressions", () => {
+    const hub = hubAt({ impressions: "true", tab: "books" });
+
+    expect(hub.books().impressions).toBe("with");
+  });
+
+  it("starts a fresh list of every book when openAll leaves a filtered book", async () => {
+    const hub = hubAt({ bookId: "book-1", impressions: "without", tab: "books" });
+    await hub.navigate((navigation) => navigation.booksList.onQueryChange("меч"));
+
+    await hub.navigate((navigation) => navigation.openAll("books"));
+
+    expect(hub.books()).toEqual({ bookId: null, impressions: "all", query: "" });
+  });
+
+  it("opens the list of books with impressions without the previous search", async () => {
+    const hub = hubAt({ bookId: "book-1", tab: "books" });
+    await hub.navigate((navigation) => navigation.booksList.onQueryChange("меч"));
+
+    await hub.navigate((navigation) => navigation.openImpressions());
+
+    expect(hub.books()).toEqual({ bookId: null, impressions: "with", query: "" });
+  });
+
+  it("returns from a book to the list with the same search and impressions filter", async () => {
+    const hub = hubAt({ bookId: "book-1", impressions: "with", tab: "books" });
+    await hub.navigate((navigation) => navigation.booksList.onQueryChange("бажання"));
+
+    await hub.navigate((navigation) => navigation.returnToBooksList());
+
+    expect(hub.books()).toEqual({ bookId: null, impressions: "with", query: "бажання" });
+  });
+
+  it.each<{ expected: string; name: string; start: UrlParams }>([
+    { expected: "restored", name: "from an open book", start: { bookId: "book-1", tab: "books" } },
+    { expected: "fresh", name: "from a list with nothing to restore", start: { tab: "books" } },
+  ])("reports the list as $expected when the reader returns $name", async ({ expected, start }) => {
+    const hub = hubAt(start);
+
+    const returned = await hub.navigate((navigation) => navigation.returnToBooksList());
+
+    expect(returned).toBe(expected);
+  });
+
+  it("brings back the open book, the filter and the search after another tab", async () => {
+    const hub = hubAt({ bookId: "book-2", impressions: "with", tab: "books" });
+    await hub.navigate((navigation) => navigation.booksList.onQueryChange("меч"));
+    await hub.navigate((navigation) => navigation.switchTab("facts"));
+
+    await hub.navigate((navigation) => navigation.switchTab("books"));
+
+    expect(hub.books()).toEqual({ bookId: "book-2", impressions: "with", query: "меч" });
+  });
+
+  it("keeps the filter and the search but drops a book the character left while away", async () => {
+    const hub = hubAt({ bookId: "book-2", impressions: "with", tab: "books" });
+    await hub.navigate((navigation) => navigation.booksList.onQueryChange("меч"));
+    await hub.navigate((navigation) => navigation.switchTab("facts"));
+    hub.keepOnly(WISH);
+
+    await hub.navigate((navigation) => navigation.switchTab("books"));
+
+    expect(hub.books()).toEqual({ bookId: null, impressions: "with", query: "меч" });
   });
 });

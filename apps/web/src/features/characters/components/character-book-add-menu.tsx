@@ -32,6 +32,7 @@ type AddedContent = "fact" | "note" | "relationship";
 type CharacterBookAddMenuProps = {
   book: CharacterFactBook;
   characterId: string;
+  className?: string;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   noteContext: NoteCharacterContext;
   onAddRelationship: () => void;
@@ -40,6 +41,7 @@ type CharacterBookAddMenuProps = {
 export function CharacterBookAddMenu({
   book,
   characterId,
+  className,
   fallbackFocusRef,
   noteContext,
   onAddRelationship,
@@ -99,10 +101,10 @@ export function CharacterBookAddMenu({
         }}
       >
         <DropdownMenuTrigger asChild>
-          <Button ref={triggerRef} size="sm">
-            <UiIcon name="plus" size={14} />
+          <Button className={className} ref={triggerRef} variant="outline">
+            <UiIcon name="plus" size={16} />
             {t("action")}
-            <UiIcon name="chevron-down" size={14} />
+            <UiIcon name="chevron-down" size={16} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={openChosenForm}>

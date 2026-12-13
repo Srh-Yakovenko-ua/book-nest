@@ -9,7 +9,6 @@ import { Fragment, useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { FormSection } from "@/features/books";
-import { useSpeciesLabel } from "@/features/species";
 import { cn } from "@/lib/utils";
 
 import { formatAudioPosition } from "../model/character-first-appearance";
@@ -36,50 +35,6 @@ type BookTextFieldKey = Extract<
 
 const DIGITS_ONLY = /^\d+$/;
 
-export function BookBasicsFields({ appearance, reveal }: BookFieldsProps) {
-  const t = useTranslations("characters.page");
-  const tStatus = useTranslations("characters.status");
-  const speciesLabel = useSpeciesLabel();
-
-  const status = explicitStatus(appearance.status);
-  const statusText =
-    status === null
-      ? null
-      : status === BOOK_CHARACTER_STATUS.custom
-        ? (appearance.statusCustomText ?? tStatus(status))
-        : tStatus(status);
-  const showsSpeciesOverride = hasSpeciesOverride(appearance);
-  const showsStatus = hasStatus(appearance);
-
-  return (
-    <div className="@container flex flex-col gap-4">
-      {showsSpeciesOverride || showsStatus ? (
-        <div className="grid gap-x-6 gap-y-4 @sm:grid-cols-2">
-          {showsSpeciesOverride ? (
-            <CharacterSpoilerField
-              hidden={isFieldHidden(appearance.hiddenFields, "speciesOverride")}
-              label={t("speciesOverride")}
-              reveal={revealPropsOf(reveal, "speciesOverride")}
-            >
-              {speciesLabel(appearance.speciesOverride)}
-            </CharacterSpoilerField>
-          ) : null}
-          {showsStatus ? (
-            <CharacterSpoilerField
-              hidden={isFieldHidden(appearance.hiddenFields, "status")}
-              label={t("status")}
-              reveal={revealPropsOf(reveal, "status")}
-            >
-              {statusText}
-            </CharacterSpoilerField>
-          ) : null}
-        </div>
-      ) : null}
-      {hasRoles(appearance) ? <RolesGroup appearance={appearance} reveal={reveal} /> : null}
-    </div>
-  );
-}
-
 export function BookFirstAppearancePosition({ appearance }: { appearance: BookCharacterView }) {
   const t = useTranslations("characters.page");
   const chapter = appearance.firstAppearanceChapter;
@@ -100,7 +55,7 @@ export function BookFirstAppearancePosition({ appearance }: { appearance: BookCh
   ].filter((position) => position !== null);
 
   return (
-    <TraitCell focusField={null} label={t("firstAppearance")}>
+    <BookTraitCell focusField={null} label={t("firstAppearance")}>
       <ul className="flex flex-wrap gap-1.5">
         {positions.map((position) => (
           <li
@@ -111,7 +66,7 @@ export function BookFirstAppearancePosition({ appearance }: { appearance: BookCh
           </li>
         ))}
       </ul>
-    </TraitCell>
+    </BookTraitCell>
   );
 }
 
@@ -121,7 +76,10 @@ export function BookNarratorField({ appearance, reveal }: BookFieldsProps) {
   const unreliableHidden = isFieldHidden(appearance.hiddenFields, "unreliableNarrator");
 
   return (
-    <TraitCell focusField={unreliableHidden ? null : "unreliableNarrator"} label={t("narrator")}>
+    <BookTraitCell
+      focusField={unreliableHidden ? null : "unreliableNarrator"}
+      label={t("narrator")}
+    >
       {appearance.narratorType === null ? null : <p>{tNarrator(appearance.narratorType)}</p>}
       {unreliableHidden ? (
         <CharacterSpoilerField
@@ -134,136 +92,11 @@ export function BookNarratorField({ appearance, reveal }: BookFieldsProps) {
       ) : appearance.isUnreliableNarrator === true ? (
         <p className="text-muted-foreground">{t("unreliableNarrator")}</p>
       ) : null}
-    </TraitCell>
+    </BookTraitCell>
   );
 }
 
-export function CharacterAboutSection({
-  appearance,
-  reveal,
-  showsBookDescription,
-}: BookFieldsProps & { showsBookDescription: boolean }) {
-  const t = useTranslations("characters.page");
-  const tEdit = useTranslations("characters.edit");
-  const note = appearance.firstAppearanceNote?.trim() ?? "";
-  const fields = [
-    showsBookDescription && hasBookText(appearance, "description") ? (
-      <BookTextField
-        appearance={appearance}
-        field="description"
-        key="description"
-        label={t("bookDescription")}
-        reveal={reveal}
-      />
-    ) : null,
-    hasBookText(appearance, "appearanceNotes") ? (
-      <BookTextField
-        appearance={appearance}
-        field="appearanceNotes"
-        key="appearanceNotes"
-        label={t("appearanceNotes")}
-        reveal={reveal}
-      />
-    ) : null,
-    note.length === 0 ? null : (
-      <TraitCell focusField={null} key="firstAppearanceNote" label={tEdit("firstAppearanceNote")}>
-        <p className="whitespace-pre-line">{note}</p>
-      </TraitCell>
-    ),
-  ].filter((field) => field !== null);
-
-  if (fields.length === 0) return null;
-
-  return (
-    <FormSection icon="book-open-text" title={t("profileSection")}>
-      {fields.map((field, index) => (
-        <Fragment key={field.key}>
-          {index === 0 ? null : <Separator />}
-          {field}
-        </Fragment>
-      ))}
-    </FormSection>
-  );
-}
-
-export function hasBookBasics(appearance: BookCharacterView): boolean {
-  return hasSpeciesOverride(appearance) || hasStatus(appearance) || hasRoles(appearance);
-}
-
-export function hasBookImpression(appearance: BookCharacterView): boolean {
-  return hasBookText(appearance, "personalImpression");
-}
-
-export function hasFirstAppearancePosition(appearance: BookCharacterView): boolean {
-  return (
-    appearance.firstAppearanceChapter !== null ||
-    appearance.firstAppearancePage !== null ||
-    appearance.firstAppearanceAudioSeconds !== null
-  );
-}
-
-export function hasNarrator(appearance: BookCharacterView): boolean {
-  return (
-    appearance.isPovCharacter &&
-    (appearance.narratorType !== null ||
-      appearance.isUnreliableNarrator === true ||
-      isFieldHidden(appearance.hiddenFields, "unreliableNarrator"))
-  );
-}
-
-function BookTextField({
-  appearance,
-  field,
-  label,
-  reveal,
-}: {
-  appearance: BookCharacterView;
-  field: BookTextFieldKey;
-  label: string;
-  reveal: CharacterRevealControl;
-}) {
-  const hidden = isFieldHidden(appearance.hiddenFields, field);
-  const text = appearance[field]?.trim() ?? "";
-  if (!hidden && text.length === 0) return null;
-
-  return (
-    <CharacterSpoilerField hidden={hidden} label={label} reveal={revealPropsOf(reveal, field)}>
-      <CharacterClampedText defaultExpanded={reveal.isRevealed(field)} text={text} />
-    </CharacterSpoilerField>
-  );
-}
-
-function hasBookText(appearance: BookCharacterView, field: BookTextFieldKey): boolean {
-  return (
-    isFieldHidden(appearance.hiddenFields, field) || (appearance[field]?.trim() ?? "").length > 0
-  );
-}
-
-function hasRoles(appearance: BookCharacterView): boolean {
-  return appearance.roles.length > 0 || isFieldHidden(appearance.hiddenFields, "roles");
-}
-
-function hasSpeciesOverride(appearance: BookCharacterView): boolean {
-  return (
-    appearance.speciesOverride !== null || isFieldHidden(appearance.hiddenFields, "speciesOverride")
-  );
-}
-
-function hasStatus(appearance: BookCharacterView): boolean {
-  return (
-    explicitStatus(appearance.status) !== null || isFieldHidden(appearance.hiddenFields, "status")
-  );
-}
-
-function revealPropsOf(reveal: CharacterRevealControl, field: CharacterRevealFieldKey) {
-  return {
-    field,
-    onReveal: () => void reveal.onReveal(field),
-    pending: reveal.pending === field,
-  };
-}
-
-function RolesGroup({ appearance, reveal }: BookFieldsProps) {
+export function BookRolesField({ appearance, reveal }: BookFieldsProps) {
   const t = useTranslations("characters.page");
   const tRole = useTranslations("characters.roleType");
   const labelId = useId();
@@ -306,7 +139,29 @@ function RolesGroup({ appearance, reveal }: BookFieldsProps) {
   );
 }
 
-function TraitCell({
+export function BookStatusField({ appearance, reveal }: BookFieldsProps) {
+  const t = useTranslations("characters.page");
+  const tStatus = useTranslations("characters.status");
+  const status = explicitStatus(appearance.status);
+  const statusText =
+    status === null
+      ? null
+      : status === BOOK_CHARACTER_STATUS.custom
+        ? (appearance.statusCustomText ?? tStatus(status))
+        : tStatus(status);
+
+  return (
+    <CharacterSpoilerField
+      hidden={isFieldHidden(appearance.hiddenFields, "status")}
+      label={t("status")}
+      reveal={revealPropsOf(reveal, "status")}
+    >
+      {statusText}
+    </CharacterSpoilerField>
+  );
+}
+
+export function BookTraitCell({
   children,
   focusField,
   label,
@@ -335,5 +190,148 @@ function TraitCell({
       </span>
       <div className="text-sm leading-relaxed break-words text-foreground">{children}</div>
     </div>
+  );
+}
+
+export function CharacterAboutSection({ appearance, reveal }: BookFieldsProps) {
+  const t = useTranslations("characters.page");
+  const tBooks = useTranslations("characters.page.hub.books");
+  const tEdit = useTranslations("characters.edit");
+  const note = appearance.firstAppearanceNote?.trim() ?? "";
+  const fields = [
+    hasBookText(appearance, "description") ? (
+      <BookDescriptionField appearance={appearance} key="description" reveal={reveal} />
+    ) : null,
+    hasBookText(appearance, "appearanceNotes") ? (
+      <BookTextField
+        appearance={appearance}
+        field="appearanceNotes"
+        key="appearanceNotes"
+        label={t("appearanceNotes")}
+        reveal={reveal}
+      />
+    ) : null,
+    note.length === 0 ? null : (
+      <BookTraitCell
+        focusField={null}
+        key="firstAppearanceNote"
+        label={tEdit("firstAppearanceNote")}
+      >
+        <p className="whitespace-pre-line">{note}</p>
+      </BookTraitCell>
+    ),
+  ].filter((field) => field !== null);
+
+  if (fields.length === 0) return null;
+
+  return (
+    <FormSection icon="book-open-text" title={tBooks("about")}>
+      {fields.map((field, index) => (
+        <Fragment key={field.key}>
+          {index === 0 ? null : <Separator />}
+          {field}
+        </Fragment>
+      ))}
+    </FormSection>
+  );
+}
+
+export function hasBookImpression(appearance: BookCharacterView): boolean {
+  return hasBookText(appearance, "personalImpression");
+}
+
+export function hasFirstAppearancePosition(appearance: BookCharacterView): boolean {
+  return (
+    appearance.firstAppearanceChapter !== null ||
+    appearance.firstAppearancePage !== null ||
+    appearance.firstAppearanceAudioSeconds !== null
+  );
+}
+
+export function hasNarrator(appearance: BookCharacterView): boolean {
+  return (
+    appearance.isPovCharacter &&
+    (appearance.narratorType !== null ||
+      appearance.isUnreliableNarrator === true ||
+      isFieldHidden(appearance.hiddenFields, "unreliableNarrator"))
+  );
+}
+
+export function hasRoles(appearance: BookCharacterView): boolean {
+  return appearance.roles.length > 0 || isFieldHidden(appearance.hiddenFields, "roles");
+}
+
+export function hasStatus(appearance: BookCharacterView): boolean {
+  return (
+    explicitStatus(appearance.status) !== null || isFieldHidden(appearance.hiddenFields, "status")
+  );
+}
+
+export function revealPropsOf(reveal: CharacterRevealControl, field: CharacterRevealFieldKey) {
+  return {
+    field,
+    onReveal: () => void reveal.onReveal(field),
+    pending: reveal.pending === field,
+  };
+}
+
+function BookDescriptionField({ appearance, reveal }: BookFieldsProps) {
+  const t = useTranslations("characters.page");
+
+  if (isFieldHidden(appearance.hiddenFields, "description")) {
+    return (
+      <CharacterSpoilerField
+        hidden
+        label={t("descriptionLabel")}
+        reveal={revealPropsOf(reveal, "description")}
+      >
+        {null}
+      </CharacterSpoilerField>
+    );
+  }
+
+  return (
+    <div
+      aria-label={t("bookDescription")}
+      className={cn(
+        "rounded-lg text-sm leading-relaxed text-foreground",
+        REVEAL_FOCUS_TARGET.focusClassName,
+      )}
+      role="group"
+      {...revealFocusTarget("description")}
+    >
+      <CharacterClampedText
+        defaultExpanded={reveal.isRevealed("description")}
+        text={appearance.description?.trim() ?? ""}
+      />
+    </div>
+  );
+}
+
+function BookTextField({
+  appearance,
+  field,
+  label,
+  reveal,
+}: {
+  appearance: BookCharacterView;
+  field: BookTextFieldKey;
+  label: string;
+  reveal: CharacterRevealControl;
+}) {
+  const hidden = isFieldHidden(appearance.hiddenFields, field);
+  const text = appearance[field]?.trim() ?? "";
+  if (!hidden && text.length === 0) return null;
+
+  return (
+    <CharacterSpoilerField hidden={hidden} label={label} reveal={revealPropsOf(reveal, field)}>
+      <CharacterClampedText defaultExpanded={reveal.isRevealed(field)} text={text} />
+    </CharacterSpoilerField>
+  );
+}
+
+function hasBookText(appearance: BookCharacterView, field: BookTextFieldKey): boolean {
+  return (
+    isFieldHidden(appearance.hiddenFields, field) || (appearance[field]?.trim() ?? "").length > 0
   );
 }

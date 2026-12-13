@@ -6,8 +6,6 @@ import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon, type UiIconName } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormSection } from "@/features/books";
 import { assertNever } from "@/lib/assert-never";
@@ -21,11 +19,14 @@ import { bookExploreStateOf } from "../model/character-explore-state";
 import { CHARACTER_SCOPED_TABS } from "../model/character-routes";
 import { CharacterExploreRegion } from "./character-explore-region";
 
-const CONTENT_ICONS = {
-  facts: "note",
-  notes: "file-text",
-  relationships: "users-round",
-} as const satisfies Record<CharacterScopedTab, UiIconName>;
+const BOOK_CONTENT = {
+  gridClassName: "grid gap-3 @md:grid-cols-3",
+  icons: {
+    facts: "note",
+    notes: "file-text",
+    relationships: "users-round",
+  } satisfies Record<CharacterScopedTab, UiIconName>,
+} as const;
 
 type CharacterBookExploreProps = {
   bookId: string;
@@ -63,24 +64,33 @@ export function CharacterBookExplore({
 
       return (
         <BookExploreSection fallbackFocusRef={fallbackFocusRef}>
-          <div className="flex flex-wrap gap-2">
+          <ul className={BOOK_CONTENT.gridClassName}>
             {contents.map(({ count, tab }) => (
-              <Button
-                aria-label={t(tab, { count })}
-                key={tab}
-                onClick={() => onOpenBookContent({ bookId, tab })}
-                size="lg"
-                variant="secondary"
-              >
-                <UiIcon className="text-icon" name={CONTENT_ICONS[tab]} size={16} />
-                {tTabs(tab)}
-                <Badge className="tabular-nums" variant="secondary">
-                  {count}
-                </Badge>
-                <UiIcon name="chevron-right" size={14} />
-              </Button>
+              <li className="min-w-0" key={tab}>
+                <button
+                  aria-label={t(tab, { count })}
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-border bg-card p-3 text-left transition-colors outline-none hover:border-accent-border hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onClick={() => onOpenBookContent({ bookId, tab })}
+                  type="button"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground">
+                    <UiIcon name={BOOK_CONTENT.icons[tab]} size={18} />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-heading text-xl leading-tight font-semibold text-ink tabular-nums">
+                      {count}
+                    </span>
+                    <span className="truncate text-sm text-muted-foreground">{tTabs(tab)}</span>
+                  </span>
+                  <UiIcon
+                    className="shrink-0 text-muted-foreground"
+                    name="chevron-right"
+                    size={16}
+                  />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         </BookExploreSection>
       );
     }
@@ -93,7 +103,7 @@ function BookExploreSection(props: CharacterExploreRegionProps) {
   const t = useTranslations("characters.page.hub.books.explore");
 
   return (
-    <FormSection icon="sparkles" title={t("title")}>
+    <FormSection className="@container" icon="sparkles" title={t("title")}>
       <CharacterExploreRegion {...props} />
     </FormSection>
   );
@@ -103,10 +113,10 @@ function BookExploreSkeleton() {
   const t = useTranslations("common");
 
   return (
-    <div aria-busy className="flex flex-wrap gap-2" role="status">
+    <div aria-busy className={BOOK_CONTENT.gridClassName} role="status">
       <span className="sr-only">{t("loading")}</span>
       {CHARACTER_SCOPED_TABS.map((tab) => (
-        <Skeleton className="h-9 w-28 rounded-lg" key={tab} />
+        <Skeleton className="h-16 rounded-lg" key={tab} />
       ))}
     </div>
   );

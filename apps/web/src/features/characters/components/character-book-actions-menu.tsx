@@ -13,13 +13,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Link } from "@/i18n/navigation";
 
 import { useUnlinkCharacter } from "../api/use-unlink-character";
-import { getCharacterEditPath } from "../model/character-routes";
 import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 
 type CharacterBookActionsMenuProps = {
@@ -67,18 +64,11 @@ export function CharacterBookActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={t("menu")} ref={menuTriggerRef} size="icon-sm" variant="outline">
+          <Button aria-label={t("menu")} ref={menuTriggerRef} size="icon" variant="outline">
             <UiIcon name="more" size={16} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem asChild>
-            <Link href={getCharacterEditPath({ bookId, characterId })}>
-              <UiIcon name="edit" size={16} />
-              {t("edit")}
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setUnlinkOpen(true)}>
             <UiIcon name="book-x" size={16} />
             {tCard("unlink")}

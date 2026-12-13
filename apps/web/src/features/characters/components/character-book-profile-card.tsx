@@ -1,39 +1,37 @@
 "use client";
 
-import type {
-  BookCharacterView,
-  CharacterDetailsView,
-  CharacterRevealFieldKey,
-  MediaView,
-  Nullable,
-} from "@app/shared";
+import type { BookCharacterView, CharacterDetailsView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 
-import { UiIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { FormSection } from "@/features/books";
 import { useSpeciesLabel } from "@/features/species";
-import { cn } from "@/lib/utils";
 
+import {
+  type BookOverrideField,
+  type BookOverrideVisibility,
+  bookOverrideVisibilityOf,
+} from "../model/character-book-profile";
 import { explicitImportance } from "../model/character-options";
+import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
 import {
-  type CharacterRevealControl,
-  isFieldHidden,
-  REVEAL_FOCUS_TARGET,
-  revealFocusTarget,
-} from "../model/character-spoiler";
-import {
-  BookBasicsFields,
   BookFirstAppearancePosition,
   BookNarratorField,
-  hasBookBasics,
+  BookRolesField,
+  BookStatusField,
+  BookTraitCell,
   hasFirstAppearancePosition,
   hasNarrator,
+  hasRoles,
+  hasStatus,
+  revealPropsOf,
 } from "./character-book-section";
-import { CharacterPortraitPlaceholder } from "./character-portrait-placeholder";
 import { CharacterSpoilerField } from "./character-spoiler-field";
+
+type BookOverrideFieldProps = CharacterBookProfileCardProps & {
+  visibility: Exclude<BookOverrideVisibility, "absent">;
+};
 
 type CharacterBookProfileCardProps = {
   appearance: BookCharacterView;
@@ -41,10 +39,8 @@ type CharacterBookProfileCardProps = {
   reveal: CharacterRevealControl;
 };
 
-type OverrideRevealField = Extract<CharacterRevealFieldKey, "displayName" | "portrait">;
-
 const BOOK_PROFILE = {
-  overrideFields: ["displayName", "portrait"] satisfies readonly OverrideRevealField[],
+  icon: "user",
   portraitSizes: "80px",
 } as const;
 
@@ -53,157 +49,140 @@ export function CharacterBookProfileCard({
   character,
   reveal,
 }: CharacterBookProfileCardProps) {
-  const t = useTranslations("characters.page");
-  const tBooks = useTranslations("characters.page.hub.books.profile");
+  const t = useTranslations("characters.page.hub.books.profile");
+  const tEdit = useTranslations("characters.edit");
   const tImportance = useTranslations("characters.importance");
-  const tSpoilers = useTranslations("characters.spoilers");
-  const speciesLabel = useSpeciesLabel();
-
-  const hiddenOverrides = BOOK_PROFILE.overrideFields.filter((field) =>
-    isFieldHidden(appearance.hiddenFields, field),
-  );
-  const bookName = isFieldHidden(appearance.hiddenFields, "displayName")
-    ? null
-    : appearance.displayName;
-  const title = bookName ?? character.name;
-  const portrait =
-    (isFieldHidden(appearance.hiddenFields, "portrait") ? null : appearance.portrait) ??
-    character.avatar;
-  const inheritedSpecies =
-    appearance.speciesOverride === null &&
-    !isFieldHidden(appearance.hiddenFields, "speciesOverride")
-      ? speciesLabel(character.species)
-      : null;
+  const fieldProps = { appearance, character, reveal };
+  const visibilityOf = (field: BookOverrideField) =>
+    bookOverrideVisibilityOf({ appearance, character, field, revealed: reveal.isRevealed(field) });
+  const nameVisibility = visibilityOf("displayName");
+  const portraitVisibility = visibilityOf("portrait");
+  const speciesVisibility = visibilityOf("speciesOverride");
   const importance = explicitImportance(appearance.importance);
 
-  return (
-    <FormSection icon="user" title={tBooks("title")}>
-      <div className="flex gap-4">
-        <div
-          className={cn(
-            "relative aspect-3/4 w-20 shrink-0 overflow-hidden rounded-lg bg-accent shadow-detail-cover",
-            REVEAL_FOCUS_TARGET.focusClassName,
-          )}
-          {...revealFocusTarget("portrait")}
-        >
-          <BookProfilePortrait portrait={portrait} title={title} />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          {importance === null && !appearance.isPovCharacter ? null : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {importance === null ? null : (
-                <Badge variant="primary">{tImportance(importance)}</Badge>
-              )}
-              {appearance.isPovCharacter ? (
-                <Badge variant="info">
-                  <UiIcon name="eye" size={12} />
-                  {t("pov")}
-                </Badge>
-              ) : null}
-            </div>
-          )}
-          <p
-            className={cn(
-              "self-start rounded-lg font-heading text-xl leading-tight font-semibold break-words text-ink",
-              REVEAL_FOCUS_TARGET.focusClassName,
-            )}
-            {...revealFocusTarget("displayName")}
-          >
-            {title}
-          </p>
-          <BookNameCaption
-            bookName={bookName}
-            character={character}
-            displayNameHidden={hiddenOverrides.includes("displayName")}
-          />
-          {inheritedSpecies === null ? null : (
-            <p className="text-sm break-words text-muted-foreground">
-              {tBooks("inheritedSpecies", { species: inheritedSpecies })}
-            </p>
-          )}
-        </div>
-      </div>
+  const shortFields = [
+    nameVisibility === "absent" ? null : (
+      <BookNameField {...fieldProps} key="displayName" visibility={nameVisibility} />
+    ),
+    portraitVisibility === "absent" ? null : (
+      <BookPortraitField {...fieldProps} key="portrait" visibility={portraitVisibility} />
+    ),
+    speciesVisibility === "absent" ? null : (
+      <BookSpeciesField {...fieldProps} key="speciesOverride" visibility={speciesVisibility} />
+    ),
+    importance === null ? null : (
+      <BookTraitCell focusField={null} key="importance" label={tEdit("importance")}>
+        <p>{tImportance(importance)}</p>
+      </BookTraitCell>
+    ),
+    hasStatus(appearance) ? (
+      <BookStatusField appearance={appearance} key="status" reveal={reveal} />
+    ) : null,
+    appearance.isPovCharacter ? (
+      <BookTraitCell focusField={null} key="perspective" label={t("perspective")}>
+        <p>{t("povCharacter")}</p>
+      </BookTraitCell>
+    ) : null,
+    hasNarrator(appearance) ? (
+      <BookNarratorField appearance={appearance} key="narrator" reveal={reveal} />
+    ) : null,
+    hasFirstAppearancePosition(appearance) ? (
+      <BookFirstAppearancePosition appearance={appearance} key="firstAppearance" />
+    ) : null,
+  ].filter((field) => field !== null);
+  const showsRoles = hasRoles(appearance);
 
-      {hiddenOverrides.length === 0 ? null : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {hiddenOverrides.map((field) => (
-            <CharacterSpoilerField
-              hidden
-              key={field}
-              label={tSpoilers(field)}
-              reveal={{
-                field,
-                onReveal: () => void reveal.onReveal(field),
-                pending: reveal.pending === field,
-              }}
-            >
-              {null}
-            </CharacterSpoilerField>
-          ))}
-        </div>
-      )}
-
-      {hasBookBasics(appearance) ? (
-        <BookBasicsFields appearance={appearance} reveal={reveal} />
-      ) : null}
-      {hasFirstAppearancePosition(appearance) ? (
-        <BookFirstAppearancePosition appearance={appearance} />
-      ) : null}
-      {hasNarrator(appearance) ? (
-        <BookNarratorField appearance={appearance} reveal={reveal} />
-      ) : null}
-    </FormSection>
-  );
-}
-
-function BookNameCaption({
-  bookName,
-  character,
-  displayNameHidden,
-}: {
-  bookName: Nullable<string>;
-  character: CharacterDetailsView;
-  displayNameHidden: boolean;
-}) {
-  const t = useTranslations("characters.page.hub.books.profile");
-  const className = "text-sm break-words text-muted-foreground";
-
-  if (bookName !== null && bookName !== character.name) {
-    return <p className={className}>{t("generalName", { name: character.name })}</p>;
-  }
-  if (displayNameHidden) return null;
-  return <p className={className}>{t("inheritedName")}</p>;
-}
-
-function BookProfilePortrait({
-  portrait,
-  title,
-}: {
-  portrait: Nullable<MediaView>;
-  title: string;
-}) {
-  const initial = title.trim().charAt(0).toUpperCase();
-
-  if (portrait === null) {
+  if (shortFields.length === 0 && !showsRoles) {
     return (
-      <CharacterPortraitPlaceholder sizes={BOOK_PROFILE.portraitSizes}>
-        {initial.length === 0 ? (
-          <UiIcon name="user-round" size={24} />
-        ) : (
-          <span className="font-heading text-2xl leading-none font-semibold">{initial}</span>
-        )}
-      </CharacterPortraitPlaceholder>
+      <FormSection icon={BOOK_PROFILE.icon} title={t("title")}>
+        <div className="flex flex-col gap-1 text-sm">
+          <p className="font-medium text-foreground">{t("emptyTitle")}</p>
+          <p className="text-muted-foreground">{t("emptyHint")}</p>
+        </div>
+      </FormSection>
     );
   }
 
   return (
-    <Image
-      alt={title}
-      className="object-cover"
-      fill
-      sizes={BOOK_PROFILE.portraitSizes}
-      src={portrait.urls.card}
-      unoptimized
-    />
+    <FormSection className="@container" icon={BOOK_PROFILE.icon} title={t("title")}>
+      {shortFields.length === 0 ? null : (
+        <div className="grid gap-x-6 gap-y-4 @sm:grid-cols-2">{shortFields}</div>
+      )}
+      {showsRoles ? <BookRolesField appearance={appearance} reveal={reveal} /> : null}
+    </FormSection>
   );
+}
+
+function BookNameField({ appearance, character, reveal, visibility }: BookOverrideFieldProps) {
+  const t = useTranslations("characters.page.hub.books.profile");
+  const tSpoilers = useTranslations("characters.spoilers");
+  const bookName = visibility === "hidden" ? null : appearance.displayName;
+
+  return (
+    <CharacterSpoilerField
+      hidden={visibility === "hidden"}
+      label={tSpoilers("displayName")}
+      reveal={revealPropsOf(reveal, "displayName")}
+    >
+      {bookName === null ? null : (
+        <>
+          <p className="font-medium break-words">{bookName}</p>
+          {bookName === character.name ? null : (
+            <p className="break-words text-muted-foreground">
+              {t("generalName", { name: character.name })}
+            </p>
+          )}
+        </>
+      )}
+    </CharacterSpoilerField>
+  );
+}
+
+function BookPortraitField({ appearance, character, reveal, visibility }: BookOverrideFieldProps) {
+  const tSpoilers = useTranslations("characters.spoilers");
+  const portrait = appearance.portrait;
+
+  return (
+    <CharacterSpoilerField
+      hidden={visibility === "hidden"}
+      label={tSpoilers("portrait")}
+      reveal={revealPropsOf(reveal, "portrait")}
+    >
+      {portrait === null ? null : (
+        <div className="relative aspect-3/4 w-20 overflow-hidden rounded-lg bg-accent shadow-detail-cover">
+          <Image
+            alt={portraitAltOf({ appearance, character })}
+            className="object-cover"
+            fill
+            sizes={BOOK_PROFILE.portraitSizes}
+            src={portrait.urls.card}
+            unoptimized
+          />
+        </div>
+      )}
+    </CharacterSpoilerField>
+  );
+}
+
+function BookSpeciesField({ appearance, reveal, visibility }: BookOverrideFieldProps) {
+  const t = useTranslations("characters.page");
+  const speciesLabel = useSpeciesLabel();
+
+  return (
+    <CharacterSpoilerField
+      hidden={visibility === "hidden"}
+      label={t("speciesOverride")}
+      reveal={revealPropsOf(reveal, "speciesOverride")}
+    >
+      {speciesLabel(appearance.speciesOverride)}
+    </CharacterSpoilerField>
+  );
+}
+
+function portraitAltOf({
+  appearance,
+  character,
+}: Pick<CharacterBookProfileCardProps, "appearance" | "character">): string {
+  const nameHidden = isFieldHidden(appearance.hiddenFields, "displayName");
+  return (nameHidden ? null : appearance.displayName) ?? character.name;
 }

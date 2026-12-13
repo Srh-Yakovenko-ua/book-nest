@@ -8874,6 +8874,7 @@
       "currentBook": "Поточна книга",
       "deleteAction": "Видалити персонажа повністю",
       "descriptionCard": "Опис та зовнішність",
+      "descriptionLabel": "Опис",
       "edit": "Редагувати",
       "entityKind": "Тип персонажа",
       "firstAppearance": "Перша поява",
@@ -8892,11 +8893,11 @@
           "book": "Ставлення в цій книзі",
           "global": "Загальне ставлення",
           "inherit": "Як у загальному профілі",
-          "inheritedCurrent": "Поточне ставлення: {attitude}",
-          "inheritedUnset": "Поточне ставлення: не вказано",
-          "title": "Моє ставлення",
-          "overridesGlobal": "Лише для цієї книги. Загальне ставлення: {attitude}",
-          "overridesUnset": "Лише для цієї книги. Загальне ставлення: не вказано"
+          "globalHint": "Для всіх книг без окремого ставлення.",
+          "inheritedCurrent": "Поточне: {attitude} · успадковано",
+          "inheritedUnset": "Поточне: не вказано · успадковано",
+          "overrideCurrent": "Поточне: {attitude} · лише для цієї книги",
+          "title": "Моє ставлення"
         },
         "allRelationships": "Усі зв’язки",
         "explore": {
@@ -8978,12 +8979,13 @@
           }
         },
         "books": {
+          "about": "Про персонажа в цій книзі",
           "actions": {
-            "edit": "Редагувати в цій книзі",
+            "edit": "Редагувати профіль",
             "menu": "Дії в цій книзі"
           },
           "add": {
-            "action": "Додати",
+            "action": "Додати запис",
             "fact": "Факт",
             "needsAnotherCharacter": "Щоб додати зв’язок, у книзі потрібен ще один персонаж",
             "note": "Нотатку",
@@ -9013,23 +9015,34 @@
             "submit": "Додати",
             "title": "Додати персонажа до книги"
           },
-          "back": "До всіх книг персонажа",
-          "bookPage": "Сторінка книги",
+          "back": "Усі книги персонажа",
+          "bookPage": "До книги",
+          "characterInBook": "Персонаж у книзі",
           "empty": {
             "description": "Додайте персонажа до книги з бібліотеки, щоб описати, яким він є в ній.",
-            "title": "Персонаж ще не з’являється в жодній книзі"
+            "title": "Персонаж ще не доданий до книг"
           },
           "explore": {
             "facts": "Факти в цій книзі: {count}",
             "notes": "Нотатки в цій книзі: {count}",
             "relationships": "Зв’язки в цій книзі: {count}",
-            "title": "Дослідити в цій книзі"
+            "title": "Записи в цій книзі"
           },
           "filters": {
             "clearSearch": "Очистити пошук",
+            "found": "Знайдено {shown} із {total}",
+            "impressions": {
+              "all": "Усі",
+              "label": "Фільтр за враженням",
+              "with": "З враженням",
+              "without": "Без враження"
+            },
+            "reset": "Скинути",
             "search": "Пошук книги за назвою",
-            "searchPlaceholder": "Назва книги",
-            "withImpressions": "З враженнями ({count})"
+            "searchPlaceholder": "Назва книги"
+          },
+          "navigation": {
+            "all": "{count, plural, one {Усі # книга} few {Усі # книги} many {Усі # книг} other {Усі # книги}}"
           },
           "noResults": {
             "description": "Жодна книга персонажа не відповідає фільтрам.",
@@ -9037,13 +9050,19 @@
             "title": "Нічого не знайдено"
           },
           "profile": {
+            "emptyHint": "Додайте роль, статус або інші особливості персонажа в цій книзі.",
+            "emptyTitle": "Книжковий профіль ще не заповнений.",
             "generalName": "Загальне ім’я: {name}",
-            "inheritedName": "Ім’я із загального профілю",
-            "inheritedSpecies": "Вид із загального профілю: {species}",
-            "title": "Профіль у книзі"
+            "perspective": "Перспектива",
+            "povCharacter": "POV-персонаж",
+            "title": "Профіль у цій книзі"
+          },
+          "surroundingsTitle": "Оточення в цій книзі",
+          "switcher": {
+            "change": "Змінити книгу",
+            "position": "Книга {position} із {total}"
           }
         },
-        "inThisBook": "У цій книзі",
         "quickInfo": "Швидка інформація",
         "railLabel": "Довідка про персонажа",
         "recentFacts": {
@@ -9098,7 +9117,6 @@
       "openGlobalProfile": "Відкрити загальний профіль",
       "pinnedContext": "Поточний контекст",
       "pov": "POV",
-      "profileSection": "Про персонажа",
       "pronouns": "Займенники",
       "readFullDescription": "Читати повністю",
       "revealHiddenAliases": "Показати приховані",

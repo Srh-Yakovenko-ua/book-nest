@@ -10,6 +10,9 @@ import { makeBookView } from "@/features/books/components/book-details.fixtures"
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import type { CharacterBooksImpressionFilter } from "../model/character-books-tab";
+import type { CharacterHubLayout } from "../model/use-character-hub-layout";
+
 import { useCharacterDetails } from "../api/use-character-details";
 import { useCharacterExploreSummary } from "../api/use-character-explore-summary";
 import {
@@ -18,6 +21,7 @@ import {
   makeCharacterBookExploreSummary,
   makeCharacterDetails,
 } from "../model/characters.fixtures";
+import { useCharacterHubNavigation } from "../model/use-character-hub-navigation";
 import { CharacterBooksTab } from "./character-books-tab";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -73,14 +77,27 @@ function appearancesOf(count: number): BookCharacterView[] {
   return Array.from({ length: count }, (_, index) => appearanceOf(index));
 }
 
+function appearancesWithImpressions(
+  count: number,
+  impressionIndexes: readonly number[],
+): BookCharacterView[] {
+  return Array.from({ length: count }, (_, index) =>
+    appearanceOf(
+      index,
+      impressionIndexes.includes(index) ? { personalImpression: "Сподобався." } : {},
+    ),
+  );
+}
+
 function bookIdOf(index: number): string {
   return `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000000`;
 }
 
-function BooksTabHarness() {
+function BooksTabHarness({ layout }: { layout: CharacterHubLayout }) {
   const fallbackFocusRef = useRef<HTMLButtonElement>(null);
   const details = useCharacterDetails({ characterId: CHARACTER_ID });
   const exploreSummary = useCharacterExploreSummary({ characterId: CHARACTER_ID });
+  const navigation = useCharacterHubNavigation(details.data?.appearances ?? []);
 
   return (
     <>
@@ -93,12 +110,24 @@ function BooksTabHarness() {
           characterId={CHARACTER_ID}
           exploreSummary={exploreSummary}
           fallbackFocusRef={fallbackFocusRef}
+          layout={layout}
+          list={navigation.booksList}
           onOpenBookContent={vi.fn()}
+          onReturnToList={navigation.returnToBooksList}
+          onSelectBook={navigation.openBook}
           renderAddMenu={() => null}
         />
       )}
     </>
   );
+}
+
+function foundLine(shown: number, total: number): string {
+  return books.filters.found.replace("{shown}", String(shown)).replace("{total}", String(total));
+}
+
+function impressionChipName(filter: CharacterBooksImpressionFilter, count: number): string {
+  return `${books.filters.impressions[filter]} ${count}`;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -108,10 +137,18 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderTab(search = "", onUrlUpdate?: OnUrlUpdateFunction) {
+function listStatus(): HTMLElement {
+  return within(screen.getByRole("region", { name: page.appearancesSection })).getByRole("status");
+}
+
+function renderTab(
+  search = "",
+  onUrlUpdate?: OnUrlUpdateFunction,
+  layout: CharacterHubLayout = "wide",
+) {
   renderWithProviders(
-    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
-      <BooksTabHarness />
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={`tab=books&${search}`}>
+      <BooksTabHarness layout={layout} />
     </NuqsTestingAdapter>,
   );
 }
@@ -229,6 +266,17 @@ describe("CharacterBooksTab with one book", () => {
     expect(screen.queryByRole("button", { name: books.back })).not.toBeInTheDocument();
   });
 
+  it("keeps the books header with the count and the add action over the only book", async () => {
+    servedAppearances = appearancesOf(1);
+    renderTab();
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: page.appearancesSection }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 книга")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: books.addAppearance.action })).toBeInTheDocument();
+  });
+
   it("asks for the details of the character in the context of that book only", async () => {
     servedAppearances = appearancesOf(1);
     renderTab();
@@ -260,6 +308,15 @@ describe("CharacterBooksTab list", () => {
     expect(screen.getByRole("button", { name: /Меч призначення/u })).toBeInTheDocument();
   });
 
+  it("makes each row one button with no link or second control in it", async () => {
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    const list = screen.getByRole("list");
+
+    expect(within(list).getAllByRole("button")).toHaveLength(2);
+    expect(within(list).queryAllByRole("link")).toEqual([]);
+  });
+
   it("asks for no book context while only the list is shown", async () => {
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
@@ -288,11 +345,35 @@ describe("CharacterBooksTab list", () => {
     expect(screen.getByRole("button", { name: /Вежа ластівки/u })).toBeInTheDocument();
   });
 
-  it("offers no impressions filter while no book has an impression", async () => {
+  it("matches the titles regardless of case and surrounding spaces", async () => {
+    servedAppearances = appearancesOf(6);
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
 
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: books.filters.search }), "  ВЕЖА  ");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Останнє бажання/u })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /Вежа ластівки/u })).toBeInTheDocument();
+  });
+
+  it("offers no impressions filter while no book has a visible impression", async () => {
+    servedAppearances = [
+      appearanceOf(0),
+      appearanceOf(1, { hiddenFields: ["personalImpression"], personalImpression: null }),
+    ];
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
+  it("keeps the impressions filter while it is narrowed with no impression left", async () => {
+    renderTab("impressions=with");
+
+    expect(await screen.findByRole("radio", { name: impressionChipName("with", 0) })).toBeChecked();
+    expect(listStatus()).toHaveTextContent(books.noResults.title);
   });
 
   it("narrows the list to the books with an impression", async () => {
@@ -300,7 +381,7 @@ describe("CharacterBooksTab list", () => {
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
 
-    await userEvent.click(screen.getByRole("switch", { name: "З враженнями (1)" }));
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 1) }));
 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /Останнє бажання/u })).not.toBeInTheDocument(),
@@ -308,7 +389,25 @@ describe("CharacterBooksTab list", () => {
     expect(screen.getByRole("button", { name: /Меч призначення/u })).toBeInTheDocument();
   });
 
-  it("counts no hidden impression in the filter", async () => {
+  it("lists the books without a visible impression, a spoiler-hidden one included", async () => {
+    servedAppearances = [
+      appearanceOf(0),
+      appearanceOf(1, { hiddenFields: ["personalImpression"], personalImpression: null }),
+      appearanceOf(2, { personalImpression: "Сподобався." }),
+    ];
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("without", 2) }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Кров ельфів/u })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /Останнє бажання/u })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Меч призначення/u })).toBeInTheDocument();
+  });
+
+  it("counts a spoiler-hidden impression under the books without one", async () => {
     servedAppearances = [
       appearanceOf(0, { hiddenFields: ["personalImpression"], personalImpression: null }),
       appearanceOf(1, { personalImpression: "Сподобався." }),
@@ -316,15 +415,178 @@ describe("CharacterBooksTab list", () => {
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
 
-    expect(screen.getByRole("switch", { name: "З враженнями (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: impressionChipName("all", 2) })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: impressionChipName("with", 1) })).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: impressionChipName("without", 1) }),
+    ).toBeInTheDocument();
   });
 
-  it("starts with the impressions filter on from the URL", async () => {
+  it("keeps the impressions counts of every book while a title is searched", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    await userEvent.type(screen.getByRole("textbox", { name: books.filters.search }), "вежа");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Останнє бажання/u })).not.toBeInTheDocument(),
+    );
+
+    expect(screen.getByRole("radio", { name: impressionChipName("all", 6) })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: impressionChipName("with", 2) })).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: impressionChipName("without", 4) }),
+    ).toBeInTheDocument();
+  });
+
+  it("reports the matching share under an active filter and keeps the header total", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
+
+    expect(await screen.findByText(foundLine(2, 6))).toBeInTheDocument();
+    expect(screen.getByText("6 книг")).toBeInTheDocument();
+  });
+
+  it("clears both the title query and the filter with the reset", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
+    await userEvent.type(screen.getByRole("textbox", { name: books.filters.search }), "вежа");
+    await screen.findByText(foundLine(1, 6));
+
+    await userEvent.click(screen.getByRole("button", { name: books.filters.reset }));
+
+    expect(await screen.findByRole("button", { name: /Останнє бажання/u })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveValue("");
+    expect(screen.getByRole("radio", { name: impressionChipName("all", 6) })).toBeChecked();
+    expect(screen.queryByText(foundLine(1, 6))).not.toBeInTheDocument();
+  });
+
+  it("clears both criteria from the empty result", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("without", 4) }));
+    await userEvent.type(screen.getByRole("textbox", { name: books.filters.search }), "вежа");
+    await waitFor(() => expect(listStatus()).toHaveTextContent(books.noResults.title));
+
+    await userEvent.click(screen.getByRole("button", { name: books.noResults.reset }));
+
+    expect(await screen.findByRole("button", { name: /Вежа ластівки/u })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveValue("");
+    expect(screen.getByRole("radio", { name: impressionChipName("all", 6) })).toBeChecked();
+  });
+
+  it("moves the focus to the title search after the reset of six books", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
+
+    await userEvent.click(await screen.findByRole("button", { name: books.filters.reset }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveFocus(),
+    );
+  });
+
+  it("moves the focus to the books heading after the reset of fewer than six books", async () => {
+    servedAppearances = appearancesWithImpressions(3, [1]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 1) }));
+
+    await userEvent.click(await screen.findByRole("button", { name: books.filters.reset }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: page.appearancesSection })).toHaveFocus(),
+    );
+  });
+
+  it("moves the focus to the title search after clearing the empty result of six books", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("without", 4) }));
+    await userEvent.type(screen.getByRole("textbox", { name: books.filters.search }), "вежа");
+
+    await userEvent.click(await screen.findByRole("button", { name: books.noResults.reset }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveFocus(),
+    );
+  });
+
+  it("moves the focus to the books heading after clearing the empty result of fewer than six books", async () => {
+    renderTab("impressions=with");
+
+    await userEvent.click(await screen.findByRole("button", { name: books.noResults.reset }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: page.appearancesSection })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the status of the list empty while no criterion is active", async () => {
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    expect(listStatus()).toHaveTextContent(/^$/u);
+  });
+
+  it("reports the matching share in the status of the list under an active criterion", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
+
+    await waitFor(() => expect(listStatus()).toHaveTextContent(foundLine(2, 6)));
+  });
+
+  it("reports nothing found in the status of the list when no book matches", async () => {
+    renderTab("impressions=with");
+
+    await waitFor(() => expect(listStatus()).toHaveTextContent(books.noResults.title));
+  });
+
+  it("starts on the books with an impression from a legacy URL", async () => {
     servedAppearances = [appearanceOf(0), appearanceOf(1, { personalImpression: "Сподобався." })];
     renderTab("impressions=true");
 
-    expect(await screen.findByRole("switch", { name: "З враженнями (1)" })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: impressionChipName("with", 1) })).toBeChecked();
     expect(screen.queryByRole("button", { name: /Останнє бажання/u })).not.toBeInTheDocument();
+  });
+
+  it("starts on the books without an impression from the URL", async () => {
+    servedAppearances = [appearanceOf(0), appearanceOf(1, { personalImpression: "Сподобався." })];
+    renderTab("impressions=without");
+
+    expect(
+      await screen.findByRole("radio", { name: impressionChipName("without", 1) }),
+    ).toBeChecked();
+    expect(screen.queryByRole("button", { name: /Меч призначення/u })).not.toBeInTheDocument();
+  });
+
+  it("writes the chosen impressions chip to the URL and drops it for every book", async () => {
+    servedAppearances = [appearanceOf(0), appearanceOf(1, { personalImpression: "Сподобався." })];
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderTab("", onUrlUpdate);
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    const lastUrl = () => onUrlUpdate.mock.lastCall?.[0].searchParams;
+
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 1) }));
+    await waitFor(() => expect(lastUrl()?.get("impressions")).toBe("with"));
+
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("without", 1) }));
+    await waitFor(() => expect(lastUrl()?.get("impressions")).toBe("without"));
+
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("all", 2) }));
+    await waitFor(() => expect(lastUrl()?.has("impressions")).toBe(false));
   });
 
   it("opens the book picked in the list with a way back and focuses its title", async () => {
@@ -357,6 +619,42 @@ describe("CharacterBooksTab list", () => {
     );
   });
 
+  it("returns to the list with its title query and filter kept", async () => {
+    servedAppearances = appearancesWithImpressions(6, [1, 5]);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
+    await userEvent.type(screen.getByRole("textbox", { name: books.filters.search }), "меч");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Вежа ластівки/u })).not.toBeInTheDocument(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Меч призначення/u }));
+    await screen.findByRole("heading", { level: 2, name: "Меч призначення" });
+
+    await userEvent.click(screen.getByRole("button", { name: books.back }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Меч призначення/u })).toHaveFocus(),
+    );
+    expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveValue("меч");
+    expect(screen.getByRole("radio", { name: impressionChipName("with", 2) })).toBeChecked();
+    expect(screen.getByText(foundLine(1, 6))).toBeInTheDocument();
+  });
+
+  it("hands the focus to the fallback when the row of the book it left is filtered out", async () => {
+    servedAppearances = appearancesWithImpressions(2, [1]);
+    renderTab(`bookId=${bookIdOf(0)}&impressions=with`);
+    await screen.findByRole("heading", { level: 2, name: "Останнє бажання" });
+
+    await userEvent.click(screen.getByRole("button", { name: books.back }));
+
+    expect(await screen.findByRole("button", { name: /Меч призначення/u })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Останнє бажання/u })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Вкладки персонажа" })).toHaveFocus(),
+    );
+  });
+
   it("returns to the list once the open book is unlinked", async () => {
     servedAppearances = appearancesOf(3);
     renderTab(`bookId=${bookIdOf(1)}`);
@@ -379,6 +677,75 @@ describe("CharacterBooksTab list", () => {
     expect(
       await screen.findByRole("heading", { name: page.appearancesSection }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("CharacterBooksTab book switcher", () => {
+  const anyBookSwitcher = { name: new RegExp(books.switcher.change, "u") };
+  const switcherName = [
+    books.switcher.position.replace("{position}", "2").replace("{total}", "3"),
+    books.switcher.change,
+  ].join(" ");
+
+  it("tells the position of the open book in the narrow layout", async () => {
+    servedAppearances = appearancesOf(3);
+    renderTab(`bookId=${bookIdOf(1)}`, undefined, "narrow");
+
+    expect(await screen.findByRole("combobox", { name: switcherName })).toBeInTheDocument();
+  });
+
+  it("offers every book of the character and no way to all books", async () => {
+    servedAppearances = appearancesOf(3);
+    renderTab(`bookId=${bookIdOf(1)}`, undefined, "narrow");
+
+    await userEvent.click(await screen.findByRole("combobox", { name: switcherName }));
+
+    expect(await screen.findByRole("option", { name: "Останнє бажання" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Меч призначення" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Кров ельфів" })).toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+  });
+
+  it("opens the book chosen in the switcher and focuses its title", async () => {
+    servedAppearances = appearancesOf(3);
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderTab(`bookId=${bookIdOf(1)}`, onUrlUpdate, "narrow");
+
+    await userEvent.click(await screen.findByRole("combobox", { name: switcherName }));
+    await userEvent.click(await screen.findByRole("option", { name: "Кров ельфів" }));
+
+    const heading = await screen.findByRole("heading", { level: 2, name: "Кров ельфів" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await waitFor(() =>
+      expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("bookId")).toBe(bookIdOf(2)),
+    );
+  });
+
+  it("shows no switcher in the wide layout", async () => {
+    servedAppearances = appearancesOf(3);
+    renderTab(`bookId=${bookIdOf(1)}`);
+
+    await screen.findByRole("heading", { level: 2, name: "Меч призначення" });
+
+    expect(screen.queryByRole("combobox", anyBookSwitcher)).not.toBeInTheDocument();
+  });
+
+  it("shows no switcher for the only book", async () => {
+    servedAppearances = appearancesOf(1);
+    renderTab("", undefined, "narrow");
+
+    await screen.findByRole("heading", { level: 2, name: "Останнє бажання" });
+
+    expect(screen.queryByRole("combobox", anyBookSwitcher)).not.toBeInTheDocument();
+  });
+
+  it("shows no switcher over the list", async () => {
+    servedAppearances = appearancesOf(3);
+    renderTab("", undefined, "narrow");
+
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    expect(screen.queryByRole("combobox", anyBookSwitcher)).not.toBeInTheDocument();
   });
 });
 

@@ -1,12 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import type { CharacterBookExploreSummaryView, Nullable } from "@app/shared";
+import type { BookCharacterView, CharacterBookExploreSummaryView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { BOOK_CHARACTER_UNSPECIFIED } from "@app/shared";
 import { act, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { CharacterScopedTab } from "../model/character-routes";
 
@@ -36,6 +37,7 @@ vi.mock("sonner", () => ({
 
 const books = messages.characters.page.hub.books;
 const explore = messages.characters.page.hub.explore;
+const page = messages.characters.page;
 
 const FACTS = "Факти в цій книзі: 3";
 const NOTES = "Нотатки в цій книзі: 5";
@@ -68,9 +70,11 @@ let respondToSummary: () => Promise<Response>;
 function AppearanceHarness({
   onBack,
   onOpenBookContent,
+  shown,
 }: {
   onBack: Nullable<() => void>;
   onOpenBookContent: (content: BookContent) => void;
+  shown: BookCharacterView;
 }) {
   const fallbackFocusRef = useRef<HTMLButtonElement>(null);
   const exploreSummary = useCharacterExploreSummary({ characterId: "char-1" });
@@ -81,7 +85,8 @@ function AppearanceHarness({
         Вкладки персонажа
       </button>
       <CharacterBookAppearance
-        appearance={appearance}
+        appearance={shown}
+        bookSwitcher={null}
         characterId="char-1"
         exploreSummary={exploreSummary}
         fallbackFocusRef={fallbackFocusRef}
@@ -94,10 +99,10 @@ function AppearanceHarness({
   );
 }
 
-function detailsResponse(status = 200): Response {
+function detailsResponse(status = 200, shown: BookCharacterView = appearance): Response {
   return new Response(
     JSON.stringify(
-      status === 200 ? makeCharacterDetails({ appearances: [appearance] }) : { message: "boom" },
+      status === 200 ? makeCharacterDetails({ appearances: [shown] }) : { message: "boom" },
     ),
     { headers: { "Content-Type": "application/json" }, status },
   );
@@ -113,13 +118,26 @@ function serveBookSummary(overrides: Partial<CharacterBookExploreSummaryView>) {
     );
 }
 
-function showAppearance({ withBack = true }: { withBack?: boolean } = {}) {
+function showAppearance({
+  shown = appearance,
+  withBack = true,
+}: { shown?: BookCharacterView; withBack?: boolean } = {}) {
   const onBack = vi.fn();
   const onOpenBookContent = vi.fn<(content: BookContent) => void>();
   const { queryClient } = renderWithProviders(
-    <AppearanceHarness onBack={withBack ? onBack : null} onOpenBookContent={onOpenBookContent} />,
+    <AppearanceHarness
+      onBack={withBack ? onBack : null}
+      onOpenBookContent={onOpenBookContent}
+      shown={shown}
+    />,
   );
   return { onBack, onOpenBookContent, queryClient };
+}
+
+function showAppearanceWith(overrides: Partial<BookCharacterView>) {
+  const shown = { ...appearance, ...overrides };
+  respondToDetails = () => Promise.resolve(detailsResponse(200, shown));
+  showAppearance({ shown });
 }
 
 function summaryResponse(summaries: CharacterBookExploreSummaryView[], status = 200): Response {
@@ -162,6 +180,22 @@ describe("CharacterBookAppearance details", () => {
     showAppearance();
 
     expect(screen.getByRole("heading", { level: 2, name: "Меч призначення" })).toBeInTheDocument();
+  });
+
+  it("introduces the character in this book with the series of the book", () => {
+    showAppearanceWith({
+      book: makeCharacterAppearanceBook({
+        id: "book-2",
+        series: { id: "series-1", name: "Відьмак", partNumber: 2 },
+        title: "Меч призначення",
+      }),
+    });
+
+    expect(screen.getByText(books.characterInBook)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Меч призначення" })).toBeInTheDocument();
+    expect(
+      screen.getByText(page.seriesPart.replace("{name}", "Відьмак").replace("{part}", "2")),
+    ).toBeInTheDocument();
   });
 
   it("asks for the character in the context of its own book", async () => {
@@ -213,6 +247,19 @@ describe("CharacterBookAppearance book content", () => {
       NOTES,
     ]);
     expect(screen.getByRole("heading", { name: books.explore.title })).toBeInTheDocument();
+  });
+
+  it("puts the records of this book right after the header and before the profile", async () => {
+    showAppearance();
+
+    await screen.findByRole("button", { name: FACTS });
+    const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
+
+    expect(headings.slice(0, 3)).toEqual([
+      "Меч призначення",
+      books.explore.title,
+      books.profile.title,
+    ]);
   });
 
   it.each<{ missing: string; overrides: Partial<CharacterBookExploreSummaryView>; shown: string }>([
@@ -304,6 +351,67 @@ describe("CharacterBookAppearance book content", () => {
   });
 });
 
+describe("CharacterBookAppearance profile", () => {
+  const nameField = messages.characters.spoilers.displayName;
+
+  it("shows the book name next to the general name when they differ", async () => {
+    showAppearanceWith({ displayName: "Біловолосий" });
+
+    const name = await screen.findByRole("group", { name: nameField });
+    expect(within(name).getByText("Біловолосий")).toBeInTheDocument();
+    expect(
+      within(name).getByText(books.profile.generalName.replace("{name}", "Ґеральт")),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no name row for a book name equal to the general one", async () => {
+    showAppearanceWith({ displayName: "Ґеральт" });
+
+    await screen.findByRole("heading", { name: books.profile.title });
+
+    expect(screen.queryByRole("group", { name: nameField })).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(page.sourceGlobal, "iu"))).not.toBeInTheDocument();
+  });
+
+  it("keeps a spoiler-hidden book name behind a reveal control, not the empty state", async () => {
+    showAppearanceWith({
+      displayName: null,
+      hiddenFields: ["displayName"],
+      importance: BOOK_CHARACTER_UNSPECIFIED.importance,
+    });
+
+    const revealName = messages.characters.spoiler.revealAria.replace("{field}", nameField);
+
+    expect(await screen.findByRole("button", { name: revealName })).toBeInTheDocument();
+    expect(screen.queryByText(books.profile.emptyTitle)).not.toBeInTheDocument();
+  });
+
+  it("keeps a spoiler-hidden book description behind a reveal control without a description label", async () => {
+    showAppearanceWith({ description: null, hiddenFields: ["description"] });
+
+    expect(
+      await screen.findByRole("button", {
+        name: new RegExp(`^${messages.characters.spoiler.reveal}`, "u"),
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(page.bookDescription)).not.toBeInTheDocument();
+  });
+
+  it("shows the compact empty state when the book has no own profile fields", async () => {
+    showAppearanceWith({ importance: BOOK_CHARACTER_UNSPECIFIED.importance });
+
+    expect(await screen.findByText(books.profile.emptyTitle)).toBeInTheDocument();
+  });
+
+  it("describes the character in this book without a visible description label", async () => {
+    showAppearanceWith({ description: "Тут він уже сивий." });
+
+    expect(await screen.findByRole("heading", { name: books.about })).toBeInTheDocument();
+    expect(screen.getByText("Тут він уже сивий.")).toBeInTheDocument();
+    expect(screen.queryByText(page.bookDescription)).not.toBeInTheDocument();
+  });
+});
+
 describe("CharacterBookAppearance navigation", () => {
   it("goes back to the list from its back control", async () => {
     const { onBack } = showAppearance();
@@ -354,15 +462,24 @@ describe("CharacterBookAppearance navigation", () => {
 });
 
 describe("CharacterBookActionsMenu", () => {
-  it("edits the character in this book", async () => {
+  it("edits the character in this book", () => {
+    showAppearance();
+
+    expect(screen.getByRole("link", { name: books.actions.edit })).toHaveAttribute(
+      "href",
+      "/characters/char-1/edit?bookId=book-2",
+    );
+  });
+
+  it("keeps only unlinking in the actions menu", async () => {
     showAppearance();
 
     await userEvent.click(screen.getByRole("button", { name: books.actions.menu }));
 
-    expect(await screen.findByRole("menuitem", { name: books.actions.edit })).toHaveAttribute(
-      "href",
-      "/characters/char-1/edit?bookId=book-2",
-    );
+    expect(
+      await screen.findByRole("menuitem", { name: messages.characters.card.unlink }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 
   it("asks to confirm before unlinking the book", async () => {

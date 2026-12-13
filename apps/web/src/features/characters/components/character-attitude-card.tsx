@@ -9,6 +9,7 @@ import type {
 import type { ReactNode } from "react";
 
 import { CharacterAttitudeSchema } from "@app/shared";
+import { isBefore, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -20,12 +21,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { FormSection } from "@/features/books";
 
 import { useUpdateBookCharacter } from "../api/use-update-book-character";
 import { useUpdateCharacter } from "../api/use-update-character";
 import { ATTITUDE_OPTIONS } from "../model/character-options";
 import { useLatestAttitudeSave } from "../model/use-latest-attitude-save";
 import { CharacterRailCard } from "./character-rail-card";
+
+type AttitudeChoice = {
+  attitude: Nullable<CharacterAttitude>;
+  choose: (attitude: Nullable<CharacterAttitude>) => void;
+  locked: boolean;
+};
 
 type AttitudeSelectProps = {
   children: ReactNode;
@@ -54,47 +62,11 @@ const ATTITUDE_SELECT = {
 
 export function CharacterAttitudeCard({ character }: CharacterAttitudeCardProps) {
   const t = useTranslations("characters.page.hub.attitude");
-  const tCommon = useTranslations("common");
-  const tEdit = useTranslations("characters.edit");
-  const tToast = useTranslations("characters.toast");
-  const globalId = useId();
-  const updateCharacter = useUpdateCharacter();
-
-  const savedGlobalAttitude =
-    updateCharacter.data === undefined
-      ? character.globalAttitude
-      : updateCharacter.data.globalAttitude;
-
-  async function saveGlobalAttitude(globalAttitude: Nullable<CharacterAttitude>) {
-    try {
-      await updateCharacter.mutateAsync({ characterId: character.id, input: { globalAttitude } });
-    } catch {
-      toast.error(tToast("updateError"));
-    }
-  }
-
-  const globalChoice = useLatestAttitudeSave({
-    save: saveGlobalAttitude,
-    saved: savedGlobalAttitude,
-  });
+  const globalChoice = useGlobalAttitudeChoice(character);
 
   return (
     <CharacterRailCard title={t("title")}>
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-muted-foreground" htmlFor={globalId}>
-          {t("global")}
-        </label>
-        <AttitudeSelect
-          clear={{ label: tCommon("clear"), onClear: () => globalChoice.choose(null) }}
-          id={globalId}
-          locked={updateCharacter.isPending}
-          onChoose={(value) => globalChoice.choose(toAttitude(value))}
-          placeholder={tEdit("attitudePlaceholder")}
-          value={globalChoice.attitude ?? ATTITUDE_SELECT.unset}
-        >
-          <AttitudeItems />
-        </AttitudeSelect>
-      </div>
+      <GlobalAttitudeField choice={globalChoice} />
     </CharacterRailCard>
   );
 }
@@ -105,67 +77,44 @@ export function CharacterBookAttitudeCard({
 }: CharacterBookAttitudeCardProps) {
   const t = useTranslations("characters.page.hub.attitude");
   const tAttitude = useTranslations("characters.attitude");
-  const tToast = useTranslations("characters.toast");
   const bookSelectId = useId();
-  const hintId = useId();
-  const updateBookCharacter = useUpdateBookCharacter();
+  const bookHintId = useId();
+  const globalChoice = useGlobalAttitudeChoice(character);
+  const bookChoice = useBookAttitudeChoice({ appearance, character });
 
-  const savedAppearance = updateBookCharacter.data?.appearances.find(
-    (entry) => entry.bookId === appearance.bookId,
-  );
-  const savedBookAttitude =
-    savedAppearance === undefined ? appearance.attitude : savedAppearance.attitude;
-  const globalAttitude = character.globalAttitude;
-
-  async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
-    try {
-      await updateBookCharacter.mutateAsync({
-        bookId: appearance.bookId,
-        characterId: character.id,
-        input: { attitude },
-      });
-    } catch {
-      toast.error(tToast("updateError"));
+  function effectiveAttitudeHint(): string {
+    if (bookChoice.attitude !== null) {
+      return t("overrideCurrent", { attitude: tAttitude(bookChoice.attitude) });
     }
-  }
-
-  const bookChoice = useLatestAttitudeSave({
-    save: saveBookAttitude,
-    saved: savedBookAttitude,
-  });
-
-  function inheritanceHint(): string {
-    if (bookChoice.attitude === null) {
-      return globalAttitude === null
-        ? t("inheritedUnset")
-        : t("inheritedCurrent", { attitude: tAttitude(globalAttitude) });
-    }
-    return globalAttitude === null
-      ? t("overridesUnset")
-      : t("overridesGlobal", { attitude: tAttitude(globalAttitude) });
+    return globalChoice.attitude === null
+      ? t("inheritedUnset")
+      : t("inheritedCurrent", { attitude: tAttitude(globalChoice.attitude) });
   }
 
   return (
-    <CharacterRailCard title={t("title")}>
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-muted-foreground" htmlFor={bookSelectId}>
-          {t("book")}
-        </label>
-        <AttitudeSelect
-          describedBy={hintId}
-          id={bookSelectId}
-          locked={updateBookCharacter.isPending}
-          onChoose={(value) => bookChoice.choose(toAttitude(value))}
-          value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
-        >
-          <SelectItem value={ATTITUDE_SELECT.inherit}>{t("inherit")}</SelectItem>
-          <AttitudeItems />
-        </AttitudeSelect>
-        <p className="text-xs text-muted-foreground" id={hintId}>
-          {inheritanceHint()}
-        </p>
+    <FormSection className="@container" icon="heart" title={t("title")}>
+      <div className="grid gap-x-6 gap-y-5 @md:grid-cols-2">
+        <GlobalAttitudeField choice={globalChoice} hint={t("globalHint")} />
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor={bookSelectId}>
+            {t("book")}
+          </label>
+          <AttitudeSelect
+            describedBy={bookHintId}
+            id={bookSelectId}
+            locked={bookChoice.locked}
+            onChoose={(value) => bookChoice.choose(toAttitude(value))}
+            value={bookChoice.attitude ?? ATTITUDE_SELECT.inherit}
+          >
+            <SelectItem value={ATTITUDE_SELECT.inherit}>{t("inherit")}</SelectItem>
+            <AttitudeItems />
+          </AttitudeSelect>
+          <p aria-live="polite" className="text-xs text-muted-foreground" id={bookHintId}>
+            {effectiveAttitudeHint()}
+          </p>
+        </div>
       </div>
-    </CharacterRailCard>
+    </FormSection>
   );
 }
 
@@ -217,6 +166,93 @@ function AttitudeSelect({
   );
 }
 
+function GlobalAttitudeField({ choice, hint }: { choice: AttitudeChoice; hint?: string }) {
+  const t = useTranslations("characters.page.hub.attitude");
+  const tCommon = useTranslations("common");
+  const tEdit = useTranslations("characters.edit");
+  const selectId = useId();
+  const hintId = useId();
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="text-xs font-medium text-muted-foreground" htmlFor={selectId}>
+        {t("global")}
+      </label>
+      <AttitudeSelect
+        clear={{ label: tCommon("clear"), onClear: () => choice.choose(null) }}
+        describedBy={hint === undefined ? undefined : hintId}
+        id={selectId}
+        locked={choice.locked}
+        onChoose={(value) => choice.choose(toAttitude(value))}
+        placeholder={tEdit("attitudePlaceholder")}
+        value={choice.attitude ?? ATTITUDE_SELECT.unset}
+      >
+        <AttitudeItems />
+      </AttitudeSelect>
+      {hint === undefined ? null : (
+        <p className="text-xs text-muted-foreground" id={hintId}>
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function toAttitude(value: string): Nullable<CharacterAttitude> {
   return CharacterAttitudeSchema.safeParse(value).data ?? null;
+}
+
+function useBookAttitudeChoice({
+  appearance,
+  character,
+}: CharacterBookAttitudeCardProps): AttitudeChoice {
+  const tToast = useTranslations("characters.toast");
+  const updateBookCharacter = useUpdateBookCharacter();
+  const savedAppearance = updateBookCharacter.data?.appearances.find(
+    (entry) => entry.bookId === appearance.bookId,
+  );
+  const savedBookAttitude =
+    savedAppearance === undefined ? appearance.attitude : savedAppearance.attitude;
+
+  async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
+    try {
+      await updateBookCharacter.mutateAsync({
+        bookId: appearance.bookId,
+        characterId: character.id,
+        input: { attitude },
+      });
+    } catch {
+      toast.error(tToast("updateError"));
+    }
+  }
+
+  const bookChoice = useLatestAttitudeSave({ save: saveBookAttitude, saved: savedBookAttitude });
+
+  return { ...bookChoice, locked: updateBookCharacter.isPending };
+}
+
+function useGlobalAttitudeChoice(character: CharacterDetailsView): AttitudeChoice {
+  const tToast = useTranslations("characters.toast");
+  const updateCharacter = useUpdateCharacter();
+  const savedCharacter =
+    updateCharacter.data === undefined ||
+    isBefore(parseISO(updateCharacter.data.updatedAt), parseISO(character.updatedAt))
+      ? character
+      : updateCharacter.data;
+  const savedGlobalAttitude = savedCharacter.globalAttitude;
+
+  async function saveGlobalAttitude(globalAttitude: Nullable<CharacterAttitude>) {
+    try {
+      await updateCharacter.mutateAsync({ characterId: character.id, input: { globalAttitude } });
+    } catch {
+      toast.error(tToast("updateError"));
+    }
+  }
+
+  const globalChoice = useLatestAttitudeSave({
+    save: saveGlobalAttitude,
+    saved: savedGlobalAttitude,
+  });
+
+  return { ...globalChoice, locked: updateCharacter.isPending };
 }
