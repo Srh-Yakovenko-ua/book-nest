@@ -1,5 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { characterKeys } from "@/features/characters/api/character-keys";
+
 import { isRelationshipGone } from "../model/relationship-save-error";
 import { relationshipKeys } from "./relationship-keys";
 
@@ -10,8 +12,9 @@ export async function refreshRelationshipGraphs(queryClient: QueryClient): Promi
   ]);
 }
 
-export function refreshRelationships(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: relationshipKeys.all });
+export async function refreshRelationships(queryClient: QueryClient): Promise<void> {
+  void queryClient.invalidateQueries({ queryKey: characterKeys.exploreSummaryScope() });
+  await queryClient.invalidateQueries({ queryKey: relationshipKeys.all });
 }
 
 export async function refreshRelationshipsAndDictionaries(queryClient: QueryClient): Promise<void> {
@@ -33,6 +36,10 @@ export async function refreshRelationshipsWhenGone({
   await refreshRelationships(queryClient);
 }
 
-export function resetRelationshipReaderViews(queryClient: QueryClient): Promise<void> {
-  return queryClient.resetQueries({ queryKey: relationshipKeys.all });
+export async function resetRelationshipReaderViews(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.resetQueries({ queryKey: relationshipKeys.all }),
+    queryClient.resetQueries({ queryKey: characterKeys.exploreSummaryScope() }),
+    queryClient.resetQueries({ queryKey: characterKeys.allBookSummariesScope() }),
+  ]);
 }

@@ -20,6 +20,21 @@ const KEYS = {
 } as const satisfies Record<string, QueryKey>;
 
 describe("characterChangeEffects", () => {
+  it.each<Parameters<typeof characterChangeEffects.charactersChanged>[1]>([
+    { change: "createdInBook" },
+    { change: "restored" },
+    { change: "softDeleted" },
+    { bookId: "book-1", change: "unlinkedFromBook" },
+    { bookId: "book-1", change: "updatedInBook" },
+  ])("refreshes the per-book explore summaries after $change", async (input) => {
+    const keys = [characterKeys.exploreSummary("char-1"), KEYS.bookDetail];
+    const client = seededClient(keys);
+
+    await characterChangeEffects.charactersChanged(client, input);
+
+    expect(staleFlags(client, keys)).toEqual([true, false]);
+  });
+
   it("refreshes the character overview, the book's chapters and the tag summary after an edit in a book", async () => {
     const keys = [KEYS.overview, KEYS.chapters, KEYS.tagSummary];
     const client = seededClient(keys);

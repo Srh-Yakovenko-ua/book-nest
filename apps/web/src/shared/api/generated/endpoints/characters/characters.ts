@@ -31,6 +31,7 @@ import type {
   CharacterDeletionResultDto,
   CharacterDetailsViewDto,
   CharacterDuplicateCandidatesDto,
+  CharacterExploreSummaryViewDto,
   CharacterFacetsDto,
   CharacterFactViewDto,
   CharacterFactsControllerListParams,
@@ -3412,6 +3413,173 @@ export function useCharacterAggregateFactsControllerList<
   const queryOptions = getCharacterAggregateFactsControllerListQueryOptions(
     characterId,
     params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getCharacterExploreSummaryControllerGetSummaryUrl = (characterId: string) => {
+  return `/api/characters/${characterId}/explore-summary`;
+};
+
+/**
+ * @summary Summarize what can be explored about a character in each book
+ */
+export const characterExploreSummaryControllerGetSummary = async (
+  characterId: string,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<CharacterExploreSummaryViewDto> => {
+  return customInstance<CharacterExploreSummaryViewDto>(
+    getCharacterExploreSummaryControllerGetSummaryUrl(characterId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getCharacterExploreSummaryControllerGetSummaryQueryKey = (characterId: string) => {
+  return [`/api/characters/${characterId}/explore-summary`] as const;
+};
+
+export const getCharacterExploreSummaryControllerGetSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCharacterExploreSummaryControllerGetSummaryQueryKey(characterId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>
+  > = ({ signal }) =>
+    characterExploreSummaryControllerGetSummary(characterId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: characterId !== null && characterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CharacterExploreSummaryControllerGetSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>
+>;
+export type CharacterExploreSummaryControllerGetSummaryQueryError = void;
+
+export function useCharacterExploreSummaryControllerGetSummary<
+  TData = Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+  TError = void,
+>(
+  characterId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+          TError,
+          Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterExploreSummaryControllerGetSummary<
+  TData = Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+          TError,
+          Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterExploreSummaryControllerGetSummary<
+  TData = Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Summarize what can be explored about a character in each book
+ */
+
+export function useCharacterExploreSummaryControllerGetSummary<
+  TData = Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterExploreSummaryControllerGetSummary>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getCharacterExploreSummaryControllerGetSummaryQueryOptions(
+    characterId,
     options,
   );
 

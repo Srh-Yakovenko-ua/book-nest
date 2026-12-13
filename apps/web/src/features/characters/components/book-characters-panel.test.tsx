@@ -36,6 +36,7 @@ import {
   within,
 } from "@/test-utils";
 
+import { characterKeys } from "../api/character-keys";
 import { makeBookCharacterSummary, makeCharacterDetails } from "../model/characters.fixtures";
 import { BookCharactersPanel } from "./book-characters-panel";
 
@@ -513,19 +514,49 @@ describe("BookCharactersPanel relationship map entry", () => {
     expect(getRequests(API.graph)).toEqual([]);
   });
 
-  it("shows the list for the legacy graph deep link of a book with one character", async () => {
-    const events: UrlUpdateEvent[] = [];
+  it("follows the legacy graph deep link of a book with one character", async () => {
+    navigation.replace.mockClear();
     seed({ relationships: [], roster: [ROSTER.geralt] });
+    renderPanel({ search: "?tab=characters&charactersView=graph" });
+
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(GRAPH_PATH));
+  });
+
+  it("shows the list for the legacy graph deep link of a book without characters", async () => {
+    const events: UrlUpdateEvent[] = [];
+    navigation.replace.mockClear();
+    seed({ relationships: [], roster: [] });
     renderPanel({
       onUrlUpdate: (event) => events.push(event),
       search: "?tab=characters&charactersView=graph",
     });
 
-    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
-    expect(await findMode(viewModes.list)).toBeChecked();
+    expect(
+      await screen.findByRole("heading", { name: characters.empty.title }),
+    ).toBeInTheDocument();
     await waitFor(() => expect(lastUrl(events).has("charactersView")).toBe(false));
     expect(lastUrl(events).get("tab")).toBe("characters");
     expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the map next to filters that leave no character in the list", async () => {
+    renderPanel({ search: "?tab=characters&characterSearch=zzz" });
+    await waitFor(() =>
+      expect(getRequests(API.roster).map((url) => url.searchParams.get("search"))).toContain("zzz"),
+    );
+
+    expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
+  });
+
+  it("takes the map away when the characters cannot be counted again", async () => {
+    const { queryClient } = renderPanel();
+    await screen.findByRole("link", { name: viewModes.openGraph });
+    respondToSummary = () => json({ message: "boom" }, 500);
+
+    await queryClient.invalidateQueries({ queryKey: characterKeys.bookSummaryScope(BOOK.id) });
+
+    await waitFor(() => expect(queryMapLink()).not.toBeInTheDocument());
+    expect(await findMode(viewModes.list)).toBeChecked();
   });
 
   it("follows the legacy graph deep link only once the characters are counted", async () => {
@@ -597,7 +628,7 @@ describe("BookCharactersPanel relationships mode with one character", () => {
     seed({ relationships: [], roster: [ROSTER.geralt] });
   });
 
-  it("asks for a second character instead of offering a relationship or the map", async () => {
+  it("asks for a second character instead of offering a relationship and keeps the map", async () => {
     const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
 
     expect(await screen.findByRole("heading", { name: needsSecond.title })).toBeInTheDocument();
@@ -605,7 +636,7 @@ describe("BookCharactersPanel relationships mode with one character", () => {
 
     expect(screen.getByText(needsSecond.description)).toBeInTheDocument();
     expect(await findMode(viewModes.relationships)).toBeChecked();
-    expect(queryMapLink()).not.toBeInTheDocument();
+    expect(queryMapLink()).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.toolbar.create })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
@@ -626,7 +657,7 @@ describe("BookCharactersPanel relationships mode with one character", () => {
     expect(await screen.findByRole("dialog", { name: characters.add.title })).toBeInTheDocument();
   });
 
-  it("offers the map and a relationship once the second character is added", async () => {
+  it("offers a relationship next to the map once the second character is added", async () => {
     const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
     await userEvent.click(await screen.findByRole("button", { name: characters.empty.add }));
     const dialog = await screen.findByRole("dialog", { name: characters.add.title });
@@ -648,13 +679,13 @@ describe("BookCharactersPanel relationships mode with one character", () => {
     await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
-  it("offers a relationship but no map when the second character is ahead of the reader", async () => {
+  it("offers a relationship and the map when the second character is ahead of the reader", async () => {
     seed({ charactersAheadOfReader: 1 });
     renderPanel({ search: RELATIONSHIPS_SEARCH });
 
     expect(await screen.findByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
     expect(await findMode(viewModes.relationships)).toBeChecked();
-    expect(queryMapLink()).not.toBeInTheDocument();
+    expect(queryMapLink()).toBeInTheDocument();
   });
 });
 
@@ -693,8 +724,8 @@ describe("BookCharactersPanel relationships mode with two characters", () => {
 
 describe("BookCharactersPanel relationships that outlived their characters", () => {
   const SHRUNKEN_ROSTERS = [
-    { count: 0, roster: [] },
-    { count: 1, roster: [ROSTER.geralt] },
+    { count: 0, mapLinks: 0, roster: [] },
+    { count: 1, mapLinks: 1, roster: [ROSTER.geralt] },
   ];
 
   it.each(SHRUNKEN_ROSTERS)(
@@ -711,7 +742,7 @@ describe("BookCharactersPanel relationships that outlived their characters", () 
 
   it.each(SHRUNKEN_ROSTERS)(
     "keeps the switcher without offering a new relationship with $count characters left",
-    async ({ roster }) => {
+    async ({ mapLinks, roster }) => {
       seed({ roster });
       const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
       await screen.findByRole("button", { name: openLabel(RELATIONSHIP) });
@@ -719,7 +750,7 @@ describe("BookCharactersPanel relationships that outlived their characters", () 
 
       expect(await findMode(viewModes.relationships)).toBeChecked();
       expect(screen.queryByRole("button", { name: copy.toolbar.create })).not.toBeInTheDocument();
-      expect(queryMapLink()).not.toBeInTheDocument();
+      expect(screen.queryAllByRole("link", { name: viewModes.openGraph })).toHaveLength(mapLinks);
     },
   );
 
@@ -735,21 +766,25 @@ describe("BookCharactersPanel relationships that outlived their characters", () 
 });
 
 describe("BookCharactersPanel after an unlink", () => {
-  it("takes the map away when one character is left", async () => {
+  it("keeps the map when one character is left", async () => {
     seed({ relationships: [] });
-    renderPanel();
+    const { queryClient } = renderPanel();
     await screen.findByRole("link", { name: viewModes.openGraph });
 
     await unlinkCharacter(CIRI.name);
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: CIRI.name })).not.toBeInTheDocument(),
+    );
+    await settleRequests(queryClient);
 
     expect(await findMode(viewModes.list)).toBeChecked();
-    await waitFor(() => expect(queryMapLink()).not.toBeInTheDocument());
+    expect(queryMapLink()).toBeInTheDocument();
   });
 
-  it("takes the switcher away when no character is left", async () => {
+  it("takes the switcher and the map away when no character is left", async () => {
     seed({ relationships: [], roster: [ROSTER.geralt] });
     renderPanel();
-    await findMode(viewModes.list);
+    await screen.findByRole("link", { name: viewModes.openGraph });
 
     await unlinkCharacter(GERALT.name);
 
@@ -757,6 +792,7 @@ describe("BookCharactersPanel after an unlink", () => {
       await screen.findByRole("heading", { name: characters.empty.title }),
     ).toBeInTheDocument();
     await waitFor(() => expect(queryModes()).not.toBeInTheDocument());
+    expect(queryMapLink()).not.toBeInTheDocument();
   });
 
   it("moves focus to the add button of the empty list when no character is left", async () => {

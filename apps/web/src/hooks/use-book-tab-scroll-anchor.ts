@@ -12,6 +12,7 @@ import type {
 } from "@/lib/book-tab-scroll-anchor";
 
 import { captureBookTabScrollAnchor, resolveBookTabScrollTop } from "@/lib/book-tab-scroll-anchor";
+import { isAboveScrollMargin } from "@/lib/reveal-start";
 
 export type BookTabScrollMemory = {
   anchorRef: RefObject<Nullable<BookTabScrollAnchor>>;
@@ -111,9 +112,4 @@ export function useBookTabScrollMemory(bookId: string): BookTabScrollMemory {
   );
 
   return memory;
-}
-
-function isAboveScrollMargin(element: HTMLElement): boolean {
-  const scrollMargin = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-  return element.getBoundingClientRect().top < scrollMargin;
 }

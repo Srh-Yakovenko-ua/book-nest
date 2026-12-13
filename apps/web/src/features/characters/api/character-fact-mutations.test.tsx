@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { queryClientWrapper } from "@/test-query-cache";
+import { queryClientWrapper, stalledQuery } from "@/test-query-cache";
 
 import { makeCharacterFact } from "../model/characters.fixtures";
 import { characterKeys } from "./character-keys";
@@ -22,6 +22,7 @@ const SEEDED_KEYS = {
   aggregate: characterKeys.factsAggregate(CHARACTER_ID, { bookId: null, q: "" }),
   bookAggregate: characterKeys.factsAggregate(CHARACTER_ID, { bookId: OTHER_BOOK_ID, q: "меч" }),
   details: characterKeys.details(CHARACTER_ID, { contextBookId: BOOK_ID }),
+  exploreSummary: characterKeys.exploreSummary(CHARACTER_ID),
   facts: characterKeys.factsAggregate(CHARACTER_ID, { bookId: BOOK_ID, q: "" }),
   otherBookFacts: characterKeys.factsAggregate(CHARACTER_ID, { bookId: OTHER_BOOK_ID, q: "" }),
   otherBookTotal: characterKeys.factsTotal({ bookId: OTHER_BOOK_ID, characterId: CHARACTER_ID }),
@@ -30,6 +31,7 @@ const SEEDED_KEYS = {
     q: "",
   }),
   otherCharacterDetails: characterKeys.details(OTHER_CHARACTER_ID, { contextBookId: BOOK_ID }),
+  otherCharacterExploreSummary: characterKeys.exploreSummary(OTHER_CHARACTER_ID),
   otherCharacterFacts: characterKeys.factsAggregate(OTHER_CHARACTER_ID, {
     bookId: BOOK_ID,
     q: "",
@@ -46,11 +48,13 @@ const EXPECTED = {
     aggregate: true,
     bookAggregate: true,
     details: true,
+    exploreSummary: true,
     facts: true,
     otherBookFacts: true,
     otherBookTotal: true,
     otherCharacterAggregate: false,
     otherCharacterDetails: false,
+    otherCharacterExploreSummary: false,
     otherCharacterFacts: false,
     otherCharacterPreview: false,
     otherCharacterTotal: false,
@@ -62,11 +66,13 @@ const EXPECTED = {
     aggregate: true,
     bookAggregate: true,
     details: false,
+    exploreSummary: true,
     facts: true,
     otherBookFacts: true,
     otherBookTotal: true,
     otherCharacterAggregate: false,
     otherCharacterDetails: false,
+    otherCharacterExploreSummary: false,
     otherCharacterFacts: false,
     otherCharacterPreview: false,
     otherCharacterTotal: false,
@@ -78,11 +84,13 @@ const EXPECTED = {
     aggregate: false,
     bookAggregate: false,
     details: false,
+    exploreSummary: false,
     facts: false,
     otherBookFacts: false,
     otherBookTotal: false,
     otherCharacterAggregate: false,
     otherCharacterDetails: false,
+    otherCharacterExploreSummary: false,
     otherCharacterFacts: false,
     otherCharacterPreview: false,
     otherCharacterTotal: false,
@@ -142,6 +150,21 @@ describe("character fact mutations refresh every facts view of that character", 
     await act(() => result.current.mutateAsync({ ...SCOPE, factId: "fact-1" }));
 
     expect(invalidation(client)).toEqual(EXPECTED.factsRefreshed);
+  });
+
+  it("finishes the save while the explore summary is still reloading", async () => {
+    replyWith(201, makeCharacterFact());
+    const client = seededClient();
+    const summary = stalledQuery(client, SEEDED_KEYS.exploreSummary);
+    const { result } = renderHook(() => useCreateCharacterFact(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() => result.current.mutateAsync({ ...SCOPE, input: NEW_FACT_INPUT }));
+
+    expect(summary.queryFn).toHaveBeenCalledOnce();
+    expect(client.getQueryState(SEEDED_KEYS.exploreSummary)?.fetchStatus).toBe("fetching");
+    summary.unsubscribe();
   });
 });
 
@@ -210,11 +233,13 @@ function invalidation(client: QueryClient): Record<keyof typeof SEEDED_KEYS, boo
     aggregate: isInvalidated(client, SEEDED_KEYS.aggregate),
     bookAggregate: isInvalidated(client, SEEDED_KEYS.bookAggregate),
     details: isInvalidated(client, SEEDED_KEYS.details),
+    exploreSummary: isInvalidated(client, SEEDED_KEYS.exploreSummary),
     facts: isInvalidated(client, SEEDED_KEYS.facts),
     otherBookFacts: isInvalidated(client, SEEDED_KEYS.otherBookFacts),
     otherBookTotal: isInvalidated(client, SEEDED_KEYS.otherBookTotal),
     otherCharacterAggregate: isInvalidated(client, SEEDED_KEYS.otherCharacterAggregate),
     otherCharacterDetails: isInvalidated(client, SEEDED_KEYS.otherCharacterDetails),
+    otherCharacterExploreSummary: isInvalidated(client, SEEDED_KEYS.otherCharacterExploreSummary),
     otherCharacterFacts: isInvalidated(client, SEEDED_KEYS.otherCharacterFacts),
     otherCharacterPreview: isInvalidated(client, SEEDED_KEYS.otherCharacterPreview),
     otherCharacterTotal: isInvalidated(client, SEEDED_KEYS.otherCharacterTotal),

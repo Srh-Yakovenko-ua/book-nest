@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { RelationshipListQueryState } from "./relationship-list-query";
+import type { RelationshipScope } from "./relationship-scope";
 
 import {
   countRelationshipFilterValues,
-  toRelationshipCategoryLink,
+  hasActiveRelationshipCriteria,
+  RELATIONSHIP_LIST_PARSERS,
+  toScopedRelationshipListState,
 } from "./relationship-list-query";
 import { RELATIONSHIP_FIXTURE } from "./relationships.fixtures";
 
@@ -19,20 +22,20 @@ const EMPTY_STATE: RelationshipListQueryState = {
 };
 
 describe("countRelationshipFilterValues", () => {
-  it("counts every type and status value plus the canonical and book filters", () => {
+  it("counts every type and status value plus the canonical filter", () => {
     expect(
       countRelationshipFilterValues({
-        relBook: RELATIONSHIP_FIXTURE.book.id,
         relCanon: "false",
         relStatus: ["ended"],
         relType: ["ally_of", "friend_of"],
       }),
-    ).toBe(5);
+    ).toBe(4);
   });
 
-  it("counts nothing for the search, the categories and the sort", () => {
+  it("counts nothing for the legacy book filter, the search, the categories and the sort", () => {
     const state: RelationshipListQueryState = {
       ...EMPTY_STATE,
+      relBook: RELATIONSHIP_FIXTURE.book.id,
       relCat: ["family", "romantic"],
       relQ: "Цірі",
       relSort: "name_desc",
@@ -42,38 +45,62 @@ describe("countRelationshipFilterValues", () => {
   });
 });
 
-describe("toRelationshipCategoryLink", () => {
-  const LINKED_STATE: RelationshipListQueryState = {
-    relBook: RELATIONSHIP_FIXTURE.book.id,
-    relCanon: "true",
-    relCat: ["family", "conflict"],
-    relQ: "Цірі",
-    relSort: "name_desc",
-    relStatus: ["ended"],
-    relType: ["ally_of", "enemy_of", "friend_of", "adoptive_parent_of"],
+describe("hasActiveRelationshipCriteria", () => {
+  it("treats the legacy book filter alone as active", () => {
+    expect(
+      hasActiveRelationshipCriteria({ ...EMPTY_STATE, relBook: RELATIONSHIP_FIXTURE.book.id }),
+    ).toBe(true);
+  });
+
+  it("treats a sort alone as inactive", () => {
+    expect(hasActiveRelationshipCriteria({ ...EMPTY_STATE, relSort: "name_desc" })).toBe(false);
+  });
+});
+
+describe("toScopedRelationshipListState", () => {
+  const FILTERED_STATE: RelationshipListQueryState = {
+    ...EMPTY_STATE,
+    relBook: RELATIONSHIP_FIXTURE.secondBook.id,
+    relCat: ["family"],
   };
 
-  it.each<{
-    category: Parameters<typeof toRelationshipCategoryLink>[0]["category"];
-    expected: Pick<RelationshipListQueryState, "relCat" | "relType">;
-  }>([
+  it.each<{ name: string; scope: RelationshipScope }>([
     {
-      category: "social",
-      expected: { relCat: ["social"], relType: ["ally_of", "friend_of"] },
-    },
-    { category: "conflict", expected: { relCat: ["conflict"], relType: ["enemy_of"] } },
-    { category: "mentorship", expected: { relCat: ["mentorship"], relType: [] } },
-    {
-      category: null,
-      expected: {
-        relCat: [],
-        relType: ["ally_of", "enemy_of", "friend_of", "adoptive_parent_of"],
+      name: "a character in all books",
+      scope: {
+        characterId: RELATIONSHIP_FIXTURE.geralt.id,
+        contextBookId: null,
+        kind: "character",
       },
     },
-  ])(
-    "replaces the categories with $category and touches no other list param",
-    ({ category, expected }) => {
-      expect(toRelationshipCategoryLink({ category, state: LINKED_STATE })).toEqual(expected);
+    {
+      name: "a character inside another book",
+      scope: {
+        characterId: RELATIONSHIP_FIXTURE.geralt.id,
+        contextBookId: RELATIONSHIP_FIXTURE.book.id,
+        kind: "character",
+      },
     },
-  );
+  ])("keeps the book filter for $name", ({ scope }) => {
+    expect(toScopedRelationshipListState({ scope, state: FILTERED_STATE })).toEqual(FILTERED_STATE);
+  });
+
+  it.each<{ name: string; scope: RelationshipScope }>([
+    { name: "a book", scope: { bookId: RELATIONSHIP_FIXTURE.book.id, kind: "book" } },
+    {
+      name: "a series",
+      scope: { contextBookId: null, kind: "series", seriesId: "series-1" },
+    },
+  ])("drops only the book filter for $name", ({ scope }) => {
+    expect(toScopedRelationshipListState({ scope, state: FILTERED_STATE })).toEqual({
+      ...FILTERED_STATE,
+      relBook: null,
+    });
+  });
+});
+
+describe("RELATIONSHIP_LIST_PARSERS", () => {
+  it("keeps a malformed book filter so that the page can offer recovery", () => {
+    expect(RELATIONSHIP_LIST_PARSERS.relBook.parse("not-a-book-id")).toBe("not-a-book-id");
+  });
 });

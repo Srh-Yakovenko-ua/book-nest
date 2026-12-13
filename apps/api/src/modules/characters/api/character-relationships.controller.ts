@@ -113,7 +113,7 @@ export class CharacterRelationshipsController {
   })
   @ApiQuery({
     description:
-      "Only relationships with a visible state in this book (character scope without contextBookId)",
+      "Only relationships that also have a visible state in this book, judged by its saved reading progress (character scope only, narrows contextBookId when both are set)",
     name: "bookId",
     required: false,
   })
@@ -168,8 +168,7 @@ export class CharacterRelationshipsController {
   }
 
   @ApiBadRequestResponse({
-    description:
-      "Invalid filter, search term, or a bookId or reading position combined with the wrong context",
+    description: "Invalid filter, search term, or a reading position without a contextBookId",
   })
   @ApiNotFoundResponse({ description: "The character or the context book" })
   @ApiOkResponse({
@@ -191,7 +190,8 @@ export class CharacterRelationshipsController {
     required: false,
   })
   @ApiQuery({
-    description: "Only relationships with a visible state in this book (without contextBookId)",
+    description:
+      "Only relationships that also have a visible state in this book, judged by its saved reading progress (narrows contextBookId when both are set)",
     name: "bookId",
     required: false,
   })

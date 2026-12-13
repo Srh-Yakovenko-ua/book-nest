@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveBookCharactersAvailability } from "./book-characters-availability";
+import {
+  resolveBookCharactersAvailability,
+  toConfirmedCount,
+} from "./book-characters-availability";
 
 type AvailabilityInput = Parameters<typeof resolveBookCharactersAvailability>[0];
 
@@ -10,6 +13,7 @@ const RETRYING = { kind: "retrying" } as const;
 
 const POPULATED_BOOK: AvailabilityInput = {
   authoringCount: ready(2),
+  confirmedCount: ready(2),
   hasRelationships: ready(true),
   mode: "list",
   visibleCount: ready(2),
@@ -25,15 +29,32 @@ function resolve(overrides: Partial<AvailabilityInput>) {
 
 describe("resolveBookCharactersAvailability", () => {
   it.each([
-    { canOpenMap: false, visibleCount: PENDING },
-    { canOpenMap: false, visibleCount: ERROR },
-    { canOpenMap: false, visibleCount: RETRYING },
-    { canOpenMap: false, visibleCount: ready(0) },
-    { canOpenMap: false, visibleCount: ready(1) },
-    { canOpenMap: true, visibleCount: ready(2) },
-    { canOpenMap: true, visibleCount: ready(3) },
-  ])("answers canOpenMap $canOpenMap for $visibleCount", ({ canOpenMap, visibleCount }) => {
-    expect(resolve({ visibleCount }).canOpenMap).toBe(canOpenMap);
+    { canOpenMap: false, confirmedCount: PENDING },
+    { canOpenMap: false, confirmedCount: ERROR },
+    { canOpenMap: false, confirmedCount: RETRYING },
+    { canOpenMap: false, confirmedCount: ready(0) },
+    { canOpenMap: true, confirmedCount: ready(1) },
+    { canOpenMap: true, confirmedCount: ready(2) },
+  ])(
+    "answers canOpenMap $canOpenMap for $confirmedCount whatever count is still on screen",
+    ({ canOpenMap, confirmedCount }) => {
+      expect(resolve({ confirmedCount, visibleCount: ready(0) }).canOpenMap).toBe(canOpenMap);
+      expect(resolve({ confirmedCount, visibleCount: ready(2) }).canOpenMap).toBe(canOpenMap);
+    },
+  );
+
+  it("offers the map to a book whose characters have no relationships", () => {
+    expect(resolve({ hasRelationships: ready(false) }).canOpenMap).toBe(true);
+  });
+
+  it("keeps two characters as the threshold of a relationship when one is enough for the map", () => {
+    const { canOpenMap, creation } = resolve({
+      authoringCount: ready(1),
+      confirmedCount: ready(1),
+      visibleCount: ready(1),
+    });
+
+    expect({ canOpenMap, creation }).toEqual({ canOpenMap: true, creation: "insufficient" });
   });
 
   it.each([
@@ -77,14 +98,14 @@ describe("resolveBookCharactersAvailability", () => {
   );
 
   it.each([
-    { content: "pending", visibleCount: PENDING },
-    { content: "error", visibleCount: ERROR },
-    { content: "pending", visibleCount: RETRYING },
-    { content: "list", visibleCount: ready(0) },
-    { content: "list", visibleCount: ready(1) },
-    { content: "openGraph", visibleCount: ready(2) },
-  ])("answers $content in graph mode for $visibleCount", ({ content, visibleCount }) => {
-    expect(resolve({ mode: "graph", visibleCount }).content).toBe(content);
+    { confirmedCount: PENDING, content: "pending" },
+    { confirmedCount: ERROR, content: "error" },
+    { confirmedCount: RETRYING, content: "pending" },
+    { confirmedCount: ready(0), content: "list" },
+    { confirmedCount: ready(1), content: "openGraph" },
+    { confirmedCount: ready(2), content: "openGraph" },
+  ])("answers $content in graph mode for $confirmedCount", ({ confirmedCount, content }) => {
+    expect(resolve({ confirmedCount, mode: "graph" }).content).toBe(content);
   });
 
   it.each([
@@ -103,6 +124,22 @@ describe("resolveBookCharactersAvailability", () => {
       expect(resolve({ hasRelationships, mode: "relationships", visibleCount }).content).toBe(
         content,
       );
+    },
+  );
+});
+
+describe("toConfirmedCount", () => {
+  it.each([
+    { confirmed: ready(1), count: ready(1), isPlaceholderData: false, isRefetchError: false },
+    { confirmed: ready(0), count: ready(0), isPlaceholderData: false, isRefetchError: false },
+    { confirmed: PENDING, count: PENDING, isPlaceholderData: false, isRefetchError: false },
+    { confirmed: ERROR, count: ERROR, isPlaceholderData: false, isRefetchError: false },
+    { confirmed: ERROR, count: ready(2), isPlaceholderData: false, isRefetchError: true },
+    { confirmed: PENDING, count: ready(2), isPlaceholderData: true, isRefetchError: false },
+  ])(
+    "answers $confirmed for $count with placeholder $isPlaceholderData and failed refetch $isRefetchError",
+    ({ confirmed, ...input }) => {
+      expect(toConfirmedCount(input)).toEqual(confirmed);
     },
   );
 });

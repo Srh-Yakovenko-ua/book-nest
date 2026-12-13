@@ -22,6 +22,7 @@ export type ModesToolbar = "hidden" | "pending" | "visible";
 
 type AvailabilityInput = {
   authoringCount: Loadable<number>;
+  confirmedCount: Loadable<number>;
   hasRelationships: Loadable<boolean>;
   mode: CharactersViewMode;
   visibleCount: Loadable<number>;
@@ -29,16 +30,35 @@ type AvailabilityInput = {
 
 export function resolveBookCharactersAvailability({
   authoringCount,
+  confirmedCount,
   hasRelationships,
   mode,
   visibleCount,
 }: AvailabilityInput): BookCharactersAvailability {
   return {
-    canOpenMap: visibleCount.kind === "ready" && isEnoughForPair(visibleCount.value),
-    content: toContent({ hasRelationships, mode, visibleCount }),
+    canOpenMap: confirmedCount.kind === "ready" && hasMapContent(confirmedCount.value),
+    content: toContent({ confirmedCount, hasRelationships, mode, visibleCount }),
     creation: toCreation(authoringCount),
     toolbar: toToolbar({ hasRelationships, visibleCount }),
   };
+}
+
+export function toConfirmedCount({
+  count,
+  isPlaceholderData,
+  isRefetchError,
+}: {
+  count: Loadable<number>;
+  isPlaceholderData: boolean;
+  isRefetchError: boolean;
+}): Loadable<number> {
+  if (isPlaceholderData) return { kind: "pending" };
+  if (isRefetchError) return { kind: "error" };
+  return count;
+}
+
+function hasMapContent(count: number): boolean {
+  return count > 0;
 }
 
 function isEnoughForPair(count: number): boolean {
@@ -46,13 +66,14 @@ function isEnoughForPair(count: number): boolean {
 }
 
 function toContent({
+  confirmedCount,
   hasRelationships,
   mode,
   visibleCount,
 }: Omit<AvailabilityInput, "authoringCount">): BookCharactersContent {
   switch (mode) {
     case "graph":
-      return toGraphContent(visibleCount);
+      return toGraphContent(confirmedCount);
     case "list":
       return "list";
     case "relationships":
@@ -67,9 +88,9 @@ function toCreation(authoringCount: Loadable<number>): CreationAvailability {
   return isEnoughForPair(authoringCount.value) ? "available" : "insufficient";
 }
 
-function toGraphContent(visibleCount: Loadable<number>): BookCharactersContent {
-  if (visibleCount.kind !== "ready") return toUnreadyState(visibleCount.kind);
-  return isEnoughForPair(visibleCount.value) ? "openGraph" : "list";
+function toGraphContent(confirmedCount: Loadable<number>): BookCharactersContent {
+  if (confirmedCount.kind !== "ready") return toUnreadyState(confirmedCount.kind);
+  return hasMapContent(confirmedCount.value) ? "openGraph" : "list";
 }
 
 function toRelationshipsContent({

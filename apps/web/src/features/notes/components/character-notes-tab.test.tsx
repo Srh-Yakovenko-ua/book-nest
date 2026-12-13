@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import type { BookNotesFacetsView, NoteCharacterView, NoteView, Nullable } from "@app/shared";
+import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -19,6 +20,7 @@ import {
 } from "@/test-utils";
 
 import type { NoteCharacterContext } from "../model/note-characters";
+import type { CharacterNotesTabScope } from "../model/use-character-notes-tab-query";
 
 import { makeBookNote } from "../model/notes.fixtures";
 import { CharacterNotesTab } from "./character-notes-tab";
@@ -34,9 +36,12 @@ vi.mock("sonner", () => ({
 }));
 
 type TabSetup = {
-  context?: Nullable<NoteCharacterContext>;
-  onOpenBooks?: () => void;
+  context?: NoteCharacterContext;
+  onClearBookSubset?: () => void;
+  onUrlUpdate?: OnUrlUpdateFunction;
+  scope?: CharacterNotesTabScope;
   search?: string;
+  unfilteredTotal?: Nullable<number>;
 };
 
 const BOOKS = {
@@ -56,12 +61,26 @@ const CHARACTER = {
 };
 
 const CONTEXTS = {
+  firstBook: { character: CHARACTER, scope: { book: BOOKS.first, kind: "book" } },
   manyBooks: {
     character: CHARACTER,
     scope: { books: [BOOKS.first, BOOKS.second], kind: "global" },
   },
-  oneBook: { character: CHARACTER, scope: { books: [BOOKS.first], kind: "global" } },
 } satisfies Record<string, NoteCharacterContext>;
+
+const SCOPES = {
+  bothBooks: {
+    bookIds: [BOOKS.first.id, BOOKS.second.id],
+    characterId: CHARACTER.id,
+    kind: "subset",
+  },
+  firstBook: { bookId: BOOKS.first.id, characterId: CHARACTER.id, kind: "book" },
+  global: { characterId: CHARACTER.id, kind: "global" },
+} satisfies Record<string, CharacterNotesTabScope>;
+
+const CONTEXT_CONTROL = "Вибір книги";
+
+const SUBSET_CHIP = "Вибрані книги (2): Дюна, Месія Дюни";
 
 const copy = messages.notes;
 
@@ -154,6 +173,12 @@ function lastListRequest(): URLSearchParams {
   return request;
 }
 
+function matchesCriteria(note: NoteView, query: URLSearchParams): boolean {
+  if (query.get("filter") === "with_spoiler" && !note.isSpoiler) return false;
+  if (query.get("filter") === "favorite" && !note.isFavorite) return false;
+  return note.text.includes(query.get("search") ?? "");
+}
+
 function notesRequests(pathname: string): URLSearchParams[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
@@ -162,10 +187,7 @@ function notesRequests(pathname: string): URLSearchParams[] {
 }
 
 function respondFromStoredNotes(query: URLSearchParams): Promise<Response> {
-  const items =
-    query.get("filter") === "with_spoiler"
-      ? storedNotes.filter((note) => note.isSpoiler)
-      : storedNotes;
+  const items = storedNotes.filter((note) => matchesCriteria(note, query));
   return json({ items, page: 1, pagesCount: 1, pageSize: 20, totalCount: items.length });
 }
 
@@ -192,16 +214,37 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   }
 }
 
-function showTab({
-  context = CONTEXTS.oneBook,
-  onOpenBooks = vi.fn(),
+function showTab(setup: TabSetup = {}) {
+  return renderWithProviders(tab(setup));
+}
+
+function tab({
+  context = CONTEXTS.firstBook,
+  onClearBookSubset = vi.fn(),
+  onUrlUpdate,
+  scope = SCOPES.firstBook,
   search = "",
-}: TabSetup = {}) {
-  renderWithProviders(
-    <NuqsTestingAdapter hasMemory searchParams={search}>
-      <CharacterNotesTab context={context} onOpenBooks={onOpenBooks} />
-    </NuqsTestingAdapter>,
+  unfilteredTotal = null,
+}: TabSetup) {
+  return (
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
+      <CharacterNotesTab
+        context={context}
+        contextControl={<button type="button">{CONTEXT_CONTROL}</button>}
+        onClearBookSubset={onClearBookSubset}
+        scope={scope}
+        unfilteredTotal={unfilteredTotal}
+      />
+    </NuqsTestingAdapter>
   );
+}
+
+function urlSpy() {
+  const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+  return {
+    lastParams: () => Object.fromEntries(onUrlUpdate.mock.lastCall?.[0].searchParams ?? []),
+    onUrlUpdate,
+  };
 }
 
 beforeEach(() => {
@@ -219,38 +262,137 @@ afterEach(() => {
 });
 
 describe("CharacterNotesTab scope", () => {
-  it("points a character without books to the books tab and asks for no notes", async () => {
-    const onOpenBooks = vi.fn();
-    showTab({ context: null, onOpenBooks });
+  it("reads the list and the counts of a chosen book as a scope, by page and without a book filter", async () => {
+    showTab({ search: `noteBook=${BOOKS.first.id}` });
 
-    expect(
-      screen.getByRole("heading", { name: copy.characterTab.noBooks.title }),
-    ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: copy.characterTab.noBooks.action }));
-
-    expect(onOpenBooks).toHaveBeenCalledTimes(1);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
+    expect(lastListRequest().get("sort")).toBe("page");
+    for (const request of [...notesRequests(PATHS.list), ...notesRequests(PATHS.facets)]) {
+      expect(request.get("contextBookId")).toBe(BOOKS.first.id);
+      expect(request.get("contextCharacterId")).toBe(CHARACTER.id);
+      expect(request.has("book")).toBe(false);
+    }
+    expect(screen.queryByText(copy.archive.activeFilters.notFound)).not.toBeInTheDocument();
   });
 
-  it("lists the notes of the only book in its scope, by page and without a book filter", async () => {
-    showTab();
+  it("reads the notes of every book when the scope is global", async () => {
+    showTab({ context: CONTEXTS.manyBooks, scope: SCOPES.global });
 
     expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
     const request = lastListRequest();
-    expect(request.get("contextBookId")).toBe(BOOKS.first.id);
     expect(request.get("contextCharacterId")).toBe(CHARACTER.id);
-    expect(request.get("sort")).toBe("page");
+    expect(request.has("contextBookId")).toBe(false);
     expect(request.has("book")).toBe(false);
   });
 
-  it("filters the notes of a character with many books by noteBook", async () => {
-    showTab({ context: CONTEXTS.manyBooks, search: `noteBook=${BOOKS.second.id}` });
+  it("falls back to the newest notes when a global scope meets a stored page sort", async () => {
+    const { onUrlUpdate } = urlSpy();
+    showTab({
+      context: CONTEXTS.manyBooks,
+      onUrlUpdate,
+      scope: SCOPES.global,
+      search: "noteSort=page",
+    });
 
     expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
-    const request = lastListRequest();
-    expect(request.getAll("book")).toEqual([BOOKS.second.id]);
-    expect(request.get("contextCharacterId")).toBe(CHARACTER.id);
-    expect(request.has("contextBookId")).toBe(false);
+    expect(lastListRequest().get("sort")).toBe("newest");
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it("offers no book filter in the drawer of a global scope", async () => {
+    showTab({ context: CONTEXTS.manyBooks, scope: SCOPES.global });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.archive.advancedFilters.trigger }),
+    );
+
+    const drawer = within(await screen.findByRole("dialog"));
+    const { fields } = copy.archive.advancedFilters;
+    expect(drawer.getByText(fields.category.placeholder)).toBeInTheDocument();
+    expect(drawer.queryByText(fields.book.placeholder)).not.toBeInTheDocument();
+  });
+
+  it("keeps focus on the book control when the scope changes", async () => {
+    const view = showTab({ context: CONTEXTS.manyBooks, scope: SCOPES.global });
+    await screen.findByText(NOTES.plain.text);
+    const control = screen.getByRole("button", { name: CONTEXT_CONTROL });
+    await userEvent.click(control);
+
+    view.rerender(tab({ context: CONTEXTS.firstBook, scope: SCOPES.firstBook }));
+
+    await waitFor(() => expect(lastListRequest().get("contextBookId")).toBe(BOOKS.first.id));
+    expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
+    expect(control).toHaveFocus();
+  });
+});
+
+describe("CharacterNotesTab legacy set of books", () => {
+  const SUBSET = { context: CONTEXTS.manyBooks, scope: SCOPES.bothBooks } satisfies TabSetup;
+
+  it("sends every selected book and names them in one chip", async () => {
+    showTab(SUBSET);
+
+    expect(await screen.findByText(SUBSET_CHIP)).toBeInTheDocument();
+    await screen.findByText(NOTES.plain.text);
+    for (const request of [...notesRequests(PATHS.list), ...notesRequests(PATHS.facets)]) {
+      expect(request.getAll("book")).toEqual([BOOKS.first.id, BOOKS.second.id]);
+      expect(request.get("contextCharacterId")).toBe(CHARACTER.id);
+      expect(request.has("contextBookId")).toBe(false);
+    }
+  });
+
+  it("clears the set when its chip is removed", async () => {
+    const onClearBookSubset = vi.fn();
+    showTab({ ...SUBSET, onClearBookSubset });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: `Прибрати фільтр ${SUBSET_CHIP}` }),
+    );
+
+    expect(onClearBookSubset).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the set together with the other filters when nothing matches", async () => {
+    const onClearBookSubset = vi.fn();
+    const { lastParams, onUrlUpdate } = urlSpy();
+    showTab({ ...SUBSET, onClearBookSubset, onUrlUpdate, search: "noteFilter=favorite&tab=notes" });
+
+    await screen.findByRole("heading", { name: copy.archive.emptyFilters.title });
+    await userEvent.click(screen.getByRole("button", { name: copy.archive.emptyFilters.clear }));
+
+    expect(onClearBookSubset).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(lastParams()).toEqual({ tab: "notes" }));
+  });
+
+  it("clears the set when every active filter is cleared above the list", async () => {
+    const onClearBookSubset = vi.fn();
+    const { lastParams, onUrlUpdate } = urlSpy();
+    showTab({ ...SUBSET, onClearBookSubset, onUrlUpdate, search: "noteFilter=with_spoiler" });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.books.library.activeFilters.clearAll }),
+    );
+
+    expect(onClearBookSubset).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(lastParams()).toEqual({});
+  });
+
+  it("clears the set when the cleared drawer is applied, and keeps it on a plain apply", async () => {
+    const onClearBookSubset = vi.fn();
+    const drawerCopy = copy.archive.advancedFilters;
+    showTab({ ...SUBSET, onClearBookSubset });
+    const trigger = await screen.findByRole("button", { name: drawerCopy.trigger });
+
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("button", { name: drawerCopy.apply }));
+    expect(onClearBookSubset).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("button", { name: drawerCopy.clear }));
+    await userEvent.click(screen.getByRole("button", { name: drawerCopy.apply }));
+    expect(onClearBookSubset).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -321,19 +463,124 @@ describe("CharacterNotesTab list states", () => {
     showTab();
 
     expect(screen.getByRole("heading", { name: copy.characterTab.title })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CONTEXT_CONTROL })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.archive.addNote })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
   });
 
-  it("invites to write the first note and offers a single add button when there are none", async () => {
+  it.each<{ name: string; setup: TabSetup; title: string }>([
+    { name: "book", setup: {}, title: copy.characterTab.empty.bookTitle },
+    {
+      name: "global",
+      setup: { context: CONTEXTS.manyBooks, scope: SCOPES.global },
+      title: copy.characterTab.empty.title,
+    },
+  ])(
+    "invites to write the first note of an empty $name scope with a single add button",
+    async ({ setup, title }) => {
+      storedNotes = [];
+      showTab(setup);
+
+      expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: CONTEXT_CONTROL })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: copy.archive.addNote })).toHaveLength(1);
+      expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
+    },
+  );
+
+  it("treats a confirmed empty scope as empty even with filters left in the URL", async () => {
     storedNotes = [];
-    showTab();
+    showTab({ search: "noteFilter=favorite&noteQ=пустеля", unfilteredTotal: 0 });
 
     expect(
-      await screen.findByRole("heading", { name: copy.characterTab.empty.title }),
+      await screen.findByRole("heading", { name: copy.characterTab.empty.bookTitle }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: copy.archive.addNote })).toHaveLength(1);
     expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.archive.emptyFilters.clear }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not call a scope empty while its total is unknown and filters are on", async () => {
+    storedNotes = [];
+    showTab({ search: "noteFilter=favorite" });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.archive.emptyFilters.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: QUICK_FILTERS.all })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.characterTab.empty.bookTitle }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists loaded notes even when the known total still says there are none", async () => {
+    showTab({ unfilteredTotal: 0 });
+
+    expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: QUICK_FILTERS.all })).toBeInTheDocument();
+  });
+
+  it("keeps the toolbar when filters match nothing and resets them without leaving the book", async () => {
+    const onClearBookSubset = vi.fn();
+    const { lastParams, onUrlUpdate } = urlSpy();
+    showTab({
+      onClearBookSubset,
+      onUrlUpdate,
+      search: `noteBook=${BOOKS.first.id}&noteFilter=favorite&noteSort=oldest`,
+      unfilteredTotal: 2,
+    });
+
+    await screen.findByRole("heading", { name: copy.archive.emptyFilters.title });
+    expect(screen.getByRole("radio", { name: QUICK_FILTERS.all })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: copy.archive.emptyFilters.clear }));
+
+    expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
+    expect(lastParams()).toEqual({ noteBook: BOOKS.first.id, noteSort: "oldest" });
+    expect(lastListRequest().get("contextBookId")).toBe(BOOKS.first.id);
+    expect(onClearBookSubset).not.toHaveBeenCalled();
+  });
+
+  it("clears only the search when the search alone finds nothing", async () => {
+    showTab({ search: "noteQ=Арракіс", unfilteredTotal: 2 });
+
+    const emptyTitle = await screen.findByRole("heading", {
+      name: copy.characterTab.emptySearch.title,
+    });
+    expect(screen.getByRole("radio", { name: QUICK_FILTERS.all })).toBeInTheDocument();
+    const [, clearInEmptyState] = screen.getAllByRole("button", {
+      name: copy.archive.toolbar.searchClear,
+    });
+    if (clearInEmptyState === undefined) throw new Error("no clear action in the empty state");
+    await userEvent.click(clearInEmptyState);
+
+    expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
+    expect(emptyTitle).not.toBeInTheDocument();
+    expect(lastListRequest().has("search")).toBe(false);
+  });
+
+  it("clears the search and the filters together when both are on and nothing matches", async () => {
+    showTab({ search: "noteQ=Арракіс&noteFilter=favorite", unfilteredTotal: 2 });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.characterTab.emptySearch.clearAll }),
+    );
+
+    expect(await screen.findByText(NOTES.plain.text)).toBeInTheDocument();
+    const request = lastListRequest();
+    expect(request.has("search")).toBe(false);
+    expect(request.get("filter")).toBe("all");
+  });
+
+  it("offers a retry instead of the empty state when an empty scope fails to load", async () => {
+    respondToList = () => json({ message: "boom" }, 500);
+    showTab({ unfilteredTotal: 0 });
+
+    expect(await screen.findByRole("button", { name: copy.states.retry })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CONTEXT_CONTROL })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.characterTab.empty.bookTitle }),
+    ).not.toBeInTheDocument();
   });
 
   it("lists the notes once a failed load is retried", async () => {
@@ -415,12 +662,12 @@ describe("CharacterNotesTab focus when its controls go away", () => {
     storedNotes = [];
     showTab({ search: "noteQ=пустеля" });
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: copy.archive.toolbar.searchClear }),
+    await userEvent.clear(
+      await screen.findByRole("textbox", { name: copy.archive.character.searchLabel }),
     );
 
     expect(
-      await screen.findByRole("heading", { name: copy.characterTab.empty.title }),
+      await screen.findByRole("heading", { name: copy.characterTab.empty.bookTitle }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: copy.archive.character.searchLabel }),

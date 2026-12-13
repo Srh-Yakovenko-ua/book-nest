@@ -11,9 +11,11 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { useCharacterDetails } from "../api/use-character-details";
+import { useCharacterExploreSummary } from "../api/use-character-explore-summary";
 import {
   makeBookCharacterView,
   makeCharacterAppearanceBook,
+  makeCharacterBookExploreSummary,
   makeCharacterDetails,
 } from "../model/characters.fixtures";
 import { CharacterBooksTab } from "./character-books-tab";
@@ -78,6 +80,7 @@ function bookIdOf(index: number): string {
 function BooksTabHarness() {
   const fallbackFocusRef = useRef<HTMLButtonElement>(null);
   const details = useCharacterDetails({ characterId: CHARACTER_ID });
+  const exploreSummary = useCharacterExploreSummary({ characterId: CHARACTER_ID });
 
   return (
     <>
@@ -88,9 +91,10 @@ function BooksTabHarness() {
         <CharacterBooksTab
           appearances={details.data.appearances}
           characterId={CHARACTER_ID}
+          exploreSummary={exploreSummary}
           fallbackFocusRef={fallbackFocusRef}
-          onOpenTarget={vi.fn()}
-          renderNoteAction={() => null}
+          onOpenBookContent={vi.fn()}
+          renderAddMenu={() => null}
         />
       )}
     </>
@@ -119,9 +123,14 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
     contextRequests.push(url.searchParams.get("contextBookId") ?? "");
     return Promise.resolve(jsonResponse(makeCharacterDetails({ appearances: servedAppearances })));
   }
-  if (method === "GET" && url.pathname.endsWith(`/characters/${CHARACTER_ID}/facts`)) {
+  if (method === "GET" && url.pathname === `${CHARACTER_PATH}/explore-summary`) {
     return Promise.resolve(
-      jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 }),
+      jsonResponse({
+        books: servedAppearances.map(({ bookId }, index) =>
+          makeCharacterBookExploreSummary({ bookId, factsCount: index + 4 }),
+        ),
+        characterId: CHARACTER_ID,
+      }),
     );
   }
   if (method === "GET" && url.pathname === "/api/books") {
@@ -328,6 +337,12 @@ describe("CharacterBooksTab list", () => {
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole("button", { name: books.back })).toBeInTheDocument();
     expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("bookId")).toBe(bookIdOf(1));
+  });
+
+  it("counts the content of the opened book only", async () => {
+    renderTab(`bookId=${bookIdOf(1)}`);
+
+    expect(await screen.findByRole("button", { name: "Факти в цій книзі: 5" })).toBeInTheDocument();
   });
 
   it("returns to the list and focuses the row of the book it came from", async () => {

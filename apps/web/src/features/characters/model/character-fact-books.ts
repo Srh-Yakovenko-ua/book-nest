@@ -1,5 +1,7 @@
 import type { BookCharacterView, Nullable } from "@app/shared";
 
+import type { CharacterBookContext } from "./character-book-context";
+
 export type CharacterFactBook = {
   id: string;
   title: string;
@@ -11,29 +13,29 @@ export type CharacterFactBookChoice =
 export type CharacterFactBooks = {
   books: CharacterFactBook[];
   filter: Nullable<CharacterFactBook>;
-  scoped: Nullable<CharacterFactBook>;
 };
 
 export function characterFactBooksOf({
   appearances,
-  factBookId,
+  context,
 }: {
   appearances: readonly BookCharacterView[];
-  factBookId: Nullable<string>;
+  context: CharacterBookContext;
 }): CharacterFactBooks {
-  const books = appearances.map(({ book }) => ({ id: book.id, title: book.title }));
-  const [onlyBook, ...otherBooks] = books;
-  if (onlyBook === undefined) return { books, filter: null, scoped: null };
-  if (otherBooks.length === 0) return { books, filter: null, scoped: onlyBook };
-
-  const filter = books.find((book) => book.id === factBookId) ?? null;
-  return { books, filter, scoped: filter };
+  return {
+    books: appearances.map(factBookOf),
+    filter: context.kind === "book" ? factBookOf(context.appearance) : null,
+  };
 }
 
 export function factBookChoiceOf({
   books,
-  scoped,
-}: Pick<CharacterFactBooks, "books" | "scoped">): Nullable<CharacterFactBookChoice> {
-  if (scoped !== null) return { book: scoped, kind: "fixed" };
+  filter,
+}: CharacterFactBooks): Nullable<CharacterFactBookChoice> {
+  if (filter !== null) return { book: filter, kind: "fixed" };
   return books.length === 0 ? null : { books, kind: "pick" };
+}
+
+function factBookOf({ book }: BookCharacterView): CharacterFactBook {
+  return { id: book.id, title: book.title };
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import type { CharacterRelationshipGroupView } from "@app/shared";
+import type { CharacterRelationshipGroupView, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 
@@ -14,8 +15,11 @@ import { assertNever } from "@/lib/assert-never";
 import type { useRelationshipGroups } from "../api/use-relationship-groups";
 import type { RelationshipActions } from "../model/relationship-adapter";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
+import type { RelationshipGroupsEmptyTitles } from "../model/use-relationship-groups-empty-titles";
+import type { UseRelationshipListQueryResult } from "../model/use-relationship-list-query";
 import type { RelationshipListView } from "./relationship-list-content";
 
+import { toRelationshipNoResultsReason } from "../model/relationship-list-query";
 import { RelationshipGroupCard } from "./relationship-group-card";
 import { RelationshipGroupCardSkeleton } from "./relationship-group-card-skeleton";
 import { RelationshipsErrorState } from "./relationships-error-state";
@@ -27,25 +31,27 @@ const RELATIONSHIP_GROUPS_GRID = {
 
 type CharacterRelationshipGroupsContentProps = {
   actions: RelationshipActions;
+  addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
+  emptyTitles: RelationshipGroupsEmptyTitles;
   groups: CharacterRelationshipGroupView[];
   groupsQuery: ReturnType<typeof useRelationshipGroups>;
-  onClearCriteria: () => void;
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
+  query: UseRelationshipListQueryResult;
   scope: CharacterRelationshipScope;
-  showsActiveStatus: boolean;
   view: RelationshipListView;
 };
 
 export function CharacterRelationshipGroupsContent({
   actions,
+  addButtonRef,
+  emptyTitles,
   groups,
   groupsQuery,
-  onClearCriteria,
   onCreate,
   onOpen,
+  query,
   scope,
-  showsActiveStatus,
   view,
 }: CharacterRelationshipGroupsContentProps) {
   const t = useTranslations("relationships");
@@ -57,11 +63,12 @@ export function CharacterRelationshipGroupsContent({
       return (
         <EmptyState
           onPrimary={onCreate}
+          primaryRef={addButtonRef}
           state={{
             desc: t("list.empty.character.description"),
             illu: "character-relationships/person-guided-start",
             primary: createAction,
-            title: t("list.empty.character.title"),
+            title: emptyTitles.emptyScope,
           }}
         />
       );
@@ -84,18 +91,20 @@ export function CharacterRelationshipGroupsContent({
           </div>
         </div>
       );
-    case "noResults":
+    case "noResults": {
+      const reason = toRelationshipNoResultsReason(query.state);
       return (
         <EmptyState
-          onPrimary={onClearCriteria}
+          onPrimary={reason === "search" ? () => query.setSearch("") : query.clearCriteria}
           state={{
-            desc: t("list.noResults.description"),
+            desc: t(`groups.noResults.${reason}.description`),
             illu: "empty-search",
-            primary: { icon: "x", label: t("list.noResults.clear") },
-            title: t("groups.noResults.title"),
+            primary: { icon: "x", label: t(`groups.noResults.${reason}.clear`) },
+            title: emptyTitles.noResults,
           }}
         />
       );
+    }
     case "results":
       return (
         <div className="flex flex-col gap-4">
@@ -108,7 +117,7 @@ export function CharacterRelationshipGroupsContent({
                     group={group}
                     onOpen={onOpen}
                     scope={scope}
-                    showsActiveStatus={showsActiveStatus}
+                    showsActiveStatus={query.state.relStatus.includes("active")}
                   />
                 </li>
               ))}

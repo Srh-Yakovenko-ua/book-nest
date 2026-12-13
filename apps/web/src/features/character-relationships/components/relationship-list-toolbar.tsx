@@ -11,7 +11,6 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
 
-import type { RelationshipBookOption } from "../model/relationship-adapter";
 import type { UseRelationshipListQueryResult } from "../model/use-relationship-list-query";
 
 import {
@@ -32,7 +31,6 @@ type RelationshipCategoryChips = {
 
 type RelationshipListToolbarProps = {
   activeFilterCount?: number;
-  bookOptions: Nullable<readonly RelationshipBookOption[]>;
   categoryChips?: RelationshipCategoryChips;
   footer?: ReactNode;
   onCreate?: () => void;
@@ -41,7 +39,6 @@ type RelationshipListToolbarProps = {
 
 export function RelationshipListToolbar({
   activeFilterCount,
-  bookOptions,
   categoryChips,
   footer,
   onCreate,
@@ -81,7 +78,6 @@ export function RelationshipListToolbar({
         <div className="flex min-w-0 items-center gap-2">
           <RelationshipFilters
             activeCount={activeFilterCount ?? countRelationshipAdvancedFilters(advancedFilters)}
-            bookOptions={bookOptions}
             onApply={query.setAdvancedFilters}
             values={advancedFilters}
           />

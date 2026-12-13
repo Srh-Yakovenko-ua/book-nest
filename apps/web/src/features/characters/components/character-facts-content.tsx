@@ -21,6 +21,11 @@ const FACTS_GRID = {
   skeletonCount: 6,
 } as const;
 
+const EMPTY_SCOPE_TITLE_KEYS = {
+  book: "empty.bookTitle",
+  global: "empty.title",
+} as const;
+
 type CharacterFactsContentProps = {
   addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
   facts: CharacterFactsResults;
@@ -30,22 +35,24 @@ type CharacterFactsContentProps = {
   onClearSearch: () => void;
   onDelete: FactAction;
   onEdit: FactAction;
+  scopeKind: keyof typeof EMPTY_SCOPE_TITLE_KEYS;
   totalCount: number;
+  view: CharacterFactsView;
 };
 
 type CharacterFactsResults = {
   fetchNextPage: () => Promise<unknown>;
   hasNextPage: boolean;
+  isError: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
-  isLoadingError: boolean;
   isPending: boolean;
   refetch: () => Promise<unknown>;
 };
 
-type FactAction = (fact: CharacterAggregateFactView, trigger: Nullable<HTMLElement>) => void;
+type CharacterFactsView = "emptyScope" | "emptySearch" | "error" | "loading" | "results";
 
-type FactsView = "emptyBook" | "emptySearch" | "error" | "loading" | "results";
+type FactAction = (fact: CharacterAggregateFactView, trigger: Nullable<HTMLElement>) => void;
 
 export function CharacterFactsContent({
   addButtonRef,
@@ -56,19 +63,22 @@ export function CharacterFactsContent({
   onClearSearch,
   onDelete,
   onEdit,
+  scopeKind,
   totalCount,
+  view,
 }: CharacterFactsContentProps) {
   const t = useTranslations("characters.facts");
-  const view = toFactsView({ facts, hasSearch, items });
+  const emptyScopeTitle = t(EMPTY_SCOPE_TITLE_KEYS[scopeKind]);
 
   function statusText(): string {
     switch (view) {
-      case "emptyBook":
+      case "emptyScope":
+        return emptyScopeTitle;
+      case "emptySearch":
+        return t("emptySearch.title");
       case "error":
       case "loading":
         return "";
-      case "emptySearch":
-        return t("emptySearch.title");
       case "results":
         return t("count", { count: totalCount });
       default:
@@ -78,7 +88,7 @@ export function CharacterFactsContent({
 
   function renderView() {
     switch (view) {
-      case "emptyBook":
+      case "emptyScope":
         return (
           <EmptyState
             onPrimary={onAdd}
@@ -87,7 +97,7 @@ export function CharacterFactsContent({
               desc: t("empty.description"),
               illu: "empty-notes",
               primary: { icon: "plus", label: t("add") },
-              title: t("empty.title"),
+              title: emptyScopeTitle,
             }}
           />
         );
@@ -161,19 +171,19 @@ export function CharacterFactsContent({
   );
 }
 
-function toFactsView({
+export function toCharacterFactsView({
   facts,
   hasSearch,
   items,
 }: {
-  facts: CharacterFactsResults;
+  facts: Pick<CharacterFactsResults, "isError" | "isPending">;
   hasSearch: boolean;
   items: CharacterAggregateFactView[];
-}): FactsView {
-  if (facts.isLoadingError) return "error";
-  if (facts.isPending) return "loading";
+}): CharacterFactsView {
   if (items.length > 0) return "results";
-  return hasSearch ? "emptySearch" : "emptyBook";
+  if (facts.isError) return "error";
+  if (facts.isPending) return "loading";
+  return hasSearch ? "emptySearch" : "emptyScope";
 }
 
 function toLoadMoreState(facts: CharacterFactsResults): InfiniteScrollState {

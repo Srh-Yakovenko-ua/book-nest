@@ -18,6 +18,7 @@ type ActiveFiltersWithGenresProps = NotesActiveFiltersProps & {
 
 type NotesActiveFiltersProps = {
   entries: NotesActiveFilterEntry[];
+  externalChips: readonly ActiveFilterChip[];
   facets: NotesArchiveFacets | undefined;
   onClearAll: () => void;
   onRemove: (entry: NotesActiveFilterEntry) => void;
@@ -41,6 +42,7 @@ export function NotesActiveFilters(props: NotesActiveFiltersProps) {
 
 function ActiveFilterChips({
   entries,
+  externalChips,
   facets,
   genreNames,
   onClearAll,
@@ -110,11 +112,14 @@ function ActiveFilterChips({
     }
   }
 
-  const chips: ActiveFilterChip[] = entries.map((entry) => ({
-    key: entry.key,
-    label: chipLabel(entry),
-    onRemove: () => onRemove(entry),
-  }));
+  const chips: ActiveFilterChip[] = [
+    ...externalChips,
+    ...entries.map((entry) => ({
+      key: entry.key,
+      label: chipLabel(entry),
+      onRemove: () => onRemove(entry),
+    })),
+  ];
 
   return <ActiveFilters chips={chips} onClearAll={onClearAll} />;
 }

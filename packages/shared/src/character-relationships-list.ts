@@ -68,11 +68,10 @@ const refineCharacterRelationshipListQuery = (
       path: ["contextBookId"],
     });
   }
-  const isGlobalCharacterView = value.scope === "character" && value.contextBookId === undefined;
-  if (value.bookId !== undefined && !isGlobalCharacterView) {
+  if (value.bookId !== undefined && value.scope !== "character") {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "bookId is only allowed with the character scope and no contextBookId",
+      message: "bookId is only allowed with the character scope",
       path: ["bookId"],
     });
   }

@@ -4,11 +4,13 @@ import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query"
 import { z } from "zod";
 
 import { bookKeys } from "@/features/books/api/book-keys";
+import { characterKeys } from "@/features/characters/api/character-keys";
 import { assertNever } from "@/lib/assert-never";
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
 import type { NotesArchivePart } from "./notes-keys";
 
+import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { NOTES_ARCHIVE_SCOPE_BY_ENTITY } from "../model/notes-archive-config";
 import { notesKeys } from "./notes-keys";
@@ -17,7 +19,11 @@ export type NoteRefreshTiming = "awaited" | "background";
 
 type NoteCharacterScopeParams = z.infer<typeof NoteCharacterScopeParamsSchema>;
 
-type NoteMutationKind = "create" | "delete" | "update";
+type NoteMutation =
+  | { kind: "create" | "delete"; note: NoteView }
+  | { kind: "update"; note: NoteView; previousCharacterIds: Nullable<readonly string[]> };
+
+type NoteMutationKind = NoteMutation["kind"];
 
 const NOTE_MUTATION_EFFECTS = {
   archiveParts: {
@@ -44,10 +50,31 @@ const NoteCharacterScopeParamsSchema = z.object({
 
 const ARCHIVE_KEY_PARAMS_INDEX = 4;
 
+export function cachedBookNoteCharacterIds(
+  queryClient: QueryClient,
+  { noteId }: { noteId: string },
+): Nullable<string[]> {
+  const listed = queryClient
+    .getQueriesData<InfiniteData<Paginator<NoteView>>>({
+      queryKey: notesKeys.archivePart("books", "list"),
+    })
+    .flatMap(([, data]) => data?.pages.flatMap((page) => page.items) ?? []);
+  const previewed = queryClient
+    .getQueriesData<Paginator<NoteView>>({ queryKey: notesKeys.archivePart("books", "preview") })
+    .flatMap(([, data]) => data?.items ?? []);
+  const detailed = queryClient
+    .getQueriesData<EntityNotesView>({ queryKey: notesKeys.byBookScope() })
+    .flatMap(([, data]) => data?.notes ?? []);
+  const cachedVersions = [...listed, ...previewed, ...detailed].filter(({ id }) => id === noteId);
+
+  return cachedVersions.length === 0 ? null : cachedVersions.flatMap(linkedCharacterIds);
+}
+
 export async function refreshAfterNoteMutation(
   queryClient: QueryClient,
-  { kind, note }: { kind: NoteMutationKind; note: NoteView },
+  mutation: NoteMutation,
 ): Promise<void> {
+  const { kind, note } = mutation;
   const scope = NOTES_ARCHIVE_SCOPE_BY_ENTITY[note.entityType];
   const detailsKey = noteDetailsKey(note);
   const bookId = noteBookId(note);
@@ -64,6 +91,9 @@ export async function refreshAfterNoteMutation(
       ? [bookKeys.detail(bookId)]
       : [];
 
+  for (const queryKey of exploreSummaryKeys(mutation)) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
   await Promise.all([
     ...keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     ...exactKeys.map((queryKey) => queryClient.invalidateQueries({ exact: true, queryKey })),
@@ -109,8 +139,16 @@ export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void
   );
 }
 
+function exploreSummaryKeys(mutation: NoteMutation): QueryKey[] {
+  if (mutation.note.entityType !== "book") return [];
+  const previousIds = mutation.kind === "update" ? mutation.previousCharacterIds : [];
+  if (previousIds === null) return [characterKeys.exploreSummaryScope()];
+  const affectedIds = new Set([...linkedCharacterIds(mutation.note), ...previousIds]);
+  return [...affectedIds].map((characterId) => characterKeys.exploreSummary(characterId));
+}
+
 function keepsNoteInCharacterScope(params: NoteCharacterScopeParams, note: NoteView): boolean {
-  const linkedIds = new Set(note.characters.map((character) => character.characterId));
+  const linkedIds = new Set(linkedCharacterIds(note));
   const { character = [], contextCharacterId } = params;
   if (contextCharacterId !== undefined && !linkedIds.has(contextCharacterId)) return false;
   if (character.length === 0) return true;

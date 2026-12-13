@@ -1,30 +1,21 @@
-import type { Nullable, RelationshipCategory } from "@app/shared";
-
 import {
   CHARACTER_RELATIONSHIP_LIST_LIMITS,
   CharacterRelationshipListSortSchema,
   normalizeSearch,
-  RELATIONSHIP_CATEGORY_TYPES,
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   RelationshipTypeSchema,
 } from "@app/shared";
 import {
-  createParser,
   type inferParserType,
   parseAsArrayOf,
   parseAsString,
   parseAsStringLiteral,
 } from "nuqs/server";
-import { z } from "zod";
 
 import type { CharacterRelationshipsControllerListParams } from "@/shared/api/generated/model";
 
 import type { RelationshipScope } from "./relationship-scope";
-
-import { isGlobalCharacterScope } from "./relationship-scope";
-
-const RelationshipBookIdSchema = z.uuid();
 
 export const RELATIONSHIP_LIST_QUERY = {
   canonicalValues: ["true", "false"],
@@ -33,10 +24,7 @@ export const RELATIONSHIP_LIST_QUERY = {
 } as const;
 
 export const RELATIONSHIP_LIST_PARSERS = {
-  relBook: createParser({
-    parse: (value: string) => RelationshipBookIdSchema.safeParse(value).data ?? null,
-    serialize: (value: string) => value,
-  }),
+  relBook: parseAsString,
   relCanon: parseAsStringLiteral(RELATIONSHIP_LIST_QUERY.canonicalValues),
   relCat: parseAsArrayOf(parseAsStringLiteral(RelationshipCategorySchema.options)).withDefault([]),
   relQ: parseAsString.withDefault(""),
@@ -70,6 +58,8 @@ export const RELATIONSHIP_LIST_DEFAULT_CRITERIA: RelationshipListCriteria = {
 export type RelationshipListSort = (typeof RELATIONSHIP_LIST_QUERY.sortOptions)[number];
 
 type RelationshipListResetPatch = Record<keyof RelationshipListQueryState, null>;
+
+type RelationshipNoResultsReason = "filters" | "search" | "searchAndFilters";
 
 export const RELATIONSHIP_LIST_RESET = {
   advanced: {
@@ -110,13 +100,10 @@ export function countRelationshipAdvancedFilters(filters: RelationshipAdvancedFi
   ].filter(Boolean).length;
 }
 
-export function countRelationshipFilterValues(filters: RelationshipAdvancedFilters): number {
-  return (
-    (filters.relBook === null ? 0 : 1) +
-    (filters.relCanon === null ? 0 : 1) +
-    filters.relStatus.length +
-    filters.relType.length
-  );
+export function countRelationshipFilterValues(
+  filters: Omit<RelationshipAdvancedFilters, "relBook">,
+): number {
+  return (filters.relCanon === null ? 0 : 1) + filters.relStatus.length + filters.relType.length;
 }
 
 export function hasActiveRelationshipCriteria(state: RelationshipListQueryState): boolean {
@@ -152,21 +139,6 @@ export function toRelationshipAdvancedFilters(
   };
 }
 
-export function toRelationshipCategoryLink({
-  category,
-  state,
-}: {
-  category: Nullable<RelationshipCategory>;
-  state: RelationshipListQueryState;
-}): Pick<RelationshipListQueryState, "relCat" | "relType"> {
-  if (category === null) return { relCat: [], relType: state.relType };
-  const categoryTypes = RELATIONSHIP_CATEGORY_TYPES[category];
-  return {
-    relCat: [category],
-    relType: state.relType.filter((type) => categoryTypes.includes(type)),
-  };
-}
-
 export function toRelationshipListCriteria(
   state: RelationshipListQueryState,
 ): RelationshipListCriteria {
@@ -190,6 +162,14 @@ export function toRelationshipListSort(value: string): RelationshipListSort {
   );
 }
 
+export function toRelationshipNoResultsReason(
+  state: RelationshipListQueryState,
+): RelationshipNoResultsReason {
+  if (toRelationshipSearch(state.relQ) === "") return "filters";
+  const hasFilters = state.relCat.length > 0 || countRelationshipAdvancedFilters(state) > 0;
+  return hasFilters ? "searchAndFilters" : "search";
+}
+
 export function toRelationshipSearch(query: string): string {
   const search = normalizeSearch(query) ?? "";
   const isCommittable =
@@ -205,5 +185,5 @@ export function toScopedRelationshipListState({
   scope: RelationshipScope;
   state: RelationshipListQueryState;
 }): RelationshipListQueryState {
-  return isGlobalCharacterScope(scope) ? state : { ...state, relBook: null };
+  return scope.kind === "character" ? state : { ...state, relBook: null };
 }

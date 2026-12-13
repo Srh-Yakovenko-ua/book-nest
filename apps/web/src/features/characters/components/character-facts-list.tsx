@@ -12,20 +12,25 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
 
+import type { CharacterBookContext } from "../model/character-book-context";
 import type { CharacterFactFormTarget } from "../model/character-fact-form-schema";
 
 import { useCharacterAggregateFactsInfinite } from "../api/use-character-aggregate-facts-infinite";
+import { contextBookIdOf } from "../model/character-book-context";
 import { toCharacterFactsSearch } from "../model/character-details-query";
 import { characterFactBooksOf, factBookChoiceOf } from "../model/character-fact-books";
-import { useCharacterFactsFilters } from "../model/use-character-details-query";
+import { useCharacterFactsSearch } from "../model/use-character-details-query";
+import { CharacterBookContextSelect } from "./character-book-context-select";
 import { CharacterFactFormDialog } from "./character-fact-form-dialog";
-import { CharacterFactsBookFilter } from "./character-facts-book-filter";
-import { CharacterFactsContent } from "./character-facts-content";
+import { CharacterFactsContent, toCharacterFactsView } from "./character-facts-content";
 import { DeleteCharacterFactDialog } from "./delete-character-fact-dialog";
 
 type CharacterFactsListProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  context: Extract<CharacterBookContext, { kind: "book" } | { kind: "global" }>;
+  onSelectBook: (bookId: Nullable<string>) => void;
+  unfilteredTotal: Nullable<number>;
 };
 
 type FactsOverlay =
@@ -38,12 +43,19 @@ type FactsOverlay =
     }
   | { kind: "form"; open: boolean; session: number; target: CharacterFactFormTarget };
 
-export function CharacterFactsList({ appearances, characterId }: CharacterFactsListProps) {
+export function CharacterFactsList({
+  appearances,
+  characterId,
+  context,
+  onSelectBook,
+  unfilteredTotal,
+}: CharacterFactsListProps) {
   const t = useTranslations("characters.facts");
   const tHub = useTranslations("characters.page.hub");
-  const [{ factBookId, q }, setFilters] = useCharacterFactsFilters();
-  const { books, filter, scoped } = characterFactBooksOf({ appearances, factBookId });
-  const facts = useCharacterAggregateFactsInfinite({ bookId: filter?.id ?? null, characterId, q });
+  const [q, setQuery] = useCharacterFactsSearch();
+  const contextBookId = contextBookIdOf(context);
+  const factBooks = characterFactBooksOf({ appearances, context });
+  const facts = useCharacterAggregateFactsInfinite({ bookId: contextBookId, characterId, q });
   const [overlay, setOverlay] = useState<Nullable<FactsOverlay>>(null);
   const returnFocusRef = useRef<Nullable<HTMLElement>>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -53,12 +65,17 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
 
   const items = (facts.data?.pages ?? []).flatMap((page) => page.items);
   const resultTotal = facts.data?.pages[0]?.totalCount ?? null;
-  const createBooks = factBookChoiceOf({ books, scoped });
+  const createBooks = factBookChoiceOf(factBooks);
   const hasSearch = toCharacterFactsSearch(q) !== "";
-  const isEmpty = facts.data !== undefined && items.length === 0 && !hasSearch;
+  const view = toCharacterFactsView({
+    facts,
+    hasSearch: hasSearch && unfilteredTotal !== 0,
+    items,
+  });
+  const isScopeEmpty = view === "emptyScope";
 
   function clearSearch() {
-    void setFilters({ q: null });
+    void setQuery(null);
     searchInputRef.current?.focus();
   }
 
@@ -114,7 +131,7 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
     <section className="flex flex-col gap-4" ref={sectionRef}>
       <DetailSectionHeader
         actions={
-          isEmpty ? null : (
+          isScopeEmpty ? null : (
             <Button onClick={(event) => openCreate(event.currentTarget)} ref={addButtonRef}>
               <UiIcon name="plus" size={16} />
               {t("add")}
@@ -128,19 +145,21 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
         }
         title={tHub("factsHeading")}
       />
-      <CharacterFactsBookFilter
-        books={books}
-        filter={filter}
-        onChange={(bookId) => void setFilters({ factBookId: bookId })}
+      <CharacterBookContextSelect
+        allowsGlobal={factBooks.books.length > 1}
+        books={factBooks.books}
+        onChange={onSelectBook}
+        selectedBookId={contextBookId}
       />
-      {isEmpty ? null : (
+      {isScopeEmpty ? null : (
         <DebouncedSearchInput
           clearLabel={t("search.clear")}
           inputRef={searchInputRef}
+          key={contextBookId ?? "allBooks"}
           label={t("search.label")}
           maxLength={CHARACTER_FACT_INPUT_LIMITS.searchMax}
           onClear={clearSearch}
-          onSearch={(value) => void setFilters({ q: value })}
+          onSearch={(value) => void setQuery(value)}
           placeholder={t("search.placeholder")}
           value={q}
         />
@@ -154,7 +173,9 @@ export function CharacterFactsList({ appearances, characterId }: CharacterFactsL
         onClearSearch={clearSearch}
         onDelete={openDelete}
         onEdit={(fact, trigger) => openForm({ fact, mode: "edit" }, trigger)}
+        scopeKind={context.kind}
         totalCount={resultTotal ?? items.length}
+        view={view}
       />
 
       {overlay?.kind === "form" ? (

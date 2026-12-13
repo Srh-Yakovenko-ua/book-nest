@@ -102,6 +102,8 @@ export type GraphNodeAppearance = {
   portraitMediaId: Nullable<string>;
 };
 
+export type GraphNodeIdentity = Pick<GraphNodeSource, "id">;
+
 export type GraphNodeSource = {
   appearances: GraphNodeAppearance[];
   avatar: Nullable<MediaView>;
@@ -350,12 +352,12 @@ export function computeVisibleGraphEdges({
   categoryFilter: Nullable<Set<RelationshipCategory>>;
   edges: GraphEdgeSource[];
   mode: CharacterGraphMode;
-  nodes: GraphNodeSource[];
+  nodes: GraphNodeIdentity[];
   readerContext: RelationshipReaderContext;
   revealEdgeIds: Set<string>;
   typeFilter: Nullable<Set<RelationshipType>>;
 }): PreparedEdge[] {
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const nodeIds = new Set(nodes.map((node) => node.id));
   const effectiveCategories = combineCategoryFilters({
     categoryFilter,
     modeCategories: computeModeCategories(mode),
@@ -370,7 +372,7 @@ export function computeVisibleGraphEdges({
     if (projection === null || projection.effective === null) {
       continue;
     }
-    if (!nodeById.has(edge.sourceCharacterId) || !nodeById.has(edge.targetCharacterId)) {
+    if (!nodeIds.has(edge.sourceCharacterId) || !nodeIds.has(edge.targetCharacterId)) {
       continue;
     }
 

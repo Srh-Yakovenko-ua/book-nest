@@ -15,7 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { assertNever } from "@/lib/assert-never";
 
 import type { CharacterBooksFilters, CharacterBooksTabView } from "../model/character-books-tab";
-import type { CharacterDetailsTarget } from "../model/character-routes";
+import type { CharacterExploreSummaryQuery } from "../model/character-explore-state";
+import type { CharacterScopedTab } from "../model/character-routes";
 
 import {
   CHARACTER_BOOKS_LIST,
@@ -53,17 +54,19 @@ type CharacterBooksTabContentProps = CharacterBooksListProps &
 type CharacterBooksTabProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  exploreSummary: CharacterExploreSummaryQuery;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
-  onOpenTarget: (target: CharacterDetailsTarget) => void;
-  renderNoteAction: (bookId: string) => ReactNode;
+  onOpenBookContent: (content: { bookId: string; tab: CharacterScopedTab }) => void;
+  renderAddMenu: (appearance: BookCharacterView) => ReactNode;
 };
 
 export function CharacterBooksTab({
   appearances,
   characterId,
+  exploreSummary,
   fallbackFocusRef,
-  onOpenTarget,
-  renderNoteAction,
+  onOpenBookContent,
+  renderAddMenu,
 }: CharacterBooksTabProps) {
   const [selectedBookId, setSelectedBookId] = useCharacterBookSelection();
   const [query, setQuery] = useState<string>(CHARACTER_BOOKS_LIST.noFilters.query);
@@ -110,15 +113,16 @@ export function CharacterBooksTab({
       <CharacterBooksTabContent
         appearances={appearances}
         characterId={characterId}
+        exploreSummary={exploreSummary}
         fallbackFocusRef={fallbackFocusRef}
         filters={{ query, withImpressions }}
         onAddAppearance={() => setAddOpen(true)}
         onBack={returnToList}
         onFiltersChange={changeFilters}
-        onOpenTarget={onOpenTarget}
+        onOpenBookContent={onOpenBookContent}
         onSelect={selectBook}
         onUnlinked={returnAfterUnlink}
-        renderNoteAction={renderNoteAction}
+        renderAddMenu={renderAddMenu}
         view={view}
       />
       <CharacterAddAppearanceDialog
@@ -258,15 +262,16 @@ function CharacterBooksList({
 function CharacterBooksTabContent({
   appearances,
   characterId,
+  exploreSummary,
   fallbackFocusRef,
   filters,
   onAddAppearance,
   onBack,
   onFiltersChange,
-  onOpenTarget,
+  onOpenBookContent,
   onSelect,
   onUnlinked,
-  renderNoteAction,
+  renderAddMenu,
   view,
 }: CharacterBooksTabContentProps) {
   const t = useTranslations("characters.page");
@@ -285,12 +290,13 @@ function CharacterBooksTabContent({
           <CharacterBookAppearance
             appearance={view.appearance}
             characterId={characterId}
+            exploreSummary={exploreSummary}
             fallbackFocusRef={fallbackFocusRef}
             key={view.appearance.bookId}
             onBack={view.canReturn ? onBack : null}
-            onOpenTarget={onOpenTarget}
+            onOpenBookContent={onOpenBookContent}
             onUnlinked={onUnlinked}
-            renderNoteAction={renderNoteAction}
+            renderAddMenu={renderAddMenu}
           />
         </div>
       );

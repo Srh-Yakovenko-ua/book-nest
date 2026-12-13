@@ -11,15 +11,7 @@ import { useTranslations } from "next-intl";
 
 import { ChipGroup } from "@/components/ui/chip-group";
 import { Multiselect } from "@/components/ui/multiselect";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
-import type { RelationshipBookOption } from "../model/relationship-adapter";
 import type {
   RelationshipAdvancedFilters,
   RelationshipCanonicalFilter,
@@ -28,14 +20,12 @@ import type {
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 
 const RELATIONSHIP_FILTERS = {
-  anyBook: "__any__",
   canonicalChoices: [
     { filter: null, key: "any" },
     { filter: "true", key: "canonical" },
     { filter: "false", key: "nonCanonical" },
   ],
 } as const satisfies {
-  anyBook: string;
   canonicalChoices: readonly { filter: Nullable<RelationshipCanonicalFilter>; key: string }[];
 };
 
@@ -43,35 +33,6 @@ type RelationshipFilterFieldProps = {
   draft: RelationshipAdvancedFilters;
   onChange: (patch: Partial<RelationshipAdvancedFilters>) => void;
 };
-
-export function RelationshipBookField({
-  bookOptions,
-  draft,
-  onChange,
-}: RelationshipFilterFieldProps & { bookOptions: readonly RelationshipBookOption[] }) {
-  const t = useTranslations("relationships.filters.book");
-
-  return (
-    <Select
-      onValueChange={(next) =>
-        onChange({ relBook: next === RELATIONSHIP_FILTERS.anyBook ? null : next })
-      }
-      value={draft.relBook ?? RELATIONSHIP_FILTERS.anyBook}
-    >
-      <SelectTrigger aria-label={t("label")} className="w-full data-[size=default]:h-10">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={RELATIONSHIP_FILTERS.anyBook}>{t("any")}</SelectItem>
-        {bookOptions.map((book) => (
-          <SelectItem key={book.id} value={book.id}>
-            {book.title}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 export function RelationshipCanonicalField({ draft, onChange }: RelationshipFilterFieldProps) {
   const t = useTranslations("relationships.filters.canonical");

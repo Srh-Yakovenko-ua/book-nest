@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import type {
   AncestryEdge,
   GraphEdgeSource,
+  GraphNodeIdentity,
   GraphNodeSource,
   PreparedEdge,
 } from "./character-graph.js";
@@ -60,20 +61,31 @@ const AUXILIARY_TYPES: ReadonlySet<RelationshipType> = new Set<RelationshipType>
   "ward_of",
 ]);
 
+export type FamilyTreeEdgeSelection = {
+  includedIds: Set<string>;
+  keptEdges: PreparedEdge[];
+  keptLineageLinks: LineageLink[];
+  truncated: boolean;
+};
+
 export type LineageLink = {
   edge: PreparedEdge;
   view: FamilyTreeLineageView;
 };
 
-type BuildFamilyTreeInput = {
+type BuildFamilyTreeInput = Omit<FamilyTreeSelectionInput, "nodes"> & {
+  nodes: GraphNodeSource[];
+  partNumberById: Map<string, Nullable<number>>;
+};
+
+type FamilyTreeSelectionInput = {
   ancestors: number;
   descendants: number;
   edgeLimit: number;
   edges: GraphEdgeSource[];
   focusCharacterId: string;
   nodeLimit: number;
-  nodes: GraphNodeSource[];
-  partNumberById: Map<string, Nullable<number>>;
+  nodes: GraphNodeIdentity[];
   readerContext: RelationshipReaderContext;
 };
 
@@ -89,13 +101,106 @@ type RankedNode = {
 
 export function buildFamilyTreeGraph(input: BuildFamilyTreeInput): FamilyTreeGraphView {
   const nodeById = new Map(input.nodes.map((node) => [node.id, node]));
+  const { includedIds, keptEdges, keptLineageLinks, truncated } = selectFamilyTreeEdges(input);
+  const { diagnostics, lineage } = separateLineageConflicts(keptLineageLinks);
+
+  const degreeById = computeDegrees(keptEdges);
+  const nodes = [...includedIds]
+    .map((id) => nodeById.get(id))
+    .filter((node): node is GraphNodeSource => node !== undefined)
+    .map((node) =>
+      toGraphNodeView({
+        degree: degreeById.get(node.id) ?? 0,
+        node,
+        partNumberById: input.partNumberById,
+      }),
+    )
+    .sort(compareTreeNodes);
+  const edges = keptEdges
+    .map((edge) => toGraphEdgeView(edge))
+    .sort((left, right) => left.id.localeCompare(right.id));
+
+  return {
+    ancestors: input.ancestors,
+    descendants: input.descendants,
+    diagnostics,
+    edges,
+    focusCharacterId: input.focusCharacterId,
+    graphVersion: computeFamilyTreeVersion({ edges, input, lineage, nodes }),
+    hiddenContent: {
+      hasHiddenEdges: false,
+      hasLockedEdges: false,
+      truncated,
+    },
+    lineage,
+    nodes,
+    projection: "family_tree",
+    updatedAt: computeUpdatedAt({ edges: keptEdges, nodeById, nodeIds: includedIds }),
+  };
+}
+
+export function collectLineageLinks(edges: PreparedEdge[]): LineageLink[] {
+  const links: LineageLink[] = [];
+  for (const edge of edges) {
+    const rule = edge.type === null ? undefined : LINEAGE_RULES.get(edge.type);
+    if (rule === undefined || edge.directionality !== "directed") {
+      continue;
+    }
+    const parentId = rule.parentSide === "source" ? edge.source : edge.target;
+    const childId = rule.parentSide === "source" ? edge.target : edge.source;
+    if (parentId === childId) {
+      continue;
+    }
+    links.push({
+      edge,
+      view: { childId, kind: rule.kind, parentId, relationshipId: edge.id },
+    });
+  }
+  return links;
+}
+
+export function collectVisibleFamilyEdges({
+  edges,
+  nodes,
+  readerContext,
+}: {
+  edges: GraphEdgeSource[];
+  nodes: GraphNodeIdentity[];
+  readerContext: RelationshipReaderContext;
+}): PreparedEdge[] {
+  return computeVisibleGraphEdges({
+    categoryFilter: new Set<RelationshipCategory>(["family"]),
+    edges,
+    mode: "all",
+    nodes,
+    readerContext,
+    revealEdgeIds: new Set(),
+    typeFilter: null,
+  }).filter((edge) => !edge.typeHidden && edge.type !== null);
+}
+
+export function compareTreeNodes(
+  left: CharacterGraphNodeView,
+  right: CharacterGraphNodeView,
+): number {
+  return (
+    UKRAINIAN_COLLATION.compare(left.displayName, right.displayName) ||
+    left.id.localeCompare(right.id)
+  );
+}
+
+export function isAuxiliaryEdge(edge: PreparedEdge): boolean {
+  return edge.type !== null && AUXILIARY_TYPES.has(edge.type);
+}
+
+export function selectFamilyTreeEdges(input: FamilyTreeSelectionInput): FamilyTreeEdgeSelection {
   const familyEdges = collectVisibleFamilyEdges({
     edges: input.edges,
     nodes: input.nodes,
     readerContext: input.readerContext,
   });
   const links = collectLineageLinks(familyEdges);
-  const ranked = nodeById.has(input.focusCharacterId)
+  const ranked = input.nodes.some((node) => node.id === input.focusCharacterId)
     ? rankLineageNodes({
         ancestors: input.ancestors,
         descendants: input.descendants,
@@ -139,100 +244,16 @@ export function buildFamilyTreeGraph(input: BuildFamilyTreeInput): FamilyTreeGra
     input.edgeLimit,
   );
   const keptEdgeIds = new Set(keptEdges.map((edge) => edge.id));
-  const { diagnostics, lineage } = separateLineageConflicts(
-    lineageLinks.filter((link) => keptEdgeIds.has(link.edge.id)),
-  );
-
-  const degreeById = computeDegrees(keptEdges);
-  const nodes = [...includedIds]
-    .map((id) => nodeById.get(id))
-    .filter((node): node is GraphNodeSource => node !== undefined)
-    .map((node) =>
-      toGraphNodeView({
-        degree: degreeById.get(node.id) ?? 0,
-        node,
-        partNumberById: input.partNumberById,
-      }),
-    )
-    .sort(compareTreeNodes);
-  const edges = keptEdges
-    .map((edge) => toGraphEdgeView(edge))
-    .sort((left, right) => left.id.localeCompare(right.id));
 
   return {
-    ancestors: input.ancestors,
-    descendants: input.descendants,
-    diagnostics,
-    edges,
-    focusCharacterId: input.focusCharacterId,
-    graphVersion: computeFamilyTreeVersion({ edges, input, lineage, nodes }),
-    hiddenContent: {
-      hasHiddenEdges: false,
-      hasLockedEdges: false,
-      truncated:
-        ranked.length > rankedIds.length ||
-        sideNodesDropped ||
-        keptEdges.length < lineageLinks.length + auxiliaryEdges.length,
-    },
-    lineage,
-    nodes,
-    projection: "family_tree",
-    updatedAt: computeUpdatedAt({ edges: keptEdges, nodeById, nodeIds: includedIds }),
+    includedIds,
+    keptEdges,
+    keptLineageLinks: lineageLinks.filter((link) => keptEdgeIds.has(link.edge.id)),
+    truncated:
+      ranked.length > rankedIds.length ||
+      sideNodesDropped ||
+      keptEdges.length < lineageLinks.length + auxiliaryEdges.length,
   };
-}
-
-export function collectLineageLinks(edges: PreparedEdge[]): LineageLink[] {
-  const links: LineageLink[] = [];
-  for (const edge of edges) {
-    const rule = edge.type === null ? undefined : LINEAGE_RULES.get(edge.type);
-    if (rule === undefined || edge.directionality !== "directed") {
-      continue;
-    }
-    const parentId = rule.parentSide === "source" ? edge.source : edge.target;
-    const childId = rule.parentSide === "source" ? edge.target : edge.source;
-    if (parentId === childId) {
-      continue;
-    }
-    links.push({
-      edge,
-      view: { childId, kind: rule.kind, parentId, relationshipId: edge.id },
-    });
-  }
-  return links;
-}
-
-export function collectVisibleFamilyEdges({
-  edges,
-  nodes,
-  readerContext,
-}: {
-  edges: GraphEdgeSource[];
-  nodes: GraphNodeSource[];
-  readerContext: RelationshipReaderContext;
-}): PreparedEdge[] {
-  return computeVisibleGraphEdges({
-    categoryFilter: new Set<RelationshipCategory>(["family"]),
-    edges,
-    mode: "all",
-    nodes,
-    readerContext,
-    revealEdgeIds: new Set(),
-    typeFilter: null,
-  }).filter((edge) => !edge.typeHidden && edge.type !== null);
-}
-
-export function compareTreeNodes(
-  left: CharacterGraphNodeView,
-  right: CharacterGraphNodeView,
-): number {
-  return (
-    UKRAINIAN_COLLATION.compare(left.displayName, right.displayName) ||
-    left.id.localeCompare(right.id)
-  );
-}
-
-export function isAuxiliaryEdge(edge: PreparedEdge): boolean {
-  return edge.type !== null && AUXILIARY_TYPES.has(edge.type);
 }
 
 export function separateLineageConflicts(links: LineageLink[]): {

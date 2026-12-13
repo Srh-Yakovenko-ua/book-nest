@@ -5933,6 +5933,91 @@ export const CharacterAggregateFactsControllerListResponse = zod.object({
 });
 
 /**
+ * @summary Summarize what can be explored about a character in each book
+ */
+export const CharacterExploreSummaryControllerGetSummaryParams = zod.object({
+  characterId: zod.string().describe("Character id"),
+});
+
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemFactsCountMin = 0;
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemFactsCountMax = 9007199254740991;
+
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemNotesCountMin = 0;
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemNotesCountMax = 9007199254740991;
+
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsAllMin = 0;
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsAllMax = 9007199254740991;
+
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsByCategoryMinOne = 0;
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsByCategoryMaxOne = 9007199254740991;
+
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelatedCharacterCountMin = 0;
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelatedCharacterCountMax = 9007199254740991;
+
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelationshipCountMin = 0;
+export const characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelationshipCountMax = 9007199254740991;
+
+export const CharacterExploreSummaryControllerGetSummaryResponse = zod.object({
+  books: zod.array(
+    zod.object({
+      bookId: zod.string(),
+      factsCount: zod
+        .int()
+        .min(characterExploreSummaryControllerGetSummaryResponseBooksItemFactsCountMin)
+        .max(characterExploreSummaryControllerGetSummaryResponseBooksItemFactsCountMax),
+      graph: zod.object({
+        canExploreFamilyTree: zod.boolean(),
+        canExplorePerson: zod.boolean(),
+      }),
+      notesCount: zod
+        .int()
+        .min(characterExploreSummaryControllerGetSummaryResponseBooksItemNotesCountMin)
+        .max(characterExploreSummaryControllerGetSummaryResponseBooksItemNotesCountMax),
+      relationships: zod.object({
+        categoryCounts: zod.object({
+          all: zod
+            .int()
+            .min(
+              characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsAllMin,
+            )
+            .max(
+              characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsAllMax,
+            ),
+          byCategory: zod.record(
+            zod.string(),
+            zod
+              .int()
+              .min(
+                characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsByCategoryMinOne,
+              )
+              .max(
+                characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsCategoryCountsByCategoryMaxOne,
+              ),
+          ),
+        }),
+        relatedCharacterCount: zod
+          .int()
+          .min(
+            characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelatedCharacterCountMin,
+          )
+          .max(
+            characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelatedCharacterCountMax,
+          ),
+        relationshipCount: zod
+          .int()
+          .min(
+            characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelationshipCountMin,
+          )
+          .max(
+            characterExploreSummaryControllerGetSummaryResponseBooksItemRelationshipsRelationshipCountMax,
+          ),
+      }),
+    }),
+  ),
+  characterId: zod.string(),
+});
+
+/**
  * @summary List the custom character roles and statuses the user has already typed
  */
 export const characterCustomLabelsControllerListResponseRolesItemCountMin = 0;

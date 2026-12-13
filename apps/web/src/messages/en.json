@@ -6862,11 +6862,21 @@
     "characterTab": {
       "title": "Character notes",
       "empty": {
-        "title": "No notes about this character yet",
-        "description": "Keep your thoughts and observations while reading."
+        "title": "This character has no notes yet",
+        "bookTitle": "No notes in this book yet",
+        "description": "Write down interesting details, observations and thoughts about the character as you read."
+      },
+      "emptySearch": {
+        "title": "Nothing found",
+        "description": "Try changing your search query.",
+        "clearAll": "Clear search and filters"
+      },
+      "selectedBooks": {
+        "label": "Selected books ({count})",
+        "withTitles": "Selected books ({count}): {titles}"
       },
       "noBooks": {
-        "title": "This character is not in any book yet",
+        "title": "This character has no book appearances yet",
         "description": "Notes belong to a book. Add the character to a book to write notes.",
         "action": "Add to a book"
       },
@@ -8690,8 +8700,9 @@
         "title": "Delete this fact?"
       },
       "empty": {
+        "bookTitle": "No facts in this book yet",
         "description": "Separate facts about this character will appear here.",
-        "title": "No facts yet"
+        "title": "This character has no facts yet"
       },
       "emptySearch": {
         "clear": "Clear search",
@@ -8699,11 +8710,6 @@
         "title": "Nothing found"
       },
       "error": "Couldn't load facts. Please try again.",
-      "filter": {
-        "all": "All books",
-        "label": "Book",
-        "source": "Source: {title}"
-      },
       "form": {
         "book": "Book",
         "bookCaption": "Book: {title}",
@@ -8750,7 +8756,7 @@
       "noAppearances": {
         "action": "Go to books",
         "description": "Facts are kept separately for each book. Add this character to a book to keep its facts.",
-        "title": "This character isn't in any book yet"
+        "title": "This character has no book appearances yet"
       },
       "page": "p. {page}",
       "search": {
@@ -8892,8 +8898,10 @@
           "overridesGlobal": "Only for this book. Overall attitude: {attitude}",
           "overridesUnset": "Only for this book. Overall attitude: not set"
         },
+        "allRelationships": "All relationships",
         "explore": {
           "chooseBook": "The relationship map and the family tree are built for a single book.",
+          "error": "Couldn’t load the data.",
           "personHint": "A map of their relationships",
           "picker": {
             "books": "Books with the character",
@@ -8907,9 +8915,7 @@
             }
           },
           "title": "Explore the character",
-          "treeHint": "Family and generations",
-          "unlinked": "The relationship map and the family tree appear once the character is linked to a book.",
-          "unlinkedAction": "Go to books"
+          "treeHint": "Family and generations"
         },
         "factsHeading": "Character facts",
         "grow": {
@@ -8976,6 +8982,13 @@
             "edit": "Edit in this book",
             "menu": "Actions in this book"
           },
+          "add": {
+            "action": "Add",
+            "fact": "Fact",
+            "needsAnotherCharacter": "To add a relationship, the book needs one more character",
+            "note": "Note",
+            "relationship": "Relationship"
+          },
           "addAppearance": {
             "action": "Add to a book",
             "book": "Book",
@@ -9007,12 +9020,10 @@
             "title": "The character doesn’t appear in any book yet"
           },
           "explore": {
-            "facts": "Facts in this book",
-            "graph": "Relationship map",
-            "notes": "Notes for this book",
-            "relationships": "Relationships in this book",
-            "title": "Explore in this book",
-            "tree": "Family tree"
+            "facts": "Facts in this book: {count}",
+            "notes": "Notes in this book: {count}",
+            "relationships": "Relationships in this book: {count}",
+            "title": "Explore in this book"
           },
           "filters": {
             "clearSearch": "Clear search",
@@ -9041,11 +9052,13 @@
           "retry": "Try again",
           "title": "Recent facts"
         },
-        "relationshipsContext": {
-          "active": "Showing relationships in “{title}”.",
-          "showAll": "Show all relationships",
-          "unknownDescription": "The character is not linked to this book, or the book is unavailable, so its relationships are not shown.",
-          "unknownTitle": "Book unavailable"
+        "bookContext": {
+          "all": "All books",
+          "label": "Book"
+        },
+        "contextRecovery": {
+          "showAllBooks": "Show all books",
+          "title": "This book is no longer available"
         },
         "relationshipsTitle": "Character’s circle",
         "stats": {
@@ -11055,10 +11068,6 @@
     },
     "filters": {
       "apply": "Apply",
-      "book": {
-        "any": "All books",
-        "label": "Book"
-      },
       "canonical": {
         "any": "All",
         "canonical": "Canon only",
@@ -11066,7 +11075,7 @@
         "nonCanonical": "Non-canon only"
       },
       "clear": "Reset filters",
-      "description": "Narrow the list by type, state and book.",
+      "description": "Narrow the list by type, status and canon.",
       "statuses": "Status",
       "title": "Relationship filters",
       "trigger": "Filters",
@@ -11212,7 +11221,21 @@
       "halfSiblingRole": "{gender, select, female {Half-sister} male {Half-brother} other {Half-sibling}}",
       "heading": "Character relationships",
       "noResults": {
-        "title": "No relationships found"
+        "filters": {
+          "clear": "Reset filters",
+          "description": "Try changing or resetting the filters.",
+          "title": "No relationships match these filters"
+        },
+        "search": {
+          "clear": "Clear search",
+          "description": "Try changing your search query.",
+          "title": "Nothing found"
+        },
+        "searchAndFilters": {
+          "clear": "Clear search and filters",
+          "description": "Try changing the search or the filters.",
+          "title": "Nothing found"
+        }
       },
       "rowMenu": "Relationship actions: {name}, {role}",
       "summary": "{characters, plural, one {# character} other {# characters}} · {relationships, plural, one {# relationship} other {# relationships}}"
@@ -11246,6 +11269,7 @@
           "title": "No relationships in this book yet"
         },
         "character": {
+          "bookTitle": "No relationships in this book yet",
           "description": "Relationships of this character with other characters will appear here.",
           "title": "This character has no relationships yet"
         },
@@ -11391,7 +11415,7 @@
       "unknown": "Unknown"
     },
     "summary": {
-      "all": "All relationships ({count})",
+      "all": "View all ({count})",
       "categoriesLabel": "Relationships by category",
       "categoryLabel": "{category}: {count, plural, one {# relationship} other {# relationships}}",
       "empty": "This character has no relationships yet.",

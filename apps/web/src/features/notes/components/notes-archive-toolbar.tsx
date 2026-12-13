@@ -5,6 +5,8 @@ import type { Nullable } from "@app/shared";
 import { LayoutGrid, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import type { ActiveFilterChip } from "@/components/catalog/active-filters";
+
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { MobileSortSheet } from "@/components/ui/mobile-sort-sheet";
 import { Segmented } from "@/components/ui/segmented";
@@ -32,6 +34,7 @@ import { NotesQuickChips } from "./notes-quick-chips";
 
 type NotesArchiveToolbarProps = {
   counter: Nullable<string>;
+  externalChips?: readonly ActiveFilterChip[];
   facets: NotesArchiveFacets | undefined;
   facetsPending: boolean;
   query: UseNotesArchiveQueryResult;
@@ -39,6 +42,7 @@ type NotesArchiveToolbarProps = {
 
 export function NotesArchiveToolbar({
   counter,
+  externalChips = [],
   facets,
   facetsPending,
   query,
@@ -46,6 +50,15 @@ export function NotesArchiveToolbar({
   const t = useTranslations("notes.archive");
   const tCommon = useTranslations("common");
   const { config, state } = query;
+
+  function removeExternalChips() {
+    for (const chip of externalChips) chip.onRemove();
+  }
+
+  function clearAll() {
+    query.clearAll();
+    removeExternalChips();
+  }
 
   return (
     <div className="@container flex flex-col gap-3">
@@ -110,6 +123,7 @@ export function NotesArchiveToolbar({
             config={config}
             facets={facets}
             onApply={query.applyAdvanced}
+            onReset={removeExternalChips}
             values={notesAdvancedValues(state)}
           />
 
@@ -144,8 +158,9 @@ export function NotesArchiveToolbar({
 
       <NotesActiveFilters
         entries={query.activeFilters}
+        externalChips={externalChips}
         facets={facets}
-        onClearAll={query.clearAll}
+        onClearAll={clearAll}
         onRemove={query.removeFilter}
       />
 

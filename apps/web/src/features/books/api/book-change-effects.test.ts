@@ -58,6 +58,15 @@ describe("bookChangeEffects", () => {
     expect(staleFlags(client, keys)).toEqual([true, true, false]);
   });
 
+  it("refreshes the explore summaries of every character after books are deleted", async () => {
+    const keys = [characterKeys.exploreSummary("char-1"), KEYS.unrelated];
+    const client = seededClient(keys);
+
+    await bookChangeEffects.booksRemoved(client, ["book-1"]);
+
+    expect(staleFlags(client, keys)).toEqual([true, false]);
+  });
+
   it("refreshes the custom lists after books are deleted", async () => {
     const keys = [KEYS.listDetail, KEYS.listIndex, KEYS.unrelated];
     const client = seededClient(keys);

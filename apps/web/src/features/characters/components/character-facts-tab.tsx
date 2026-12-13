@@ -1,29 +1,44 @@
 "use client";
 
-import type { BookCharacterView } from "@app/shared";
+import type { BookCharacterView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { EmptyState } from "@/components/empty-state";
 
+import type { CharacterBookContext } from "../model/character-book-context";
+
+import { CharacterContextRecovery } from "./character-context-recovery";
 import { CharacterFactsList } from "./character-facts-list";
 
 type CharacterFactsTabProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  context: CharacterBookContext;
   onOpenBooks: () => void;
+  onRecover: () => void;
+  onSelectBook: (bookId: Nullable<string>) => void;
+  unfilteredTotal: Nullable<number>;
 };
 
 export function CharacterFactsTab({
   appearances,
   characterId,
+  context,
   onOpenBooks,
+  onRecover,
+  onSelectBook,
+  unfilteredTotal,
 }: CharacterFactsTabProps) {
   const t = useTranslations("characters.facts.noAppearances");
   const tHub = useTranslations("characters.page.hub");
 
-  if (appearances.length === 0) {
+  if (context.kind === "unavailable") {
+    return <CharacterContextRecovery heading={tHub("factsHeading")} onShowAllBooks={onRecover} />;
+  }
+
+  if (context.kind === "unlinked") {
     return (
       <section className="flex flex-col gap-4">
         <DetailSectionHeader title={tHub("factsHeading")} />
@@ -40,5 +55,13 @@ export function CharacterFactsTab({
     );
   }
 
-  return <CharacterFactsList appearances={appearances} characterId={characterId} />;
+  return (
+    <CharacterFactsList
+      appearances={appearances}
+      characterId={characterId}
+      context={context}
+      onSelectBook={onSelectBook}
+      unfilteredTotal={unfilteredTotal}
+    />
+  );
 }

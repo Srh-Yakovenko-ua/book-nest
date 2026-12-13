@@ -12,6 +12,7 @@ export async function refreshCharacterFacts(
   queryClient: QueryClient,
   { characterId }: { characterId: string },
 ): Promise<void> {
+  void queryClient.invalidateQueries({ queryKey: characterKeys.exploreSummary(characterId) });
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: characterKeys.factsCharacterScope(characterId) }),
     queryClient.invalidateQueries({

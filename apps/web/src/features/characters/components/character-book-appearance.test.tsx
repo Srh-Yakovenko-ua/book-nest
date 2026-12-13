@@ -1,17 +1,23 @@
 import "@testing-library/jest-dom/vitest";
-import type { Nullable } from "@app/shared";
+import type { CharacterBookExploreSummaryView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { useRef } from "react";
+import { act, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import type { CharacterScopedTab } from "../model/character-routes";
+
+import { characterKeys } from "../api/character-keys";
+import { useCharacterExploreSummary } from "../api/use-character-explore-summary";
 import {
   makeBookCharacterView,
   makeCharacterAppearanceBook,
+  makeCharacterBookExploreSummary,
   makeCharacterDetails,
+  makeRelationshipCategoryCounts,
 } from "../model/characters.fixtures";
 import { CharacterBookAppearance } from "./character-book-appearance";
 
@@ -29,6 +35,11 @@ vi.mock("sonner", () => ({
 }));
 
 const books = messages.characters.page.hub.books;
+const explore = messages.characters.page.hub.explore;
+
+const FACTS = "Факти в цій книзі: 3";
+const NOTES = "Нотатки в цій книзі: 5";
+const RELATIONSHIPS = "Зв’язки в цій книзі: 7";
 
 const appearance = makeBookCharacterView({
   book: makeCharacterAppearanceBook({ id: "book-2", title: "Меч призначення" }),
@@ -36,19 +47,33 @@ const appearance = makeBookCharacterView({
   id: "appearance-book-2",
 });
 
+const CONTENT_OF_EVERY_KIND: Partial<CharacterBookExploreSummaryView> = {
+  factsCount: 3,
+  notesCount: 5,
+  relationships: {
+    categoryCounts: makeRelationshipCategoryCounts({ family: 7 }),
+    relatedCharacterCount: 4,
+    relationshipCount: 7,
+  },
+};
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+
+type BookContent = { bookId: string; tab: CharacterScopedTab };
 
 let contextRequests: string[];
 let respondToDetails: () => Promise<Response>;
+let respondToSummary: () => Promise<Response>;
 
 function AppearanceHarness({
   onBack,
-  onOpenTarget,
+  onOpenBookContent,
 }: {
   onBack: Nullable<() => void>;
-  onOpenTarget: (target: unknown) => void;
+  onOpenBookContent: (content: BookContent) => void;
 }) {
   const fallbackFocusRef = useRef<HTMLButtonElement>(null);
+  const exploreSummary = useCharacterExploreSummary({ characterId: "char-1" });
 
   return (
     <>
@@ -58,11 +83,12 @@ function AppearanceHarness({
       <CharacterBookAppearance
         appearance={appearance}
         characterId="char-1"
+        exploreSummary={exploreSummary}
         fallbackFocusRef={fallbackFocusRef}
         onBack={onBack}
-        onOpenTarget={onOpenTarget}
+        onOpenBookContent={onOpenBookContent}
         onUnlinked={vi.fn()}
-        renderNoteAction={() => null}
+        renderAddMenu={({ book }) => <button type="button">Додати до «{book.title}»</button>}
       />
     </>
   );
@@ -77,18 +103,38 @@ function detailsResponse(status = 200): Response {
   );
 }
 
+function serveBookSummary(overrides: Partial<CharacterBookExploreSummaryView>) {
+  respondToSummary = () =>
+    Promise.resolve(
+      summaryResponse([
+        makeCharacterBookExploreSummary({ bookId: "book-1", factsCount: 11, notesCount: 12 }),
+        makeCharacterBookExploreSummary({ bookId: "book-2", ...overrides }),
+      ]),
+    );
+}
+
 function showAppearance({ withBack = true }: { withBack?: boolean } = {}) {
   const onBack = vi.fn();
-  const onOpenTarget = vi.fn<(target: unknown) => void>();
-  renderWithProviders(
-    <AppearanceHarness onBack={withBack ? onBack : null} onOpenTarget={onOpenTarget} />,
+  const onOpenBookContent = vi.fn<(content: BookContent) => void>();
+  const { queryClient } = renderWithProviders(
+    <AppearanceHarness onBack={withBack ? onBack : null} onOpenBookContent={onOpenBookContent} />,
   );
-  return { onBack, onOpenTarget };
+  return { onBack, onOpenBookContent, queryClient };
+}
+
+function summaryResponse(summaries: CharacterBookExploreSummaryView[], status = 200): Response {
+  return new Response(
+    JSON.stringify(
+      status === 200 ? { books: summaries, characterId: "char-1" } : { message: "boom" },
+    ),
+    { headers: { "Content-Type": "application/json" }, status },
+  );
 }
 
 beforeEach(() => {
   contextRequests = [];
   respondToDetails = () => Promise.resolve(detailsResponse());
+  serveBookSummary(CONTENT_OF_EVERY_KIND);
 
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
@@ -98,13 +144,8 @@ beforeEach(() => {
       contextRequests.push(url.searchParams.get("contextBookId") ?? "");
       return respondToDetails();
     }
-    if (method === "GET" && url.pathname === "/api/books/book-2/characters/char-1/facts") {
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 }),
-          { headers: { "Content-Type": "application/json" } },
-        ),
-      );
+    if (method === "GET" && url.pathname === "/api/characters/char-1/explore-summary") {
+      return respondToSummary();
     }
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });
@@ -126,7 +167,7 @@ describe("CharacterBookAppearance details", () => {
   it("asks for the character in the context of its own book", async () => {
     showAppearance();
 
-    await screen.findByRole("button", { name: books.explore.facts });
+    await screen.findByRole("heading", { name: books.profile.title });
 
     expect(contextRequests).toEqual(["book-2"]);
   });
@@ -136,7 +177,7 @@ describe("CharacterBookAppearance details", () => {
     showAppearance();
 
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByRole("button", { name: books.explore.facts })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: books.profile.title })).not.toBeInTheDocument();
   });
 
   it("keeps the book title and actions while its details load", () => {
@@ -144,6 +185,7 @@ describe("CharacterBookAppearance details", () => {
     showAppearance();
 
     expect(screen.getByRole("heading", { level: 2, name: "Меч призначення" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати до «Меч призначення»" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: books.actions.menu })).toBeInTheDocument();
   });
 
@@ -156,7 +198,109 @@ describe("CharacterBookAppearance details", () => {
     failing = false;
     await userEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
 
-    expect(await screen.findByRole("button", { name: books.explore.facts })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: books.profile.title })).toBeInTheDocument();
+  });
+});
+
+describe("CharacterBookAppearance book content", () => {
+  it("counts the facts, relationships and notes of this book", async () => {
+    showAppearance();
+
+    const buttons = await screen.findAllByRole("button", { name: / в цій книзі: \d+$/u });
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      FACTS,
+      RELATIONSHIPS,
+      NOTES,
+    ]);
+    expect(screen.getByRole("heading", { name: books.explore.title })).toBeInTheDocument();
+  });
+
+  it.each<{ missing: string; overrides: Partial<CharacterBookExploreSummaryView>; shown: string }>([
+    { missing: "Факти", overrides: { factsCount: 0 }, shown: NOTES },
+    { missing: "Нотатки", overrides: { notesCount: 0 }, shown: FACTS },
+    {
+      missing: "Зв’язки",
+      overrides: { relationships: makeCharacterBookExploreSummary().relationships },
+      shown: FACTS,
+    },
+  ])("leaves out $missing the book has none of", async ({ missing, overrides, shown }) => {
+    serveBookSummary({ ...CONTENT_OF_EVERY_KIND, ...overrides });
+    showAppearance();
+
+    expect(await screen.findByRole("button", { name: shown })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${missing} в цій книзі`, "u") }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no content block for a book without any content", async () => {
+    serveBookSummary({});
+    showAppearance();
+
+    await screen.findByRole("heading", { name: books.profile.title });
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: books.explore.title })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the profile and offers a retry when the content counts fail", async () => {
+    respondToSummary = () => Promise.resolve(summaryResponse([], 500));
+    showAppearance();
+
+    expect(await screen.findByText(explore.error)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: books.profile.title })).toBeInTheDocument();
+    serveBookSummary(CONTENT_OF_EVERY_KIND);
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(await screen.findByRole("button", { name: FACTS })).toBeInTheDocument();
+    expect(screen.queryByText(explore.error)).not.toBeInTheDocument();
+  });
+
+  it("keeps keyboard focus in the content block from the retry to the loaded counts", async () => {
+    respondToSummary = () => Promise.resolve(summaryResponse([], 500));
+    showAppearance();
+    const retry = await screen.findByRole("button", { name: messages.common.retry });
+    serveBookSummary(CONTENT_OF_EVERY_KIND);
+
+    act(() => retry.focus());
+    await userEvent.keyboard("{Enter}");
+    const facts = await screen.findByRole("button", { name: FACTS });
+
+    expect(document.body).not.toHaveFocus();
+    await userEvent.tab();
+    expect(facts).toHaveFocus();
+  });
+
+  it("hands the focus to the panel when the retried block turns out to be empty", async () => {
+    respondToSummary = () => Promise.resolve(summaryResponse([], 500));
+    showAppearance();
+    const retry = await screen.findByRole("button", { name: messages.common.retry });
+    serveBookSummary({});
+
+    act(() => retry.focus());
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Вкладки персонажа" })).toHaveFocus(),
+    );
+    expect(screen.queryByRole("heading", { name: books.explore.title })).not.toBeInTheDocument();
+  });
+
+  it("keeps the content counts when refreshing them fails", async () => {
+    const { queryClient } = showAppearance();
+    await screen.findByRole("button", { name: FACTS });
+
+    respondToSummary = () => Promise.resolve(summaryResponse([], 500));
+    await act(() => queryClient.refetchQueries({ queryKey: characterKeys.exploreSummaryScope() }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(characterKeys.exploreSummary("char-1"))?.status).toBe(
+        "error",
+      ),
+    );
+
+    expect(screen.getByRole("button", { name: FACTS })).toBeInTheDocument();
+    expect(screen.queryByText(explore.error)).not.toBeInTheDocument();
   });
 });
 
@@ -175,28 +319,28 @@ describe("CharacterBookAppearance navigation", () => {
     expect(screen.queryByRole("button", { name: books.back })).not.toBeInTheDocument();
   });
 
-  it.each([
-    { label: books.explore.facts, target: { factBookId: "book-2", tab: "facts" } },
-    {
-      label: books.explore.relationships,
-      target: { relContext: "book-2", tab: "relationships" },
-    },
-    { label: books.explore.notes, target: { noteBook: "book-2", tab: "notes" } },
-  ])("opens $label for this book", async ({ label, target }) => {
-    const { onOpenTarget } = showAppearance();
+  it.each<{ label: string; tab: CharacterScopedTab }>([
+    { label: FACTS, tab: "facts" },
+    { label: RELATIONSHIPS, tab: "relationships" },
+    { label: NOTES, tab: "notes" },
+  ])("opens the $tab of this book", async ({ label, tab }) => {
+    const { onOpenBookContent } = showAppearance();
 
     await userEvent.click(await screen.findByRole("button", { name: label }));
 
-    expect(onOpenTarget).toHaveBeenCalledExactlyOnceWith(target);
+    expect(onOpenBookContent).toHaveBeenCalledExactlyOnceWith({ bookId: "book-2", tab });
   });
 
-  it.each([books.explore.graph, books.explore.tree])("links %s to this book", async (label) => {
+  it("offers no map or tree even when the book has both", async () => {
+    serveBookSummary({
+      ...CONTENT_OF_EVERY_KIND,
+      graph: { canExploreFamilyTree: true, canExplorePerson: true },
+    });
     showAppearance();
 
-    expect(await screen.findByRole("link", { name: label })).toHaveAttribute(
-      "href",
-      expect.stringContaining("book-2"),
-    );
+    await screen.findByRole("button", { name: RELATIONSHIPS });
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
+    expect(hrefs.filter((href) => href.includes("/characters/graph"))).toEqual([]);
   });
 
   it("links the book page", () => {

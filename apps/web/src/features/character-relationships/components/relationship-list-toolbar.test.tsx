@@ -276,8 +276,8 @@ describe("RelationshipList book filter", () => {
       scope: SCOPES.characterGlobal,
     },
     {
-      expectedBookId: null,
-      name: "ignores the book of the URL for a character inside a book",
+      expectedBookId: FILTERED_BOOK_ID,
+      name: "applies the book of the URL for a character inside a book",
       scope: SCOPES.characterInBook,
     },
     {
@@ -297,32 +297,91 @@ describe("RelationshipList book filter", () => {
     expect(lastListRequest().get("bookId")).toBe(expectedBookId);
   });
 
-  it("ignores a book value that is not a book id", async () => {
+  it("sends the context book and the book of the URL together", async () => {
+    renderList({ scope: SCOPES.characterInBook, search: `?relBook=${FILTERED_BOOK_ID}` });
+
+    await waitForFirstRequest();
+    expect(lastListRequest().get("contextBookId")).toBe(BOOK_ID);
+    expect(lastListRequest().get("bookId")).toBe(FILTERED_BOOK_ID);
+  });
+
+  it("keeps a malformed book value in the request instead of widening the list", async () => {
     renderList({ scope: SCOPES.characterGlobal, search: "?relBook=book-2" });
 
     await waitForFirstRequest();
-    expect(lastListRequest().has("bookId")).toBe(false);
+    expect(lastListRequest().get("bookId")).toBe("book-2");
   });
 
-  it("offers the book filter in the global character view", async () => {
-    renderList({ bookOptions: BOOK_OPTIONS, scope: SCOPES.characterGlobal });
+  it.each([
+    { name: "in the global character view", scope: SCOPES.characterGlobal },
+    { name: "for a character inside a book", scope: SCOPES.characterInBook },
+  ])("offers no book in the filter panel $name", async ({ scope }) => {
+    renderList({
+      bookOptions: BOOK_OPTIONS,
+      scope,
+      search: `?relBook=${FILTERED_BOOK_ID}`,
+    });
     await waitForFirstRequest();
 
     const sheet = within(await openFilters());
 
-    expect(sheet.getByRole("combobox", { name: copy.filters.book.label })).toBeInTheDocument();
+    expect(sheet.getByRole("toolbar", { name: copy.filters.statuses })).toBeInTheDocument();
+    expect(sheet.queryByRole("combobox", { name: /книг/iu })).not.toBeInTheDocument();
+    expect(sheet.queryByText("Меч призначення")).not.toBeInTheDocument();
   });
 
-  it("offers no book filter for a character inside a book", async () => {
-    renderList({ bookOptions: BOOK_OPTIONS, scope: SCOPES.characterInBook });
+  it.each([
+    { expected: /^Фільтри$/u, name: "no number for the book alone", search: "" },
+    { expected: /^Фільтри\s*1$/u, name: "only the other filters", search: "&relCanon=true" },
+  ])("shows $name on the filters button", async ({ expected, search }) => {
+    renderList({
+      bookOptions: BOOK_OPTIONS,
+      scope: SCOPES.characterGlobal,
+      search: `?relBook=${FILTERED_BOOK_ID}${search}`,
+    });
     await waitForFirstRequest();
 
-    const sheet = within(await openFilters());
-
-    expect(sheet.getByRole("button", { name: copy.filters.apply })).toBeInTheDocument();
     expect(
-      sheet.queryByRole("combobox", { name: copy.filters.book.label }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`, "u") }),
+    ).toHaveTextContent(expected);
+  });
+
+  it("keeps the book of the URL when other filters are applied", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderList({
+      bookOptions: BOOK_OPTIONS,
+      onUrlUpdate: (event) => events.push(event),
+      scope: SCOPES.characterGlobal,
+      search: `?relBook=${FILTERED_BOOK_ID}`,
+    });
+    await waitForFirstRequest();
+
+    const sheet = within(await openFilters());
+    await userEvent.click(sheet.getByRole("radio", { name: copy.filters.canonical.canonical }));
+    await userEvent.click(sheet.getByRole("button", { name: copy.filters.apply }));
+
+    await waitFor(() => expect(lastUrl(events).get("relCanon")).toBe("true"));
+    expect(lastUrl(events).get("relBook")).toBe(FILTERED_BOOK_ID);
+    await waitFor(() => expect(lastListRequest().get("isCanonical")).toBe("true"));
+    expect(lastListRequest().get("bookId")).toBe(FILTERED_BOOK_ID);
+  });
+
+  it("clears the book of the URL when the filters are reset and applied", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderList({
+      bookOptions: BOOK_OPTIONS,
+      onUrlUpdate: (event) => events.push(event),
+      scope: SCOPES.characterGlobal,
+      search: `?tab=relationships&relBook=${FILTERED_BOOK_ID}`,
+    });
+    await waitForFirstRequest();
+
+    const sheet = within(await openFilters());
+    await userEvent.click(sheet.getByRole("button", { name: copy.filters.clear }));
+    await userEvent.click(sheet.getByRole("button", { name: copy.filters.apply }));
+
+    await waitFor(() => expect(Array.from(lastUrl(events).keys())).toEqual(["tab"]));
+    await waitFor(() => expect(lastListRequest().has("bookId")).toBe(false));
   });
 });
 

@@ -30,9 +30,9 @@ describe("useRelationshipListSearch", () => {
   });
 
   it("drops the values the list would not accept", () => {
-    expect(
-      relationshipSearchFrom("relBook=book-2&relCat=family,unknown&relSort=random&relCanon=maybe"),
-    ).toEqual({ relCat: "family" });
+    expect(relationshipSearchFrom("relCat=family,unknown&relSort=random&relCanon=maybe")).toEqual({
+      relCat: "family",
+    });
   });
 
   it("keeps a book filter that names a book", () => {

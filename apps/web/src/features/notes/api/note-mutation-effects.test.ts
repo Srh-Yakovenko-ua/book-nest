@@ -2,14 +2,26 @@ import type { NoteView, Paginator } from "@app/shared";
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { bookKeys } from "@/features/books/api/book-keys";
+import { characterKeys } from "@/features/characters/api/character-keys";
+import { queryClientWrapper, staleFlags, stalledQuery } from "@/test-query-cache";
 import { createTestQueryClient } from "@/test-utils";
 
 import { makeBookNote, makeSeriesNote } from "../model/notes.fixtures";
-import { refreshAfterNoteMutation, writeUpdatedNote } from "./note-mutation-effects";
+import {
+  cachedBookNoteCharacterIds,
+  refreshAfterNoteMutation,
+  writeUpdatedNote,
+} from "./note-mutation-effects";
 import { notesKeys } from "./notes-keys";
+import { useUpdateNote } from "./use-update-note";
+
+const CHARACTER_A = "11111111-1111-4111-8111-111111111111";
+const CHARACTER_B = "22222222-2222-4222-8222-222222222222";
+const CHARACTER_C = "33333333-3333-4333-8333-333333333333";
 
 async function invalidatedAfter(
   mutation: Parameters<typeof refreshAfterNoteMutation>[1],
@@ -22,6 +34,22 @@ async function invalidatedAfter(
   return spy.mock.calls.flatMap(([filters]) =>
     filters?.queryKey === undefined ? [] : [filters.queryKey],
   );
+}
+
+function linkedTo(...characterIds: string[]) {
+  return makeBookNote({
+    characters: characterIds.map((characterId) => ({
+      avatar: null,
+      characterId,
+      displayName: null,
+      name: characterId,
+      portrait: null,
+    })),
+  });
+}
+
+function page(items: NoteView[]): Paginator<NoteView> {
+  return { items, page: 1, pagesCount: 1, pageSize: 20, totalCount: items.length };
 }
 
 describe("refreshAfterNoteMutation overviews", () => {
@@ -85,7 +113,9 @@ describe("refreshAfterNoteMutation book queries", () => {
   );
 
   it("keeps the book detail fresh after a book note update", async () => {
-    expect(await staleAfter({ kind: "update", note: makeBookNote() })).toEqual({
+    expect(
+      await staleAfter({ kind: "update", note: makeBookNote(), previousCharacterIds: [] }),
+    ).toEqual({
       notedBookChapters: true,
       notedBookDeliveries: false,
       notedBookDetail: false,
@@ -94,40 +124,180 @@ describe("refreshAfterNoteMutation book queries", () => {
     });
   });
 
-  it.each(["create", "update", "delete"] as const)(
-    "leaves every book query alone after a series note %s",
-    async (kind) => {
-      expect(await staleAfter({ kind, note: makeSeriesNote() })).toEqual({
-        notedBookChapters: false,
-        notedBookDeliveries: false,
-        notedBookDetail: false,
-        otherBookChapters: false,
-        otherBookDetail: false,
-      });
-    },
+  it.each<Parameters<typeof refreshAfterNoteMutation>[1]>([
+    { kind: "create", note: makeSeriesNote() },
+    { kind: "update", note: makeSeriesNote(), previousCharacterIds: [] },
+    { kind: "delete", note: makeSeriesNote() },
+  ])("leaves every book query alone after a series note $kind", async (mutation) => {
+    expect(await staleAfter(mutation)).toEqual({
+      notedBookChapters: false,
+      notedBookDeliveries: false,
+      notedBookDetail: false,
+      otherBookChapters: false,
+      otherBookDetail: false,
+    });
+  });
+});
+
+describe("note mutations and the explore summaries of the linked characters", () => {
+  const SUMMARY_KEYS = [CHARACTER_A, CHARACTER_B, CHARACTER_C].map((characterId) =>
+    characterKeys.exploreSummary(characterId),
   );
+  const LIST_KEY = notesKeys.archiveList({
+    filter: "all",
+    pageSize: 20,
+    scope: "books",
+    sort: "newest",
+  });
+
+  function clientWithSummaries() {
+    const queryClient = new QueryClient();
+    for (const key of SUMMARY_KEYS) queryClient.setQueryData(key, {});
+    return queryClient;
+  }
+
+  async function saveNote(queryClient: QueryClient, saved: NoteView) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(saved), {
+            headers: { "Content-Type": "application/json" },
+            status: 200,
+          }),
+        ),
+      ),
+    );
+    const { result } = renderHook(() => useUpdateNote(), {
+      wrapper: queryClientWrapper(queryClient),
+    });
+    await act(() =>
+      result.current.mutateAsync({
+        input: { characterIds: saved.characters.map(({ characterId }) => characterId) },
+        noteId: saved.id,
+      }),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each<{
+    mutation: Parameters<typeof refreshAfterNoteMutation>[1];
+    name: string;
+    stale: boolean[];
+  }>([
+    {
+      mutation: { kind: "create", note: linkedTo(CHARACTER_A) },
+      name: "a created note touches its character",
+      stale: [true, false, false],
+    },
+    {
+      mutation: { kind: "delete", note: linkedTo(CHARACTER_A, CHARACTER_B) },
+      name: "a deleted note touches all its characters",
+      stale: [true, true, false],
+    },
+    {
+      mutation: {
+        kind: "update",
+        note: linkedTo(CHARACTER_B),
+        previousCharacterIds: [CHARACTER_A],
+      },
+      name: "a note moved to another character touches both",
+      stale: [true, true, false],
+    },
+    {
+      mutation: { kind: "update", note: linkedTo(), previousCharacterIds: [CHARACTER_A] },
+      name: "an unlinked note touches the character it left",
+      stale: [true, false, false],
+    },
+    {
+      mutation: { kind: "update", note: linkedTo(CHARACTER_A), previousCharacterIds: null },
+      name: "an update with unknown previous links touches the whole family",
+      stale: [true, true, true],
+    },
+    {
+      mutation: { kind: "update", note: linkedTo(), previousCharacterIds: [] },
+      name: "an update without links before and after touches nothing",
+      stale: [false, false, false],
+    },
+    {
+      mutation: { kind: "create", note: linkedTo() },
+      name: "a created note without links touches nothing",
+      stale: [false, false, false],
+    },
+    {
+      mutation: { kind: "update", note: makeSeriesNote(), previousCharacterIds: null },
+      name: "a series note touches nothing",
+      stale: [false, false, false],
+    },
+  ])("$name", async ({ mutation, stale }) => {
+    const queryClient = clientWithSummaries();
+
+    await refreshAfterNoteMutation(queryClient, mutation);
+
+    expect(staleFlags(queryClient, SUMMARY_KEYS)).toEqual(stale);
+  });
+
+  it("does not wait for a summary that never reloads", async () => {
+    const queryClient = clientWithSummaries();
+    const summaryKey = characterKeys.exploreSummary(CHARACTER_A);
+    const summary = stalledQuery(queryClient, summaryKey);
+
+    await refreshAfterNoteMutation(queryClient, { kind: "create", note: linkedTo(CHARACTER_A) });
+
+    expect(summary.queryFn).toHaveBeenCalledOnce();
+    expect(queryClient.getQueryState(summaryKey)?.fetchStatus).toBe("fetching");
+    summary.unsubscribe();
+  });
+
+  it("refreshes the character a saved note was unlinked from along with the new one", async () => {
+    const queryClient = clientWithSummaries();
+    queryClient.setQueryData(LIST_KEY, {
+      pageParams: [1],
+      pages: [page([linkedTo(CHARACTER_A)])],
+    });
+
+    await saveNote(queryClient, linkedTo(CHARACTER_B));
+
+    expect(staleFlags(queryClient, SUMMARY_KEYS)).toEqual([true, true, false]);
+  });
+
+  it("refreshes every summary when the saved note was never cached", async () => {
+    const queryClient = clientWithSummaries();
+
+    await saveNote(queryClient, linkedTo(CHARACTER_B));
+
+    expect(staleFlags(queryClient, SUMMARY_KEYS)).toEqual([true, true, true]);
+  });
+
+  it("collects the links of a note from every cached version of it", () => {
+    const queryClient = new QueryClient();
+    const otherNote = { ...linkedTo("other-character"), id: "note-2" };
+    queryClient.setQueryData(LIST_KEY, {
+      pageParams: [1],
+      pages: [page([otherNote]), page([linkedTo(CHARACTER_A)])],
+    });
+    queryClient.setQueryData(
+      notesKeys.characterPreview({ contextCharacterId: CHARACTER_B }),
+      page([linkedTo(CHARACTER_B)]),
+    );
+    queryClient.setQueryData(notesKeys.byBook("book-1"), {
+      notes: [linkedTo(CHARACTER_C)],
+      totalCount: 1,
+    });
+
+    expect(cachedBookNoteCharacterIds(queryClient, { noteId: "note-1" })).toEqual([
+      CHARACTER_A,
+      CHARACTER_B,
+      CHARACTER_C,
+    ]);
+    expect(cachedBookNoteCharacterIds(queryClient, { noteId: "note-3" })).toBeNull();
+  });
 });
 
 describe("writeUpdatedNote character scopes", () => {
-  const CHARACTER_A = "11111111-1111-4111-8111-111111111111";
-  const CHARACTER_B = "22222222-2222-4222-8222-222222222222";
-
-  function linkedTo(...characterIds: string[]) {
-    return makeBookNote({
-      characters: characterIds.map((characterId) => ({
-        avatar: null,
-        characterId,
-        displayName: null,
-        name: characterId,
-        portrait: null,
-      })),
-    });
-  }
-
-  function page(items: NoteView[]): Paginator<NoteView> {
-    return { items, page: 1, pagesCount: 1, pageSize: 20, totalCount: items.length };
-  }
-
   function seededClient(...stored: NoteView[]) {
     const queryClient = new QueryClient();
     const keys = {

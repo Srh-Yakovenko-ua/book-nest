@@ -78,7 +78,7 @@ export const CharacterRelationshipsControllerListQueryParams = zod.object({
     .regex(characterRelationshipsControllerListQueryBookIdRegExp)
     .optional()
     .describe(
-      "Only relationships with a visible state in this book (character scope without contextBookId)",
+      "Only relationships that also have a visible state in this book, judged by its saved reading progress (character scope only, narrows contextBookId when both are set)",
     ),
   categories: zod
     .array(
@@ -1011,7 +1011,9 @@ export const CharacterRelationshipsControllerListGroupsQueryParams = zod.object(
     .uuid()
     .regex(characterRelationshipsControllerListGroupsQueryBookIdRegExp)
     .optional()
-    .describe("Only relationships with a visible state in this book (without contextBookId)"),
+    .describe(
+      "Only relationships that also have a visible state in this book, judged by its saved reading progress (narrows contextBookId when both are set)",
+    ),
   categories: zod
     .array(
       zod.enum([

@@ -369,16 +369,6 @@ describe("GET /api/character-relationships query validation", () => {
     expect(res.body.errorsMessages).toEqual(includesErrorOn("bookId"));
   });
 
-  it("rejects a bookId on the character scope once a contextBookId is chosen", async () => {
-    const { accessToken } = await context.registerVerifyAndLogin();
-    const res = await listRequest(
-      accessToken,
-      characterScope(MISSING_ID, { bookId: MISSING_ID, contextBookId: MISSING_ID }),
-    );
-    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
-    expect(res.body.errorsMessages).toEqual(includesErrorOn("bookId"));
-  });
-
   it("rejects a reading position on the global character scope", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const res = await listRequest(accessToken, characterScope(MISSING_ID, { contextPage: 10 }));
@@ -434,6 +424,105 @@ describe("GET /api/character-relationships query validation", () => {
   it("returns 401 without an access token", async () => {
     const res = await request(app.getHttpServer()).get(LIST_PATH).query(bookScope(MISSING_ID));
     expect(res.status).toBe(HttpStatus.UNAUTHORIZED);
+  });
+});
+
+describe("GET /api/character-relationships bookId next to contextBookId", () => {
+  async function seedSharedAndScopeOnly(
+    token: string,
+  ): Promise<{ ged: string; scopeBookId: string; secondBookId: string; sharedEdge: string }> {
+    const scopeBookId = await createStandaloneBook(token, "Tehanu");
+    const secondBookId = await createStandaloneBook(token, "The Farthest Shore");
+    const [ged, tenar, lebannen] = await createCast(token, ["Ged", "Tenar", "Lebannen"]);
+    const sharedEdge = await createEdge(token, {
+      source: ged,
+      states: [
+        { bookId: scopeBookId, status: "ended" },
+        { bookId: secondBookId, status: "active" },
+      ],
+      target: tenar,
+    });
+    await createEdge(token, {
+      source: ged,
+      states: [{ bookId: scopeBookId, status: "ended" }],
+      target: lebannen,
+    });
+    return { ged, scopeBookId, secondBookId, sharedEdge };
+  }
+
+  it("returns only the relationships visible in both books", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedSharedAndScopeOnly(accessToken);
+
+    const page = await listPage(
+      accessToken,
+      characterScope(fixture.ged, {
+        bookId: fixture.secondBookId,
+        contextBookId: fixture.scopeBookId,
+      }),
+    );
+
+    expect(idsOf(page.items)).toEqual([fixture.sharedEdge]);
+    expect(page.totalCount).toBe(1);
+  });
+
+  it("reads the effective state and the status filter from the context book only", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedSharedAndScopeOnly(accessToken);
+    const narrowed = { bookId: fixture.secondBookId, contextBookId: fixture.scopeBookId };
+
+    const ended = await listPage(
+      accessToken,
+      characterScope(fixture.ged, { ...narrowed, statuses: "ended" }),
+    );
+    const active = await listPage(
+      accessToken,
+      characterScope(fixture.ged, { ...narrowed, statuses: "active" }),
+    );
+
+    expect(itemOf(ended, fixture.sharedEdge).effectiveState).toMatchObject({
+      bookId: fixture.scopeBookId,
+      status: "ended",
+    });
+    expect(active.totalCount).toBe(0);
+  });
+
+  it("never matches a bookId that is a future part of its series, like the global filter", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const trilogy = await seedTrilogy(accessToken, { part1: { finished: true } });
+    const [ged, tenar] = await createCast(accessToken, ["Ged", "Tenar"]);
+    await createEdge(accessToken, {
+      source: ged,
+      states: [{ bookId: trilogy.part1 }, { bookId: trilogy.part3 }],
+      target: tenar,
+    });
+
+    const scoped = await listPage(
+      accessToken,
+      characterScope(ged, { contextBookId: trilogy.part1 }),
+    );
+    const narrowed = await listPage(
+      accessToken,
+      characterScope(ged, { bookId: trilogy.part3, contextBookId: trilogy.part1 }),
+    );
+
+    expect(scoped.totalCount).toBe(1);
+    expect(narrowed.totalCount).toBe(0);
+  });
+
+  it("returns an empty list for a bookId that belongs to another user", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const foreignBookId = await createStandaloneBook(owner.accessToken, "The Other Wind");
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedSharedAndScopeOnly(accessToken);
+
+    const page = await listPage(
+      accessToken,
+      characterScope(fixture.ged, { bookId: foreignBookId, contextBookId: fixture.scopeBookId }),
+    );
+
+    expect(page.items).toEqual([]);
+    expect(page.totalCount).toBe(0);
   });
 });
 

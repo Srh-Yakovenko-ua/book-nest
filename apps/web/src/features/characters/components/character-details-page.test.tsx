@@ -3,6 +3,7 @@ import type {
   BookNotesFacetsView,
   CharacterAggregateFactView,
   CharacterAppearanceBook,
+  CharacterBookExploreSummaryView,
   CharacterDetailsView,
   CharacterFormView,
   MediaView,
@@ -39,9 +40,12 @@ import {
 } from "@/test-utils";
 
 import {
+  makeBookCharacterSummary,
   makeBookCharacterView,
+  makeCharacterBookExploreSummary,
   makeCharacterDetails,
   makeCharacterFact,
+  makeRelationshipCategoryCounts,
   SPECIES_REFS,
 } from "../model/characters.fixtures";
 import { CharacterDetailsPage } from "./character-details-page";
@@ -70,8 +74,11 @@ vi.mock("sonner", () => ({
 
 const fetchMock = vi.fn();
 
+const BOOK_CHARACTER_SUMMARY_PATH = /^\/api\/books\/[^/]+\/character-summary$/;
+
 const STUBBED_ROUTES = {
   details: "/api/characters/char-1",
+  exploreSummary: "/api/characters/char-1/explore-summary",
   facts: "/api/characters/char-1/facts",
   notes: "/api/notes/books",
   notesFacets: "/api/notes/books/facets",
@@ -88,6 +95,7 @@ const EMPTY_NOTES_FACETS: BookNotesFacetsView = {
 };
 
 let respondToDetails: (url: string) => Response;
+let respondToExploreSummary: () => Response;
 let respondToFacts: (url: URL) => Response;
 let respondToGroups: (url: URL) => Response;
 let respondToNotes: (url: URL) => Response;
@@ -136,6 +144,10 @@ function containerOf(element: HTMLElement, selector: string): HTMLElement {
 
 function contextualRequests(): URLSearchParams[] {
   return characterRequests().filter((query) => query.has("contextBookId"));
+}
+
+function exploreSummaryOf(...books: CharacterBookExploreSummaryView[]): Response {
+  return jsonResponse({ books, characterId: "char-1" });
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -192,9 +204,14 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   if (method === "PATCH" || method === "DELETE") {
     return Promise.resolve(jsonResponse(makeCharacterDetails()));
   }
+  if (BOOK_CHARACTER_SUMMARY_PATH.test(requestUrl.pathname)) {
+    return Promise.resolve(jsonResponse(makeBookCharacterSummary({ totalVisibleCharacters: 2 })));
+  }
   switch (requestUrl.pathname) {
     case STUBBED_ROUTES.details:
       return Promise.resolve(respondToDetails(url));
+    case STUBBED_ROUTES.exploreSummary:
+      return Promise.resolve(respondToExploreSummary());
     case STUBBED_ROUTES.facts:
       return Promise.resolve(respondToFacts(requestUrl));
     case STUBBED_ROUTES.notes:
@@ -241,6 +258,10 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   pageSearch = new URLSearchParams();
   respondWith(makeCharacterDetails({ appearances: [appearanceIn(firstBook)] }));
+  respondToExploreSummary = () =>
+    exploreSummaryOf(
+      ...[firstBook, secondBook].map(({ id }) => makeCharacterBookExploreSummary({ bookId: id })),
+    );
   respondToFacts = () => jsonResponse(pageOf([]));
   respondToGroups = () => jsonResponse(makeRelationshipGroupsPage([]));
   respondToNotes = () => jsonResponse(pageOf([]));
@@ -1399,7 +1420,10 @@ describe("CharacterDetailsPage relationships tab", () => {
   const ROSTER_PATH = /^\/api\/books\/[^/]+\/characters$/;
   const FACTS_PATH = /^\/api\/characters\/[^/]+\/facts$/;
   const CHARACTER_PATH = /^\/api\/characters\/[^/]+$/;
-  const contextCopy = messages.characters.page.hub.relationshipsContext;
+  const EXPLORE_SUMMARY_PATH = /^\/api\/characters\/[^/]+\/explore-summary$/;
+  const addCopy = messages.characters.page.hub.books.add;
+  const contextCopy = messages.characters.page.hub.bookContext;
+  const recoveryCopy = messages.characters.page.hub.contextRecovery;
   const MASKED_RELATIONSHIP = makeRelationshipListItem({
     relationship: makeMaskedRelationshipEdge(),
   });
@@ -1474,6 +1498,14 @@ describe("CharacterDetailsPage relationships tab", () => {
           jsonResponse(makeCharacterPage([makeRosterCharacter(RELATIONSHIP_FIXTURE.ciri)])),
         );
       }
+      if (BOOK_CHARACTER_SUMMARY_PATH.test(url.pathname)) {
+        return Promise.resolve(
+          jsonResponse(makeBookCharacterSummary({ totalVisibleCharacters: 2 })),
+        );
+      }
+      if (EXPLORE_SUMMARY_PATH.test(url.pathname)) {
+        return Promise.resolve(respondToExploreSummary());
+      }
       if (FACTS_PATH.test(url.pathname) || url.pathname === STUBBED_ROUTES.notes) {
         return Promise.resolve(jsonResponse(pageOf([])));
       }
@@ -1494,9 +1526,9 @@ describe("CharacterDetailsPage relationships tab", () => {
       "aria-selected",
       "true",
     );
-    expect(
-      screen.getByText(contextCopy.active.replace("{title}", firstBook.title)),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: contextCopy.label })).toHaveTextContent(
+      firstBook.title,
+    );
     expect(listRequests()).toContainEqual(
       expect.objectContaining({ characterId: "char-1", contextBookId: "book-1" }),
     );
@@ -1509,43 +1541,55 @@ describe("CharacterDetailsPage relationships tab", () => {
 
     expect(listRequests()).toContainEqual(expect.objectContaining({ characterId: "char-1" }));
     expect(listRequests().filter((query) => "contextBookId" in query)).toEqual([]);
-    expect(screen.queryByRole("button", { name: contextCopy.showAll })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: contextCopy.label })).toHaveTextContent(
+      contextCopy.all,
+    );
   });
 
   it("returns from the book to every relationship and drops relContext", async () => {
     const lastUrl = showPageLoggingUrl("tab=relationships&relContext=book-1");
 
-    await userEvent.click(await screen.findByRole("button", { name: contextCopy.showAll }));
+    await userEvent.click(await screen.findByRole("combobox", { name: contextCopy.label }));
+    await userEvent.click(await screen.findByRole("option", { name: contextCopy.all }));
 
     await waitFor(() => expect(lastUrl()).toEqual({ tab: "relationships" }));
-    expect(
-      screen.queryByText(contextCopy.active.replace("{title}", firstBook.title)),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: contextCopy.label })).toHaveTextContent(
+      contextCopy.all,
+    );
   });
 
   it("offers a way back to every relationship for a book the character is not in", async () => {
     const lastUrl = showPageLoggingUrl("tab=relationships&relContext=book-404");
 
-    expect(
-      await screen.findByRole("heading", { name: contextCopy.unknownTitle }),
-    ).toBeInTheDocument();
-    expect(listRequests().filter((query) => query.contextBookId === "book-404")).toEqual([]);
-
-    await userEvent.click(screen.getByRole("button", { name: contextCopy.showAll }));
+    await screen.findByRole("heading", { name: recoveryCopy.title });
+    await userEvent.click(screen.getByRole("button", { name: recoveryCopy.showAllBooks }));
 
     await waitFor(() => expect(lastUrl()).toEqual({ tab: "relationships" }));
     expect(await screen.findByRole("button", { name: OPEN_RELATIONSHIP })).toBeInTheDocument();
   });
 
-  it("offers the books of the character as a list filter without relContext", async () => {
-    renderPage("tab=relationships");
+  it("asks for no list while the book of relContext is unavailable", async () => {
+    renderPage("tab=relationships&relContext=book-404&relSort=newest");
 
-    await userEvent.click(await screen.findByRole("button", { name: copy.filters.trigger }));
-    const filters = await screen.findByRole("dialog", { name: copy.filters.title });
-    await userEvent.click(within(filters).getByRole("combobox", { name: copy.filters.book.label }));
+    await screen.findByRole("heading", { name: recoveryCopy.title });
+    await screen.findByRole("button", { name: "1 зв’язок" });
 
-    expect(await screen.findByRole("option", { name: firstBook.title })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: secondBook.title })).toBeInTheDocument();
+    expect(listRequests()).toEqual([
+      { characterId: "char-1", pageNumber: "1", pageSize: "20", sort: "name_asc" },
+    ]);
+  });
+
+  it("starts a relationship from an opened book for that book without asking for one", async () => {
+    renderPage("tab=books&bookId=book-2");
+
+    await userEvent.click(await screen.findByRole("button", { name: addCopy.action }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: addCopy.relationship }));
+
+    const editor = within(await screen.findByRole("dialog", { name: copy.editor.createTitle }));
+    expect(editor.getByText(secondBook.title)).toBeInTheDocument();
+    expect(
+      editor.queryByRole("combobox", { name: copy.editor.book.label }),
+    ).not.toBeInTheDocument();
   });
 
   it.each([
@@ -1556,7 +1600,7 @@ describe("CharacterDetailsPage relationships tab", () => {
     },
     {
       search: "tab=facts",
-      settled: () => screen.findByText(messages.characters.facts.empty.title),
+      settled: () => screen.findByRole("heading", { name: messages.characters.facts.empty.title }),
       tab: tabs.facts,
     },
   ])("asks only for the relationship summary on the $tab tab", async ({ search, settled }) => {
@@ -1737,7 +1781,7 @@ describe("CharacterDetailsPage relationship summary", () => {
     );
   });
 
-  it("opens the global list with the clicked category and keeps the compatible criteria", async () => {
+  it("opens the global list with only the clicked category and keeps the sort", async () => {
     const lastUrl = showPageLoggingUrl(
       "relContext=book-1&relQ=ціри&relCat=romantic&relCanon=true&relSort=newest&relType=partner_of",
     );
@@ -1748,13 +1792,7 @@ describe("CharacterDetailsPage relationship summary", () => {
       await screen.findByRole("tab", { name: new RegExp(`^${tabs.relationships}`, "u") }),
     ).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
-      expect(lastUrl()).toEqual({
-        relCanon: "true",
-        relCat: "family",
-        relQ: "ціри",
-        relSort: "newest",
-        tab: "relationships",
-      }),
+      expect(lastUrl()).toEqual({ relCat: "family", relSort: "newest", tab: "relationships" }),
     );
   });
 
@@ -1817,6 +1855,167 @@ describe("CharacterDetailsPage relationship summary", () => {
     );
     const booksPanel = screen.getByRole("tabpanel", { name: new RegExp(`^${tabs.books}`, "u") });
     await waitFor(() => expect(booksPanel).toHaveFocus());
+  });
+});
+
+describe("CharacterDetailsPage rail", () => {
+  const hub = messages.characters.page.hub;
+  const tabs = messages.characters.facts.tabs;
+  const views = messages.relationships.workspace.views;
+  const IN_ALL_BOOKS = "5 персонажів · 9 зв’язків";
+  const IN_SECOND_BOOK = "2 персонажі · 3 зв’язки";
+
+  function railCard(title: string) {
+    return within(
+      containerOf(
+        within(sidebar()).getByRole("heading", { level: 2, name: title }),
+        "[data-slot='card']",
+      ),
+    );
+  }
+
+  beforeEach(() => {
+    respondWith(
+      makeCharacterDetails({ appearances: [appearanceIn(firstBook), appearanceIn(secondBook)] }),
+    );
+    respondToExploreSummary = () =>
+      exploreSummaryOf(
+        makeCharacterBookExploreSummary({
+          bookId: firstBook.id,
+          graph: { canExploreFamilyTree: true, canExplorePerson: true },
+          relationships: {
+            categoryCounts: makeRelationshipCategoryCounts({ family: 6 }),
+            relatedCharacterCount: 4,
+            relationshipCount: 6,
+          },
+        }),
+        makeCharacterBookExploreSummary({
+          bookId: secondBook.id,
+          factsCount: 4,
+          graph: { canExploreFamilyTree: false, canExplorePerson: true },
+          notesCount: 6,
+          relationships: {
+            categoryCounts: makeRelationshipCategoryCounts({ romantic: 3 }),
+            relatedCharacterCount: 2,
+            relationshipCount: 3,
+          },
+        }),
+      );
+    respondToGroups = () =>
+      jsonResponse(
+        makeRelationshipGroupsPage([], {
+          categoryCounts: makeRelationshipCategoryCounts({ family: 6, romantic: 3 }),
+          relationshipCount: 9,
+          totalCount: 5,
+        }),
+      );
+  });
+
+  it.each([
+    { search: "tab=facts&factBookId=book-2", tab: tabs.facts },
+    { search: "tab=notes&noteBook=book-2&noteSort=page", tab: tabs.notes },
+    { search: "tab=books&bookId=book-2", tab: tabs.books },
+  ])("counts only the book chosen on the $tab tab and names it", async ({ search }) => {
+    renderPage(search);
+
+    expect(await screen.findByText(IN_SECOND_BOOK)).toBeInTheDocument();
+    expect(railCard(hub.relationshipsTitle).getByText(IN_SECOND_BOOK)).toBeInTheDocument();
+    expect(railCard(hub.relationshipsTitle).getByText(secondBook.title)).toBeInTheDocument();
+    expect(screen.queryByText(IN_ALL_BOOKS)).not.toBeInTheDocument();
+  });
+
+  it("counts every book on a content tab without a chosen book", async () => {
+    renderPage("tab=facts");
+
+    expect(await screen.findByText(IN_ALL_BOOKS)).toBeInTheDocument();
+    expect(railCard(hub.relationshipsTitle).getByText(hub.allRelationships)).toBeInTheDocument();
+  });
+
+  it("opens only the clicked category in the book of the rail", async () => {
+    const lastUrl = showPageLoggingUrl(
+      "tab=facts&factBookId=book-2&relQ=ціри&relCat=family&relSort=newest",
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Романтика: 3 зв’язки" }));
+
+    await waitFor(() =>
+      expect(lastUrl()).toEqual({
+        factBookId: "book-2",
+        relCat: "romantic",
+        relContext: "book-2",
+        relSort: "newest",
+        tab: "relationships",
+      }),
+    );
+  });
+
+  it("explores only the book of relContext on the relationships tab", async () => {
+    renderPage("tab=relationships&relContext=book-2");
+
+    expect(
+      await screen.findByRole("link", { name: new RegExp(`^${views.person}`, "u") }),
+    ).toHaveAttribute("href", "/books/book-2/characters/graph?characterId=char-1");
+    expect(railCard(hub.explore.title).getByText(secondBook.title)).toBeInTheDocument();
+    expect(railCard(hub.explore.title).queryByText(views.tree)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    "tab=relationships&relContext=book-404",
+    "tab=facts&factBookId=book-404",
+    "tab=notes&noteBook=book-404&noteSort=page",
+    "tab=books&bookId=book-404",
+  ])("hides the surroundings and the exploration of an unavailable book (%s)", async (search) => {
+    renderPage(search);
+
+    const rail = within(await screen.findByRole("complementary", { name: hub.railLabel }));
+    expect(rail.getByRole("heading", { name: hub.attitude.title })).toBeInTheDocument();
+    expect(rail.queryByRole("heading", { name: hub.relationshipsTitle })).not.toBeInTheDocument();
+    expect(rail.queryByRole("heading", { name: hub.explore.title })).not.toBeInTheDocument();
+  });
+
+  it.each(["tab=facts", "tab=relationships", "tab=books", "tab=notes"])(
+    "shows one rail below the content on the narrow %s",
+    async (search) => {
+      renderPage(search);
+
+      const panel = await screen.findByRole("tabpanel");
+      const rail = screen.getByRole("complementary", { name: hub.railLabel });
+
+      expect(screen.getAllByRole("heading", { name: hub.quickInfo })).toHaveLength(1);
+      expect(panel.compareDocumentPosition(rail)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+  );
+
+  it("keeps the blocks inside the narrow overview instead of a rail", async () => {
+    renderPage();
+
+    const overviewPanel = within(await screen.findByRole("tabpanel", { name: tabs.overview }));
+    expect(overviewPanel.getByRole("heading", { name: hub.quickInfo })).toBeInTheDocument();
+    expect(
+      overviewPanel.getByRole("heading", { name: hub.relationshipsTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: hub.railLabel })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      content: "Факти в цій книзі: 4",
+      expected: { factBookId: "book-2", tab: "facts" },
+    },
+    {
+      content: "Зв’язки в цій книзі: 3",
+      expected: { relContext: "book-2", tab: "relationships" },
+    },
+    {
+      content: "Нотатки в цій книзі: 6",
+      expected: { noteBook: "book-2", tab: "notes" },
+    },
+  ])("opens «$content» from the opened book for that book", async ({ content, expected }) => {
+    const lastUrl = showPageLoggingUrl("tab=books&bookId=book-2");
+
+    await userEvent.click(await screen.findByRole("button", { name: content }));
+
+    await waitFor(() => expect(lastUrl()).toEqual(expected));
   });
 });
 
@@ -1961,7 +2160,7 @@ describe("CharacterDetailsPage hero counters", () => {
     expect(within(list).queryByRole("button", { name: /фактів/u })).not.toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: /нотаток/u })).not.toBeInTheDocument();
     expect(
-      within(list).getByText(/Персонаж ще не з’являється в жодній книзі/u),
+      within(list).getByText(/Персонаж ще не має книжкових представлень/u),
     ).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(

@@ -31,6 +31,7 @@ const copy = messages.relationships;
 const BOOK_OPTIONS: readonly RelationshipBookOption[] = [RELATIONSHIP_FIXTURE.book];
 
 const SCOPES = {
+  book: { bookId: RELATIONSHIP_FIXTURE.book.id, kind: "book" },
   characterGlobal: {
     characterId: RELATIONSHIP_FIXTURE.geralt.id,
     contextBookId: null,
@@ -131,6 +132,16 @@ describe("useRelationshipFilterChips labels", () => {
     ).toEqual([copy.groups.chips.book]);
   });
 
+  it("names the book that narrows a character opened inside another book", () => {
+    expect(
+      labelsFrom({
+        bookOptions: [RELATIONSHIP_FIXTURE.book, RELATIONSHIP_FIXTURE.secondBook],
+        scope: SCOPES.characterInBook,
+        search: `relBook=${RELATIONSHIP_FIXTURE.secondBook.id}`,
+      }),
+    ).toEqual([RELATIONSHIP_FIXTURE.secondBook.title]);
+  });
+
   it("shows one chip for every category, type and status value", () => {
     expect(
       labelsFrom({
@@ -160,10 +171,10 @@ describe("useRelationshipFilterChips without a chip", () => {
     expect(labelsFrom({ search: "tab=relationships&relSort=name_desc" })).toEqual([]);
   });
 
-  it("shows no book chip for a character opened inside a book", () => {
+  it("shows no book chip inside a book list", () => {
     expect(
       labelsFrom({
-        scope: SCOPES.characterInBook,
+        scope: SCOPES.book,
         search: `relBook=${RELATIONSHIP_FIXTURE.book.id}&relType=ally_of`,
       }),
     ).toEqual([copy.types.ally_of]);

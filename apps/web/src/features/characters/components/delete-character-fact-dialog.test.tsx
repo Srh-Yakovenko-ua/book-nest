@@ -15,6 +15,8 @@ import {
   within,
 } from "@/test-utils";
 
+import type { CharacterBookContext } from "../model/character-book-context";
+
 import {
   makeBookCharacterView,
   makeCharacterAppearanceBook,
@@ -30,6 +32,8 @@ vi.mock("@/i18n/navigation", () => ({
   ),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
+
+type FactsListContext = Extract<CharacterBookContext, { kind: "book" } | { kind: "global" }>;
 
 mockIntersectionObserver();
 
@@ -95,10 +99,19 @@ function removeStored(factId: string) {
   storedFacts = storedFacts.filter((fact) => fact.id !== factId);
 }
 
-async function renderList(appearances = [appearanceIn(firstBook), appearanceIn(secondBook)]) {
+async function renderList({
+  appearances = [appearanceIn(firstBook), appearanceIn(secondBook)],
+  context = { kind: "global" },
+}: { appearances?: BookCharacterView[]; context?: FactsListContext } = {}) {
   renderWithProviders(
     <NuqsTestingAdapter>
-      <CharacterFactsList appearances={appearances} characterId="char-1" />
+      <CharacterFactsList
+        appearances={appearances}
+        characterId="char-1"
+        context={context}
+        onSelectBook={vi.fn()}
+        unfilteredTotal={null}
+      />
     </NuqsTestingAdapter>,
   );
   await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
@@ -198,7 +211,11 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
 
   it("deletes the fact of the only book through that book", async () => {
     storedFacts = [silverSword, wolfMedallion];
-    await renderList([appearanceIn(firstBook)]);
+    const onlyAppearance = appearanceIn(firstBook);
+    await renderList({
+      appearances: [onlyAppearance],
+      context: { appearance: onlyAppearance, kind: "book" },
+    });
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));

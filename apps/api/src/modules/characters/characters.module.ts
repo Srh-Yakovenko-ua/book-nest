@@ -4,6 +4,7 @@ import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/index.js";
 import { BooksModule } from "../books/index.js";
 import { MediaModule } from "../media/index.js";
+import { NotesModule } from "../notes/index.js";
 import { SpeciesModule } from "../species/index.js";
 import { TagsModule } from "../tags/index.js";
 import { BookCharacterGraphController } from "./api/book-character-graph.controller.js";
@@ -13,6 +14,7 @@ import { BookCharacterSummaryController } from "./api/book-character-summary.con
 import { BookCharactersController } from "./api/book-characters.controller.js";
 import { CharacterAggregateFactsController } from "./api/character-aggregate-facts.controller.js";
 import { CharacterCustomLabelsController } from "./api/character-custom-labels.controller.js";
+import { CharacterExploreSummaryController } from "./api/character-explore-summary.controller.js";
 import { CharacterFactsController } from "./api/character-facts.controller.js";
 import { CharacterFormsController } from "./api/character-forms.controller.js";
 import { CharacterGraphLayoutsController } from "./api/character-graph-layouts.controller.js";
@@ -34,6 +36,7 @@ import { CharacterAccessAsserter } from "./application/character-access.asserter
 import { CharacterAggregateFactsService } from "./application/character-aggregate-facts.service.js";
 import { CharacterCustomLabelsService } from "./application/character-custom-labels.service.js";
 import { CharacterDetailsAssembler } from "./application/character-details.assembler.js";
+import { CharacterExploreSummaryService } from "./application/character-explore-summary.service.js";
 import { CharacterFacetsService } from "./application/character-facets.service.js";
 import { CharacterFactsService } from "./application/character-facts.service.js";
 import { CharacterFormsService } from "./application/character-forms.service.js";
@@ -86,6 +89,7 @@ import { RelationshipRoleSuggestionsRepository } from "./infrastructure/relation
     CharacterTheoriesController,
     CharacterFactsController,
     CharacterAggregateFactsController,
+    CharacterExploreSummaryController,
     CharacterFormsController,
     CharacterCustomLabelsController,
     BookCharactersController,
@@ -104,6 +108,7 @@ import { RelationshipRoleSuggestionsRepository } from "./infrastructure/relation
     AuthModule,
     BooksModule,
     MediaModule,
+    NotesModule,
     SpeciesModule,
     TagsModule,
     BullModule.registerQueue({ name: CHARACTER_PURGE_QUEUE_NAME }),
@@ -145,6 +150,7 @@ import { RelationshipRoleSuggestionsRepository } from "./infrastructure/relation
     CharacterTheoriesRepository,
     CharacterFactsService,
     CharacterAggregateFactsService,
+    CharacterExploreSummaryService,
     CharacterFactsRepository,
     CharacterFormsService,
     CharacterFormsRepository,
