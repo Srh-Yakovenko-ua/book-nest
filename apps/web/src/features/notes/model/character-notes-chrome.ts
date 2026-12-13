@@ -18,6 +18,7 @@ export type CharacterNotesToolbarCounter =
 
 type CharacterNotesChromeInput = {
   hasCriteria: boolean;
+  hasKnownContent: boolean;
   isPending: boolean;
   listState: NotesArchiveListState;
   totalCount: number;
@@ -27,6 +28,7 @@ const UNCOUNTED_TOOLBAR: CharacterNotesToolbar = { counter: { kind: "none" }, ki
 
 export function characterNotesChrome({
   hasCriteria,
+  hasKnownContent,
   isPending,
   listState,
   totalCount,
@@ -46,8 +48,9 @@ export function characterNotesChrome({
     case "error":
       return { count: null, kind: "tools", toolbar: { kind: "hidden" } };
     case "loading":
-      if (isPending) return { kind: "headingOnly" };
-      return { count: null, kind: "tools", toolbar: UNCOUNTED_TOOLBAR };
+      if (!isPending) return { count: null, kind: "tools", toolbar: UNCOUNTED_TOOLBAR };
+      if (hasKnownContent) return { count: null, kind: "tools", toolbar: { kind: "skeleton" } };
+      return { kind: "headingOnly" };
     case "ready":
       if (listState.isRefreshing) {
         return {
@@ -66,7 +69,7 @@ function criteriaToolbar({
   isPending,
   listState,
   totalCount,
-}: Omit<CharacterNotesChromeInput, "hasCriteria">): CharacterNotesToolbar {
+}: Omit<CharacterNotesChromeInput, "hasCriteria" | "hasKnownContent">): CharacterNotesToolbar {
   if (isPending) return { kind: "skeleton" };
   if (listState.kind !== "ready") return UNCOUNTED_TOOLBAR;
   if (listState.isRefreshing) return { counter: { kind: "updating" }, kind: "shown" };

@@ -68,7 +68,10 @@ export function CharacterFactsList({
   const createBooks = factBookChoiceOf(factBooks);
   const hasSearch = toCharacterFactsSearch(q) !== "";
   const view = toCharacterFactsView({
-    facts,
+    facts: {
+      isError: facts.isError,
+      isPending: facts.isPending && (unfilteredTotal !== 0 || hasSearch),
+    },
     hasSearch: hasSearch && unfilteredTotal !== 0,
     items,
   });

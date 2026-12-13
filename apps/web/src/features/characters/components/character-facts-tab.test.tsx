@@ -586,6 +586,35 @@ describe("CharacterFactsTab list states", () => {
     expect(screen.queryAllByRole("article")).toHaveLength(0);
   });
 
+  it("shows the empty book at once while its facts load when the book is known to have none", async () => {
+    respondToAggregate = () => new Promise<Response>(() => undefined);
+    renderTab({ search: `factBookId=${SECOND_BOOK.id}`, unfilteredTotal: 0 });
+
+    expect(await screen.findByRole("heading", { name: copy.empty.bookTitle })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.add })).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: copy.search.label })).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.loading)).not.toBeInTheDocument();
+  });
+
+  it("keeps the search while a search in a book known to be empty loads", async () => {
+    respondToAggregate = () => new Promise<Response>(() => undefined);
+    renderTab({ search: `factBookId=${SECOND_BOOK.id}&q=меч`, unfilteredTotal: 0 });
+
+    await screen.findByText(copy.loading);
+
+    expect(screen.getByRole("textbox", { name: copy.search.label })).toBeInTheDocument();
+  });
+
+  it("keeps adding and search while a book known to have facts loads", async () => {
+    respondToAggregate = () => new Promise<Response>(() => undefined);
+    renderTab({ search: `factBookId=${SECOND_BOOK.id}`, unfilteredTotal: 3 });
+
+    await screen.findByText(copy.loading);
+
+    expect(screen.getAllByRole("button", { name: copy.add })).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: copy.search.label })).toBeInTheDocument();
+  });
+
   it("retries a first page that failed", async () => {
     let failing = true;
     respondToAggregate = (query) =>

@@ -38,7 +38,7 @@ describe("characterNotesChrome without search or filters", () => {
       expected: { kind: "headingOnly" },
       isPending: true,
       listState: { kind: "loading" },
-      name: "shows only the heading during the first load",
+      name: "shows only the heading during the first load when no notes are known",
       totalCount: 0,
     },
     {
@@ -71,7 +71,53 @@ describe("characterNotesChrome without search or filters", () => {
       totalCount: 37,
     },
   ])("$name", ({ expected, isPending, listState, totalCount }) => {
-    const chrome = characterNotesChrome({ hasCriteria: false, isPending, listState, totalCount });
+    const chrome = characterNotesChrome({
+      hasCriteria: false,
+      hasKnownContent: false,
+      isPending,
+      listState,
+      totalCount,
+    });
+
+    expect(chrome).toEqual(expected);
+  });
+});
+
+describe("characterNotesChrome when the summary knows the character has notes", () => {
+  it.each<ChromeCase>([
+    {
+      expected: { count: null, kind: "tools", toolbar: { kind: "skeleton" } },
+      isPending: true,
+      listState: { kind: "loading" },
+      name: "holds the toolbar's place during the first load",
+      totalCount: 0,
+    },
+    {
+      expected: { kind: "headingOnly" },
+      isPending: false,
+      listState: { kind: "empty", reason: "library" },
+      name: "still shows only the heading when the list comes back without notes",
+      totalCount: 0,
+    },
+    {
+      expected: {
+        count: 37,
+        kind: "tools",
+        toolbar: { counter: { kind: "none" }, kind: "shown" },
+      },
+      isPending: false,
+      listState: READY,
+      name: "still counts every note in the heading once the notes arrive",
+      totalCount: 37,
+    },
+  ])("$name", ({ expected, isPending, listState, totalCount }) => {
+    const chrome = characterNotesChrome({
+      hasCriteria: false,
+      hasKnownContent: true,
+      isPending,
+      listState,
+      totalCount,
+    });
 
     expect(chrome).toEqual(expected);
   });
@@ -120,7 +166,13 @@ describe("characterNotesChrome with search or filters", () => {
       totalCount: 0,
     },
   ])("$name", ({ expected, isPending, listState, totalCount }) => {
-    const chrome = characterNotesChrome({ hasCriteria: true, isPending, listState, totalCount });
+    const chrome = characterNotesChrome({
+      hasCriteria: true,
+      hasKnownContent: false,
+      isPending,
+      listState,
+      totalCount,
+    });
 
     expect(chrome).toEqual(expected);
   });

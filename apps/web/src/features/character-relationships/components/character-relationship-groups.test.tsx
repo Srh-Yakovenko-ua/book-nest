@@ -452,6 +452,42 @@ describe("CharacterRelationshipGroups empty scope", () => {
       await screen.findByRole("heading", { name: copy.list.empty.character.bookTitle }),
     ).toBeInTheDocument();
   });
+
+  it("shows the empty book at once while its relationships load when the book is known to have none", async () => {
+    respondToGroups = () => new Promise<Response>(() => undefined);
+
+    renderGroups({ onCreate: vi.fn<() => void>(), scope: SCOPES.inBook, unfilteredTotal: 0 });
+
+    expect(
+      await screen.findByRole("heading", { name: copy.list.empty.character.bookTitle }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.list.empty.create })).toHaveLength(1);
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("toolbar", { name: copy.toolbar.categoriesLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the search while a search in a book known to be empty loads", async () => {
+    respondToGroups = () => new Promise<Response>(() => undefined);
+
+    renderGroups({ scope: SCOPES.inBook, search: "?relQ=Цірі", unfilteredTotal: 0 });
+
+    await screen.findByText(copy.list.loading);
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+  });
+
+  it("keeps creating and the toolbar while a book known to have relationships loads", async () => {
+    respondToGroups = () => new Promise<Response>(() => undefined);
+
+    renderGroups({ onCreate: vi.fn<() => void>(), scope: SCOPES.inBook, unfilteredTotal: 4 });
+
+    await screen.findByText(copy.list.loading);
+    expect(screen.getByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: copy.toolbar.categoriesLabel })).toBeInTheDocument();
+  });
 });
 
 describe("CharacterRelationshipGroups announcements without results", () => {

@@ -20,6 +20,7 @@ import type {
   CharacterNotesToolbarCounter,
 } from "../model/character-notes-chrome";
 import type { NoteCharacterContext } from "../model/note-characters";
+import type { NotesArchiveListState } from "../model/notes-archive-list-state";
 import type { CharacterNotesTabScope } from "../model/use-character-notes-tab-query";
 import type { NoteFormTarget } from "./note-form-dialog";
 
@@ -99,14 +100,18 @@ export function CharacterNotesTab({
   const totalCount = notes.data?.pages[0]?.totalCount ?? 0;
   const isScopeEmpty = unfilteredTotal === 0 && totalCount === 0;
   const hasCriteria = query.hasActiveFilters && !isScopeEmpty;
-  const listState = notesArchiveListState({
-    hasActiveFilters: hasCriteria,
-    hasActiveSearch: hasCriteria && query.hasActiveSearch,
-    hidesSpoilersByCharacter: hasCriteria && hidesSpoilersByCharacter(query.listParams),
-    list: notes,
-  });
+  const listState: NotesArchiveListState =
+    isScopeEmpty && notes.isPending
+      ? { kind: "empty", reason: "library" }
+      : notesArchiveListState({
+          hasActiveFilters: hasCriteria,
+          hasActiveSearch: hasCriteria && query.hasActiveSearch,
+          hidesSpoilersByCharacter: hasCriteria && hidesSpoilersByCharacter(query.listParams),
+          list: notes,
+        });
   const chrome = characterNotesChrome({
     hasCriteria,
+    hasKnownContent: unfilteredTotal !== null && unfilteredTotal > 0,
     isPending: notes.isPending,
     listState,
     totalCount,
