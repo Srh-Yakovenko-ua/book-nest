@@ -15,7 +15,7 @@ export type CharacterBooksImpressionFilter = (typeof CHARACTER_BOOKS_IMPRESSION_
 
 export const CHARACTER_BOOKS_LIST = {
   noFilters: { impressions: "all", query: "" } satisfies CharacterBooksFilters,
-  searchFrom: 6,
+  searchFrom: 15,
 } as const;
 
 export type CharacterBooksFocus =

@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
+import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { useBookTabScrollAnchor } from "@/hooks/use-book-tab-scroll-anchor";
@@ -230,18 +231,27 @@ function CharacterBooksList({
   const t = useTranslations("characters.page");
   const tBooks = useTranslations("characters.page.hub.books");
   const headingId = useId();
+  const searchRegionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const focusesSearchOnOpenRef = useRef(false);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const [isSearchOpen, setSearchOpen] = useState(filters.query.length > 0);
   const counts = countCharacterBooksByImpression(appearances);
   const showsSearch = showsCharacterBooksSearch(appearances);
   const showsImpressionsFilter =
     counts.with > 0 || filters.impressions !== CHARACTER_BOOKS_LIST.noFilters.impressions;
-  const appliedFilters = showsSearch
-    ? filters
-    : { ...filters, query: CHARACTER_BOOKS_LIST.noFilters.query };
-  const shown = filterCharacterBooks({ appearances, filters: appliedFilters });
-  const results = booksResultsOf({ filters: appliedFilters, shownCount: shown.length });
+
+  if (!showsSearch && isSearchOpen) {
+    setSearchOpen(false);
+  }
+
+  const isSearchShown = showsSearch && isSearchOpen;
+  const searchToggleLabel = isSearchOpen
+    ? tBooks("filters.closeSearch")
+    : tBooks("filters.openSearch");
+  const shown = filterCharacterBooks({ appearances, filters });
+  const results = booksResultsOf({ filters, shownCount: shown.length });
   const isFiltered = results === "filtered";
   const resultsStatus = {
     all: "",
@@ -251,15 +261,32 @@ function CharacterBooksList({
 
   function resetFilters() {
     onFiltersChange(CHARACTER_BOOKS_LIST.noFilters);
-    const focusTarget = showsSearch ? searchInputRef.current : headingRef.current;
+    const focusTarget = isSearchShown ? searchInputRef.current : headingRef.current;
     focusTarget?.focus();
   }
+
+  function openSearch() {
+    focusesSearchOnOpenRef.current = true;
+    setSearchOpen(true);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    if (filters.query === CHARACTER_BOOKS_LIST.noFilters.query) return;
+    onFiltersChange({ ...filters, query: CHARACTER_BOOKS_LIST.noFilters.query });
+  }
+
+  useEffect(() => {
+    if (!isSearchOpen || !focusesSearchOnOpenRef.current) return;
+    focusesSearchOnOpenRef.current = false;
+    searchInputRef.current?.focus();
+  }, [isSearchOpen]);
 
   useBookTabScrollAnchor({
     bookId: characterId,
     cardAttribute: "data-appearance-id",
     containerRef: resultsRef,
-    criteriaKey: JSON.stringify(appliedFilters),
+    criteriaKey: JSON.stringify(filters),
     isListRendered: shown.length > 0,
     memory: listMemory.scroll,
   });
@@ -267,23 +294,44 @@ function CharacterBooksList({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       <DetailSectionHeader
-        actions={<AddAppearanceButton onClick={onAddAppearance} />}
+        actions={
+          <>
+            {showsSearch ? (
+              <TooltipHint label={searchToggleLabel}>
+                <Button
+                  aria-controls={isSearchOpen ? searchRegionId : undefined}
+                  aria-expanded={isSearchOpen}
+                  aria-label={searchToggleLabel}
+                  className="aria-expanded:border-accent-border"
+                  onClick={isSearchOpen ? closeSearch : openSearch}
+                  size="icon"
+                  variant="secondary"
+                >
+                  <UiIcon name="search" size={16} />
+                </Button>
+              </TooltipHint>
+            ) : null}
+            <AddAppearanceButton onClick={onAddAppearance} />
+          </>
+        }
         description={t("appearancesCount", { count: appearances.length })}
         id={headingId}
         ref={headingRef}
         title={t("appearancesSection")}
       />
 
-      {showsSearch ? (
-        <DebouncedSearchInput
-          clearLabel={tBooks("filters.clearSearch")}
-          inputRef={searchInputRef}
-          label={tBooks("filters.search")}
-          onClear={() => onFiltersChange({ ...filters, query: "" })}
-          onSearch={(query) => onFiltersChange({ ...filters, query })}
-          placeholder={tBooks("filters.searchPlaceholder")}
-          value={filters.query}
-        />
+      {isSearchShown ? (
+        <div id={searchRegionId}>
+          <DebouncedSearchInput
+            clearLabel={tBooks("filters.clearSearch")}
+            inputRef={searchInputRef}
+            label={tBooks("filters.search")}
+            onClear={() => onFiltersChange({ ...filters, query: "" })}
+            onSearch={(query) => onFiltersChange({ ...filters, query })}
+            placeholder={tBooks("filters.searchPlaceholder")}
+            value={filters.query}
+          />
+        </div>
       ) : null}
 
       {showsImpressionsFilter ? (

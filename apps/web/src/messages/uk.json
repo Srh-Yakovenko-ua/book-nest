@@ -9030,6 +9030,7 @@
           },
           "filters": {
             "clearSearch": "Очистити пошук",
+            "closeSearch": "Згорнути пошук",
             "found": "Знайдено {shown} із {total}",
             "impressions": {
               "all": "Усі",
@@ -9037,6 +9038,7 @@
               "with": "З враженням",
               "without": "Без враження"
             },
+            "openSearch": "Пошук за назвою книги",
             "reset": "Скинути",
             "search": "Пошук книги за назвою",
             "searchPlaceholder": "Назва книги"
