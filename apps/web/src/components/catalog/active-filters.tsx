@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
 import { TagChip, TagChipRemoveButton } from "@/components/tag-chip";
+import { TruncatedText } from "@/components/truncated-text";
 
 export type ActiveFilterChip = {
   key: string;
@@ -34,7 +35,7 @@ type ActiveFiltersProps = {
 export function ActiveFilterPill({ label, onRemove, removeLabel }: ActiveFilterPillProps) {
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-tag py-0.5 pr-0.5 pl-3 text-sm font-medium text-tag-foreground">
-      <span className="truncate">{label}</span>
+      <TruncatedText text={label} />
       <button
         aria-label={removeLabel}
         className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border border-transparent text-tag-foreground opacity-60 transition-[opacity,background-color] hover:bg-ink/10 hover:opacity-100 focus-visible:border-ring focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { BookNotesFacetsView, BookView, NoteView } from "@app/shared";
+import type { BookDetailsView, BookNotesFacetsView, NoteView } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BookTabScrollMemory } from "@/hooks/use-book-tab-scroll-anchor";
 
-import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
 import { createBookTabScrollMemory } from "@/hooks/use-book-tab-scroll-anchor";
 import messages from "@/messages/uk.json";
 import {
@@ -36,25 +36,33 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
-type ListReply = (url: URL) => Promise<Response>;
+type FetchReply = (url: URL) => Promise<Response>;
 
 type PageMeta = { page: number; pagesCount: number; totalCount: number };
 
 type TabRender = {
-  book?: BookView;
+  book?: BookDetailsView;
   memory?: BookTabScrollMemory;
   onUrlUpdate?: OnUrlUpdateFunction;
   queryClient?: QueryClient;
   search?: string;
 };
 
-const BOOK = makeBookView({
+const BOOK = makeBookDetailsView({
   authors: [{ id: "author-1", name: "Френк Герберт" }],
   id: "book-1",
+  notesCount: 41,
   title: "Дюна",
 });
 
-const OTHER_BOOK = makeBookView({ id: "book-2", title: "Месія Дюни" });
+const OTHER_BOOK = makeBookDetailsView({ id: "book-2", notesCount: 2, title: "Месія Дюни" });
+
+const EMPTY_BOOK: BookDetailsView = { ...BOOK, notesCount: 0 };
+
+const CHARACTER = {
+  paul: { id: "c0000000-0000-4000-8000-000000000001", name: "Пол Атрід" },
+  unknownId: "c0000000-0000-4000-8000-000000000099",
+} as const;
 
 const FACETS: BookNotesFacetsView = {
   authors: [],
@@ -65,23 +73,39 @@ const FACETS: BookNotesFacetsView = {
   quickCounts: { all: 1, favorite: 0, no_spoiler: 1, pinned: 0, with_spoiler: 0 },
 };
 
+const BASE_FACETS: BookNotesFacetsView = {
+  ...FACETS,
+  characters: [{ count: 2, id: CHARACTER.paul.id, name: CHARACTER.paul.name }],
+};
+
 const COPY = {
+  activeFilters: messages.books.library.activeFilters.label,
   addNote: "Додати нотатку",
+  bookCount: "41 нотатка",
+  characterLoading: "Персонаж: завантаження…",
+  characterUnavailable: messages.notes.bookTab.characterUnavailable,
+  characterUnknown: messages.notes.bookTab.characterUnknown,
+  clearAll: messages.books.library.activeFilters.clearAll,
   clearFilters: "Скинути фільтри",
   clearSearch: "Очистити пошук",
   emptyBook: "У цієї книги ще немає нотаток.",
-  emptyFilters: messages.notes.archive.emptyFilters.title,
-  emptySearch: messages.notes.archive.emptySearch.title,
+  emptyCriteria: messages.notes.bookTab.emptyCriteria.title,
+  emptyFilters: messages.notes.bookTab.emptyFilters.title,
+  emptySearch: messages.notes.bookTab.emptySearch.title,
+  emptySpoilerCharacters: messages.notes.archive.emptySpoilerCharacters.title,
+  filters: messages.notes.archive.advancedFilters.trigger,
   firstPageError: "Не вдалося завантажити нотатки.",
   loading: "Завантажуємо нотатки...",
   nextPageError: "Не вдалося завантажити наступні нотатки.",
   openSpoiler: "Показати нотатку",
   quickFilters: "Швидкі фільтри",
   refresh: "Оновити",
+  resetAll: messages.notes.bookTab.emptyCriteria.clearAll,
   retryNextPage: "Повторити",
   search: "Пошук у нотатках цієї книги",
   spoilerGate: "Ця нотатка містить спойлер",
   tabHeading: "Нотатки",
+  updating: messages.common.updating,
 } as const;
 
 const FORTY_ONE_NOTES = Array.from({ length: 41 }, (_, index) =>
@@ -95,7 +119,9 @@ const NETWORK_LATENCY_MS = 10;
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 const viewport = mockIntersectionObserver();
 
-let respondToList: ListReply;
+let respondToFacets: FetchReply;
+
+let respondToList: FetchReply;
 
 function cachingQueryClient(): QueryClient {
   return new QueryClient({
@@ -231,25 +257,28 @@ function tab({
   );
 }
 
+function withBaseFacets(base: () => Promise<Response>): FetchReply {
+  return (url) => (url.searchParams.has("search") ? json(FACETS) : base());
+}
+
 function withNetworkLatency(reply: Promise<Response>): Promise<Response> {
   return new Promise((resolve) => setTimeout(() => resolve(reply), NETWORK_LATENCY_MS));
 }
 
 beforeEach(() => {
+  respondToFacets = () => json(FACETS);
   respondToList = () => json(notesPage([makeBookNote()]));
 
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = String(init?.method ?? "GET").toUpperCase();
-    if (method === "GET" && url.pathname === "/api/notes/books/facets") return json(FACETS);
+    if (method === "GET" && url.pathname === "/api/notes/books/facets") return respondToFacets(url);
     if (method === "GET" && url.pathname === "/api/notes/books") return respondToList(url);
     if (method === "GET" && url.pathname === "/api/books/book-1/chapters") {
       return json({ chapters: [] });
     }
-    if (method === "GET" && url.pathname === "/api/books/book-1") {
-      return json({ ...BOOK, notesCount: 1, quotesCount: 0 });
-    }
+    if (method === "GET" && url.pathname === "/api/books/book-1") return json(BOOK);
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -316,6 +345,49 @@ describe("BookNotesTab announcements", () => {
   });
 });
 
+describe("BookNotesTab header", () => {
+  it("counts every note of the book while no criteria apply", async () => {
+    renderTab();
+
+    await screen.findByText(makeBookNote().text);
+
+    expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toBeInTheDocument();
+    expect(screen.getByText(COPY.bookCount)).toBeInTheDocument();
+  });
+
+  it("opens the note form with this book preselected", async () => {
+    renderTab();
+    await screen.findByText(makeBookNote().text);
+
+    await userEvent.click(screen.getByRole("button", { name: COPY.addNote }));
+
+    const dialog = await screen.findByRole("dialog", { name: COPY.addNote });
+    expect(within(dialog).getByText(BOOK.title)).toBeInTheDocument();
+  });
+
+  it("reads how many of the book notes the criteria found", async () => {
+    respondToList = () =>
+      json(notesPage(FORTY_ONE_NOTES.slice(0, 20), { pagesCount: 2, totalCount: 23 }));
+
+    renderTab({ search: "?noteFilter=pinned" });
+
+    expect(await screen.findByText("Знайдено 23 із 41")).toBeInTheDocument();
+  });
+
+  it("reads «Оновлюємо…» while the new criteria load", async () => {
+    respondToList = (url) =>
+      url.searchParams.get("filter") === "pinned" ? pending() : json(notesPage([makeBookNote()]));
+
+    renderTab();
+    await screen.findByText(makeBookNote().text);
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
+    await userEvent.click(chips.getByRole("radio", { name: /^Закріплені/ }));
+
+    expect(await screen.findByText(COPY.updating)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.bookCount)).not.toBeInTheDocument();
+  });
+});
+
 describe("BookNotesTab states", () => {
   it("shows the skeleton, never the empty state, before the first page arrives", () => {
     respondToList = pending;
@@ -330,7 +402,7 @@ describe("BookNotesTab states", () => {
   it("offers to add the first note to this book when it has none", async () => {
     respondToList = () => json(notesPage([]));
 
-    renderTab();
+    renderTab({ book: EMPTY_BOOK });
 
     const empty = await findEmptyState(COPY.emptyBook);
     expect(screen.queryByLabelText(COPY.search)).not.toBeInTheDocument();
@@ -340,6 +412,18 @@ describe("BookNotesTab states", () => {
 
     const dialog = await screen.findByRole("dialog", { name: COPY.addNote });
     expect(within(dialog).getByText(BOOK.title)).toBeInTheDocument();
+  });
+
+  it("keeps only the heading and the empty state's add action for a book without notes", async () => {
+    respondToList = () => json(notesPage([]));
+
+    renderTab({ book: EMPTY_BOOK });
+
+    await findEmptyState(COPY.emptyBook);
+    expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: COPY.addNote })).toHaveLength(1);
+    expect(screen.queryByRole("radiogroup", { name: COPY.quickFilters })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.filters })).not.toBeInTheDocument();
   });
 
   it("clears only the search when a search finds nothing", async () => {
@@ -365,7 +449,7 @@ describe("BookNotesTab states", () => {
 
     renderTab({
       onUrlUpdate: (event) => events.push(event),
-      search: "?noteFilter=favorite&noteSort=newest",
+      search: `?noteFilter=favorite&noteCategory=plot&noteCharacter=${CHARACTER.paul.id}&noteSort=newest`,
     });
 
     const empty = await findEmptyState(COPY.emptyFilters);
@@ -375,6 +459,46 @@ describe("BookNotesTab states", () => {
     await userEvent.click(within(empty).getByRole("button", { name: COPY.clearFilters }));
 
     await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
+    expect(lastUrl(events).get("noteCategory")).toBeNull();
+    expect(lastUrl(events).get("noteCharacter")).toBeNull();
+    expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("resets the search and every filter but keeps the sort when together they match nothing", async () => {
+    const events: UrlUpdateEvent[] = [];
+    respondToList = () => json(notesPage([]));
+
+    renderTab({
+      onUrlUpdate: (event) => events.push(event),
+      search: `?noteQ=дракон&noteFilter=favorite&noteCategory=plot&noteCharacter=${CHARACTER.paul.id}&noteSort=newest`,
+    });
+
+    const empty = await findEmptyState(COPY.emptyCriteria);
+    expect(resultsStatus()).toHaveTextContent(COPY.emptyCriteria);
+
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.resetAll }));
+
+    await waitFor(() => expect(lastUrl(events).get("noteQ")).toBeNull());
+    expect(lastUrl(events).get("noteFilter")).toBeNull();
+    expect(lastUrl(events).get("noteCategory")).toBeNull();
+    expect(lastUrl(events).get("noteCharacter")).toBeNull();
+    expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("explains that spoiler notes are not filtered by character and resets the filters", async () => {
+    const events: UrlUpdateEvent[] = [];
+    respondToList = () => json(notesPage([]));
+
+    renderTab({
+      onUrlUpdate: (event) => events.push(event),
+      search: `?noteFilter=with_spoiler&noteCharacter=${CHARACTER.paul.id}&noteSort=newest`,
+    });
+
+    const empty = await findEmptyState(COPY.emptySpoilerCharacters);
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearFilters }));
+
+    await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
+    expect(lastUrl(events).get("noteCharacter")).toBeNull();
     expect(lastUrl(events).get("noteSort")).toBe("newest");
   });
 
@@ -463,7 +587,7 @@ describe("BookNotesTab endless scroll", () => {
   });
 
   it("drops the error and its retry button while the retried next page is in flight", async () => {
-    let replyToSecondPage: ListReply = () => json({ message: "boom" }, 500);
+    let replyToSecondPage: FetchReply = () => json({ message: "boom" }, 500);
     respondToList = (url) =>
       pageNumberOf(url) === 2
         ? replyToSecondPage(url)
@@ -615,6 +739,63 @@ describe("BookNotesTab URL criteria", () => {
   });
 });
 
+describe("BookNotesTab active criteria", () => {
+  it("offers «Очистити все» without a chip when only a quick filter is on, keeping the sort", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderTab({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?noteFilter=pinned&noteSort=newest",
+    });
+    await screen.findByText(makeBookNote().text);
+
+    expect(screen.queryByRole("group", { name: COPY.activeFilters })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: COPY.clearAll }));
+
+    await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
+    expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("names a selected character from the book facets when the search facets no longer list it", async () => {
+    respondToFacets = withBaseFacets(() => json(BASE_FACETS));
+
+    renderTab({ search: `?noteQ=дракон&noteCharacter=${CHARACTER.paul.id}` });
+
+    const active = within(await screen.findByRole("group", { name: COPY.activeFilters }));
+    expect(await active.findByText(`Персонаж: ${CHARACTER.paul.name}`)).toBeInTheDocument();
+  });
+
+  it("calls a character the book facets do not know unavailable, never by its id", async () => {
+    respondToFacets = withBaseFacets(() => json(BASE_FACETS));
+
+    renderTab({ search: `?noteQ=дракон&noteCharacter=${CHARACTER.unknownId}` });
+
+    const active = within(await screen.findByRole("group", { name: COPY.activeFilters }));
+    expect(await active.findByText(COPY.characterUnavailable)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CHARACTER.unknownId))).not.toBeInTheDocument();
+  });
+
+  it("keeps a character chip loading until the book facets arrive", async () => {
+    respondToFacets = withBaseFacets(pending);
+
+    renderTab({ search: `?noteQ=дракон&noteCharacter=${CHARACTER.paul.id}` });
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
+    await chips.findByRole("radio", { name: /^Усі 1$/ });
+
+    const active = within(screen.getByRole("group", { name: COPY.activeFilters }));
+    expect(active.getByText(COPY.characterLoading)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CHARACTER.paul.id))).not.toBeInTheDocument();
+  });
+
+  it("says the character name did not load when the book facets fail", async () => {
+    respondToFacets = withBaseFacets(() => json({ message: "boom" }, 500));
+
+    renderTab({ search: `?noteQ=дракон&noteCharacter=${CHARACTER.paul.id}` });
+
+    const active = within(await screen.findByRole("group", { name: COPY.activeFilters }));
+    expect(await active.findByText(COPY.characterUnknown)).toBeInTheDocument();
+  });
+});
+
 describe("BookNotesTab scroll position", () => {
   it("returns to the note captured on leaving, not to where a later scroll clamped the page", async () => {
     const memory = createBookTabScrollMemory();
@@ -710,8 +891,8 @@ describe("BookNotesTab scroll position", () => {
 
     renderTab();
     await screen.findByText(makeBookNote().text);
-    const resultsStart = screen.getByRole("heading", { level: 2, name: COPY.tabHeading });
-    resultsStart.parentElement?.style.setProperty("scroll-margin-top", "80px");
+    const resultsStart = screen.getByRole("region", { name: COPY.tabHeading });
+    resultsStart.style.setProperty("scroll-margin-top", "80px");
     await scrollWindowTo(100);
 
     const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));

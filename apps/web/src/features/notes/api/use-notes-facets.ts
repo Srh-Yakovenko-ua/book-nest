@@ -24,10 +24,15 @@ export type NotesArchiveFacets = {
   quickCounts: NoteQuickCounts;
 };
 
-export function useNotesFacets(scope: NotesArchiveScope, params: NotesDatasetParams) {
+export function useNotesFacets(
+  scope: NotesArchiveScope,
+  params: NotesDatasetParams,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   const queryKey = notesKeys.archiveFacets(scope, params);
 
   return useQuery({
+    enabled,
     placeholderData: (previousData: NotesArchiveFacets | undefined, previousQuery) =>
       sharesNotesReadScope({ next: queryKey, previous: previousQuery?.queryKey })
         ? previousData

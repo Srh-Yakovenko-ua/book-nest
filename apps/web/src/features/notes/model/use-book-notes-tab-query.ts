@@ -1,57 +1,55 @@
 "use client";
 
-import type { NoteFilter } from "@app/shared";
-
 import { useQueryStates } from "nuqs";
 
-import type {
-  BookNotesListParams,
-  BookNotesTabSort,
-  BookNotesTabState,
-} from "./book-notes-tab-query";
-import type { NotesDatasetParams } from "./notes-archive-query";
-import type { NotesCategorySelection } from "./notes-category-selection";
+import type { NotesArchiveUrlState, UseNotesArchiveQueryResult } from "./use-notes-archive-query";
 
 import {
+  BOOK_NOTES_TAB,
+  BOOK_NOTES_TAB_CONFIG,
   BOOK_NOTES_TAB_PARSERS,
   BOOK_NOTES_TAB_RESET,
-  bookNotesCategoryPatch,
-  committedBookNotesSearch,
-  hasActiveBookNotesFilters,
-  toBookNotesFacetsParams,
+  BOOK_NOTES_TAB_URL_KEYS,
+  toBookNotesArchiveState,
+  toBookNotesDatasetParams,
   toBookNotesListParams,
+  toBookNotesUrlPatch,
 } from "./book-notes-tab-query";
+import { NOTES_ARCHIVE } from "./notes-archive-query";
+import { notesArchiveQueryResult } from "./use-notes-archive-query";
 
-export type UseBookNotesTabQueryResult = {
+export type UseBookNotesTabQueryResult = UseNotesArchiveQueryResult & {
   clearFilters: () => void;
-  clearSearch: () => void;
-  facetsParams: NotesDatasetParams;
-  hasActiveFilters: boolean;
-  hasActiveSearch: boolean;
-  listParams: BookNotesListParams;
-  setCategories: (selection: NotesCategorySelection) => void;
-  setCharacters: (characterIds: string[]) => void;
-  setFilter: (value: NoteFilter) => void;
-  setSearch: (value: string) => void;
-  setSort: (value: BookNotesTabSort) => void;
-  state: BookNotesTabState;
+  hasFiltersBesidesSearch: boolean;
 };
 
 export function useBookNotesTabQuery(bookId: string): UseBookNotesTabQueryResult {
-  const [state, setState] = useQueryStates(BOOK_NOTES_TAB_PARSERS);
+  const [parsed, setState] = useQueryStates(BOOK_NOTES_TAB_PARSERS, {
+    urlKeys: BOOK_NOTES_TAB_URL_KEYS,
+  });
+  const state = toBookNotesArchiveState(parsed);
+  const update: NotesArchiveUrlState["update"] = (patch, options) =>
+    void setState(toBookNotesUrlPatch(patch), options);
+
+  const result = notesArchiveQueryResult(
+    {
+      scope: "books",
+      setSort: (value) => {
+        const sort = BOOK_NOTES_TAB.sortOptions.find((option) => option === value);
+        if (sort !== undefined) void setState({ sort });
+      },
+      state,
+      update,
+    },
+    BOOK_NOTES_TAB_CONFIG,
+  );
 
   return {
-    clearFilters: () => void setState(BOOK_NOTES_TAB_RESET.filters),
-    clearSearch: () => void setState(BOOK_NOTES_TAB_RESET.search),
-    facetsParams: toBookNotesFacetsParams(bookId, state),
-    hasActiveFilters: hasActiveBookNotesFilters(state),
-    hasActiveSearch: committedBookNotesSearch(state) !== "",
+    ...result,
+    clearFilters: () => update(BOOK_NOTES_TAB_RESET.filters),
+    datasetParams: toBookNotesDatasetParams(bookId, state),
+    hasFiltersBesidesSearch:
+      state.filter !== NOTES_ARCHIVE.filterDefault || result.activeDimensionCount > 0,
     listParams: toBookNotesListParams(bookId, state),
-    setCategories: (selection) => void setState(bookNotesCategoryPatch(selection)),
-    setCharacters: (noteCharacter) => void setState({ noteCharacter }),
-    setFilter: (noteFilter) => void setState({ noteFilter }),
-    setSearch: (noteQ) => void setState({ noteQ }),
-    setSort: (noteSort) => void setState({ noteSort }),
-    state,
   };
 }

@@ -54,7 +54,7 @@ const NOTES = {
     noteHasPage: "false",
     noteQ: "вовк",
   },
-  layout: { noteSort: "oldest", noteView: "grid" },
+  layout: { noteSort: "oldest" },
   scope: { noteBook: "book-1" },
 } as const;
 

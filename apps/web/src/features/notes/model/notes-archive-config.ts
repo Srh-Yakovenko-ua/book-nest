@@ -11,12 +11,12 @@ export type NotesArchiveConfig = {
   dimensions: readonly NotesArchiveDimension[];
   entityDimension: Extract<NotesFacetDimension, "book" | "series">;
   entityType: NoteEntityType;
+  hasViewSwitch: boolean;
   route: string;
   scope: NotesArchiveScope;
   searchRule: NotesSearchRule;
   sortDefault: NoteArchiveSort;
   sortOptions: readonly NoteArchiveSort[];
-  viewSwitchOnMobile: boolean;
 };
 
 export type NotesArchiveCopy = "character" | NotesArchiveScope;
@@ -46,24 +46,24 @@ export const NOTES_ARCHIVE_CONFIG = {
     dimensions: ["book", "author", "category", "character", "hasPage", "hasChapter"],
     entityDimension: "book",
     entityType: "book",
+    hasViewSwitch: true,
     route: "/notes/books",
     scope: "books",
     searchRule: "text_or_page_number",
     sortDefault: NOTE_ARCHIVE_SORT_DEFAULT,
     sortOptions: BookNoteSortSchema.options,
-    viewSwitchOnMobile: true,
   },
   series: {
     copy: "series",
     dimensions: ["series", "author", "genre", "category", "status", "reading"],
     entityDimension: "series",
     entityType: "series",
+    hasViewSwitch: true,
     route: "/notes/series",
     scope: "series",
     searchRule: "text",
     sortDefault: NOTE_ARCHIVE_SORT_DEFAULT,
     sortOptions: SeriesNoteSortSchema.options,
-    viewSwitchOnMobile: true,
   },
 } as const satisfies Record<NotesArchiveScope, NotesArchiveConfig>;
 

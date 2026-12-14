@@ -177,7 +177,7 @@ export function CharacterNotesTab({
           </RefocusRegion>
         );
       case "skeleton":
-        return <NotesArchiveToolbarSkeleton />;
+        return <NotesArchiveToolbarSkeleton hasViewSwitch={query.config.hasViewSwitch} />;
       default:
         return assertNever(toolbar);
     }

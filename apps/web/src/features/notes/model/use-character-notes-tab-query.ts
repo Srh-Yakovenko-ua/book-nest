@@ -50,7 +50,7 @@ const CHARACTER_NOTES_CONFIG = {
   ...NOTES_ARCHIVE_CONFIG.books,
   copy: "character",
   dimensions: ["category", "character", "hasPage", "hasChapter"],
-  viewSwitchOnMobile: false,
+  hasViewSwitch: false,
 } as const satisfies NotesArchiveConfig;
 
 const CHARACTER_NOTES_URL_KEYS = {
@@ -62,7 +62,6 @@ const CHARACTER_NOTES_URL_KEYS = {
   hasPage: "noteHasPage",
   q: "noteQ",
   sort: "noteSort",
-  view: "noteView",
 } as const;
 
 const CHARACTER_NOTES_PARSERS = {
@@ -74,7 +73,6 @@ const CHARACTER_NOTES_PARSERS = {
   hasPage: NOTES_ARCHIVE_PARSERS.books.hasPage,
   q: NOTES_ARCHIVE_PARSERS.books.q,
   sort: parseAsStringLiteral(BOOK_NOTES_TAB.sortOptions),
-  view: parseAsStringLiteral(NOTES_ARCHIVE.viewModes).withDefault("list"),
 };
 
 export function useCharacterNotesTabQuery(
@@ -89,6 +87,7 @@ export function useCharacterNotesTabQuery(
     ...NOTES_ARCHIVE.emptyDimensions,
     ...parsed,
     sort: sortOptions.find((option) => option === parsed.sort) ?? sortDefault,
+    view: "list",
   };
   const fixedScope = fixedScopeParams(scope);
   const hasFiltersBesidesSearch =

@@ -243,7 +243,12 @@ describe("NotesArchiveContent", () => {
 
 describe("NotesArchiveContent in the book notes tab", () => {
   function BookNotesContent(props: Omit<ComponentProps<typeof NotesArchiveContent>, "emptyCopy">) {
-    return <NotesArchiveContent {...props} emptyCopy={useBookNotesEmptyCopy()} />;
+    return (
+      <NotesArchiveContent
+        {...props}
+        emptyCopy={useBookNotesEmptyCopy({ hasFiltersBesidesSearch: false })}
+      />
+    );
   }
 
   function bookHandlers() {
@@ -393,7 +398,7 @@ describe("NotesArchiveContent in the book notes tab", () => {
       />,
     );
 
-    expect(screen.getByText(archive.emptySearch.title)).toBeInTheDocument();
+    expect(screen.getByText(messages.notes.bookTab.emptySearch.title)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Очистити пошук" }));
 
     expect(handlers.onClearSearch).toHaveBeenCalledOnce();
@@ -410,7 +415,7 @@ describe("NotesArchiveContent in the book notes tab", () => {
       />,
     );
 
-    expect(screen.getByText(archive.emptyFilters.title)).toBeInTheDocument();
+    expect(screen.getByText(messages.notes.bookTab.emptyFilters.title)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
 
     expect(handlers.onClearFilters).toHaveBeenCalledOnce();

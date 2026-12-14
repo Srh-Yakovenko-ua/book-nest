@@ -2,23 +2,49 @@
 
 import { useTranslations } from "next-intl";
 
-import type { NotesArchiveEmptyCopy } from "./notes-archive-list-state";
+import type { EmptyStateEntry } from "@/lib/empty-states";
 
-export function useBookNotesEmptyCopy(): NotesArchiveEmptyCopy {
+import type { NotesArchiveEmptyReason } from "./notes-archive-list-state";
+
+export type BookNotesEmptyCopy = Record<
+  Extract<NotesArchiveEmptyReason, "filters" | "library" | "search">,
+  EmptyStateEntry
+>;
+
+type BookNotesEmptyCopyInput = {
+  hasFiltersBesidesSearch: boolean;
+};
+
+export function useBookNotesEmptyCopy({
+  hasFiltersBesidesSearch,
+}: BookNotesEmptyCopyInput): BookNotesEmptyCopy {
   const t = useTranslations("notes");
 
   return {
+    filters: {
+      desc: t("archive.emptyFilters.description"),
+      illu: "empty-search",
+      primary: { icon: "x", label: t("archive.emptyFilters.clear") },
+      title: t("bookTab.emptyFilters.title"),
+    },
     library: {
       desc: t("bookTab.empty.description"),
       illu: "empty-notes",
       primary: { icon: "plus", label: t("archive.addNote") },
       title: t("bookTab.empty.title"),
     },
-    search: {
-      desc: t("archive.emptySearch.description"),
-      illu: "empty-search",
-      primary: { icon: "x", label: t("archive.toolbar.searchClear") },
-      title: t("archive.emptySearch.title"),
-    },
+    search: hasFiltersBesidesSearch
+      ? {
+          desc: t("bookTab.emptyCriteria.description"),
+          illu: "empty-search",
+          primary: { icon: "x", label: t("bookTab.emptyCriteria.clearAll") },
+          title: t("bookTab.emptyCriteria.title"),
+        }
+      : {
+          desc: t("bookTab.emptySearch.description"),
+          illu: "empty-search",
+          primary: { icon: "x", label: t("archive.toolbar.searchClear") },
+          title: t("bookTab.emptySearch.title"),
+        },
   };
 }

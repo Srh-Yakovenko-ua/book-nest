@@ -1,159 +1,366 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { ComponentProps } from "react";
+import type { BookNotesFacetsView } from "@app/shared";
+import type { UrlUpdateEvent } from "nuqs/adapters/testing";
 
-import { describe, expect, it, vi } from "vitest";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
-import type { NotesArchiveFacets } from "../api/use-notes-facets";
-import type { BookNotesTabState } from "../model/book-notes-tab-query";
-
+import { useNotesArchiveList } from "../api/use-notes-archive-list";
+import { useBookNotesTabQuery } from "../model/use-book-notes-tab-query";
 import { BookNotesToolbar } from "./book-notes-toolbar";
 
-const FACETS: NotesArchiveFacets = {
+const BOOK_ID = "book-1";
+
+const CHARACTERS = [
+  { id: "c0000000-0000-4000-8000-000000000001", name: "Пол Атрід" },
+  { id: "c0000000-0000-4000-8000-000000000002", name: "Леді Джессіка" },
+  { id: "c0000000-0000-4000-8000-000000000003", name: "Дункан Айдаго" },
+  { id: "c0000000-0000-4000-8000-000000000004", name: "Стілгар" },
+  { id: "c0000000-0000-4000-8000-000000000005", name: "Чані" },
+] as const;
+
+const [PAUL] = CHARACTERS;
+
+const FACETS: BookNotesFacetsView = {
+  authors: [],
+  books: [],
   categories: [
     { category: "plot", count: 4 },
     { category: "question", count: 2 },
   ],
+  characters: CHARACTERS.map(({ id, name }) => ({ count: 1, id, name })),
   customCategories: [{ count: 1, value: "Лор" }],
-  options: { author: [], book: [], character: [], genre: [], series: [] },
   quickCounts: { all: 7, favorite: 2, no_spoiler: 5, pinned: 3, with_spoiler: 2 },
 };
 
-const DEFAULT_STATE: BookNotesTabState = {
-  noteCategory: [],
-  noteCharacter: [],
-  noteCustomCategory: [],
-  noteFilter: "all",
-  noteQ: "",
-  noteSort: "page",
-};
+const COPY = {
+  activeFilters: messages.books.library.activeFilters.label,
+  addNote: messages.notes.archive.addNote,
+  apply: messages.notes.archive.advancedFilters.apply,
+  categories: messages.notes.archive.advancedFilters.sections.category,
+  category: messages.notes.categories,
+  characterHint: messages.notes.archive.advancedFilters.fields.character.hint,
+  characters: messages.notes.archive.advancedFilters.sections.character,
+  clearDraft: messages.notes.archive.advancedFilters.clear,
+  filters: messages.notes.archive.advancedFilters.trigger,
+  filtersDescription: messages.notes.bookTab.filtersDescription,
+  quick: messages.notes.archive.quickFilter,
+  quickFilters: messages.notes.archive.toolbar.quickFilterLabel,
+  search: messages.notes.bookTab.searchLabel,
+  searchClear: messages.notes.archive.toolbar.searchClear,
+  searchPlaceholder: messages.notes.bookTab.searchPlaceholder,
+  sort: messages.notes.archive.sort,
+  sortLabel: messages.notes.archive.toolbar.sortLabel,
+  view: messages.notes.archive.view.label,
+} as const;
 
-type ToolbarOptions = Partial<
-  Pick<ComponentProps<typeof BookNotesToolbar>, "facets" | "facetsPending">
-> & { state?: BookNotesTabState };
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
-function renderToolbar({ state = DEFAULT_STATE, ...props }: ToolbarOptions = {}) {
-  const query = {
-    clearSearch: vi.fn(),
-    setCategories: vi.fn(),
-    setCharacters: vi.fn(),
-    setFilter: vi.fn(),
-    setSearch: vi.fn(),
-    setSort: vi.fn(),
-    state,
-  };
-  const onAddNote = vi.fn();
-  renderWithProviders(
-    <BookNotesToolbar
-      facets={FACETS}
-      facetsPending={false}
-      onAddNote={onAddNote}
-      query={query}
-      {...props}
-    />,
-  );
-  return { onAddNote, query };
+let respondToFacets: () => Promise<Response>;
+
+function BookToolbar() {
+  const query = useBookNotesTabQuery(BOOK_ID);
+  useNotesArchiveList(query.listParams);
+  return <BookNotesToolbar bookId={BOOK_ID} query={query} />;
 }
 
+function json(body: unknown): Promise<Response> {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }),
+  );
+}
+
+function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
+  const event = events.at(-1);
+  if (event === undefined) throw new Error("no url update");
+  return event.searchParams;
+}
+
+async function openFilters(trigger: string): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole("button", { name: trigger }));
+  return screen.findByRole("dialog", { name: COPY.filters });
+}
+
+async function pickOption(sheet: HTMLElement, field: string, option: string) {
+  await userEvent.click(within(sheet).getByRole("button", { name: startsWith(field) }));
+  const listbox = await screen.findByRole("listbox", { name: field });
+  await userEvent.click(await within(listbox).findByRole("option", { name: startsWith(option) }));
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() =>
+    expect(screen.queryByRole("listbox", { name: field })).not.toBeInTheDocument(),
+  );
+}
+
+function renderToolbar(search = "") {
+  const events: UrlUpdateEvent[] = [];
+  renderWithProviders(
+    <NuqsTestingAdapter hasMemory onUrlUpdate={(event) => events.push(event)} searchParams={search}>
+      <BookToolbar />
+    </NuqsTestingAdapter>,
+  );
+  return { events };
+}
+
+function requestsTo(pathname: string): URL[] {
+  return fetchMock.mock.calls
+    .map(([input]) => new URL(String(input), "http://localhost"))
+    .filter((url) => url.pathname === pathname);
+}
+
+function startsWith(text: string): RegExp {
+  return new RegExp(`^${text}`);
+}
+
+beforeEach(() => {
+  respondToFacets = () => json(FACETS);
+
+  fetchMock.mockReset();
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    const method = String(init?.method ?? "GET").toUpperCase();
+    if (method === "GET" && url.pathname === "/api/notes/books/facets") return respondToFacets();
+    if (method === "GET" && url.pathname === "/api/notes/books") {
+      return json({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 });
+    }
+    return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
 describe("BookNotesToolbar", () => {
-  it("keeps the toolbar compact, without the archive-only controls", () => {
+  it("keeps one compact row of search, sort and filters without a title, view switch or add button", () => {
     renderToolbar();
 
-    expect(screen.getByRole("textbox", { name: "Пошук у нотатках цієї книги" })).toBeVisible();
-    expect(screen.queryByRole("radiogroup", { name: "Вигляд" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Фільтри" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Книги")).not.toBeInTheDocument();
-    expect(screen.queryByText("Автори")).not.toBeInTheDocument();
-  });
-
-  it("asks for a new note", async () => {
-    const { onAddNote } = renderToolbar();
-
-    await userEvent.click(screen.getByRole("button", { name: "Додати нотатку" }));
-
-    expect(onAddNote).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: COPY.search })).toHaveAttribute(
+      "placeholder",
+      COPY.searchPlaceholder,
+    );
+    expect(screen.getByRole("combobox", { name: COPY.sortLabel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: COPY.filters })).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: COPY.view })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.addNote })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: startsWith(COPY.categories) }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: startsWith(COPY.characters) }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the five quick filters with their server counts", async () => {
-    const { query } = renderToolbar();
-    const chips = within(screen.getByRole("radiogroup", { name: "Швидкі фільтри" }));
+    renderToolbar();
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
 
+    expect(await chips.findByRole("radio", { name: `${COPY.quick.pinned} 3` })).toBeInTheDocument();
     expect(chips.getAllByRole("radio")).toHaveLength(5);
-    expect(chips.getByRole("radio", { name: "Закріплені 3" })).toBeInTheDocument();
-    await userEvent.click(chips.getByRole("radio", { name: "Закріплені 3" }));
-
-    expect(query.setFilter).toHaveBeenCalledWith("pinned");
-  });
-
-  it("marks the chip counts as pending while the facets load", () => {
-    renderToolbar({ facets: undefined, facetsPending: true });
-
-    const chips = screen.getAllByRole("radio");
-    expect(chips).toHaveLength(5);
-    for (const chip of chips) {
-      expect(chip.querySelector("[data-slot='chip-count-pending']")).toBeInTheDocument();
+    for (const name of [
+      `${COPY.quick.all} 7`,
+      `${COPY.quick.favorite} 2`,
+      `${COPY.quick.no_spoiler} 5`,
+      `${COPY.quick.with_spoiler} 2`,
+    ]) {
+      expect(chips.getByRole("radio", { name })).toBeInTheDocument();
     }
   });
 
-  it("offers exactly the five book sorts", async () => {
-    const { query } = renderToolbar();
+  it("shows no quick filter counts while the facets load", () => {
+    respondToFacets = () => new Promise<Response>(() => undefined);
+    renderToolbar();
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Сортування" }));
+    expect(chips.getByRole("radio", { name: COPY.quick.all })).toBeInTheDocument();
+    expect(chips.getByRole("radio", { name: COPY.quick.pinned })).toBeInTheDocument();
+  });
+
+  it("offers exactly the five book sorts", async () => {
+    const { events } = renderToolbar();
+
+    await userEvent.click(screen.getByRole("combobox", { name: COPY.sortLabel }));
     const options = await screen.findAllByRole("option");
 
     expect(options.map((option) => option.textContent)).toEqual([
-      "За сторінкою",
-      "Нові спочатку",
-      "Старі спочатку",
-      "Нещодавно оновлені",
-      "Спочатку закріплені",
+      COPY.sort.page,
+      COPY.sort.newest,
+      COPY.sort.oldest,
+      COPY.sort.recently_updated,
+      COPY.sort.pinned_first,
     ]);
-    await userEvent.click(screen.getByRole("option", { name: "Нові спочатку" }));
+    await userEvent.click(screen.getByRole("option", { name: COPY.sort.newest }));
 
-    expect(query.setSort).toHaveBeenCalledWith("newest");
+    await waitFor(() => expect(lastUrl(events).get("noteSort")).toBe("newest"));
   });
 
-  it("selects standard and custom categories from the facets", async () => {
-    const { query } = renderToolbar();
+  it("counts the active filter groups, not their values, on the filters button", () => {
+    const characterIds = CHARACTERS.map(({ id }) => id).join(",");
+    renderToolbar(
+      `?noteCategory=plot,question&noteCustomCategory=Лор&noteCharacter=${characterIds}`,
+    );
 
-    await userEvent.click(screen.getByRole("button", { name: /Категорії/ }));
-    await userEvent.click(await screen.findByRole("option", { name: /Сюжет/ }));
-
-    expect(query.setCategories).toHaveBeenLastCalledWith({
-      category: ["plot"],
-      customCategory: [],
-    });
-    expect(screen.getByRole("option", { name: /Інше: Лор/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `${COPY.filters} 2` })).toBeInTheDocument();
   });
 
-  it("clears the categories without touching the other criteria", async () => {
-    const { query } = renderToolbar({
-      state: {
-        ...DEFAULT_STATE,
-        noteCategory: ["plot"],
-        noteCustomCategory: ["Лор"],
-        noteFilter: "pinned",
-        noteQ: "дюна",
-        noteSort: "newest",
-      },
-    });
+  it("opens the book filters with a category and a character section", async () => {
+    renderToolbar();
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати Сюжет" }));
+    const sheet = await openFilters(COPY.filters);
+    const fields = within(sheet);
 
-    expect(query.setCategories).toHaveBeenCalledWith({ category: [], customCategory: ["Лор"] });
-    expect(query.setSearch).not.toHaveBeenCalled();
-    expect(query.setFilter).not.toHaveBeenCalled();
-    expect(query.setSort).not.toHaveBeenCalled();
+    expect(sheet).toHaveAccessibleDescription(COPY.filtersDescription);
+    expect(fields.getByRole("button", { name: startsWith(COPY.categories) })).toBeInTheDocument();
+    expect(fields.getByRole("button", { name: startsWith(COPY.characters) })).toBeInTheDocument();
   });
 
-  it("clears the search through the search reset alone", async () => {
-    const { query } = renderToolbar({ state: { ...DEFAULT_STATE, noteQ: "дюна" } });
+  it("asks the facets for the draft criteria while the URL and the list stay put", async () => {
+    const { events } = renderToolbar();
+    await waitFor(() => expect(requestsTo("/api/notes/books")).toHaveLength(1));
 
-    await userEvent.click(screen.getByRole("button", { name: "Очистити пошук" }));
+    const sheet = await openFilters(COPY.filters);
+    await pickOption(sheet, COPY.categories, COPY.category.plot);
 
-    expect(query.clearSearch).toHaveBeenCalledOnce();
-    expect(query.setSearch).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        requestsTo("/api/notes/books/facets").map((url) => url.searchParams.getAll("category")),
+      ).toContainEqual(["plot"]),
+    );
+    expect(events).toEqual([]);
+    expect(requestsTo("/api/notes/books")).toHaveLength(1);
+  });
+
+  it("drops the draft on Escape without touching the URL or the list", async () => {
+    const { events } = renderToolbar("?noteCategory=plot");
+    await waitFor(() => expect(requestsTo("/api/notes/books")).toHaveLength(1));
+
+    const sheet = await openFilters(`${COPY.filters} 1`);
+    await pickOption(sheet, COPY.categories, COPY.category.question);
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: COPY.filters })).not.toBeInTheDocument(),
+    );
+    expect(events).toEqual([]);
+    expect(requestsTo("/api/notes/books")).toHaveLength(1);
+  });
+
+  it("reopens the filters on the applied values after a dropped draft", async () => {
+    renderToolbar("?noteCategory=plot");
+    const draftSheet = await openFilters(`${COPY.filters} 1`);
+    await pickOption(draftSheet, COPY.categories, COPY.category.question);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: COPY.filters })).not.toBeInTheDocument(),
+    );
+
+    const sheet = await openFilters(`${COPY.filters} 1`);
+    const selected = within(within(sheet).getByRole("list", { name: COPY.categories }));
+
+    expect(selected.getAllByRole("listitem")).toHaveLength(1);
+    expect(selected.getByText(COPY.category.plot)).toBeInTheDocument();
+  });
+
+  it("clears only the category and character groups when a cleared draft is applied", async () => {
+    const { events } = renderToolbar(
+      `?noteQ=дракон&noteFilter=pinned&noteSort=newest&noteCategory=plot&noteCustomCategory=Лор&noteCharacter=${PAUL.id}`,
+    );
+    const sheet = await openFilters(`${COPY.filters} 2`);
+
+    await userEvent.click(within(sheet).getByRole("button", { name: COPY.clearDraft }));
+    expect(events).toEqual([]);
+    await userEvent.click(within(sheet).getByRole("button", { name: COPY.apply }));
+
+    await waitFor(() => expect(events).toHaveLength(1));
+    const url = lastUrl(events);
+    expect(url.get("noteCategory")).toBeNull();
+    expect(url.get("noteCustomCategory")).toBeNull();
+    expect(url.get("noteCharacter")).toBeNull();
+    expect(url.get("noteQ")).toBe("дракон");
+    expect(url.get("noteFilter")).toBe("pinned");
+    expect(url.get("noteSort")).toBe("newest");
+  });
+
+  it("writes the applied categories and characters to the URL in one update", async () => {
+    const { events } = renderToolbar();
+    const sheet = await openFilters(COPY.filters);
+
+    await pickOption(sheet, COPY.categories, COPY.category.plot);
+    await pickOption(sheet, COPY.categories, "Інше: Лор");
+    await pickOption(sheet, COPY.characters, PAUL.name);
+    await userEvent.click(within(sheet).getByRole("button", { name: COPY.apply }));
+
+    await waitFor(() => expect(events).toHaveLength(1));
+    expect(screen.queryByRole("dialog", { name: COPY.filters })).not.toBeInTheDocument();
+    expect(lastUrl(events).get("noteCategory")).toBe("plot");
+    expect(lastUrl(events).get("noteCustomCategory")).toBe("Лор");
+    expect(lastUrl(events).get("noteCharacter")).toBe(PAUL.id);
+  });
+
+  it("removes one category chip without touching the other criteria", async () => {
+    const { events } = renderToolbar(
+      "?noteQ=дракон&noteFilter=pinned&noteSort=newest&noteCategory=plot&noteCustomCategory=Лор",
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: `Прибрати фільтр Категорія: ${COPY.category.plot}` }),
+    );
+
+    await waitFor(() => expect(lastUrl(events).get("noteCategory")).toBeNull());
+    expect(lastUrl(events).get("noteCustomCategory")).toBe("Лор");
+    expect(lastUrl(events).get("noteQ")).toBe("дракон");
+    expect(lastUrl(events).get("noteFilter")).toBe("pinned");
+    expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("clears the search alone from the search field", async () => {
+    const { events } = renderToolbar("?noteQ=дракон&noteFilter=pinned&noteCategory=plot");
+
+    await userEvent.click(screen.getByRole("button", { name: COPY.searchClear }));
+
+    await waitFor(() => expect(lastUrl(events).get("noteQ")).toBeNull());
+    expect(lastUrl(events).get("noteFilter")).toBe("pinned");
+    expect(lastUrl(events).get("noteCategory")).toBe("plot");
+  });
+
+  it("explains the spoiler rule once characters are applied", async () => {
+    renderToolbar("?noteCategory=plot");
+    expect(screen.queryByText(COPY.characterHint)).not.toBeInTheDocument();
+
+    const sheet = await openFilters(`${COPY.filters} 1`);
+    await pickOption(sheet, COPY.characters, PAUL.name);
+    await userEvent.click(within(sheet).getByRole("button", { name: COPY.apply }));
+
+    expect(await screen.findByText(COPY.characterHint)).toBeInTheDocument();
+  });
+
+  it("names the selected categories, never their raw values, when the facets lack them", async () => {
+    respondToFacets = () => json({ ...FACETS, categories: [], customCategories: [] });
+    renderToolbar("?noteCategory=plot,question");
+    await screen.findByRole("radio", { name: `${COPY.quick.pinned} 3` });
+
+    const active = within(screen.getByRole("group", { name: COPY.activeFilters }));
+    expect(active.getByText(`Категорія: ${COPY.category.plot}`)).toBeInTheDocument();
+
+    const sheet = within(await openFilters(`${COPY.filters} 1`));
+    const selected = within(sheet.getByRole("list", { name: COPY.categories }));
+    expect(selected.getByText(COPY.category.plot)).toBeInTheDocument();
+    expect(selected.getByText(COPY.category.question)).toBeInTheDocument();
+
+    await userEvent.click(sheet.getByRole("button", { name: startsWith(COPY.categories) }));
+    const options = within(await screen.findByRole("listbox", { name: COPY.categories }));
+    expect(
+      options.getByRole("option", { name: startsWith(COPY.category.plot) }),
+    ).toBeInTheDocument();
+    expect(
+      options.getByRole("option", { name: startsWith(COPY.category.question) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/standard:/)).not.toBeInTheDocument();
   });
 });
