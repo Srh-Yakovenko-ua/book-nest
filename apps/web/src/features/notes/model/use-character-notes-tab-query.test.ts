@@ -42,7 +42,6 @@ const ALL_CRITERIA = new URLSearchParams({
 const KEPT_PARAMS = {
   noteBook: BOOK_IDS.first,
   noteSort: "oldest",
-  noteView: "grid",
   tab: "notes",
 } as const;
 
@@ -99,6 +98,17 @@ describe("useCharacterNotesTabQuery", () => {
     expect(result.current.hasFiltersBesidesSearch).toBe(isActive);
   });
 
+  it("lists the notes as a list and offers no view switch, even from an old grid link", () => {
+    const { onUrlUpdate, result } = renderWithUrl(
+      () => useCharacterNotesTabQuery(SCOPES.book),
+      "?noteView=grid",
+    );
+
+    expect(result.current.state.view).toBe("list");
+    expect(result.current.config.hasViewSwitch).toBe(false);
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
   it("tells a search apart from the other filters", () => {
     const { result } = renderWithUrl(() => useCharacterNotesTabQuery(SCOPES.book), "?noteQ=dune");
 
@@ -138,7 +148,7 @@ describe("useCharacterNotesTabQuery", () => {
 });
 
 describe("useCharacterNotesTabReset", () => {
-  it("clears every criterion and keeps the book, the sort and the view", async () => {
+  it("clears every criterion and keeps the book and the sort", async () => {
     const { lastParams, onUrlUpdate, result } = renderWithUrl(
       useCharacterNotesTabReset,
       `?${ALL_CRITERIA}&${new URLSearchParams(KEPT_PARAMS).toString()}`,

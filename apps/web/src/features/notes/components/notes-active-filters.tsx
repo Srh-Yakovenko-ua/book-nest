@@ -22,7 +22,10 @@ type NotesActiveFiltersProps = {
   facets: NotesArchiveFacets | undefined;
   onClearAll: () => void;
   onRemove: (entry: NotesActiveFilterEntry) => void;
+  resolveLabel?: (entry: NotesActiveValueEntry) => string | undefined;
 };
+
+type NotesActiveValueEntry = Extract<NotesActiveFilterEntry, { kind: "value" }>;
 
 const NO_GENRE_NAMES: ReadonlyMap<string, string> = new Map();
 
@@ -47,6 +50,7 @@ function ActiveFilterChips({
   genreNames,
   onClearAll,
   onRemove,
+  resolveLabel,
 }: ActiveFiltersWithGenresProps) {
   const t = useTranslations("notes.archive");
   const tLibrary = useTranslations("books.library.activeFilters");
@@ -63,7 +67,7 @@ function ActiveFilterChips({
     return option?.label ?? t("activeFilters.notFound");
   }
 
-  function valueLabel(entry: Extract<NotesActiveFilterEntry, { kind: "value" }>): string {
+  function valueLabel(entry: NotesActiveValueEntry): string {
     const { dimension, value } = entry;
     switch (dimension) {
       case "author":
@@ -106,7 +110,7 @@ function ActiveFilterChips({
       case "search":
         return tLibrary("search", { query: entry.query });
       case "value":
-        return valueLabel(entry);
+        return resolveLabel?.(entry) ?? valueLabel(entry);
       default:
         return assertNever(entry);
     }

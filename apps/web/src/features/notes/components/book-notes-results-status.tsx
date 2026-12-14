@@ -8,19 +8,25 @@ import type {
   NotesArchiveEmptyReason,
   NotesArchiveListState,
 } from "../model/notes-archive-list-state";
+import type { BookNotesEmptyCopy } from "../model/use-book-notes-empty-copy";
 
 type BookNotesResultsStatusProps = {
+  emptyCopy: BookNotesEmptyCopy;
   state: NotesArchiveListState;
   totalCount: number;
 };
 
-export function BookNotesResultsStatus({ state, totalCount }: BookNotesResultsStatusProps) {
+export function BookNotesResultsStatus({
+  emptyCopy,
+  state,
+  totalCount,
+}: BookNotesResultsStatusProps) {
   const t = useTranslations("notes");
 
   const emptyTitles = {
-    filters: t("archive.emptyFilters.title"),
-    library: t("bookTab.empty.title"),
-    search: t("archive.emptySearch.title"),
+    filters: emptyCopy.filters.title,
+    library: emptyCopy.library.title,
+    search: emptyCopy.search.title,
     spoilerCharacters: t("archive.emptySpoilerCharacters.title"),
   } satisfies Record<NotesArchiveEmptyReason, string>;
 

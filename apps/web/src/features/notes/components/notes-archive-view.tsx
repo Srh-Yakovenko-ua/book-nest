@@ -204,7 +204,8 @@ function NotesArchive({
 
   function archiveToolbar() {
     if (!chrome.showTools) return null;
-    if (notes.isPending) return <NotesArchiveToolbarSkeleton />;
+    if (notes.isPending)
+      return <NotesArchiveToolbarSkeleton hasViewSwitch={config.hasViewSwitch} />;
     return (
       <NotesArchiveToolbar
         counter={archiveCounter()}

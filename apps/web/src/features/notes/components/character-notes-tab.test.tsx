@@ -457,6 +457,19 @@ describe("CharacterNotesTab filters", () => {
   });
 });
 
+describe("CharacterNotesTab layout", () => {
+  it("shows the toolbar without a grid or list switch, even from an old grid link", async () => {
+    showTab({ search: "?noteView=grid" });
+
+    expect(
+      await screen.findByRole("button", { name: copy.archive.advancedFilters.trigger }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("radiogroup", { name: copy.archive.view.label }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("CharacterNotesTab list states", () => {
   it("shows the heading without a toolbar or an add button while the first notes load", () => {
     respondToList = () => new Promise<Response>(() => undefined);

@@ -11,6 +11,23 @@ const CATEGORY_VALUE_PREFIX = {
   standard: "standard:",
 } as const;
 
+type CategorySelectionLabelFormatters = {
+  custom: (value: string) => string;
+  standard: (category: NoteCategory) => string;
+};
+
+export function categorySelectionLabel(
+  value: string,
+  formatters: CategorySelectionLabelFormatters,
+): string | undefined {
+  if (value.startsWith(CATEGORY_VALUE_PREFIX.custom)) {
+    return formatters.custom(value.slice(CATEGORY_VALUE_PREFIX.custom.length));
+  }
+  if (!value.startsWith(CATEGORY_VALUE_PREFIX.standard)) return undefined;
+  const parsed = NoteCategorySchema.safeParse(value.slice(CATEGORY_VALUE_PREFIX.standard.length));
+  return parsed.success ? formatters.standard(parsed.data) : undefined;
+}
+
 export function customCategorySelectionValue(value: string): string {
   return `${CATEGORY_VALUE_PREFIX.custom}${value}`;
 }

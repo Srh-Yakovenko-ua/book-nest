@@ -18,7 +18,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
 import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
@@ -127,25 +126,27 @@ export function NotesArchiveToolbar({
             values={notesAdvancedValues(state)}
           />
 
-          <Segmented
-            className={cn("ml-auto", !config.viewSwitchOnMobile && "max-sm:hidden")}
-            label={t("view.label")}
-            onValueChange={(next) => query.setView(next === "list" ? "list" : "grid")}
-            options={[
-              {
-                icon: <LayoutGrid />,
-                label: <span className="max-sm:sr-only">{t("view.grid")}</span>,
-                value: "grid",
-              },
-              {
-                icon: <List />,
-                label: <span className="max-sm:sr-only">{t("view.list")}</span>,
-                value: "list",
-              },
-            ]}
-            size="toolbar"
-            value={state.view}
-          />
+          {config.hasViewSwitch ? (
+            <Segmented
+              className="ml-auto"
+              label={t("view.label")}
+              onValueChange={(next) => query.setView(next === "list" ? "list" : "grid")}
+              options={[
+                {
+                  icon: <LayoutGrid />,
+                  label: <span className="max-sm:sr-only">{t("view.grid")}</span>,
+                  value: "grid",
+                },
+                {
+                  icon: <List />,
+                  label: <span className="max-sm:sr-only">{t("view.list")}</span>,
+                  value: "list",
+                },
+              ]}
+              size="toolbar"
+              value={state.view}
+            />
+          ) : null}
         </div>
       </div>
 
@@ -173,7 +174,7 @@ export function NotesArchiveToolbar({
   );
 }
 
-export function NotesArchiveToolbarSkeleton() {
+export function NotesArchiveToolbarSkeleton({ hasViewSwitch }: { hasViewSwitch: boolean }) {
   return (
     <div aria-busy className="@container flex flex-col gap-3">
       <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center">
@@ -182,7 +183,9 @@ export function NotesArchiveToolbarSkeleton() {
           <Skeleton className="h-10 w-[9.5rem] shrink-0 rounded-md sm:hidden" />
           <Skeleton className="hidden h-10 w-56 rounded-md sm:block @4xl:w-64" />
           <Skeleton className="h-10 w-10 shrink-0 rounded-md sm:w-28" />
-          <Skeleton className="ml-auto h-10 w-20 shrink-0 rounded-full sm:w-40" />
+          {hasViewSwitch ? (
+            <Skeleton className="ml-auto h-10 w-20 shrink-0 rounded-full sm:w-40" />
+          ) : null}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

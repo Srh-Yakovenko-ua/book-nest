@@ -6760,13 +6760,30 @@
       "retry": "Refresh"
     },
     "bookTab": {
+      "characterUnavailable": "Character unavailable",
+      "characterUnknown": "Character (name not loaded)",
+      "count": "{count, plural, one {# note} other {# notes}}",
       "empty": {
         "title": "This book has no notes yet.",
         "description": "Write down thoughts, questions, review ideas or important details you’ll want to come back to."
       },
+      "emptyCriteria": {
+        "title": "Nothing matches the selected criteria",
+        "description": "Change the search or the active filters.",
+        "clearAll": "Reset all"
+      },
+      "emptyFilters": {
+        "title": "No matching notes"
+      },
+      "emptySearch": {
+        "title": "Nothing found",
+        "description": "Try a different search."
+      },
+      "filtersDescription": "Choose which notes of this book to show.",
+      "foundOf": "Found {found} of {total}",
       "resultsFound": "{count, plural, one {Found # note} other {Found # notes}}",
       "searchLabel": "Search this book’s notes",
-      "searchPlaceholder": "Search by text, chapter, page or category…",
+      "searchPlaceholder": "Search notes…",
       "tab": "Notes"
     },
     "blocks": {

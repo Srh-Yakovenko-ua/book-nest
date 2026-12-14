@@ -1,13 +1,13 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
-import type { FacetOption } from "@/components/facet-multiselect";
-
+import { ActiveFiltersClearAll } from "@/components/catalog/active-filters";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
-import { FacetMultiselect } from "@/components/facet-multiselect";
 import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { MobileSortSheet } from "@/components/ui/mobile-sort-sheet";
 import {
   Select,
@@ -16,150 +16,155 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { assertNever } from "@/lib/assert-never";
 
-import type { NotesArchiveFacets } from "../api/use-notes-facets";
+import type { NotesAdvancedValues } from "../model/notes-archive-query";
+import type { NoteCharacterLabel } from "../model/notes-stable-facet-options";
 import type { UseBookNotesTabQueryResult } from "../model/use-book-notes-tab-query";
 
-import { BOOK_NOTES_TAB, toBookNotesTabSort } from "../model/book-notes-tab-query";
-import { isNotesSearchCommittable } from "../model/notes-archive-query";
+import { useBookNotesFilterFacets } from "../api/use-book-notes-filter-facets";
 import {
-  customCategorySelectionValue,
-  fromCategorySelectionValues,
-  standardCategorySelectionValue,
-  toCategorySelectionValues,
-} from "../model/notes-category-selection";
+  BOOK_NOTES_TAB,
+  BOOK_NOTES_TAB_CONFIG,
+  toBookNotesTabSort,
+} from "../model/book-notes-tab-query";
+import {
+  isNotesSearchCommittable,
+  NOTES_ARCHIVE,
+  notesAdvancedValues,
+} from "../model/notes-archive-query";
+import { NotesActiveFilters } from "./notes-active-filters";
+import { NotesAdvancedFilters } from "./notes-advanced-filters";
 import { NotesQuickChips } from "./notes-quick-chips";
 
 type BookNotesToolbarProps = {
-  facets: NotesArchiveFacets | undefined;
-  facetsPending: boolean;
-  onAddNote: () => void;
-  query: Pick<
-    UseBookNotesTabQueryResult,
-    | "clearSearch"
-    | "setCategories"
-    | "setCharacters"
-    | "setFilter"
-    | "setSearch"
-    | "setSort"
-    | "state"
-  >;
+  bookId: string;
+  query: UseBookNotesTabQueryResult;
 };
 
-export function BookNotesToolbar({
-  facets,
-  facetsPending,
-  onAddNote,
-  query,
-}: BookNotesToolbarProps) {
+export function BookNotesToolbar({ bookId, query }: BookNotesToolbarProps) {
   const t = useTranslations("notes");
+  const tLibrary = useTranslations("books.library.activeFilters");
+  const [draft, setDraft] = useState<Nullable<NotesAdvancedValues>>(null);
+  const facets = useBookNotesFilterFacets({ bookId, draft, state: query.state });
   const { state } = query;
+
+  function characterText(label: NoteCharacterLabel): string {
+    switch (label.kind) {
+      case "loading":
+        return t("archive.activeFilters.loading");
+      case "name":
+        return label.name;
+      case "unavailable":
+        return t("bookTab.characterUnavailable");
+      case "unknown":
+        return t("bookTab.characterUnknown");
+      default:
+        return assertNever(label);
+    }
+  }
+
+  function characterChipText(label: NoteCharacterLabel): string {
+    switch (label.kind) {
+      case "loading":
+      case "name":
+        return t("archive.activeFilters.character", { name: characterText(label) });
+      case "unavailable":
+      case "unknown":
+        return characterText(label);
+      default:
+        return assertNever(label);
+    }
+  }
+
+  function renderActiveCriteria() {
+    if (query.activeFilters.length > 0) {
+      return (
+        <NotesActiveFilters
+          entries={query.activeFilters}
+          externalChips={[]}
+          facets={facets.applied.facets}
+          onClearAll={query.clearAll}
+          onRemove={query.removeFilter}
+          resolveLabel={(entry) =>
+            entry.dimension === "character"
+              ? characterChipText(facets.characterLabel(entry.value))
+              : undefined
+          }
+        />
+      );
+    }
+    if (state.filter === NOTES_ARCHIVE.filterDefault) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <ActiveFiltersClearAll onClick={query.clearAll}>
+          {tLibrary("clearAll")}
+        </ActiveFiltersClearAll>
+      </div>
+    );
+  }
 
   return (
     <div className="@container flex flex-col gap-3">
-      <DebouncedSearchInput
-        clearLabel={t("archive.toolbar.searchClear")}
-        isCommittable={(value) => isNotesSearchCommittable(BOOK_NOTES_TAB.searchRule, value)}
-        label={t("bookTab.searchLabel")}
-        onClear={query.clearSearch}
-        onSearch={query.setSearch}
-        placeholder={t("bookTab.searchPlaceholder")}
-        value={state.noteQ}
-      />
-
-      <div className="flex flex-col gap-3 sm:@lg:flex-row sm:@lg:items-start">
-        <div className="min-w-0 sm:@lg:flex-1">
-          <BookNotesCategoryFilter facets={facets} query={query} />
+      <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center">
+        <div className="min-w-0 @xl:flex-1">
+          <DebouncedSearchInput
+            clearLabel={t("archive.toolbar.searchClear")}
+            isCommittable={(value) => isNotesSearchCommittable(BOOK_NOTES_TAB.searchRule, value)}
+            label={t("bookTab.searchLabel")}
+            onClear={() => query.setSearch("")}
+            onSearch={query.setSearch}
+            placeholder={t("bookTab.searchPlaceholder")}
+            value={state.q}
+          />
         </div>
 
-        <div className="min-w-0 sm:@lg:flex-1">
-          <BookNotesCharacterFilter facets={facets} query={query} />
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          <BookNotesSort query={query} />
+          <NotesAdvancedFilters
+            activeCount={query.activeDimensionCount}
+            config={BOOK_NOTES_TAB_CONFIG}
+            description={t("bookTab.filtersDescription")}
+            facets={facets.sheet.facets}
+            onApply={query.applyAdvanced}
+            onDraftChange={setDraft}
+            stableOptions={{
+              characterLabel: (characterId) => characterText(facets.characterLabel(characterId)),
+              countsKnown: facets.sheet.countsKnown,
+            }}
+            values={notesAdvancedValues(state)}
+          />
         </div>
-
-        <BookNotesSort query={query} />
-
-        <Button className="h-10 shrink-0" onClick={onAddNote}>
-          <UiIcon name="plus" size={16} />
-          {t("archive.addNote")}
-        </Button>
       </div>
 
       <NotesQuickChips
-        counts={facets?.quickCounts}
-        countsPending={facetsPending}
+        counts={facets.applied.quickCounts}
+        countsPending={facets.applied.quickCountsPending}
         onChange={query.setFilter}
-        value={state.noteFilter}
+        value={state.filter}
       />
+
+      {state.character.length > 0 ? (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <UiIcon className="mt-px shrink-0" name="eye-off" size={12} />
+          {t("archive.advancedFilters.fields.character.hint")}
+        </p>
+      ) : null}
+
+      {renderActiveCriteria()}
     </div>
-  );
-}
-
-function BookNotesCategoryFilter({
-  facets,
-  query,
-}: Pick<BookNotesToolbarProps, "facets" | "query">) {
-  const t = useTranslations("notes.archive.advancedFilters");
-  const tCategories = useTranslations("notes.categories");
-
-  const options: FacetOption[] = [
-    ...(facets?.categories ?? []).map(({ category, count }) => ({
-      count,
-      label: tCategories(category),
-      value: standardCategorySelectionValue(category),
-    })),
-    ...(facets?.customCategories ?? []).map(({ count, value }) => ({
-      count,
-      label: tCategories("custom", { value }),
-      value: customCategorySelectionValue(value),
-    })),
-  ];
-
-  return (
-    <FacetMultiselect
-      emptyText={t("fields.category.empty")}
-      label={t("sections.category")}
-      onValueChange={(next) => query.setCategories(fromCategorySelectionValues(next))}
-      options={options}
-      placeholder={t("fields.category.placeholder")}
-      searchPlaceholder={t("fields.category.search")}
-      selectedText={(count) => t("selected", { count })}
-      value={toCategorySelectionValues({
-        category: query.state.noteCategory,
-        customCategory: query.state.noteCustomCategory,
-      })}
-    />
-  );
-}
-
-function BookNotesCharacterFilter({
-  facets,
-  query,
-}: Pick<BookNotesToolbarProps, "facets" | "query">) {
-  const t = useTranslations("notes.archive.advancedFilters");
-
-  return (
-    <FacetMultiselect
-      emptyText={t("fields.character.empty")}
-      label={t("sections.character")}
-      onValueChange={query.setCharacters}
-      options={facets?.options.character ?? []}
-      placeholder={t("fields.character.placeholder")}
-      searchPlaceholder={t("fields.character.search")}
-      selectedText={(count) => t("selected", { count })}
-      value={query.state.noteCharacter}
-    />
   );
 }
 
 function BookNotesSort({ query }: Pick<BookNotesToolbarProps, "query">) {
   const t = useTranslations("notes.archive");
   const tCommon = useTranslations("common");
-  const sort = query.state.noteSort;
+  const sort = toBookNotesTabSort(query.state.sort);
 
   return (
     <>
       <MobileSortSheet
-        className="w-full flex-none sm:hidden"
+        className="min-w-0 flex-1 sm:hidden"
         closeLabel={t("sortMobile.close")}
         description={t("sortMobile.description")}
         groups={[
@@ -179,8 +184,8 @@ function BookNotesSort({ query }: Pick<BookNotesToolbarProps, "query">) {
         value={sort}
       />
 
-      <div className="hidden min-w-0 sm:block sm:@lg:flex-1">
-        <Select onValueChange={(next) => query.setSort(toBookNotesTabSort(next))} value={sort}>
+      <div className="hidden w-56 sm:block">
+        <Select onValueChange={query.setSort} value={sort}>
           <SelectTrigger
             aria-label={t("toolbar.sortLabel")}
             className="w-full data-[size=default]:h-10"
