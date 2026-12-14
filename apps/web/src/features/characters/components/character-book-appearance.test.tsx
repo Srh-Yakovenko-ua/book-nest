@@ -93,7 +93,6 @@ function AppearanceHarness({
         onBack={onBack}
         onOpenBookContent={onOpenBookContent}
         onUnlinked={vi.fn()}
-        renderAddMenu={({ book }) => <button type="button">Додати до «{book.title}»</button>}
       />
     </>
   );
@@ -219,7 +218,6 @@ describe("CharacterBookAppearance details", () => {
     showAppearance();
 
     expect(screen.getByRole("heading", { level: 2, name: "Меч призначення" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Додати до «Меч призначення»" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: books.actions.menu })).toBeInTheDocument();
   });
 
@@ -403,6 +401,21 @@ describe("CharacterBookAppearance profile", () => {
     expect(await screen.findByText(books.profile.emptyTitle)).toBeInTheDocument();
   });
 
+  it("shows the importance and no rows for optional fields the book leaves unset", async () => {
+    showAppearanceWith({ importance: "major" });
+
+    const importance = await screen.findByRole("group", {
+      name: messages.characters.edit.importance,
+    });
+    expect(within(importance).getByText(messages.characters.importance.major)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: books.profile.perspective }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: page.narrator })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: page.status })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: page.firstAppearance })).not.toBeInTheDocument();
+  });
+
   it("describes the character in this book without a visible description label", async () => {
     showAppearanceWith({ description: "Тут він уже сивий." });
 
@@ -451,46 +464,75 @@ describe("CharacterBookAppearance navigation", () => {
     expect(hrefs.filter((href) => href.includes("/characters/graph"))).toEqual([]);
   });
 
-  it("links the book page", () => {
+  it("links the book page from its cover and from its title", () => {
     showAppearance();
+    const openBook = page.openBook.replace("{title}", "Меч призначення");
+    const heading = screen.getByRole("heading", { level: 2, name: "Меч призначення" });
 
-    expect(screen.getByRole("link", { name: books.bookPage })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: openBook })).toHaveAttribute("href", "/books/book-2");
+    expect(within(heading).getByRole("link", { name: "Меч призначення" })).toHaveAttribute(
       "href",
       "/books/book-2",
     );
   });
+
+  it("keeps no separate book page or profile edit link outside the actions menu", async () => {
+    showAppearance();
+
+    await screen.findByRole("heading", { name: books.profile.title });
+
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
+    expect(hrefs.filter((href) => href === "/books/book-2")).toHaveLength(2);
+    expect(hrefs.filter((href) => href.includes("/edit"))).toEqual([]);
+    expect(screen.queryByRole("link", { name: "До книги" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: books.actions.edit })).not.toBeInTheDocument();
+  });
 });
 
 describe("CharacterBookActionsMenu", () => {
-  it("edits the character in this book", () => {
+  it("edits the character profile in this book from the actions menu", async () => {
     showAppearance();
 
-    expect(screen.getByRole("link", { name: books.actions.edit })).toHaveAttribute(
+    await userEvent.click(screen.getByRole("button", { name: books.actions.menu }));
+
+    expect(await screen.findByRole("menuitem", { name: books.actions.edit })).toHaveAttribute(
       "href",
       "/characters/char-1/edit?bookId=book-2",
     );
   });
 
-  it("keeps only unlinking in the actions menu", async () => {
+  it("offers editing first and unlinking second in the actions menu", async () => {
     showAppearance();
 
     await userEvent.click(screen.getByRole("button", { name: books.actions.menu }));
 
-    expect(
-      await screen.findByRole("menuitem", { name: messages.characters.card.unlink }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    const items = await screen.findAllByRole("menuitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveAccessibleName(books.actions.edit);
+    expect(items[1]).toHaveAccessibleName(books.actions.unlink);
   });
 
   it("asks to confirm before unlinking the book", async () => {
     showAppearance();
 
     await userEvent.click(screen.getByRole("button", { name: books.actions.menu }));
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: messages.characters.card.unlink }),
-    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
 
     expect(await screen.findByRole("button", { name: "Прибрати" })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
+  });
+
+  it("returns the focus to the actions menu when unlinking is cancelled", async () => {
+    showAppearance();
+    const menu = screen.getByRole("button", { name: books.actions.menu });
+
+    await userEvent.click(menu);
+    await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.characters.unlink.cancel }),
+    );
+
+    await waitFor(() => expect(menu).toHaveFocus());
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
   });
 });

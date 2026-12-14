@@ -249,13 +249,13 @@ function sidebar(): HTMLElement {
   return screen.getByRole("complementary", { name: "Довідка про персонажа" });
 }
 
-function sidebarBookTitles(titles: readonly string[]): string[] {
+function sidebarBookTitles(
+  titles: readonly string[],
+  panelTitle = messages.characters.page.appearancesSection,
+): string[] {
   return bookTitlesIn(
     containerOf(
-      within(sidebar()).getByRole("heading", {
-        level: 2,
-        name: messages.characters.page.appearancesSection,
-      }),
+      within(sidebar()).getByRole("heading", { level: 2, name: panelTitle }),
       "[data-slot='card']",
     ),
     titles,
@@ -460,13 +460,12 @@ describe("CharacterDetailsPage appearances", () => {
     await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
 
     expect(within(sidebar()).getByText("Поточний контекст")).toBeInTheDocument();
-    expect(sidebarBookTitles(books.map(({ title }) => title))).toEqual([
-      "Книга 7",
-      "Книга 1",
-      "Книга 2",
-      "Книга 3",
-      "Книга 4",
-    ]);
+    expect(
+      sidebarBookTitles(
+        books.map(({ title }) => title),
+        messages.characters.page.hub.books.navigation.title,
+      ),
+    ).toEqual(["Книга 7", "Книга 1", "Книга 2", "Книга 3", "Книга 4"]);
     expect(
       within(sidebar()).getByRole("button", { current: true, name: /Книга 7/u }),
     ).toBeInTheDocument();
@@ -1444,7 +1443,6 @@ describe("CharacterDetailsPage relationships tab", () => {
   const FACTS_PATH = /^\/api\/characters\/[^/]+\/facts$/;
   const CHARACTER_PATH = /^\/api\/characters\/[^/]+$/;
   const EXPLORE_SUMMARY_PATH = /^\/api\/characters\/[^/]+\/explore-summary$/;
-  const addCopy = messages.characters.page.hub.books.add;
   const contextCopy = messages.characters.page.hub.bookContext;
   const recoveryCopy = messages.characters.page.hub.contextRecovery;
   const MASKED_RELATIONSHIP = makeRelationshipListItem({
@@ -1602,11 +1600,13 @@ describe("CharacterDetailsPage relationships tab", () => {
     ]);
   });
 
-  it("starts a relationship from an opened book for that book without asking for one", async () => {
+  it("starts a relationship from the surroundings of an opened book for that book without asking for one", async () => {
     renderPage("tab=books&bookId=book-2");
 
-    await userEvent.click(await screen.findByRole("button", { name: addCopy.action }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: addCopy.relationship }));
+    await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
+    await userEvent.click(
+      await within(sidebar()).findByRole("button", { name: copy.toolbar.create }),
+    );
 
     const editor = within(await screen.findByRole("dialog", { name: copy.editor.createTitle }));
     expect(editor.getByText(secondBook.title)).toBeInTheDocument();
@@ -1870,7 +1870,7 @@ describe("CharacterDetailsPage relationship summary", () => {
     await waitFor(() =>
       expect(
         within(sidebar()).queryByRole("heading", {
-          name: messages.characters.page.appearancesSection,
+          name: messages.characters.page.hub.books.navigation.title,
         }),
       ).not.toBeInTheDocument(),
     );
@@ -1886,6 +1886,7 @@ describe("CharacterDetailsPage rail", () => {
   const IN_ALL_BOOKS = "5 персонажів · 9 зв’язків";
   const IN_SECOND_BOOK = "2 персонажі · 3 зв’язки";
   const appearancesSection = messages.characters.page.appearancesSection;
+  const bookNavigation = hub.books.navigation.title;
   const booksTab = new RegExp(`^${tabs.books}`, "u");
 
   function railCard(title: string) {
@@ -1947,13 +1948,23 @@ describe("CharacterDetailsPage rail", () => {
       tab: tabs.notes,
       title: hub.relationshipsTitle,
     },
-    { search: "tab=books&bookId=book-2", tab: tabs.books, title: hub.books.surroundingsTitle },
   ])("counts only the book chosen on the $tab tab and names it", async ({ search, title }) => {
     renderPage(search);
 
     expect(await screen.findByText(IN_SECOND_BOOK)).toBeInTheDocument();
     expect(railCard(title).getByText(IN_SECOND_BOOK)).toBeInTheDocument();
     expect(railCard(title).getByText(secondBook.title)).toBeInTheDocument();
+    expect(screen.queryByText(IN_ALL_BOOKS)).not.toBeInTheDocument();
+  });
+
+  it("counts only the opened book in its surroundings without naming the book again", async () => {
+    renderPage("tab=books&bookId=book-2");
+
+    expect(await screen.findByText(IN_SECOND_BOOK)).toBeInTheDocument();
+    expect(railCard(hub.books.surroundingsTitle).getByText(IN_SECOND_BOOK)).toBeInTheDocument();
+    expect(
+      railCard(hub.books.surroundingsTitle).queryByText(secondBook.title),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(IN_ALL_BOOKS)).not.toBeInTheDocument();
   });
 
@@ -2006,7 +2017,7 @@ describe("CharacterDetailsPage rail", () => {
     expect(rail.queryByRole("heading", { name: hub.explore.title })).not.toBeInTheDocument();
   });
 
-  it.each(["tab=facts", "tab=relationships", "tab=books", "tab=books&bookId=book-2", "tab=notes"])(
+  it.each(["tab=facts", "tab=relationships", "tab=books", "tab=notes"])(
     "shows one rail below the content on the narrow %s",
     async (search) => {
       renderPage(search);
@@ -2018,6 +2029,16 @@ describe("CharacterDetailsPage rail", () => {
       expect(panel.compareDocumentPosition(rail)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     },
   );
+
+  it("shows the surroundings once in the rail below the opened book on the narrow layout", async () => {
+    renderPage("tab=books&bookId=book-2");
+
+    const panel = await screen.findByRole("tabpanel", { name: booksTab });
+    const rail = screen.getByRole("complementary", { name: hub.railLabel });
+
+    expect(screen.getAllByRole("heading", { name: hub.books.surroundingsTitle })).toHaveLength(1);
+    expect(panel.compareDocumentPosition(rail)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 
   it("keeps the blocks inside the narrow overview instead of a rail", async () => {
     renderPage();
@@ -2065,29 +2086,24 @@ describe("CharacterDetailsPage rail", () => {
     ]);
   });
 
-  it("leads the wide rail of an opened book with the book navigation and leaves the attitude out", async () => {
+  it("keeps only the book navigation and the surroundings in the wide rail of an opened book", async () => {
     onTestFinished(stubWideLayout());
     renderPage("tab=books&bookId=book-2");
 
     await screen.findByRole("complementary", { name: hub.railLabel });
 
-    expect(railTitles()).toEqual([
-      appearancesSection,
-      hub.books.surroundingsTitle,
-      hub.explore.title,
-      hub.quickInfo,
-    ]);
+    expect(railTitles()).toEqual([bookNavigation, hub.books.surroundingsTitle]);
   });
 
-  it("marks the opened book as the current one in the book navigation of the rail", async () => {
+  it("marks the opened book as the current one in the book navigation of the rail without a caption", async () => {
     onTestFinished(stubWideLayout());
     renderPage("tab=books&bookId=book-2");
 
     await screen.findByRole("complementary", { name: hub.railLabel });
-    const current = railCard(appearancesSection).getByRole("button", { current: true });
+    const current = railCard(bookNavigation).getByRole("button", { current: true });
 
     expect(current).toHaveTextContent(secondBook.title);
-    expect(current).toHaveTextContent(messages.characters.page.currentBook);
+    expect(current).not.toHaveTextContent(messages.characters.page.currentBook);
   });
 
   it("keeps the opened book when its own row in the book navigation is clicked", async () => {
@@ -2095,10 +2111,10 @@ describe("CharacterDetailsPage rail", () => {
     const lastUrl = showPageLoggingUrl("tab=books&bookId=book-2");
 
     await screen.findByRole("complementary", { name: hub.railLabel });
-    await userEvent.click(railCard(appearancesSection).getByRole("button", { current: true }));
+    await userEvent.click(railCard(bookNavigation).getByRole("button", { current: true }));
 
     expect(lastUrl()).toEqual({});
-    expect(railCard(appearancesSection).getByRole("button", { current: true })).toHaveTextContent(
+    expect(railCard(bookNavigation).getByRole("button", { current: true })).toHaveTextContent(
       secondBook.title,
     );
   });
@@ -2109,12 +2125,12 @@ describe("CharacterDetailsPage rail", () => {
 
     await screen.findByRole("complementary", { name: hub.railLabel });
     await userEvent.click(
-      railCard(appearancesSection).getByRole("button", { name: new RegExp(firstBook.title, "u") }),
+      railCard(bookNavigation).getByRole("button", { name: new RegExp(firstBook.title, "u") }),
     );
 
     await waitFor(() => expect(lastUrl()).toEqual({ bookId: "book-1", tab: "books" }));
     expect(
-      await railCard(appearancesSection).findByRole("button", {
+      await railCard(bookNavigation).findByRole("button", {
         current: true,
         name: new RegExp(firstBook.title, "u"),
       }),
@@ -2127,7 +2143,7 @@ describe("CharacterDetailsPage rail", () => {
 
     await screen.findByRole("complementary", { name: hub.railLabel });
     await userEvent.click(
-      railCard(appearancesSection).getByRole("button", { name: new RegExp(firstBook.title, "u") }),
+      railCard(bookNavigation).getByRole("button", { name: new RegExp(firstBook.title, "u") }),
     );
 
     await waitFor(() => expect(lastUrl()).toEqual({ bookId: "book-1", tab: "books" }));
@@ -2156,9 +2172,7 @@ describe("CharacterDetailsPage rail", () => {
     const lastUrl = showPageLoggingUrl("tab=books&bookId=book-1&impressions=with");
 
     await screen.findByRole("complementary", { name: hub.railLabel });
-    await userEvent.click(
-      railCard(appearancesSection).getByRole("button", { name: /^Усі 5 книг/u }),
-    );
+    await userEvent.click(railCard(bookNavigation).getByRole("button", { name: /^Усі 5 книг/u }));
 
     const booksPanel = screen.getByRole("tabpanel", { name: booksTab });
     await waitFor(() => expect(bookTitlesIn(booksPanel, titles)).toEqual(["Книга 2", "Книга 4"]));
@@ -2203,7 +2217,7 @@ describe("CharacterDetailsPage rail", () => {
 
     await screen.findByRole("complementary", { name: hub.railLabel });
 
-    expect(railTitles()).toEqual([hub.books.surroundingsTitle, hub.explore.title, hub.quickInfo]);
+    expect(railTitles()).toEqual([hub.books.surroundingsTitle]);
   });
 
   it("offers no surroundings, exploration or book actions for a book the character is missing from", async () => {
@@ -2226,8 +2240,8 @@ describe("CharacterDetailsPage rail", () => {
 
     const rail = await screen.findByRole("complementary", { name: hub.railLabel });
 
-    expect(within(rail).queryByText(appearancesSection)).not.toBeInTheDocument();
-    expect(railTitles()).toEqual([hub.books.surroundingsTitle, hub.explore.title, hub.quickInfo]);
+    expect(within(rail).queryByRole("heading", { name: bookNavigation })).not.toBeInTheDocument();
+    expect(railTitles()).toEqual([hub.books.surroundingsTitle]);
   });
 
   it.each(["tab=facts", "tab=notes"])("keeps every rail block on the wide %s", async (search) => {
@@ -2315,7 +2329,7 @@ describe("CharacterDetailsPage rail", () => {
 
     await screen.findByRole("complementary", { name: hub.railLabel });
     await railCard(hub.books.surroundingsTitle).findByText(
-      messages.relationships.list.empty.character.bookTitle,
+      messages.relationships.summary.emptyInBook,
     );
 
     expect(

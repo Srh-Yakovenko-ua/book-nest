@@ -15,7 +15,6 @@ import type { CharacterExploreSummaryQuery } from "../model/character-explore-st
 import type { CharacterScopedTab } from "../model/character-routes";
 
 import { isUnavailableContextError } from "../model/character-details-context";
-import { getCharacterEditPath } from "../model/character-routes";
 import { useCharacterBookSeriesLabel } from "../model/use-character-book-series-label";
 import { CharacterBookAliasCard } from "./character-alias-card";
 import { CharacterBookAttitudeCard } from "./character-attitude-card";
@@ -38,12 +37,11 @@ type CharacterBookAppearanceProps = {
   onBack: Nullable<() => void>;
   onOpenBookContent: (content: { bookId: string; tab: CharacterScopedTab }) => void;
   onUnlinked: () => void;
-  renderAddMenu: (appearance: BookCharacterView) => ReactNode;
 };
 
 type CharacterBookProfileProps = Omit<
   CharacterBookAppearanceProps,
-  "appearance" | "bookSwitcher" | "onUnlinked" | "renderAddMenu"
+  "appearance" | "bookSwitcher" | "onUnlinked"
 > & {
   bookId: string;
 };
@@ -53,15 +51,15 @@ export function CharacterBookAppearance({
   bookSwitcher,
   onBack,
   onUnlinked,
-  renderAddMenu,
   ...profileProps
 }: CharacterBookAppearanceProps) {
+  const t = useTranslations("characters.page");
   const tBooks = useTranslations("characters.page.hub.books");
   const seriesLabelOf = useCharacterBookSeriesLabel();
   const headingId = useId();
   const { book } = appearance;
   const seriesLabel = seriesLabelOf(book.series);
-  const editPath = getCharacterEditPath({ bookId: book.id, characterId: profileProps.characterId });
+  const bookHref = `/books/${book.id}`;
 
   return (
     <article aria-labelledby={headingId} className="flex flex-col gap-5">
@@ -72,8 +70,14 @@ export function CharacterBookAppearance({
         </Button>
       )}
       <header className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-detail-block md:p-6">
-        <div className="flex items-start gap-4">
-          <CharacterBookCover className="w-14 shrink-0 sm:w-16" cover={book.cover} seed={book.id} />
+        <div className="flex items-start gap-3 sm:gap-4">
+          <Link
+            aria-label={t("openBook", { title: book.title })}
+            className="shrink-0 cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            href={bookHref}
+          >
+            <CharacterBookCover className="w-16 sm:w-20" cover={book.cover} seed={book.id} />
+          </Link>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
               {tBooks("characterInBook")}
@@ -84,39 +88,25 @@ export function CharacterBookAppearance({
               id={headingId}
               tabIndex={-1}
             >
-              {book.title}
+              <Link
+                className="cursor-pointer rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+                href={bookHref}
+              >
+                {book.title}
+              </Link>
             </h2>
             {seriesLabel === null ? null : (
               <p className="text-sm break-words text-muted-foreground">{seriesLabel}</p>
             )}
           </div>
+          <CharacterBookActionsMenu
+            bookId={appearance.bookId}
+            characterId={profileProps.characterId}
+            fallbackFocusRef={profileProps.fallbackFocusRef}
+            onUnlinked={onUnlinked}
+          />
         </div>
         {bookSwitcher}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild className="w-full sm:w-auto">
-            <Link href={editPath}>
-              <UiIcon name="edit" size={16} />
-              {tBooks("actions.edit")}
-            </Link>
-          </Button>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            {renderAddMenu(appearance)}
-            <div className="flex items-center gap-2">
-              <Button asChild className="px-0 sm:px-2.5" variant="link">
-                <Link href={`/books/${book.id}`}>
-                  {tBooks("bookPage")}
-                  <UiIcon name="chevron-right" size={16} />
-                </Link>
-              </Button>
-              <CharacterBookActionsMenu
-                bookId={appearance.bookId}
-                characterId={profileProps.characterId}
-                fallbackFocusRef={profileProps.fallbackFocusRef}
-                onUnlinked={onUnlinked}
-              />
-            </div>
-          </div>
-        </div>
       </header>
       <CharacterBookProfile {...profileProps} bookId={appearance.bookId} onBack={onBack} />
     </article>

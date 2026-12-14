@@ -7,7 +7,6 @@ export { CharacterRecentNotes } from "./components/character-recent-notes";
 export { NoteFullViewDialog } from "./components/note-full-view-dialog";
 export { NotesArchiveView } from "./components/notes-archive-view";
 export { SeriesNotesBlock } from "./components/series-notes-block";
-export { useCharacterNoteCreateDialog } from "./components/use-character-note-create-dialog";
 export { useNoteFullView } from "./hooks/use-note-full-view";
 export {
   useNoteRediscoveryImpressions,

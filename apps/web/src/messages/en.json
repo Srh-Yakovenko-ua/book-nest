@@ -8891,6 +8891,8 @@
       "hub": {
         "attitude": {
           "book": "Attitude in this book",
+          "cancel": "Cancel",
+          "editGlobal": "Change overall attitude",
           "global": "Overall attitude",
           "inherit": "Same as the general profile",
           "globalHint": "For every book without its own attitude.",
@@ -8981,15 +8983,12 @@
         "books": {
           "about": "About the character in this book",
           "actions": {
-            "edit": "Edit profile",
-            "menu": "Actions in this book"
+            "edit": "Edit profile in this book",
+            "menu": "Actions in this book",
+            "unlink": "Unlink from book"
           },
           "add": {
-            "action": "Add entry",
-            "fact": "Fact",
-            "needsAnotherCharacter": "To add a relationship, the book needs one more character",
-            "note": "Note",
-            "relationship": "Relationship"
+            "needsAnotherCharacter": "To add a relationship, the book needs one more character"
           },
           "addAppearance": {
             "action": "Add to a book",
@@ -9016,7 +9015,6 @@
             "title": "Add the character to a book"
           },
           "back": "All character’s books",
-          "bookPage": "Go to book",
           "characterInBook": "Character in this book",
           "empty": {
             "description": "Add the character to a book from your library to fill in how they appear there.",
@@ -9044,7 +9042,8 @@
             "searchPlaceholder": "Book title"
           },
           "navigation": {
-            "all": "{count, plural, one {All # book} other {All # books}}"
+            "all": "{count, plural, one {All # book} other {All # books}}",
+            "title": "Character’s books"
           },
           "noResults": {
             "description": "None of the character’s books match the filters.",
@@ -11439,6 +11438,7 @@
       "categoriesLabel": "Relationships by category",
       "categoryLabel": "{category}: {count, plural, one {# relationship} other {# relationships}}",
       "empty": "This character has no relationships yet.",
+      "emptyInBook": "No relationships yet",
       "error": "Couldn’t load the relationships."
     },
     "toast": {

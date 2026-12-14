@@ -3,7 +3,6 @@ import type { BookCharacterView, CharacterAggregateFactView } from "@app/shared"
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
@@ -95,7 +94,6 @@ const PATHS = {
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
-let respondToExploreSummary: () => Promise<Response>;
 let storedFacts: CharacterAggregateFactView[];
 
 function appearanceIn(book: LinkedBook): BookCharacterView {
@@ -128,13 +126,6 @@ function jsonResponse(body: unknown, status = 200): Promise<Response> {
       status,
     }),
   );
-}
-
-async function openFactForm(): Promise<HTMLElement> {
-  const profile = within(await findBookProfile());
-  await userEvent.click(await profile.findByRole("button", { name: hub.books.add.action }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: hub.books.add.fact }));
-  return screen.findByRole("dialog", { name: facts.form.createTitle });
 }
 
 function pageOf<T>(items: T[]) {
@@ -185,7 +176,7 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
         }),
       );
     case `GET ${PATHS.exploreSummary}`:
-      return respondToExploreSummary();
+      return respondFromStoredFacts();
     case `GET ${PATHS.facts}`:
       return jsonResponse(pageOf(storedFactsIn(searchParams.get("bookId") ?? undefined)));
     case `GET ${PATHS.groups}`:
@@ -230,7 +221,6 @@ function storedFactsIn(bookId?: string): CharacterAggregateFactView[] {
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  respondToExploreSummary = respondFromStoredFacts;
   storedFacts = [otherBookFact];
 
   fetchMock.mockReset();
@@ -256,10 +246,19 @@ describe("CharacterHub book profile after a change of its facts", () => {
     expect(profile.queryByRole("button", { name: CONTENT_ROWS.anyFacts })).not.toBeInTheDocument();
   });
 
-  it("lists the first fact of the book as soon as it is added from the profile", async () => {
+  it("lists the first fact of the book once it is added on the facts tab for this book", async () => {
     showBookProfile();
+    await within(await findBookProfile()).findByRole("button", { name: CONTENT_ROWS.twoNotes });
 
-    await saveFact(await openFactForm());
+    await userEvent.click(screen.getByRole("tab", { name: TABS.facts }));
+    const factsPanel = within(await screen.findByRole("tabpanel", { name: TABS.facts }));
+    await userEvent.click(await factsPanel.findByRole("combobox", { name: hub.bookContext.label }));
+    await userEvent.click(await screen.findByRole("option", { name: BOOK.title }));
+    await factsPanel.findByRole("heading", { name: facts.empty.bookTitle });
+    await userEvent.click(factsPanel.getByRole("button", { name: facts.add }));
+    await saveFact(await screen.findByRole("dialog", { name: facts.form.createTitle }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("tab", { name: TABS.books }));
 
     const profile = within(await findBookProfile());
     expect(await profile.findByRole("button", { name: CONTENT_ROWS.oneFact })).toBeInTheDocument();
@@ -291,33 +290,5 @@ describe("CharacterHub book profile after a change of its facts", () => {
         profile.queryByRole("button", { name: CONTENT_ROWS.anyFacts }),
       ).not.toBeInTheDocument(),
     );
-  });
-});
-
-describe("CharacterHub book profile without its explore summary", () => {
-  beforeEach(() => {
-    respondToExploreSummary = () => jsonResponse({ message: "boom" }, 500);
-  });
-
-  it("still starts a fact in this book", async () => {
-    showBookProfile();
-    await within(await findBookProfile()).findByText(hub.explore.error);
-
-    const form = within(await openFactForm());
-
-    expect(
-      form.getByText(facts.form.bookCaption.replace("{title}", BOOK.title)),
-    ).toBeInTheDocument();
-    expect(form.queryByRole("combobox", { name: facts.form.book })).not.toBeInTheDocument();
-  });
-
-  it("closes the form once the fact is saved", async () => {
-    showBookProfile();
-    await within(await findBookProfile()).findByText(hub.explore.error);
-
-    await saveFact(await openFactForm());
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(toast.success).toHaveBeenCalledWith(facts.toast.created);
   });
 });

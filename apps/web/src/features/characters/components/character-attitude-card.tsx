@@ -6,14 +6,15 @@ import type {
   CharacterDetailsView,
   Nullable,
 } from "@app/shared";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { CharacterAttitudeSchema } from "@app/shared";
-import { isBefore, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
-import { toast } from "sonner";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
+import { UiIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -23,10 +24,9 @@ import {
 } from "@/components/ui/select";
 import { FormSection } from "@/features/books";
 
-import { useUpdateBookCharacter } from "../api/use-update-book-character";
-import { useUpdateCharacter } from "../api/use-update-character";
 import { ATTITUDE_OPTIONS } from "../model/character-options";
-import { useLatestAttitudeSave } from "../model/use-latest-attitude-save";
+import { useBookAttitudeChoice } from "../model/use-book-attitude-choice";
+import { useGlobalAttitudeChoice } from "../model/use-global-attitude-choice";
 import { CharacterRailCard } from "./character-rail-card";
 
 type AttitudeChoice = {
@@ -42,7 +42,10 @@ type AttitudeSelectProps = {
   id: string;
   locked: boolean;
   onChoose: (value: string) => void;
+  onChosenWhileClosed?: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   placeholder?: string;
+  triggerRef?: Ref<HTMLButtonElement>;
   value: string;
 };
 
@@ -53,6 +56,18 @@ type CharacterAttitudeCardProps = {
 type CharacterBookAttitudeCardProps = {
   appearance: BookCharacterView;
   character: CharacterDetailsView;
+};
+
+type GlobalAttitudeFieldProps = {
+  choice: AttitudeChoice;
+  hint?: string;
+  inlineEdit?: GlobalAttitudeInlineEdit;
+};
+
+type GlobalAttitudeInlineEdit = {
+  onCommitted: () => void;
+  onListClosed: (event: Event) => void;
+  triggerRef: Ref<HTMLButtonElement>;
 };
 
 const ATTITUDE_SELECT = {
@@ -93,9 +108,8 @@ export function CharacterBookAttitudeCard({
 
   return (
     <FormSection className="@container" icon="heart" title={t("title")}>
-      <div className="grid gap-x-6 gap-y-5 @md:grid-cols-2">
-        <GlobalAttitudeField choice={globalChoice} hint={t("globalHint")} />
-        <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-4 @md:flex-row @md:items-start @md:gap-6">
+        <div className="flex min-w-0 flex-col gap-1.5 @md:flex-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor={bookSelectId}>
             {t("book")}
           </label>
@@ -112,6 +126,9 @@ export function CharacterBookAttitudeCard({
           <p aria-live="polite" className="text-xs text-muted-foreground" id={bookHintId}>
             {effectiveAttitudeHint()}
           </p>
+        </div>
+        <div className="min-w-0 border-t border-border pt-4 @md:flex-1 @md:border-t-0 @md:border-l @md:pt-0 @md:pl-6">
+          <GlobalAttitudeSummary choice={globalChoice} />
         </div>
       </div>
     </FormSection>
@@ -135,7 +152,10 @@ function AttitudeSelect({
   id,
   locked,
   onChoose,
+  onChosenWhileClosed,
+  onCloseAutoFocus,
   placeholder,
+  triggerRef,
   value,
 }: AttitudeSelectProps) {
   const [open, setOpen] = useState(false);
@@ -144,7 +164,9 @@ function AttitudeSelect({
     <Select
       onOpenChange={(next) => setOpen(next && !locked)}
       onValueChange={(next) => {
-        if (!locked) onChoose(next);
+        if (locked) return;
+        onChoose(next);
+        if (!open) onChosenWhileClosed?.();
       }}
       open={open && !locked}
       value={value}
@@ -155,18 +177,19 @@ function AttitudeSelect({
         aria-disabled={locked || undefined}
         className="w-full aria-disabled:cursor-progress aria-disabled:opacity-60 data-[size=default]:h-10"
         id={id}
+        ref={triggerRef}
         {...(clear === undefined
           ? {}
           : { clearLabel: clear.label, isClearable: true, onClear: clear.onClear })}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>{children}</SelectContent>
+      <SelectContent onCloseAutoFocus={onCloseAutoFocus}>{children}</SelectContent>
     </Select>
   );
 }
 
-function GlobalAttitudeField({ choice, hint }: { choice: AttitudeChoice; hint?: string }) {
+function GlobalAttitudeField({ choice, hint, inlineEdit }: GlobalAttitudeFieldProps) {
   const t = useTranslations("characters.page.hub.attitude");
   const tCommon = useTranslations("common");
   const tEdit = useTranslations("characters.edit");
@@ -179,12 +202,21 @@ function GlobalAttitudeField({ choice, hint }: { choice: AttitudeChoice; hint?: 
         {t("global")}
       </label>
       <AttitudeSelect
-        clear={{ label: tCommon("clear"), onClear: () => choice.choose(null) }}
+        clear={{
+          label: tCommon("clear"),
+          onClear: () => {
+            choice.choose(null);
+            inlineEdit?.onCommitted();
+          },
+        }}
         describedBy={hint === undefined ? undefined : hintId}
         id={selectId}
         locked={choice.locked}
         onChoose={(value) => choice.choose(toAttitude(value))}
+        onChosenWhileClosed={inlineEdit?.onCommitted}
+        onCloseAutoFocus={inlineEdit?.onListClosed}
         placeholder={tEdit("attitudePlaceholder")}
+        triggerRef={inlineEdit?.triggerRef}
         value={choice.attitude ?? ATTITUDE_SELECT.unset}
       >
         <AttitudeItems />
@@ -198,61 +230,88 @@ function GlobalAttitudeField({ choice, hint }: { choice: AttitudeChoice; hint?: 
   );
 }
 
+function GlobalAttitudeSummary({ choice }: { choice: AttitudeChoice }) {
+  const t = useTranslations("characters.page.hub.attitude");
+  const tAttitude = useTranslations("characters.attitude");
+  const tEdit = useTranslations("characters.edit");
+  const [editing, setEditing] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const selectTriggerRef = useRef<HTMLButtonElement>(null);
+  const labelId = useId();
+  const valueId = useId();
+  const hintId = useId();
+
+  function startEditing() {
+    if (choice.locked) return;
+    flushSync(() => setEditing(true));
+    selectTriggerRef.current?.focus();
+  }
+
+  function stopEditing() {
+    flushSync(() => setEditing(false));
+    editButtonRef.current?.focus();
+  }
+
+  function stopEditingAfterList(event: Event) {
+    event.preventDefault();
+    stopEditing();
+  }
+
+  function cancelOnEscape(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    stopEditing();
+  }
+
+  if (editing) {
+    return (
+      <div className="flex flex-col gap-2" onKeyDown={cancelOnEscape} role="presentation">
+        <GlobalAttitudeField
+          choice={choice}
+          hint={t("globalHint")}
+          inlineEdit={{
+            onCommitted: stopEditing,
+            onListClosed: stopEditingAfterList,
+            triggerRef: selectTriggerRef,
+          }}
+        />
+        <Button className="self-start" onClick={stopEditing} variant="ghost">
+          {t("cancel")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div aria-labelledby={labelId} className="flex items-start gap-3" role="group">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground" id={labelId}>
+          {t("global")}
+        </span>
+        <p className="text-sm font-medium break-words text-foreground" id={valueId}>
+          {choice.attitude === null ? tEdit("attitudePlaceholder") : tAttitude(choice.attitude)}
+        </p>
+        <p className="text-xs text-muted-foreground" id={hintId}>
+          {t("globalHint")}
+        </p>
+      </div>
+      <Button
+        aria-describedby={`${valueId} ${hintId}`}
+        aria-disabled={choice.locked || undefined}
+        aria-label={t("editGlobal")}
+        className="shrink-0 aria-disabled:cursor-progress aria-disabled:opacity-60 max-sm:size-10"
+        onClick={startEditing}
+        ref={editButtonRef}
+        size="icon"
+        variant="outline"
+      >
+        <UiIcon name="edit" size={16} />
+      </Button>
+    </div>
+  );
+}
+
 function toAttitude(value: string): Nullable<CharacterAttitude> {
   return CharacterAttitudeSchema.safeParse(value).data ?? null;
-}
-
-function useBookAttitudeChoice({
-  appearance,
-  character,
-}: CharacterBookAttitudeCardProps): AttitudeChoice {
-  const tToast = useTranslations("characters.toast");
-  const updateBookCharacter = useUpdateBookCharacter();
-  const savedAppearance = updateBookCharacter.data?.appearances.find(
-    (entry) => entry.bookId === appearance.bookId,
-  );
-  const savedBookAttitude =
-    savedAppearance === undefined ? appearance.attitude : savedAppearance.attitude;
-
-  async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
-    try {
-      await updateBookCharacter.mutateAsync({
-        bookId: appearance.bookId,
-        characterId: character.id,
-        input: { attitude },
-      });
-    } catch {
-      toast.error(tToast("updateError"));
-    }
-  }
-
-  const bookChoice = useLatestAttitudeSave({ save: saveBookAttitude, saved: savedBookAttitude });
-
-  return { ...bookChoice, locked: updateBookCharacter.isPending };
-}
-
-function useGlobalAttitudeChoice(character: CharacterDetailsView): AttitudeChoice {
-  const tToast = useTranslations("characters.toast");
-  const updateCharacter = useUpdateCharacter();
-  const savedCharacter =
-    updateCharacter.data === undefined ||
-    isBefore(parseISO(updateCharacter.data.updatedAt), parseISO(character.updatedAt))
-      ? character
-      : updateCharacter.data;
-  const savedGlobalAttitude = savedCharacter.globalAttitude;
-
-  async function saveGlobalAttitude(globalAttitude: Nullable<CharacterAttitude>) {
-    try {
-      await updateCharacter.mutateAsync({ characterId: character.id, input: { globalAttitude } });
-    } catch {
-      toast.error(tToast("updateError"));
-    }
-  }
-
-  const globalChoice = useLatestAttitudeSave({
-    save: saveGlobalAttitude,
-    saved: savedGlobalAttitude,
-  });
-
-  return { ...globalChoice, locked: updateCharacter.isPending };
 }

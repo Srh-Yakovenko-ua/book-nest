@@ -24,6 +24,8 @@ const EMPTY_COPY = {
   global: "summary.empty",
 } as const satisfies Record<SummaryScopeKind, string>;
 
+export type CharacterRelationshipSummaryEmptyLayout = "compact" | "default";
+
 export type CharacterRelationshipSummaryView =
   | {
       categoryCounts: Nullable<RelationshipCategoryCounts>;
@@ -36,6 +38,7 @@ export type CharacterRelationshipSummaryView =
 
 type CharacterRelationshipSummaryProps = {
   createAction?: ReactNode;
+  emptyLayout?: CharacterRelationshipSummaryEmptyLayout;
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
   onCreate: () => void;
   onOpenCategory: (category: Nullable<RelationshipCategory>) => void;
@@ -63,6 +66,7 @@ export function CharacterRelationshipSummary(props: CharacterRelationshipSummary
 
 function SummaryBody({
   createAction,
+  emptyLayout = "default",
   fallbackFocusRef,
   onCreate,
   onOpenCategory,
@@ -108,6 +112,7 @@ function SummaryBody({
     return (
       <SummaryEmpty
         createAction={createAction}
+        emptyLayout={emptyLayout}
         fallbackFocusRef={fallbackFocusRef}
         onCreate={onCreate}
         scopeKind={scopeKind}
@@ -193,13 +198,14 @@ function SummaryCategoryList({
 
 function SummaryEmpty({
   createAction,
+  emptyLayout,
   fallbackFocusRef,
   onCreate,
   scopeKind,
 }: Pick<
   CharacterRelationshipSummaryProps,
   "createAction" | "fallbackFocusRef" | "onCreate" | "scopeKind"
->) {
+> & { emptyLayout: CharacterRelationshipSummaryEmptyLayout }) {
   const t = useTranslations("relationships");
   const emptyRef = useRef<HTMLDivElement>(null);
   const focusFallbackIfLost = useEffectEvent(() => {
@@ -216,17 +222,35 @@ function SummaryEmpty({
     };
   }, []);
 
+  const action =
+    createAction === undefined ? (
+      <Button onClick={onCreate} size="sm" variant="secondary">
+        <UiIcon name="plus" size={14} />
+        {t("toolbar.create")}
+      </Button>
+    ) : (
+      createAction
+    );
+
+  if (emptyLayout === "compact") {
+    return (
+      <div
+        className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-4 py-6 text-center"
+        ref={emptyRef}
+      >
+        <span className="grid size-11 place-items-center rounded-full bg-accent text-icon">
+          <UiIcon name="users-round" size={22} />
+        </span>
+        <p className="text-sm text-muted-foreground">{t("summary.emptyInBook")}</p>
+        {action}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-start gap-3" ref={emptyRef}>
       <p className="text-sm text-muted-foreground">{t(EMPTY_COPY[scopeKind])}</p>
-      {createAction === undefined ? (
-        <Button onClick={onCreate} size="sm" variant="secondary">
-          <UiIcon name="plus" size={14} />
-          {t("toolbar.create")}
-        </Button>
-      ) : (
-        createAction
-      )}
+      {action}
     </div>
   );
 }

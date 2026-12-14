@@ -5,6 +5,7 @@ import type { BookCharacterView, CharacterDetailsView } from "@app/shared";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 
+import { Badge } from "@/components/ui/badge";
 import { FormSection } from "@/features/books";
 import { useSpeciesLabel } from "@/features/species";
 
@@ -13,7 +14,7 @@ import {
   type BookOverrideVisibility,
   bookOverrideVisibilityOf,
 } from "../model/character-book-profile";
-import { explicitImportance } from "../model/character-options";
+import { BOOK_CHARACTER_IMPORTANCE, explicitImportance } from "../model/character-options";
 import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
 import {
   BookFirstAppearancePosition,
@@ -60,19 +61,12 @@ export function CharacterBookProfileCard({
   const speciesVisibility = visibilityOf("speciesOverride");
   const importance = explicitImportance(appearance.importance);
 
-  const shortFields = [
-    nameVisibility === "absent" ? null : (
-      <BookNameField {...fieldProps} key="displayName" visibility={nameVisibility} />
-    ),
-    portraitVisibility === "absent" ? null : (
-      <BookPortraitField {...fieldProps} key="portrait" visibility={portraitVisibility} />
-    ),
-    speciesVisibility === "absent" ? null : (
-      <BookSpeciesField {...fieldProps} key="speciesOverride" visibility={speciesVisibility} />
-    ),
+  const fields = [
     importance === null ? null : (
       <BookTraitCell focusField={null} key="importance" label={tEdit("importance")}>
-        <p>{tImportance(importance)}</p>
+        <Badge variant={BOOK_CHARACTER_IMPORTANCE.badgeVariant[importance]}>
+          {tImportance(importance)}
+        </Badge>
       </BookTraitCell>
     ),
     hasStatus(appearance) ? (
@@ -83,16 +77,29 @@ export function CharacterBookProfileCard({
         <p>{t("povCharacter")}</p>
       </BookTraitCell>
     ) : null,
-    hasNarrator(appearance) ? (
-      <BookNarratorField appearance={appearance} key="narrator" reveal={reveal} />
+    hasRoles(appearance) ? (
+      <BookRolesField appearance={appearance} key="roles" reveal={reveal} />
     ) : null,
     hasFirstAppearancePosition(appearance) ? (
       <BookFirstAppearancePosition appearance={appearance} key="firstAppearance" />
     ) : null,
+    nameVisibility === "absent" ? null : (
+      <BookNameField {...fieldProps} key="displayName" visibility={nameVisibility} />
+    ),
+    speciesVisibility === "absent" ? null : (
+      <BookSpeciesField {...fieldProps} key="speciesOverride" visibility={speciesVisibility} />
+    ),
+    portraitVisibility === "absent" ? null : (
+      <BookPortraitField {...fieldProps} key="portrait" visibility={portraitVisibility} />
+    ),
+    hasNarrator(appearance) ? (
+      <div className="@sm:col-span-2" key="narrator">
+        <BookNarratorField appearance={appearance} reveal={reveal} />
+      </div>
+    ) : null,
   ].filter((field) => field !== null);
-  const showsRoles = hasRoles(appearance);
 
-  if (shortFields.length === 0 && !showsRoles) {
+  if (fields.length === 0) {
     return (
       <FormSection icon={BOOK_PROFILE.icon} title={t("title")}>
         <div className="flex flex-col gap-1 text-sm">
@@ -105,10 +112,7 @@ export function CharacterBookProfileCard({
 
   return (
     <FormSection className="@container" icon={BOOK_PROFILE.icon} title={t("title")}>
-      {shortFields.length === 0 ? null : (
-        <div className="grid gap-x-6 gap-y-4 @sm:grid-cols-2">{shortFields}</div>
-      )}
-      {showsRoles ? <BookRolesField appearance={appearance} reveal={reveal} /> : null}
+      <div className="grid gap-x-6 gap-y-4 @sm:grid-cols-2">{fields}</div>
     </FormSection>
   );
 }

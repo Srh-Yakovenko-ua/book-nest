@@ -13,10 +13,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Link } from "@/i18n/navigation";
 
 import { useUnlinkCharacter } from "../api/use-unlink-character";
+import { getCharacterEditPath } from "../model/character-routes";
 import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 
 type CharacterBookActionsMenuProps = {
@@ -33,7 +36,6 @@ export function CharacterBookActionsMenu({
   onUnlinked,
 }: CharacterBookActionsMenuProps) {
   const t = useTranslations("characters.page.hub.books.actions");
-  const tCard = useTranslations("characters.card");
   const tToast = useTranslations("characters.toast");
   const unlinkCharacter = useUnlinkCharacter();
   const [unlinkOpen, setUnlinkOpen] = useState(false);
@@ -64,14 +66,27 @@ export function CharacterBookActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={t("menu")} ref={menuTriggerRef} size="icon" variant="outline">
+          <Button
+            aria-label={t("menu")}
+            className="shrink-0 max-sm:size-10"
+            ref={menuTriggerRef}
+            size="icon"
+            variant="outline"
+          >
             <UiIcon name="more" size={16} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem onSelect={() => setUnlinkOpen(true)}>
+          <DropdownMenuItem asChild>
+            <Link href={getCharacterEditPath({ bookId, characterId })}>
+              <UiIcon name="edit" size={16} />
+              {t("edit")}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setUnlinkOpen(true)} variant="destructive">
             <UiIcon name="book-x" size={16} />
-            {tCard("unlink")}
+            {t("unlink")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

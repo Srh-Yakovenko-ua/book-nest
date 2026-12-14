@@ -92,7 +92,6 @@ function CharacterBooksTabStory({ appearances, layout }: BooksTabStoryArgs) {
         onOpenBookContent={() => undefined}
         onReturnToList={navigation.returnToBooksList}
         onSelectBook={navigation.openBook}
-        renderAddMenu={() => null}
       />
     </div>
   );
