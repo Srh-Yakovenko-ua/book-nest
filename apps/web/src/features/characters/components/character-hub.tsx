@@ -52,7 +52,6 @@ import { CHARACTER_DETAILS_TABS, getCharacterEditPath } from "../model/character
 import { useCharacterHubNavigation } from "../model/use-character-hub-navigation";
 import { CharacterAppearancesMobile, CharacterAppearancesPanel } from "./character-appearances";
 import { CharacterAttitudeCard } from "./character-attitude-card";
-import { CharacterBookAddMenu } from "./character-book-add-menu";
 import { CharacterBooksTab } from "./character-books-tab";
 import { CharacterDetailsHero } from "./character-details-hero";
 import { CharacterExploreCard } from "./character-explore-card";
@@ -330,8 +329,6 @@ export function CharacterHub({
           relationshipSummary={relationshipSummary}
           scope={{ appearance: booksView.appearance, kind: "book" }}
         />
-        {rail.explore}
-        {rail.quickInfo}
       </>
     ) : (
       <>
@@ -451,18 +448,6 @@ export function CharacterHub({
                 onOpenBookContent={openBookContent}
                 onReturnToList={returnToBooksList}
                 onSelectBook={navigation.openBook}
-                renderAddMenu={({ book }) =>
-                  notesContext === null ? null : (
-                    <CharacterBookAddMenu
-                      book={{ id: book.id, title: book.title }}
-                      characterId={character.id}
-                      className="flex-1 sm:flex-none"
-                      fallbackFocusRef={activePanelRef}
-                      noteContext={notesContext}
-                      onAddRelationship={relationships.authoring.actions.onCreate}
-                    />
-                  )
-                }
               />
             </PageTabsPanel>
             <PageTabsPanel className={FOCUSED_PANEL_CLASS_NAME} ref={notesPanelRef} value="notes">

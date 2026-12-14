@@ -115,7 +115,6 @@ function BooksTabHarness({ layout }: { layout: CharacterHubLayout }) {
           onOpenBookContent={vi.fn()}
           onReturnToList={navigation.returnToBooksList}
           onSelectBook={navigation.openBook}
-          renderAddMenu={() => null}
         />
       )}
     </>
@@ -214,9 +213,7 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
 
 async function unlinkShownBook() {
   await userEvent.click(await screen.findByRole("button", { name: books.actions.menu }));
-  await userEvent.click(
-    await screen.findByRole("menuitem", { name: messages.characters.card.unlink }),
-  );
+  await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
   await userEvent.click(await screen.findByRole("button", { name: "Прибрати" }));
 }
 

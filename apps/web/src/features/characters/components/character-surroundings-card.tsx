@@ -6,6 +6,7 @@ import type { ReactNode, RefObject } from "react";
 import { useTranslations } from "next-intl";
 
 import type {
+  CharacterRelationshipSummaryEmptyLayout,
   CharacterRelationshipSummaryQuery,
   CharacterRelationshipSummaryView,
 } from "@/features/character-relationships";
@@ -29,19 +30,21 @@ import { CharacterRailScopeLine } from "./character-rail-scope-line";
 
 type BookRailScope = Extract<CharacterRailScope, { kind: "book" }>;
 
-type CharacterBookSurroundingsCardProps = Omit<
-  CharacterSurroundingsCardProps,
-  "createAction" | "scope" | "title"
-> & {
+type CharacterBookSurroundingsCardProps = Omit<CharacterSurroundingsCardProps, "scope"> & {
   scope: BookRailScope;
 };
 
 type CharacterSurroundingsCardProps = SurroundingsSources & {
-  createAction?: ReactNode;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   onCreate: () => void;
   onOpenCategory: (category: Nullable<RelationshipCategory>) => void;
-  title?: string;
+};
+
+type SurroundingsCardProps = CharacterSurroundingsCardProps & {
+  createAction?: ReactNode;
+  emptyLayout: CharacterRelationshipSummaryEmptyLayout;
+  scopeLine?: ReactNode;
+  title: string;
 };
 
 type SurroundingsSources = {
@@ -56,40 +59,25 @@ export function CharacterBookSurroundingsCard(props: CharacterBookSurroundingsCa
   const bookCharacters = useBookCharacterSummary(bookId, {});
 
   return (
-    <CharacterSurroundingsCard
+    <SurroundingsCard
       {...props}
       createAction={bookCreateActionOf({ bookCharacters, bookId })}
+      emptyLayout="compact"
       title={t("surroundingsTitle")}
     />
   );
 }
 
-export function CharacterSurroundingsCard({
-  createAction,
-  exploreSummary,
-  fallbackFocusRef,
-  onCreate,
-  onOpenCategory,
-  relationshipSummary,
-  scope,
-  title,
-}: CharacterSurroundingsCardProps) {
+export function CharacterSurroundingsCard(props: CharacterSurroundingsCardProps) {
   const t = useTranslations("characters.page.hub");
 
   return (
-    <CharacterRailCard
-      scopeLine={<CharacterRailScopeLine scope={scope} />}
-      title={title ?? t("relationshipsTitle")}
-    >
-      <CharacterRelationshipSummary
-        createAction={createAction}
-        fallbackFocusRef={fallbackFocusRef}
-        onCreate={onCreate}
-        onOpenCategory={onOpenCategory}
-        scopeKind={scope.kind}
-        summary={surroundingsOf({ exploreSummary, relationshipSummary, scope })}
-      />
-    </CharacterRailCard>
+    <SurroundingsCard
+      {...props}
+      emptyLayout="default"
+      scopeLine={<CharacterRailScopeLine scope={props.scope} />}
+      title={t("relationshipsTitle")}
+    />
   );
 }
 
@@ -145,6 +133,33 @@ function RelationshipNeedsAnotherCharacter({ bookId }: { bookId: string }) {
         </Link>
       </Button>
     </>
+  );
+}
+
+function SurroundingsCard({
+  createAction,
+  emptyLayout,
+  exploreSummary,
+  fallbackFocusRef,
+  onCreate,
+  onOpenCategory,
+  relationshipSummary,
+  scope,
+  scopeLine,
+  title,
+}: SurroundingsCardProps) {
+  return (
+    <CharacterRailCard scopeLine={scopeLine} title={title}>
+      <CharacterRelationshipSummary
+        createAction={createAction}
+        emptyLayout={emptyLayout}
+        fallbackFocusRef={fallbackFocusRef}
+        onCreate={onCreate}
+        onOpenCategory={onOpenCategory}
+        scopeKind={scope.kind}
+        summary={surroundingsOf({ exploreSummary, relationshipSummary, scope })}
+      />
+    </CharacterRailCard>
   );
 }
 

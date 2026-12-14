@@ -2,7 +2,10 @@ export { useBookHasRelationships } from "./api/use-book-has-relationships";
 export { useCharacterRelationshipSummary } from "./api/use-character-relationship-summary";
 export type { CharacterRelationshipSummaryQuery } from "./api/use-character-relationship-summary";
 export { CharacterRelationshipSummary } from "./components/character-relationship-summary";
-export type { CharacterRelationshipSummaryView } from "./components/character-relationship-summary";
+export type {
+  CharacterRelationshipSummaryEmptyLayout,
+  CharacterRelationshipSummaryView,
+} from "./components/character-relationship-summary";
 export { RelationshipGraph } from "./components/relationship-graph";
 export { RelationshipList } from "./components/relationship-list";
 export type { RelationshipEmptyScope } from "./components/relationship-list-content";

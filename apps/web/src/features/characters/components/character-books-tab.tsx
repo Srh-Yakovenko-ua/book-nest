@@ -1,7 +1,7 @@
 "use client";
 
 import type { BookCharacterView, Nullable } from "@app/shared";
-import type { ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
@@ -83,7 +83,6 @@ type CharacterBooksTabProps = {
   onOpenBookContent: (content: { bookId: string; tab: CharacterScopedTab }) => void;
   onReturnToList: () => void;
   onSelectBook: (bookId: string) => void;
-  renderAddMenu: (appearance: BookCharacterView) => ReactNode;
 };
 
 export function CharacterBooksTab({
@@ -96,7 +95,6 @@ export function CharacterBooksTab({
   onOpenBookContent,
   onReturnToList,
   onSelectBook,
-  renderAddMenu,
 }: CharacterBooksTabProps) {
   const [selectedBookId, setSelectedBookId] = useCharacterBookSelection();
   const [impressions, setImpressions] = useCharacterBooksImpressionsFilter();
@@ -158,7 +156,6 @@ export function CharacterBooksTab({
         onOpenBookContent={onOpenBookContent}
         onSelect={selectBook}
         onUnlinked={returnAfterUnlink}
-        renderAddMenu={renderAddMenu}
         view={view}
       />
       <CharacterAddAppearanceDialog
@@ -409,7 +406,6 @@ function CharacterBooksTabContent({
   onOpenBookContent,
   onSelect,
   onUnlinked,
-  renderAddMenu,
   view,
 }: CharacterBooksTabContentProps) {
   const t = useTranslations("characters.page");
@@ -443,7 +439,6 @@ function CharacterBooksTabContent({
             onBack={view.canReturn ? onBack : null}
             onOpenBookContent={onOpenBookContent}
             onUnlinked={onUnlinked}
-            renderAddMenu={renderAddMenu}
           />
         </div>
       );

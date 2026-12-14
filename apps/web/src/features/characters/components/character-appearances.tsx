@@ -22,6 +22,11 @@ import { useCharacterBookSeriesLabel } from "../model/use-character-book-series-
 import { CharacterBookCover } from "./character-book-cover";
 import { CharacterRailCard } from "./character-rail-card";
 
+const PANEL_TITLE_KEY = {
+  "book-navigation": "hub.books.navigation.title",
+  default: "appearancesSection",
+} as const satisfies Record<AppearanceNavigationVariant, string>;
+
 export type AppearanceListState = {
   mobileOpen: boolean;
 };
@@ -44,7 +49,7 @@ type AppearanceRowProps = {
 
 type AppearanceRowSummaryProps = {
   appearance: BookCharacterView;
-  children: ReactNode;
+  children?: ReactNode;
 };
 
 type CharacterAppearanceRowProps = AppearanceRowProps &
@@ -154,7 +159,7 @@ export function CharacterAppearancesPanel({
     <CharacterRailCard
       meta={t("appearancesCount", { count: props.appearances.length })}
       ref={cardRef}
-      title={t("appearancesSection")}
+      title={t(PANEL_TITLE_KEY[variant])}
     >
       <AppearanceList {...props} variant={variant} />
     </CharacterRailCard>
@@ -295,9 +300,7 @@ function BookNavigationAppearanceRow({
           }}
           type="button"
         >
-          <AppearanceRowSummary appearance={appearance}>
-            {isActive ? <CurrentBookMark /> : null}
-          </AppearanceRowSummary>
+          <AppearanceRowSummary appearance={appearance} />
           <UiIcon
             className={isActive ? "text-brand" : "text-muted-foreground"}
             name={isActive ? "check" : "chevron-right"}

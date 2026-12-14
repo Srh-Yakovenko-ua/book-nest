@@ -53,6 +53,10 @@ function failPatches() {
   );
 }
 
+function globalPencil(): HTMLElement {
+  return screen.getByRole("button", { name: copy.card.editGlobal });
+}
+
 function holdPatchResponse(): (saved: CharacterDetailsView) => void {
   let release: (response: Response) => void = () => undefined;
   const pending = new Promise<Response>((resolve) => {
@@ -70,6 +74,11 @@ function holdPatchResponse(): (saved: CharacterDetailsView) => void {
         status: 200,
       }),
     );
+}
+
+async function openGlobalEditor(): Promise<HTMLElement> {
+  await userEvent.click(globalPencil());
+  return screen.findByRole("combobox", { name: copy.card.global });
 }
 
 async function pickAttitude(select: HTMLElement, option: string) {
@@ -216,17 +225,18 @@ describe("CharacterAttitudeCard", () => {
     expect(screen.queryByRole("combobox", { name: copy.card.book })).not.toBeInTheDocument();
   });
 
-  it("offers the general and the book attitude in one card on the book page", () => {
+  it("offers the book attitude as a select and the general one as a value in one card on the book page", () => {
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
 
     expect(screen.getAllByRole("heading", { name: copy.card.title })).toHaveLength(1);
-    expect(screen.getByRole("combobox", { name: copy.card.global })).toHaveTextContent(
-      copy.attitude.neutral,
-    );
     expect(screen.getByRole("combobox", { name: copy.card.book })).toHaveTextContent(
       copy.card.inherit,
     );
-    expect(screen.getByRole("button", { name: copy.clear })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: copy.card.global })).toHaveTextContent(
+      copy.attitude.neutral,
+    );
+    expect(globalPencil()).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument();
   });
 
   it("shows the saved attitude of the book again when its save fails", async () => {
@@ -329,18 +339,42 @@ describe("CharacterAttitudeCard", () => {
 
   it("focuses the general select after a clear and leaves the focus the user moves during the save", async () => {
     const releaseSave = holdPatchResponse();
-    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }));
     const trigger = screen.getByRole("combobox", { name: copy.card.global });
-    const bookTrigger = screen.getByRole("combobox", { name: copy.card.book });
 
     await userEvent.click(screen.getByRole("button", { name: copy.clear }));
     await waitFor(() => expect(sentPatches()).toHaveLength(1));
 
     expect(trigger).toHaveFocus();
 
-    act(() => bookTrigger.focus());
+    act(() => trigger.blur());
     await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: null })));
     await waitFor(() => expect(trigger).not.toHaveAttribute("aria-disabled"));
+
+    expect(trigger).not.toHaveFocus();
+  });
+
+  it("closes the general editor on a clear, focuses its pencil and leaves the focus the user moves during the save", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const bookTrigger = screen.getByRole("combobox", { name: copy.card.book });
+    await openGlobalEditor();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.clear }));
+    await waitFor(() =>
+      expect(sentPatches()).toEqual([
+        { body: { globalAttitude: null }, path: "/api/characters/char-1" },
+      ]),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(globalPencil()).toHaveFocus());
+
+    act(() => bookTrigger.focus());
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: null })));
+    await waitFor(() => expect(globalPencil()).not.toHaveAttribute("aria-disabled"));
 
     expect(bookTrigger).toHaveFocus();
   });
@@ -349,12 +383,11 @@ describe("CharacterAttitudeCard", () => {
     const releaseSave = holdPatchResponse();
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
     const trigger = screen.getByRole("combobox", { name: copy.card.book });
-    const globalTrigger = screen.getByRole("combobox", { name: copy.card.global });
 
     await pickAttitude(trigger, copy.attitude.distrust);
     await waitFor(() => expect(trigger).toHaveAttribute("aria-disabled", "true"));
 
-    expect(globalTrigger).not.toHaveAttribute("aria-disabled");
+    expect(globalPencil()).not.toHaveAttribute("aria-disabled");
     await userEvent.click(trigger);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
@@ -378,21 +411,173 @@ describe("CharacterAttitudeCard", () => {
 });
 
 describe("CharacterBookAttitudeCard", () => {
-  it("says under the general attitude that it applies to every book without its own", () => {
+  it("says under the general attitude that it applies to every book without its own", async () => {
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
 
-    expect(screen.getByRole("combobox", { name: copy.card.global })).toHaveAccessibleDescription(
-      copy.card.globalHint,
+    expect(globalPencil()).toHaveAccessibleDescription(
+      expect.stringContaining(copy.card.globalHint),
     );
+    expect(await openGlobalEditor()).toHaveAccessibleDescription(
+      expect.stringContaining(copy.card.globalHint),
+    );
+  });
+
+  it("names the current general attitude in the description of its pencil after a save", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+
+    await pickAttitude(await openGlobalEditor(), copy.attitude.like);
+    await waitFor(() => expect(globalPencil()).toHaveAttribute("aria-disabled", "true"));
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+    await waitFor(() => expect(globalPencil()).not.toHaveAttribute("aria-disabled"));
+
+    expect(globalPencil()).toHaveAccessibleDescription(expect.stringContaining(copy.attitude.like));
+    expect(globalPencil()).not.toHaveAccessibleDescription(
+      expect.stringContaining(copy.attitude.neutral),
+    );
+  });
+
+  it("opens the general select in place from its pencil and focuses it", async () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+
+    await userEvent.click(globalPencil());
+
+    const globalTrigger = await screen.findByRole("combobox", { name: copy.card.global });
+    await waitFor(() => expect(globalTrigger).toHaveFocus());
+    expect(globalTrigger).toHaveTextContent(copy.attitude.neutral);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the general editor after a choice and focuses its pencil", async () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+
+    await pickAttitude(await openGlobalEditor(), copy.attitude.hate);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(globalPencil()).toHaveFocus());
+  });
+
+  it("chooses a general attitude from the list with the keyboard without reopening the editor", async () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const globalTrigger = await openGlobalEditor();
+    await waitFor(() => expect(globalTrigger).toHaveFocus());
+
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: copy.attitude.neutral })).toHaveFocus(),
+    );
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: copy.attitude.distrust })).toHaveFocus(),
+    );
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(globalPencil()).toHaveFocus());
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument();
+    expect(globalPencil()).toHaveFocus();
+    await waitFor(() =>
+      expect(sentPatches()).toEqual([
+        { body: { globalAttitude: "distrust" }, path: "/api/characters/char-1" },
+      ]),
+    );
+  });
+
+  it("closes the general editor on Escape from its closed select without a save and focuses its pencil", async () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const globalTrigger = await openGlobalEditor();
+    await waitFor(() => expect(globalTrigger).toHaveFocus());
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(globalPencil()).toHaveFocus());
+    expect(sentPatches()).toEqual([]);
+  });
+
+  it("saves a general attitude typed on its closed select, closes the editor and focuses its pencil", async () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    const globalTrigger = await openGlobalEditor();
+    await waitFor(() => expect(globalTrigger).toHaveFocus());
+
+    await userEvent.keyboard("п");
+
+    await waitFor(() =>
+      expect(sentPatches()).toEqual([
+        { body: { globalAttitude: "like" }, path: "/api/characters/char-1" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(globalPencil()).toHaveFocus());
+  });
+
+  it.each<{ closeList: () => Promise<unknown>; way: string }>([
+    { closeList: () => userEvent.keyboard("{Escape}"), way: "Escape" },
+    {
+      closeList: async () =>
+        userEvent.click(await screen.findByRole("option", { name: copy.attitude.neutral })),
+      way: "the same value",
+    },
+  ])(
+    "closes the general editor without a save when its list closes on $way and focuses its pencil",
+    async ({ closeList }) => {
+      showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+      await userEvent.click(await openGlobalEditor());
+      await screen.findByRole("listbox");
+
+      await closeList();
+
+      await waitFor(() =>
+        expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+      );
+      await waitFor(() => expect(globalPencil()).toHaveFocus());
+      expect(sentPatches()).toEqual([]);
+    },
+  );
+
+  it("closes the general editor on cancel without a save and focuses its pencil", async () => {
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+    await openGlobalEditor();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.card.cancel }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(globalPencil()).toHaveFocus());
+    expect(screen.getByRole("group", { name: copy.card.global })).toHaveTextContent(
+      copy.attitude.neutral,
+    );
+    expect(sentPatches()).toEqual([]);
+  });
+
+  it("disables the pencil and keeps the general editor closed while its save is pending", async () => {
+    const releaseSave = holdPatchResponse();
+    showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
+
+    await pickAttitude(await openGlobalEditor(), copy.attitude.like);
+    await waitFor(() => expect(globalPencil()).toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(globalPencil());
+
+    expect(screen.queryByRole("combobox", { name: copy.card.global })).not.toBeInTheDocument();
+
+    await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
+    await waitFor(() => expect(globalPencil()).not.toHaveAttribute("aria-disabled"));
   });
 
   it("sends only the general attitude when it changes next to the book attitude", async () => {
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
 
-    await pickAttitude(
-      screen.getByRole("combobox", { name: copy.card.global }),
-      copy.attitude.like,
-    );
+    await pickAttitude(await openGlobalEditor(), copy.attitude.like);
 
     await waitFor(() =>
       expect(sentPatches()).toEqual([
@@ -404,13 +589,12 @@ describe("CharacterBookAttitudeCard", () => {
   it("names the saved new general attitude as the one the book inherits", async () => {
     const releaseSave = holdPatchResponse();
     showCard(makeCharacterDetails({ globalAttitude: "neutral" }), makeBookCharacterView());
-    const globalTrigger = screen.getByRole("combobox", { name: copy.card.global });
     const bookTrigger = screen.getByRole("combobox", { name: copy.card.book });
 
-    await pickAttitude(globalTrigger, copy.attitude.like);
-    await waitFor(() => expect(globalTrigger).toHaveAttribute("aria-disabled", "true"));
+    await pickAttitude(await openGlobalEditor(), copy.attitude.like);
+    await waitFor(() => expect(globalPencil()).toHaveAttribute("aria-disabled", "true"));
     await act(async () => releaseSave(makeCharacterDetails({ globalAttitude: "like" })));
-    await waitFor(() => expect(globalTrigger).not.toHaveAttribute("aria-disabled"));
+    await waitFor(() => expect(globalPencil()).not.toHaveAttribute("aria-disabled"));
 
     expect(bookTrigger).toHaveTextContent(copy.card.inherit);
     expect(bookTrigger).toHaveAccessibleDescription(
@@ -441,11 +625,10 @@ describe("CharacterBookAttitudeCard", () => {
         makeCharacterDetails({ globalAttitude: "neutral" }),
         makeBookCharacterView({ attitude: "like" }),
       );
-      const globalTrigger = screen.getByRole("combobox", { name: copy.card.global });
       const bookTrigger = screen.getByRole("combobox", { name: copy.card.book });
 
-      await makeChange(globalTrigger);
-      await waitFor(() => expect(globalTrigger).toHaveAttribute("aria-disabled", "true"));
+      await makeChange(await openGlobalEditor());
+      await waitFor(() => expect(globalPencil()).toHaveAttribute("aria-disabled", "true"));
       await act(async () =>
         releaseSave(
           makeCharacterDetails({
@@ -454,7 +637,7 @@ describe("CharacterBookAttitudeCard", () => {
           }),
         ),
       );
-      await waitFor(() => expect(globalTrigger).not.toHaveAttribute("aria-disabled"));
+      await waitFor(() => expect(globalPencil()).not.toHaveAttribute("aria-disabled"));
 
       expect(sentPatches()).toEqual([
         { body: { globalAttitude: savedGlobal }, path: "/api/characters/char-1" },
@@ -466,23 +649,40 @@ describe("CharacterBookAttitudeCard", () => {
     },
   );
 
-  it.each<{ chosen: string; field: string; saved: string }>([
-    { chosen: copy.attitude.like, field: copy.card.global, saved: copy.attitude.neutral },
-    { chosen: copy.attitude.distrust, field: copy.card.book, saved: copy.attitude.hate },
+  it.each<{
+    chosen: string;
+    field: string;
+    findSelect: () => Promise<HTMLElement>;
+    saved: string;
+    shownValue: () => HTMLElement;
+  }>([
+    {
+      chosen: copy.attitude.like,
+      field: copy.card.global,
+      findSelect: openGlobalEditor,
+      saved: copy.attitude.neutral,
+      shownValue: () => screen.getByRole("group", { name: copy.card.global }),
+    },
+    {
+      chosen: copy.attitude.distrust,
+      field: copy.card.book,
+      findSelect: () => Promise.resolve(screen.getByRole("combobox", { name: copy.card.book })),
+      saved: copy.attitude.hate,
+      shownValue: () => screen.getByRole("combobox", { name: copy.card.book }),
+    },
   ])(
     "reports a failed save of «$field» and shows the saved attitude again",
-    async ({ chosen, field, saved }) => {
+    async ({ chosen, findSelect, saved, shownValue }) => {
       failPatches();
       showCard(
         makeCharacterDetails({ globalAttitude: "neutral" }),
         makeBookCharacterView({ attitude: "hate" }),
       );
-      const trigger = screen.getByRole("combobox", { name: field });
 
-      await pickAttitude(trigger, chosen);
+      await pickAttitude(await findSelect(), chosen);
 
       await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(copy.updateError));
-      await waitFor(() => expect(trigger).toHaveTextContent(saved));
+      await waitFor(() => expect(shownValue()).toHaveTextContent(saved));
     },
   );
 });
