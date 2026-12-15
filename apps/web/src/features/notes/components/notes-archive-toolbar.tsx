@@ -24,6 +24,7 @@ import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
 import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
 
+import { useNotesFacetsStableOptions } from "../api/use-notes-facets-stable-options";
 import { useNotesFilterDraft } from "../hooks/use-notes-filter-draft";
 import {
   isNotesSearchCommittable,
@@ -36,6 +37,7 @@ import { NotesQuickChips } from "./notes-quick-chips";
 
 type NotesArchiveToolbarProps = {
   counter: Nullable<string>;
+  draftScopeKey?: string;
   externalChips?: readonly ActiveFilterChip[];
   facets: UseQueryResult<NotesArchiveFacets>;
   query: UseNotesArchiveQueryResult;
@@ -43,6 +45,7 @@ type NotesArchiveToolbarProps = {
 
 export function NotesArchiveToolbar({
   counter,
+  draftScopeKey,
   externalChips = [],
   facets,
   query,
@@ -53,8 +56,16 @@ export function NotesArchiveToolbar({
   const filterDraft = useNotesFilterDraft({
     externalChips,
     onApply: query.applyAdvanced,
+    scopeKey: draftScopeKey,
     values: notesAdvancedValues(state),
   });
+  const stableOptions = useNotesFacetsStableOptions(config.scope, query.datasetParams);
+
+  function characterLabel(characterId: string): string | undefined {
+    return [...(facets.data?.options.character ?? []), ...stableOptions.character].find(
+      (option) => option.value === characterId,
+    )?.label;
+  }
 
   function clearAll() {
     query.clearAll();
@@ -123,12 +134,11 @@ export function NotesArchiveToolbar({
             activeCount={query.activeDimensionCount}
             config={config}
             facets={{
-              characterLabel: (characterId) =>
-                facets.data?.options.character.find((option) => option.value === characterId)
-                  ?.label,
+              characterLabel,
               countsKnown: facets.isSuccess && !facets.isPlaceholderData && !filterDraft.isDirty,
               data: facets.data,
               onRetry: () => void facets.refetch(),
+              stableOptions,
               status: facetOptionsStatus(facets),
             }}
             filterDraft={filterDraft}
@@ -172,6 +182,7 @@ export function NotesArchiveToolbar({
         facetsStatus={facetOptionsStatus(facets)}
         onClearAll={clearAll}
         onRemove={query.removeFilter}
+        stableOptions={stableOptions}
       />
 
       {counter === null ? null : (

@@ -4,13 +4,14 @@ import { NoteCategorySchema, SeriesReadingStateSchema, SeriesStatusSchema } from
 import { useTranslations } from "next-intl";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
-import type { FacetOptionsStatus } from "@/components/facet-multiselect";
+import type { FacetOption, FacetOptionsStatus } from "@/components/facet-multiselect";
 
 import { ActiveFilters } from "@/components/catalog/active-filters";
 import { useGenres } from "@/features/genres";
 import { assertNever } from "@/lib/assert-never";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
+import type { NotesFacetDimension } from "../model/notes-archive-config";
 import type { NotesActiveFilterEntry } from "../model/notes-archive-query";
 
 type ActiveFiltersWithGenresProps = NotesActiveFiltersProps & {
@@ -26,6 +27,7 @@ type NotesActiveFiltersProps = {
   onClearAll: () => void;
   onRemove: (entry: NotesActiveFilterEntry) => void;
   resolveLabel?: (entry: NotesActiveValueEntry) => string | undefined;
+  stableOptions?: Readonly<Record<NotesFacetDimension, readonly FacetOption[]>>;
 };
 
 type NotesActiveValueEntry = Extract<NotesActiveFilterEntry, { kind: "value" }>;
@@ -56,6 +58,7 @@ function ActiveFilterChips({
   onClearAll,
   onRemove,
   resolveLabel,
+  stableOptions,
 }: ActiveFiltersWithGenresProps) {
   const t = useTranslations("notes.archive");
   const tLibrary = useTranslations("books.library.activeFilters");
@@ -69,8 +72,10 @@ function ActiveFilterChips({
     dimension: "author" | "book" | "character" | "series",
     value: string,
   ): string {
-    const option = facets?.options[dimension].find((candidate) => candidate.value === value);
-    if (option !== undefined) return option.label;
+    const label =
+      facets?.options[dimension].find((candidate) => candidate.value === value)?.label ??
+      stableOptions?.[dimension].find((candidate) => candidate.value === value)?.label;
+    if (label !== undefined) return label;
     return facetsStatus === "pending" ? tCommon("loading") : tUnavailable(dimension);
   }
 

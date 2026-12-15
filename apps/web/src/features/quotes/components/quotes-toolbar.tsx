@@ -36,6 +36,7 @@ type QuotesToolbarProps = {
   counts?: QuoteFilterCounts;
   countsPending: boolean;
   facets: QuotesFacetsView | undefined;
+  facetsCurrent: boolean;
   facetsStatus: FacetOptionsStatus;
   filter: QuoteFilter;
   onApplyAdvanced: (patch: QuotesAdvancedPatch) => void;
@@ -57,6 +58,7 @@ export function QuotesToolbar({
   counts,
   countsPending,
   facets,
+  facetsCurrent,
   facetsStatus,
   filter,
   onApplyAdvanced,
@@ -132,6 +134,7 @@ export function QuotesToolbar({
 
           <QuotesAdvancedFilters
             facets={facets}
+            facetsCurrent={facetsCurrent}
             facetsStatus={facetsStatus}
             onApply={onApplyAdvanced}
             onRetryFacets={onRetryFacets}

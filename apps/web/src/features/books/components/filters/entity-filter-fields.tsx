@@ -6,6 +6,8 @@ import type { FacetOption, FacetOptionsStatus } from "@/components/facet-multise
 
 import { FacetMultiselect } from "@/components/facet-multiselect";
 import { FilterSection } from "@/components/filters/filter-section";
+import { useGenres } from "@/features/genres";
+import { withSelectedFacetOptions } from "@/lib/filters/facet-options";
 
 import { usePublishersSearch } from "../../api/use-publishers-search";
 import { useRecentPublishers } from "../../api/use-recent-publishers";
@@ -89,18 +91,35 @@ export function GenreFilterField({
   value,
 }: FacetFilterFieldProps) {
   const t = useTranslations("books.library.filters");
+  const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
+  const genres = useGenres({ refetchOnMount: false });
+  const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
+  const resolveLabel = (key: string) => genreNameByKey.get(key);
+
+  function fallbackLabel(): string {
+    if (genres.isPending) return tCommon("loading");
+    return tUnavailable("genre");
+  }
 
   return (
     <FilterSection title={label}>
       <FacetMultiselect
         emptyText={t("genreEmpty")}
-        fallbackLabel={() => tUnavailable("genre")}
+        fallbackLabel={fallbackLabel}
         label={label}
         onRetry={onRetry}
         onValueChange={onChange}
-        options={options}
+        options={withSelectedFacetOptions({
+          countsKnown: status === "success",
+          fallbackLabel,
+          options,
+          optionsComplete: false,
+          resolveLabel,
+          selected: value,
+        })}
         placeholder={t("genrePlaceholder")}
+        resolveLabel={resolveLabel}
         searchPlaceholder={t("genreSearch")}
         selectedText={(count) => t("genreSelected", { count })}
         status={status}

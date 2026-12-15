@@ -169,6 +169,7 @@ export function CharacterNotesTab({
           <RefocusRegion onFocusLost={focusHeading}>
             <NotesArchiveToolbar
               counter={counterLabel(toolbar.counter)}
+              draftScopeKey={filterDraftScopeKeyOf(scope)}
               externalChips={bookSubsetChips()}
               facets={facets}
               query={query}
@@ -250,6 +251,19 @@ export function CharacterNotesTab({
       </Fragment>
     </section>
   );
+}
+
+function filterDraftScopeKeyOf(scope: CharacterNotesTabScope): string {
+  switch (scope.kind) {
+    case "book":
+      return `${scope.characterId}:book:${scope.bookId}`;
+    case "global":
+      return `${scope.characterId}:global`;
+    case "subset":
+      return `${scope.characterId}:subset:${[...scope.bookIds].sort().join(",")}`;
+    default:
+      return assertNever(scope);
+  }
 }
 
 function RefocusRegion({ children, onFocusLost }: RefocusRegionProps) {

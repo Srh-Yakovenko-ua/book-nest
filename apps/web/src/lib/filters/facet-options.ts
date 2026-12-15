@@ -9,7 +9,7 @@ type WithSelectedFacetOptionsInput = {
   countsKnown: boolean;
   fallbackLabel: (value: string) => string;
   options: readonly FacetOption[];
-  optionsFiltered?: boolean;
+  optionsComplete: boolean;
   resolveLabel?: (value: string) => string | undefined;
   selected: readonly string[];
   stableOptions?: readonly FacetOption[];
@@ -28,7 +28,7 @@ export function withSelectedFacetOptions({
   countsKnown,
   fallbackLabel,
   options,
-  optionsFiltered = false,
+  optionsComplete,
   resolveLabel,
   selected,
   stableOptions = [],
@@ -37,7 +37,7 @@ export function withSelectedFacetOptions({
     countsKnown && count !== undefined ? { count, label, value } : { label, value },
   );
   const listed = new Set(current.map((option) => option.value));
-  const missingCountConfirmed = countsKnown && !optionsFiltered;
+  const missingCountConfirmed = countsKnown && optionsComplete;
   const missing = [...new Set(selected)]
     .filter((value) => !listed.has(value))
     .map((value) => {

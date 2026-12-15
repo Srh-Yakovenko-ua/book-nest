@@ -13,11 +13,16 @@ const genresSchema = z.array(GenreViewSchema);
 
 const GENRES_STALE_TIME = milliseconds({ minutes: 5 });
 
-export function useGenres() {
+type GenresQueryOptions = {
+  refetchOnMount?: boolean;
+};
+
+export function useGenres({ refetchOnMount }: GenresQueryOptions = {}) {
   return useQuery({
     queryFn: async ({ signal }): Promise<GenreView[]> =>
       genresSchema.parse(await genresControllerList({ signal })),
     queryKey: genresKeys.catalog,
+    refetchOnMount,
     staleTime: GENRES_STALE_TIME,
   });
 }

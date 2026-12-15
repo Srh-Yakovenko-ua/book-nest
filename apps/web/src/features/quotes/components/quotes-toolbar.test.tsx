@@ -76,6 +76,7 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof QuotesToolbar>> 
       chips={[]}
       countsPending={false}
       facets={undefined}
+      facetsCurrent={false}
       facetsStatus="success"
       filter="all"
       onApplyAdvanced={vi.fn()}

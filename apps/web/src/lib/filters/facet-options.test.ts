@@ -13,6 +13,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [{ count: 3, label: "Paul", value: "paul" }],
+        optionsComplete: true,
         selected: ["paul", "jessica"],
       }),
     ).toStrictEqual([
@@ -27,6 +28,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: false,
         fallbackLabel,
         options: [],
+        optionsComplete: true,
         selected: ["jessica"],
       }),
     ).toStrictEqual([{ label: "fallback jessica", value: "jessica" }]);
@@ -41,6 +43,7 @@ describe("withSelectedFacetOptions", () => {
           { count: 3, label: "Paul", value: "paul" },
           { count: 1, label: "Leto", value: "leto" },
         ],
+        optionsComplete: true,
         selected: [],
       }),
     ).toStrictEqual([
@@ -55,6 +58,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [{ count: 2, label: "Paul Atreides", value: "paul" }],
+        optionsComplete: true,
         selected: ["paul"],
       }),
     ).toStrictEqual([{ count: 2, label: "Paul Atreides", value: "paul" }]);
@@ -66,6 +70,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [],
+        optionsComplete: true,
         selected: ["jessica", "jessica"],
       }),
     ).toStrictEqual([{ count: 0, label: "fallback jessica", value: "jessica" }]);
@@ -80,6 +85,7 @@ describe("withSelectedFacetOptions", () => {
           { count: 3, label: "Paul", value: "paul" },
           { label: "Leto", value: "leto" },
         ],
+        optionsComplete: true,
         selected: [],
       }),
     ).toStrictEqual([
@@ -98,6 +104,7 @@ describe("withSelectedFacetOptions", () => {
           { count: 1, label: "Leto", value: "leto" },
           { count: 3, label: "Paul", value: "paul" },
         ],
+        optionsComplete: true,
         selected: ["paul"],
       }),
     ).toStrictEqual([
@@ -111,6 +118,7 @@ describe("withSelectedFacetOptions", () => {
       countsKnown: true,
       fallbackLabel,
       options: [{ count: 3, label: "Paul", value: "paul" }],
+      optionsComplete: true,
       selected: ["leto", "paul", "jessica"],
     });
 
@@ -126,6 +134,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [{ count: 2, label: "Paul Atreides", value: "paul" }],
+        optionsComplete: true,
         resolveLabel: () => "Paul resolved",
         selected: ["paul"],
         stableOptions: [{ label: "Paul stable", value: "paul" }],
@@ -139,6 +148,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: false,
         fallbackLabel,
         options: [],
+        optionsComplete: true,
         resolveLabel: () => "Jessica resolved",
         selected: ["jessica"],
         stableOptions: [{ label: "Jessica", value: "jessica" }],
@@ -152,6 +162,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: false,
         fallbackLabel,
         options: [],
+        optionsComplete: true,
         resolveLabel: (value) => (value === "jessica" ? "Lady Jessica" : undefined),
         selected: ["jessica"],
         stableOptions: [{ label: "Leto", value: "leto" }],
@@ -165,6 +176,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: false,
         fallbackLabel,
         options: [],
+        optionsComplete: true,
         resolveLabel: () => undefined,
         selected: ["jessica"],
         stableOptions: [{ label: "Leto", value: "leto" }],
@@ -178,6 +190,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [],
+        optionsComplete: true,
         selected: ["jessica"],
         stableOptions: [{ count: 7, label: "Jessica", value: "jessica" }],
       }),
@@ -190,6 +203,7 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: false,
         fallbackLabel,
         options: [{ count: 0, label: "Leto", value: "leto" }],
+        optionsComplete: true,
         selected: ["jessica"],
         stableOptions: [{ count: 7, label: "Jessica", value: "jessica" }],
       }),
@@ -205,18 +219,19 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [{ count: 0, label: "Leto", value: "leto" }],
+        optionsComplete: true,
         selected: [],
       }),
     ).toStrictEqual([{ count: 0, label: "Leto", value: "leto" }]);
   });
 
-  it("keeps the listed counts but gives a missing selected value no count when the options are filtered", () => {
+  it("keeps the listed counts but gives a missing selected value no count when the option set is incomplete", () => {
     expect(
       withSelectedFacetOptions({
         countsKnown: true,
         fallbackLabel,
         options: [{ count: 3, label: "Paul", value: "paul" }],
-        optionsFiltered: true,
+        optionsComplete: false,
         selected: ["paul", "jessica"],
       }),
     ).toStrictEqual([
@@ -231,9 +246,66 @@ describe("withSelectedFacetOptions", () => {
         countsKnown: true,
         fallbackLabel,
         options: [{ label: "Leto", value: "leto" }],
+        optionsComplete: true,
         selected: ["leto"],
       }),
     ).toStrictEqual([{ label: "Leto", value: "leto" }]);
+  });
+
+  it.each([
+    {
+      countsKnown: true,
+      expected: [
+        { count: 3, label: "Paul", value: "paul" },
+        { count: 0, label: "Jessica", value: "jessica" },
+      ],
+      options: [{ count: 3, label: "Paul", value: "paul" }],
+      optionsComplete: true,
+      selected: ["jessica"],
+      state:
+        "confirms a zero count for a missing value when the counts are known and the set is complete",
+    },
+    {
+      countsKnown: true,
+      expected: [
+        { count: 3, label: "Paul", value: "paul" },
+        { label: "Jessica", value: "jessica" },
+      ],
+      options: [{ count: 3, label: "Paul", value: "paul" }],
+      optionsComplete: false,
+      selected: ["jessica"],
+      state: "leaves the count of a missing value unknown when the set is incomplete",
+    },
+    {
+      countsKnown: false,
+      expected: [
+        { label: "Paul", value: "paul" },
+        { label: "Jessica", value: "jessica" },
+      ],
+      options: [{ count: 3, label: "Paul", value: "paul" }],
+      optionsComplete: true,
+      selected: ["jessica"],
+      state: "leaves every count unknown for a stale response even when the set is complete",
+    },
+    {
+      countsKnown: true,
+      expected: [{ count: 0, label: "Leto", value: "leto" }],
+      options: [{ count: 0, label: "Leto", value: "leto" }],
+      optionsComplete: false,
+      selected: ["leto"],
+      state: "keeps a zero count the server sent for a listed option when the counts are known",
+    },
+  ])("$state", ({ countsKnown, expected, options, optionsComplete, selected }) => {
+    expect(
+      withSelectedFacetOptions({
+        countsKnown,
+        fallbackLabel,
+        options,
+        optionsComplete,
+        selected,
+        stableOptions: [{ count: 7, label: "Jessica", value: "jessica" }],
+      }),
+    ).toStrictEqual(expected);
   });
 });
 

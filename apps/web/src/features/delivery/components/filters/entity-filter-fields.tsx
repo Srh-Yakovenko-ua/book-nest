@@ -56,6 +56,7 @@ function DeliveryFacetField({
       label: entry.name,
       value: entry.name,
     })),
+    optionsComplete: true,
     selected: value,
   });
 
