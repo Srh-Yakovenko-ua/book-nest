@@ -1,9 +1,6 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
 import { ActiveFiltersClearAll } from "@/components/catalog/active-filters";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
@@ -18,11 +15,11 @@ import {
 } from "@/components/ui/select";
 import { assertNever } from "@/lib/assert-never";
 
-import type { NotesAdvancedValues } from "../model/notes-archive-query";
 import type { NoteCharacterLabel } from "../model/notes-stable-facet-options";
 import type { UseBookNotesTabQueryResult } from "../model/use-book-notes-tab-query";
 
 import { useBookNotesFilterFacets } from "../api/use-book-notes-filter-facets";
+import { useNotesFilterDraft } from "../hooks/use-notes-filter-draft";
 import {
   BOOK_NOTES_TAB,
   BOOK_NOTES_TAB_CONFIG,
@@ -44,10 +41,18 @@ type BookNotesToolbarProps = {
 
 export function BookNotesToolbar({ bookId, query }: BookNotesToolbarProps) {
   const t = useTranslations("notes");
-  const tLibrary = useTranslations("books.library.activeFilters");
-  const [draft, setDraft] = useState<Nullable<NotesAdvancedValues>>(null);
-  const facets = useBookNotesFilterFacets({ bookId, draft, state: query.state });
+  const tFilters = useTranslations("common.filters");
   const { state } = query;
+  const filterDraft = useNotesFilterDraft({
+    onApply: query.applyAdvanced,
+    scopeKey: bookId,
+    values: notesAdvancedValues(state),
+  });
+  const facets = useBookNotesFilterFacets({
+    bookId,
+    draft: filterDraft.open && filterDraft.isValid ? filterDraft.draft : null,
+    state,
+  });
 
   function characterText(label: NoteCharacterLabel): string {
     switch (label.kind) {
@@ -84,6 +89,7 @@ export function BookNotesToolbar({ bookId, query }: BookNotesToolbarProps) {
           entries={query.activeFilters}
           externalChips={[]}
           facets={facets.applied.facets}
+          facetsStatus={facets.applied.status}
           onClearAll={query.clearAll}
           onRemove={query.removeFilter}
           resolveLabel={(entry) =>
@@ -98,7 +104,7 @@ export function BookNotesToolbar({ bookId, query }: BookNotesToolbarProps) {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <ActiveFiltersClearAll onClick={query.clearAll}>
-          {tLibrary("clearAll")}
+          {tFilters("clearAll")}
         </ActiveFiltersClearAll>
       </div>
     );
@@ -125,14 +131,14 @@ export function BookNotesToolbar({ bookId, query }: BookNotesToolbarProps) {
             activeCount={query.activeDimensionCount}
             config={BOOK_NOTES_TAB_CONFIG}
             description={t("bookTab.filtersDescription")}
-            facets={facets.sheet.facets}
-            onApply={query.applyAdvanced}
-            onDraftChange={setDraft}
-            stableOptions={{
+            facets={{
               characterLabel: (characterId) => characterText(facets.characterLabel(characterId)),
               countsKnown: facets.sheet.countsKnown,
+              data: facets.sheet.facets,
+              onRetry: facets.sheet.onRetry,
+              status: facets.sheet.status,
             }}
-            values={notesAdvancedValues(state)}
+            filterDraft={filterDraft}
           />
         </div>
       </div>

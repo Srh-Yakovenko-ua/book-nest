@@ -5,8 +5,13 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type { ListsControllerSearchParams } from "@/shared/api/generated/model";
 
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
 import {
   ListsControllerSearchAttention,
   ListsControllerSearchDescriptionItem,
@@ -55,7 +60,23 @@ export const listsQueryParsers = {
   view: parseAsStringLiteral(LIST_VIEW_MODES).withDefault(LIST_VIEW_DEFAULT),
 };
 
+export type ListsAdvancedFilterValues = Pick<ListsQueryState, "description" | "fill" | "size">;
+
 export type ListsQueryState = inferParserType<typeof listsQueryParsers>;
+
+export const LISTS_ADVANCED_FILTER_DEFAULTS: ListsAdvancedFilterValues = {
+  description: [],
+  fill: [],
+  size: [],
+};
+
+const listsFieldsDimension = filterFieldsDimension<ListsAdvancedFilterValues>;
+
+const LISTS_ADVANCED_FILTER_DIMENSIONS: readonly FilterDimension<ListsAdvancedFilterValues>[] = [
+  listsFieldsDimension({ id: "fill", keys: ["fill"] }),
+  listsFieldsDimension({ id: "description", keys: ["description"] }),
+  listsFieldsDimension({ id: "size", keys: ["size"] }),
+];
 
 export const LISTS_FILTERS_RESET = {
   attention: null,
@@ -66,15 +87,27 @@ export const LISTS_FILTERS_RESET = {
 } satisfies Partial<Record<keyof ListsQueryState, null>>;
 
 export function activeListFilterCount(state: ListsQueryState): number {
-  let count = 0;
-  if (state.fill.length > 0) count += 1;
-  if (state.description.length > 0) count += 1;
-  if (state.size.length > 0) count += 1;
-  return count;
+  return countActiveDimensions(
+    listsAdvancedFilterValuesOf(state),
+    LISTS_ADVANCED_FILTER_DEFAULTS,
+    LISTS_ADVANCED_FILTER_DIMENSIONS,
+  );
 }
 
 export function hasActiveListFilters(state: ListsQueryState): boolean {
   return activeListFilterCount(state) > 0 || state.attention !== null || state.q.trim() !== "";
+}
+
+export function listsAdvancedFilterValuesOf(state: ListsQueryState): ListsAdvancedFilterValues {
+  return { description: state.description, fill: state.fill, size: state.size };
+}
+
+export function toListsAdvancedFilterPatch(values: ListsAdvancedFilterValues) {
+  return {
+    description: values.description.length === 0 ? null : values.description,
+    fill: values.fill.length === 0 ? null : values.fill,
+    size: values.size.length === 0 ? null : values.size,
+  };
 }
 
 export function toListsListParams(state: ListsQueryState): ListsListParams {

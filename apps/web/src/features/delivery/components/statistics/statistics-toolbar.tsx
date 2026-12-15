@@ -161,11 +161,8 @@ export function StatisticsToolbar({
             </Button>
           ) : null}
           <DeliveryStatisticsFilters
-            filterCount={params.filterCount}
-            includeCancelled={params.state.includeCancelled}
+            activeCount={params.filterCount}
             onApply={params.setFilters}
-            onIncludeCancelledChange={params.setIncludeCancelled}
-            onReset={params.clearFilters}
             state={params.state}
             stores={stores}
           />
@@ -233,7 +230,7 @@ export function StatisticsToolbar({
         )}
       </div>
 
-      <ActiveFilters chips={chips} onClearAll={params.clearFilters} />
+      <ActiveFilters chips={chips} onClearAll={params.clearAllFilters} />
 
       <p className="text-sm text-muted-foreground">
         {currentLabel === null

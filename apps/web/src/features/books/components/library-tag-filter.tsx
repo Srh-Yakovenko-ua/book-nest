@@ -2,6 +2,7 @@
 
 import { TAG_COLOR_DEFAULT } from "@app/shared";
 import { Command as CommandPrimitive } from "cmdk";
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { TagChip, TagChipRemoveButton } from "@/components/tag-chip";
@@ -10,7 +11,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 
-import { useSelectedTags, useTagsSearch } from "../api/use-tags-search";
+import { useSelectedTagsLookup, useTagsSearch } from "../api/use-tags-search";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -46,6 +47,8 @@ export function LibraryTagFilter({
   suggestionsHeading,
   value,
 }: LibraryTagFilterProps) {
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -58,7 +61,7 @@ export function LibraryTagFilter({
     isFetchingNextPage,
   } = useTagsSearch(debouncedQuery);
 
-  const selectedTags = useSelectedTags(value);
+  const selectedTags = useSelectedTagsLookup(value);
   const selected = new Set(value);
   const suggestions = tags.filter((tag) => !selected.has(tag.id));
   const { onScroll, scrollRef } = useInfiniteScroll({
@@ -138,8 +141,11 @@ export function LibraryTagFilter({
       {value.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">
           {value.map((tagId) => {
-            const tag = selectedTags.get(tagId);
-            const name = tag?.name ?? resolveName(tagId) ?? tagId;
+            const tag = selectedTags.tags.get(tagId);
+            const name =
+              tag?.name ??
+              resolveName(tagId) ??
+              (selectedTags.isPending ? tCommon("loading") : tUnavailable("tag"));
             return (
               <TagChip
                 className="py-1 pr-1.5 text-[0.8125rem]"

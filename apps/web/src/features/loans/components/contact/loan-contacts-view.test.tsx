@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import type { LoanContactListItemView } from "@app/shared";
+import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 import type { Mock } from "vitest";
 
@@ -31,6 +32,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const copy = messages.loans.contactsPage;
+const filterCopy = messages.common.filters;
 
 const CONTACT_IDS = {
   ihor: "11111111-1111-4111-8111-111111111111",
@@ -130,6 +132,21 @@ describe("LoanContactsView", () => {
     expect(lastListUrl(fetchMock)).toContain("status=active");
   });
 
+  it("closes an unchanged Apply without a URL update", async () => {
+    const urlUpdates: URLSearchParams[] = [];
+    renderView({}, (event) => {
+      urlUpdates.push(event.searchParams);
+    });
+
+    await screen.findByText("Ігор");
+    await openFilters();
+    await screen.findByRole("dialog", { name: filterCopy.title });
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.apply }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(urlUpdates).toHaveLength(0);
+  });
+
   it("returns to the unarchived contacts when the status chip is removed", async () => {
     const { fetchMock } = renderView();
 
@@ -139,9 +156,11 @@ describe("LoanContactsView", () => {
 
     await userEvent.click(
       screen.getByRole("button", {
-        name: messages.books.library.activeFilters.remove.replace(
+        name: filterCopy.removeFilter.replace(
           "{label}",
-          copy.filters.statusOptions.archived,
+          messages.books.library.activeFilters.groupValue
+            .replace("{group}", copy.filters.sections.status)
+            .replace("{value}", copy.filters.statusOptions.archived),
         ),
       }),
     );
@@ -157,9 +176,7 @@ describe("LoanContactsView", () => {
     await userEvent.type(screen.getByLabelText(copy.toolbar.searchLabel), "Оль");
     await waitFor(() => expect(lastListUrl(fetchMock)).toContain("search="));
 
-    await userEvent.click(
-      screen.getByRole("button", { name: messages.books.library.activeFilters.clearAll }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.clearAll }));
 
     await waitFor(() => {
       const url = lastListUrl(fetchMock);
@@ -262,7 +279,7 @@ describe("LoanContactsView", () => {
 
     expect(screen.queryByLabelText(copy.toolbar.searchLabel)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: new RegExp(`^${copy.filters.trigger}`) }),
+      screen.queryByRole("button", { name: new RegExp(`^${filterCopy.trigger}`) }),
     ).not.toBeInTheDocument();
   });
 
@@ -287,7 +304,7 @@ describe("LoanContactsView", () => {
 function applyStatusFilter(label: string) {
   return openFilters()
     .then(() => userEvent.click(screen.getByRole("radio", { name: new RegExp(`^${label}`) })))
-    .then(() => userEvent.click(screen.getByRole("button", { name: copy.filters.apply })));
+    .then(() => userEvent.click(screen.getByRole("button", { name: filterCopy.apply })));
 }
 
 function contactView(overrides: Partial<LoanContactListItemView> = {}): LoanContactListItemView {
@@ -342,16 +359,16 @@ function lastListUrl(fetchMock: FetchMock): string {
 
 function openFilters() {
   return userEvent.click(
-    screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`) }),
+    screen.getByRole("button", { name: new RegExp(`^${filterCopy.trigger}`) }),
   );
 }
 
-function renderView(stub: Partial<ContactsStub> = {}) {
+function renderView(stub: Partial<ContactsStub> = {}, onUrlUpdate?: OnUrlUpdateFunction) {
   const fetchMock: FetchMock = vi.fn(respondWith({ stub }));
   vi.stubGlobal("fetch", fetchMock);
 
   renderWithProviders(
-    <NuqsTestingAdapter hasMemory>
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>
       <LoanContactsView />
     </NuqsTestingAdapter>,
   );

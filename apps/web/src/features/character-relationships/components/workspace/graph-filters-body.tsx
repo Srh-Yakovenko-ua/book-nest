@@ -1,15 +1,13 @@
 "use client";
 
-import {
-  type RelationshipCategory,
-  RelationshipCategorySchema,
-  type RelationshipType,
-  RelationshipTypeSchema,
-} from "@app/shared";
+import { RelationshipCategorySchema, RelationshipTypeSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { FilterSection } from "@/components/filters/filter-section";
 import { Multiselect } from "@/components/ui/multiselect";
+
+import type { GraphRelationshipFilterValues } from "../../model/workspace/graph-workspace-params";
 
 import { useRelationshipLabels } from "../../model/use-relationship-labels";
 import {
@@ -17,13 +15,8 @@ import {
   toAllowedGraphWorkspaceTypes,
 } from "../../model/workspace/graph-workspace-params";
 
-export type GraphFilters = {
-  categories: RelationshipCategory[];
-  types: RelationshipType[];
-};
-
-type GraphFiltersBodyProps = GraphFilters & {
-  onChange: (filters: GraphFilters) => void;
+type GraphFiltersBodyProps = GraphRelationshipFilterValues & {
+  onChange: (filters: GraphRelationshipFilterValues) => void;
   typesHint: string;
 };
 
@@ -36,7 +29,12 @@ export function GraphFiltersBody({
   const t = useTranslations("relationships.workspace.filters.panel");
   const tControls = useTranslations("relationships.graph.controls");
   const labels = useRelationshipLabels();
-  const ids = { categories: useId(), explanation: useId(), types: useId() };
+  const fieldId = useId();
+  const ids = {
+    categories: `${fieldId}-categories`,
+    types: `${fieldId}-types`,
+    typesHint: `${fieldId}-types-hint`,
+  };
   const allowedTypes = toAllowedGraphWorkspaceTypes(categories);
   const categoryOptions = RelationshipCategorySchema.options.map((category) => ({
     label: labels.category(category),
@@ -49,11 +47,8 @@ export function GraphFiltersBody({
   );
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium" id={ids.categories}>
-          {t("categories")}
-        </h3>
+    <>
+      <FilterSection title={t("categories")} titleId={ids.categories}>
         <Multiselect
           aria-labelledby={ids.categories}
           emptyText={tControls("categories.empty")}
@@ -72,18 +67,15 @@ export function GraphFiltersBody({
           searchPlaceholder={tControls("categories.search")}
           value={categories}
         />
-      </div>
-      <div aria-labelledby={ids.types} className="flex flex-col gap-3" role="group">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-sm font-medium" id={ids.types}>
-            {t("types")}
-          </h3>
-          <p className="text-xs text-muted-foreground" id={ids.explanation}>
-            {typesHint}
-          </p>
-        </div>
+      </FilterSection>
+      <FilterSection
+        description={typesHint}
+        descriptionId={ids.typesHint}
+        title={t("types")}
+        titleId={ids.types}
+      >
         <Multiselect
-          aria-describedby={ids.explanation}
+          aria-describedby={ids.typesHint}
           aria-labelledby={ids.types}
           emptyText={tControls("types.empty")}
           onValueChange={(next) =>
@@ -97,7 +89,7 @@ export function GraphFiltersBody({
           searchPlaceholder={tControls("types.search")}
           value={types}
         />
-      </div>
-    </div>
+      </FilterSection>
+    </>
   );
 }

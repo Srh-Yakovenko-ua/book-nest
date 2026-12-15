@@ -25,10 +25,18 @@ import { GraphWorkspaceToolbar } from "./graph-workspace-toolbar";
 
 const copy = messages.relationships.workspace;
 
+const filtersCopy = messages.common.filters;
+
 const translate = createTranslator({
   locale: "uk",
   messages,
   namespace: "relationships.workspace",
+});
+
+const translateFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
 });
 
 const BOOK_ID = "b0b0b0b0-0000-4000-8000-000000000000";
@@ -51,8 +59,6 @@ const GENERATIONS_VALUE = translate("generations.value", { down: 2, up: 2 });
 
 const GENERATIONS_TRIGGER = translate("generations.triggerName", { value: GENERATIONS_VALUE });
 
-const LINK_TYPES_LABEL = copy.genealogy.bar.linkTypes;
-
 const NETWORK_SEARCH = { view: "network" };
 
 const NETWORK_GROUP = { key: "0d0d0d0d-0000-4000-8000-000000000001", label: "House Stark" };
@@ -60,14 +66,14 @@ const NETWORK_GROUP = { key: "0d0d0d0d-0000-4000-8000-000000000001", label: "Hou
 const networkCopy = copy.networkControls;
 
 const NETWORK_NAMES = {
-  filters: copy.filters.trigger,
+  filters: filtersCopy.trigger,
   path: copy.pathEntry,
   search: copy.networkSearch.label,
 } as const;
 
 const TREE_BRANCH_SEARCH = { treeScope: "branch", view: "tree" };
 
-const TREE_OPTIONS_LABEL = copy.filters.trigger;
+const TREE_OPTIONS_LABEL = filtersCopy.trigger;
 
 async function chooseSheetOption(sheet: HTMLElement, field: string, option: string) {
   await userEvent.click(within(sheet).getByRole("button", { name: field }));
@@ -182,7 +188,7 @@ async function openGenerations(triggerName: string): Promise<HTMLElement> {
 
 async function openTreeFilters(triggerName: string): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole("button", { name: triggerName }));
-  return screen.findByRole("dialog", { name: LINK_TYPES_LABEL });
+  return screen.findByRole("dialog", { name: filtersCopy.title });
 }
 
 function renderToolbar({
@@ -521,17 +527,9 @@ describe("GraphWorkspaceToolbar", () => {
     expect(screen.getAllByRole("button")).toEqual([
       screen.getByRole("button", { name: copy.genealogy.search.trigger }),
       screen.getByRole("button", { name: copy.genealogy.bar.highlight }),
-      screen.getByRole("button", { name: LINK_TYPES_LABEL }),
+      screen.getByRole("button", { name: TREE_OPTIONS_LABEL }),
       screen.getByRole("button", { name: copy.toolbar.more }),
     ]);
-  });
-
-  it("names the tree links trigger after the link types in the whole genealogy", () => {
-    stubScreenHeight(false);
-    renderToolbar({ genealogy: makeGenealogy(), search: GENEALOGY_SEARCH });
-
-    expect(screen.getByRole("button", { name: LINK_TYPES_LABEL })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: TREE_OPTIONS_LABEL })).not.toBeInTheDocument();
   });
 
   it("shows every hidden character from the whole genealogy toolbar", async () => {
@@ -592,17 +590,29 @@ describe("GraphWorkspaceToolbar", () => {
     });
 
     const trigger = screen.getByRole("button", {
-      name: translate("genealogy.bar.linkTypesCount", { count: 1 }),
+      name: translateFilters("triggerCount", { count: 1 }),
     });
 
     expect(within(trigger).getByText("1")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("counts every changed tree link as one filter", () => {
+    stubScreenHeight(false);
+    renderToolbar({
+      search: GENEALOGY_SEARCH,
+      treeOptions: { ...TREE_SCENE.defaultOptions, exUnions: true, marriages: false },
+    });
+
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    ).toBeInTheDocument();
   });
 
   it("warns that hiding the only tree link of a character hides the character too", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
 
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
 
     expect(within(options).getByText(copy.treeOptions.hidesCharacters)).toBeInTheDocument();
   });
@@ -611,7 +621,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
 
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
 
     expect(
       within(options).getByRole("checkbox", { name: copy.treeOptions.siblings }),
@@ -628,7 +638,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
 
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
 
     expect(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
@@ -642,10 +652,10 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     const onTreeOptionsChange = vi.fn();
     renderToolbar({ onTreeOptionsChange, search: GENEALOGY_SEARCH });
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
 
     await userEvent.click(within(options).getByText(copy.treeOptions.hints.guardians));
-    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onTreeOptionsChange).toHaveBeenCalledExactlyOnceWith({
       distant: true,
@@ -660,13 +670,13 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     const onTreeOptionsChange = vi.fn();
     renderToolbar({ onTreeOptionsChange, search: GENEALOGY_SEARCH });
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
 
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
     expect(onTreeOptionsChange).not.toHaveBeenCalled();
-    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onTreeOptionsChange).toHaveBeenCalledExactlyOnceWith({
       distant: true,
@@ -680,44 +690,39 @@ describe("GraphWorkspaceToolbar", () => {
   it("closes the tree filters once they are applied", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
 
-    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: LINK_TYPES_LABEL })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
     );
   });
 
-  it("offers the tree links reset only once the draft differs from the defaults", async () => {
+  it("enables the tree links reset only once the draft differs from the defaults", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
-    expect(
-      within(options).queryByRole("button", { name: copy.treeOptions.reset }),
-    ).not.toBeInTheDocument();
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
+    const reset = within(options).getByRole("button", { name: filtersCopy.reset });
+    expect(reset).toBeDisabled();
 
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
 
-    expect(
-      within(options).getByRole("button", { name: copy.treeOptions.reset }),
-    ).toBeInTheDocument();
+    expect(reset).toBeEnabled();
   });
 
-  it("offers the tree links reset at once when the applied links differ from the defaults", async () => {
+  it("enables the tree links reset at once when the applied links differ from the defaults", async () => {
     stubScreenHeight(false);
     renderToolbar({
       search: GENEALOGY_SEARCH,
       treeOptions: { ...TREE_SCENE.defaultOptions, marriages: false },
     });
 
-    const options = await openTreeFilters(translate("genealogy.bar.linkTypesCount", { count: 1 }));
+    const options = await openTreeFilters(translateFilters("triggerCount", { count: 1 }));
 
-    expect(
-      within(options).getByRole("button", { name: copy.treeOptions.reset }),
-    ).toBeInTheDocument();
+    expect(within(options).getByRole("button", { name: filtersCopy.reset })).toBeEnabled();
   });
 
   it("applies the defaults only after a reset of the applied tree links", async () => {
@@ -728,11 +733,11 @@ describe("GraphWorkspaceToolbar", () => {
       search: GENEALOGY_SEARCH,
       treeOptions: { ...TREE_SCENE.defaultOptions, marriages: false },
     });
-    const options = await openTreeFilters(translate("genealogy.bar.linkTypesCount", { count: 1 }));
+    const options = await openTreeFilters(translateFilters("triggerCount", { count: 1 }));
 
-    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.reset }));
     expect(onTreeOptionsChange).not.toHaveBeenCalled();
-    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onTreeOptionsChange).toHaveBeenCalledExactlyOnceWith({
       distant: true,
@@ -743,35 +748,53 @@ describe("GraphWorkspaceToolbar", () => {
     });
   });
 
-  it("moves the focus to the first tree link once the reset is gone", async () => {
+  it("moves the focus to the apply button once the tree links are reset", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.exUnions }),
     );
 
-    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.reset }));
 
-    expect(
-      within(options).queryByRole("button", { name: copy.treeOptions.reset }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
-    ).toHaveFocus();
+    expect(within(options).getByRole("button", { name: filtersCopy.reset })).toBeDisabled();
+    expect(within(options).getByRole("button", { name: filtersCopy.apply })).toHaveFocus();
   });
 
   it("puts a draft changed from the defaults back to the defaults on reset", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: GENEALOGY_SEARCH });
-    const options = await openTreeFilters(LINK_TYPES_LABEL);
+    const options = await openTreeFilters(TREE_OPTIONS_LABEL);
     const exUnions = within(options).getByRole("checkbox", { name: copy.treeOptions.exUnions });
+    const marriages = within(options).getByRole("checkbox", { name: copy.treeOptions.marriages });
     await userEvent.click(exUnions);
+    await userEvent.click(marriages);
     expect(exUnions).toBeChecked();
+    expect(marriages).not.toBeChecked();
 
-    await userEvent.click(within(options).getByRole("button", { name: copy.treeOptions.reset }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.reset }));
 
     expect(exUnions).not.toBeChecked();
+    expect(marriages).toBeChecked();
+  });
+
+  it("changes nothing when the tree links are applied unchanged", async () => {
+    stubScreenHeight(false);
+    const onTreeOptionsChange = vi.fn();
+    renderToolbar({
+      onTreeOptionsChange,
+      search: GENEALOGY_SEARCH,
+      treeOptions: { ...TREE_SCENE.defaultOptions, marriages: false },
+    });
+    const options = await openTreeFilters(translateFilters("triggerCount", { count: 1 }));
+
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
+    expect(onTreeOptionsChange).not.toHaveBeenCalled();
   });
 
   it("lays the network toolbar out as the filters and the path search", () => {
@@ -823,7 +846,7 @@ describe("GraphWorkspaceToolbar", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: translate("filters.triggerCount", { count: 3 }) }),
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: NETWORK_NAMES.filters })).not.toBeInTheDocument();
   });
@@ -899,7 +922,7 @@ describe("GraphWorkspaceToolbar", () => {
     await userEvent.click(screen.getByRole("button", { name: NETWORK_NAMES.filters }));
 
     expect(
-      await screen.findByRole("dialog", { name: copy.filters.panel.title }),
+      await screen.findByRole("dialog", { name: filtersCopy.title }),
     ).toHaveAccessibleDescription(expect.stringContaining(networkCopy.filters.lead));
   });
 
@@ -908,7 +931,7 @@ describe("GraphWorkspaceToolbar", () => {
     const actions = makeActions();
     renderToolbar({ actions, network: makeNetwork(), search: NETWORK_SEARCH });
     await userEvent.click(screen.getByRole("button", { name: NETWORK_NAMES.filters }));
-    const sheet = await screen.findByRole("dialog", { name: copy.filters.panel.title });
+    const sheet = await screen.findByRole("dialog", { name: filtersCopy.title });
 
     await chooseSheetOption(sheet, networkCopy.filters.groups.label, NETWORK_GROUP.label);
     await chooseSheetOption(
@@ -921,7 +944,7 @@ describe("GraphWorkspaceToolbar", () => {
       copy.filters.panel.categories,
       messages.relationships.categories.family,
     );
-    await userEvent.click(within(sheet).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.apply }));
 
     expect(actions.setNetworkFilters).toHaveBeenCalledExactlyOnceWith({
       categories: ["family"],
@@ -932,7 +955,7 @@ describe("GraphWorkspaceToolbar", () => {
     expect(actions.setFilters).not.toHaveBeenCalled();
   });
 
-  it("resets the network filters, not the person filters, from the network sheet", async () => {
+  it("sets the default network filters, not the person filters, once a reset is applied", async () => {
     stubScreenHeight(false);
     const actions = makeActions();
     renderToolbar({
@@ -941,14 +964,21 @@ describe("GraphWorkspaceToolbar", () => {
       search: { ...NETWORK_SEARCH, types: "friend_of" },
     });
     await userEvent.click(
-      screen.getByRole("button", { name: translate("filters.triggerCount", { count: 1 }) }),
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
     );
-    const sheet = await screen.findByRole("dialog", { name: copy.filters.panel.title });
+    const sheet = await screen.findByRole("dialog", { name: filtersCopy.title });
 
-    await userEvent.click(within(sheet).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.reset }));
+    expect(actions.setNetworkFilters).not.toHaveBeenCalled();
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.apply }));
 
-    expect(actions.resetNetworkFilters).toHaveBeenCalledOnce();
-    expect(actions.resetFilters).not.toHaveBeenCalled();
+    expect(actions.setNetworkFilters).toHaveBeenCalledExactlyOnceWith({
+      categories: [],
+      networkGroups: [],
+      networkRoles: [],
+      types: [],
+    });
+    expect(actions.setFilters).not.toHaveBeenCalled();
   });
 
   it("offers only the path search while the map offers no network", () => {
@@ -1035,7 +1065,7 @@ describe("GraphWorkspaceToolbar", () => {
     expect(screen.getByRole("button", { name: copy.pathEntry })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: copy.picker.caption })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: copy.depth.label })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: copy.filters.trigger })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: filtersCopy.trigger })).not.toBeInTheDocument();
   });
 
   it("offers the central character picker, the depth and the filters once a character is central", () => {
@@ -1044,7 +1074,7 @@ describe("GraphWorkspaceToolbar", () => {
 
     expect(screen.getByRole("combobox", { name: copy.picker.caption })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.filters.trigger })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filtersCopy.trigger })).toBeInTheDocument();
   });
 
   it("leaves the clear button out while the central character is not resolved yet", () => {
@@ -1058,7 +1088,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
 
-    expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveAttribute(
       "aria-haspopup",
       "dialog",
     );
@@ -1068,17 +1098,15 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.filters.trigger }));
+    await userEvent.click(screen.getByRole("button", { name: filtersCopy.trigger }));
 
-    expect(
-      await screen.findByRole("dialog", { name: copy.filters.panel.title }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: filtersCopy.title })).toBeInTheDocument();
   });
 
   it("marks the person filters trigger expanded once its sheet opens", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
-    const trigger = screen.getByRole("button", { name: copy.filters.trigger });
+    const trigger = screen.getByRole("button", { name: filtersCopy.trigger });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.click(trigger);
@@ -1089,11 +1117,11 @@ describe("GraphWorkspaceToolbar", () => {
   it("points the person filters trigger at the sheet it opens", async () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
-    const trigger = screen.getByRole("button", { name: copy.filters.trigger });
+    const trigger = screen.getByRole("button", { name: filtersCopy.trigger });
 
     await userEvent.click(trigger);
 
-    const sheet = await screen.findByRole("dialog", { name: copy.filters.panel.title });
+    const sheet = await screen.findByRole("dialog", { name: filtersCopy.title });
     expect(trigger).toHaveAttribute("aria-controls", sheet.id);
   });
 
@@ -1101,7 +1129,7 @@ describe("GraphWorkspaceToolbar", () => {
     stubScreenHeight(false);
     renderToolbar({ search: { characterId: CHARACTER_ID } });
 
-    expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveAttribute(
       "id",
       FILTERS_TRIGGER_ID,
     );
@@ -1227,7 +1255,7 @@ describe("GraphWorkspaceToolbar", () => {
     renderToolbar({ search: { characterId: CHARACTER_ID }, widthClass: "compact" });
 
     expect(screen.getByRole("radiogroup", { name: copy.depth.label })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.filters.trigger })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filtersCopy.trigger })).toBeInTheDocument();
   });
 
   it("gives the compact person depth the touch size", () => {
@@ -1240,7 +1268,7 @@ describe("GraphWorkspaceToolbar", () => {
     );
   });
 
-  it("gives the compact person filters and menu triggers the touch size", () => {
+  it("gives the compact person filters trigger the touch size on a phone and the menu trigger the touch size", () => {
     stubScreenHeight(false);
     renderToolbar({
       mapSearch: makeMapSearch(),
@@ -1248,7 +1276,10 @@ describe("GraphWorkspaceToolbar", () => {
       widthClass: "compact",
     });
 
-    expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveClass("h-11");
+    expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveClass(
+      "h-10",
+      "max-sm:size-11",
+    );
     expect(screen.getByRole("button", { name: copy.toolbar.more })).toHaveClass("size-11");
   });
 

@@ -13,25 +13,42 @@ import type { WishlistQueryState } from "./wishlist-query";
 import { resolvePriceCurrency, toWishlistSearch } from "./wishlist-query";
 
 type UseWishlistFilterChipsOptions = {
-  genreName: (key: string) => string;
-  resolveEntityName: (id: string) => string | undefined;
-  resolveTag: (id: string) => TagView | undefined;
+  labelSources: WishlistChipLabelSources;
   setState: UseWishlistQueryResult["setState"];
   state: WishlistQueryState;
 };
 
+type WishlistChipLabelSources = {
+  authorName: (id: string) => string | undefined;
+  genreName: (key: string) => string | undefined;
+  pending: { authors: boolean; genres: boolean; tags: boolean };
+  resolveEntityName: (id: string) => string | undefined;
+  resolveTag: (id: string) => TagView | undefined;
+};
+
 export function useWishlistFilterChips({
-  genreName,
-  resolveEntityName,
-  resolveTag,
+  labelSources,
   setState,
   state,
 }: UseWishlistFilterChipsOptions): ActiveFilterChip[] {
+  const { authorName, genreName, pending, resolveEntityName, resolveTag } = labelSources;
   const t = useTranslations("books.library.activeFilters");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const tWishlist = useTranslations("booksToBuy.filters");
   const tLink = useTranslations("booksToBuy.linkFilter");
   const tFormat = useTranslations("books.format.options");
   const tLanguage = useTranslations("books.classification.languageLabels");
+
+  function unresolvedLabel({
+    entity,
+    isPending,
+  }: {
+    entity: "author" | "genre" | "tag";
+    isPending: boolean;
+  }): string {
+    return isPending ? tCommon("loading") : tUnavailable(entity);
+  }
 
   const chips: ActiveFilterChip[] = [];
 
@@ -65,6 +82,7 @@ export function useWishlistFilterChips({
         });
   if (priceChip !== null) {
     chips.push({
+      accessibleLabel: t("groupValue", { group: tWishlist("sections.price"), value: priceChip }),
       key: "price",
       label: priceChip,
       onRemove: () => void setState({ priceMax: null, priceMin: null }),
@@ -73,6 +91,7 @@ export function useWishlistFilterChips({
 
   for (const value of state.store) {
     chips.push({
+      accessibleLabel: t("groupValue", { group: tWishlist("sections.store"), value }),
       key: `store:${value}`,
       label: value,
       onRemove: () => void setState({ store: state.store.filter((item) => item !== value) }),
@@ -81,6 +100,7 @@ export function useWishlistFilterChips({
 
   for (const value of state.currency) {
     chips.push({
+      accessibleLabel: t("groupValue", { group: tWishlist("currencyLabel"), value }),
       key: `currency:${value}`,
       label: value,
       onRemove: () => void setState({ currency: state.currency.filter((item) => item !== value) }),
@@ -89,6 +109,10 @@ export function useWishlistFilterChips({
 
   for (const value of state.age) {
     chips.push({
+      accessibleLabel: t("groupValue", {
+        group: tWishlist("sections.age"),
+        value: tWishlist(`age.${value}`),
+      }),
       key: `age:${value}`,
       label: tWishlist(`age.${value}`),
       onRemove: () => void setState({ age: state.age.filter((item) => item !== value) }),
@@ -109,7 +133,7 @@ export function useWishlistFilterChips({
   for (const value of state.genre) {
     chips.push({
       key: `genre:${value}`,
-      label: genreName(value),
+      label: genreName(value) ?? unresolvedLabel({ entity: "genre", isPending: pending.genres }),
       onRemove: () => void setState({ genre: state.genre.filter((item) => item !== value) }),
     });
   }
@@ -117,7 +141,10 @@ export function useWishlistFilterChips({
   for (const value of state.tag) {
     chips.push({
       key: `tag:${value}`,
-      label: resolveTag(value)?.name ?? resolveEntityName(value) ?? t("unknown"),
+      label:
+        resolveTag(value)?.name ??
+        resolveEntityName(value) ??
+        unresolvedLabel({ entity: "tag", isPending: pending.tags }),
       onRemove: () => void setState({ tag: state.tag.filter((item) => item !== value) }),
       tagColor: resolveTag(value)?.color ?? TAG_COLOR_DEFAULT,
     });
@@ -126,7 +153,12 @@ export function useWishlistFilterChips({
   for (const value of state.author) {
     chips.push({
       key: `author:${value}`,
-      label: t("author", { name: resolveEntityName(value) ?? t("unknown") }),
+      label: t("author", {
+        name:
+          authorName(value) ??
+          resolveEntityName(value) ??
+          unresolvedLabel({ entity: "author", isPending: pending.authors }),
+      }),
       onRemove: () => void setState({ author: state.author.filter((item) => item !== value) }),
     });
   }
@@ -134,7 +166,7 @@ export function useWishlistFilterChips({
   for (const value of state.publisher) {
     chips.push({
       key: `publisher:${value}`,
-      label: t("publisher", { name: resolveEntityName(value) ?? t("unknown") }),
+      label: t("publisher", { name: resolveEntityName(value) ?? tUnavailable("publisher") }),
       onRemove: () =>
         void setState({ publisher: state.publisher.filter((item) => item !== value) }),
     });
@@ -173,6 +205,7 @@ export function useWishlistFilterChips({
   });
   if (yearChip !== null) {
     chips.push({
+      accessibleLabel: t("groupValue", { group: tWishlist("sections.year"), value: yearChip }),
       key: "year",
       label: yearChip,
       onRemove: () => void setState({ yearMax: null, yearMin: null }),
@@ -188,6 +221,7 @@ export function useWishlistFilterChips({
   });
   if (pagesChip !== null) {
     chips.push({
+      accessibleLabel: t("groupValue", { group: tWishlist("sections.pages"), value: pagesChip }),
       key: "pages",
       label: pagesChip,
       onRemove: () => void setState({ pagesMax: null, pagesMin: null }),

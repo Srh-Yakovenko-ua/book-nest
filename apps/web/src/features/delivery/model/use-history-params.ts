@@ -8,6 +8,8 @@ import { useEffect } from "react";
 
 import type { DeliveryReadControllerHistoryListSort } from "@/shared/api/generated/model";
 
+import { validRangeOrAny } from "@/lib/filters/range-validation";
+
 import type {
   DeliveryHistoryAdvancedState,
   DeliveryHistoryListParams,
@@ -18,7 +20,7 @@ import type {
 import {
   canSortByHistoryTotal,
   comparesHistoryPrices,
-  countActiveHistoryDimensions,
+  countHistoryFilters,
   DELIVERY_HISTORY_ADVANCED_RESET,
   deliveryHistoryParsers,
   deliveryHistoryRetiredParsers,
@@ -76,7 +78,7 @@ export function useHistoryParams(): UseHistoryParamsResult {
 
   return {
     advanced: state,
-    advancedCount: countActiveHistoryDimensions({ state, tab: state.tab }),
+    advancedCount: countHistoryFilters({ state, tab: state.tab }),
     applyAdvanced: (draft) => void setState(toAdvancedPatch(draft)),
     canSortByPrice: canSortByHistoryTotal(state),
     clearAdvanced: () => void setState({ ...DELIVERY_HISTORY_ADVANCED_RESET }),
@@ -106,6 +108,7 @@ function emptyToNull(value: Nullable<string>): Nullable<string> {
 }
 
 function toAdvancedPatch(draft: DeliveryHistoryAdvancedState) {
+  const price = validRangeOrAny({ from: draft.priceMin, to: draft.priceMax });
   return {
     booksMax: draft.booksMax,
     booksMin: draft.booksMin,
@@ -113,8 +116,10 @@ function toAdvancedPatch(draft: DeliveryHistoryAdvancedState) {
     cancelledTo: emptyToNull(draft.cancelledTo),
     currency: draft.currency.length === 0 ? null : draft.currency,
     from: emptyToNull(draft.from),
-    priceMax: draft.priceMax,
-    priceMin: draft.priceMin,
+    orderId: draft.orderId,
+    orderState: draft.orderState,
+    priceMax: price.to,
+    priceMin: price.from,
     receivedFrom: emptyToNull(draft.receivedFrom),
     receivedTo: emptyToNull(draft.receivedTo),
     service: draft.service.length === 0 ? null : draft.service,

@@ -112,7 +112,6 @@ export function GraphTreeToolbar({
               onChange={onTreeOptionsChange}
               options={treeOptions}
               triggerId={filtersTriggerId}
-              triggerSize={compact ? "touch" : "regular"}
             />
             {grouped ? (
               <GraphToolbarMoreActions

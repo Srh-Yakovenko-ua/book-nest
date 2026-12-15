@@ -170,8 +170,7 @@ export function CharacterNotesTab({
             <NotesArchiveToolbar
               counter={counterLabel(toolbar.counter)}
               externalChips={bookSubsetChips()}
-              facets={facets.data}
-              facetsPending={facets.isPending}
+              facets={facets}
               query={query}
             />
           </RefocusRegion>

@@ -246,7 +246,9 @@ describe("TagsView", () => {
     expect(within(chips).getByText("Пудрова троянда")).toBeInTheDocument();
     expect(within(chips).queryByText("Невикористані")).not.toBeInTheDocument();
 
-    await userEvent.click(within(chips).getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(
+      within(chips).getByRole("button", { name: messages.common.filters.clearAll }),
+    );
 
     await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?sort=name_asc"));
   });
@@ -964,12 +966,16 @@ describe("TagsView filters and sort", () => {
     const urlUpdates: UrlUpdateEvent[] = [];
     renderTags("?filter=unused", (event) => urlUpdates.push(event));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
-    const sheet = await screen.findByRole("dialog", { name: "Фільтри тегів" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.filters.trigger }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: messages.common.filters.title });
     await userEvent.click(within(sheet).getByRole("button", { name: "Теми" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Тропи" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Шавлія" }));
-    await userEvent.click(within(sheet).getByRole("button", { name: "Застосувати" }));
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: messages.common.filters.apply }),
+    );
 
     await waitFor(() => {
       const params = new URLSearchParams(urlUpdates.at(-1)?.queryString);
@@ -984,8 +990,10 @@ describe("TagsView filters and sort", () => {
     const urlUpdates: UrlUpdateEvent[] = [];
     renderTags("", (event) => urlUpdates.push(event));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
-    const sheet = await screen.findByRole("dialog", { name: "Фільтри тегів" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.filters.trigger }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: messages.common.filters.title });
     const palette = within(sheet).getByRole("list", { name: "Колір тегу" });
 
     expect(within(palette).getAllByRole("button")).toHaveLength(8);
@@ -1004,7 +1012,9 @@ describe("TagsView filters and sort", () => {
     await userEvent.click(within(palette).getByRole("button", { name: "Небесний" }));
     expect(within(sheet).getByText("Обрано: Шавлія")).toBeInTheDocument();
 
-    await userEvent.click(within(sheet).getByRole("button", { name: "Скинути" }));
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: messages.common.filters.reset }),
+    );
     expect(within(sheet).getByText("Колір не вибрано")).toBeInTheDocument();
     expect(within(palette).getByRole("button", { name: "Шавлія" })).toHaveAttribute(
       "aria-pressed",

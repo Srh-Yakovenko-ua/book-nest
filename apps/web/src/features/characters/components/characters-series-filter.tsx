@@ -17,7 +17,8 @@ type CharactersSeriesFilterProps = {
 
 export function CharactersSeriesFilter({ onChange, value }: CharactersSeriesFilterProps) {
   const t = useTranslations("characters.catalog.filters");
-  const tActive = useTranslations("characters.activeFilters");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const selected = useSeriesDetails(value ?? "", { enabled: value !== null });
 
   return (
@@ -31,7 +32,9 @@ export function CharactersSeriesFilter({ onChange, value }: CharactersSeriesFilt
         searching: t("seriesSearching"),
       }}
       onChange={onChange}
-      selectedName={selected.data?.name ?? (selected.isError ? tActive("unknown") : undefined)}
+      selectedName={
+        selected.data?.name ?? (selected.isError ? tUnavailable("series") : tCommon("loading"))
+      }
       useSearch={useSeriesSearchResult}
       value={value}
     />

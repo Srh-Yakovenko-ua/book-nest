@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { DeliveryStatisticsQueryState } from "./statistics-params";
 
-import { statisticsFilterCount, toDeliveryStatisticsParams } from "./statistics-params";
+import {
+  hasActiveStatisticsFilters,
+  statisticsFilterCount,
+  toDeliveryStatisticsParams,
+} from "./statistics-params";
 
 const TODAY = "2026-08-21";
 
@@ -77,5 +81,21 @@ describe("statisticsFilterCount", () => {
   it("counts only the real filters, not the period", () => {
     expect(statisticsFilterCount({ ...BASE, period: "last_month" })).toBe(0);
     expect(statisticsFilterCount({ ...BASE, currency: "UAH", store: "Vivat" })).toBe(2);
+  });
+});
+
+describe("the cancelled orders toggle", () => {
+  it("counts on the filter badge", () => {
+    expect(statisticsFilterCount({ ...BASE, includeCancelled: true })).toBe(1);
+  });
+
+  it("does not make the statistics count as narrowed", () => {
+    expect(hasActiveStatisticsFilters({ ...BASE, includeCancelled: true })).toBe(false);
+  });
+
+  it("leaves a narrowing filter reported as active", () => {
+    expect(hasActiveStatisticsFilters({ ...BASE, includeCancelled: true, store: "Vivat" })).toBe(
+      true,
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { BOOK_RATING } from "@app/shared";
 import {
   type inferParserType,
   parseAsArrayOf,
@@ -6,9 +7,12 @@ import {
   parseAsString,
   parseAsStringLiteral,
 } from "nuqs/server";
+import { z } from "zod";
 
 import type { ReadingQueueControllerGetQueueParams } from "@/shared/api/generated/model";
 
+import { isInvertedRange } from "@/lib/filters/range-validation";
+import { parseAsSchema } from "@/lib/parse-as-schema";
 import {
   ReadingQueueControllerGetQueueAgeCategoryItem,
   ReadingQueueControllerGetQueueBookType,
@@ -18,6 +22,8 @@ import {
   ReadingQueueControllerGetQueuePriorityItem,
   ReadingQueueControllerGetQueueStatusItem,
 } from "@/shared/api/generated/model";
+
+import { activeQueueFilterCount, toQueueFilterState } from "./reading-queue-filters";
 
 export const QUEUE_AGE_CATEGORY_VALUES = Object.values(
   ReadingQueueControllerGetQueueAgeCategoryItem,
@@ -30,6 +36,12 @@ export const QUEUE_PRIORITY_FILTER_VALUES = Object.values(
   ReadingQueueControllerGetQueuePriorityItem,
 );
 export const QUEUE_STATUS_VALUES = Object.values(ReadingQueueControllerGetQueueStatusItem);
+
+const queueRatingBoundSchema = z.coerce
+  .number()
+  .min(BOOK_RATING.min)
+  .max(BOOK_RATING.max)
+  .multipleOf(BOOK_RATING.step);
 
 export const readingQueueQueryParsers = {
   ageCategory: parseAsArrayOf(parseAsStringLiteral(QUEUE_AGE_CATEGORY_VALUES)).withDefault([]),
@@ -45,8 +57,8 @@ export const readingQueueQueryParsers = {
   priority: parseAsArrayOf(parseAsStringLiteral(QUEUE_PRIORITY_FILTER_VALUES)).withDefault([]),
   publisher: parseAsArrayOf(parseAsString).withDefault([]),
   q: parseAsString.withDefault(""),
-  ratingMax: parseAsInteger,
-  ratingMin: parseAsInteger,
+  ratingMax: parseAsSchema(queueRatingBoundSchema),
+  ratingMin: parseAsSchema(queueRatingBoundSchema),
   status: parseAsArrayOf(parseAsStringLiteral(QUEUE_STATUS_VALUES)).withDefault([]),
   tag: parseAsArrayOf(parseAsString).withDefault([]),
   yearMax: parseAsInteger,
@@ -83,30 +95,7 @@ export const READING_QUEUE_FILTERS_RESET = {
 };
 
 export function countActiveReadingQueueFilters(state: ReadingQueueQueryState): number {
-  const collections = [
-    state.ageCategory,
-    state.author,
-    state.format,
-    state.genre,
-    state.language,
-    state.owner,
-    state.priority,
-    state.publisher,
-    state.status,
-    state.tag,
-  ];
-  const singles = [state.bookType, state.hasCover];
-  const ranges = [
-    [state.pagesMin, state.pagesMax],
-    [state.ratingMin, state.ratingMax],
-    [state.yearMin, state.yearMax],
-  ];
-
-  return (
-    collections.filter((value) => value.length > 0).length +
-    singles.filter((value) => value !== null).length +
-    ranges.filter(([min, max]) => min !== null || max !== null).length
-  );
+  return activeQueueFilterCount(toQueueFilterState(state));
 }
 
 export function hasActiveReadingQueueSearch(state: ReadingQueueQueryState): boolean {
@@ -162,14 +151,10 @@ function boundedRange({
   };
 }
 
-function isInvertedRange({ max, min }: { max: null | number; min: null | number }): boolean {
-  return min !== null && max !== null && min > max;
-}
-
 function readingQueueRangeFlags(state: ReadingQueueQueryState): ReadingQueueRangeFlags {
   return {
-    pages: isInvertedRange({ max: state.pagesMax, min: state.pagesMin }),
-    rating: isInvertedRange({ max: state.ratingMax, min: state.ratingMin }),
-    year: isInvertedRange({ max: state.yearMax, min: state.yearMin }),
+    pages: isInvertedRange({ from: state.pagesMin, to: state.pagesMax }),
+    rating: isInvertedRange({ from: state.ratingMin, to: state.ratingMax }),
+    year: isInvertedRange({ from: state.yearMin, to: state.yearMax }),
   };
 }

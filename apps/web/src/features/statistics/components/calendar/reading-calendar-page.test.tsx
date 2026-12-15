@@ -312,7 +312,7 @@ describe("ReadingCalendarPage", () => {
     const { onUrlUpdate } = renderCalendar("?year=2025&month=2025-11");
     await screen.findByText(MONTH_LABELS.november2025);
 
-    await user.click(screen.getByRole("button", { name: text.period.yearLabel }));
+    await user.click(screen.getByRole("button", { name: `${text.period.yearLabel}, 2025` }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "2024" }),
     );
@@ -817,7 +817,9 @@ describe("ReadingCalendarPage page controls", () => {
     renderCalendar("?year=2025");
     await screen.findByText(MONTH_LABELS.december2025);
 
-    expect(screen.getByRole("button", { name: text.period.yearLabel })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `${text.period.yearLabel}, 2025` }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: text.period.yearClear })).not.toBeInTheDocument();
   });
 

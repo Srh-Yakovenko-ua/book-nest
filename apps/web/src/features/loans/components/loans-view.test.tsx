@@ -65,7 +65,7 @@ const people = messages.loans.sidebar.people;
 const quickFilters = messages.loans.quickFilters;
 const advanced = messages.loans.advancedFilters;
 const activeFilters = messages.loans.activeFilters;
-const library = messages.books.library.activeFilters;
+const filters = messages.common.filters;
 const row = messages.loans.row;
 const sort = messages.loans.sort;
 const upcoming = messages.loans.sidebar.upcoming;
@@ -77,6 +77,7 @@ const PINNED_CLOCK = {
 } as const;
 const LENDABLE_BOOK = makeBookView({ ownershipStatus: "owned", title: "Кобзар" });
 
+let contactPending = false;
 let listStatus = 200;
 let profileTimeZone: string = PINNED_CLOCK.timeZone;
 let libraryTotal = 3;
@@ -116,6 +117,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   requestedUrls.length = 0;
+  contactPending = false;
   listStatus = 200;
   profileTimeZone = PINNED_CLOCK.timeZone;
   libraryTotal = 3;
@@ -1210,7 +1212,7 @@ describe("LoansView advanced filters", () => {
 
     expect(requestedUrls.every((url) => !url.includes("hasNote"))).toBe(true);
 
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(listUrls().some((url) => url.includes("hasNote=true"))).toBe(true);
@@ -1226,7 +1228,7 @@ describe("LoansView advanced filters", () => {
     await openAdvancedFilters();
 
     await userEvent.click(await screen.findByRole("radio", { name: advanced.reminderOptions.off }));
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(events.at(-1)?.searchParams.get("reminder")).toBe("off");
@@ -1244,7 +1246,7 @@ describe("LoansView advanced filters", () => {
     await openAdvancedFilters();
 
     await userEvent.click(await screen.findByRole("radio", { name: advanced.reminderOptions.off }));
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(
@@ -1262,7 +1264,7 @@ describe("LoansView advanced filters", () => {
     const reminderChip = await screen.findByText(activeFilters.reminder.off);
     await userEvent.click(
       screen.getByRole("button", {
-        name: library.remove.replace("{label}", activeFilters.reminder.off),
+        name: filters.removeFilter.replace("{label}", activeFilters.reminder.off),
       }),
     );
 
@@ -1285,7 +1287,7 @@ describe("LoansView advanced filters", () => {
     const searchLabel = activeFilters.search.replace("{query}", "дюна");
     await screen.findByText(searchLabel);
     await userEvent.click(
-      screen.getByRole("button", { name: library.remove.replace("{label}", searchLabel) }),
+      screen.getByRole("button", { name: filters.removeFilter.replace("{label}", searchLabel) }),
     );
 
     await waitFor(() => {
@@ -1299,7 +1301,7 @@ describe("LoansView advanced filters", () => {
 
     renderLoans("lent_to_someone", "q=дюна&reminder=off&filter=overdue");
 
-    await userEvent.click(await screen.findByRole("button", { name: library.clearAll }));
+    await userEvent.click(await screen.findByRole("button", { name: filters.clearAll }));
 
     await waitFor(() => {
       expect(
@@ -1319,8 +1321,55 @@ describe("LoansView advanced filters", () => {
 
     renderLoans("lent_to_someone", "reminder=off&hasNote=true&dueFrom=2026-08-01");
 
-    const trigger = await screen.findByRole("button", { name: new RegExp(advanced.trigger) });
+    const trigger = await screen.findByRole("button", { name: new RegExp(filters.trigger) });
     expect(within(trigger).getByText("3")).toBeInTheDocument();
+  });
+
+  it("leaves a backwards or unreadable date range out of that count", async () => {
+    mockLoans([loanItem("lent_to_someone", "Дюна")]);
+
+    renderLoans(
+      "lent_to_someone",
+      "loanFrom=2026-08-20&loanTo=2026-08-01&dueFrom=soon&reminder=off",
+    );
+
+    const trigger = await screen.findByRole("button", { name: new RegExp(filters.trigger) });
+    expect(within(trigger).getByText("1")).toBeInTheDocument();
+  });
+
+  it("refuses to apply a backwards loan date and says why next to it", async () => {
+    mockLoans([loanItem("lent_to_someone", "Дюна")]);
+
+    renderLoans("lent_to_someone", "loanFrom=2026-08-20&loanTo=2026-08-01");
+    await openAdvancedFilters();
+
+    const loanDate = screen.getByRole("group", { name: advanced.sections.loanDate.lent });
+    expect(within(loanDate).getByText(filters.rangeError)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filters.apply })).toBeDisabled();
+  });
+
+  it("says the chosen person is loading while their name is on the way", async () => {
+    contactPending = true;
+    mockLoans([loanItem("lent_to_someone", "Дюна")]);
+
+    renderLoans("lent_to_someone", `contactId=${CONTACT_IDS.olya}`);
+    await openAdvancedFilters();
+
+    expect(screen.getByRole("combobox", { name: advanced.sections.person.lent })).toHaveAttribute(
+      "placeholder",
+      messages.common.loading,
+    );
+  });
+
+  it("names the chosen person once their name arrives", async () => {
+    mockLoans([loanItem("lent_to_someone", "Дюна")]);
+
+    renderLoans("lent_to_someone", `contactId=${CONTACT_IDS.olya}`);
+    await openAdvancedFilters();
+
+    const picker = screen.getByRole("combobox", { name: advanced.sections.person.lent });
+    await waitFor(() => expect(picker).toHaveValue("Оля"));
+    expect(picker).toHaveAttribute("placeholder", advanced.person.placeholder);
   });
 });
 
@@ -1682,8 +1731,8 @@ function mockLoans(items: LoanListItemView[], summaryOverrides?: Partial<LoansSu
 }
 
 async function openAdvancedFilters(): Promise<void> {
-  await userEvent.click(await screen.findByRole("button", { name: new RegExp(advanced.trigger) }));
-  await screen.findByRole("dialog", { name: advanced.title });
+  await userEvent.click(await screen.findByRole("button", { name: new RegExp(filters.trigger) }));
+  await screen.findByRole("dialog", { name: filters.title });
 }
 
 function openContactLabel(name: string): string {
@@ -1755,6 +1804,7 @@ function stubLoansApi({
         return Promise.resolve(jsonResponse(contactsPage()));
       }
       if (url.includes("/api/loans/contacts/")) {
+        if (contactPending) return new Promise<Response>(() => undefined);
         return Promise.resolve(jsonResponse(contactView()));
       }
       if (url.includes("/api/loans/history/overview")) {

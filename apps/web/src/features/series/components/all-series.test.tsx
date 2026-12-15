@@ -5,7 +5,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { seriesKeys } from "../api/series-keys";
 import { makeSeriesOverview, makeSeriesView } from "../model/series.fixtures";
@@ -179,6 +179,25 @@ describe("AllSeries empty base", () => {
     await screen.findByRole("heading", { name: seriesStates.empty.title });
 
     expect(screen.getByLabelText(messages.series.toolbar.searchLabel)).toHaveValue("abc");
+  });
+});
+
+describe("AllSeries advanced filters", () => {
+  it("disables Apply and names the reason while the typed books range is inverted", async () => {
+    const booksRange = messages.series.filters.range;
+    renderAllSeries();
+
+    await userEvent.click(await screen.findByRole("button", { name: common.filters.trigger }));
+    const sheet = await screen.findByRole("dialog", { name: common.filters.title });
+    const apply = within(sheet).getByRole("button", { name: common.filters.apply });
+    expect(apply).toBeEnabled();
+
+    const booksFrom = within(sheet).getByRole("textbox", { name: booksRange.booksMin });
+    await userEvent.type(booksFrom, "9");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: booksRange.booksMax }), "2");
+
+    expect(apply).toBeDisabled();
+    expect(booksFrom).toHaveAccessibleDescription(common.filters.rangeError);
   });
 });
 

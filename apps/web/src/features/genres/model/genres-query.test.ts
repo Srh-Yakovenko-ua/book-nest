@@ -5,6 +5,7 @@ import type { GenresQueryState } from "./genres-query";
 
 import {
   activeAdvancedFilterCount,
+  advancedFiltersOf,
   committedGenresSearch,
   GENRES_QUERY,
   GENRES_QUERY_PARSERS,
@@ -189,5 +190,28 @@ describe("advanced filters", () => {
     });
     expect(patch).not.toHaveProperty("q");
     expect(patch).not.toHaveProperty("sort");
+  });
+});
+
+describe("advancedFiltersOf", () => {
+  it("reads an inverted rating range as any rating", () => {
+    expect(advancedFiltersOf(stateFrom("ratingMin=8&ratingMax=3"))).toMatchObject({
+      ratingMax: null,
+      ratingMin: null,
+    });
+  });
+
+  it("keeps a rating range that runs forward", () => {
+    expect(advancedFiltersOf(stateFrom("ratingMin=3&ratingMax=8"))).toMatchObject({
+      ratingMax: 8,
+      ratingMin: 3,
+    });
+  });
+
+  it("keeps an inverted books range so the panel can show its error", () => {
+    expect(advancedFiltersOf(stateFrom("booksMin=10&booksMax=2"))).toMatchObject({
+      booksMax: 2,
+      booksMin: 10,
+    });
   });
 });

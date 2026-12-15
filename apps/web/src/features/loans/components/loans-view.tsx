@@ -82,6 +82,7 @@ export function LoansView({ type }: { type: LoanType }) {
   const page = LOAN_PAGES[type];
   const t = useTranslations("loans");
   const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const router = useRouter();
   const query = useLoansQuery(type);
   const summary = useLoansSummary();
@@ -89,7 +90,8 @@ export function LoansView({ type }: { type: LoanType }) {
   const list = useLoansList(query.listParams);
   const quickCounts = useLoansQuickCounts(toLoansQuickCountsParams(query.listParams));
   const selectedContact = useLoanContact(query.contactId === "" ? null : query.contactId);
-  const contactName = selectedContact.data?.name ?? null;
+  const contactName =
+    selectedContact.data?.name ?? (selectedContact.isError ? tUnavailable("contact") : null);
   const filterChips = useLoansFilterChips({
     contactName,
     direction: page.direction,

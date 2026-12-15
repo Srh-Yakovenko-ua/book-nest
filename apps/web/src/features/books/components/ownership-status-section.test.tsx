@@ -308,7 +308,7 @@ describe("OwnershipStatusSection clearing a saved store name", () => {
 });
 
 describe("OwnershipStatusSection required delivery selects", () => {
-  const clearButton = { name: "Clear" };
+  const clearButton = { name: messages.common.clear };
 
   it("offers no clear button for the chosen currency when creating", () => {
     renderSection(

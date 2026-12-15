@@ -15,13 +15,6 @@ type NoteCharacterLabelSources = {
   contextual: readonly FacetOption[] | undefined;
 };
 
-type WithSelectedFacetOptionsInput = {
-  countsKnown: boolean;
-  labelOf: (value: string) => string;
-  options: readonly FacetOption[];
-  selected: readonly string[];
-};
-
 export function noteCharacterLabel(
   characterId: string,
   { base, contextual }: NoteCharacterLabelSources,
@@ -39,25 +32,6 @@ export function noteCharacterLabel(
     default:
       return assertNever(base.status);
   }
-}
-
-export function withSelectedFacetOptions({
-  countsKnown,
-  labelOf,
-  options,
-  selected,
-}: WithSelectedFacetOptionsInput): FacetOption[] {
-  const listed = new Set(options.map((option) => option.value));
-  const contextual = options.map(({ count, label, value }) =>
-    countsKnown && count !== undefined ? { count, label, value } : { label, value },
-  );
-  const missing = [...new Set(selected)]
-    .filter((value) => !listed.has(value))
-    .map((value) =>
-      countsKnown ? { count: 0, label: labelOf(value), value } : { label: labelOf(value), value },
-    );
-
-  return [...contextual, ...missing];
 }
 
 function labelIn(options: readonly FacetOption[] | undefined, value: string): string | undefined {

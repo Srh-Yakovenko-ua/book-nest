@@ -59,11 +59,12 @@ const activeFilters = messages.loans.history.activeFilters;
 const advanced = messages.loans.history.advancedFilters;
 const quickFilters = messages.loans.history.quickFilters;
 const contactDrawer = messages.loans.contactDrawer;
-const library = messages.books.library.activeFilters;
+const filters = messages.common.filters;
 
 const requests: RecordedRequest[] = [];
 
 const server = {
+  contactPending: false,
   correctionError: null as Nullable<{ body: unknown; status: number }>,
   listPending: false,
   listReply: null as Nullable<Promise<Response>>,
@@ -128,6 +129,7 @@ afterAll(() => {
 
 beforeEach(() => {
   vi.setSystemTime(TODAY);
+  server.contactPending = false;
   server.correctionError = null;
   server.listPending = false;
   server.listReply = null;
@@ -150,7 +152,7 @@ describe("LoanHistoryView states", () => {
     expect(await screen.findByText(copy.states.empty.title)).toBeInTheDocument();
     expect(screen.queryByText(copy.cards.total.label)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: new RegExp(advanced.trigger) }),
+      screen.queryByRole("button", { name: new RegExp(filters.trigger) }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
@@ -171,7 +173,7 @@ describe("LoanHistoryView states", () => {
 
     expect(await screen.findByText(copy.states.noResults.title)).toBeInTheDocument();
     expect(screen.getByText(copy.cards.total.label)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: new RegExp(advanced.trigger) })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(filters.trigger) })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.states.noResults.clear })).toBeInTheDocument();
     expect(lastListUrl()).toContain(`search=${encodeURIComponent("нічого")}`);
   });
@@ -263,7 +265,7 @@ describe("LoanHistoryView states", () => {
 
     await screen.findByText(copy.states.error.title);
     expect(
-      screen.queryByRole("button", { name: new RegExp(advanced.trigger) }),
+      screen.queryByRole("button", { name: new RegExp(filters.trigger) }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
@@ -415,7 +417,7 @@ describe("LoanHistoryView toolbar", () => {
     await findRow("Дюна");
     await openAdvancedFilters();
     await userEvent.click(chip(copy.direction.borrowed_from_someone));
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(lastListUrl()).toContain("type=borrowed_from_someone");
@@ -443,7 +445,7 @@ describe("LoanHistoryView toolbar", () => {
     await findRow("Дюна");
     await openAdvancedFilters();
     await pickPerson("Олена");
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(lastListUrl()).toContain(`contactId=${CONTACT_IDS.olena}`);
@@ -470,7 +472,7 @@ describe("LoanHistoryView toolbar", () => {
     );
     expect(picker).toHaveValue("");
 
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(lastListUrl()).not.toContain("contactId=");
@@ -485,7 +487,7 @@ describe("LoanHistoryView toolbar", () => {
     await findRow("Дюна");
     expect(lastListUrl()).not.toContain("person=");
     expect(lastListUrl()).not.toContain("contactId=");
-    expect(screen.queryByRole("group", { name: library.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filters.activeLabel })).not.toBeInTheDocument();
   });
 
   it("asks for another order when the reader changes the sort", async () => {
@@ -614,7 +616,7 @@ describe("LoanHistoryView advanced filters", () => {
       `?type=lent_to_someone&contactId=${CONTACT_IDS.olena}&from=2026-01-01&to=2026-12-31&loanFrom=2026-02-01`,
     );
 
-    const trigger = await screen.findByRole("button", { name: new RegExp(advanced.trigger) });
+    const trigger = await screen.findByRole("button", { name: new RegExp(filters.trigger) });
     expect(within(trigger).getByText("4")).toBeInTheDocument();
   });
 
@@ -624,7 +626,7 @@ describe("LoanHistoryView advanced filters", () => {
     renderHistory("?q=дюна&result=late");
 
     await findRow("Дюна");
-    const trigger = screen.getByRole("button", { name: new RegExp(advanced.trigger) });
+    const trigger = screen.getByRole("button", { name: new RegExp(filters.trigger) });
     expect(within(trigger).queryByText(/\d/)).not.toBeInTheDocument();
   });
 
@@ -634,7 +636,7 @@ describe("LoanHistoryView advanced filters", () => {
     renderHistory("?from=2026-05-01&to=2026-01-01");
 
     await findRow("Дюна");
-    const trigger = screen.getByRole("button", { name: new RegExp(advanced.trigger) });
+    const trigger = screen.getByRole("button", { name: new RegExp(filters.trigger) });
     expect(within(trigger).queryByText(/\d/)).not.toBeInTheDocument();
     expect(lastListUrl()).not.toContain("returnedFrom");
   });
@@ -654,7 +656,7 @@ describe("LoanHistoryView advanced filters", () => {
 
     expect(events).toHaveLength(0);
 
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(events).toHaveLength(1);
@@ -675,7 +677,7 @@ describe("LoanHistoryView advanced filters", () => {
 
     await findRow("Дюна");
     await openAdvancedFilters();
-    await userEvent.click(screen.getByRole("button", { name: advanced.clear }));
+    await userEvent.click(screen.getByRole("button", { name: filters.reset }));
 
     expect(
       within(filterSection(advanced.sections.direction)).getByRole("radio", {
@@ -685,7 +687,7 @@ describe("LoanHistoryView advanced filters", () => {
     expect(events).toHaveLength(0);
     expect(lastListUrl()).toContain("type=lent_to_someone");
 
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(lastListUrl()).not.toContain("type=");
@@ -704,7 +706,7 @@ describe("LoanHistoryView advanced filters", () => {
     await findRow("Дюна");
     await openAdvancedFilters();
     await userEvent.click(chip(copy.period[period.preset]));
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(lastListUrl()).toContain(`returnedFrom=${period.from}`);
@@ -722,7 +724,7 @@ describe("LoanHistoryView advanced filters", () => {
 
     await openAdvancedFilters();
     await userEvent.click(chip(copy.period.all));
-    await userEvent.click(screen.getByRole("button", { name: advanced.apply }));
+    await userEvent.click(screen.getByRole("button", { name: filters.apply }));
 
     await waitFor(() => {
       expect(lastListUrl()).not.toContain("returnedFrom");
@@ -738,8 +740,8 @@ describe("LoanHistoryView advanced filters", () => {
     await findRow("Дюна");
     await openAdvancedFilters();
 
-    expect(screen.getByRole("button", { name: advanced.apply })).toBeDisabled();
-    expect(screen.getByText(advanced.range.invalid)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filters.apply })).toBeDisabled();
+    expect(screen.getByText(filters.rangeError)).toBeInTheDocument();
     expect(lastListUrl()).not.toContain("loanDate");
   });
 
@@ -782,7 +784,7 @@ describe("LoanHistoryView active filters", () => {
 
     renderHistory("?result=late&type=lent_to_someone");
 
-    const group = await screen.findByRole("group", { name: library.label });
+    const group = await screen.findByRole("group", { name: filters.activeLabel });
     expect(within(group).getByText(activeFilters.direction.lent_to_someone)).toBeInTheDocument();
     expect(within(group).queryByText(quickFilters.late)).not.toBeInTheDocument();
   });
@@ -795,7 +797,7 @@ describe("LoanHistoryView active filters", () => {
     const directionChip = await screen.findByText(activeFilters.direction.lent_to_someone);
     await userEvent.click(
       screen.getByRole("button", {
-        name: library.remove.replace("{label}", activeFilters.direction.lent_to_someone),
+        name: filters.removeFilter.replace("{label}", activeFilters.direction.lent_to_someone),
       }),
     );
 
@@ -817,7 +819,7 @@ describe("LoanHistoryView active filters", () => {
     const searchLabel = searchChip("дюна");
     await screen.findByText(searchLabel);
     await userEvent.click(
-      screen.getByRole("button", { name: library.remove.replace("{label}", searchLabel) }),
+      screen.getByRole("button", { name: filters.removeFilter.replace("{label}", searchLabel) }),
     );
 
     await waitFor(() => {
@@ -831,7 +833,7 @@ describe("LoanHistoryView active filters", () => {
 
     renderHistory(`?q=дюна&result=late&type=lent_to_someone&contactId=${CONTACT_IDS.olena}`);
 
-    await userEvent.click(await screen.findByRole("button", { name: library.clearAll }));
+    await userEvent.click(await screen.findByRole("button", { name: filters.clearAll }));
 
     await waitFor(() => {
       expect(lastListUrl()).toContain("result=all");
@@ -839,7 +841,7 @@ describe("LoanHistoryView active filters", () => {
     expect(lastListUrl()).not.toContain("search=");
     expect(lastListUrl()).not.toContain("type=");
     expect(lastListUrl()).not.toContain("contactId=");
-    expect(screen.queryByRole("group", { name: library.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filters.activeLabel })).not.toBeInTheDocument();
   });
 });
 
@@ -893,6 +895,45 @@ describe("LoanHistoryView person picker", () => {
     await waitFor(() => {
       expect(personPicker()).toHaveValue("Ігор");
     });
+  });
+
+  it("says the chosen person is loading while their name is on the way", async () => {
+    server.contactPending = true;
+    mockHistory([historyItem()], {
+      people: [{ contactId: CONTACT_IDS.olena, personName: "Олена", totalCount: 8 }],
+    });
+
+    renderHistory(`?contactId=${CONTACT_IDS.ihor}`);
+
+    await findRow("Дюна");
+    await openAdvancedFilters();
+
+    expect(personPicker()).toHaveAttribute("placeholder", messages.common.loading);
+    expect(personPicker()).toHaveValue("");
+  });
+
+  it("hides the loan counts once the draft holds a backwards loan-date range", async () => {
+    mockHistory([historyItem()], {
+      people: [{ contactId: CONTACT_IDS.olena, personName: "Олена", totalCount: 8 }],
+    });
+
+    renderHistory("?loanFrom=2026-08-12");
+
+    await findRow("Дюна");
+    await openAdvancedFilters();
+    await userEvent.click(personPicker());
+    const counted = await screen.findByRole("option", { name: /Олена/ });
+    expect(await within(counted).findByText("8 позик")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: filters.rangeTo }));
+    await userEvent.click(
+      within(screen.getByRole("grid")).getByRole("button", { name: /, 2-е серпня 2026/ }),
+    );
+    expect(screen.getByRole("button", { name: filters.apply })).toBeDisabled();
+    await userEvent.click(personPicker());
+
+    const uncounted = await screen.findByRole("option", { name: /Олена/ });
+    expect(within(uncounted).queryByText("8 позик")).not.toBeInTheDocument();
   });
 });
 
@@ -1965,6 +2006,7 @@ function mockHistory(items: HistoryFixture[], options: MockOptions = {}) {
       }
 
       if (url.includes("/api/loans/contacts/")) {
+        if (server.contactPending) return new Promise<Response>(() => undefined);
         return Promise.resolve(jsonResponse(contactView(url.split("/").at(-1) ?? "")));
       }
 
@@ -2025,8 +2067,8 @@ function mockHistory(items: HistoryFixture[], options: MockOptions = {}) {
 }
 
 async function openAdvancedFilters(): Promise<void> {
-  await userEvent.click(await screen.findByRole("button", { name: new RegExp(advanced.trigger) }));
-  await screen.findByRole("dialog", { name: advanced.title });
+  await userEvent.click(await screen.findByRole("button", { name: new RegExp(filters.trigger) }));
+  await screen.findByRole("dialog", { name: filters.title });
 }
 
 function openContactLabel(name: string): string {

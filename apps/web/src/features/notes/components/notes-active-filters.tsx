@@ -4,6 +4,7 @@ import { NoteCategorySchema, SeriesReadingStateSchema, SeriesStatusSchema } from
 import { useTranslations } from "next-intl";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
+import type { FacetOptionsStatus } from "@/components/facet-multiselect";
 
 import { ActiveFilters } from "@/components/catalog/active-filters";
 import { useGenres } from "@/features/genres";
@@ -14,12 +15,14 @@ import type { NotesActiveFilterEntry } from "../model/notes-archive-query";
 
 type ActiveFiltersWithGenresProps = NotesActiveFiltersProps & {
   genreNames: ReadonlyMap<string, string>;
+  genresPending: boolean;
 };
 
 type NotesActiveFiltersProps = {
   entries: NotesActiveFilterEntry[];
   externalChips: readonly ActiveFilterChip[];
   facets: NotesArchiveFacets | undefined;
+  facetsStatus: FacetOptionsStatus;
   onClearAll: () => void;
   onRemove: (entry: NotesActiveFilterEntry) => void;
   resolveLabel?: (entry: NotesActiveValueEntry) => string | undefined;
@@ -40,14 +43,16 @@ export function NotesActiveFilters(props: NotesActiveFiltersProps) {
   );
 
   if (hasGenreFilter) return <ActiveFiltersWithGenreNames {...props} />;
-  return <ActiveFilterChips {...props} genreNames={NO_GENRE_NAMES} />;
+  return <ActiveFilterChips {...props} genreNames={NO_GENRE_NAMES} genresPending={false} />;
 }
 
 function ActiveFilterChips({
   entries,
   externalChips,
   facets,
+  facetsStatus,
   genreNames,
+  genresPending,
   onClearAll,
   onRemove,
   resolveLabel,
@@ -57,14 +62,16 @@ function ActiveFilterChips({
   const tCategories = useTranslations("notes.categories");
   const tReading = useTranslations("series.readingFilter");
   const tStatus = useTranslations("series.status");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
 
   function optionName(
     dimension: "author" | "book" | "character" | "series",
     value: string,
   ): string {
-    if (facets === undefined) return t("activeFilters.loading");
-    const option = facets.options[dimension].find((candidate) => candidate.value === value);
-    return option?.label ?? t("activeFilters.notFound");
+    const option = facets?.options[dimension].find((candidate) => candidate.value === value);
+    if (option !== undefined) return option.label;
+    return facetsStatus === "pending" ? tCommon("loading") : tUnavailable(dimension);
   }
 
   function valueLabel(entry: NotesActiveValueEntry): string {
@@ -83,7 +90,10 @@ function ActiveFilterChips({
       case "customCategory":
         return t("activeFilters.category", { name: value });
       case "genre":
-        return t("activeFilters.genre", { name: genreNames.get(value) ?? value });
+        return t("activeFilters.genre", {
+          name:
+            genreNames.get(value) ?? (genresPending ? tCommon("loading") : tUnavailable("genre")),
+        });
       case "reading": {
         const reading = SeriesReadingStateSchema.safeParse(value);
         return t("activeFilters.reading", {
@@ -132,5 +142,5 @@ function ActiveFiltersWithGenreNames(props: NotesActiveFiltersProps) {
   const genres = useGenres();
   const genreNames = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
 
-  return <ActiveFilterChips {...props} genreNames={genreNames} />;
+  return <ActiveFilterChips {...props} genreNames={genreNames} genresPending={genres.isPending} />;
 }

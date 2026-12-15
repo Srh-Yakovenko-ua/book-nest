@@ -1,21 +1,28 @@
 import type { ReactNode } from "react";
+import type { Mock } from "vitest";
 
 import { renderHook, waitFor } from "@testing-library/react";
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import { useHistoryParams } from "./use-history-params";
 
 let currentSearchParams = new URLSearchParams();
 
+const ORDER_ID = "11111111-1111-4111-8111-111111111111";
+
 vi.mock("next/navigation", () => ({
   useSearchParams: () => currentSearchParams,
 }));
 
+function lastUrl(onUrlUpdate: Mock<OnUrlUpdateFunction>) {
+  return onUrlUpdate.mock.lastCall?.[0].searchParams;
+}
+
 function renderParams(searchParams = "") {
   currentSearchParams = new URLSearchParams(searchParams);
 
-  const onUrlUpdate = vi.fn();
+  const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
 
   const view = renderHook(() => useHistoryParams(), {
     wrapper: ({ children }: { children: ReactNode }) => (
@@ -69,6 +76,50 @@ describe("useHistoryParams", () => {
     const { result } = renderParams("?tab=received&receivedFrom=2026-08-01&cancelledTo=2026-08-05");
 
     await waitFor(() => expect(result.current.advancedCount).toBe(1));
+  });
+
+  it.each([
+    { key: "orderId", patch: { orderId: null }, search: `?orderId=${ORDER_ID}&store=Yakaboo` },
+    {
+      key: "orderState",
+      patch: { orderState: null },
+      search: "?orderState=received&store=Yakaboo",
+    },
+  ] as const)("clears $key when its chip hands the filters back without it", async (row) => {
+    const { onUrlUpdate, result } = renderParams(row.search);
+
+    expect(result.current.advanced[row.key]).not.toBeNull();
+
+    result.current.applyAdvanced({ ...result.current.advanced, ...row.patch });
+
+    await waitFor(() => expect(result.current.advanced[row.key]).toBeNull());
+    expect(result.current.advanced.store).toEqual(["Yakaboo"]);
+    expect(lastUrl(onUrlUpdate)?.has(row.key)).toBe(false);
+  });
+
+  it.each([
+    { currencies: "no currency", search: "?priceMin=500&priceMax=100&store=Yakaboo" },
+    {
+      currencies: "two currencies",
+      search: "?currency=UAH,EUR&priceMin=500&priceMax=100&store=Yakaboo",
+    },
+  ])("drops a backwards order total locked by $currencies on Apply", async ({ search }) => {
+    const { onUrlUpdate, result } = renderParams(search);
+
+    result.current.applyAdvanced({ ...result.current.advanced, store: ["Yakaboo", "Book24"] });
+
+    await waitFor(() => expect(result.current.advanced.store).toEqual(["Yakaboo", "Book24"]));
+    expect(result.current.advanced.priceMin).toBeNull();
+    expect(result.current.advanced.priceMax).toBeNull();
+    expect(lastUrl(onUrlUpdate)?.has("priceMin")).toBe(false);
+    expect(lastUrl(onUrlUpdate)?.has("priceMax")).toBe(false);
+  });
+
+  it("leaves the drilled-down order and its state out of the badge", () => {
+    const { result } = renderParams(`?orderId=${ORDER_ID}&orderState=received&store=Yakaboo`);
+
+    expect(result.current.advancedCount).toBe(1);
+    expect(result.current.hasActiveFilters).toBe(true);
   });
 
   it("falls back to the default sort while several currencies are picked", async () => {

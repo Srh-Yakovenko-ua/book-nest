@@ -4,6 +4,7 @@ import type { BookNotesFacetsView, NoteCharacterView, NoteView, Nullable } from 
 import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +84,10 @@ const CONTEXT_CONTROL = "Вибір книги";
 const SUBSET_CHIP = "Вибрані книги (2): Дюна, Месія Дюни";
 
 const copy = messages.notes;
+
+const FILTERS = messages.common.filters;
+
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const QUICK_FILTERS = {
   all: new RegExp(`^${copy.archive.quickFilter.all}`, "u"),
@@ -272,7 +277,7 @@ describe("CharacterNotesTab scope", () => {
       expect(request.get("contextCharacterId")).toBe(CHARACTER.id);
       expect(request.has("book")).toBe(false);
     }
-    expect(screen.queryByText(copy.archive.activeFilters.notFound)).not.toBeInTheDocument();
+    expect(screen.queryByText(FILTERS.unavailable.book)).not.toBeInTheDocument();
   });
 
   it("reads the notes of every book when the scope is global", async () => {
@@ -302,9 +307,7 @@ describe("CharacterNotesTab scope", () => {
   it("offers no book filter in the drawer of a global scope", async () => {
     showTab({ context: CONTEXTS.manyBooks, scope: SCOPES.global });
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: copy.archive.advancedFilters.trigger }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.trigger }));
 
     const drawer = within(await screen.findByRole("dialog"));
     const { fields } = copy.archive.advancedFilters;
@@ -346,7 +349,9 @@ describe("CharacterNotesTab legacy set of books", () => {
     showTab({ ...SUBSET, onClearBookSubset });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: `Прибрати фільтр ${SUBSET_CHIP}` }),
+      await screen.findByRole("button", {
+        name: translateFilters("removeFilter", { label: SUBSET_CHIP }),
+      }),
     );
 
     expect(onClearBookSubset).toHaveBeenCalledTimes(1);
@@ -369,9 +374,7 @@ describe("CharacterNotesTab legacy set of books", () => {
     const { lastParams, onUrlUpdate } = urlSpy();
     showTab({ ...SUBSET, onClearBookSubset, onUrlUpdate, search: "noteFilter=with_spoiler" });
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: messages.books.library.activeFilters.clearAll }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.clearAll }));
 
     expect(onClearBookSubset).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
@@ -380,19 +383,54 @@ describe("CharacterNotesTab legacy set of books", () => {
 
   it("clears the set when the cleared drawer is applied, and keeps it on a plain apply", async () => {
     const onClearBookSubset = vi.fn();
-    const drawerCopy = copy.archive.advancedFilters;
     showTab({ ...SUBSET, onClearBookSubset });
-    const trigger = await screen.findByRole("button", { name: drawerCopy.trigger });
+    const trigger = await screen.findByRole("button", { name: FILTERS.trigger });
 
     await userEvent.click(trigger);
-    await userEvent.click(await screen.findByRole("button", { name: drawerCopy.apply }));
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.apply }));
     expect(onClearBookSubset).not.toHaveBeenCalled();
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await userEvent.click(trigger);
-    await userEvent.click(await screen.findByRole("button", { name: drawerCopy.clear }));
-    await userEvent.click(screen.getByRole("button", { name: drawerCopy.apply }));
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.reset }));
+    await userEvent.click(screen.getByRole("button", { name: FILTERS.apply }));
     expect(onClearBookSubset).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits a reset drawer as one URL update together with the cleared set", async () => {
+    const onClearBookSubset = vi.fn();
+    const { lastParams, onUrlUpdate } = urlSpy();
+    showTab({ ...SUBSET, onClearBookSubset, onUrlUpdate, search: "noteCategory=plot&tab=notes" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    );
+    const drawer = within(await screen.findByRole("dialog", { name: FILTERS.title }));
+
+    await userEvent.click(drawer.getByRole("button", { name: FILTERS.reset }));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+    expect(onClearBookSubset).not.toHaveBeenCalled();
+    await userEvent.click(drawer.getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalledTimes(1));
+    expect(lastParams()).toEqual({ tab: "notes" });
+    expect(onClearBookSubset).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes nothing and keeps the set when an unchanged drawer is applied", async () => {
+    const onClearBookSubset = vi.fn();
+    const { onUrlUpdate } = urlSpy();
+    showTab({ ...SUBSET, onClearBookSubset, onUrlUpdate, search: "noteCategory=plot" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    );
+    const drawer = within(await screen.findByRole("dialog", { name: FILTERS.title }));
+
+    await userEvent.click(drawer.getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+    expect(onClearBookSubset).not.toHaveBeenCalled();
+    expect(screen.getByText(SUBSET_CHIP)).toBeInTheDocument();
   });
 });
 
@@ -445,9 +483,7 @@ describe("CharacterNotesTab filters", () => {
   it("explains why filtering by other characters leaves spoiler notes out", async () => {
     showTab();
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: copy.archive.advancedFilters.trigger }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.trigger }));
 
     expect(
       within(await screen.findByRole("dialog")).getByText(
@@ -461,9 +497,7 @@ describe("CharacterNotesTab layout", () => {
   it("shows the toolbar without a grid or list switch, even from an old grid link", async () => {
     showTab({ search: "?noteView=grid" });
 
-    expect(
-      await screen.findByRole("button", { name: copy.archive.advancedFilters.trigger }),
-    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: FILTERS.trigger })).toBeVisible();
     expect(
       screen.queryByRole("radiogroup", { name: copy.archive.view.label }),
     ).not.toBeInTheDocument();

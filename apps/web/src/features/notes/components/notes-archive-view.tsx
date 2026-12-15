@@ -206,14 +206,7 @@ function NotesArchive({
     if (!chrome.showTools) return null;
     if (notes.isPending)
       return <NotesArchiveToolbarSkeleton hasViewSwitch={config.hasViewSwitch} />;
-    return (
-      <NotesArchiveToolbar
-        counter={archiveCounter()}
-        facets={facets.data}
-        facetsPending={facets.isPending}
-        query={query}
-      />
-    );
+    return <NotesArchiveToolbar counter={archiveCounter()} facets={facets} query={query} />;
   }
 
   function archiveCounter(): Nullable<string> {

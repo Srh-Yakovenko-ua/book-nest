@@ -1,5 +1,13 @@
 import type { SeriesStatus, SeriesView } from "@app/shared";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
+
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isRangeValid } from "@/lib/filters/range-validation";
+
 export type SeriesAdvancedFilters = {
   authorIds: string[];
   booksMax: null | number;
@@ -96,14 +104,29 @@ export const EMPTY_SERIES_ADVANCED_FILTERS: SeriesAdvancedFilters = {
   progressMin: null,
 };
 
+const seriesFieldsDimension = filterFieldsDimension<SeriesAdvancedFilters>;
+
+const SERIES_ADVANCED_FILTER_DIMENSIONS: readonly FilterDimension<SeriesAdvancedFilters>[] = [
+  seriesFieldsDimension({ id: "progress", keys: ["progressMin", "progressMax"] }),
+  seriesFieldsDimension({ id: "books", keys: ["booksMin", "booksMax"] }),
+  seriesFieldsDimension({ id: "completeness", keys: ["completeness"] }),
+  seriesFieldsDimension({ id: "genres", keys: ["genres"] }),
+  seriesFieldsDimension({ id: "authors", keys: ["authorIds"] }),
+];
+
 export function countActiveSeriesFilters(filters: SeriesAdvancedFilters): number {
-  let count = 0;
-  if (filters.authorIds.length > 0) count += 1;
-  if (filters.completeness.length > 0) count += 1;
-  if (filters.genres.length > 0) count += 1;
-  if (filters.progressMin !== null || filters.progressMax !== null) count += 1;
-  if (filters.booksMin !== null || filters.booksMax !== null) count += 1;
-  return count;
+  return countActiveDimensions(
+    filters,
+    EMPTY_SERIES_ADVANCED_FILTERS,
+    SERIES_ADVANCED_FILTER_DIMENSIONS,
+  );
+}
+
+export function isSeriesAdvancedFilterValid(filters: SeriesAdvancedFilters): boolean {
+  return [
+    { from: filters.progressMin, to: filters.progressMax },
+    { from: filters.booksMin, to: filters.booksMax },
+  ].every((range) => isRangeValid(range));
 }
 
 export function seriesProgress(series: SeriesView): SeriesProgress {

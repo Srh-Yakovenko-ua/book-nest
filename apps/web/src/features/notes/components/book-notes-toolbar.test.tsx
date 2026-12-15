@@ -3,13 +3,22 @@ import "@testing-library/jest-dom/vitest";
 import type { BookNotesFacetsView } from "@app/shared";
 import type { UrlUpdateEvent } from "nuqs/adapters/testing";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+import {
+  createTestQueryClient,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@/test-utils";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
+import { BOOK_NOTES_TAB } from "../model/book-notes-tab-query";
 import { useBookNotesTabQuery } from "../model/use-book-notes-tab-query";
 import { BookNotesToolbar } from "./book-notes-toolbar";
 
@@ -38,15 +47,15 @@ const FACETS: BookNotesFacetsView = {
 };
 
 const COPY = {
-  activeFilters: messages.books.library.activeFilters.label,
+  activeFilters: messages.common.filters.activeLabel,
   addNote: messages.notes.archive.addNote,
-  apply: messages.notes.archive.advancedFilters.apply,
+  apply: messages.common.filters.apply,
   categories: messages.notes.archive.advancedFilters.sections.category,
   category: messages.notes.categories,
   characterHint: messages.notes.archive.advancedFilters.fields.character.hint,
   characters: messages.notes.archive.advancedFilters.sections.character,
-  clearDraft: messages.notes.archive.advancedFilters.clear,
-  filters: messages.notes.archive.advancedFilters.trigger,
+  clearDraft: messages.common.filters.reset,
+  filters: messages.common.filters.trigger,
   filtersDescription: messages.notes.bookTab.filtersDescription,
   quick: messages.notes.archive.quickFilter,
   quickFilters: messages.notes.archive.toolbar.quickFilterLabel,
@@ -58,6 +67,8 @@ const COPY = {
   view: messages.notes.archive.view.label,
 } as const;
 
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let respondToFacets: () => Promise<Response>;
@@ -66,6 +77,10 @@ function BookToolbar() {
   const query = useBookNotesTabQuery(BOOK_ID);
   useNotesArchiveList(query.listParams);
   return <BookNotesToolbar bookId={BOOK_ID} query={query} />;
+}
+
+function facetRequestCategories(): string[][] {
+  return requestsTo("/api/notes/books/facets").map((url) => url.searchParams.getAll("category"));
 }
 
 function json(body: unknown): Promise<Response> {
@@ -82,7 +97,7 @@ function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
 
 async function openFilters(trigger: string): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole("button", { name: trigger }));
-  return screen.findByRole("dialog", { name: COPY.filters });
+  return screen.findByRole("dialog", { name: messages.common.filters.title });
 }
 
 async function pickOption(sheet: HTMLElement, field: string, option: string) {
@@ -95,12 +110,13 @@ async function pickOption(sheet: HTMLElement, field: string, option: string) {
   );
 }
 
-function renderToolbar(search = "") {
+function renderToolbar(search = "", queryClient = createTestQueryClient()) {
   const events: UrlUpdateEvent[] = [];
   renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={(event) => events.push(event)} searchParams={search}>
       <BookToolbar />
     </NuqsTestingAdapter>,
+    { queryClient },
   );
   return { events };
 }
@@ -206,7 +222,9 @@ describe("BookNotesToolbar", () => {
       `?noteCategory=plot,question&noteCustomCategory=Лор&noteCharacter=${characterIds}`,
     );
 
-    expect(screen.getByRole("button", { name: `${COPY.filters} 2` })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
+    ).toBeInTheDocument();
   });
 
   it("opens the book filters with a category and a character section", async () => {
@@ -240,12 +258,14 @@ describe("BookNotesToolbar", () => {
     const { events } = renderToolbar("?noteCategory=plot");
     await waitFor(() => expect(requestsTo("/api/notes/books")).toHaveLength(1));
 
-    const sheet = await openFilters(`${COPY.filters} 1`);
+    const sheet = await openFilters(translateFilters("triggerCount", { count: 1 }));
     await pickOption(sheet, COPY.categories, COPY.category.question);
     await userEvent.keyboard("{Escape}");
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: COPY.filters })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("dialog", { name: messages.common.filters.title }),
+      ).not.toBeInTheDocument(),
     );
     expect(events).toEqual([]);
     expect(requestsTo("/api/notes/books")).toHaveLength(1);
@@ -253,14 +273,16 @@ describe("BookNotesToolbar", () => {
 
   it("reopens the filters on the applied values after a dropped draft", async () => {
     renderToolbar("?noteCategory=plot");
-    const draftSheet = await openFilters(`${COPY.filters} 1`);
+    const draftSheet = await openFilters(translateFilters("triggerCount", { count: 1 }));
     await pickOption(draftSheet, COPY.categories, COPY.category.question);
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: COPY.filters })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("dialog", { name: messages.common.filters.title }),
+      ).not.toBeInTheDocument(),
     );
 
-    const sheet = await openFilters(`${COPY.filters} 1`);
+    const sheet = await openFilters(translateFilters("triggerCount", { count: 1 }));
     const selected = within(within(sheet).getByRole("list", { name: COPY.categories }));
 
     expect(selected.getAllByRole("listitem")).toHaveLength(1);
@@ -271,7 +293,7 @@ describe("BookNotesToolbar", () => {
     const { events } = renderToolbar(
       `?noteQ=дракон&noteFilter=pinned&noteSort=newest&noteCategory=plot&noteCustomCategory=Лор&noteCharacter=${PAUL.id}`,
     );
-    const sheet = await openFilters(`${COPY.filters} 2`);
+    const sheet = await openFilters(translateFilters("triggerCount", { count: 2 }));
 
     await userEvent.click(within(sheet).getByRole("button", { name: COPY.clearDraft }));
     expect(events).toEqual([]);
@@ -297,7 +319,9 @@ describe("BookNotesToolbar", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: COPY.apply }));
 
     await waitFor(() => expect(events).toHaveLength(1));
-    expect(screen.queryByRole("dialog", { name: COPY.filters })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: messages.common.filters.title }),
+    ).not.toBeInTheDocument();
     expect(lastUrl(events).get("noteCategory")).toBe("plot");
     expect(lastUrl(events).get("noteCustomCategory")).toBe("Лор");
     expect(lastUrl(events).get("noteCharacter")).toBe(PAUL.id);
@@ -309,7 +333,9 @@ describe("BookNotesToolbar", () => {
     );
 
     await userEvent.click(
-      screen.getByRole("button", { name: `Прибрати фільтр Категорія: ${COPY.category.plot}` }),
+      screen.getByRole("button", {
+        name: translateFilters("removeFilter", { label: `Категорія: ${COPY.category.plot}` }),
+      }),
     );
 
     await waitFor(() => expect(lastUrl(events).get("noteCategory")).toBeNull());
@@ -333,7 +359,7 @@ describe("BookNotesToolbar", () => {
     renderToolbar("?noteCategory=plot");
     expect(screen.queryByText(COPY.characterHint)).not.toBeInTheDocument();
 
-    const sheet = await openFilters(`${COPY.filters} 1`);
+    const sheet = await openFilters(translateFilters("triggerCount", { count: 1 }));
     await pickOption(sheet, COPY.characters, PAUL.name);
     await userEvent.click(within(sheet).getByRole("button", { name: COPY.apply }));
 
@@ -348,7 +374,7 @@ describe("BookNotesToolbar", () => {
     const active = within(screen.getByRole("group", { name: COPY.activeFilters }));
     expect(active.getByText(`Категорія: ${COPY.category.plot}`)).toBeInTheDocument();
 
-    const sheet = within(await openFilters(`${COPY.filters} 1`));
+    const sheet = within(await openFilters(translateFilters("triggerCount", { count: 1 })));
     const selected = within(sheet.getByRole("list", { name: COPY.categories }));
     expect(selected.getByText(COPY.category.plot)).toBeInTheDocument();
     expect(selected.getByText(COPY.category.question)).toBeInTheDocument();
@@ -362,5 +388,52 @@ describe("BookNotesToolbar", () => {
       options.getByRole("option", { name: startsWith(COPY.category.question) }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/standard:/)).not.toBeInTheDocument();
+  });
+
+  it("closes on an unchanged Apply without writing to the URL", async () => {
+    const { events } = renderToolbar("?noteCategory=plot");
+    const sheet = await openFilters(translateFilters("triggerCount", { count: 1 }));
+
+    await userEvent.click(within(sheet).getByRole("button", { name: COPY.apply }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: messages.common.filters.title }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(events).toEqual([]);
+  });
+
+  it("reuses the applied facets while the opened draft still matches them", async () => {
+    renderToolbar("", createTestQueryClient({ staleTime: 30_000 }));
+    await waitFor(() => expect(facetRequestCategories()).toEqual([[]]));
+
+    const sheet = await openFilters(COPY.filters);
+    await pickOption(sheet, COPY.categories, COPY.category.plot);
+
+    await waitFor(() => expect(facetRequestCategories()).toEqual([[], ["plot"]]));
+  });
+
+  it("sends no draft facets request while the filters stay closed", async () => {
+    renderToolbar("?noteCategory=plot");
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: translateFilters("removeFilter", { label: `Категорія: ${COPY.category.plot}` }),
+      }),
+    );
+    await userEvent.type(screen.getByRole("textbox", { name: COPY.search }), "дракон");
+    await waitFor(() =>
+      expect(
+        requestsTo("/api/notes/books/facets").map((url) => url.searchParams.get("search")),
+      ).toContain("дракон"),
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, BOOK_NOTES_TAB.draftFacetsDebounceMs * 2));
+
+    expect(
+      requestsTo("/api/notes/books/facets")
+        .filter((url) => url.searchParams.get("search") === "дракон")
+        .map((url) => url.searchParams.getAll("category")),
+    ).toEqual([[]]);
   });
 });

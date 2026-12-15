@@ -1,5 +1,6 @@
 import type { BookView, Nullable, QueuePriority, ReadingQueueItemView } from "@app/shared";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type {
   BooksControllerListAgeCategoryItem,
   BooksControllerListBookType,
@@ -8,6 +9,12 @@ import type {
   BooksControllerListOwnerItem,
   BooksControllerListStatusItem,
 } from "@/shared/api/generated/model";
+
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isRangeValid, validRangeOrAny } from "@/lib/filters/range-validation";
 
 import type { ReadingQueueQueryState } from "./reading-queue-query";
 
@@ -59,28 +66,36 @@ export const EMPTY_QUEUE_FILTERS: QueueFilterState = {
   yearMin: null,
 };
 
+const queueFieldsDimension = filterFieldsDimension<QueueFilterState>;
+
+const QUEUE_FILTER_DIMENSIONS: readonly FilterDimension<QueueFilterState>[] = [
+  queueFieldsDimension({ id: "priority", keys: ["priority"] }),
+  queueFieldsDimension({ id: "status", keys: ["status"] }),
+  queueFieldsDimension({ id: "owner", keys: ["owner"] }),
+  queueFieldsDimension({ id: "format", keys: ["format"] }),
+  queueFieldsDimension({ id: "genre", keys: ["genre"] }),
+  queueFieldsDimension({ id: "tag", keys: ["tag"] }),
+  queueFieldsDimension({ id: "ageCategory", keys: ["ageCategory"] }),
+  queueFieldsDimension({ id: "language", keys: ["language"] }),
+  queueFieldsDimension({ id: "author", keys: ["author"] }),
+  queueFieldsDimension({ id: "publisher", keys: ["publisher"] }),
+  queueFieldsDimension({ id: "bookType", keys: ["bookType"] }),
+  queueFieldsDimension({ id: "rating", keys: ["ratingMin", "ratingMax"] }),
+  queueFieldsDimension({ id: "year", keys: ["yearMin", "yearMax"] }),
+  queueFieldsDimension({ id: "pages", keys: ["pagesMin", "pagesMax"] }),
+  queueFieldsDimension({ id: "cover", keys: ["hasCover"] }),
+];
+
 export function activeQueueFilterCount(state: QueueFilterState): number {
-  let count = 0;
-  if (state.status.length > 0) count += 1;
-  if (state.owner.length > 0) count += 1;
-  if (state.format.length > 0) count += 1;
-  if (state.genre.length > 0) count += 1;
-  if (state.tag.length > 0) count += 1;
-  if (state.author.length > 0) count += 1;
-  if (state.publisher.length > 0) count += 1;
-  if (state.ageCategory.length > 0) count += 1;
-  if (state.language.length > 0) count += 1;
-  if (state.priority.length > 0) count += 1;
-  if (state.bookType !== null) count += 1;
-  if (state.hasCover !== null) count += 1;
-  if (state.ratingMin !== null || state.ratingMax !== null) count += 1;
-  if (state.yearMin !== null || state.yearMax !== null) count += 1;
-  if (state.pagesMin !== null || state.pagesMax !== null) count += 1;
-  return count;
+  return countActiveDimensions(state, EMPTY_QUEUE_FILTERS, QUEUE_FILTER_DIMENSIONS);
 }
 
-export function hasActiveQueueFilters(state: QueueFilterState): boolean {
-  return activeQueueFilterCount(state) > 0;
+export function isQueueFilterValid(state: QueueFilterState): boolean {
+  return [
+    { from: state.ratingMin, to: state.ratingMax },
+    { from: state.yearMin, to: state.yearMax },
+    { from: state.pagesMin, to: state.pagesMax },
+  ].every((range) => isRangeValid(range));
 }
 
 export function matchesQueueFilters(book: BookView, state: QueueFilterState): boolean {
@@ -153,6 +168,7 @@ export function toQueueFilterPatch(state: QueueFilterState) {
 }
 
 export function toQueueFilterState(state: ReadingQueueQueryState): QueueFilterState {
+  const rating = validRangeOrAny({ from: state.ratingMin, to: state.ratingMax });
   return {
     ageCategory: state.ageCategory,
     author: state.author,
@@ -166,8 +182,8 @@ export function toQueueFilterState(state: ReadingQueueQueryState): QueueFilterSt
     pagesMin: state.pagesMin,
     priority: state.priority,
     publisher: state.publisher,
-    ratingMax: state.ratingMax,
-    ratingMin: state.ratingMin,
+    ratingMax: rating.to,
+    ratingMin: rating.from,
     status: state.status,
     tag: state.tag,
     yearMax: state.yearMax,

@@ -34,6 +34,11 @@ import { QuotesView } from "./quotes-view";
 const SORT_LABEL = "Сортування цитат";
 
 const translateQuotes = createTranslator({ locale: "uk", messages, namespace: "quotes" });
+const translateCommonFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
+});
 
 const viewport = mockIntersectionObserver();
 
@@ -341,7 +346,7 @@ describe("QuotesView advanced filters", () => {
     expect(within(active).getByText("Автор: Френк Герберт")).toBeInTheDocument();
 
     await userEvent.click(
-      within(active).getByRole("button", { name: "Прибрати фільтр Книга: Дюна" }),
+      within(active).getByRole("button", { name: removeFilterName("Книга: Дюна") }),
     );
 
     await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBeNull());
@@ -374,6 +379,26 @@ describe("QuotesView advanced filters", () => {
     expect(listUrl()).toContain("createdFrom=2026-01-01");
   });
 
+  it("keeps Apply disabled and explains why when the created From date is after To", async () => {
+    mockQuotes(quotes(13));
+
+    renderQuotes("?createdFrom=2026-08-31&createdTo=2026-01-01");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Фільтри/ }));
+    const sheet = await screen.findByRole("dialog", { name: messages.common.filters.title });
+
+    expect(
+      within(sheet).getByRole("button", { name: messages.common.filters.apply }),
+    ).toBeDisabled();
+    expect(
+      within(sheet).getByRole("button", {
+        name: new RegExp(`^${messages.quotes.advancedFilters.range.from}, `),
+      }),
+    ).toHaveAccessibleDescription(messages.common.filters.rangeError);
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("clears every filter but leaves the order alone", async () => {
     const { events, onUrlUpdate } = trackUrl();
     mockQuotes(quotes(13));
@@ -381,7 +406,7 @@ describe("QuotesView advanced filters", () => {
     renderQuotes("?sort=oldest&book=book-1&filter=favorites&q=дюна", onUrlUpdate);
 
     expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.filters.clearAll }));
 
     await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBeNull());
     const last = events.at(-1)?.searchParams;
@@ -407,7 +432,7 @@ describe("QuotesView overview cards", () => {
 
     await userEvent.click(
       within(screen.getByRole("group", { name: "Активні фільтри" })).getByRole("button", {
-        name: "Прибрати фільтр Книга: Дюна",
+        name: removeFilterName("Книга: Дюна"),
       }),
     );
 
@@ -795,6 +820,10 @@ function quotesPage(items: QuoteView[], url: string) {
 
 function regionBusyState(element: HTMLElement) {
   return element.closest("[aria-busy]")?.getAttribute("aria-busy");
+}
+
+function removeFilterName(label: string): string {
+  return translateCommonFilters("removeFilter", { label });
 }
 
 function renderQuotes(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {

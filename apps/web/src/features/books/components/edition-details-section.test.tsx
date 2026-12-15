@@ -99,7 +99,9 @@ describe("EditionDetailsSection clearing optional fields", () => {
 
   it("shows the placeholder and sends null once the publication year is cleared", async () => {
     const { onSubmit } = renderSection({ publicationYear: 2019 });
-    expect(screen.getByRole("button", { name: fields.publicationYear })).toHaveTextContent("2019");
+    expect(
+      screen.getByRole("button", { name: `${fields.publicationYear}, 2019` }),
+    ).toHaveTextContent("2019");
 
     await userEvent.click(
       screen.getByRole("button", { name: messages.books.library.filters.yearPicker.clear }),

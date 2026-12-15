@@ -27,12 +27,13 @@ import {
   useBulkSetFavorite,
   useToggleFavorite,
 } from "../api/use-book-actions";
+import { useBookFacets } from "../api/use-book-facets";
 import { useLibraryBooks } from "../api/use-books";
 import { useFavoritesSummary } from "../api/use-favorites-summary";
 import { useLibraryPresence } from "../api/use-library-presence";
 import { useLibraryQuickCounts } from "../api/use-library-quick-counts";
 import { useRemoveFromQueue } from "../api/use-reading-queue";
-import { useSelectedTags } from "../api/use-tags-search";
+import { useSelectedTagsLookup } from "../api/use-tags-search";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { toLibraryBook } from "../model/library-book";
 import { LIBRARY_SORT_ORDER } from "../model/library-query";
@@ -41,7 +42,7 @@ import {
   quickFilterPatch,
   toLibraryQuickCountsParams,
 } from "../model/library-quick-filters";
-import { countAdvancedFilterChips, useLibraryFilterChips } from "../model/use-library-filter-chips";
+import { useLibraryFilterChips } from "../model/use-library-filter-chips";
 import { useLibraryQuery } from "../model/use-library-query";
 import { BooksLibraryView } from "./books-library-view";
 import { FavoritesOverviewPanel } from "./favorites-overview-panel";
@@ -89,7 +90,8 @@ export function FavoritesView() {
   const summary = useFavoritesSummary();
   const presence = useLibraryPresence();
   const genres = useGenres();
-  const selectedTags = useSelectedTags(library.state.tag);
+  const facets = useBookFacets(FAVORITES_SCOPE);
+  const selectedTags = useSelectedTagsLookup(library.state.tag);
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
   const resultsRegionRef = useRef<HTMLDivElement>(null);
 
@@ -104,23 +106,33 @@ export function FavoritesView() {
   const deleteBooks = useBulkDeleteBooks();
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
+  const authorNameById = new Map(
+    (facets.data?.authors ?? []).map((author) => [author.id, author.name]),
+  );
 
   function rememberEntity(id: string, name: string) {
     setEntityLabels((prev) => (prev[id] === name ? prev : { ...prev, [id]: name }));
   }
 
   function resolveEntityName(id: string): string | undefined {
-    return entityLabels[id] ?? selectedTags.get(id)?.name;
+    return entityLabels[id] ?? selectedTags.tags.get(id)?.name;
   }
 
   const filterChips = useLibraryFilterChips({
-    genreName: (key) => genreNameByKey.get(key) ?? key,
-    resolveEntityName,
-    resolveTag: (id) => selectedTags.get(id),
+    labelSources: {
+      authorName: (id) => authorNameById.get(id),
+      genreName: (key) => genreNameByKey.get(key),
+      pending: {
+        authors: facets.isPending,
+        genres: genres.isPending,
+        tags: selectedTags.isPending,
+      },
+      resolveEntityName,
+      resolveTag: (id) => selectedTags.tags.get(id),
+    },
     setState: library.setState,
     state: library.state,
   });
-  const advancedFiltersCount = countAdvancedFilterChips(filterChips);
 
   const pages = data?.pages ?? [];
   const totalCount = pages[0]?.totalCount ?? 0;
@@ -452,7 +464,6 @@ export function FavoritesView() {
         activeFilters={<ActiveFilters chips={filterChips} onClearAll={library.clearAll} />}
         advancedFilters={
           <LibraryAdvancedFilters
-            activeCount={advancedFiltersCount}
             onRememberEntity={rememberEntity}
             resolveEntityName={resolveEntityName}
             scope={FAVORITES_SCOPE}

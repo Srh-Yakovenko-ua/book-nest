@@ -23,6 +23,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 const attitude = messages.characters.attitude;
 const filters = messages.characters.catalog.filters;
+const filterSheet = messages.common.filters;
 const gender = messages.characters.gender;
 const importance = messages.characters.importance;
 
@@ -111,8 +112,8 @@ function jsonResponse(body: unknown): Promise<Response> {
 }
 
 async function openFilters(): Promise<HTMLElement> {
-  await userEvent.click(screen.getByRole("button", { name: filters.trigger }));
-  return screen.findByRole("dialog", { name: filters.title });
+  await userEvent.click(screen.getByRole("button", { name: filterSheet.trigger }));
+  return screen.findByRole("dialog", { name: filterSheet.title });
 }
 
 function page(items: unknown[]) {
@@ -241,7 +242,7 @@ describe("CharactersCatalogFilters footer", () => {
     renderFilters();
     const sheet = await openFilters();
 
-    expect(within(sheet).getByRole("button", { name: filters.clear })).toBeDisabled();
+    expect(within(sheet).getByRole("button", { name: filterSheet.reset })).toBeDisabled();
   });
 
   it("clears the draft without applying it or closing the sheet", async () => {
@@ -252,11 +253,11 @@ describe("CharactersCatalogFilters footer", () => {
     await userEvent.click(central);
     expect(central).toHaveAttribute("aria-pressed", "true");
 
-    await userEvent.click(within(sheet).getByRole("button", { name: filters.clear }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filterSheet.reset }));
 
     expect(central).toHaveAttribute("aria-pressed", "false");
-    expect(within(sheet).getByRole("button", { name: filters.clear })).toBeDisabled();
-    expect(screen.getByRole("dialog", { name: filters.title })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: filterSheet.reset })).toBeDisabled();
+    expect(screen.getByRole("dialog", { name: filterSheet.title })).toBeInTheDocument();
     expect(onApply).not.toHaveBeenCalled();
   });
 
@@ -265,7 +266,7 @@ describe("CharactersCatalogFilters footer", () => {
     const sheet = await openFilters();
 
     await userEvent.click(centralImportanceChip());
-    await userEvent.click(within(sheet).getByRole("button", { name: filters.apply }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filterSheet.apply }));
 
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onApply).toHaveBeenCalledWith({ ...noFilters, importance: ["central"] });
@@ -317,7 +318,7 @@ describe("CharactersCatalogFilters series", () => {
 
     await searchSeries();
     await userEvent.click(await screen.findByRole("option", { name: /Хроніки Дюни/ }));
-    await userEvent.click(within(sheet).getByRole("button", { name: filters.apply }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filterSheet.apply }));
 
     expect(onApply).toHaveBeenCalledWith({ ...noFilters, seriesId: series.dune.id });
   });
@@ -509,6 +510,39 @@ describe("CharactersCatalogFilters facet counts", () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  it("asks for the draft facets once after a burst of quick toggles", async () => {
+    renderFilters();
+    await openFilters();
+    await waitFor(() => expect(requestsTo("/api/characters/facets")).toHaveLength(1));
+
+    await userEvent.click(chipIn(filters.gender, gender.female));
+    await userEvent.click(chipIn(filters.importance, importance.central));
+    await userEvent.click(chipIn(filters.importance, importance.major));
+
+    await waitFor(() => expect(requestsTo("/api/characters/facets")).toHaveLength(2));
+    const draftRequest = requestsTo("/api/characters/facets")[1]?.searchParams;
+    expect(draftRequest?.get("gender")).toBe("female");
+    expect(draftRequest?.getAll("importance").sort()).toEqual(["central", "major"]);
+  });
+
+  it("hides the counts while the facets of a changed draft are unknown", async () => {
+    respondToFacets = () =>
+      jsonResponse({ ...emptyFacets, importance: [{ count: 12, value: "central" }] });
+    renderFilters();
+    await openFilters();
+    await within(chipIn(filters.importance, importance.central)).findByText("12");
+
+    respondToFacets = () => new Promise<Response>(() => undefined);
+    await userEvent.click(chipIn(filters.gender, gender.female));
+
+    expect(
+      within(chipIn(filters.importance, importance.central)).queryByText("12"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(chipIn(filters.importance, importance.major)).queryByText("0"),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows on a species option how many characters it would match", async () => {
     respondToFacets = () =>
       jsonResponse({ ...emptyFacets, species: [{ count: 3, value: elf.id }] });
@@ -530,11 +564,13 @@ describe("CharactersCatalogFilters spoilers", () => {
     const { onApply } = renderFilters();
     const sheet = await openFilters();
 
-    await userEvent.click(within(sheet).getByRole("combobox", { name: filters.spoilers }));
+    await userEvent.click(
+      within(sheet).getByRole("combobox", { name: new RegExp(`^${filters.spoilers}`) }),
+    );
     await userEvent.click(
       await screen.findByRole("option", { name: filters.spoilerOptions.without }),
     );
-    await userEvent.click(within(sheet).getByRole("button", { name: filters.apply }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filterSheet.apply }));
 
     expect(onApply).toHaveBeenCalledWith({ ...noFilters, spoilers: "without" });
   });

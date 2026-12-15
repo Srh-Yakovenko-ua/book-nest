@@ -42,13 +42,13 @@ export const Populated: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Пошук: крило")).toBeVisible();
     await expect(canvas.getByText("Прочитано")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Очистити все" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Скинути все" })).toBeVisible();
   },
 };
 
 export const RemoveOne: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Прибрати фільтр Прочитано" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Видалити фільтр: Прочитано" }));
     await waitFor(() => expect(canvas.queryByText("Прочитано")).toBeNull());
     await expect(canvas.getByText("Фентезі")).toBeVisible();
   },
@@ -57,7 +57,7 @@ export const RemoveOne: Story = {
 
 export const ClearAll: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Скинути все" }));
     await waitFor(() => expect(canvas.queryByText("Пошук: крило")).toBeNull());
   },
   render: () => <Harness />,
@@ -66,6 +66,6 @@ export const ClearAll: Story = {
 export const Empty: Story = {
   args: { chips: [] },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("button", { name: "Очистити все" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Скинути все" })).toBeNull();
   },
 };

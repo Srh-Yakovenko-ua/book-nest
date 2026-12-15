@@ -1,43 +1,31 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
-
 import { SeriesReadingStateSchema, SeriesStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
-import type { FacetOption } from "@/components/facet-multiselect";
+import type { FacetOption, FacetOptionsStatus } from "@/components/facet-multiselect";
+import type { FilterDraftController } from "@/hooks/use-filter-draft";
 
 import { FacetMultiselect } from "@/components/facet-multiselect";
+import { PresenceFilterField } from "@/components/filters/fields/presence-filter-field";
+import { FilterSection } from "@/components/filters/filter-section";
+import { FilterSheet } from "@/components/filters/filter-sheet";
 import { UiIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { FilterSection } from "@/components/ui/filter-panel";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import { useGenres } from "@/features/genres";
 import { assertNever } from "@/lib/assert-never";
-import { cn } from "@/lib/utils";
+import { withSelectedFacetOptions } from "@/lib/filters/facet-options";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
+import type { NotesFilterDraft } from "../hooks/use-notes-filter-draft";
 import type {
   NotesArchiveConfig,
   NotesArchiveDimension,
   NotesFacetDimension,
-  NotesPresenceDimension,
 } from "../model/notes-archive-config";
 import type { NotesAdvancedValues } from "../model/notes-archive-query";
 
 import { notesSectionKey } from "../model/notes-archive-config";
-import { NOTES_ARCHIVE } from "../model/notes-archive-query";
 import {
   categorySelectionLabel,
   customCategorySelectionValue,
@@ -45,215 +33,148 @@ import {
   standardCategorySelectionValue,
   toCategorySelectionValues,
 } from "../model/notes-category-selection";
-import { withSelectedFacetOptions } from "../model/notes-stable-facet-options";
-
-const PRESENCE_OPTIONS = ["any", "yes", "no"] as const;
 
 type DimensionFieldProps = {
   config: NotesArchiveConfig;
   draft: NotesAdvancedValues;
-  facets: NotesArchiveFacets | undefined;
+  facets: NotesFilterFacets;
   onChange: (patch: Partial<NotesAdvancedValues>) => void;
-  stableOptions: NotesStableFacetOptions | undefined;
+};
+
+type FacetFieldProps = {
+  dimension: NotesFacetFieldDimension;
+  facets: NotesFilterFacets;
+  label?: string;
+  onValueChange: (next: string[]) => void;
+  options: readonly FacetOption[];
+  resolveLabel?: (value: string) => string | undefined;
+  value: string[];
 };
 
 type NotesAdvancedFiltersProps = {
   activeCount: number;
   config: NotesArchiveConfig;
   description?: string;
-  facets: NotesArchiveFacets | undefined;
-  onApply: (values: NotesAdvancedValues) => void;
-  onDraftChange?: (draft: Nullable<NotesAdvancedValues>) => void;
-  onReset?: () => void;
-  stableOptions?: NotesStableFacetOptions;
-  values: NotesAdvancedValues;
+  facets: NotesFilterFacets;
+  filterDraft: FilterDraftController<NotesFilterDraft>;
 };
 
-type NotesStableFacetOptions = {
-  characterLabel: (characterId: string) => string;
+type NotesFacetFieldDimension = "category" | NotesFacetDimension;
+
+type NotesFilterFacets = {
+  characterLabel: (characterId: string) => string | undefined;
   countsKnown: boolean;
+  data: NotesArchiveFacets | undefined;
+  onRetry: () => void;
+  status: FacetOptionsStatus;
 };
 
-type Presence = (typeof PRESENCE_OPTIONS)[number];
+const NOTES_FILTER_SECTION_RANK = {
+  author: 6,
+  book: 5,
+  category: 2,
+  character: 7,
+  genre: 3,
+  hasChapter: 9,
+  hasPage: 8,
+  reading: 1,
+  series: 4,
+  status: 0,
+} as const satisfies Record<NotesArchiveDimension, number>;
+
+const UNAVAILABLE_LABEL_KEY = {
+  author: "author",
+  book: "book",
+  category: "value",
+  character: "character",
+  genre: "genre",
+  series: "series",
+} as const satisfies Record<NotesFacetFieldDimension, string>;
 
 export function NotesAdvancedFilters({
   activeCount,
   config,
   description,
   facets,
-  onApply,
-  onDraftChange,
-  onReset,
-  stableOptions,
-  values,
+  filterDraft,
 }: NotesAdvancedFiltersProps) {
   const t = useTranslations("notes.archive.advancedFilters");
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<NotesAdvancedValues>(values);
-  const [isDraftReset, setDraftReset] = useState(false);
-
-  function changeDraft(next: NotesAdvancedValues) {
-    setDraft(next);
-    onDraftChange?.(next);
-  }
-
-  function patchDraft(patch: Partial<NotesAdvancedValues>) {
-    changeDraft({ ...draft, ...patch });
-  }
-
-  function resetDraft() {
-    changeDraft(NOTES_ARCHIVE.emptyDimensions);
-    setDraftReset(true);
-  }
-
-  function openSheet() {
-    changeDraft(values);
-    setDraftReset(false);
-    setOpen(true);
-  }
-
-  function closeSheet() {
-    setOpen(false);
-    onDraftChange?.(null);
-  }
-
-  function applyDraft() {
-    onApply(draft);
-    if (isDraftReset) onReset?.();
-    closeSheet();
-  }
+  const sections = [...config.dimensions].sort(
+    (left, right) => NOTES_FILTER_SECTION_RANK[left] - NOTES_FILTER_SECTION_RANK[right],
+  );
 
   return (
-    <Sheet
-      onOpenChange={(next) => {
-        if (next) openSheet();
-        else closeSheet();
-      }}
-      open={open}
+    <FilterSheet
+      activeCount={activeCount}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
+      description={description ?? t("description")}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={filterDraft.changeOpen}
+      onReset={filterDraft.resetDraft}
+      open={filterDraft.open}
     >
-      <SheetTrigger asChild>
-        <Button
-          className={cn("h-10", activeCount > 0 ? "max-sm:px-2.5" : "max-sm:w-10 max-sm:px-0")}
-          type="button"
-          variant="secondary"
-        >
-          <UiIcon name="funnel" size={16} />
-          <span className="max-sm:sr-only">{t("trigger")}</span>
-          {activeCount > 0 ? (
-            <Badge className="ml-0.5" variant="secondary">
-              {activeCount}
-            </Badge>
-          ) : null}
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full sm:max-w-md" side="right">
-        <SheetHeader>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{description ?? t("description")}</SheetDescription>
-        </SheetHeader>
-
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
-          {config.dimensions.map((dimension) => (
-            <FilterSection
-              key={dimension}
-              title={t(`sections.${notesSectionKey(config, dimension)}`)}
-            >
-              <DimensionField
-                config={config}
-                dimension={dimension}
-                draft={draft}
-                facets={facets}
-                onChange={patchDraft}
-                stableOptions={stableOptions}
-              />
-            </FilterSection>
-          ))}
-        </div>
-
-        <SheetFooter className="border-t">
-          <Button onClick={resetDraft} type="button" variant="ghost">
-            {t("clear")}
-          </Button>
-          <Button onClick={applyDraft} type="button">
-            {t("apply")}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+      {sections.map((dimension) => (
+        <FilterSection key={dimension} title={t(`sections.${notesSectionKey(config, dimension)}`)}>
+          <DimensionField
+            config={config}
+            dimension={dimension}
+            draft={filterDraft.draft}
+            facets={facets}
+            onChange={filterDraft.patchDraft}
+          />
+        </FilterSection>
+      ))}
+    </FilterSheet>
   );
 }
 
-function CategoryField({ draft, facets, onChange, stableOptions }: DimensionFieldProps) {
-  const t = useTranslations("notes.archive.advancedFilters");
+function CategoryField({ draft, facets, onChange }: DimensionFieldProps) {
   const tCategories = useTranslations("notes.categories");
-  const selected = toCategorySelectionValues(draft);
 
-  function resolveLabel(value: string): string | undefined {
-    return categorySelectionLabel(value, {
-      custom: (custom) => tCategories("custom", { value: custom }),
-      standard: (category) => tCategories(category),
-    });
-  }
-
-  const contextualOptions: FacetOption[] = [
-    ...(facets?.categories ?? []).map(({ category, count }) => ({
+  const options: FacetOption[] = [
+    ...(facets.data?.categories ?? []).map(({ category, count }) => ({
       count,
       label: tCategories(category),
       value: standardCategorySelectionValue(category),
     })),
-    ...(facets?.customCategories ?? []).map(({ count, value }) => ({
+    ...(facets.data?.customCategories ?? []).map(({ count, value }) => ({
       count,
       label: tCategories("custom", { value }),
       value: customCategorySelectionValue(value),
     })),
   ];
-  const options =
-    stableOptions === undefined
-      ? contextualOptions
-      : withSelectedFacetOptions({
-          countsKnown: stableOptions.countsKnown,
-          labelOf: (value) => resolveLabel(value) ?? value,
-          options: contextualOptions,
-          selected,
-        });
 
   return (
-    <FacetMultiselect
-      emptyText={t("fields.category.empty")}
-      label={t("sections.category")}
+    <FacetField
+      dimension="category"
+      facets={facets}
       onValueChange={(next) => onChange(fromCategorySelectionValues(next))}
       options={options}
-      placeholder={t("fields.category.placeholder")}
-      resolveLabel={resolveLabel}
-      searchPlaceholder={t("fields.category.search")}
-      selectedText={(count) => t("selected", { count })}
-      value={selected}
+      resolveLabel={(value) =>
+        categorySelectionLabel(value, {
+          custom: (custom) => tCategories("custom", { value: custom }),
+          standard: (category) => tCategories(category),
+        })
+      }
+      value={toCategorySelectionValues(draft)}
     />
   );
 }
 
-function CharacterField({ config, draft, facets, onChange, stableOptions }: DimensionFieldProps) {
+function CharacterField({ config, draft, facets, onChange }: DimensionFieldProps) {
   const t = useTranslations("notes.archive.advancedFilters");
   const sectionKey = notesSectionKey(config, "character");
-  const contextualOptions = facets?.options.character ?? [];
 
   return (
     <div className="flex flex-col gap-1.5">
       <FacetField
         dimension="character"
+        facets={facets}
         label={t(`sections.${sectionKey}`)}
         onValueChange={(character) => onChange({ character })}
-        options={
-          stableOptions === undefined
-            ? contextualOptions
-            : withSelectedFacetOptions({
-                countsKnown: stableOptions.countsKnown,
-                labelOf: stableOptions.characterLabel,
-                options: contextualOptions,
-                selected: draft.character,
-              })
-        }
-        resolveLabel={stableOptions?.characterLabel}
+        options={facets.data?.options.character ?? []}
+        resolveLabel={facets.characterLabel}
         value={draft.character}
       />
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
@@ -270,13 +191,16 @@ function DimensionField({
   dimension,
   ...props
 }: DimensionFieldProps & { dimension: NotesArchiveDimension }) {
+  const t = useTranslations("notes.archive.advancedFilters");
+
   switch (dimension) {
     case "author":
       return (
         <FacetField
           dimension="author"
+          facets={props.facets}
           onValueChange={(author) => props.onChange({ author })}
-          options={props.facets?.options.author ?? []}
+          options={props.facets.data?.options.author ?? []}
           value={props.draft.author}
         />
       );
@@ -284,8 +208,9 @@ function DimensionField({
       return (
         <FacetField
           dimension="book"
+          facets={props.facets}
           onValueChange={(book) => props.onChange({ book })}
-          options={props.facets?.options.book ?? []}
+          options={props.facets.data?.options.book ?? []}
           value={props.draft.book}
         />
       );
@@ -298,8 +223,13 @@ function DimensionField({
     case "hasChapter":
     case "hasPage":
       return (
-        <PresenceField
-          dimension={dimension}
+        <PresenceFilterField
+          label={t(`sections.${dimension}`)}
+          labels={{
+            any: t("presence.any"),
+            no: t("presence.no"),
+            yes: t("presence.yes"),
+          }}
           onChange={(value) =>
             props.onChange(dimension === "hasPage" ? { hasPage: value } : { hasChapter: value })
           }
@@ -312,8 +242,9 @@ function DimensionField({
       return (
         <FacetField
           dimension="series"
+          facets={props.facets}
           onValueChange={(series) => props.onChange({ series })}
-          options={props.facets?.options.series ?? []}
+          options={props.facets.data?.options.series ?? []}
           value={props.draft.series}
         />
       );
@@ -326,39 +257,44 @@ function DimensionField({
 
 function FacetField({
   dimension,
+  facets,
   label,
   onValueChange,
   options,
   resolveLabel,
   value,
-}: {
-  dimension: NotesFacetDimension;
-  label?: string;
-  onValueChange: (next: string[]) => void;
-  options: FacetOption[];
-  resolveLabel?: (value: string) => string | undefined;
-  value: string[];
-}) {
+}: FacetFieldProps) {
   const t = useTranslations("notes.archive.advancedFilters");
+  const tFilters = useTranslations("common.filters");
+  const tCommon = useTranslations("common");
+
+  function fallbackLabel(): string {
+    if (facets.status === "pending") return tCommon("loading");
+    return tFilters(`unavailable.${UNAVAILABLE_LABEL_KEY[dimension]}`);
+  }
 
   return (
     <FacetMultiselect
       emptyText={t(`fields.${dimension}.empty`)}
+      fallbackLabel={fallbackLabel}
       label={label ?? t(`sections.${dimension}`)}
+      onRetry={facets.onRetry}
       onValueChange={onValueChange}
-      options={options}
+      options={withSelectedFacetOptions({
+        countsKnown: facets.countsKnown,
+        fallbackLabel,
+        options,
+        resolveLabel,
+        selected: value,
+      })}
       placeholder={t(`fields.${dimension}.placeholder`)}
       resolveLabel={resolveLabel}
       searchPlaceholder={t(`fields.${dimension}.search`)}
       selectedText={(count) => t("selected", { count })}
+      status={facets.status}
       value={value}
     />
   );
-}
-
-function flagToPresence(flag: Nullable<boolean>): Presence {
-  if (flag === null) return "any";
-  return flag ? "yes" : "no";
 }
 
 function GenreField({ draft, facets, onChange }: DimensionFieldProps) {
@@ -368,8 +304,9 @@ function GenreField({ draft, facets, onChange }: DimensionFieldProps) {
   return (
     <FacetField
       dimension="genre"
+      facets={facets}
       onValueChange={(genre) => onChange({ genre })}
-      options={(facets?.options.genre ?? []).map((option) => ({
+      options={(facets.data?.options.genre ?? []).map((option) => ({
         ...option,
         label: nameByKey.get(option.value) ?? option.label,
       }))}
@@ -377,48 +314,6 @@ function GenreField({ draft, facets, onChange }: DimensionFieldProps) {
       value={draft.genre}
     />
   );
-}
-
-function PresenceField({
-  dimension,
-  onChange,
-  value,
-}: {
-  dimension: NotesPresenceDimension;
-  onChange: (value: Nullable<boolean>) => void;
-  value: Nullable<boolean>;
-}) {
-  const t = useTranslations("notes.archive.advancedFilters");
-
-  return (
-    <ChipGroup
-      label={t(`sections.${dimension}`)}
-      mode="single"
-      onValueChange={(next) => {
-        const match = PRESENCE_OPTIONS.find((option) => option === next);
-        if (match !== undefined) onChange(presenceToFlag(match));
-      }}
-      options={PRESENCE_OPTIONS.map((option) => ({
-        label: t(`presence.${option}`),
-        value: option,
-      }))}
-      size="sm"
-      value={flagToPresence(value)}
-    />
-  );
-}
-
-function presenceToFlag(presence: Presence): Nullable<boolean> {
-  switch (presence) {
-    case "any":
-      return null;
-    case "no":
-      return false;
-    case "yes":
-      return true;
-    default:
-      return assertNever(presence);
-  }
 }
 
 function ReadingField({ draft, onChange }: DimensionFieldProps) {

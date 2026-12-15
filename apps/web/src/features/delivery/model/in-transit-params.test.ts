@@ -4,6 +4,7 @@ import type { DeliveryAdvancedState, DeliveryQueryState } from "./in-transit-par
 
 import {
   countActiveDeliveryDimensions,
+  countDeliveryFilters,
   DELIVERY_ADVANCED_EMPTY,
   DELIVERY_FILTER_DEFAULT,
   DELIVERY_PAGE_SIZE,
@@ -100,6 +101,32 @@ describe("spotting a backwards range", () => {
       hasInvalidDeliveryRange(advanced({ orderedFrom: "2026-08-10", orderedTo: "2026-08-01" })),
     ).toBe(true);
     expect(hasInvalidDeliveryRange(advanced({ booksMax: 1, booksMin: 4 }))).toBe(true);
+  });
+
+  it("leaves a backwards total unchecked while no currency is chosen", () => {
+    expect(hasInvalidDeliveryRange(advanced({ priceMax: 100, priceMin: 500 }))).toBe(false);
+  });
+
+  it("leaves a backwards total unchecked while several currencies are chosen", () => {
+    expect(
+      hasInvalidDeliveryRange(advanced({ currency: ["UAH", "USD"], priceMax: 100, priceMin: 500 })),
+    ).toBe(false);
+  });
+
+  it("rejects a backwards total once one currency gates it", () => {
+    expect(
+      hasInvalidDeliveryRange(advanced({ currency: ["UAH"], priceMax: 100, priceMin: 500 })),
+    ).toBe(true);
+  });
+
+  it.each<Partial<DeliveryAdvancedState>>([
+    { booksMin: Number.NaN },
+    { booksMax: Number.NaN, booksMin: 2 },
+    { currency: ["UAH"], priceMin: Number.NaN },
+    { orderedFrom: "2026-13-01" },
+    { expectedTo: "2026-02-30" },
+  ])("rejects a bound that is not a real value in %o", (overrides) => {
+    expect(hasInvalidDeliveryRange(advanced(overrides))).toBe(true);
   });
 });
 
@@ -250,6 +277,12 @@ describe("the exact order filters arriving from the statistics page", () => {
   it("clears together with the other advanced filters", () => {
     expect(DELIVERY_ADVANCED_EMPTY.orderId).toBeNull();
     expect(DELIVERY_ADVANCED_EMPTY.orderState).toBeNull();
+  });
+
+  it("stays off the filter badge, which counts only the panel groups", () => {
+    const pinned = advanced({ orderId: ORDER_ID, orderState: "shipped", store: ["Yakaboo"] });
+
+    expect(countDeliveryFilters(pinned)).toBe(1);
   });
 });
 

@@ -139,7 +139,7 @@ describe("toPublishersListQuery", () => {
 });
 
 describe("advanced filters", () => {
-  it("counts non-default geography, source and each true boolean", () => {
+  it("counts non-default geography, source and the books group once each", () => {
     expect(countActivePublisherAdvancedFilters(EMPTY_PUBLISHERS_ADVANCED_FILTERS)).toBe(0);
     expect(
       countActivePublisherAdvancedFilters({
@@ -149,7 +149,18 @@ describe("advanced filters", () => {
         hasWantToRead: true,
         source: "global",
       }),
-    ).toBe(4);
+    ).toBe(3);
+  });
+
+  it("counts the books group once however many of its conditions are on", () => {
+    expect(
+      countActivePublisherAdvancedFilters({
+        ...EMPTY_PUBLISHERS_ADVANCED_FILTERS,
+        hasQueue: true,
+        hasRatedBooks: true,
+        hasWantToRead: true,
+      }),
+    ).toBe(1);
   });
 
   it("does not count q or the quick filter", () => {

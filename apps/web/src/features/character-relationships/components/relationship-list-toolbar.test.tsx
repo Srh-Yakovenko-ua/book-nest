@@ -4,6 +4,7 @@ import type { Nullable } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,6 +43,13 @@ type ScopeCase = {
 };
 
 const copy = messages.relationships;
+const filtersCopy = messages.common.filters;
+
+const translateFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
+});
 
 const BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 const FILTERED_BOOK_ID = "7b7b7b7b-0000-4000-8000-000000000004";
@@ -106,8 +114,8 @@ function listRequests(): URL[] {
 }
 
 async function openFilters(): Promise<HTMLElement> {
-  await userEvent.click(screen.getByRole("button", { name: copy.filters.trigger }));
-  return screen.findByRole("dialog", { name: copy.filters.title });
+  await userEvent.click(screen.getByRole("button", { name: filtersCopy.trigger }));
+  return screen.findByRole("dialog", { name: filtersCopy.title });
 }
 
 function renderList({
@@ -175,9 +183,16 @@ describe("RelationshipList URL criteria", () => {
 
     await waitForFirstRequest();
     expect(lastListRequest().has("intensities")).toBe(false);
+    expect(screen.getByRole("button", { name: filtersCopy.trigger })).toBeInTheDocument();
+  });
+
+  it("counts two types and a status as two active filters on the filters button", async () => {
+    renderList({ search: "?relType=ally_of,friend_of&relStatus=ended" });
+
+    await waitForFirstRequest();
     expect(
-      screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`, "u") }),
-    ).toHaveTextContent(new RegExp(`^${copy.filters.trigger}$`, "u"));
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
+    ).toBeInTheDocument();
   });
 
   it("ignores rel values it does not know and falls back to the defaults", async () => {
@@ -258,7 +273,7 @@ describe("RelationshipList URL criteria", () => {
       }),
     );
     await userEvent.click(sheet.getByRole("radio", { name: copy.filters.canonical.nonCanonical }));
-    await userEvent.click(sheet.getByRole("button", { name: copy.filters.apply }));
+    await userEvent.click(sheet.getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(lastUrl(events).get("relStatus")).toBe("ended"));
     expect(lastUrl(events).get("relCanon")).toBe("false");
@@ -331,8 +346,12 @@ describe("RelationshipList book filter", () => {
   });
 
   it.each([
-    { expected: /^Фільтри$/u, name: "no number for the book alone", search: "" },
-    { expected: /^Фільтри\s*1$/u, name: "only the other filters", search: "&relCanon=true" },
+    { expected: filtersCopy.trigger, name: "no number for the book alone", search: "" },
+    {
+      expected: translateFilters("triggerCount", { count: 1 }),
+      name: "only the other filters",
+      search: "&relCanon=true",
+    },
   ])("shows $name on the filters button", async ({ expected, search }) => {
     renderList({
       bookOptions: BOOK_OPTIONS,
@@ -341,9 +360,7 @@ describe("RelationshipList book filter", () => {
     });
     await waitForFirstRequest();
 
-    expect(
-      screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`, "u") }),
-    ).toHaveTextContent(expected);
+    expect(screen.getByRole("button", { name: expected })).toBeInTheDocument();
   });
 
   it("keeps the book of the URL when other filters are applied", async () => {
@@ -358,7 +375,7 @@ describe("RelationshipList book filter", () => {
 
     const sheet = within(await openFilters());
     await userEvent.click(sheet.getByRole("radio", { name: copy.filters.canonical.canonical }));
-    await userEvent.click(sheet.getByRole("button", { name: copy.filters.apply }));
+    await userEvent.click(sheet.getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(lastUrl(events).get("relCanon")).toBe("true"));
     expect(lastUrl(events).get("relBook")).toBe(FILTERED_BOOK_ID);
@@ -377,8 +394,8 @@ describe("RelationshipList book filter", () => {
     await waitForFirstRequest();
 
     const sheet = within(await openFilters());
-    await userEvent.click(sheet.getByRole("button", { name: copy.filters.clear }));
-    await userEvent.click(sheet.getByRole("button", { name: copy.filters.apply }));
+    await userEvent.click(sheet.getByRole("button", { name: filtersCopy.reset }));
+    await userEvent.click(sheet.getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(Array.from(lastUrl(events).keys())).toEqual(["tab"]));
     await waitFor(() => expect(lastListRequest().has("bookId")).toBe(false));

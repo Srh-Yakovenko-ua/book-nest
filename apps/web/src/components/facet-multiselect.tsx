@@ -15,6 +15,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
 export type FacetOption = {
@@ -23,12 +24,16 @@ export type FacetOption = {
   value: string;
 };
 
+export type FacetOptionsStatus = "error" | "pending" | "success";
+
 type FacetMultiselectProps = {
-  emptyText: string;
+  emptyText?: string;
+  fallbackLabel?: (value: string) => string;
   hideSelection?: boolean;
   isSearching?: boolean;
   label: string;
   onOpenChange?: (open: boolean) => void;
+  onRetry?: () => void;
   onSearchChange?: (next: string) => void;
   onValueChange: (next: string[]) => void;
   options: FacetOption[];
@@ -37,15 +42,20 @@ type FacetMultiselectProps = {
   searchingText?: string;
   searchPlaceholder: string;
   selectedText: (count: number) => string;
+  status?: FacetOptionsStatus;
   value: string[];
 };
 
+type ListNotice = "empty" | "error" | "loading";
+
 export function FacetMultiselect({
   emptyText,
+  fallbackLabel,
   hideSelection = false,
   isSearching,
   label,
   onOpenChange,
+  onRetry,
   onSearchChange,
   onValueChange,
   options,
@@ -54,9 +64,11 @@ export function FacetMultiselect({
   searchingText,
   searchPlaceholder,
   selectedText,
+  status = "success",
   value,
 }: FacetMultiselectProps) {
-  const t = useTranslations("facetMultiselect");
+  const t = useTranslations("common.filters");
+  const tCommon = useTranslations("common");
   const triggerId = useId();
   const labelId = `${triggerId}-label`;
   const valueId = `${triggerId}-value`;
@@ -69,13 +81,26 @@ export function FacetMultiselect({
     ...options.filter((option) => pinnedOnOpen.has(option.value)),
     ...options.filter((option) => !pinnedOnOpen.has(option.value)),
   ];
+  const notice = listNotice();
 
   function labelOf(optionValue: string) {
-    return (
-      options.find((option) => option.value === optionValue)?.label ??
-      resolveLabel?.(optionValue) ??
-      optionValue
-    );
+    const knownLabel =
+      options.find((option) => option.value === optionValue)?.label ?? resolveLabel?.(optionValue);
+    if (knownLabel !== undefined) return knownLabel;
+    if (status === "pending") return tCommon("loading");
+    return fallbackLabel?.(optionValue) ?? optionValue;
+  }
+
+  function listNotice(): ListNotice {
+    if (status === "error") return "error";
+    if (status === "pending" && options.length === 0) return "loading";
+    return "empty";
+  }
+
+  function emptyMessage() {
+    if (isSearching === true) return searchingText ?? tCommon("loading");
+    if (term.trim() !== "") return t("noResults");
+    return emptyText ?? t("emptyScope");
   }
 
   function triggerText() {
@@ -87,8 +112,10 @@ export function FacetMultiselect({
 
   function statusText() {
     if (!open) return "";
+    if (notice === "error") return t("loadError");
+    if (notice === "loading") return tCommon("loading");
     if (isSearching === true && searchingText !== undefined) return searchingText;
-    if (orderedOptions.length === 0) return emptyText;
+    if (orderedOptions.length === 0) return emptyMessage();
     return "";
   }
 
@@ -127,6 +154,7 @@ export function FacetMultiselect({
           <Button
             aria-labelledby={`${labelId} ${valueId}`}
             className="h-10 w-full justify-between"
+            type="button"
             variant="secondary"
           >
             <span className="sr-only" id={labelId}>
@@ -148,14 +176,13 @@ export function FacetMultiselect({
         <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
           <Command label={label} shouldFilter={!searchesOnServer}>
             <CommandInput
-              onValueChange={searchesOnServer ? handleTermChange : undefined}
+              onValueChange={handleTermChange}
               placeholder={searchPlaceholder}
-              value={searchesOnServer ? term : undefined}
+              value={term}
             />
+            <FacetListNotice notice={notice} onRetry={onRetry} />
             <CommandList label={label}>
-              <CommandEmpty>
-                {isSearching === true ? (searchingText ?? emptyText) : emptyText}
-              </CommandEmpty>
+              {notice === "empty" ? <CommandEmpty>{emptyMessage()}</CommandEmpty> : null}
               {orderedOptions.map((option) => (
                 <CommandItem
                   aria-checked={selected.has(option.value)}
@@ -174,7 +201,13 @@ export function FacetMultiselect({
                   />
                   <span className="min-w-0 flex-1 truncate font-medium">{option.label}</span>
                   {option.count === undefined ? null : (
-                    <Badge className="min-w-8 justify-center tabular-nums" variant="primary">
+                    <Badge
+                      className={cn(
+                        "min-w-8 justify-center tabular-nums",
+                        option.count === 0 && "text-muted-foreground",
+                      )}
+                      variant={option.count === 0 ? "outline" : "primary"}
+                    >
                       {option.count}
                     </Badge>
                   )}
@@ -195,7 +228,7 @@ export function FacetMultiselect({
               >
                 <span className="truncate">{selectedLabel}</span>
                 <button
-                  aria-label={t("remove", { label: selectedLabel })}
+                  aria-label={t("removeOption", { label: selectedLabel })}
                   className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border border-transparent text-tag-foreground opacity-60 transition-[opacity,background-color] hover:bg-ink/10 hover:opacity-100 focus-visible:border-ring focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   onClick={() => remove(selectedValue)}
                   type="button"
@@ -212,4 +245,39 @@ export function FacetMultiselect({
       </span>
     </div>
   );
+}
+
+function FacetListNotice({ notice, onRetry }: { notice: ListNotice; onRetry?: () => void }) {
+  const t = useTranslations("common.filters");
+  const tCommon = useTranslations("common");
+
+  switch (notice) {
+    case "empty":
+      return null;
+    case "error":
+      return (
+        <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-sm">
+          <span className="text-error">{t("loadError")}</span>
+          {onRetry === undefined ? null : (
+            <Button
+              onClick={onRetry}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+              }}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {t("retry")}
+            </Button>
+          )}
+        </div>
+      );
+    case "loading":
+      return (
+        <div className="py-6 text-center text-sm text-muted-foreground">{tCommon("loading")}</div>
+      );
+    default:
+      return assertNever(notice);
+  }
 }

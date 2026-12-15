@@ -15,6 +15,7 @@ import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
+import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +48,6 @@ export function QuotesView() {
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsRegionRef);
 
   const {
-    activeFilterCount,
     applyAdvanced,
     clearFilters,
     facetsParams,
@@ -82,8 +82,10 @@ export function QuotesView() {
         ? tCommon("updating")
         : t("counter", { shown: filterCounts[state.filter], total: filterCounts.all });
 
+  const facetsStatus = facetOptionsStatus(facets);
   const filterChips = useQuotesFilterChips({
     facets: facets.data,
+    facetsStatus,
     onApplyAdvanced: applyAdvanced,
     onSearch: setSearch,
     state,
@@ -142,16 +144,17 @@ export function QuotesView() {
           isPending={quotes.isPending}
           toolbar={
             <QuotesToolbar
-              activeFilterCount={activeFilterCount}
               chips={filterChips}
               counter={counter}
               counts={filterCounts}
               countsPending={facets.isPending}
               facets={facets.data}
+              facetsStatus={facetsStatus}
               filter={state.filter}
               onApplyAdvanced={applyAdvanced}
               onClearAll={clearFilters}
               onFilterChange={setFilter}
+              onRetryFacets={() => void facets.refetch()}
               onSearch={setSearch}
               onSortChange={setSort}
               onViewChange={setView}

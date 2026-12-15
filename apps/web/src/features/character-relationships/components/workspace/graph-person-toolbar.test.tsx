@@ -59,7 +59,7 @@ describe("GraphPersonToolbar sections", () => {
       within(surroundings).getByRole("radiogroup", { name: copy.depth.label }),
     ).toBeInTheDocument();
     expect(
-      within(surroundings).getByRole("button", { name: copy.filters.trigger }),
+      within(surroundings).getByRole("button", { name: messages.common.filters.trigger }),
     ).toBeInTheDocument();
   });
 

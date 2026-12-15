@@ -99,11 +99,38 @@ describe("wishlistRangeFlags", () => {
 
   it("flags an inverted range", () => {
     expect(wishlistRangeFlags(stateWith({ priceMax: 100, priceMin: 500 })).price).toBe(true);
-    expect(isWishlistRangeValid(stateWith({ priceMax: 100, priceMin: 500 }))).toBe(false);
+    expect(
+      isWishlistRangeValid(stateWith({ currency: ["UAH"], priceMax: 100, priceMin: 500 })),
+    ).toBe(false);
+  });
+
+  it("leaves an inverted price unchecked while no currency is chosen", () => {
+    expect(isWishlistRangeValid(stateWith({ priceMax: 100, priceMin: 500 }))).toBe(true);
+  });
+
+  it("leaves an inverted price unchecked while several currencies are chosen", () => {
+    expect(
+      isWishlistRangeValid(stateWith({ currency: ["UAH", "USD"], priceMax: 100, priceMin: 500 })),
+    ).toBe(true);
   });
 
   it("accepts a range whose ends are equal", () => {
     expect(isWishlistRangeValid(stateWith({ yearMax: 2020, yearMin: 2020 }))).toBe(true);
+  });
+
+  it.each<Partial<WishlistQueryState>>([
+    { yearMin: Number.NaN },
+    { yearMax: Number.NaN, yearMin: 2000 },
+    { pagesMax: Number.NaN },
+    { pagesMax: 300, pagesMin: Number.NaN },
+  ])("rejects a range with a bound that is not a number in %o", (patch) => {
+    expect(isWishlistRangeValid(stateWith(patch))).toBe(false);
+  });
+
+  it("rejects a price bound that is not a number once one currency is chosen", () => {
+    expect(isWishlistRangeValid(stateWith({ currency: ["UAH"], priceMin: Number.NaN }))).toBe(
+      false,
+    );
   });
 });
 

@@ -24,8 +24,8 @@ export function LoanContactsToolbar({ counts, countsPending, query }: LoanContac
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="sm:flex-1">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <div className="min-w-0 flex-1">
           <DebouncedSearchInput
             clearLabel={t("searchClear")}
             label={t("searchLabel")}

@@ -39,7 +39,8 @@ vi.mock("@/i18n/navigation", () => ({
 
 const copy = messages.readingQueue;
 const stats = messages.readingQueue.stats;
-const filters = messages.books.library.filters;
+const filters = messages.common.filters;
+const pageRange = messages.books.library.filters.range;
 const readingStatus = messages.books.readingStatus.options;
 const volume = messages.readingQueue.volume;
 const summaryError = messages.common.summaryError;
@@ -393,6 +394,25 @@ describe("ReadingQueueView", () => {
     expect(
       within(dialog).queryByRole("button", { name: readingStatus.rereading }),
     ).not.toBeInTheDocument();
+  });
+
+  it("disables Apply and names the reason while the typed page range is inverted", async () => {
+    mockQueue(twoPriorityItems());
+
+    renderQueue();
+    await screen.findByText("Пріоритетна");
+
+    await userEvent.click(screen.getByRole("button", { name: filters.trigger }));
+    const dialog = await screen.findByRole("dialog", { name: filters.title });
+    const apply = within(dialog).getByRole("button", { name: filters.apply });
+    expect(apply).toBeEnabled();
+
+    const pagesFrom = within(dialog).getByRole("textbox", { name: pageRange.pagesMin });
+    await userEvent.type(pagesFrom, "500");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: pageRange.pagesMax }), "100");
+
+    expect(apply).toBeDisabled();
+    expect(pagesFrom).toHaveAccessibleDescription(filters.rangeError);
   });
 
   it("keeps the drag handle live while the queue carries no filter", async () => {

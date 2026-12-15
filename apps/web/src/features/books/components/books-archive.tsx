@@ -15,10 +15,11 @@ import type { LibraryPresence } from "../api/use-library-presence";
 import type { LibraryBook } from "../model/library-book";
 import type { LibraryPublisherContext, LibraryScope } from "../model/library-query";
 
+import { useBookFacets } from "../api/use-book-facets";
 import { useLibraryBooks } from "../api/use-books";
 import { useLibraryOverview } from "../api/use-library-overview";
 import { useLibraryQuickCounts } from "../api/use-library-quick-counts";
-import { useSelectedTags } from "../api/use-tags-search";
+import { useSelectedTagsLookup } from "../api/use-tags-search";
 import { useLibraryActions } from "../hooks/use-library-actions";
 import { useLibraryBookLabels } from "../hooks/use-library-book-labels";
 import { toLibraryBook } from "../model/library-book";
@@ -28,7 +29,7 @@ import {
   quickFilterPatch,
   toLibraryQuickCountsParams,
 } from "../model/library-quick-filters";
-import { countAdvancedFilterChips, useLibraryFilterChips } from "../model/use-library-filter-chips";
+import { useLibraryFilterChips } from "../model/use-library-filter-chips";
 import { useLibraryQuery } from "../model/use-library-query";
 import { LibraryAdvancedFilters } from "./library-advanced-filters";
 import { LibraryArchiveView } from "./library-archive-view";
@@ -79,26 +80,38 @@ export function BooksArchive({
   const quickCounts = useLibraryQuickCounts(toLibraryQuickCountsParams(library.listParams, scope));
   const overview = useLibraryOverview(scope, publisherContext);
   const genres = useGenres();
-  const selectedTags = useSelectedTags(library.state.tag);
+  const facets = useBookFacets(scope, "", publisherContext);
+  const selectedTags = useSelectedTagsLookup(library.state.tag);
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
 
   const actions = useLibraryActions();
   const labels = useLibraryBookLabels();
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
+  const authorNameById = new Map(
+    (facets.data?.authors ?? []).map((author) => [author.id, author.name]),
+  );
 
   function rememberEntity(id: string, name: string) {
     setEntityLabels((prev) => (prev[id] === name ? prev : { ...prev, [id]: name }));
   }
 
   function resolveEntityName(id: string): string | undefined {
-    return entityLabels[id] ?? selectedTags.get(id)?.name;
+    return entityLabels[id] ?? selectedTags.tags.get(id)?.name;
   }
 
   const filterChips = useLibraryFilterChips({
-    genreName: (key) => genreNameByKey.get(key) ?? key,
-    resolveEntityName,
-    resolveTag: (id) => selectedTags.get(id),
+    labelSources: {
+      authorName: (id) => authorNameById.get(id),
+      genreName: (key) => genreNameByKey.get(key),
+      pending: {
+        authors: facets.isPending,
+        genres: genres.isPending,
+        tags: selectedTags.isPending,
+      },
+      resolveEntityName,
+      resolveTag: (id) => selectedTags.tags.get(id),
+    },
     setState: library.setState,
     state: library.state,
   });
@@ -132,7 +145,6 @@ export function BooksArchive({
       activeFilters={<ActiveFilters chips={filterChips} onClearAll={library.clearAll} />}
       advancedFilters={
         <LibraryAdvancedFilters
-          activeCount={countAdvancedFilterChips(filterChips)}
           onRememberEntity={rememberEntity}
           publisherContext={publisherContext}
           resolveEntityName={resolveEntityName}

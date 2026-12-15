@@ -28,7 +28,8 @@ export function CharactersSpeciesFilter({
   value,
 }: CharactersSpeciesFilterProps) {
   const t = useTranslations("characters.catalog.filters");
-  const tActive = useTranslations("characters.activeFilters");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
   const debouncedTerm = useDebouncedValue(term, SPECIES_SEARCH.debounceMs);
@@ -55,7 +56,7 @@ export function CharactersSpeciesFilter({
       options={options}
       placeholder={t("speciesPlaceholder")}
       resolveLabel={(id) =>
-        names.resolve(id) ?? (names.isPending ? tActive("pending") : tActive("unknown"))
+        names.resolve(id) ?? (names.isPending ? tCommon("loading") : tUnavailable("value"))
       }
       searchingText={t("speciesSearching")}
       searchPlaceholder={t("speciesSearch")}

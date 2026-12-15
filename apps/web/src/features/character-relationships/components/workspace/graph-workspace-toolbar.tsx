@@ -58,7 +58,6 @@ export function GraphWorkspaceToolbar({
   widthClass,
 }: GraphWorkspaceToolbarProps) {
   const t = useTranslations("relationships.workspace");
-  const tBar = useTranslations("relationships.workspace.genealogy.bar");
   const isShort = useIsShortViewport();
   const isTree = params.view === "tree";
   const isGenealogy = isTree && params.treeScope === "full";
@@ -74,7 +73,6 @@ export function GraphWorkspaceToolbar({
       <GraphNetworkToolbar
         filters={{
           onChange: actions.setNetworkFilters,
-          onReset: actions.resetNetworkFilters,
           triggerId: filtersTriggerId,
           values: {
             categories: params.categories,
@@ -123,11 +121,6 @@ export function GraphWorkspaceToolbar({
   if (isGenealogy) {
     const linkTypes = (
       <GraphTreeFiltersPanel
-        labels={{
-          counted: (count) => tBar("linkTypesCount", { count }),
-          plain: tBar("linkTypes"),
-          title: tBar("linkTypes"),
-        }}
         onChange={onTreeOptionsChange}
         options={treeOptions}
         triggerId={filtersTriggerId}

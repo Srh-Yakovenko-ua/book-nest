@@ -43,7 +43,18 @@ const COPY = {
   updating: messages.common.updating,
 };
 
+const FILTERS = messages.common.filters;
+
+const LIBRARY_CHIPS = messages.books.library.activeFilters;
+
+const CHIP_IDS = {
+  author: "7c1e5a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d",
+  publisher: "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+  tag: "3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c6d",
+} as const;
+
 let libraryTotal: number;
+let respondToBookFacets: () => Promise<Response>;
 let respondToOverview: () => Promise<Response>;
 let respondToWishlist: (url: string) => Promise<Response>;
 
@@ -99,6 +110,7 @@ function wishlistOf(books: WishlistBookView[], summary?: Partial<WishlistSummary
 
 beforeEach(() => {
   libraryTotal = 3;
+  respondToBookFacets = () => Promise.resolve(jsonResponse({ authors: [], genres: [] }));
   respondToOverview = () => Promise.resolve(jsonResponse(overviewOf(libraryTotal)));
   respondToWishlist = () => Promise.resolve(jsonResponse(wishlistOf([makeWishlistBook()])));
   fetchMock.mockReset();
@@ -109,6 +121,7 @@ beforeEach(() => {
     if (url.includes("/api/books/wishlist/facets")) {
       return Promise.resolve(jsonResponse({ stores: [] }));
     }
+    if (url.includes("/api/books/facets?scope=wishlist")) return respondToBookFacets();
     if (url.includes("/api/tags")) {
       return Promise.resolve(
         jsonResponse({ items: [], page: 1, pagesCount: 1, pageSize: 20, totalCount: 0 }),
@@ -412,7 +425,7 @@ describe("BooksToBuyView", () => {
       name: "Посилання та ціни",
     });
     await userEvent.click(within(chips).getByRole("radio", { name: "Є посилання" }));
-    await userEvent.click(screen.getByRole("button", { name: "Застосувати фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: FILTERS.apply }));
 
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes("link=has_links"))).toBe(
@@ -496,5 +509,147 @@ describe("BooksToBuyView", () => {
     await userEvent.click(screen.getByRole("button", { name: COPY.retry }));
 
     await waitFor(() => expect(wishlistCallCount()).toBeGreaterThan(callsBeforeRetry));
+  });
+});
+
+describe("BooksToBuyView filter chip names", () => {
+  const authorChip = (name: string) => LIBRARY_CHIPS.author.replace("{name}", name);
+
+  async function activeChips() {
+    return screen.findByRole("group", { name: FILTERS.activeLabel });
+  }
+
+  it("names the author from the wishlist book facets", async () => {
+    respondToBookFacets = () =>
+      Promise.resolve(
+        jsonResponse({
+          authors: [{ count: 2, id: CHIP_IDS.author, name: "Ліна Костенко" }],
+          genres: [],
+        }),
+      );
+
+    renderWishlist(`?author=${CHIP_IDS.author}`);
+
+    expect(
+      await within(await activeChips()).findByText(authorChip("Ліна Костенко")),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the author chip as loading while the book facets are on the way", async () => {
+    respondToBookFacets = () => new Promise<Response>(() => undefined);
+
+    renderWishlist(`?author=${CHIP_IDS.author}`);
+
+    const chips = within(await activeChips());
+    expect(chips.getByText(authorChip(messages.common.loading))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CHIP_IDS.author))).not.toBeInTheDocument();
+  });
+
+  it("calls the author unavailable, never by its id, when the book facets fail", async () => {
+    respondToBookFacets = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+
+    renderWishlist(`?author=${CHIP_IDS.author}`);
+
+    const chips = within(await activeChips());
+    expect(await chips.findByText(authorChip(FILTERS.unavailable.author))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CHIP_IDS.author))).not.toBeInTheDocument();
+  });
+
+  it("calls a genre the catalog does not know unavailable, never by its key", async () => {
+    renderWishlist("?genre=unknown_key");
+
+    const chips = within(await activeChips());
+    expect(await chips.findByText(FILTERS.unavailable.genre)).toBeInTheDocument();
+    expect(screen.queryByText(/unknown_key/)).not.toBeInTheDocument();
+  });
+
+  it("calls a tag the tag lookup does not return unavailable", async () => {
+    renderWishlist(`?tag=${CHIP_IDS.tag}`);
+
+    const chips = within(await activeChips());
+    expect(await chips.findByText(FILTERS.unavailable.tag)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CHIP_IDS.tag))).not.toBeInTheDocument();
+  });
+
+  it("calls a publisher with no known name unavailable", async () => {
+    renderWishlist(`?publisher=${CHIP_IDS.publisher}`);
+
+    const chips = within(await activeChips());
+    expect(
+      chips.getByText(LIBRARY_CHIPS.publisher.replace("{name}", FILTERS.unavailable.publisher)),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(CHIP_IDS.publisher))).not.toBeInTheDocument();
+  });
+});
+
+describe("BooksToBuyView filter panel", () => {
+  const PRICE_SECTION = messages.booksToBuy.filters.sections.price;
+
+  function priceBounds(panel: HTMLElement) {
+    const priceSection = within(panel).getByRole("group", { name: PRICE_SECTION });
+    const [from, to] = within(priceSection).getAllByRole("textbox");
+    if (from === undefined || to === undefined) throw new Error("the price range has no inputs");
+    return { from, to };
+  }
+
+  async function openPanel() {
+    await userEvent.click(
+      await screen.findByRole("button", { name: new RegExp(`^${FILTERS.trigger}`) }),
+    );
+    return screen.findByRole("dialog", { name: FILTERS.title });
+  }
+
+  it("opens the more section on an inverted year range, shows why and blocks Apply", async () => {
+    renderWishlist("?yearMin=2020&yearMax=2000");
+
+    const panel = within(await openPanel());
+
+    expect(panel.getByText(FILTERS.rangeError)).toBeVisible();
+    expect(panel.getByRole("button", { name: FILTERS.apply })).toBeDisabled();
+  });
+
+  it("opens the more section on an inverted pages range, shows why and blocks Apply", async () => {
+    renderWishlist("?pagesMin=500&pagesMax=100");
+
+    const panel = within(await openPanel());
+
+    expect(panel.getByText(FILTERS.rangeError)).toBeVisible();
+    expect(panel.getByRole("button", { name: FILTERS.apply })).toBeDisabled();
+  });
+
+  it("blocks Apply on an inverted price with exactly one currency", async () => {
+    renderWishlist("?currency=UAH&priceMin=500&priceMax=100");
+
+    const panel = within(await openPanel());
+
+    expect(panel.getByText(FILTERS.rangeError)).toBeVisible();
+    expect(panel.getByRole("button", { name: FILTERS.apply })).toBeDisabled();
+  });
+
+  it("leaves a locked price unchecked while two currencies are chosen", async () => {
+    renderWishlist("?currency=UAH,USD&priceMin=500&priceMax=100");
+
+    const dialog = await openPanel();
+    const panel = within(dialog);
+
+    expect(priceBounds(dialog).from).toBeDisabled();
+    expect(panel.queryByText(FILTERS.rangeError)).not.toBeInTheDocument();
+    expect(panel.getByRole("button", { name: FILTERS.apply })).toBeEnabled();
+  });
+
+  it("writes the typed price range to the URL on Apply", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderWishlist("?currency=UAH", onUrlUpdate);
+    const dialog = await openPanel();
+
+    await userEvent.type(priceBounds(dialog).from, "100");
+    await userEvent.type(priceBounds(dialog).to, "500");
+    await userEvent.click(within(dialog).getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalledTimes(1));
+    const url = onUrlUpdate.mock.lastCall?.[0].searchParams;
+    expect(url?.get("priceMin")).toBe("100");
+    expect(url?.get("priceMax")).toBe("500");
+    expect(url?.get("currency")).toBe("UAH");
   });
 });

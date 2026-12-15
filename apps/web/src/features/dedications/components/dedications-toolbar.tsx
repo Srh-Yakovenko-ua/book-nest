@@ -64,6 +64,7 @@ export function DedicationsToolbar({
 }: DedicationsToolbarProps) {
   const t = useTranslations("dedications.toolbar");
   const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const tFilter = useTranslations("dedications.filter");
   const tSort = useTranslations("dedications.sort");
   const tSortMobile = useTranslations("dedications.sort.mobile");
@@ -73,7 +74,11 @@ export function DedicationsToolbar({
 
   const genreNameByKey = new Map((genres.data ?? []).map((entry) => [entry.key, entry.name]));
   const genreOptions = availableGenres
-    .map((key) => ({ key, name: genreNameByKey.get(key) ?? key }))
+    .map((key) => ({
+      key,
+      name:
+        genreNameByKey.get(key) ?? (genres.isPending ? tCommon("loading") : tUnavailable("genre")),
+    }))
     .sort((left, right) => left.name.localeCompare(right.name, locale));
 
   return (

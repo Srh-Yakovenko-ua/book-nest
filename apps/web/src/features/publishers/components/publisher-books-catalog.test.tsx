@@ -7,6 +7,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { PublisherBooksCatalog } from "./publisher-books-catalog";
@@ -179,6 +180,10 @@ describe("PublisherBooksCatalog", () => {
 
     expect(await screen.findByText("Немає книг за вибраними фільтрами")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Очистити фільтри" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Очистити все" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Очистити все" })).toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: messages.common.filters.activeLabel });
+    expect(
+      within(chips).getByRole("button", { name: messages.common.filters.clearAll }),
+    ).toBeInTheDocument();
   });
 });

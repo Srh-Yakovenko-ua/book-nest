@@ -73,14 +73,15 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof QuotesToolbar>> 
 
   renderWithProviders(
     <QuotesToolbar
-      activeFilterCount={0}
       chips={[]}
       countsPending={false}
       facets={undefined}
+      facetsStatus="success"
       filter="all"
       onApplyAdvanced={vi.fn()}
       onClearAll={vi.fn()}
       onFilterChange={vi.fn()}
+      onRetryFacets={vi.fn()}
       onSearch={vi.fn()}
       onSortChange={onSortChange}
       onViewChange={vi.fn()}

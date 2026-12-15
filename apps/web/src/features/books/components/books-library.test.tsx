@@ -26,7 +26,10 @@ vi.mock("@/i18n/navigation", () => ({
 const QUICK_AXES = ["status", "owner", "bookType", "isFavorite"] as const;
 
 const library = messages.books.library;
+const filterCopy = messages.common.filters;
 const translateLibrary = createTranslator({ locale: "uk", messages, namespace: "books.library" });
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+const FILTER_TRIGGER = new RegExp(`^${filterCopy.trigger}`);
 const INVERTED_YEAR_RANGE = "?yearMin=2020&yearMax=2000";
 const SEARCH_BOOK = makeBookView({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Дюна" });
 
@@ -174,6 +177,11 @@ function mockLibraryTotals({
     }
     return Promise.resolve(jsonResponse([]));
   });
+}
+
+async function openFilterSheet(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: FILTER_TRIGGER }));
+  return screen.findByRole("dialog", { name: filterCopy.title });
 }
 
 function overviewWithTotal(total: number) {
@@ -358,6 +366,84 @@ describe("BooksLibrary inverted range", () => {
     const [request] = listRequests();
     expect(request?.searchParams.has("yearMin")).toBe(false);
     expect(request?.searchParams.has("yearMax")).toBe(false);
+  });
+});
+
+describe("BooksLibrary advanced filters", () => {
+  it("leaves a status that matches a quick preset out of the trigger count", async () => {
+    mockApi();
+    renderLibrary("all", "?status=finished&format=paper");
+
+    expect(
+      await screen.findByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("counts the status on the trigger once no quick preset matches it", async () => {
+    mockApi();
+    renderLibrary("all", "?status=finished,want_to_read&format=paper");
+
+    expect(
+      await screen.findByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("closes an unchanged Apply without a URL update or a list reload", async () => {
+    mockApi();
+    const urlUpdates: URLSearchParams[] = [];
+    renderLibrary("all", "?format=paper", (event) => {
+      urlUpdates.push(event.searchParams);
+    });
+
+    expect(await screen.findByRole("heading", { name: makeBookView().title })).toBeInTheDocument();
+    const listRequestsBefore = listRequests().length;
+    const sheet = await openFilterSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: filterCopy.apply }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(urlUpdates).toHaveLength(0);
+    expect(listRequests()).toHaveLength(listRequestsBefore);
+  });
+
+  it("commits a changed draft in one URL update and reloads the list from the first page", async () => {
+    mockApi();
+    const urlUpdates: URLSearchParams[] = [];
+    renderLibrary("all", "", (event) => {
+      urlUpdates.push(event.searchParams);
+    });
+
+    expect(await screen.findByRole("heading", { name: makeBookView().title })).toBeInTheDocument();
+    const sheet = await openFilterSheet();
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: messages.books.format.options.paper }),
+    );
+    await userEvent.click(within(sheet).getByRole("button", { name: filterCopy.apply }));
+
+    await waitFor(() =>
+      expect(listRequests().at(-1)?.searchParams.getAll("format")).toEqual(["paper"]),
+    );
+    expect(listRequests().at(-1)?.searchParams.get("pageNumber")).toBe("1");
+    expect(urlUpdates).toHaveLength(1);
+    expect(urlUpdates[0]?.getAll("format")).toEqual(["paper"]);
+  });
+
+  it("disables Apply and names the reason while the typed page range is inverted", async () => {
+    mockApi();
+    renderLibrary("all");
+
+    const sheet = await openFilterSheet();
+    const apply = within(sheet).getByRole("button", { name: filterCopy.apply });
+    expect(apply).toBeEnabled();
+
+    const pagesFrom = within(sheet).getByRole("textbox", { name: library.filters.range.pagesMin });
+    await userEvent.type(pagesFrom, "500");
+    await userEvent.type(
+      within(sheet).getByRole("textbox", { name: library.filters.range.pagesMax }),
+      "100",
+    );
+
+    expect(apply).toBeDisabled();
+    expect(pagesFrom).toHaveAccessibleDescription(filterCopy.rangeError);
   });
 });
 

@@ -97,6 +97,7 @@ export function ListDetailsView({
   const t = useTranslations("lists.details");
   const tManage = useTranslations("lists.manage.toast");
   const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const tLibrary = useTranslations("books.library");
   const tFormat = useTranslations("books.format.options");
   const tStatus = useTranslations("books.readingStatus.options");
@@ -116,9 +117,14 @@ export function ListDetailsView({
   const facetGenreNameByKey = new Map(
     (facets.data?.genres ?? []).map((item) => [item.key, item.name]),
   );
+  const missingFacetName = (entity: "author" | "genre") =>
+    facets.isPending ? tCommon("loading") : tUnavailable(entity);
   const chips = useListDetailChips({
-    authorName: (authorId) => authorNameById.get(authorId) ?? authorId,
-    genreName: (key) => facetGenreNameByKey.get(key) ?? key,
+    authorName: (authorId) => authorNameById.get(authorId) ?? missingFacetName("author"),
+    genreName: (key) =>
+      facetGenreNameByKey.get(key) ??
+      genres.data?.find((genre) => genre.key === key)?.name ??
+      missingFacetName("genre"),
     setState: listQuery.setState,
     state: listQuery.state,
   });

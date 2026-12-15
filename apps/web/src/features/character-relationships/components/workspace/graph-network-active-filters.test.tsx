@@ -13,14 +13,14 @@ import { GraphNetworkActiveFilters } from "./graph-network-active-filters";
 const copy = {
   categories: messages.relationships.categories,
   cluster: messages.relationships.workspace.cluster,
-  filters: messages.relationships.workspace.filters,
+  filters: messages.common.filters,
   roles: messages.characters.importance,
 };
 
 const translate = createTranslator({
   locale: "uk",
   messages,
-  namespace: "relationships.workspace.filters",
+  namespace: "common.filters",
 });
 
 const GROUPS = {
@@ -37,11 +37,13 @@ const NO_FILTERS: GraphNetworkFilterValues = {
 };
 
 function activeFilters(): HTMLElement {
-  return screen.getByRole("group", { name: copy.filters.active });
+  return screen.getByRole("group", { name: copy.filters.activeLabel });
 }
 
 function removeButton(label: string): HTMLElement {
-  return within(activeFilters()).getByRole("button", { name: translate("remove", { label }) });
+  return within(activeFilters()).getByRole("button", {
+    name: translate("removeFilter", { label }),
+  });
 }
 
 function renderFilters(overrides: Partial<ComponentProps<typeof GraphNetworkActiveFilters>> = {}) {
@@ -73,7 +75,7 @@ describe("GraphNetworkActiveFilters", () => {
     }
     expect(
       within(activeFilters()).queryByRole("button", {
-        name: translate("remove", { label: GROUPS.lannister.label }),
+        name: translate("removeFilter", { label: GROUPS.lannister.label }),
       }),
     ).not.toBeInTheDocument();
   });
@@ -156,6 +158,6 @@ describe("GraphNetworkActiveFilters", () => {
   it("shows nothing while no filter is active", () => {
     renderFilters();
 
-    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: copy.filters.activeLabel })).not.toBeInTheDocument();
   });
 });

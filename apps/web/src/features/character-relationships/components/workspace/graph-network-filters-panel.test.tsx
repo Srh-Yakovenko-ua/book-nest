@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -10,10 +11,16 @@ import type { GraphNetworkFilterValues } from "../../model/workspace/graph-works
 import { GraphNetworkFiltersPanel } from "./graph-network-filters-panel";
 
 const copy = {
-  filters: messages.relationships.workspace.filters,
+  filters: messages.common.filters,
   network: messages.relationships.workspace.networkControls.filters,
   roles: messages.characters.importance,
 };
+
+const translateFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
+});
 
 const GROUPS = {
   lannister: { key: "0a0a0a0a-0000-4000-8000-000000000002", label: "House Lannister" },
@@ -48,7 +55,7 @@ async function openFilters(): Promise<HTMLElement> {
   await userEvent.click(
     screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`) }),
   );
-  return screen.findByRole("dialog", { name: copy.filters.panel.title });
+  return screen.findByRole("dialog", { name: copy.filters.title });
 }
 
 async function openList(dialog: HTMLElement, section: string): Promise<HTMLElement> {
@@ -62,7 +69,6 @@ function renderPanel(overrides: Partial<ComponentProps<typeof GraphNetworkFilter
       groups={GROUP_OPTIONS}
       onChange={vi.fn()}
       onOpenChange={vi.fn()}
-      onReset={vi.fn()}
       triggerId="graph-network-filters-trigger"
       values={NO_FILTERS}
       {...overrides}
@@ -129,7 +135,7 @@ describe("GraphNetworkFiltersPanel", () => {
     const dialog = await openFilters();
 
     await chooseOption(dialog, copy.network.groups.label, GROUPS.lannister.label);
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       categories: ["family"],
@@ -145,7 +151,7 @@ describe("GraphNetworkFiltersPanel", () => {
     const dialog = await openFilters();
 
     await chooseOption(dialog, copy.network.roles.label, copy.roles.not_specified);
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       ...NO_FILTERS,
@@ -163,14 +169,59 @@ describe("GraphNetworkFiltersPanel", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("resets the filters from its reset button", async () => {
-    const onReset = vi.fn();
-    renderPanel({ onReset, values: { ...NO_FILTERS, networkGroups: [GROUPS.stark.key] } });
+  it("leaves the committed filters alone on reset and keeps the sheet open", async () => {
+    const onChange = vi.fn();
+    renderPanel({ onChange, values: { ...NO_FILTERS, networkGroups: [GROUPS.stark.key] } });
     const dialog = await openFilters();
 
     await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
 
-    expect(onReset).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: copy.filters.title })).toBeInTheDocument();
+  });
+
+  it("applies the default filters once the reset draft is applied", async () => {
+    const onChange = vi.fn();
+    renderPanel({
+      onChange,
+      values: {
+        categories: ["family"],
+        networkGroups: [GROUPS.stark.key],
+        networkRoles: ["major"],
+        types: ["sibling_of"],
+      },
+    });
+    const dialog = await openFilters();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.apply }));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(NO_FILTERS);
+  });
+
+  it("changes nothing when the committed filters are applied unchanged", async () => {
+    const onChange = vi.fn();
+    renderPanel({ onChange, values: { ...NO_FILTERS, networkGroups: [GROUPS.stark.key] } });
+    const dialog = await openFilters();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.apply }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("counts two groups and a role as two active filters on its trigger", () => {
+    renderPanel({
+      values: {
+        ...NO_FILTERS,
+        networkGroups: [GROUPS.stark.key, GROUPS.lannister.key],
+        networkRoles: ["major"],
+      },
+    });
+
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
+    ).toBeInTheDocument();
   });
 
   it.each([

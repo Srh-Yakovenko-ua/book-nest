@@ -5,6 +5,7 @@ import type { DeliveryHistoryAdvancedState, DeliveryHistoryQueryState } from "./
 
 import {
   countActiveHistoryDimensions,
+  countHistoryFilters,
   DELIVERY_HISTORY_ADVANCED_EMPTY,
   DELIVERY_HISTORY_PAGE_SIZE,
   DELIVERY_HISTORY_SORT_DEFAULT,
@@ -12,6 +13,7 @@ import {
   deliveryHistoryParsers,
   hasActiveHistoryFilters,
   hasInvalidHistoryRange,
+  historyFilterValuesOf,
   resolveHistoryPriceCurrency,
   resolveHistorySort,
   toDeliveryHistoryListParams,
@@ -154,6 +156,44 @@ describe("catching a range that runs backwards", () => {
       hasInvalidHistoryRange(advanced({ cancelledFrom: "2026-08-10", cancelledTo: "2026-08-01" })),
     ).toBe(true);
   });
+
+  it("leaves a backwards total unchecked while no currency is chosen", () => {
+    expect(hasInvalidHistoryRange(advanced({ priceMax: 100, priceMin: 500 }))).toBe(false);
+  });
+
+  it("leaves a backwards total unchecked while several currencies are chosen", () => {
+    expect(
+      hasInvalidHistoryRange(advanced({ currency: ["UAH", "USD"], priceMax: 100, priceMin: 500 })),
+    ).toBe(false);
+  });
+
+  it("catches a backwards total once one currency gates it", () => {
+    expect(
+      hasInvalidHistoryRange(advanced({ currency: ["UAH"], priceMax: 100, priceMin: 500 })),
+    ).toBe(true);
+  });
+
+  it.each<Partial<DeliveryHistoryAdvancedState>>([
+    { booksMin: Number.NaN },
+    { booksMax: Number.NaN, booksMin: 2 },
+    { currency: ["UAH"], priceMin: Number.NaN },
+    { from: "2026-13-01" },
+    { cancelledTo: "2026-02-30" },
+  ])("catches a bound that is not a real value in %o", (overrides) => {
+    expect(hasInvalidHistoryRange(advanced(overrides))).toBe(true);
+  });
+
+  it("ignores a backwards terminal range that belongs to the other tab", () => {
+    const state = advanced({ receivedFrom: "2026-08-10", receivedTo: "2026-08-01" });
+
+    expect(hasInvalidHistoryRange(historyFilterValuesOf({ state, tab: "cancelled" }))).toBe(false);
+  });
+
+  it("catches a backwards terminal range on its own tab", () => {
+    const state = advanced({ receivedFrom: "2026-08-10", receivedTo: "2026-08-01" });
+
+    expect(hasInvalidHistoryRange(historyFilterValuesOf({ state, tab: "received" }))).toBe(true);
+  });
 });
 
 describe("resolving the sort", () => {
@@ -282,5 +322,11 @@ describe("the exact order filters arriving from the statistics page", () => {
   it("clears together with the other advanced filters", () => {
     expect(DELIVERY_HISTORY_ADVANCED_EMPTY.orderId).toBeNull();
     expect(DELIVERY_HISTORY_ADVANCED_EMPTY.orderState).toBeNull();
+  });
+
+  it("stays off the filter badge, which counts only the panel groups", () => {
+    const pinned = advanced({ orderId: ORDER_ID, orderState: "cancelled", store: ["Yakaboo"] });
+
+    expect(countHistoryFilters({ state: pinned, tab: "received" })).toBe(1);
   });
 });

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { defaultUserProfileSettings } from "@app/shared";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestQueryClient } from "@/test-utils";
@@ -47,7 +47,7 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-function renderParams(searchParams = "") {
+function renderParams(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {
   currentSearchParams = new URLSearchParams(searchParams);
 
   const queryClient = createTestQueryClient();
@@ -55,7 +55,7 @@ function renderParams(searchParams = "") {
   return renderHook(() => useStatisticsParams(), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>
-        <NuqsTestingAdapter hasMemory searchParams={searchParams}>
+        <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
           {children}
         </NuqsTestingAdapter>
       </QueryClientProvider>
@@ -163,6 +163,21 @@ describe("useStatisticsParams", () => {
 
     await waitFor(() => expect(result.current.filterCount).toBe(2));
     expect(result.current.hasActiveFilters).toBe(true);
+  });
+
+  it("clears every filter, the cancelled toggle included, in one URL update", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    const { result } = renderParams(
+      "?period=last_month&currency=EUR&includeCancelled=true&orderState=received&store=Vivat",
+      onUrlUpdate,
+    );
+    await waitFor(() => expect(result.current.filterCount).toBe(4));
+
+    result.current.clearAllFilters();
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalledTimes(1));
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.toString()).toBe("period=last_month");
+    expect(result.current.filterCount).toBe(0);
   });
 
   it("keeps the budget currency apart from the display currency", async () => {

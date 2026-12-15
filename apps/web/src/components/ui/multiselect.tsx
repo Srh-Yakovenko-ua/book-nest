@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import * as React from "react";
 
@@ -72,6 +73,7 @@ function Multiselect({
   value,
   ...props
 }: MultiselectProps) {
+  const t = useTranslations("common.filters");
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -130,7 +132,7 @@ function Multiselect({
               </span>
               {disabled ? null : (
                 <button
-                  aria-label={`Прибрати ${option.label}`}
+                  aria-label={t("removeOption", { label: option.label })}
                   className="relative grid size-[17px] shrink-0 cursor-pointer place-items-center rounded-full text-tag-foreground opacity-60 transition-[opacity,background-color] after:absolute after:-inset-1 hover:bg-ink/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                   data-slot="multiselect-remove"
                   onClick={() => toggle(option.value)}

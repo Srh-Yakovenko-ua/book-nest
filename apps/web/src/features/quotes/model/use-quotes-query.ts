@@ -1,10 +1,11 @@
 "use client";
 
-import type { Nullable, QuoteFilter, QuoteSort } from "@app/shared";
+import type { QuoteFilter, QuoteSort } from "@app/shared";
 
 import { useQueryStates } from "nuqs";
 
 import type {
+  QuotesAdvancedPatch,
   QuotesFacetsParams,
   QuotesListParams,
   QuotesQueryState,
@@ -12,7 +13,6 @@ import type {
 } from "./quotes-query";
 
 import {
-  activeQuoteFilterCount,
   hasActiveQuotesFilters,
   QUOTES_FILTERS_RESET,
   quotesQueryParsers,
@@ -20,15 +20,7 @@ import {
   toQuotesListParams,
 } from "./quotes-query";
 
-export type QuotesAdvancedPatch = {
-  author: string[];
-  book: string[];
-  createdFrom: Nullable<string>;
-  createdTo: Nullable<string>;
-};
-
 export type UseQuotesQueryResult = {
-  activeFilterCount: number;
   applyAdvanced: (patch: QuotesAdvancedPatch) => void;
   clearFilters: () => void;
   facetsParams: QuotesFacetsParams;
@@ -46,7 +38,6 @@ export function useQuotesQuery(): UseQuotesQueryResult {
   const [state, setState] = useQueryStates(quotesQueryParsers);
 
   return {
-    activeFilterCount: activeQuoteFilterCount(state),
     applyAdvanced: ({ author, book, createdFrom, createdTo }) =>
       void setState({
         author: author.length === 0 ? null : author,

@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 
-import { isStorableOrderId, rangeLabel, storableDay } from "@/lib/filter-chips";
+import { closedRangeLabel, isStorableOrderId, rangeLabel, storableDay } from "@/lib/filter-chips";
 import { formatDate } from "@/lib/format";
 
 import type { DeliveryHistoryAdvancedState, DeliveryHistoryTab } from "./history-params";
@@ -71,6 +71,15 @@ export function useHistoryFilterChips({
       });
   if (orderedLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: storableDay(state.to),
+        min: storableDay(state.from),
+        range: (min, max) =>
+          t("orderedRangeAccessible", {
+            from: formatDate(min, locale),
+            to: formatDate(max, locale),
+          }),
+      }),
       key: "ordered",
       label: orderedLabel,
       onRemove: () => onApplyAdvanced({ ...state, from: null, to: null }),
@@ -88,6 +97,11 @@ export function useHistoryFilterChips({
       });
   if (booksLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: state.booksMax,
+        min: state.booksMin,
+        range: (min, max) => t("booksRangeAccessible", { max, min }),
+      }),
       key: "books",
       label: booksLabel,
       onRemove: () => onApplyAdvanced({ ...state, booksMax: null, booksMin: null }),
@@ -105,6 +119,7 @@ export function useHistoryFilterChips({
 
   for (const value of state.currency) {
     chips.push({
+      accessibleLabel: t("currency", { value }),
       key: `currency:${value}`,
       label: value,
       onRemove: () =>
@@ -123,8 +138,13 @@ export function useHistoryFilterChips({
           range: (min, max) => t("priceRange", { currency: priceCurrency, max, min }),
           to: (value) => t("priceTo", { currency: priceCurrency, max: value }),
         });
-  if (priceRangeLabel !== null) {
+  if (priceCurrency !== null && priceRangeLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: state.priceMax,
+        min: state.priceMin,
+        range: (min, max) => t("priceRangeAccessible", { currency: priceCurrency, max, min }),
+      }),
       key: "total",
       label: priceRangeLabel,
       onRemove: () => onApplyAdvanced({ ...state, priceMax: null, priceMin: null }),
@@ -148,6 +168,15 @@ export function useHistoryFilterChips({
       });
   if (terminalLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: terminal.to,
+        min: terminal.from,
+        range: (min, max) =>
+          t(`${terminalPrefix}RangeAccessible`, {
+            from: formatDate(min, locale),
+            to: formatDate(max, locale),
+          }),
+      }),
       key: "terminal",
       label: terminalLabel,
       onRemove: () =>

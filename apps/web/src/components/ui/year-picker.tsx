@@ -15,12 +15,13 @@ const triggerClassName =
   "flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 const clearClassName =
-  "absolute top-1/2 right-2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
+  "absolute top-1/2 right-2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors after:absolute after:-inset-1 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
 
 type YearPickerClearProps = { clearable: false } | { clearable?: true; clearLabel: string };
 
 type YearPickerProps = YearPickerClearProps & {
   ariaLabel?: string;
+  describedBy?: string;
   id: string;
   invalid?: boolean;
   max: number;
@@ -34,6 +35,7 @@ type YearPickerProps = YearPickerClearProps & {
 
 export function YearPicker({
   ariaLabel,
+  describedBy,
   id,
   invalid,
   max,
@@ -74,8 +76,11 @@ export function YearPicker({
     <Popover onOpenChange={handleOpenChange} open={open}>
       <div className="relative w-full">
         <PopoverTrigger
+          aria-describedby={describedBy}
           aria-invalid={invalid ? true : undefined}
-          aria-label={ariaLabel}
+          aria-label={
+            ariaLabel === undefined || value === null ? ariaLabel : `${ariaLabel}, ${value}`
+          }
           className={cn(triggerClassName, isClearShown && "pr-9")}
           id={id}
           type="button"

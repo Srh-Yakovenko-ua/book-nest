@@ -746,7 +746,7 @@ describe("BookCharactersTab filters", () => {
 
     const chips = await activeFilters();
     await userEvent.click(
-      within(chips).getByRole("button", { name: "Прибрати фільтр Важливість: Центральний" }),
+      within(chips).getByRole("button", { name: "Видалити фільтр: Важливість: Центральний" }),
     );
 
     await waitFor(() => expect(lastRosterQuery().getAll("importance")).toEqual(["major"]));
@@ -760,7 +760,7 @@ describe("BookCharactersTab filters", () => {
     await screen.findByRole("heading", { name: "Ґеральт" });
 
     const chips = await activeFilters();
-    await userEvent.click(within(chips).getByRole("button", { name: "Прибрати фільтр POV" }));
+    await userEvent.click(within(chips).getByRole("button", { name: "Видалити фільтр: POV" }));
 
     await waitFor(() => expect(lastRosterQuery().get("povOnly")).toBeNull());
     expect(lastRosterQuery().get("search")).toBe("Ге");
@@ -781,7 +781,7 @@ describe("BookCharactersTab filters", () => {
     expect(within(chips).getByText("POV")).toBeInTheDocument();
     expect(within(chips).getByText("Важливість: Головний")).toBeInTheDocument();
 
-    await userEvent.click(within(chips).getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(within(chips).getByRole("button", { name: "Скинути все" }));
 
     await waitFor(() => expect(lastRosterQuery().get("search")).toBeNull());
     const query = lastRosterQuery();

@@ -41,7 +41,12 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
-const activeFiltersCopy = messages.books.library.activeFilters;
+const filterCopy = messages.common.filters;
+const activeFiltersCopy = {
+  clearAll: filterCopy.clearAll,
+  label: filterCopy.activeLabel,
+  remove: filterCopy.removeFilter,
+};
 const characterChipsCopy = messages.characters.activeFilters;
 const sheetCopy = messages.characters.catalog.filters;
 const booksCopy = messages.characters.catalog.books;
@@ -669,7 +674,9 @@ describe("CharactersCatalogView active filters", () => {
     expect(within(activeFilters).getByText("Важливість: Головний")).toBeInTheDocument();
     expect(within(activeFilters).getByText("Гендер: Жіноча")).toBeInTheDocument();
     expect(
-      within(activeFilters).getAllByRole("button", { name: /^Прибрати фільтр / }),
+      within(activeFilters).getAllByRole("button", {
+        name: new RegExp(`^${removeFilterLabel("")}`),
+      }),
     ).toHaveLength(3);
   });
 
@@ -890,25 +897,23 @@ describe("CharactersCatalogView tag chip", () => {
     renderCatalog(`tagId=${deepLinkIds.tag}`);
 
     const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
-    expect(
-      within(activeFilters).getByText(tagChip(characterChipsCopy.pending)),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(tagChip(characterChipsCopy.unknown))).not.toBeInTheDocument();
+    expect(within(activeFilters).getByText(tagChip(messages.common.loading))).toBeInTheDocument();
+    expect(screen.queryByText(tagChip(filterCopy.unavailable.tag))).not.toBeInTheDocument();
 
     answerTagLookup();
 
     expect(await within(activeFilters).findByText(tagChip("повільне кохання"))).toBeInTheDocument();
-    expect(screen.queryByText(tagChip(characterChipsCopy.pending))).not.toBeInTheDocument();
-    expect(screen.queryByText(tagChip(characterChipsCopy.unknown))).not.toBeInTheDocument();
+    expect(screen.queryByText(tagChip(messages.common.loading))).not.toBeInTheDocument();
+    expect(screen.queryByText(tagChip(filterCopy.unavailable.tag))).not.toBeInTheDocument();
   });
 
-  it("calls the tag untitled once the lookup answers without it", async () => {
+  it("calls the tag unavailable once the lookup answers without it", async () => {
     renderCatalog(`tagId=${deepLinkIds.tag}`);
 
     const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
 
     expect(
-      await within(activeFilters).findByText(tagChip(characterChipsCopy.unknown)),
+      await within(activeFilters).findByText(tagChip(filterCopy.unavailable.tag)),
     ).toBeInTheDocument();
   });
 });
@@ -931,25 +936,25 @@ describe("CharactersCatalogView species chip", () => {
 
     const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
     expect(
-      within(activeFilters).getByText(speciesChip(characterChipsCopy.pending)),
+      within(activeFilters).getByText(speciesChip(messages.common.loading)),
     ).toBeInTheDocument();
-    expect(screen.queryByText(speciesChip(characterChipsCopy.unknown))).not.toBeInTheDocument();
+    expect(screen.queryByText(speciesChip(filterCopy.unavailable.value))).not.toBeInTheDocument();
 
     answerSpeciesLookup();
 
     expect(await within(activeFilters).findByText(speciesChip(elf.name))).toBeInTheDocument();
-    expect(screen.queryByText(speciesChip(characterChipsCopy.pending))).not.toBeInTheDocument();
-    expect(screen.queryByText(speciesChip(characterChipsCopy.unknown))).not.toBeInTheDocument();
+    expect(screen.queryByText(speciesChip(messages.common.loading))).not.toBeInTheDocument();
+    expect(screen.queryByText(speciesChip(filterCopy.unavailable.value))).not.toBeInTheDocument();
   });
 
-  it("calls the species untitled once the lookup answers without it", async () => {
+  it("calls the species unavailable once the lookup answers without it", async () => {
     respondToList = () => jsonResponse(page([]));
 
     renderCatalog(`speciesId=${elf.id}`);
 
     const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
     expect(
-      await within(activeFilters).findByText(speciesChip(characterChipsCopy.unknown)),
+      await within(activeFilters).findByText(speciesChip(filterCopy.unavailable.value)),
     ).toBeInTheDocument();
   });
 
@@ -969,9 +974,9 @@ describe("CharactersCatalogView species chip", () => {
 
     await screen.findByText(speciesChip(elf.name));
     await userEvent.click(
-      screen.getByRole("button", { name: new RegExp(`^${sheetCopy.trigger}`) }),
+      screen.getByRole("button", { name: new RegExp(`^${filterCopy.trigger}`) }),
     );
-    const sheet = within(await screen.findByRole("dialog", { name: sheetCopy.title }));
+    const sheet = within(await screen.findByRole("dialog", { name: filterCopy.title }));
 
     expect(
       sheet.getByRole("button", { name: `${sheetCopy.species} ${elf.name}` }),
@@ -986,8 +991,8 @@ describe("CharactersCatalogView facet counts", () => {
     await screen.findByText("Показано 1 із 1 персонажа");
     expect(requestUrls("/api/characters/facets")).toHaveLength(0);
 
-    await userEvent.click(screen.getByRole("button", { name: sheetCopy.trigger }));
-    await screen.findByRole("dialog", { name: sheetCopy.title });
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.trigger }));
+    await screen.findByRole("dialog", { name: filterCopy.title });
 
     await waitFor(() => expect(requestUrls("/api/characters/facets")).toHaveLength(1));
   });
@@ -999,13 +1004,15 @@ describe("CharactersCatalogView filters sheet", () => {
     renderCatalog("", (event) => urlUpdates.push(event));
 
     await screen.findByText("Показано 1 із 1 персонажа");
-    await userEvent.click(screen.getByRole("button", { name: sheetCopy.trigger }));
-    const sheet = within(await screen.findByRole("dialog", { name: sheetCopy.title }));
-    await userEvent.click(sheet.getByRole("combobox", { name: sheetCopy.spoilers }));
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.trigger }));
+    const sheet = within(await screen.findByRole("dialog", { name: filterCopy.title }));
+    await userEvent.click(
+      sheet.getByRole("combobox", { name: new RegExp(`^${sheetCopy.spoilers}`) }),
+    );
     await userEvent.click(
       await screen.findByRole("option", { name: sheetCopy.spoilerOptions.with }),
     );
-    await userEvent.click(sheet.getByRole("button", { name: sheetCopy.apply }));
+    await userEvent.click(sheet.getByRole("button", { name: filterCopy.apply }));
 
     await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.get("spoilers")).toBe("with"));
     await waitFor(() => expect(lastCatalogRequest().get("hasSpoilers")).toBe("true"));

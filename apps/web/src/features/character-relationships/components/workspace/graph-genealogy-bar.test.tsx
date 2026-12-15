@@ -149,14 +149,14 @@ describe("GraphGenealogyBar", () => {
 
   it("lines up the search, the highlight, the link types and the more slot in that order", () => {
     renderBar({
-      linkTypes: <button type="button">{copy.bar.linkTypes}</button>,
+      linkTypes: <button type="button">{messages.common.filters.trigger}</button>,
       more: <button aria-label={toolbarCopy.more} type="button" />,
     });
 
     expect(screen.getAllByRole("button")).toEqual([
       screen.getByRole("button", { name: copy.search.trigger }),
       screen.getByRole("button", { name: copy.bar.highlightWithFamilies }),
-      screen.getByRole("button", { name: copy.bar.linkTypes }),
+      screen.getByRole("button", { name: messages.common.filters.trigger }),
       screen.getByRole("button", { name: toolbarCopy.more }),
     ]);
   });
