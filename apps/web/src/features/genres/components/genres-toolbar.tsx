@@ -136,7 +136,7 @@ export function GenresToolbarSkeleton() {
         <div className="flex items-center gap-1.5 sm:gap-3">
           <Skeleton className="h-10 w-[9.5rem] shrink-0 rounded-md sm:hidden" />
           <Skeleton className="hidden h-10 rounded-md sm:block sm:w-64" />
-          <Skeleton className="h-10 w-10 shrink-0 rounded-md sm:w-28" />
+          <Skeleton className="size-11 shrink-0 rounded-md sm:h-10 sm:w-28" />
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

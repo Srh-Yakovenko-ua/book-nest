@@ -7,13 +7,11 @@ export { type LibraryPresence, useLibraryPresence } from "./api/use-library-pres
 export { useMarkOwned, useRemoveFromWishlist } from "./api/use-ownership";
 export { usePublishersSearch } from "./api/use-publishers-search";
 export { useChangeReadingStatus } from "./api/use-reading-progress";
-export { useRecentPublishers } from "./api/use-recent-publishers";
 export { useSelectedTagsLookup } from "./api/use-tags-search";
 export { useUpdateBook } from "./api/use-update-book";
 export { AuthorsField, useAuthorsFieldFocus } from "./components/authors-field";
 export { BookDetails } from "./components/book-details";
 export { BookFormDraftCleanup } from "./components/book-form-draft-cleanup";
-export { BookFormatFilter } from "./components/book-format-filter";
 export { BookRow } from "./components/book-row";
 export { BooksArchive } from "./components/books-archive";
 export { BooksLibrary } from "./components/books-library";
@@ -21,9 +19,28 @@ export { ChangeReadingStatusDialog } from "./components/change-reading-status-di
 export { CreateBookForm } from "./components/create-book-form";
 export { EditBookForm } from "./components/edit-book-form";
 export { FavoritesView } from "./components/favorites-view";
+export {
+  AuthorFilterField,
+  GenreFilterField,
+  PublisherFilterField,
+  TagFilterField,
+} from "./components/filters/entity-filter-fields";
+export {
+  BookTypeFilterField,
+  CoverFilterField,
+  LanguageFilterField,
+} from "./components/filters/metadata-filter-fields";
+export {
+  PageCountFilterField,
+  PublicationYearFilterField,
+} from "./components/filters/range-filter-fields";
+export {
+  BookFormatFilter,
+  OwnershipStatusFilterField,
+  ReadingStatusFilterField,
+} from "./components/filters/status-filter-fields";
 export { FormSection } from "./components/form-section";
 export { GenresField } from "./components/genres-field";
-export { LibraryEntityMultiselect } from "./components/library-entity-multiselect";
 export { LibraryTagFilter } from "./components/library-tag-filter";
 export { MarkBoughtForm } from "./components/mark-bought-form";
 export { ReadingQueueView } from "./components/reading-queue-view";

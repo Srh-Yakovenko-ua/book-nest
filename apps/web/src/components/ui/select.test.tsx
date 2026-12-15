@@ -2,7 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
-import { render, screen, userEvent } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { render, renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 
@@ -52,5 +53,20 @@ describe("SelectTrigger clear button", () => {
 
     expect(screen.getByRole("combobox")).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("names the clear button with the localized default when no label is given", () => {
+    renderWithProviders(
+      <Select value="fantasy">
+        <SelectTrigger isClearable onClear={() => undefined}>
+          <SelectValue placeholder={PLACEHOLDER} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="fantasy">Фентезі</SelectItem>
+        </SelectContent>
+      </Select>,
+    );
+
+    expect(screen.getByRole("button", { name: messages.common.clear })).toBeInTheDocument();
   });
 });

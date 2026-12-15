@@ -9,6 +9,7 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type {
   DeliveryReadControllerHistoryListParams,
   DeliveryReadControllerHistoryListPriceCurrency,
@@ -21,11 +22,18 @@ import {
   storableDay,
 } from "@/lib/filter-chips";
 import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isInvertedRange, isRangeValid, parseRangeDay } from "@/lib/filters/range-validation";
+import {
   DeliveryReadControllerHistoryListCurrencyItem,
   DeliveryReadControllerHistoryListOrderState,
   DeliveryReadControllerHistoryListSort,
   DeliveryReadControllerHistoryListTab,
 } from "@/shared/api/generated/model";
+
+import { isOrderTotalEditable } from "./order-total-gate";
 
 export const DELIVERY_HISTORY_PAGE_SIZE = 10;
 export const DELIVERY_HISTORY_PANEL_ID = "delivery-history-results";
@@ -86,6 +94,11 @@ export const deliveryHistoryParsers = {
 
 export type DeliveryHistoryAdvancedState = Omit<DeliveryHistoryQueryState, "q" | "sort" | "tab">;
 
+export type DeliveryHistoryFilterValues = Omit<
+  DeliveryHistoryAdvancedState,
+  "orderId" | "orderState"
+>;
+
 export type DeliveryHistoryListParams = Omit<DeliveryReadControllerHistoryListParams, "pageNumber">;
 
 export type DeliveryHistoryQueryState = inferParserType<typeof deliveryHistoryParsers>;
@@ -134,6 +147,46 @@ export const DELIVERY_HISTORY_ADVANCED_EMPTY: DeliveryHistoryAdvancedState = {
   to: null,
 };
 
+export const DELIVERY_HISTORY_FILTER_DEFAULTS: DeliveryHistoryFilterValues = {
+  booksMax: null,
+  booksMin: null,
+  cancelledFrom: null,
+  cancelledTo: null,
+  currency: [],
+  from: null,
+  priceMax: null,
+  priceMin: null,
+  receivedFrom: null,
+  receivedTo: null,
+  service: [],
+  store: [],
+  to: null,
+};
+
+const historyFieldsDimension = filterFieldsDimension<DeliveryHistoryFilterValues>;
+
+const HISTORY_FILTER_DIMENSIONS = {
+  drilldown: [
+    { id: "orderId", isActive: (state) => isStorableOrderId(state.orderId) },
+    { id: "orderState", isActive: (state) => state.orderState !== null },
+  ],
+  panel: [
+    historyFieldsDimension({ id: "store", keys: ["store"] }),
+    historyFieldsDimension({ id: "service", keys: ["service"] }),
+    historyFieldsDimension({ id: "ordered", keys: ["from", "to"] }),
+    historyFieldsDimension({
+      id: "terminal",
+      keys: ["receivedFrom", "receivedTo", "cancelledFrom", "cancelledTo"],
+    }),
+    historyFieldsDimension({ id: "books", keys: ["booksMin", "booksMax"] }),
+    historyFieldsDimension({ id: "currency", keys: ["currency"] }),
+    { id: "total", isActive: (values) => resolveHistoryPriceCurrency(values) !== null },
+  ],
+} satisfies {
+  drilldown: FilterDimension<DeliveryHistoryAdvancedState>[];
+  panel: FilterDimension<DeliveryHistoryFilterValues>[];
+};
+
 export function canSortByHistoryTotal(state: Pick<DeliveryHistoryQueryState, "currency">): boolean {
   return state.currency.length === 1;
 }
@@ -149,19 +202,26 @@ export function countActiveHistoryDimensions({
   state: DeliveryHistoryAdvancedState;
   tab: DeliveryHistoryTab;
 }): number {
-  const terminal = historyTerminalRange({ state, tab });
+  const drilldownCount = countActiveDimensions(
+    state,
+    DELIVERY_HISTORY_ADVANCED_EMPTY,
+    HISTORY_FILTER_DIMENSIONS.drilldown,
+  );
+  return drilldownCount + countHistoryFilters({ state, tab });
+}
 
-  return [
-    isStorableOrderId(state.orderId),
-    state.orderState !== null,
-    state.store.length > 0,
-    state.from !== null || state.to !== null,
-    state.booksMin !== null || state.booksMax !== null,
-    state.service.length > 0,
-    terminal.from !== null || terminal.to !== null,
-    state.currency.length > 0,
-    resolveHistoryPriceCurrency(state) !== null,
-  ].filter(Boolean).length;
+export function countHistoryFilters({
+  state,
+  tab,
+}: {
+  state: DeliveryHistoryAdvancedState;
+  tab: DeliveryHistoryTab;
+}): number {
+  return countActiveDimensions(
+    historyFilterValuesOf({ state, tab }),
+    DELIVERY_HISTORY_FILTER_DEFAULTS,
+    HISTORY_FILTER_DIMENSIONS.panel,
+  );
 }
 
 export function hasActiveHistoryFilters({
@@ -178,16 +238,51 @@ export function hasActiveHistorySearch(state: Pick<DeliveryHistoryQueryState, "q
   return state.q.trim() !== "";
 }
 
-export function hasInvalidHistoryRange(state: DeliveryHistoryAdvancedState): boolean {
-  return Object.values(historyRangeFlags(state)).some(Boolean);
+export function hasInvalidHistoryRange(values: DeliveryHistoryFilterValues): boolean {
+  return ![
+    { from: values.booksMin, to: values.booksMax },
+    ...(isOrderTotalEditable(values.currency)
+      ? [{ from: values.priceMin, to: values.priceMax }]
+      : []),
+    { from: parseRangeDay(values.from), to: parseRangeDay(values.to) },
+    { from: parseRangeDay(values.receivedFrom), to: parseRangeDay(values.receivedTo) },
+    { from: parseRangeDay(values.cancelledFrom), to: parseRangeDay(values.cancelledTo) },
+  ].every((range) => isRangeValid(range));
+}
+
+export function historyFilterValuesOf({
+  state,
+  tab,
+}: {
+  state: DeliveryHistoryAdvancedState;
+  tab: DeliveryHistoryTab;
+}): DeliveryHistoryFilterValues {
+  const terminal = historyTerminalRange({ state, tab });
+  const isCancelledTab = tab === DeliveryReadControllerHistoryListTab.cancelled;
+
+  return {
+    booksMax: state.booksMax,
+    booksMin: state.booksMin,
+    cancelledFrom: isCancelledTab ? terminal.from : null,
+    cancelledTo: isCancelledTab ? terminal.to : null,
+    currency: state.currency,
+    from: storableDay(state.from),
+    priceMax: state.priceMax,
+    priceMin: state.priceMin,
+    receivedFrom: isCancelledTab ? null : terminal.from,
+    receivedTo: isCancelledTab ? null : terminal.to,
+    service: state.service,
+    store: state.store,
+    to: storableDay(state.to),
+  };
 }
 
 export function historyRangeFlags(state: DeliveryHistoryAdvancedState): DeliveryHistoryRangeFlags {
   return {
-    books: isInvertedNumberRange(state.booksMin, state.booksMax),
+    books: isInvertedRange({ from: state.booksMin, to: state.booksMax }),
     cancelled: isInvertedDayRange(state.cancelledFrom, state.cancelledTo),
     ordered: isInvertedDayRange(state.from, state.to),
-    price: isInvertedNumberRange(state.priceMin, state.priceMax),
+    price: isInvertedRange({ from: state.priceMin, to: state.priceMax }),
     received: isInvertedDayRange(state.receivedFrom, state.receivedTo),
   };
 }
@@ -230,7 +325,7 @@ export function resolveHistoryPriceCurrency(
   const [only] = state.currency;
   if (only === undefined || state.currency.length > 1) return null;
   if (state.priceMin === null && state.priceMax === null) return null;
-  if (isInvertedNumberRange(state.priceMin, state.priceMax)) return null;
+  if (isInvertedRange({ from: state.priceMin, to: state.priceMax })) return null;
   return only;
 }
 
@@ -289,9 +384,4 @@ function dayBound(
   value: Nullable<string>,
 ): Partial<DeliveryHistoryListParams> {
   return isStorableDay(value) ? { [key]: value } : {};
-}
-
-function isInvertedNumberRange(min: Nullable<number>, max: Nullable<number>): boolean {
-  if (min === null || max === null) return false;
-  return min > max;
 }

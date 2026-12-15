@@ -9,6 +9,8 @@ import type {
   DeliveryReadControllerInTransitListSort,
 } from "@/shared/api/generated/model";
 
+import { validRangeOrAny } from "@/lib/filters/range-validation";
+
 import type {
   DeliveryAdvancedState,
   DeliveryListParams,
@@ -16,7 +18,7 @@ import type {
 } from "./in-transit-params";
 
 import {
-  countActiveDeliveryDimensions,
+  countDeliveryFilters,
   DELIVERY_ADVANCED_RESET,
   deliveryQueryParsers,
   hasActiveDeliveryFilters,
@@ -46,7 +48,7 @@ export function useInTransitParams(): UseInTransitParamsResult {
   const [state, setState] = useQueryStates(deliveryQueryParsers);
 
   return {
-    advancedCount: countActiveDeliveryDimensions(state),
+    advancedCount: countDeliveryFilters(state),
     applyAdvanced: (draft) => void setState(toAdvancedPatch(draft)),
     clearAll: () => void setState({ ...DELIVERY_ADVANCED_RESET, filter: null, q: null }),
     clearFilters: () => void setState({ ...DELIVERY_ADVANCED_RESET, filter: null }),
@@ -69,7 +71,9 @@ function emptyToNull(value: Nullable<string>): Nullable<string> {
 }
 
 function toAdvancedPatch(draft: DeliveryAdvancedState) {
+  const price = validRangeOrAny({ from: draft.priceMin, to: draft.priceMax });
   return {
+    ageBucket: draft.ageBucket,
     booksMax: draft.booksMax,
     booksMin: draft.booksMin,
     currency: draft.currency.length === 0 ? null : draft.currency,
@@ -77,8 +81,10 @@ function toAdvancedPatch(draft: DeliveryAdvancedState) {
     expectedTo: emptyToNull(draft.expectedTo),
     orderedFrom: emptyToNull(draft.orderedFrom),
     orderedTo: emptyToNull(draft.orderedTo),
-    priceMax: draft.priceMax,
-    priceMin: draft.priceMin,
+    orderId: draft.orderId,
+    orderState: draft.orderState,
+    priceMax: price.to,
+    priceMin: price.from,
     service: draft.service.length === 0 ? null : draft.service,
     store: draft.store.length === 0 ? null : draft.store,
     structure: draft.structure.length === 0 ? null : draft.structure,

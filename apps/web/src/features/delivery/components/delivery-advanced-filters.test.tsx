@@ -4,12 +4,16 @@ import type { InTransitFacetsView } from "@app/shared";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type { DeliveryAdvancedState } from "../model/in-transit-params";
 
 import { DELIVERY_ADVANCED_EMPTY } from "../model/in-transit-params";
 import { DeliveryAdvancedFilters } from "./delivery-advanced-filters";
+
+const filterCopy = messages.common.filters;
+const advancedCopy = messages.delivery.advancedFilters;
 
 const FACETS: InTransitFacetsView = {
   services: [
@@ -45,10 +49,7 @@ function renderFilters(state: DeliveryAdvancedState = DELIVERY_ADVANCED_EMPTY) {
 }
 
 function section(panel: HTMLElement, title: string): HTMLElement {
-  const heading = within(panel).getByText(title);
-  const box = heading.closest('[data-slot="filter-section"]');
-  if (box === null) throw new Error(`Filter section not found: ${title}`);
-  return box as HTMLElement;
+  return within(panel).getByRole("group", { name: title });
 }
 
 beforeEach(() => {
@@ -159,8 +160,34 @@ describe("DeliveryAdvancedFilters", () => {
     await userEvent.type(within(books).getByLabelText("Книг від"), "9");
     await userEvent.type(within(books).getByLabelText("Книг до"), "2");
 
-    expect(within(panel).getByRole("button", { name: "Застосувати" })).toBeDisabled();
-    expect(within(books).getByText("Початок діапазону більший за кінець")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: filterCopy.apply })).toBeDisabled();
+    expect(within(books).getByText(filterCopy.rangeError)).toBeInTheDocument();
+  });
+
+  it("refuses to apply a book count that does not parse as a number", async () => {
+    renderFilters();
+    const panel = await openPanel();
+    const books = section(panel, advancedCopy.sections.booksCount);
+
+    await userEvent.type(within(books).getByLabelText(advancedCopy.booksCount.min), "abc");
+
+    expect(within(panel).getByRole("button", { name: filterCopy.apply })).toBeDisabled();
+    expect(within(books).getByText(filterCopy.invalidNumber)).toBeInTheDocument();
+  });
+
+  it("lets Apply through once a second currency locks an unparsable order total", async () => {
+    renderFilters({ ...DELIVERY_ADVANCED_EMPTY, currency: ["UAH"] });
+    const panel = await openPanel();
+    const total = section(panel, advancedCopy.sections.orderTotal);
+
+    await userEvent.type(within(total).getByLabelText(advancedCopy.orderTotal.min), "abc");
+
+    expect(within(panel).getByRole("button", { name: filterCopy.apply })).toBeDisabled();
+
+    await userEvent.click(within(panel).getByRole("button", { name: "EUR" }));
+
+    expect(within(total).getByLabelText(advancedCopy.orderTotal.min)).toBeDisabled();
+    expect(within(panel).getByRole("button", { name: filterCopy.apply })).toBeEnabled();
   });
 
   it("offers the stores and services the deliveries actually run through", async () => {
@@ -168,10 +195,15 @@ describe("DeliveryAdvancedFilters", () => {
     const panel = await openPanel();
 
     await userEvent.click(
-      within(section(panel, "Магазин")).getByRole("button", { name: "Будь-який магазин" }),
+      within(section(panel, advancedCopy.sections.store)).getByRole("button", {
+        name: `${advancedCopy.sections.store} ${advancedCopy.store.placeholder}`,
+      }),
     );
 
-    expect(await screen.findByRole("option", { name: "Yakaboo" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Book24" })).toBeInTheDocument();
+    const yakaboo = await screen.findByRole("option", { name: /^Yakaboo/ });
+    expect(within(yakaboo).getByText("3")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("option", { name: /^Book24/ })).getByText("1"),
+    ).toBeInTheDocument();
   });
 });

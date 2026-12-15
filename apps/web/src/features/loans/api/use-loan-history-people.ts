@@ -9,8 +9,14 @@ import { loanHistoryControllerPeople } from "@/shared/api/generated/endpoints/lo
 
 import { loanKeys } from "./loan-keys";
 
-export function useLoanHistoryPeople(params: LoanHistoryControllerPeopleParams) {
+type UseLoanHistoryPeopleOptions = {
+  enabled: boolean;
+  params: LoanHistoryControllerPeopleParams;
+};
+
+export function useLoanHistoryPeople({ enabled, params }: UseLoanHistoryPeopleOptions) {
   return useQuery({
+    enabled,
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<LoanHistoryPeopleView> =>
       LoanHistoryPeopleViewSchema.parse(await loanHistoryControllerPeople(params)),

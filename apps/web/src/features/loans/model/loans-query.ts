@@ -7,9 +7,14 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type { LoansControllerListParams } from "@/shared/api/generated/model";
 
-import { isInvertedDayRange, isStorableDay } from "@/lib/filter-chips";
+import { isInvertedDayRange, isStorableDay, storableDay } from "@/lib/filter-chips";
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
 import {
   LoansControllerListFilter,
   LoansControllerListReminder,
@@ -17,6 +22,7 @@ import {
 } from "@/shared/api/generated/model";
 
 import { parseAsContactId } from "./contact-id-param";
+import { isLoanDayRangeApplied, isLoanDayRangeValid } from "./loan-day-range";
 
 export const LOANS_PAGE_SIZE = 10;
 
@@ -80,14 +86,28 @@ export const LOANS_FILTERS_RESET = {
   q: null,
 } satisfies Partial<Record<keyof LoansQueryState, null>>;
 
+const loansFieldsDimension = filterFieldsDimension<LoansAdvancedState>;
+
+const LOANS_ADVANCED_DIMENSIONS: readonly FilterDimension<LoansAdvancedState>[] = [
+  loansFieldsDimension({ id: "contact", keys: ["contactId"] }),
+  {
+    id: "loanDate",
+    isActive: (values) => isLoanDayRangeApplied({ from: values.loanFrom, to: values.loanTo }),
+  },
+  {
+    id: "dueDate",
+    isActive: (values) => isLoanDayRangeApplied({ from: values.dueFrom, to: values.dueTo }),
+  },
+  loansFieldsDimension({ id: "reminder", keys: ["reminder"] }),
+  loansFieldsDimension({ id: "note", keys: ["hasNote"] }),
+];
+
 export function countActiveLoanFilters(state: LoansAdvancedState): number {
-  return [
-    state.contactId !== "",
-    state.loanFrom !== null || state.loanTo !== null,
-    state.dueFrom !== null || state.dueTo !== null,
-    state.reminder !== null,
-    state.hasNote !== null,
-  ].filter(Boolean).length;
+  return countActiveDimensions(
+    loansAdvancedValuesOf(state),
+    LOANS_ADVANCED_EMPTY,
+    LOANS_ADVANCED_DIMENSIONS,
+  );
 }
 
 export function hasActiveLoanFilters(state: LoansQueryState): boolean {
@@ -98,15 +118,29 @@ export function hasActiveLoanSearch(state: LoansQueryState): boolean {
   return state.q.trim() !== "";
 }
 
-export function hasInvalidLoanRange(state: LoansAdvancedState): boolean {
-  const flags = loanRangeFlags(state);
-  return flags.due || flags.loan;
+export function isLoansAdvancedFilterValid(values: LoansAdvancedState): boolean {
+  return [
+    { from: values.loanFrom, to: values.loanTo },
+    { from: values.dueFrom, to: values.dueTo },
+  ].every((range) => isLoanDayRangeValid(range));
 }
 
 export function loanRangeFlags(state: LoansAdvancedState): LoansRangeFlags {
   return {
     due: isInvertedDayRange(state.dueFrom, state.dueTo),
     loan: isInvertedDayRange(state.loanFrom, state.loanTo),
+  };
+}
+
+export function loansAdvancedValuesOf(state: LoansAdvancedState): LoansAdvancedState {
+  return {
+    contactId: state.contactId,
+    dueFrom: storableDay(state.dueFrom),
+    dueTo: storableDay(state.dueTo),
+    hasNote: state.hasNote,
+    loanFrom: storableDay(state.loanFrom),
+    loanTo: storableDay(state.loanTo),
+    reminder: state.reminder,
   };
 }
 

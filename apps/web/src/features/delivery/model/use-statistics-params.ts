@@ -9,7 +9,10 @@ import type { BookOrdersControllerStatisticsParams } from "@/shared/api/generate
 import { useProfileTimeZone } from "@/features/settings";
 import { todayIsoDay } from "@/lib/iso-day";
 
-import type { DeliveryStatisticsQueryState } from "./statistics-params";
+import type {
+  DeliveryStatisticsFilterValues,
+  DeliveryStatisticsQueryState,
+} from "./statistics-params";
 import type {
   StatisticsCustomRange,
   StatisticsPeriodPreset,
@@ -30,13 +33,12 @@ import {
   resolveStatisticsPeriod,
 } from "./statistics-period";
 
-export type StatisticsFilterPatch = Partial<
-  Pick<DeliveryStatisticsQueryState, "currency" | "orderState" | "store">
->;
+export type StatisticsFilterPatch = Partial<DeliveryStatisticsFilterValues>;
 
 export type UseStatisticsParamsResult = {
   budgetCurrency: Nullable<Currency>;
   canCompare: boolean;
+  clearAllFilters: () => void;
   clearFilters: () => void;
   compareMode: Nullable<BookOrderStatisticsCompareMode>;
   filterCount: number;
@@ -71,6 +73,8 @@ export function useStatisticsParams(): UseStatisticsParamsResult {
   return {
     budgetCurrency: state.budgetCurrency,
     canCompare: canCompareStatisticsPeriod(periodRange),
+    clearAllFilters: () =>
+      commit({ currency: null, includeCancelled: false, orderState: null, store: null }),
     clearFilters: () => commit({ currency: null, orderState: null, store: null }),
     compareMode: resolveStatisticsCompareMode(state, periodRange),
     filterCount: statisticsFilterCount(state),

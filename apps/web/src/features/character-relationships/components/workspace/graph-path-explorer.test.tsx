@@ -59,6 +59,8 @@ type Routes = {
 
 const copy = messages.relationships.workspace;
 
+const filtersCopy = messages.common.filters;
+
 const categoryNames = messages.relationships.categories;
 
 const picker = messages.relationships.editor.picker;
@@ -69,6 +71,12 @@ const translate = createTranslator({
   locale: "uk",
   messages,
   namespace: "relationships.workspace",
+});
+
+const translateFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
 });
 
 const { book: BOOK, ciri: CIRI, geralt: GERALT, yennefer: YENNEFER } = RELATIONSHIP_FIXTURE;
@@ -619,18 +627,18 @@ describe("GraphPathExplorer active filters", () => {
   it("offers a remove button for each active filter and a reset", () => {
     renderExplorer({ search: SEARCH.filters });
 
-    const active = screen.getByRole("group", { name: copy.filters.active });
+    const active = screen.getByRole("group", { name: filtersCopy.activeLabel });
     expect(
       within(active).getByRole("button", {
-        name: translate("filters.remove", { label: categoryNames.social }),
+        name: translateFilters("removeFilter", { label: categoryNames.social }),
       }),
     ).toBeInTheDocument();
     expect(
       within(active).getByRole("button", {
-        name: translate("filters.remove", { label: typeNames.friend_of }),
+        name: translateFilters("removeFilter", { label: typeNames.friend_of }),
       }),
     ).toBeInTheDocument();
-    expect(within(active).getByRole("button", { name: copy.filters.clearAll })).toBeInTheDocument();
+    expect(within(active).getByRole("button", { name: filtersCopy.clearAll })).toBeInTheDocument();
   });
 
   it("removes only the chosen filter through the workspace actions", async () => {
@@ -639,7 +647,7 @@ describe("GraphPathExplorer active filters", () => {
 
     await userEvent.click(
       screen.getByRole("button", {
-        name: translate("filters.remove", { label: categoryNames.social }),
+        name: translateFilters("removeFilter", { label: categoryNames.social }),
       }),
     );
 
@@ -650,7 +658,7 @@ describe("GraphPathExplorer active filters", () => {
     const resetFilters = vi.fn();
     renderExplorer({ actions: { ...makeActions(), resetFilters }, search: SEARCH.filters });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.filters.clearAll }));
+    await userEvent.click(screen.getByRole("button", { name: filtersCopy.clearAll }));
 
     expect(resetFilters).toHaveBeenCalledOnce();
   });
@@ -659,7 +667,7 @@ describe("GraphPathExplorer active filters", () => {
     renderExplorer({ search: {} });
 
     expect(screen.queryByText(copy.path.filtered)).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filtersCopy.activeLabel })).not.toBeInTheDocument();
   });
 });
 

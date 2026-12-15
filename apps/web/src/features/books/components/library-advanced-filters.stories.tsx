@@ -1,12 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import messages from "@/messages/uk.json";
 
 import type { LibraryQueryState } from "../model/library-query";
 
 import { useLibraryQuery } from "../model/use-library-query";
 import { LibraryAdvancedFilters } from "./library-advanced-filters";
+
+const FILTER_COPY = messages.common.filters;
+const translateFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
+});
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -23,31 +33,10 @@ globalThis.fetch = ((input: RequestInfo | URL) => {
   );
 }) as typeof fetch;
 
-function countActive(state: LibraryQueryState): number {
-  let count =
-    state.status.length +
-    state.owner.length +
-    state.format.length +
-    state.genre.length +
-    state.tag.length +
-    state.ageCategory.length +
-    state.language.length +
-    state.author.length +
-    state.publisher.length;
-  if (state.bookType !== null) count += 1;
-  if (state.isFavorite !== null) count += 1;
-  if (state.hasCover !== null) count += 1;
-  if (state.ratingMin !== null || state.ratingMax !== null) count += 1;
-  if (state.yearMin !== null || state.yearMax !== null) count += 1;
-  if (state.pagesMin !== null || state.pagesMax !== null) count += 1;
-  return count;
-}
-
 function Harness() {
   const library = useLibraryQuery("all");
   return (
     <LibraryAdvancedFilters
-      activeCount={countActive(library.state)}
       onRememberEntity={() => {}}
       resolveEntityName={() => undefined}
       scope="all"
@@ -107,7 +96,6 @@ const DEFAULT_STATE: LibraryQueryState = {
 
 const meta = {
   args: {
-    activeCount: 0,
     onRememberEntity: () => {},
     resolveEntityName: () => undefined,
     scope: "all",
@@ -136,8 +124,11 @@ export const Default: Story = {
 
 export const WithActiveFilters: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: /Фільтри/ })).toHaveTextContent("2");
-    await userEvent.click(canvas.getByRole("button", { name: /Фільтри/ }));
+    const trigger = canvas.getByRole("button", {
+      name: translateFilters("triggerCount", { count: 1 }),
+    });
+    await expect(trigger).toBeVisible();
+    await userEvent.click(trigger);
     const surface = within(document.body);
     await waitFor(() =>
       expect(surface.getByRole("button", { name: "Прочитано" })).toHaveAttribute(
@@ -157,9 +148,8 @@ export const InvertedYearRange: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: /Фільтри/ }));
     const surface = within(document.body);
-    await waitFor(() =>
-      expect(surface.getByText("Мінімум не може перевищувати максимум")).toBeVisible(),
-    );
+    await waitFor(() => expect(surface.getByText(FILTER_COPY.rangeError)).toBeVisible());
+    await expect(surface.getByRole("button", { name: FILTER_COPY.apply })).toBeDisabled();
   },
   render: () => renderWithParams("?yearMin=1990&yearMax=199"),
 };
@@ -174,7 +164,7 @@ export const ClearInsideSheet: Story = {
         "on",
       ),
     );
-    await userEvent.click(surface.getByRole("button", { name: "Очистити фільтри" }));
+    await userEvent.click(surface.getByRole("button", { name: FILTER_COPY.reset }));
     await waitFor(() =>
       expect(surface.getByRole("button", { name: "Прочитано" })).toHaveAttribute(
         "data-state",
@@ -199,7 +189,7 @@ export const DefersUntilApply: Story = {
     );
     expect(urlUpdates).toHaveLength(0);
 
-    const apply = surface.getByRole("button", { name: "Застосувати фільтри" });
+    const apply = surface.getByRole("button", { name: FILTER_COPY.apply });
     await userEvent.click(apply);
 
     await waitFor(() => expect(urlUpdates).toHaveLength(1));

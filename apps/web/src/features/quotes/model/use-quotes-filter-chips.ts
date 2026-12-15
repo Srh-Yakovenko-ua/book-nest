@@ -5,21 +5,22 @@ import type { QuotesFacetsView } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
+import type { FacetOptionsStatus } from "@/components/facet-multiselect";
 
 import { rangeLabel } from "@/lib/filter-chips";
 import { formatDate } from "@/lib/format";
 
-import type { QuotesAdvancedPatch } from "./use-quotes-query";
-
 import {
   quoteBookIds,
   quoteCreatedRange,
+  type QuotesAdvancedPatch,
   type QuotesQueryState,
   toQuotesSearch,
 } from "./quotes-query";
 
 type UseQuotesFilterChipsOptions = {
   facets: QuotesFacetsView | undefined;
+  facetsStatus: FacetOptionsStatus;
   onApplyAdvanced: (patch: QuotesAdvancedPatch) => void;
   onSearch: (value: string) => void;
   state: QuotesQueryState;
@@ -27,6 +28,7 @@ type UseQuotesFilterChipsOptions = {
 
 export function useQuotesFilterChips({
   facets,
+  facetsStatus,
   onApplyAdvanced,
   onSearch,
   state,
@@ -34,6 +36,8 @@ export function useQuotesFilterChips({
   const locale = useLocale();
   const t = useTranslations("books.library.activeFilters");
   const tQuotes = useTranslations("quotes.activeFilters");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
 
   const chips: ActiveFilterChip[] = [];
   const books = quoteBookIds(state);
@@ -59,10 +63,14 @@ export function useQuotesFilterChips({
     });
   }
 
+  function unresolvedLabel(entity: "author" | "book"): string {
+    return facetsStatus === "pending" ? tCommon("loading") : tUnavailable(entity);
+  }
+
   for (const bookId of books) {
     chips.push({
       key: `book:${bookId}`,
-      label: tQuotes("book", { title: titleById.get(bookId) ?? t("unknown") }),
+      label: tQuotes("book", { title: titleById.get(bookId) ?? unresolvedLabel("book") }),
       onRemove: () => applyAdvanced({ book: books.filter((item) => item !== bookId) }),
     });
   }
@@ -70,7 +78,7 @@ export function useQuotesFilterChips({
   for (const authorId of state.author) {
     chips.push({
       key: `author:${authorId}`,
-      label: t("author", { name: nameById.get(authorId) ?? t("unknown") }),
+      label: t("author", { name: nameById.get(authorId) ?? unresolvedLabel("author") }),
       onRemove: () => applyAdvanced({ author: state.author.filter((item) => item !== authorId) }),
     });
   }

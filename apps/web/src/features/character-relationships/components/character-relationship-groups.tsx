@@ -13,7 +13,6 @@ import type { CharacterRelationshipScope } from "../model/relationship-scope";
 
 import { useRelationshipGroups } from "../api/use-relationship-groups";
 import { toVisibleRelationshipCategories } from "../model/relationship-category-counts";
-import { countRelationshipFilterValues } from "../model/relationship-list-query";
 import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useAddButtonFocusReturn } from "../model/use-add-button-focus-return";
@@ -103,7 +102,6 @@ export function CharacterRelationshipGroups({
       <Fragment key={scope.contextBookId ?? "global"}>
         {view === "emptyScope" ? null : (
           <RelationshipListToolbar
-            activeFilterCount={countRelationshipFilterValues(query.state)}
             categoryChips={{
               allLabel: t("allCategories"),
               counts: categoryCounts.counts,

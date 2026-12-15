@@ -4,6 +4,7 @@ import type { GenreFacetsView, GenreStatsView, Paginator } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -43,6 +44,9 @@ type Replies = {
 };
 
 type Reply = (request: RecordedRequest) => Promise<Response>;
+
+const FILTER_COPY = messages.common.filters;
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const PATHS = {
   facets: "/api/genres/facets",
@@ -217,12 +221,12 @@ describe("Genres sort and filters", () => {
 
     renderGenres("?sort=rating_desc", url.onUrlUpdate);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
-    const sheet = await screen.findByRole("dialog", { name: "Фільтри жанрів" });
+    await userEvent.click(await screen.findByRole("button", { name: FILTER_COPY.trigger }));
+    const sheet = await screen.findByRole("dialog", { name: FILTER_COPY.title });
     await userEvent.click(within(sheet).getByRole("button", { name: "Художня література" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Нехудожня література" }));
     await userEvent.type(within(sheet).getByLabelText("Від"), "3");
-    await userEvent.click(within(sheet).getByRole("button", { name: "Застосувати" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: FILTER_COPY.apply }));
 
     await waitFor(() => expect(lastUrl(url.events).get("group")).toBe("fiction,nonfiction"));
     const params = await waitFor(() => {
@@ -232,7 +236,9 @@ describe("Genres sort and filters", () => {
     });
     expect(params.get("booksMin")).toBe("3");
     expect(params.get("sort")).toBe("rating_desc");
-    expect(screen.getByRole("button", { name: "Фільтри (активних: 2)" })).toHaveTextContent("2");
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
+    ).toBeInTheDocument();
   });
 
   it("groups the books range under its title with visible bounds", async () => {
@@ -240,8 +246,8 @@ describe("Genres sort and filters", () => {
 
     renderGenres();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
-    const sheet = await screen.findByRole("dialog", { name: "Фільтри жанрів" });
+    await userEvent.click(await screen.findByRole("button", { name: FILTER_COPY.trigger }));
+    const sheet = await screen.findByRole("dialog", { name: FILTER_COPY.title });
     const range = within(sheet).getByRole("group", { name: "Кількість книг" });
     expect(within(range).getByLabelText("Від")).toBeVisible();
     expect(within(range).getByLabelText("До")).toBeVisible();
@@ -253,7 +259,7 @@ describe("Genres sort and filters", () => {
     renderGenres("?ratingMin=6.5&ratingMax=9");
 
     await userEvent.click(await screen.findByRole("button", { name: /Фільтри/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Фільтри жанрів" });
+    const sheet = await screen.findByRole("dialog", { name: FILTER_COPY.title });
     expect(within(sheet).getByText("6,5 – 9,0")).toBeInTheDocument();
   });
 
@@ -262,18 +268,15 @@ describe("Genres sort and filters", () => {
 
     renderGenres();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
-    const sheet = await screen.findByRole("dialog", { name: "Фільтри жанрів" });
+    await userEvent.click(await screen.findByRole("button", { name: FILTER_COPY.trigger }));
+    const sheet = await screen.findByRole("dialog", { name: FILTER_COPY.title });
     await userEvent.type(within(sheet).getByLabelText("Від"), "9");
     await userEvent.type(within(sheet).getByLabelText("До"), "2");
 
-    expect(within(sheet).getByRole("alert")).toHaveTextContent(
-      "Мінімум не може бути більшим за максимум",
-    );
-    expect(within(sheet).getByLabelText("Від")).toHaveAccessibleDescription(
-      "Мінімум не може бути більшим за максимум",
-    );
-    expect(within(sheet).getByRole("button", { name: "Застосувати" })).toBeDisabled();
+    expect(within(sheet).getByText(FILTER_COPY.rangeError)).toBeInTheDocument();
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Від")).toHaveAccessibleDescription(FILTER_COPY.rangeError);
+    expect(within(sheet).getByRole("button", { name: FILTER_COPY.apply })).toBeDisabled();
   });
 });
 

@@ -2,127 +2,78 @@
 
 import { RelationshipBookStateStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { FilterSection } from "@/components/filters/filter-section";
+import { FilterSheet } from "@/components/filters/filter-sheet";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { FilterSection } from "@/components/ui/filter-panel";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import type { RelationshipAdvancedFilters } from "../model/relationship-list-query";
 
-import { RELATIONSHIP_LIST_RESET } from "../model/relationship-list-query";
+import {
+  countRelationshipPanelFilters,
+  RELATIONSHIP_LIST_RESET,
+} from "../model/relationship-list-query";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { RelationshipCanonicalField, RelationshipTypeField } from "./relationship-filter-fields";
 
 type RelationshipFiltersProps = {
-  activeCount: number;
   onApply: (filters: RelationshipAdvancedFilters) => void;
   values: RelationshipAdvancedFilters;
 };
 
-export function RelationshipFilters({ activeCount, onApply, values }: RelationshipFiltersProps) {
+export function RelationshipFilters({ onApply, values }: RelationshipFiltersProps) {
   const t = useTranslations("relationships.filters");
   const labels = useRelationshipLabels();
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<RelationshipAdvancedFilters>(values);
-
-  function patchDraft(patch: Partial<RelationshipAdvancedFilters>) {
-    setDraft((previous) => ({ ...previous, ...patch }));
-  }
+  const typesTitleId = useId();
+  const filterDraft = useFilterDraft<RelationshipAdvancedFilters>({
+    committed: values,
+    defaults: RELATIONSHIP_LIST_RESET.advanced,
+    isEqual: areFilterValuesEqual,
+    onApply,
+  });
+  const { draft, patchDraft } = filterDraft;
 
   return (
-    <Sheet
-      onOpenChange={(next) => {
-        if (next) setDraft(values);
-        setOpen(next);
-      }}
-      open={open}
+    <FilterSheet
+      activeCount={countRelationshipPanelFilters(values)}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
+      description={t("description")}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={filterDraft.changeOpen}
+      onReset={filterDraft.resetDraft}
+      open={filterDraft.open}
     >
-      <SheetTrigger asChild>
-        <Button
-          className={cn(
-            "h-10 shrink-0",
-            activeCount > 0 ? "max-sm:px-2.5" : "max-sm:w-10 max-sm:px-0",
-          )}
-          type="button"
-          variant="secondary"
-        >
-          <UiIcon name="funnel" size={16} />
-          <span className="max-sm:sr-only">{t("trigger")}</span>
-          {activeCount > 0 ? (
-            <Badge className="ml-0.5" variant="secondary">
-              {activeCount}
-            </Badge>
-          ) : null}
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full sm:max-w-md" side="right">
-        <SheetHeader>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
-        </SheetHeader>
+      <FilterSection title={t("statuses")}>
+        <ChipGroup
+          label={t("statuses")}
+          mode="multi"
+          onValueChange={(next) =>
+            patchDraft({
+              relStatus: RelationshipBookStateStatusSchema.options.filter((status) =>
+                next.includes(status),
+              ),
+            })
+          }
+          options={RelationshipBookStateStatusSchema.options.map((status) => ({
+            label: labels.status(status),
+            value: status,
+          }))}
+          size="sm"
+          value={draft.relStatus}
+        />
+      </FilterSection>
 
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
-          <FilterSection title={t("types.label")}>
-            <RelationshipTypeField draft={draft} onChange={patchDraft} />
-          </FilterSection>
+      <FilterSection title={t("types.label")} titleId={typesTitleId}>
+        <RelationshipTypeField draft={draft} labelledBy={typesTitleId} onChange={patchDraft} />
+      </FilterSection>
 
-          <FilterSection title={t("statuses")}>
-            <ChipGroup
-              label={t("statuses")}
-              mode="multi"
-              onValueChange={(next) =>
-                patchDraft({
-                  relStatus: RelationshipBookStateStatusSchema.options.filter((status) =>
-                    next.includes(status),
-                  ),
-                })
-              }
-              options={RelationshipBookStateStatusSchema.options.map((status) => ({
-                label: labels.status(status),
-                value: status,
-              }))}
-              size="sm"
-              value={draft.relStatus}
-            />
-          </FilterSection>
-
-          <FilterSection title={t("canonical.label")}>
-            <RelationshipCanonicalField draft={draft} onChange={patchDraft} />
-          </FilterSection>
-        </div>
-
-        <SheetFooter className="border-t">
-          <Button
-            onClick={() => setDraft(RELATIONSHIP_LIST_RESET.advanced)}
-            type="button"
-            variant="ghost"
-          >
-            {t("clear")}
-          </Button>
-          <Button
-            onClick={() => {
-              onApply(draft);
-              setOpen(false);
-            }}
-            type="button"
-          >
-            {t("apply")}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+      <FilterSection title={t("canonical.label")}>
+        <RelationshipCanonicalField draft={draft} onChange={patchDraft} />
+      </FilterSection>
+    </FilterSheet>
   );
 }

@@ -33,6 +33,7 @@ export function useLoanHistoryFilterChips({
 }: UseLoanHistoryFilterChipsOptions): ActiveFilterChip[] {
   const locale = useLocale();
   const t = useTranslations("loans.history.activeFilters");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const contact = useLoanContact(state.contactId === "" ? null : state.contactId);
 
   const chips: ActiveFilterChip[] = [];
@@ -59,6 +60,11 @@ export function useLoanHistoryFilterChips({
     });
   }
 
+  function contactChipName(): string {
+    if (contact.data !== undefined) return contact.data.name;
+    return contact.isError ? tUnavailable("contact") : t("personUnknown");
+  }
+
   if (trimmedSearch !== "") {
     chips.push({
       key: "q",
@@ -78,7 +84,7 @@ export function useLoanHistoryFilterChips({
   if (state.contactId !== "") {
     chips.push({
       key: "contact",
-      label: t("person", { name: contact.data?.name ?? t("personUnknown") }),
+      label: t("person", { name: contactChipName() }),
       onRemove: () => onApplyAdvanced({ ...state, contactId: "" }),
     });
   }

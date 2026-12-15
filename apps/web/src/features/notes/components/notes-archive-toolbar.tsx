@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { LayoutGrid, List } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -18,10 +19,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { facetOptionsStatus } from "@/lib/filters/facet-options";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
 import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
 
+import { useNotesFilterDraft } from "../hooks/use-notes-filter-draft";
 import {
   isNotesSearchCommittable,
   NOTES_ARCHIVE,
@@ -34,8 +37,7 @@ import { NotesQuickChips } from "./notes-quick-chips";
 type NotesArchiveToolbarProps = {
   counter: Nullable<string>;
   externalChips?: readonly ActiveFilterChip[];
-  facets: NotesArchiveFacets | undefined;
-  facetsPending: boolean;
+  facets: UseQueryResult<NotesArchiveFacets>;
   query: UseNotesArchiveQueryResult;
 };
 
@@ -43,20 +45,20 @@ export function NotesArchiveToolbar({
   counter,
   externalChips = [],
   facets,
-  facetsPending,
   query,
 }: NotesArchiveToolbarProps) {
   const t = useTranslations("notes.archive");
   const tCommon = useTranslations("common");
   const { config, state } = query;
-
-  function removeExternalChips() {
-    for (const chip of externalChips) chip.onRemove();
-  }
+  const filterDraft = useNotesFilterDraft({
+    externalChips,
+    onApply: query.applyAdvanced,
+    values: notesAdvancedValues(state),
+  });
 
   function clearAll() {
     query.clearAll();
-    removeExternalChips();
+    for (const chip of externalChips) chip.onRemove();
   }
 
   return (
@@ -120,10 +122,16 @@ export function NotesArchiveToolbar({
           <NotesAdvancedFilters
             activeCount={query.activeDimensionCount}
             config={config}
-            facets={facets}
-            onApply={query.applyAdvanced}
-            onReset={removeExternalChips}
-            values={notesAdvancedValues(state)}
+            facets={{
+              characterLabel: (characterId) =>
+                facets.data?.options.character.find((option) => option.value === characterId)
+                  ?.label,
+              countsKnown: facets.isSuccess && !facets.isPlaceholderData && !filterDraft.isDirty,
+              data: facets.data,
+              onRetry: () => void facets.refetch(),
+              status: facetOptionsStatus(facets),
+            }}
+            filterDraft={filterDraft}
           />
 
           {config.hasViewSwitch ? (
@@ -151,8 +159,8 @@ export function NotesArchiveToolbar({
       </div>
 
       <NotesQuickChips
-        counts={facets?.quickCounts}
-        countsPending={facetsPending}
+        counts={facets.data?.quickCounts}
+        countsPending={facets.isPending}
         onChange={query.setFilter}
         value={state.filter}
       />
@@ -160,7 +168,8 @@ export function NotesArchiveToolbar({
       <NotesActiveFilters
         entries={query.activeFilters}
         externalChips={externalChips}
-        facets={facets}
+        facets={facets.data}
+        facetsStatus={facetOptionsStatus(facets)}
         onClearAll={clearAll}
         onRemove={query.removeFilter}
       />

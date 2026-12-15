@@ -45,6 +45,8 @@ export type GraphPersonLines = (typeof GRAPH_PERSON_LINES)[number];
 
 export type GraphPersonMode = (typeof GRAPH_PERSON_MODES)[number];
 
+export type GraphRelationshipFilterValues = Pick<GraphWorkspaceParams, "categories" | "types">;
+
 export type GraphTreeScope = (typeof GRAPH_TREE_SCOPES)[number];
 
 export type GraphWorkspaceParams = inferParserType<typeof graphWorkspaceParsers>;

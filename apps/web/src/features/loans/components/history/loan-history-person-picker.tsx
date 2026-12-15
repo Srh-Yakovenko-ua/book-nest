@@ -19,6 +19,7 @@ import { useLoanHistoryPeople } from "../../api/use-loan-history-people";
 
 type LoanHistoryPersonPickerProps = {
   contactId: string;
+  enabled: boolean;
   id: string;
   onChange: (contactId: string) => void;
   scope: LoanHistoryControllerPeopleParams;
@@ -28,22 +29,31 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 export function LoanHistoryPersonPicker({
   contactId,
+  enabled,
   id,
   onChange,
   scope,
 }: LoanHistoryPersonPickerProps) {
   const t = useTranslations("loans.history.person");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const anchorRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [trackedName, setTrackedName] = useState("");
   const [open, setOpen] = useState(false);
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const search = debouncedQuery.trim();
-  const people = useLoanHistoryPeople({ ...scope, ...(search === "" ? {} : { search }) });
+  const people = useLoanHistoryPeople({
+    enabled,
+    params: { ...scope, ...(search === "" ? {} : { search }) },
+  });
   const contact = useLoanContact(contactId === "" ? null : contactId);
   const items = people.data?.items ?? [];
   const selectedName =
-    contact.data?.name ?? items.find((person) => person.contactId === contactId)?.personName ?? "";
+    contact.data?.name ??
+    items.find((person) => person.contactId === contactId)?.personName ??
+    (contact.isError ? tUnavailable("contact") : "");
+  const isNameLoading = contactId !== "" && selectedName === "";
 
   if (selectedName !== trackedName) {
     setTrackedName(selectedName);
@@ -52,6 +62,7 @@ export function LoanHistoryPersonPicker({
 
   const isLoadingResults = people.isFetching;
   const showClear = contactId !== "" || query.length > 0;
+  const areCountsCurrent = enabled && !people.isPlaceholderData;
 
   function pickPerson(person: LoanHistoryPersonOption) {
     onChange(person.contactId);
@@ -92,7 +103,7 @@ export function LoanHistoryPersonPicker({
                 setOpen(true);
                 if (contactId !== "") onChange("");
               }}
-              placeholder={t("placeholder")}
+              placeholder={isNameLoading ? tCommon("loading") : t("placeholder")}
               value={query}
             />
             {showClear ? (
@@ -123,7 +134,7 @@ export function LoanHistoryPersonPicker({
             {isLoadingResults && items.length === 0 ? (
               <CommandEmpty>{t("searching")}</CommandEmpty>
             ) : null}
-            {!isLoadingResults && items.length === 0 ? (
+            {enabled && !isLoadingResults && items.length === 0 ? (
               <CommandEmpty>{t("empty")}</CommandEmpty>
             ) : null}
             {items.length > 0 ? (
@@ -137,9 +148,11 @@ export function LoanHistoryPersonPicker({
                   >
                     <UiIcon className="shrink-0 text-muted-foreground" name="user" size={16} />
                     <span className="min-w-0 truncate">{person.personName}</span>
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-                      {t("count", { count: person.totalCount })}
-                    </span>
+                    {areCountsCurrent ? (
+                      <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {t("count", { count: person.totalCount })}
+                      </span>
+                    ) : null}
                   </CommandItem>
                 ))}
               </CommandGroup>

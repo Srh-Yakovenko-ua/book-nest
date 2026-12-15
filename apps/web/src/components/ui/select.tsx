@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { Select as SelectPrimitive } from "radix-ui";
 import * as React from "react";
 
@@ -48,6 +49,11 @@ function SelectContent({
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );
+}
+
+function SelectDefaultClearLabel() {
+  const t = useTranslations("common");
+  return <span className="sr-only">{t("clear")}</span>;
 }
 
 function SelectGroup({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
@@ -163,7 +169,7 @@ function SelectTrigger({
   className,
   size = "default",
   children,
-  clearLabel = "Clear",
+  clearLabel,
   isClearable,
   onClear,
   ref,
@@ -228,7 +234,7 @@ function SelectTrigger({
       <button
         aria-disabled={isClearBlocked || undefined}
         aria-label={clearLabel}
-        className="absolute top-1/2 right-1.5 hidden size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors group-not-has-data-placeholder/select-clear:flex hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-disabled:pointer-events-none aria-disabled:opacity-50"
+        className="absolute top-1/2 right-1.5 hidden size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors group-not-has-data-placeholder/select-clear:flex after:absolute after:-inset-1 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-disabled:pointer-events-none aria-disabled:opacity-50"
         data-slot="select-clear"
         onClick={(event) => {
           event.stopPropagation();
@@ -239,6 +245,7 @@ function SelectTrigger({
         type="button"
       >
         <XIcon className="size-3.5" />
+        {clearLabel === undefined ? <SelectDefaultClearLabel /> : null}
       </button>
     </div>
   );

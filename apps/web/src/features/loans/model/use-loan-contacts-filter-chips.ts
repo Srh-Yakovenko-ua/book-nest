@@ -33,9 +33,11 @@ export function useLoanContactsFilterChips({
   }
 
   if (state.status !== LOAN_CONTACTS_STATUS_DEFAULT) {
+    const statusLabel = tFilters(`statusOptions.${state.status}`);
     chips.push({
+      accessibleLabel: t("groupValue", { group: tFilters("sections.status"), value: statusLabel }),
       key: `status:${state.status}`,
-      label: tFilters(`statusOptions.${state.status}`),
+      label: statusLabel,
       onRemove: () => void setState({ status: null }),
     });
   }

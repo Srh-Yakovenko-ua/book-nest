@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -9,49 +10,85 @@ import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-
 import type { GraphActiveFilterChip } from "./graph-active-filters";
 
 import { GraphActiveFilters } from "./graph-active-filters";
+import { GRAPH_PATH_IDS } from "./graph-path-ids";
+
+type RemovableFiltersProps = {
+  filtersTriggerId: string;
+  labels: readonly string[];
+};
 
 const copy = {
   categories: messages.relationships.categories,
-  filters: messages.relationships.workspace.filters,
+  filters: messages.common.filters,
   types: messages.relationships.types,
 };
 
 const translate = createTranslator({
   locale: "uk",
   messages,
-  namespace: "relationships.workspace.filters",
+  namespace: "common.filters",
 });
 
-const CHIP_LABELS = {
-  first: [
-    copy.categories.family,
-    copy.categories.romantic,
-    copy.types.friend_of,
-    copy.types.enemy_of,
-    copy.types.spouse_of,
-    copy.types.mentor_of,
-  ],
-  rest: [copy.types.ally_of, copy.types.rival_of],
-};
+const FILTERS_TRIGGER_ID = "graph-network-filters-trigger";
 
-const CHIP_NAMES = {
-  first: CHIP_LABELS.first.map((label) => translate("remove", { label })),
-  rest: CHIP_LABELS.rest.map((label) => translate("remove", { label })),
-};
+const CHIP_LABELS = [
+  copy.categories.family,
+  copy.categories.romantic,
+  copy.types.friend_of,
+  copy.types.enemy_of,
+  copy.types.spouse_of,
+  copy.types.mentor_of,
+  copy.types.ally_of,
+  copy.types.rival_of,
+];
+
+const CHIP_NAMES = CHIP_LABELS.map((label) => translate("removeFilter", { label }));
 
 function activeFilters(): HTMLElement {
-  return screen.getByRole("group", { name: copy.filters.active });
+  return screen.getByRole("group", { name: copy.filters.activeLabel });
+}
+
+function RemovableFilters({ filtersTriggerId, labels }: RemovableFiltersProps) {
+  const [shownLabels, setShownLabels] = useState(labels);
+
+  return (
+    <>
+      <button id={FILTERS_TRIGGER_ID} type="button">
+        {messages.common.filters.trigger}
+      </button>
+      <h1 id={GRAPH_PATH_IDS.title} tabIndex={-1}>
+        {messages.relationships.workspace.path.title}
+      </h1>
+      <GraphActiveFilters
+        chips={toChips(shownLabels, (removed) =>
+          setShownLabels((current) => current.filter((label) => label !== removed)),
+        )}
+        filtersTriggerId={filtersTriggerId}
+        onClearAll={() => setShownLabels([])}
+      />
+    </>
+  );
 }
 
 function renderFilters(overrides: Partial<ComponentProps<typeof GraphActiveFilters>> = {}) {
   renderWithProviders(
     <GraphActiveFilters
-      chips={toChips([...CHIP_LABELS.first, ...CHIP_LABELS.rest])}
-      filtersTriggerId="graph-network-filters-trigger"
+      chips={toChips(CHIP_LABELS)}
+      filtersTriggerId={FILTERS_TRIGGER_ID}
       onClearAll={vi.fn()}
       {...overrides}
     />,
   );
+}
+
+function renderRemovableFilters({
+  filtersTriggerId = FILTERS_TRIGGER_ID,
+  labels,
+}: {
+  filtersTriggerId?: string;
+  labels: readonly string[];
+}) {
+  renderWithProviders(<RemovableFilters filtersTriggerId={filtersTriggerId} labels={labels} />);
 }
 
 function toChips(
@@ -62,73 +99,89 @@ function toChips(
 }
 
 describe("GraphActiveFilters", () => {
-  it("shows the first six of eight filters and counts the other two on a more button", () => {
+  it("shows every one of eight filters", () => {
     renderFilters();
 
-    for (const name of CHIP_NAMES.first) {
+    for (const name of CHIP_NAMES) {
       expect(within(activeFilters()).getByRole("button", { name })).toBeInTheDocument();
     }
-    for (const name of CHIP_NAMES.rest) {
-      expect(within(activeFilters()).queryByRole("button", { name })).not.toBeInTheDocument();
-    }
-    expect(
-      within(activeFilters()).getByRole("button", { name: translate("moreLabel", { count: 2 }) }),
-    ).toHaveTextContent(translate("more", { count: 2 }));
   });
 
-  it("shows all eight filters once the more button is pressed", async () => {
+  it("offers one remove button per filter of eight and a single reset button", () => {
     renderFilters();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: translate("moreLabel", { count: 2 }) }),
-    );
-
-    for (const name of [...CHIP_NAMES.first, ...CHIP_NAMES.rest]) {
-      expect(within(activeFilters()).getByRole("button", { name })).toBeInTheDocument();
-    }
-    expect(
-      screen.queryByRole("button", { name: translate("moreLabel", { count: 2 }) }),
-    ).not.toBeInTheDocument();
+    expect(within(activeFilters()).getAllByRole("button")).toHaveLength(9);
   });
 
-  it("moves the focus to the first filter the more button revealed", async () => {
-    renderFilters();
+  it("moves the focus to the new last filter once the eighth is removed", async () => {
+    renderRemovableFilters({ labels: CHIP_LABELS });
 
     await userEvent.click(
-      screen.getByRole("button", { name: translate("moreLabel", { count: 2 }) }),
+      screen.getByRole("button", {
+        name: translate("removeFilter", { label: copy.types.rival_of }),
+      }),
     );
 
     await waitFor(() =>
       expect(
         within(activeFilters()).getByRole("button", {
-          name: translate("remove", { label: copy.types.ally_of }),
+          name: translate("removeFilter", { label: copy.types.ally_of }),
         }),
       ).toHaveFocus(),
     );
   });
 
-  it("starts the more button name with the count it shows", () => {
-    renderFilters();
+  it("moves the focus to the filters button once the only filter is removed", async () => {
+    renderRemovableFilters({ labels: [copy.types.friend_of] });
 
-    expect(
-      within(activeFilters()).getByRole("button", {
-        name: (name) => name.startsWith(translate("more", { count: 2 })),
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: translate("removeFilter", { label: copy.types.friend_of }),
       }),
-    ).toHaveTextContent(translate("more", { count: 2 }));
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.common.filters.trigger })).toHaveFocus(),
+    );
   });
 
-  it("offers no more button for six filters", () => {
-    renderFilters({ chips: toChips(CHIP_LABELS.first) });
+  it("moves the focus to the filters button once every filter is reset", async () => {
+    renderRemovableFilters({ labels: CHIP_LABELS });
 
-    expect(within(activeFilters()).getAllByRole("button")).toHaveLength(7);
+    await userEvent.click(screen.getByRole("button", { name: copy.filters.clearAll }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.common.filters.trigger })).toHaveFocus(),
+    );
+  });
+
+  it("moves the focus to the path title once the last path filter is removed", async () => {
+    renderRemovableFilters({
+      filtersTriggerId: GRAPH_PATH_IDS.title,
+      labels: [copy.types.friend_of],
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: translate("removeFilter", { label: copy.types.friend_of }),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: messages.relationships.workspace.path.title }),
+      ).toHaveFocus(),
+    );
   });
 
   it("removes only the chosen filter", async () => {
     const onRemove = vi.fn();
-    renderFilters({ chips: toChips([...CHIP_LABELS.first, ...CHIP_LABELS.rest], onRemove) });
+    renderFilters({ chips: toChips(CHIP_LABELS, onRemove) });
 
     await userEvent.click(
-      screen.getByRole("button", { name: translate("remove", { label: copy.types.friend_of }) }),
+      screen.getByRole("button", {
+        name: translate("removeFilter", { label: copy.types.friend_of }),
+      }),
     );
 
     expect(onRemove).toHaveBeenCalledExactlyOnceWith(copy.types.friend_of);
@@ -159,6 +212,6 @@ describe("GraphActiveFilters", () => {
   it("shows nothing while no filter is active", () => {
     renderFilters({ chips: [] });
 
-    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: copy.filters.activeLabel })).not.toBeInTheDocument();
   });
 });

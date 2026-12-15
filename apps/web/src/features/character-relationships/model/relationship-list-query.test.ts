@@ -4,7 +4,7 @@ import type { RelationshipListQueryState } from "./relationship-list-query";
 import type { RelationshipScope } from "./relationship-scope";
 
 import {
-  countRelationshipFilterValues,
+  countRelationshipPanelFilters,
   hasActiveRelationshipCriteria,
   RELATIONSHIP_LIST_PARSERS,
   toScopedRelationshipListState,
@@ -21,15 +21,16 @@ const EMPTY_STATE: RelationshipListQueryState = {
   relType: [],
 };
 
-describe("countRelationshipFilterValues", () => {
-  it("counts every type and status value plus the canonical filter", () => {
+describe("countRelationshipPanelFilters", () => {
+  it("counts the type, status and canonical groups once each", () => {
     expect(
-      countRelationshipFilterValues({
+      countRelationshipPanelFilters({
+        relBook: null,
         relCanon: "false",
         relStatus: ["ended"],
         relType: ["ally_of", "friend_of"],
       }),
-    ).toBe(4);
+    ).toBe(3);
   });
 
   it("counts nothing for the legacy book filter, the search, the categories and the sort", () => {
@@ -41,7 +42,7 @@ describe("countRelationshipFilterValues", () => {
       relSort: "name_desc",
     };
 
-    expect(countRelationshipFilterValues(state)).toBe(0);
+    expect(countRelationshipPanelFilters(state)).toBe(0);
   });
 });
 

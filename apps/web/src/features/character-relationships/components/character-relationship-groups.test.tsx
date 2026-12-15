@@ -62,7 +62,7 @@ type SymmetricItem = {
 };
 
 const copy = messages.relationships;
-const activeFilters = messages.books.library.activeFilters;
+const activeFilters = messages.common.filters;
 const openGraphLabel = messages.characters.viewModes.openGraph;
 
 const BOOKS = {
@@ -182,7 +182,7 @@ function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
 }
 
 function removeChipLabel(label: string): string {
-  return activeFilters.remove.replace("{label}", label);
+  return activeFilters.removeFilter.replace("{label}", label);
 }
 
 function renderGroups({
@@ -611,7 +611,9 @@ describe("CharacterRelationshipGroups active filter chips", () => {
     renderGroups({ search: "?relSort=name_desc" });
     await findCard(PEOPLE.ciri.name);
 
-    expect(screen.queryByRole("group", { name: activeFilters.label })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: activeFilters.activeLabel }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: activeFilters.clearAll })).not.toBeInTheDocument();
   });
 });

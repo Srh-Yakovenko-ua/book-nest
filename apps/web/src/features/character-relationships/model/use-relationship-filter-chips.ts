@@ -23,6 +23,8 @@ export function useRelationshipFilterChips({
 }: UseRelationshipFilterChipsOptions): ActiveFilterChip[] {
   const t = useTranslations("relationships.groups.chips");
   const tCanonical = useTranslations("relationships.filters.canonical");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const labels = useRelationshipLabels();
   const { state } = query;
   const advanced = toRelationshipAdvancedFilters(state);
@@ -80,9 +82,10 @@ export function useRelationshipFilterChips({
 
   if (state.relBook !== null) {
     const bookId = state.relBook;
+    const unresolvedBookLabel = bookOptions === null ? tCommon("loading") : tUnavailable("book");
     chips.push({
       key: "book",
-      label: bookOptions?.find((book) => book.id === bookId)?.title ?? t("book"),
+      label: bookOptions?.find((book) => book.id === bookId)?.title ?? unresolvedBookLabel,
       onRemove: () => query.setAdvancedFilters({ ...advanced, relBook: null }),
     });
   }

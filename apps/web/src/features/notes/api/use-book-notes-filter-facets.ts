@@ -3,7 +3,10 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { hashKey } from "@tanstack/react-query";
 
+import type { FacetOptionsStatus } from "@/components/facet-multiselect";
+
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { facetOptionsStatus } from "@/lib/filters/facet-options";
 
 import type {
   NotesAdvancedValues,
@@ -30,11 +33,14 @@ type BookNotesFilterFacets = {
     facets: NotesArchiveFacets | undefined;
     quickCounts: NoteQuickCounts | undefined;
     quickCountsPending: boolean;
+    status: FacetOptionsStatus;
   };
   characterLabel: (characterId: string) => NoteCharacterLabel;
   sheet: {
     countsKnown: boolean;
     facets: NotesArchiveFacets | undefined;
+    onRetry: () => void;
+    status: FacetOptionsStatus;
   };
 };
 
@@ -68,6 +74,7 @@ export function useBookNotesFilterFacets({
     enabled: state.character.length > 0 || (draft?.character.length ?? 0) > 0,
   });
 
+  const shown = draft === null ? applied : sheet;
   const countsKnown =
     draft !== null &&
     sameFacetsKey(sheetParams, paramsOf(draft)) &&
@@ -79,6 +86,7 @@ export function useBookNotesFilterFacets({
       facets: applied.data,
       quickCounts: applied.isPlaceholderData ? undefined : applied.data?.quickCounts,
       quickCountsPending: applied.isPending || applied.isPlaceholderData,
+      status: facetOptionsStatus(applied),
     },
     characterLabel: (characterId) =>
       noteCharacterLabel(characterId, {
@@ -88,7 +96,12 @@ export function useBookNotesFilterFacets({
           ...(sheet.data?.options.character ?? []),
         ],
       }),
-    sheet: { countsKnown, facets: draft === null ? applied.data : sheet.data },
+    sheet: {
+      countsKnown,
+      facets: shown.data,
+      onRetry: () => void shown.refetch(),
+      status: facetOptionsStatus(shown),
+    },
   };
 }
 

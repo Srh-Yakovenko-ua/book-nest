@@ -17,6 +17,13 @@ import {
 } from "nuqs/server";
 import { z } from "zod";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
+
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isInvertedRange, isRangeValid, validRangeOrAny } from "@/lib/filters/range-validation";
 import { parseAsSchema } from "@/lib/parse-as-schema";
 
 export type GenresAdvancedFilters = {
@@ -85,22 +92,30 @@ export const GENRES_QUERY_PARSERS = {
   sort: parseAsStringLiteral(GENRES_QUERY.sortOptions).withDefault(GENRE_SORT_DEFAULT),
 };
 
+const genresFieldsDimension = filterFieldsDimension<GenresAdvancedFilters>;
+
+const GENRES_ADVANCED_FILTER_DIMENSIONS: readonly FilterDimension<GenresAdvancedFilters>[] = [
+  genresFieldsDimension({ id: "group", keys: ["group"] }),
+  genresFieldsDimension({ id: "books", keys: ["booksMin", "booksMax"] }),
+  genresFieldsDimension({ id: "rating", keys: ["ratingMin", "ratingMax"] }),
+];
+
 export function activeAdvancedFilterCount(filters: GenresAdvancedFilters): number {
-  const normalized = normalizeAdvancedFilters(filters);
-  return [
-    normalized.group.length > 0,
-    normalized.booksMin !== null || normalized.booksMax !== null,
-    normalized.ratingMin !== null || normalized.ratingMax !== null,
-  ].filter(Boolean).length;
+  return countActiveDimensions(
+    normalizeAdvancedFilters(filters),
+    GENRES_QUERY.emptyAdvanced,
+    GENRES_ADVANCED_FILTER_DIMENSIONS,
+  );
 }
 
 export function advancedFiltersOf(state: GenresQueryState): GenresAdvancedFilters {
+  const rating = validRangeOrAny({ from: state.ratingMin, to: state.ratingMax });
   return {
     booksMax: state.booksMax,
     booksMin: state.booksMin,
     group: state.group,
-    ratingMax: state.ratingMax,
-    ratingMin: state.ratingMin,
+    ratingMax: rating.to,
+    ratingMin: rating.from,
   };
 }
 
@@ -120,9 +135,14 @@ export function hasActiveGenresFilters(state: GenresQueryState): boolean {
 export function hasInvertedBooksRange(
   filters: Pick<GenresAdvancedFilters, "booksMax" | "booksMin">,
 ) {
-  return (
-    filters.booksMin !== null && filters.booksMax !== null && filters.booksMin > filters.booksMax
-  );
+  return isInvertedRange({ from: filters.booksMin, to: filters.booksMax });
+}
+
+export function isGenresAdvancedFilterValid(filters: GenresAdvancedFilters): boolean {
+  return [
+    { from: filters.booksMin, to: filters.booksMax },
+    { from: filters.ratingMin, to: filters.ratingMax },
+  ].every((range) => isRangeValid(range));
 }
 
 export function isGenresSearchCommittable(value: string): boolean {
@@ -131,10 +151,7 @@ export function isGenresSearchCommittable(value: string): boolean {
 
 export function normalizeAdvancedFilters(filters: GenresAdvancedFilters): GenresAdvancedFilters {
   const booksInverted = hasInvertedBooksRange(filters);
-  const ratingInverted =
-    filters.ratingMin !== null &&
-    filters.ratingMax !== null &&
-    filters.ratingMin > filters.ratingMax;
+  const ratingInverted = isInvertedRange({ from: filters.ratingMin, to: filters.ratingMax });
 
   return {
     booksMax: booksInverted ? null : filters.booksMax,

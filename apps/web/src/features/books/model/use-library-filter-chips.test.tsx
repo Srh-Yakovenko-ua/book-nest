@@ -8,7 +8,8 @@ import messages from "@/messages/uk.json";
 
 import type { LibraryQueryState } from "./library-query";
 
-import { countAdvancedFilterChips, useLibraryFilterChips } from "./use-library-filter-chips";
+import { countLibraryAdvancedFilters } from "./library-advanced-filter-values";
+import { useLibraryFilterChips } from "./use-library-filter-chips";
 
 const VAMPIRES_TAG_ID = "0b6f7b1e-4a5f-4a2b-9a51-1c1f0b8a9e01";
 
@@ -46,10 +47,14 @@ function renderChips(state: LibraryQueryState) {
   const { result } = renderHook(
     () =>
       useLibraryFilterChips({
-        genreName: (key) => key,
-        resolveEntityName: () => undefined,
-        resolveTag: (id) =>
-          id === VAMPIRES_TAG_ID ? { color: "lavender", id, name: "вампіри" } : undefined,
+        labelSources: {
+          authorName: () => undefined,
+          genreName: (key) => key,
+          pending: { authors: false, genres: false, tags: false },
+          resolveEntityName: () => undefined,
+          resolveTag: (id) =>
+            id === VAMPIRES_TAG_ID ? { color: "lavender", id, name: "вампіри" } : undefined,
+        },
         setState,
         state,
       }),
@@ -86,12 +91,11 @@ describe("useLibraryFilterChips publisherPresence", () => {
   });
 
   it("keeps q and publisherPresence out of the Advanced badge count", () => {
-    const { chips } = renderChips(
-      makeState({ publisherPresence: "missing", q: "Кобзар", status: ["reading"] }),
-    );
+    const state = makeState({ publisherPresence: "missing", q: "Кобзар", status: ["reading"] });
+    const { chips } = renderChips(state);
 
     expect(chips).toHaveLength(3);
-    expect(countAdvancedFilterChips(chips)).toBe(1);
+    expect(countLibraryAdvancedFilters(state)).toBe(1);
   });
 });
 

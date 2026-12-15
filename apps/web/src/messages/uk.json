@@ -24,6 +24,47 @@
     },
     "suggestionCombobox": {
       "usageCount": "використано {count, plural, one {# раз} few {# рази} many {# разів} other {# разу}}"
+    },
+    "close": "Закрити",
+    "filters": {
+      "title": "Фільтри",
+      "trigger": "Фільтри",
+      "triggerCount": "{count, plural, one {Фільтри, # активний} few {Фільтри, # активні} many {Фільтри, # активних} other {Фільтри, # активного}}",
+      "apply": "Застосувати",
+      "reset": "Скинути",
+      "clearAll": "Скинути все",
+      "done": "Готово",
+      "close": "Закрити фільтри",
+      "activeLabel": "Активні фільтри",
+      "removeFilter": "Видалити фільтр: {label}",
+      "removeOption": "Прибрати {label}",
+      "liveDescription": "Зміни застосовуються одразу",
+      "noResults": "Нічого не знайдено",
+      "emptyScope": "Немає доступних варіантів",
+      "loadError": "Не вдалося завантажити",
+      "retry": "Спробувати ще раз",
+      "rangeError": "Мінімальне значення не може перевищувати максимальне",
+      "invalidNumber": "Введіть коректне число",
+      "invalidDate": "Введіть коректну дату",
+      "rangeFrom": "Від",
+      "rangeTo": "До",
+      "presence": {
+        "any": "Усі",
+        "yes": "Є",
+        "no": "Немає"
+      },
+      "unavailable": {
+        "author": "Недоступний автор",
+        "book": "Недоступна книга",
+        "character": "Недоступний персонаж",
+        "contact": "Недоступний контакт",
+        "genre": "Недоступний жанр",
+        "publisher": "Недоступне видавництво",
+        "series": "Недоступна серія",
+        "store": "Недоступний магазин",
+        "tag": "Недоступний тег",
+        "value": "Недоступне значення"
+      }
     }
   },
   "nav": {
@@ -768,9 +809,6 @@
       "system": "Системна"
     }
   },
-  "facetMultiselect": {
-    "remove": "Прибрати {label}"
-  },
   "upload": {
     "browse": "Завантажити файл",
     "dropToUpload": "Відпустіть, щоб завантажити",
@@ -1137,11 +1175,7 @@
         "solo": "Соло книга"
       },
       "filters": {
-        "trigger": "Фільтри",
-        "title": "Фільтри",
         "description": "Обери потрібні ознаки, щоб швидко знайти книгу на своїй полиці.",
-        "apply": "Застосувати фільтри",
-        "clear": "Очистити фільтри",
         "clearField": "Очистити",
         "customBadge": "Власний",
         "sections": {
@@ -1184,8 +1218,7 @@
           "yearMin": "Рік від",
           "yearMax": "Рік до",
           "pagesMin": "Сторінок від",
-          "pagesMax": "Сторінок до",
-          "invalid": "Мінімум не може перевищувати максимум"
+          "pagesMax": "Сторінок до"
         },
         "yearPicker": {
           "prev": "Попередні роки",
@@ -1217,9 +1250,6 @@
         "removePublisher": "Прибрати видавництво {name}"
       },
       "activeFilters": {
-        "label": "Активні фільтри",
-        "clearAll": "Очистити все",
-        "remove": "Прибрати фільтр {label}",
         "search": "Пошук: {query}",
         "author": "Автор: {name}",
         "publisher": "Видавництво: {name}",
@@ -1238,6 +1268,7 @@
         "pagesFrom": "Від {value} стор.",
         "pagesTo": "До {value} стор.",
         "pagesRange": "{min}–{max} стор.",
+        "groupValue": "{group}: {value}",
         "publisherPresence": {
           "assigned": "З видавництвом",
           "missing": "Без видавництва"
@@ -2347,11 +2378,8 @@
     "addBook": "Додати книгу",
     "counter": "Показано {shown} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книг}}",
     "filters": {
-      "trigger": "Фільтри",
       "title": "Фільтри списку бажань",
       "description": "Звузьте список за пропозиціями та даними книги.",
-      "clear": "Очистити фільтри",
-      "apply": "Застосувати фільтри",
       "more": "Більше фільтрів",
       "sections": {
         "link": "Посилання та ціни",
@@ -2388,31 +2416,14 @@
         "solo": "Соло книги",
         "series_part": "Частина серії"
       },
-      "cover": {
-        "all": "Усі",
-        "with": "Є обкладинка",
-        "without": "Немає обкладинки"
-      },
       "favorite": {
         "all": "Усі",
         "only": "Лише улюблені",
         "without": "Без улюблених"
       },
       "range": {
-        "min": "Від",
-        "max": "До",
         "priceMin": "Ціна від",
-        "priceMax": "Ціна до",
-        "yearMin": "Рік від",
-        "yearMax": "Рік до",
-        "pagesMin": "Сторінок від",
-        "pagesMax": "Сторінок до",
-        "invalid": "Мінімум не може перевищувати максимум"
-      },
-      "yearPicker": {
-        "prev": "Попередні роки",
-        "next": "Наступні роки",
-        "clear": "Очистити рік"
+        "priceMax": "Ціна до"
       },
       "chips": {
         "priceFrom": "Ціна від {value} {currency}",
@@ -2421,27 +2432,7 @@
       },
       "storePlaceholder": "Оберіть магазини",
       "storeSearch": "Пошук магазину…",
-      "storeEmpty": "Магазинів не знайдено",
-      "genrePlaceholder": "Оберіть жанри",
-      "genreSearch": "Пошук жанру…",
-      "genreEmpty": "Жанрів не знайдено",
-      "languagePlaceholder": "Оберіть мови",
-      "languageSearch": "Пошук мови…",
-      "languageEmpty": "Мов не знайдено",
-      "tagPlaceholder": "Пошук тегів…",
-      "tagSearching": "Шукаємо теги…",
-      "tagEmpty": "Тегів не знайдено",
-      "removeTag": "Прибрати тег {name}",
-      "authorPlaceholder": "Пошук автора…",
-      "authorSearching": "Шукаємо авторів…",
-      "authorEmpty": "Авторів не знайдено",
-      "removeAuthor": "Прибрати автора {name}",
-      "publisherPlaceholder": "Пошук видавництва…",
-      "publisherSearching": "Шукаємо видавництва…",
-      "publisherEmpty": "Видавництв не знайдено",
-      "removePublisher": "Прибрати видавництво {name}",
-      "authorSelected": "{count, plural, one {# автор} few {# автори} many {# авторів} other {# авторів}}",
-      "genreSelected": "{count, plural, one {# жанр} few {# жанри} many {# жанрів} other {# жанрів}}"
+      "storeEmpty": "Магазинів не знайдено"
     },
     "summary": {
       "microfact": {
@@ -3085,22 +3076,17 @@
         "orderTotal": "Вартість замовлення",
         "orderAge": "Час від оформлення"
       },
-      "range": {
-        "from": "Від",
-        "to": "До",
-        "min": "Від",
-        "max": "До",
-        "invalid": "Початок діапазону більший за кінець"
-      },
       "store": {
         "placeholder": "Будь-який магазин",
         "search": "Пошук магазину",
-        "empty": "Магазинів не знайдено"
+        "empty": "Магазинів не знайдено",
+        "selected": "{count, plural, one {# магазин} few {# магазини} many {# магазинів} other {# магазину}}"
       },
       "service": {
         "placeholder": "Будь-яка служба",
         "search": "Пошук служби",
-        "empty": "Служб не знайдено"
+        "empty": "Служб не знайдено",
+        "selected": "{count, plural, one {# служба} few {# служби} many {# служб} other {# служби}}"
       },
       "booksCount": {
         "min": "Книг від",
@@ -3128,15 +3114,20 @@
       "attention": "Увага: {label}",
       "booksFrom": "Кількість книг: від {min}",
       "booksRange": "Кількість книг: {min}–{max}",
+      "booksRangeAccessible": "Кількість книг: від {min} до {max}",
       "booksTo": "Кількість книг: до {max}",
+      "currency": "Валюта: {value}",
       "expectedFrom": "Очікувана доставка: від {value}",
       "expectedRange": "Очікувана доставка: {from} – {to}",
+      "expectedRangeAccessible": "Очікувана доставка: від {from} до {to}",
       "expectedTo": "Очікувана доставка: до {value}",
       "orderedFrom": "Дата замовлення: від {value}",
       "orderedRange": "Дата замовлення: {from} – {to}",
+      "orderedRangeAccessible": "Дата замовлення: від {from} до {to}",
       "orderedTo": "Дата замовлення: до {value}",
       "priceFrom": "Вартість: від {min} {currency}",
       "priceRange": "Вартість: {min}–{max} {currency}",
+      "priceRangeAccessible": "Вартість: від {min} до {max} {currency}",
       "priceTo": "Вартість: до {max} {currency}",
       "service": "Служба: {value}",
       "store": "Магазин: {value}",
@@ -3557,33 +3548,17 @@
         },
         "range": {
           "from": "Від",
-          "to": "До",
-          "min": "Від",
-          "max": "До",
-          "invalid": "Початок діапазону пізніший за його кінець"
-        },
-        "store": {
-          "placeholder": "Будь-який магазин",
-          "search": "Пошук магазинів",
-          "empty": "Магазинів не знайдено"
+          "to": "До"
         },
         "service": {
-          "placeholder": "Будь-яка служба",
-          "search": "Пошук служб",
-          "empty": "Служб не знайдено",
           "hint": "У картці лишаються тільки посилки обраних служб."
         },
         "booksCount": {
-          "min": "Книг щонайменше",
-          "max": "Книг щонайбільше",
           "receivedHint": "Рахує отримані книги, які лишилися після решти фільтрів.",
           "cancelledHint": "Рахує скасовані книги, які лишилися після решти фільтрів."
         },
         "orderTotal": {
-          "min": "Вартість від",
-          "max": "Вартість до",
-          "hint": "Фільтрує за підсумковою сумою замовлення.",
-          "pickCurrency": "Оберіть одну валюту, щоб фільтрувати за вартістю."
+          "hint": "Фільтрує за підсумковою сумою замовлення."
         },
         "orderDate": {
           "from": "Замовлено від",
@@ -3604,18 +3579,24 @@
         "store": "Магазин: {value}",
         "service": "Служба: {value}",
         "orderedRange": "Замовлено: {from} – {to}",
+        "orderedRangeAccessible": "Замовлено: від {from} до {to}",
         "orderedFrom": "Замовлено від {value}",
         "orderedTo": "Замовлено до {value}",
         "receivedRange": "Отримано: {from} – {to}",
+        "receivedRangeAccessible": "Отримано: від {from} до {to}",
         "receivedFrom": "Отримано від {value}",
         "receivedTo": "Отримано до {value}",
         "cancelledRange": "Скасовано: {from} – {to}",
+        "cancelledRangeAccessible": "Скасовано: від {from} до {to}",
         "cancelledFrom": "Скасовано від {value}",
         "cancelledTo": "Скасовано до {value}",
         "booksRange": "Книг: {min}–{max}",
+        "booksRangeAccessible": "Книг: від {min} до {max}",
         "booksFrom": "Книг: від {min}",
         "booksTo": "Книг: до {max}",
+        "currency": "Валюта: {value}",
         "priceRange": "Вартість: {min}–{max} {currency}",
+        "priceRangeAccessible": "Вартість: від {min} до {max} {currency}",
         "priceFrom": "Вартість: від {min} {currency}",
         "priceTo": "Вартість: до {max} {currency}",
         "orderId": "Одне замовлення",
@@ -3786,14 +3767,11 @@
         "currency": "Валюта",
         "status": "Статус",
         "store": "Магазин",
-        "storePlaceholder": "Точна назва магазину",
         "any": "Не важливо",
-        "apply": "Застосувати",
-        "reset": "Скинути",
         "cancelled": "Скасовані",
         "includeCancelled": "Враховувати скасовані",
+        "description": "Обмеж статистику за станом замовлень, магазином і валютою або врахуй скасовані замовлення.",
         "storeEmpty": "Магазинів не знайдено",
-        "storeSearch": "Пошук магазину",
         "chips": {
           "currency": "Валюта замовлення: {value}",
           "includeCancelled": "Враховано скасовані",
@@ -4568,11 +4546,7 @@
       }
     },
     "filters": {
-      "trigger": "Фільтри",
-      "title": "Розширені фільтри",
       "description": "Звузьте список серій за прогресом, жанром, автором і доданими книгами.",
-      "apply": "Застосувати",
-      "clear": "Очистити",
       "sections": {
         "progress": "Прогрес читання",
         "booksCount": "Додано книг у серії",
@@ -4589,23 +4563,12 @@
       "progressAny": "Будь-який",
       "progressRange": "{min}%–{max}%",
       "range": {
-        "min": "Від",
-        "max": "До",
         "booksMin": "Книг від",
         "booksMax": "Книг до",
-        "invalid": "Мінімум не може перевищувати максимум"
+        "progressMin": "Мінімальний прогрес",
+        "progressMax": "Максимальний прогрес"
       },
-      "genrePlaceholder": "Оберіть жанри",
-      "authorPlaceholder": "Оберіть авторів",
-      "searchPlaceholder": "Пошук…",
-      "empty": "Немає доступних варіантів",
-      "authorEmpty": "Авторів не знайдено",
-      "authorSearching": "Шукаємо авторів…",
-      "removeAuthor": "Прибрати автора {name}",
-      "authorSelected": "{count, plural, one {# автор} few {# автори} many {# авторів} other {# авторів}}",
-      "genreSelected": "{count, plural, one {# жанр} few {# жанри} many {# жанрів} other {# жанрів}}",
-      "genreEmpty": "Жанрів не знайдено",
-      "genreSearch": "Пошук жанру…"
+      "empty": "Немає доступних варіантів"
     },
     "status": {
       "completed": "Завершена",
@@ -5096,9 +5059,6 @@
         "button": "Фільтри",
         "title": "Фільтри",
         "description": "Звузьте добірку за статусом, наявністю, форматом та іншими умовами.",
-        "activeCount": "Фільтри, активних умов: {count}",
-        "reset": "Скинути",
-        "apply": "Застосувати",
         "groups": {
           "status": "Статус читання",
           "ownership": "Наявність книги",
@@ -5125,18 +5085,6 @@
           "all": "Усі",
           "solo": "Соло книги",
           "series_part": "Частина серії"
-        },
-        "author": {
-          "placeholder": "Будь-який автор",
-          "search": "Пошук автора…",
-          "empty": "Авторів не знайдено",
-          "selected": "{count, plural, one {# автор} few {# автори} many {# авторів} other {# авторів}}"
-        },
-        "genre": {
-          "placeholder": "Будь-який жанр",
-          "search": "Пошук жанру…",
-          "empty": "Жанрів не знайдено",
-          "selected": "{count, plural, one {# жанр} few {# жанри} many {# жанрів} other {# жанрів}}"
         }
       },
       "stats": {
@@ -5520,11 +5468,8 @@
         "searchClear": "Очистити пошук"
       },
       "filters": {
-        "trigger": "Фільтри",
         "title": "Фільтри",
         "description": "Обери, які контакти показувати у списку.",
-        "clear": "Очистити фільтри",
-        "apply": "Застосувати фільтри",
         "sections": {
           "status": "Стан контакту"
         },
@@ -6001,11 +5946,8 @@
         "lent_to_someone": "Передано іншим"
       },
       "advancedFilters": {
-        "trigger": "Фільтри",
         "title": "Фільтри історії",
         "description": "Звужують історію позик. Пошук і швидкі фільтри працюють окремо і додаються зверху.",
-        "apply": "Застосувати",
-        "clear": "Очистити",
         "sections": {
           "direction": "Напрямок",
           "person": "Людина",
@@ -6013,9 +5955,8 @@
           "loanDate": "Дата позики / передачі"
         },
         "range": {
-          "from": "Від",
-          "to": "До",
-          "invalid": "Дата «від» не може бути пізніша за дату «до»"
+          "returnedFrom": "Дата повернення від",
+          "returnedTo": "Дата повернення до"
         }
       },
       "person": {
@@ -6033,8 +5974,7 @@
         "lastYear": "Минулого року",
         "custom": "Власний діапазон",
         "from": "Від",
-        "to": "До",
-        "invalidRange": "Дата «від» не може бути пізніша за дату «до»"
+        "to": "До"
       },
       "activeFilters": {
         "search": "Пошук: {query}",
@@ -6255,11 +6195,8 @@
       }
     },
     "advancedFilters": {
-      "trigger": "Фільтри",
       "title": "Розширені фільтри",
       "description": "Звужують список позик. Швидкі фільтри працюють окремо і додаються зверху.",
-      "apply": "Застосувати",
-      "clear": "Скинути",
       "sections": {
         "person": {
           "borrowed": "У кого позичено",
@@ -6275,11 +6212,6 @@
       },
       "person": {
         "placeholder": "Будь-яка людина"
-      },
-      "range": {
-        "from": "Від",
-        "to": "До",
-        "invalid": "Початок діапазону більший за кінець"
       },
       "dueDate": {
         "hint": "Показуємо тільки позики з указаним терміном повернення."
@@ -6500,11 +6432,7 @@
         "list": "Список"
       },
       "advancedFilters": {
-        "trigger": "Фільтри",
-        "title": "Фільтри",
         "description": "Уточніть, які нотатки показувати.",
-        "clear": "Очистити",
-        "apply": "Застосувати",
         "selected": "Обрано: {count}",
         "sections": {
           "book": "Книги",
@@ -7000,7 +6928,6 @@
       "want_to_buy": "Є бажані"
     },
     "advancedFilters": {
-      "trigger": "Фільтри",
       "activeCount": "(активних: {count})",
       "title": "Фільтри жанрів",
       "description": "Звузьте список за групами жанрів, кількістю книг і середньою оцінкою.",
@@ -7017,10 +6944,7 @@
         "any": "Будь-яка",
         "minLabel": "Мінімальна середня оцінка",
         "maxLabel": "Максимальна середня оцінка"
-      },
-      "invalidRange": "Мінімум не може бути більшим за максимум",
-      "reset": "Скинути",
-      "apply": "Застосувати"
+      }
     },
     "card": {
       "booksCount": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книг}}",
@@ -7186,21 +7110,14 @@
       "unused": "Невикористані"
     },
     "advancedFilters": {
-      "trigger": "Фільтри",
-      "activeCount": "(активних: {count})",
-      "title": "Фільтри тегів",
       "description": "Звузьте список за типом і кольором тегу.",
       "sections": {
         "types": "Тип тегу",
         "colors": "Колір тегу"
-      },
-      "reset": "Скинути",
-      "apply": "Застосувати"
+      }
     },
     "activeFilters": {
       "label": "Активні фільтри",
-      "clearAll": "Очистити все",
-      "remove": "Прибрати фільтр {label}",
       "search": "Пошук: {query}"
     },
     "types": {
@@ -7609,11 +7526,8 @@
       "showQuote": "Показати цитату"
     },
     "advancedFilters": {
-      "trigger": "Фільтри",
       "title": "Фільтри",
       "description": "Уточніть, які цитати показувати.",
-      "clear": "Очистити",
-      "apply": "Застосувати",
       "sections": {
         "books": "Книги",
         "authors": "Автори",
@@ -7633,8 +7547,7 @@
       },
       "range": {
         "from": "Від",
-        "to": "До",
-        "invalid": "Дата «Від» не може бути пізнішою за «До»"
+        "to": "До"
       }
     }
   },
@@ -7794,14 +7707,11 @@
       "importanceLabel": "Важливість",
       "unresolved": "Лише відкриті питання",
       "reset": "Скинути фільтри",
-      "apply": "Застосувати",
-      "allTypes": "Усі типи",
       "statusLabel": "Статус лінії",
       "description": "Звузь список подій за типом, важливістю, статусом і структурою книги.",
       "selectPlaceholder": "Оберіть",
       "searchOptions": "Пошук…",
       "noOptions": "Нічого не знайдено",
-      "done": "Готово",
       "structureLabel": "Структура книги",
       "withoutChapter": "Без зазначеного розділу",
       "openThreads": "Відкриті питання"
@@ -7973,11 +7883,6 @@
       "cancel": "Скасувати",
       "deleting": "Видалення…"
     },
-    "activeFilters": {
-      "label": "Активні фільтри",
-      "remove": "Прибрати «{label}»",
-      "clearAll": "Скинути все"
-    },
     "spoiler": {
       "label": "Спойлер",
       "hint": "Подію буде приховано, доки увімкнено захист від спойлерів."
@@ -8085,14 +7990,10 @@
       "series": "Є серії"
     },
     "advancedFilters": {
-      "trigger": "Фільтри",
-      "title": "Фільтри видавництв",
       "description": "Уточни, які видавництва показувати.",
       "geography": "Географія",
       "source": "Джерело",
       "books": "Книги видавництва",
-      "clear": "Очистити",
-      "apply": "Застосувати",
       "geographyOptions": {
         "all": "Усі",
         "ua": "Українські",
@@ -8344,13 +8245,11 @@
       "gender": "Гендер: {label}",
       "group": "Група: {name}",
       "importance": "Важливість: {label}",
-      "pending": "завантаження…",
       "role": "Роль: {label}",
       "search": "Пошук: {query}",
       "series": "Серія: {name}",
       "species": "Вид: {name}",
       "tag": "Тег: {name}",
-      "unknown": "Без назви",
       "withoutSpoilers": "Без спойлерів",
       "withSpoilers": "Зі спойлерами"
     },
@@ -8478,7 +8377,6 @@
       "filters": {
         "anyBook": "Будь-яка книга",
         "anySeries": "Будь-яка серія",
-        "apply": "Застосувати",
         "attitude": "Моє ставлення",
         "book": "Книга",
         "bookEmpty": "Книг не знайдено",
@@ -8516,8 +8414,7 @@
         "tags": "Теги",
         "tagSearching": "Шукаємо теги…",
         "tagSuggestions": "Ваші теги",
-        "title": "Фільтри",
-        "trigger": "Фільтри"
+        "title": "Фільтри"
       },
       "loadMoreError": "Не вдалося завантажити ще персонажів",
       "metaTitle": "Персонажі",
@@ -11103,7 +11000,6 @@
       }
     },
     "filters": {
-      "apply": "Застосувати",
       "canonical": {
         "any": "Усі",
         "canonical": "Лише канонічні",
@@ -11114,7 +11010,6 @@
       "description": "Звузьте список за типом, статусом і канонічністю.",
       "statuses": "Статус",
       "title": "Фільтри зв’язків",
-      "trigger": "Фільтри",
       "types": {
         "empty": "Такого типу немає",
         "label": "Типи зв’язків",
@@ -11627,28 +11522,17 @@
         },
         "lineage": "Зв’язки між батьками й дітьми завжди видно в межах вибраних поколінь.",
         "marriages": "Шлюби",
-        "reset": "Відновити початковий вигляд",
         "section": "Додаткові зв’язки",
         "siblings": "Брати й сестри",
         "hidesCharacters": "Якщо приховати єдиний зв’язок персонажа з деревом, його картка теж зникне."
       },
       "filters": {
-        "active": "Активні фільтри",
         "panel": {
-          "apply": "Застосувати фільтри",
           "categories": "Категорії зв’язків",
-          "close": "Закрити фільтри",
           "explanation": "Тип показує, ким наступний персонаж доводиться попередньому. Перший крок починається від центру карти. Наприклад, «Біологічна дитина» покаже дітей центрального персонажа, а не його батьків.",
-          "title": "Фільтри зв’язків",
           "types": "Типи зв’язків"
         },
-        "remove": "Прибрати фільтр «{label}»",
-        "reset": "Очистити фільтри",
-        "clearAll": "Очистити все",
-        "trigger": "Фільтри",
-        "triggerCount": "Фільтри · {count}",
-        "more": "+{count}",
-        "moreLabel": "+{count} {count, plural, one {фільтр} few {фільтри} many {фільтрів} other {фільтра}}, показати всі"
+        "reset": "Очистити фільтри"
       },
       "help": {
         "filters": "Фільтри звужують зв’язки, а не список персонажів книги.",
@@ -12245,7 +12129,6 @@
           "highlightWithFamilies": "Підсвітити дім або родину",
           "houses": "Доми",
           "linkTypes": "Типи зв’язків",
-          "linkTypesCount": "Типи зв’язків · {count}",
           "members": "{count, plural, one {# особа} few {# особи} many {# осіб} other {# особи}}",
           "showHidden": "Показати всіх прихованих",
           "showHiddenLabel": "Показати всіх прихованих: {count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}"

@@ -1,62 +1,56 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
-import type { GraphFilters } from "./graph-filters-body";
-import type { GraphFiltersTriggerSize } from "./graph-filters-sheet";
+import { FilterSheet } from "@/components/filters/filter-sheet";
+import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { countActiveDimensions } from "@/lib/filters/count-active-dimensions";
+import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
-import { countGraphWorkspaceFilters } from "../../model/workspace/graph-workspace-params";
+import type { GraphRelationshipFilterValues } from "../../model/workspace/graph-workspace-params";
+
+import { GRAPH_FILTER_PANELS } from "../../model/workspace/graph-filter-panels";
 import { GraphFiltersBody } from "./graph-filters-body";
-import { GraphFiltersSheet } from "./graph-filters-sheet";
 
-type GraphPersonFiltersPanelProps = GraphFilters & {
-  onChange: (filters: GraphFilters) => void;
-  onReset: () => void;
+type GraphPersonFiltersPanelProps = GraphRelationshipFilterValues & {
+  onChange: (filters: GraphRelationshipFilterValues) => void;
   triggerId: string;
-  triggerSize?: GraphFiltersTriggerSize;
 };
-
-const EMPTY_FILTERS: GraphFilters = { categories: [], types: [] };
 
 export function GraphPersonFiltersPanel({
   categories,
   onChange,
-  onReset,
   triggerId,
-  triggerSize,
   types,
 }: GraphPersonFiltersPanelProps) {
   const t = useTranslations("relationships.workspace");
-  const [draft, setDraft] = useState<GraphFilters>(EMPTY_FILTERS);
-  const filterCount = countGraphWorkspaceFilters({ categories, types });
-  const hasNoFilters = filterCount === 0 && countGraphWorkspaceFilters(draft) === 0;
+  const committed = { categories, types };
+  const { defaults, dimensions } = GRAPH_FILTER_PANELS.person;
+  const filterDraft = useFilterDraft<GraphRelationshipFilterValues>({
+    committed,
+    defaults,
+    isEqual: areFilterValuesEqual,
+    onApply: onChange,
+  });
 
   return (
-    <GraphFiltersSheet
-      count={filterCount}
+    <FilterSheet
+      activeCount={countActiveDimensions(committed, defaults, dimensions)}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
       description={t("help.filters")}
-      onApply={() => onChange(draft)}
-      onOpenChange={(open) => {
-        if (open) setDraft({ categories, types });
-      }}
-      reset={{
-        disabled: hasNoFilters,
-        label: t("filters.reset"),
-        onReset: () => {
-          onReset();
-          setDraft(EMPTY_FILTERS);
-        },
-      }}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={filterDraft.changeOpen}
+      onReset={filterDraft.resetDraft}
+      open={filterDraft.open}
       triggerId={triggerId}
-      triggerSize={triggerSize}
     >
       <GraphFiltersBody
-        categories={draft.categories}
-        onChange={setDraft}
-        types={draft.types}
+        categories={filterDraft.draft.categories}
+        onChange={filterDraft.patchDraft}
+        types={filterDraft.draft.types}
         typesHint={t("filters.panel.explanation")}
       />
-    </GraphFiltersSheet>
+    </FilterSheet>
   );
 }

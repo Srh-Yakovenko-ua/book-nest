@@ -13,10 +13,7 @@ import { ChipGroup } from "@/components/ui/chip-group";
 
 import type { UseRelationshipListQueryResult } from "../model/use-relationship-list-query";
 
-import {
-  countRelationshipAdvancedFilters,
-  toRelationshipAdvancedFilters,
-} from "../model/relationship-list-query";
+import { toRelationshipAdvancedFilters } from "../model/relationship-list-query";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { RelationshipFilters } from "./relationship-filters";
 import { RelationshipSort } from "./relationship-sort";
@@ -30,7 +27,6 @@ type RelationshipCategoryChips = {
 };
 
 type RelationshipListToolbarProps = {
-  activeFilterCount?: number;
   categoryChips?: RelationshipCategoryChips;
   footer?: ReactNode;
   onCreate?: () => void;
@@ -38,7 +34,6 @@ type RelationshipListToolbarProps = {
 };
 
 export function RelationshipListToolbar({
-  activeFilterCount,
   categoryChips,
   footer,
   onCreate,
@@ -47,7 +42,6 @@ export function RelationshipListToolbar({
   const t = useTranslations("relationships.toolbar");
   const labels = useRelationshipLabels();
   const { state } = query;
-  const advancedFilters = toRelationshipAdvancedFilters(state);
   const isAllCategoriesSelected = categoryChips !== undefined && state.relCat.length === 0;
 
   function selectCategories(next: string[]) {
@@ -77,9 +71,8 @@ export function RelationshipListToolbar({
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <RelationshipFilters
-            activeCount={activeFilterCount ?? countRelationshipAdvancedFilters(advancedFilters)}
             onApply={query.setAdvancedFilters}
-            values={advancedFilters}
+            values={toRelationshipAdvancedFilters(state)}
           />
           <RelationshipSort onChange={query.setSort} value={state.relSort} />
           {onCreate === undefined ? null : (

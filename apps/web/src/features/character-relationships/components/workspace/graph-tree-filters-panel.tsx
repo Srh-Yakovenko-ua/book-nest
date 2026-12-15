@@ -2,26 +2,25 @@
 
 import type { Nullable } from "@app/shared";
 
-import { RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useId } from "react";
 
-import { Button } from "@/components/ui/button";
+import { FilterSection } from "@/components/filters/filter-section";
+import { FilterSheet } from "@/components/filters/filter-sheet";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { countActiveDimensions } from "@/lib/filters/count-active-dimensions";
+import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import type { TreeOptionKey, TreeOptions } from "../../model/workspace/graph-tree-scene";
-import type { GraphFiltersLabels, GraphFiltersTriggerSize } from "./graph-filters-sheet";
 
-import { toTreeFilterChanges } from "../../model/workspace/graph-tree-filter-changes";
-import { TREE_OPTION_KEYS, TREE_SCENE } from "../../model/workspace/graph-tree-scene";
-import { GraphFiltersSheet } from "./graph-filters-sheet";
+import { GRAPH_FILTER_PANELS } from "../../model/workspace/graph-filter-panels";
+import { TREE_OPTION_KEYS } from "../../model/workspace/graph-tree-scene";
 
 type GraphTreeFiltersPanelProps = {
-  labels?: GraphFiltersLabels;
   onChange: (options: TreeOptions) => void;
   options: TreeOptions;
   triggerId: string;
-  triggerSize?: GraphFiltersTriggerSize;
 };
 
 const TREE_OPTION_HINT = {
@@ -33,43 +32,37 @@ const TREE_OPTION_HINT = {
 } as const satisfies Record<TreeOptionKey, Nullable<TreeOptionKey>>;
 
 export function GraphTreeFiltersPanel({
-  labels,
   onChange,
   options,
   triggerId,
-  triggerSize,
 }: GraphTreeFiltersPanelProps) {
   const t = useTranslations("relationships.workspace.treeOptions");
-  const ids = { note: useId(), option: useId(), section: useId() };
-  const firstCheckboxRef = useRef<HTMLButtonElement>(null);
-  const [draft, setDraft] = useState<TreeOptions>(TREE_SCENE.defaultOptions);
-  const isDraftChanged = toTreeFilterChanges(draft).length > 0;
+  const optionId = useId();
+  const { defaults, dimensions } = GRAPH_FILTER_PANELS.tree;
+  const filterDraft = useFilterDraft<TreeOptions>({
+    committed: options,
+    defaults,
+    isEqual: areFilterValuesEqual,
+    onApply: onChange,
+  });
+  const { draft, setDraft } = filterDraft;
 
   return (
-    <GraphFiltersSheet
-      count={toTreeFilterChanges(options).length}
+    <FilterSheet
+      activeCount={countActiveDimensions(options, defaults, dimensions)}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
       description={t("lineage")}
-      labels={labels}
-      onApply={() => onChange(draft)}
-      onOpenChange={(open) => {
-        if (open) setDraft(options);
-      }}
-      reset={null}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={filterDraft.changeOpen}
+      onReset={filterDraft.resetDraft}
+      open={filterDraft.open}
       triggerId={triggerId}
-      triggerSize={triggerSize}
     >
-      <div
-        aria-describedby={ids.note}
-        aria-labelledby={ids.section}
-        className="flex flex-col gap-3"
-        role="group"
-      >
-        <h3 className="text-sm font-medium" id={ids.section}>
-          {t("section")}
-        </h3>
+      <FilterSection description={t("hidesCharacters")} title={t("section")}>
         <ul className="flex flex-col gap-2.5">
-          {TREE_OPTION_KEYS.map((key, index) => {
-            const titleId = `${ids.option}-${key}`;
+          {TREE_OPTION_KEYS.map((key) => {
+            const titleId = `${optionId}-${key}`;
             const hintId = `${titleId}-hint`;
             const hint = TREE_OPTION_HINT[key];
             return (
@@ -83,7 +76,6 @@ export function GraphTreeFiltersPanel({
                     onCheckedChange={(checked) =>
                       setDraft((current) => ({ ...current, [key]: checked === true }))
                     }
-                    ref={index === 0 ? firstCheckboxRef : undefined}
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-sm font-medium text-foreground" id={titleId}>
@@ -100,26 +92,7 @@ export function GraphTreeFiltersPanel({
             );
           })}
         </ul>
-        <p className="text-xs text-muted-foreground" id={ids.note}>
-          {t("hidesCharacters")}
-        </p>
-        {isDraftChanged ? (
-          <div className="flex flex-col border-t border-border pt-3">
-            <Button
-              className="self-start"
-              onClick={() => {
-                setDraft(TREE_SCENE.defaultOptions);
-                firstCheckboxRef.current?.focus();
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <RotateCcw aria-hidden className="size-4" />
-              {t("reset")}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </GraphFiltersSheet>
+      </FilterSection>
+    </FilterSheet>
   );
 }

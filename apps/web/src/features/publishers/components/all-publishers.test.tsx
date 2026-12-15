@@ -4,6 +4,7 @@ import type { LibraryPublisherListItem, LibraryPublishersQuickCounts } from "@ap
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,10 +46,13 @@ let respondToSummary: () => Response;
 const QUICK_COUNTS_PATH = "/api/publishers/library/quick-counts";
 
 const COPY = {
+  filters: messages.common.filters,
   loading: messages.publishers.results.loading,
   searchLabel: messages.publishers.toolbar.searchLabel,
   updating: messages.common.updating,
 };
+
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 function chip(name: string): HTMLElement {
   const match = screen
@@ -552,18 +556,28 @@ describe("AllPublishers controls", () => {
     const url = trackUrl();
     renderList("", url.onUrlUpdate);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
+    await userEvent.click(await screen.findByRole("button", { name: COPY.filters.trigger }));
     await userEvent.click(await screen.findByText("Українські"));
     await userEvent.click(screen.getByText("Є книги в черзі"));
 
     expect(url.events).toHaveLength(0);
     expect(listRequests()).toHaveLength(1);
 
-    await userEvent.click(screen.getByRole("button", { name: "Застосувати" }));
+    await userEvent.click(screen.getByRole("button", { name: COPY.filters.apply }));
 
     await waitFor(() => expect(url.lastParams()?.get("geography")).toBe("ua"));
     expect(url.lastParams()?.get("hasQueue")).toBe("true");
-    expect(await screen.findByRole("button", { name: /^Фільтри\s*2$/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("counts the three book conditions as one active filter group", async () => {
+    renderList("?hasQueue=true&hasRatedBooks=true&hasWantToRead=true");
+
+    expect(
+      await screen.findByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    ).toBeInTheDocument();
   });
 
   it("shows chips for q and Advanced, removes one at a time and clears all", async () => {
@@ -579,12 +593,14 @@ describe("AllPublishers controls", () => {
     expect(within(chips).getByText("Є оцінені книги")).toBeInTheDocument();
 
     await userEvent.click(
-      within(chips).getByRole("button", { name: "Прибрати фільтр Географія: Іноземні" }),
+      within(chips).getByRole("button", {
+        name: translateFilters("removeFilter", { label: "Географія: Іноземні" }),
+      }),
     );
     await waitFor(() => expect(url.lastParams()?.has("geography")).toBe(false));
     expect(url.lastParams()?.get("q")).toBe("vi");
 
-    await userEvent.click(within(chips).getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(within(chips).getByRole("button", { name: COPY.filters.clearAll }));
     await waitFor(() => expect(url.lastParams()?.has("q")).toBe(false));
     expect(url.lastParams()?.has("filter")).toBe(false);
     expect(url.lastParams()?.has("hasRatedBooks")).toBe(false);

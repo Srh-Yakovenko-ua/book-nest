@@ -16,6 +16,7 @@ import type {
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,7 @@ vi.mock("sonner", () => ({
 }));
 
 type ArchiveReplies = {
+  facets?: Reply;
   impression?: Reply;
   list?: (url: string) => Promise<Response>;
   overview?: Reply;
@@ -73,6 +75,12 @@ const ARCHIVE_NOTE_TEXT = {
   books: "Нотатка з архіву книг.",
   series: "Нотатка з архіву серій.",
 } as const;
+
+const FILTERS = messages.common.filters;
+
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+
+const OTHER_AUTHOR_NAME = "Урсула Ле Ґуїн";
 
 const PATHS = {
   impression: "/api/notes/rediscovery/impression",
@@ -358,15 +366,94 @@ describe("NotesArchiveView filters", () => {
     mockArchive("books");
 
     renderArchive("books");
-    await userEvent.click(
-      await screen.findByRole("button", { name: messages.notes.archive.advancedFilters.trigger }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.trigger }));
 
     expect(
       within(await screen.findByRole("dialog")).getByText(
         "Фільтр за персонажами показує лише нотатки без спойлерів.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("NotesArchiveView author chip", () => {
+  const authorChip = (name: string) =>
+    messages.notes.archive.activeFilters.author.replace("{name}", name);
+
+  it("names the author from the facets once they load", async () => {
+    mockArchive("books", {
+      facets: json({
+        ...BOOK_FACETS,
+        authors: [{ count: 1, id: IDS.otherAuthor, name: OTHER_AUTHOR_NAME }],
+      }),
+    });
+
+    renderArchive("books", `?author=${IDS.otherAuthor}`);
+
+    const active = within(await screen.findByRole("group", { name: FILTERS.activeLabel }));
+    expect(await active.findByText(authorChip(OTHER_AUTHOR_NAME))).toBeInTheDocument();
+  });
+
+  it("shows the author chip as loading while the facets are on the way", async () => {
+    mockArchive("books", { facets: () => new Promise<Response>(() => undefined) });
+
+    renderArchive("books", `?author=${IDS.otherAuthor}`);
+
+    const active = within(await screen.findByRole("group", { name: FILTERS.activeLabel }));
+    expect(active.getByText(authorChip(messages.common.loading))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(IDS.otherAuthor))).not.toBeInTheDocument();
+  });
+
+  it("calls the author unavailable, never by its id, when the facets fail", async () => {
+    mockArchive("books", { facets: failure(500) });
+
+    renderArchive("books", `?author=${IDS.otherAuthor}`);
+
+    const active = within(await screen.findByRole("group", { name: FILTERS.activeLabel }));
+    expect(await active.findByText(authorChip(FILTERS.unavailable.author))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(IDS.otherAuthor))).not.toBeInTheDocument();
+  });
+});
+
+describe("NotesArchiveView filter drawer", () => {
+  async function openDrawer(activeCount: number) {
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: translateFilters("triggerCount", { count: activeCount }),
+      }),
+    );
+    return screen.findByRole("dialog", { name: FILTERS.title });
+  }
+
+  it("commits a reset drawer as one URL update that clears every group", async () => {
+    mockArchive("books");
+    const { events, onUrlUpdate } = trackUrl();
+    renderArchive("books", `?category=plot&author=${IDS.otherAuthor}&sort=oldest`, onUrlUpdate);
+    const drawer = within(await openDrawer(2));
+
+    await userEvent.click(drawer.getByRole("button", { name: FILTERS.reset }));
+    expect(events).toEqual([]);
+    await userEvent.click(drawer.getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(events).toHaveLength(1));
+    const url = events[0]?.searchParams;
+    expect(url?.get("category")).toBeNull();
+    expect(url?.get("author")).toBeNull();
+    expect(url?.get("sort")).toBe("oldest");
+  });
+
+  it("writes nothing when an unchanged drawer is applied", async () => {
+    mockArchive("books");
+    const { events, onUrlUpdate } = trackUrl();
+    renderArchive("books", "?category=plot", onUrlUpdate);
+    const drawer = within(await openDrawer(1));
+
+    await userEvent.click(drawer.getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: FILTERS.title })).not.toBeInTheDocument(),
+    );
+    expect(events).toEqual([]);
   });
 });
 
@@ -990,6 +1077,7 @@ function mockArchive(scope: NotesArchiveScope, replies: ArchiveReplies = {}) {
     summary: scope === "books" ? BOOK_SUMMARY : SERIES_SUMMARY,
   };
   const {
+    facets = json(defaults.facets),
     impression = noContent,
     list = json(notesPage([defaults.note])),
     overview = json(defaults.overview),
@@ -1010,7 +1098,7 @@ function mockArchive(scope: NotesArchiveScope, replies: ArchiveReplies = {}) {
       if (method === "POST" && path === PATHS.review) return review();
       if (path === `/api/notes/${scope}/summary`) return summary();
       if (path === `/api/notes/${scope}/overview`) return overview();
-      if (path === `/api/notes/${scope}/facets`) return json(defaults.facets)();
+      if (path === `/api/notes/${scope}/facets`) return facets();
       if (path === `/api/notes/${scope}`) return list(url);
       if (path === PATHS.presence[scope]) return presence();
       if (path === "/api/books" || path === "/api/series") return json(notesPage([]))();

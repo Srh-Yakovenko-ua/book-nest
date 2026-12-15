@@ -3,11 +3,15 @@ import type { BookOrderStatisticsMeta } from "@app/shared";
 import { defaultUserProfileSettings } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type { UseStatisticsParamsResult } from "../../model/use-statistics-params";
 
 import { StatisticsToolbar } from "./statistics-toolbar";
+
+const filterCopy = messages.common.filters;
+const statisticsFilters = messages.delivery.statistics.filters;
 
 const fetchMock = vi.fn((input: RequestInfo | URL) =>
   String(input).includes("/api/profile/settings")
@@ -41,6 +45,7 @@ function buildParams(
   return {
     budgetCurrency: null,
     canCompare: true,
+    clearAllFilters: vi.fn(),
     clearFilters: vi.fn(),
     compareMode: null,
     filterCount: 0,
@@ -247,17 +252,113 @@ describe("StatisticsToolbar", () => {
     }
   });
 
-  it("keeps the cancelled toggle with the other dataset filters", async () => {
+  it("commits the cancelled toggle only with Apply, along with the other filters", async () => {
+    const setFilters = vi.fn();
     const setIncludeCancelled = vi.fn();
     renderWithProviders(
-      <StatisticsToolbar meta={META} params={buildParams({ setIncludeCancelled })} stores={[]} />,
+      <StatisticsToolbar
+        meta={META}
+        params={buildParams({ setFilters, setIncludeCancelled })}
+        stores={[]}
+      />,
     );
 
-    expect(screen.queryByRole("switch", { name: "Враховувати скасовані" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Фільтри/ }));
-    await userEvent.click(await screen.findByRole("switch", { name: "Враховувати скасовані" }));
+    expect(
+      screen.queryByRole("switch", { name: statisticsFilters.includeCancelled }),
+    ).not.toBeInTheDocument();
+    const sheet = await openFilterSheet();
+    await userEvent.click(
+      within(sheet).getByRole("switch", { name: statisticsFilters.includeCancelled }),
+    );
 
-    expect(setIncludeCancelled).toHaveBeenCalledWith(true);
+    expect(setFilters).not.toHaveBeenCalled();
+
+    await userEvent.click(within(sheet).getByRole("button", { name: filterCopy.apply }));
+
+    expect(setFilters).toHaveBeenCalledExactlyOnceWith({
+      currency: null,
+      includeCancelled: true,
+      orderState: null,
+      store: "",
+    });
+    expect(setIncludeCancelled).not.toHaveBeenCalled();
+  });
+
+  it("resets the draft without committing it or closing the sheet", async () => {
+    const setFilters = vi.fn();
+    renderWithProviders(
+      <StatisticsToolbar
+        meta={META}
+        params={buildParams({
+          filterCount: 1,
+          setFilters,
+          state: { ...buildParams().state, includeCancelled: true },
+        })}
+        stores={[]}
+      />,
+    );
+
+    const sheet = await openFilterSheet();
+    expect(
+      within(sheet).getByRole("switch", { name: statisticsFilters.includeCancelled }),
+    ).toBeChecked();
+
+    await userEvent.click(within(sheet).getByRole("button", { name: filterCopy.reset }));
+
+    expect(
+      within(sheet).getByRole("switch", { name: statisticsFilters.includeCancelled }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("dialog", { name: filterCopy.title })).toBeInTheDocument();
+    expect(setFilters).not.toHaveBeenCalled();
+  });
+
+  it("clears every chip, the cancelled one included, from the chip row", async () => {
+    const clearAllFilters = vi.fn();
+    const clearFilters = vi.fn();
+    renderWithProviders(
+      <StatisticsToolbar
+        meta={META}
+        params={buildParams({
+          clearAllFilters,
+          clearFilters,
+          filterCount: 2,
+          hasActiveFilters: true,
+          state: { ...buildParams().state, includeCancelled: true, store: "Yakaboo" },
+        })}
+        stores={["Yakaboo"]}
+      />,
+    );
+
+    expect(screen.getByText(statisticsFilters.chips.includeCancelled)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.clearAll }));
+
+    expect(clearAllFilters).toHaveBeenCalledOnce();
+    expect(clearFilters).not.toHaveBeenCalled();
+  });
+
+  it("keeps the toolbar reset on the narrowing filters only", async () => {
+    const clearAllFilters = vi.fn();
+    const clearFilters = vi.fn();
+    renderWithProviders(
+      <StatisticsToolbar
+        meta={META}
+        params={buildParams({
+          clearAllFilters,
+          clearFilters,
+          filterCount: 2,
+          hasActiveFilters: true,
+          state: { ...buildParams().state, includeCancelled: true, store: "Yakaboo" },
+        })}
+        stores={["Yakaboo"]}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.delivery.statistics.controls.resetFilters }),
+    );
+
+    expect(clearFilters).toHaveBeenCalledOnce();
+    expect(clearAllFilters).not.toHaveBeenCalled();
   });
 
   it("offers a reset only while filters are on", () => {
@@ -278,3 +379,8 @@ describe("StatisticsToolbar", () => {
     expect(screen.getByRole("button", { name: "Скинути фільтри" })).toBeInTheDocument();
   });
 });
+
+async function openFilterSheet(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${filterCopy.trigger}`) }));
+  return screen.findByRole("dialog", { name: filterCopy.title });
+}

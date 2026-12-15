@@ -5,14 +5,22 @@ import type { ComponentProps } from "react";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
-import type { DeliveryHistoryAdvancedState } from "../model/history-params";
+import type { DeliveryHistoryAdvancedState, DeliveryHistoryTab } from "../model/history-params";
 
 import { DELIVERY_HISTORY_ADVANCED_EMPTY } from "../model/history-params";
 import { DeliveryHistoryToolbar } from "./delivery-history-toolbar";
 
 const EMPTY_ADVANCED: DeliveryHistoryAdvancedState = DELIVERY_HISTORY_ADVANCED_EMPTY;
+
+const filterCopy = messages.common.filters;
+const advancedCopy = messages.delivery.advancedFilters;
+
+function removeFilterName(label: string): string {
+  return filterCopy.removeFilter.replace("{label}", label);
+}
 
 const FACETS: BookOrderHistoryFacetsView = {
   services: [
@@ -69,30 +77,35 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof DeliveryHistoryT
   const onClearAdvanced = vi.fn();
   const onSortChange = vi.fn();
   const onTabChange = vi.fn();
+  const props: ComponentProps<typeof DeliveryHistoryToolbar> = {
+    advanced: EMPTY_ADVANCED,
+    advancedCount: 0,
+    canSortByPrice: false,
+    counterLabel: "6 замовлень",
+    isPending: false,
+    isRefreshing: false,
+    loadingLabel: "Завантаження",
+    onApplyAdvanced,
+    onClearAdvanced,
+    onClearSearch: vi.fn(),
+    onSearch: vi.fn(),
+    onSortChange,
+    onTabChange,
+    searchValue: "",
+    sort: "newest_orders",
+    tab: "received",
+    ...overrides,
+  };
 
-  renderWithProviders(
-    <DeliveryHistoryToolbar
-      advanced={EMPTY_ADVANCED}
-      advancedCount={0}
-      canSortByPrice={false}
-      counterLabel="6 замовлень"
-      isPending={false}
-      isRefreshing={false}
-      loadingLabel="Завантаження"
-      onApplyAdvanced={onApplyAdvanced}
-      onClearAdvanced={onClearAdvanced}
-      onClearSearch={vi.fn()}
-      onSearch={vi.fn()}
-      onSortChange={onSortChange}
-      onTabChange={onTabChange}
-      searchValue=""
-      sort="newest_orders"
-      tab="received"
-      {...overrides}
-    />,
-  );
+  const { rerender } = renderWithProviders(<DeliveryHistoryToolbar {...props} />);
 
-  return { onApplyAdvanced, onClearAdvanced, onSortChange, onTabChange };
+  return {
+    onApplyAdvanced,
+    onClearAdvanced,
+    onSortChange,
+    onTabChange,
+    showTab: (tab: DeliveryHistoryTab) => rerender(<DeliveryHistoryToolbar {...props} tab={tab} />),
+  };
 }
 
 describe("DeliveryHistoryToolbar sorting", () => {
@@ -171,7 +184,7 @@ describe("DeliveryHistoryToolbar advanced filters", () => {
 
     const sheet = await openFilters();
 
-    expect(within(sheet).getByText("Розширені фільтри")).toBeInTheDocument();
+    expect(sheet).toHaveAccessibleName(filterCopy.title);
     expect(within(sheet).getByText("Звужують список замовлень.")).toBeInTheDocument();
   });
 
@@ -192,7 +205,11 @@ describe("DeliveryHistoryToolbar advanced filters", () => {
     renderToolbar();
 
     const sheet = await openFilters();
-    await userEvent.click(within(sheet).getByRole("button", { name: "Будь-який магазин" }));
+    await userEvent.click(
+      within(sheet).getByRole("button", {
+        name: `${advancedCopy.sections.store} ${advancedCopy.store.placeholder}`,
+      }),
+    );
 
     expect(await screen.findByText("Yakaboo")).toBeInTheDocument();
     expect(screen.getByText("Book24")).toBeInTheDocument();
@@ -256,11 +273,11 @@ describe("DeliveryHistoryToolbar advanced filters", () => {
     const { onApplyAdvanced } = renderToolbar();
 
     const sheet = await openFilters();
-    await userEvent.type(within(sheet).getByLabelText("Книг щонайменше"), "3");
+    await userEvent.type(within(sheet).getByLabelText(advancedCopy.booksCount.min), "3");
 
     expect(onApplyAdvanced).not.toHaveBeenCalled();
 
-    await userEvent.click(within(sheet).getByRole("button", { name: "Застосувати" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filterCopy.apply }));
 
     expect(onApplyAdvanced).toHaveBeenCalledWith(
       expect.objectContaining({ booksMax: null, booksMin: 3 }),
@@ -272,8 +289,28 @@ describe("DeliveryHistoryToolbar advanced filters", () => {
 
     const sheet = await openFilters();
 
-    expect(within(sheet).getByRole("button", { name: "Застосувати" })).toBeDisabled();
-    expect(within(sheet).getAllByText("Початок діапазону пізніший за його кінець")).toHaveLength(1);
+    expect(within(sheet).getByRole("button", { name: filterCopy.apply })).toBeDisabled();
+    expect(within(sheet).getAllByText(filterCopy.rangeError)).toHaveLength(1);
+  });
+
+  it("lets Apply through while only the other tab holds a backwards date range", async () => {
+    renderToolbar({
+      advanced: { ...EMPTY_ADVANCED, cancelledFrom: "2026-08-20", cancelledTo: "2026-08-01" },
+    });
+
+    const sheet = await openFilters();
+
+    expect(within(sheet).getByRole("button", { name: filterCopy.apply })).toBeEnabled();
+    expect(within(sheet).queryByText(filterCopy.rangeError)).not.toBeInTheDocument();
+  });
+
+  it("closes the open sheet when the reader switches the tab", async () => {
+    const { showTab } = renderToolbar();
+
+    await openFilters();
+    showTab("cancelled");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
 
@@ -293,7 +330,17 @@ describe("DeliveryHistoryToolbar active filter chips", () => {
     for (const label of ["Магазин: Yakaboo", "Книг: 3–10", "Служба: Нова Пошта", "UAH"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.queryByText(/Розширені фільтри: /)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: filterCopy.activeLabel }))
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual([
+      removeFilterName("Магазин: Yakaboo"),
+      removeFilterName("Книг: від 3 до 10"),
+      removeFilterName("Служба: Нова Пошта"),
+      removeFilterName("Валюта: UAH"),
+      null,
+    ]);
   });
 
   it("names the terminal range after the tab it belongs to", () => {
@@ -318,7 +365,9 @@ describe("DeliveryHistoryToolbar active filter chips", () => {
       advanced: { ...EMPTY_ADVANCED, store: ["Yakaboo", "Book24"] },
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати фільтр Магазин: Yakaboo" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: removeFilterName("Магазин: Yakaboo") }),
+    );
 
     expect(onApplyAdvanced).toHaveBeenCalledWith(expect.objectContaining({ store: ["Book24"] }));
   });
@@ -328,7 +377,9 @@ describe("DeliveryHistoryToolbar active filter chips", () => {
       advanced: { ...EMPTY_ADVANCED, booksMax: 10, booksMin: 3 },
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати фільтр Книг: 3–10" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: removeFilterName("Книг: від 3 до 10") }),
+    );
 
     expect(onApplyAdvanced).toHaveBeenCalledWith(
       expect.objectContaining({ booksMax: null, booksMin: null }),
@@ -340,7 +391,7 @@ describe("DeliveryHistoryToolbar active filter chips", () => {
       advanced: { ...EMPTY_ADVANCED, store: ["Yakaboo"] },
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.clearAll }));
 
     expect(onClearAdvanced).toHaveBeenCalledTimes(1);
   });

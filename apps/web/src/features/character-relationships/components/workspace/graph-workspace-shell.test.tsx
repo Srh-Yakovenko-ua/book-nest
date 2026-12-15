@@ -188,10 +188,18 @@ type WorkspaceSetup = {
 
 const copy = messages.relationships.workspace;
 
+const filtersCopy = messages.common.filters;
+
 const translate = createTranslator({
   locale: "uk",
   messages,
   namespace: "relationships.workspace",
+});
+
+const translateFilters = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.filters",
 });
 
 const { book: BOOK, ciri: CIRI, geralt: GERALT, yennefer: YENNEFER } = RELATIONSHIP_FIXTURE;
@@ -331,9 +339,9 @@ const LABELS = {
     group: GROUPS.witchers,
     kind: "group",
   }),
-  familyChip: copy.filters.remove.replace("{label}", messages.relationships.categories.family),
-  filtersTrigger: new RegExp(`^${copy.filters.trigger}`),
-  friendChip: copy.filters.remove.replace("{label}", messages.relationships.types.friend_of),
+  familyChip: translateFilters("removeFilter", { label: messages.relationships.categories.family }),
+  filtersTrigger: new RegExp(`^${filtersCopy.trigger}`),
+  friendChip: translateFilters("removeFilter", { label: messages.relationships.types.friend_of }),
   generationsTrigger: translate("generations.triggerName", {
     value: translate("generations.value", { down: 2, up: 2 }),
   }),
@@ -389,17 +397,17 @@ const LABELS = {
     name: YENNEFER.name,
     target: "character",
   }),
-  socialChip: copy.filters.remove.replace("{label}", messages.relationships.categories.social),
-  treeDistantChip: translate("filters.remove", {
+  socialChip: translateFilters("removeFilter", { label: messages.relationships.categories.social }),
+  treeDistantChip: translateFilters("removeFilter", {
     label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.distant }),
   }),
-  treeGuardiansChip: translate("filters.remove", {
+  treeGuardiansChip: translateFilters("removeFilter", {
     label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.guardians }),
   }),
-  treeSiblingsChip: translate("filters.remove", {
+  treeSiblingsChip: translateFilters("removeFilter", {
     label: translate("treeOptions.chips.hidden", { label: copy.treeOptions.siblings }),
   }),
-  witchersChip: copy.filters.remove.replace("{label}", GROUPS.witchers),
+  witchersChip: translateFilters("removeFilter", { label: GROUPS.witchers }),
   witchersLinksTab: translate("networkGroup.tabs.links", { count: 1 }),
   witchersMembersTab: translate("networkGroup.tabs.members", { count: 2 }),
   yenneferFilteredOut: translate("network.notices.blocked", {
@@ -735,7 +743,7 @@ function networkEmptiedByFilters(url: URL): Promise<Response> {
 
 async function openFiltersPanel(): Promise<HTMLElement> {
   await userEvent.click(await screen.findByRole("button", { name: LABELS.filtersTrigger }));
-  return screen.findByRole("dialog", { name: copy.filters.panel.title });
+  return screen.findByRole("dialog", { name: filtersCopy.title });
 }
 
 async function openGeraltOnGroupMap(): Promise<HTMLElement> {
@@ -796,7 +804,7 @@ async function openPathFromGeraltDetails(): Promise<HTMLElement> {
 
 async function openTreeOptions(changed: number): Promise<HTMLElement> {
   await userEvent.click(treeOptionsTrigger(changed));
-  return screen.findByRole("dialog", { name: copy.filters.panel.title });
+  return screen.findByRole("dialog", { name: filtersCopy.title });
 }
 
 function pathView(
@@ -950,7 +958,7 @@ function toResponse(body: unknown, status = 200): Response {
 function treeOptionsTrigger(changed: number): HTMLElement {
   return screen.getByRole("button", {
     name:
-      changed === 0 ? copy.filters.trigger : translate("filters.triggerCount", { count: changed }),
+      changed === 0 ? filtersCopy.trigger : translateFilters("triggerCount", { count: changed }),
   });
 }
 
@@ -1012,7 +1020,7 @@ describe("GraphWorkspaceShell person view", () => {
     renderWorkspace({ search: SEARCH.filters });
     await screen.findByRole("heading", { name: copy.guided.start.title });
 
-    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filtersCopy.activeLabel })).not.toBeInTheDocument();
   });
 
   it("leaves the focus off the start field when the page first opens", async () => {
@@ -1248,7 +1256,7 @@ describe("GraphWorkspaceShell person view", () => {
     await screen.findByRole("button", { name: copy.path.back });
 
     await userEvent.click(
-      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
+      within(screen.getByRole("group", { name: filtersCopy.activeLabel })).getByRole("button", {
         name: LABELS.friendChip,
       }),
     );
@@ -1324,8 +1332,8 @@ describe("GraphWorkspaceShell person view", () => {
     });
     renderWorkspace({ search: SEARCH.personSocial });
     await screen.findByText(copy.states.filteredEmpty.title);
-    const activeFilters = screen.getByRole("group", { name: copy.filters.active });
-    const rowReset = within(activeFilters).getByRole("button", { name: copy.filters.clearAll });
+    const activeFilters = screen.getByRole("group", { name: filtersCopy.activeLabel });
+    const rowReset = within(activeFilters).getByRole("button", { name: filtersCopy.clearAll });
     const [noticeReset] = screen
       .getAllByRole("button", { name: copy.filters.reset })
       .filter((button) => button !== rowReset);
@@ -1334,7 +1342,7 @@ describe("GraphWorkspaceShell person view", () => {
     await userEvent.click(noticeReset);
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveFocus(),
     );
   });
 
@@ -1382,8 +1390,8 @@ describe("GraphWorkspaceShell person view", () => {
     await screen.findByRole("button", { name: YENNEFER.name });
 
     await userEvent.click(
-      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
-        name: copy.filters.clearAll,
+      within(screen.getByRole("group", { name: filtersCopy.activeLabel })).getByRole("button", {
+        name: filtersCopy.clearAll,
       }),
     );
 
@@ -1392,27 +1400,59 @@ describe("GraphWorkspaceShell person view", () => {
     );
   });
 
-  it("resets the filters from the filters panel and keeps the center and depth", async () => {
+  it("resets the filters from the filters panel once applied and keeps the center and depth", async () => {
     renderWorkspace({ search: SEARCH.personFiltered });
     await screen.findByRole("button", { name: YENNEFER.name });
     const panel = await openFiltersPanel();
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.reset }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() =>
       expect(Object.fromEntries(urlState.search)).toEqual({ characterId: GERALT.id, depth: "2" }),
     );
   });
 
-  it("keeps the filters dialog open after a reset from it", async () => {
+  it("keeps the URL filters and the dialog after a reset until it is applied", async () => {
     renderWorkspace({ search: SEARCH.personFiltered });
     await screen.findByRole("button", { name: YENNEFER.name });
     const panel = await openFiltersPanel();
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.reset }));
 
-    await waitFor(() => expect(urlState.search.get("types")).toBeNull());
-    expect(screen.getByRole("dialog", { name: copy.filters.panel.title })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: filtersCopy.title })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        hidden: true,
+        name: translateFilters("triggerCount", { count: 2 }),
+      }),
+    ).toBeInTheDocument();
+    expect(Object.fromEntries(urlState.search)).toEqual({
+      categories: "romantic",
+      characterId: GERALT.id,
+      depth: "2",
+      types: "partner_of",
+    });
+  });
+
+  it("writes nothing to the URL when the person filters are applied unchanged", async () => {
+    renderWorkspace({ search: SEARCH.personFiltered });
+    await screen.findByRole("button", { name: YENNEFER.name });
+    const panel = await openFiltersPanel();
+    const updatesBeforeApply = urlState.updates.length;
+
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
+    expect(urlState.updates).toHaveLength(updatesBeforeApply);
+    expect(Object.fromEntries(urlState.search)).toEqual({
+      categories: "romantic",
+      characterId: GERALT.id,
+      depth: "2",
+      types: "partner_of",
+    });
   });
 
   it("drops the center, filters and depth on a map reset and brings the guided start back", async () => {
@@ -1444,7 +1484,7 @@ describe("GraphWorkspaceShell person view", () => {
     await screen.findByRole("button", { name: YENNEFER.name });
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.romantic);
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
     await waitFor(() => expect(urlState.search.get("categories")).toBe("romantic"));
 
     await userEvent.click(
@@ -1461,7 +1501,7 @@ describe("GraphWorkspaceShell person view", () => {
 
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.family);
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { hidden: true, name: YENNEFER.name }),
@@ -1480,7 +1520,7 @@ describe("GraphWorkspaceShell person view", () => {
 
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.family);
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { hidden: true, name: YENNEFER.name }),
@@ -1645,14 +1685,10 @@ describe("GraphWorkspaceShell family tree view", () => {
 
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filtersCopy.activeLabel })).not.toBeInTheDocument();
     const options = await openTreeOptions(0);
-    expect(
-      within(options).queryByRole("button", { name: copy.filters.panel.categories }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(options).queryByRole("button", { name: copy.filters.panel.types }),
-    ).not.toBeInTheDocument();
+    expect(within(options).queryByText(copy.filters.panel.categories)).not.toBeInTheDocument();
+    expect(within(options).queryByText(copy.filters.panel.types)).not.toBeInTheDocument();
   });
 
   it("lists five optional links and keeps parents and children always on", async () => {
@@ -1686,9 +1722,7 @@ describe("GraphWorkspaceShell family tree view", () => {
     expect(within(options).getByRole("checkbox", { checked: false })).toHaveAccessibleName(
       copy.treeOptions.exUnions,
     );
-    expect(
-      within(options).queryByRole("button", { name: copy.treeOptions.reset }),
-    ).not.toBeInTheDocument();
+    expect(within(options).getByRole("button", { name: filtersCopy.reset })).toBeDisabled();
   });
 
   it("drops marriages from the link once they are unchecked", async () => {
@@ -1700,43 +1734,41 @@ describe("GraphWorkspaceShell family tree view", () => {
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
-    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() =>
       expect(urlState.search.get("treeLinks")).toBe("siblings,guardians,distant"),
     );
   });
 
-  it("counts the links changed from the defaults and offers the reset when the link turns them all off", async () => {
+  it("counts the links changed from the defaults as one filter and offers the reset when the link turns them all off", async () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.treeNoLinks });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    expect(within(treeOptionsTrigger(4)).getByText("4")).toBeInTheDocument();
+    expect(within(treeOptionsTrigger(1)).getByText("1")).toBeInTheDocument();
 
-    const options = await openTreeOptions(4);
+    const options = await openTreeOptions(1);
 
-    expect(
-      within(options).getByRole("button", { name: copy.treeOptions.reset }),
-    ).toBeInTheDocument();
+    expect(within(options).getByRole("button", { name: filtersCopy.reset })).toBeEnabled();
   });
 
-  it("shows a chip for each link hidden from the defaults and the same count on the filters button", async () => {
+  it("shows a chip for each link hidden from the defaults and counts them as one filter on the filters button", async () => {
     serve({ graph: () => json(FAMILY_TREE) });
     renderWorkspace({ search: SEARCH.treeMarriagesOnly });
     await screen.findByRole("button", { name: YENNEFER.name });
 
-    const activeFilters = screen.getByRole("group", { name: copy.filters.active });
+    const activeFilters = screen.getByRole("group", { name: filtersCopy.activeLabel });
 
     expect(within(activeFilters).getAllByRole("button")).toEqual(
       [
         LABELS.treeSiblingsChip,
         LABELS.treeGuardiansChip,
         LABELS.treeDistantChip,
-        copy.filters.clearAll,
+        filtersCopy.clearAll,
       ].map((name) => within(activeFilters).getByRole("button", { name })),
     );
-    expect(treeOptionsTrigger(3)).toBeInTheDocument();
+    expect(treeOptionsTrigger(1)).toBeInTheDocument();
   });
 
   it("turns a hidden link back on from its chip without applying the filters", async () => {
@@ -1747,13 +1779,13 @@ describe("GraphWorkspaceShell family tree view", () => {
     await userEvent.click(screen.getByRole("button", { name: LABELS.treeGuardiansChip }));
 
     await waitFor(() => expect(urlState.search.get("treeLinks")).toBe("marriages,guardians"));
-    const activeFilters = screen.getByRole("group", { name: copy.filters.active });
+    const activeFilters = screen.getByRole("group", { name: filtersCopy.activeLabel });
     expect(within(activeFilters).getAllByRole("button")).toEqual(
-      [LABELS.treeSiblingsChip, LABELS.treeDistantChip, copy.filters.clearAll].map((name) =>
+      [LABELS.treeSiblingsChip, LABELS.treeDistantChip, filtersCopy.clearAll].map((name) =>
         within(activeFilters).getByRole("button", { name }),
       ),
     );
-    expect(treeOptionsTrigger(2)).toBeInTheDocument();
+    expect(treeOptionsTrigger(1)).toBeInTheDocument();
   });
 
   it("restores the default links from the chips row and moves the focus to the filters button", async () => {
@@ -1762,14 +1794,52 @@ describe("GraphWorkspaceShell family tree view", () => {
     await screen.findByRole("button", { name: YENNEFER.name });
 
     await userEvent.click(
-      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
-        name: copy.filters.clearAll,
+      within(screen.getByRole("group", { name: filtersCopy.activeLabel })).getByRole("button", {
+        name: filtersCopy.clearAll,
       }),
     );
 
     await waitFor(() => expect(urlState.search.get("treeLinks")).toBeNull());
-    expect(screen.queryByRole("group", { name: copy.filters.active })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filtersCopy.activeLabel })).not.toBeInTheDocument();
     await waitFor(() => expect(treeOptionsTrigger(0)).toHaveFocus());
+  });
+
+  it("checks the default links again on a reset from the tree options and keeps the link", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.treeMarriagesOnly });
+    await screen.findByRole("button", { name: YENNEFER.name });
+    const options = await openTreeOptions(1);
+
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.reset }));
+
+    expect(within(options).getAllByRole("checkbox", { checked: true })).toEqual(
+      [
+        copy.treeOptions.marriages,
+        copy.treeOptions.siblings,
+        copy.treeOptions.guardians,
+        copy.treeOptions.distant,
+      ].map((name) => within(options).getByRole("checkbox", { name })),
+    );
+    expect(
+      screen.getByRole("button", {
+        hidden: true,
+        name: translateFilters("triggerCount", { count: 1 }),
+      }),
+    ).toBeInTheDocument();
+    expect(urlState.search.get("treeLinks")).toBe("marriages");
+  });
+
+  it("restores the default links from the tree options once the reset is applied", async () => {
+    serve({ graph: () => json(FAMILY_TREE) });
+    renderWorkspace({ search: SEARCH.treeMarriagesOnly });
+    await screen.findByRole("button", { name: YENNEFER.name });
+    const options = await openTreeOptions(1);
+
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.reset }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
+
+    await waitFor(() => expect(urlState.search.get("treeLinks")).toBeNull());
+    expect(screen.queryByRole("group", { name: filtersCopy.activeLabel })).not.toBeInTheDocument();
   });
 
   it("picks the generations up and down from worded choices instead of dropdowns", async () => {
@@ -1956,7 +2026,7 @@ describe("GraphWorkspaceShell family tree view", () => {
     await userEvent.click(
       within(options).getByRole("checkbox", { name: copy.treeOptions.marriages }),
     );
-    await userEvent.click(within(options).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(options).getByRole("button", { name: filtersCopy.apply }));
 
     const notice = await screen.findByText(LABELS.geraltFiltered);
     expect(screen.getAllByRole("status").some((region) => region.contains(notice))).toBe(true);
@@ -2428,8 +2498,8 @@ describe("GraphWorkspaceShell network view", () => {
     expect(await screen.findByText(LABELS.yenneferFilteredOut)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: LABELS.resetYennefer })).toBeInTheDocument();
     expect(
-      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
-        name: copy.filters.clearAll,
+      within(screen.getByRole("group", { name: filtersCopy.activeLabel })).getByRole("button", {
+        name: filtersCopy.clearAll,
       }),
     ).toBeInTheDocument();
   });
@@ -2503,9 +2573,9 @@ describe("GraphWorkspaceShell network view", () => {
   it("clears the group and role filters together from clear all", async () => {
     serve({ graph: () => json(GRAPHS.network) });
     renderWorkspace({ search: SEARCH.networkWitchersMajor });
-    const active = await screen.findByRole("group", { name: copy.filters.active });
+    const active = await screen.findByRole("group", { name: filtersCopy.activeLabel });
 
-    await userEvent.click(within(active).getByRole("button", { name: copy.filters.clearAll }));
+    await userEvent.click(within(active).getByRole("button", { name: filtersCopy.clearAll }));
 
     await waitFor(() =>
       expect(["networkGroups", "networkRoles"].map((key) => urlState.search.get(key))).toEqual([
@@ -2555,7 +2625,7 @@ describe("GraphWorkspaceShell network view", () => {
     const filters = await openFiltersPanel();
     await checkFilter(filters, FILTER_OPTIONS.family);
 
-    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(getRequests(API.graph)).toHaveLength(2));
     expect(screen.getByRole("button", { name: GROUPS.lodge })).toBeInTheDocument();
@@ -2729,8 +2799,8 @@ describe("GraphWorkspaceShell network view", () => {
     await openGeraltOnGroupMap();
 
     await userEvent.click(
-      within(screen.getByRole("group", { name: copy.filters.active })).getByRole("button", {
-        name: copy.filters.clearAll,
+      within(screen.getByRole("group", { name: filtersCopy.activeLabel })).getByRole("button", {
+        name: filtersCopy.clearAll,
       }),
     );
 
@@ -2990,7 +3060,7 @@ describe("GraphWorkspaceShell network view", () => {
     const filters = await openFiltersPanel();
     await checkFilter(filters, FILTER_OPTIONS.family);
 
-    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() =>
       expect(
@@ -3002,6 +3072,42 @@ describe("GraphWorkspaceShell network view", () => {
     );
   });
 
+  it("keeps the network filters in the URL after a reset until it is applied", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkWitchersMajor });
+    const filters = await openFiltersPanel();
+
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.reset }));
+
+    expect(
+      screen.getByRole("button", {
+        hidden: true,
+        name: translateFilters("triggerCount", { count: 2 }),
+      }),
+    ).toBeInTheDocument();
+    expect(["networkGroups", "networkRoles"].map((key) => urlState.search.get(key))).toEqual([
+      IDS.witchers,
+      "major",
+    ]);
+  });
+
+  it("drops the network filters from the URL once a reset is applied", async () => {
+    serve({ graph: () => json(GRAPHS.network) });
+    renderWorkspace({ search: SEARCH.networkWitchersMajor });
+    const filters = await openFiltersPanel();
+
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.reset }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.apply }));
+
+    await waitFor(() =>
+      expect(["networkGroups", "networkRoles"].map((key) => urlState.search.get(key))).toEqual([
+        null,
+        null,
+      ]),
+    );
+    expect(urlState.search.get("view")).toBe("network");
+  });
+
   it("keeps the group map and the chosen character once filters are applied", async () => {
     serve({ graph: networkByFilters });
     renderWorkspace({ search: SEARCH.network });
@@ -3009,7 +3115,7 @@ describe("GraphWorkspaceShell network view", () => {
     const filters = await openFiltersPanel();
     await checkFilter(filters, FILTER_OPTIONS.family);
 
-    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.apply }));
 
     expect(await screen.findByText(EXPECTED_TEXT.witchersFamilyCounter)).toBeInTheDocument();
     expect(urlState.search.get("networkFocus")).toBe(IDS.witchers);
@@ -3023,7 +3129,7 @@ describe("GraphWorkspaceShell network view", () => {
     const filters = await openFiltersPanel();
     await checkFilter(filters, FILTER_OPTIONS.family);
 
-    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: GROUPS.lodge })).not.toBeInTheDocument(),
@@ -3036,10 +3142,10 @@ describe("GraphWorkspaceShell network view", () => {
     renderWorkspace({ search: SEARCH.network });
     const filters = await openFiltersPanel();
 
-    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.close }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.close }));
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveFocus(),
     );
   });
 
@@ -3051,7 +3157,7 @@ describe("GraphWorkspaceShell network view", () => {
     await userEvent.keyboard("{Escape}");
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveFocus(),
     );
   });
 
@@ -3076,10 +3182,10 @@ describe("GraphWorkspaceShell network view", () => {
     await openNetworkPanel(NETWORK_PANELS.help);
     const filters = await openFiltersPanel();
 
-    await userEvent.click(within(filters).getByRole("button", { name: copy.filters.panel.close }));
+    await userEvent.click(within(filters).getByRole("button", { name: filtersCopy.close }));
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveFocus(),
     );
   });
 
@@ -3632,11 +3738,11 @@ describe("GraphWorkspaceShell person filters panel at wide width", () => {
     await screen.findByRole("complementary", { name: GERALT.name });
     const panel = await openFiltersPanel();
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.close }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.close }));
 
-    expect(
-      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
     const trigger = await screen.findByRole("button", { name: LABELS.filtersTrigger });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     await waitFor(() => expect(trigger).toHaveFocus());
@@ -3651,9 +3757,9 @@ describe("GraphWorkspaceShell person filters panel at wide width", () => {
     await userEvent.keyboard("{Escape}");
 
     expect(await screen.findByRole("complementary", { name: CIRI.name })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
   });
 
   it("returns the focus to the filters button when Escape closes the filters dialog", async () => {
@@ -3675,7 +3781,7 @@ describe("GraphWorkspaceShell person filters panel at wide width", () => {
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.romantic);
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() =>
       expect(Object.fromEntries(urlState.search)).toEqual({
@@ -3691,11 +3797,11 @@ describe("GraphWorkspaceShell person filters panel at wide width", () => {
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.romantic);
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
 
-    expect(
-      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
     const trigger = await screen.findByRole("button", { name: LABELS.filtersTrigger });
     await waitFor(() => expect(trigger).toHaveFocus());
   });
@@ -3711,7 +3817,7 @@ describe("GraphWorkspaceShell person filters panel at wide width", () => {
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.romantic);
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(getRequests(API.graph)).toHaveLength(2));
     await waitFor(() =>
@@ -3727,7 +3833,7 @@ describe("GraphWorkspaceShell person filters panel at wide width", () => {
     const panel = await openFiltersPanel();
     await checkFilter(panel, FILTER_OPTIONS.partners);
 
-    await userEvent.click(within(panel).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(panel).getByRole("button", { name: filtersCopy.apply }));
 
     expect(await screen.findByRole("complementary", { name: GERALT.name })).toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: CIRI.name })).not.toBeInTheDocument();
@@ -3882,9 +3988,9 @@ describe("GraphWorkspaceShell person help panel at wide width", () => {
     await userEvent.keyboard("{Escape}");
 
     expect(await screen.findByRole("complementary", { name: copy.help.title })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("dialog", { name: copy.filters.panel.title }),
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
   });
 
   it("returns the focus to the filters button when Escape closes the filters dialog over the help", async () => {
@@ -4181,7 +4287,7 @@ describe("GraphWorkspaceShell focus", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: LABELS.friendChip }));
 
-    const filtersButton = await screen.findByRole("button", { name: copy.filters.trigger });
+    const filtersButton = await screen.findByRole("button", { name: filtersCopy.trigger });
     await waitFor(() => expect(filtersButton).toHaveFocus());
   });
 
@@ -4192,7 +4298,7 @@ describe("GraphWorkspaceShell focus", () => {
     await userEvent.click(await screen.findByRole("button", { name: LABELS.familyChip }));
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: copy.filters.trigger })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: filtersCopy.trigger })).toHaveFocus(),
     );
   });
 });

@@ -4,6 +4,7 @@ import type { CustomListDetail } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +31,9 @@ vi.mock("@/i18n/navigation", () => ({
 vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
+
+const FILTER_COPY = messages.common.filters;
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const fetchMock = vi.fn();
 
@@ -423,13 +427,45 @@ describe("ListDetailsView", () => {
     const { events, onUrlUpdate } = trackUrl();
     renderQuickFilterList({ onUrlUpdate, searchParams: { tab: "reading" } });
 
-    await userEvent.click(screen.getByRole("button", { name: "Фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.trigger }));
     await userEvent.click(screen.getByRole("button", { name: "Прочитано" }));
-    await userEvent.click(screen.getByRole("button", { name: "Застосувати" }));
+    await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.apply }));
 
     const params = lastSearchParams(events);
     expect(params.getAll("status")).toEqual(["finished"]);
     expect(params.get("tab")).toBeNull();
+  });
+
+  it("leaves the field of the active quick preset out of the filters count", () => {
+    renderQuickFilterList({ searchParams: { genre: "fantasy", isFavorite: "true" } });
+
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("counts favorites and the queue once no quick preset matches them", () => {
+    renderQuickFilterList({
+      searchParams: { genre: "fantasy", inQueue: "true", isFavorite: "true" },
+    });
+
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 3 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the no-ownership option for a list instead of as unspecified", async () => {
+    renderQuickFilterList();
+
+    await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.trigger }));
+    const sheet = await screen.findByRole("dialog", { name: FILTER_COPY.title });
+
+    expect(
+      within(sheet).getByRole("button", { name: messages.lists.details.filters.ownership.none }),
+    ).toBeInTheDocument();
+    expect(
+      within(sheet).queryByRole("button", { name: messages.books.ownershipStatus.options.none }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers a filter reset instead of a search reset when filters emptied the page", () => {

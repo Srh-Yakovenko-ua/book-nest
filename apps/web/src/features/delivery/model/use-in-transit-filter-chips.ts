@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 import type { DeliveryReadControllerInTransitListFilter } from "@/shared/api/generated/model";
 
-import { isStorableOrderId, rangeLabel, storableDay } from "@/lib/filter-chips";
+import { closedRangeLabel, isStorableOrderId, rangeLabel, storableDay } from "@/lib/filter-chips";
 import { formatDate } from "@/lib/format";
 
 import type { DeliveryAdvancedState } from "./in-transit-params";
@@ -106,6 +106,15 @@ export function useInTransitFilterChips({
       });
   if (orderedLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: storableDay(state.orderedTo),
+        min: storableDay(state.orderedFrom),
+        range: (min, max) =>
+          t("orderedRangeAccessible", {
+            from: formatDate(min, locale),
+            to: formatDate(max, locale),
+          }),
+      }),
       key: "ordered",
       label: orderedLabel,
       onRemove: () => onApplyAdvanced({ ...state, orderedFrom: null, orderedTo: null }),
@@ -123,6 +132,11 @@ export function useInTransitFilterChips({
       });
   if (booksLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: state.booksMax,
+        min: state.booksMin,
+        range: (min, max) => t("booksRangeAccessible", { max, min }),
+      }),
       key: "books",
       label: booksLabel,
       onRemove: () => onApplyAdvanced({ ...state, booksMax: null, booksMin: null }),
@@ -141,6 +155,15 @@ export function useInTransitFilterChips({
       });
   if (expectedLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: storableDay(state.expectedTo),
+        min: storableDay(state.expectedFrom),
+        range: (min, max) =>
+          t("expectedRangeAccessible", {
+            from: formatDate(min, locale),
+            to: formatDate(max, locale),
+          }),
+      }),
       key: "expected",
       label: expectedLabel,
       onRemove: () => onApplyAdvanced({ ...state, expectedFrom: null, expectedTo: null }),
@@ -158,6 +181,7 @@ export function useInTransitFilterChips({
 
   for (const value of state.currency) {
     chips.push({
+      accessibleLabel: t("currency", { value }),
       key: `currency:${value}`,
       label: value,
       onRemove: () =>
@@ -176,8 +200,13 @@ export function useInTransitFilterChips({
           range: (min, max) => t("priceRange", { currency: priceCurrency, max, min }),
           to: (value) => t("priceTo", { currency: priceCurrency, max: value }),
         });
-  if (priceRangeLabel !== null) {
+  if (priceCurrency !== null && priceRangeLabel !== null) {
     chips.push({
+      accessibleLabel: closedRangeLabel({
+        max: state.priceMax,
+        min: state.priceMin,
+        range: (min, max) => t("priceRangeAccessible", { currency: priceCurrency, max, min }),
+      }),
       key: "total",
       label: priceRangeLabel,
       onRemove: () => onApplyAdvanced({ ...state, priceMax: null, priceMin: null }),

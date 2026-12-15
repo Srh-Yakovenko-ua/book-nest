@@ -37,10 +37,12 @@ const FAMILY_TYPES = [
   "relative_of",
 ] as const;
 
-const translate = createTranslator({
+const filtersCopy = messages.common.filters;
+
+const translateFilters = createTranslator({
   locale: "uk",
   messages,
-  namespace: "relationships.workspace.filters",
+  namespace: "common.filters",
 });
 
 const TRIGGER_ID = "graph-workspace-filters";
@@ -56,7 +58,7 @@ async function chooseOption(dialog: HTMLElement, field: string, option: string) 
 }
 
 async function closeFilters(dialog: HTMLElement) {
-  await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.close }));
+  await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.close }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 }
 
@@ -66,12 +68,12 @@ async function closeList() {
 }
 
 function filtersTrigger(): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(`^${copy.filters.trigger}`) });
+  return screen.getByRole("button", { name: new RegExp(`^${filtersCopy.trigger}`) });
 }
 
 async function openFilters(): Promise<HTMLElement> {
   await userEvent.click(filtersTrigger());
-  return screen.findByRole("dialog", { name: copy.filters.panel.title });
+  return screen.findByRole("dialog", { name: filtersCopy.title });
 }
 
 async function openList(dialog: HTMLElement, field: string): Promise<HTMLElement> {
@@ -84,7 +86,6 @@ function renderPanel(overrides: Partial<ComponentProps<typeof GraphPersonFilters
     <GraphPersonFiltersPanel
       categories={[]}
       onChange={vi.fn()}
-      onReset={vi.fn()}
       triggerId={TRIGGER_ID}
       types={[]}
       {...overrides}
@@ -111,32 +112,36 @@ describe("GraphPersonFiltersPanel trigger", () => {
     renderPanel({ categories: ["family"], types: ["friend_of"] });
 
     expect(
-      screen.getByRole("button", { name: translate("triggerCount", { count: 2 }) }),
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
     ).toBeInTheDocument();
   });
 
   it("names its trigger by the label alone and shows no count without committed filters", () => {
     renderPanel({ categories: [], types: [] });
 
-    const trigger = screen.getByRole("button", { name: copy.filters.trigger });
+    const trigger = screen.getByRole("button", { name: filtersCopy.trigger });
 
-    expect(trigger).toHaveTextContent(new RegExp(`^${copy.filters.trigger}$`));
+    expect(trigger).toHaveTextContent(new RegExp(`^${filtersCopy.trigger}$`));
   });
 
-  it("shows the committed count in a badge hidden from the accessible name", () => {
+  it("counts a category and two types as two filters in an aria-hidden badge", () => {
     renderPanel({ categories: ["family"], types: ["friend_of", "enemy_of"] });
 
-    const trigger = screen.getByRole("button", { name: translate("triggerCount", { count: 3 }) });
+    const trigger = screen.getByRole("button", {
+      name: translateFilters("triggerCount", { count: 2 }),
+    });
 
-    expect(within(trigger).getByText("3")).toHaveAttribute("aria-hidden", "true");
+    expect(within(trigger).getByText("2")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("keeps the visible label beside the count badge", () => {
     renderPanel({ categories: ["family"], types: ["friend_of", "enemy_of"] });
 
-    const trigger = screen.getByRole("button", { name: translate("triggerCount", { count: 3 }) });
+    const trigger = screen.getByRole("button", {
+      name: translateFilters("triggerCount", { count: 2 }),
+    });
 
-    expect(within(trigger).getByText(copy.filters.trigger)).toBeInTheDocument();
+    expect(within(trigger).getByText(filtersCopy.trigger)).toBeInTheDocument();
   });
 });
 
@@ -147,7 +152,7 @@ describe("GraphPersonFiltersPanel draft", () => {
     const dialog = await openFilters();
 
     await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["family"], types: [] });
   });
@@ -160,7 +165,7 @@ describe("GraphPersonFiltersPanel draft", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: chipRemoveName(copy.categories.family) }),
     );
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["romantic"], types: [] });
   });
@@ -171,7 +176,7 @@ describe("GraphPersonFiltersPanel draft", () => {
     const dialog = await openFilters();
 
     await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["romantic"], types: [] });
   });
@@ -208,7 +213,7 @@ describe("GraphPersonFiltersPanel draft", () => {
       const dialog = await openFilters();
 
       await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
-      await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+      await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
       expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: ["family"], types: kept });
     },
@@ -218,9 +223,20 @@ describe("GraphPersonFiltersPanel draft", () => {
     renderPanel();
     const dialog = await openFilters();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("changes nothing when the committed filters are applied unchanged", async () => {
+    const onChange = vi.fn();
+    renderPanel({ categories: ["family"], onChange });
+    const dialog = await openFilters();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("returns the focus to its trigger after the filters are applied", async () => {
@@ -228,7 +244,7 @@ describe("GraphPersonFiltersPanel draft", () => {
     const trigger = filtersTrigger();
     const dialog = await openFilters();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(trigger).toHaveFocus());
   });
@@ -283,7 +299,7 @@ describe("GraphPersonFiltersPanel type list", () => {
 
     await userEvent.click(within(list).getByRole("option", { name: copy.types.best_friend_of }));
     await closeList();
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.panel.apply }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       categories: [],
@@ -318,7 +334,7 @@ describe("GraphPersonFiltersPanel type list", () => {
     await userEvent.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
-    expect(screen.getByRole("dialog", { name: copy.filters.panel.title })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: filtersCopy.title })).toBeInTheDocument();
   });
 
   it("closes the sheet on a second Escape without applying the draft", async () => {
@@ -385,15 +401,15 @@ describe("GraphPersonFiltersPanel type list", () => {
 });
 
 describe("GraphPersonFiltersPanel reset", () => {
-  it("resets the committed filters at once and keeps the sheet open", async () => {
-    const onReset = vi.fn();
-    renderPanel({ onReset, types: ["friend_of"] });
+  it("leaves the committed filters alone on reset and keeps the sheet open", async () => {
+    const onChange = vi.fn();
+    renderPanel({ onChange, types: ["friend_of"] });
     const dialog = await openFilters();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.reset }));
 
-    expect(onReset).toHaveBeenCalledOnce();
-    expect(screen.getByRole("dialog", { name: copy.filters.panel.title })).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: filtersCopy.title })).toBeInTheDocument();
   });
 
   it("clears the draft on reset", async () => {
@@ -403,34 +419,42 @@ describe("GraphPersonFiltersPanel reset", () => {
       within(dialog).getByRole("button", { name: chipRemoveName(copy.categories.family) }),
     ).toBeInTheDocument();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.reset }));
 
     expect(
       within(dialog).queryByRole("button", { name: chipRemoveName(copy.categories.family) }),
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the reset focusable but inert while neither the filters nor the draft hold any", async () => {
-    const onReset = vi.fn();
-    renderPanel({ onReset });
+  it("applies the default filters once the reset draft is applied", async () => {
+    const onChange = vi.fn();
+    renderPanel({ categories: ["family"], onChange, types: ["sibling_of"] });
     const dialog = await openFilters();
-    const reset = within(dialog).getByRole("button", { name: copy.filters.reset });
 
-    await userEvent.click(reset);
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.reset }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.apply }));
 
-    expect(reset).toBeEnabled();
-    expect(reset).toHaveAttribute("aria-disabled", "true");
-    expect(onReset).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ categories: [], types: [] });
+  });
+
+  it("disables the reset while neither the filters nor the draft hold any", async () => {
+    renderPanel();
+    const dialog = await openFilters();
+
+    expect(within(dialog).getByRole("button", { name: filtersCopy.reset })).toBeDisabled();
   });
 
   it("offers the reset once only the draft holds a filter", async () => {
-    const onReset = vi.fn();
-    renderPanel({ onReset });
+    const onChange = vi.fn();
+    renderPanel({ onChange });
     const dialog = await openFilters();
     await chooseOption(dialog, copy.filters.panel.categories, copy.categories.family);
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.filters.reset }));
+    await userEvent.click(within(dialog).getByRole("button", { name: filtersCopy.reset }));
 
-    expect(onReset).toHaveBeenCalledOnce();
+    expect(
+      within(dialog).queryByRole("button", { name: chipRemoveName(copy.categories.family) }),
+    ).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

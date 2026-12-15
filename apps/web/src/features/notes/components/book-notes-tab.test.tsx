@@ -79,13 +79,13 @@ const BASE_FACETS: BookNotesFacetsView = {
 };
 
 const COPY = {
-  activeFilters: messages.books.library.activeFilters.label,
+  activeFilters: messages.common.filters.activeLabel,
   addNote: "Додати нотатку",
   bookCount: "41 нотатка",
   characterLoading: "Персонаж: завантаження…",
   characterUnavailable: messages.notes.bookTab.characterUnavailable,
   characterUnknown: messages.notes.bookTab.characterUnknown,
-  clearAll: messages.books.library.activeFilters.clearAll,
+  clearAll: messages.common.filters.clearAll,
   clearFilters: "Скинути фільтри",
   clearSearch: "Очистити пошук",
   emptyBook: "У цієї книги ще немає нотаток.",
@@ -93,7 +93,7 @@ const COPY = {
   emptyFilters: messages.notes.bookTab.emptyFilters.title,
   emptySearch: messages.notes.bookTab.emptySearch.title,
   emptySpoilerCharacters: messages.notes.archive.emptySpoilerCharacters.title,
-  filters: messages.notes.archive.advancedFilters.trigger,
+  filters: messages.common.filters.trigger,
   firstPageError: "Не вдалося завантажити нотатки.",
   loading: "Завантажуємо нотатки...",
   nextPageError: "Не вдалося завантажити наступні нотатки.",
@@ -740,7 +740,7 @@ describe("BookNotesTab URL criteria", () => {
 });
 
 describe("BookNotesTab active criteria", () => {
-  it("offers «Очистити все» without a chip when only a quick filter is on, keeping the sort", async () => {
+  it("offers «Скинути все» without a chip when only a quick filter is on, keeping the sort", async () => {
     const events: UrlUpdateEvent[] = [];
     renderTab({
       onUrlUpdate: (event) => events.push(event),

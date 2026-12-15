@@ -14,13 +14,24 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type {
   DeliveryReadControllerInTransitListParams,
   DeliveryReadControllerInTransitListPriceCurrency,
   DeliveryReadControllerInTransitQuickCountsParams,
 } from "@/shared/api/generated/model";
 
-import { isInvertedDayRange, isStorableDay, isStorableOrderId } from "@/lib/filter-chips";
+import {
+  isInvertedDayRange,
+  isStorableDay,
+  isStorableOrderId,
+  storableDay,
+} from "@/lib/filter-chips";
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isInvertedRange, isRangeValid, parseRangeDay } from "@/lib/filters/range-validation";
 import {
   DeliveryReadControllerInTransitListCurrencyItem,
   DeliveryReadControllerInTransitListFilter,
@@ -28,6 +39,8 @@ import {
   DeliveryReadControllerInTransitListSort,
   DeliveryReadControllerInTransitListStructureItem,
 } from "@/shared/api/generated/model";
+
+import { isOrderTotalEditable } from "./order-total-gate";
 
 export const DELIVERY_PAGE_SIZE = 24;
 export const DELIVERY_FILTER_DEFAULT = DeliveryReadControllerInTransitListFilter.all;
@@ -85,6 +98,8 @@ export const deliveryQueryParsers = {
 
 export type DeliveryAdvancedState = Omit<DeliveryQueryState, "filter" | "q" | "sort">;
 
+export type DeliveryFilterValues = Omit<DeliveryAdvancedState, "orderId" | "orderState">;
+
 export type DeliveryListParams = Omit<DeliveryReadControllerInTransitListParams, "pageNumber">;
 
 export type DeliveryQueryState = inferParserType<typeof deliveryQueryParsers>;
@@ -132,32 +147,90 @@ export const DELIVERY_ADVANCED_EMPTY: DeliveryAdvancedState = {
   structure: [],
 };
 
+export const DELIVERY_FILTER_DEFAULTS: DeliveryFilterValues = {
+  ageBucket: null,
+  booksMax: null,
+  booksMin: null,
+  currency: [],
+  expectedFrom: null,
+  expectedTo: null,
+  orderedFrom: null,
+  orderedTo: null,
+  priceMax: null,
+  priceMin: null,
+  service: [],
+  store: [],
+  structure: [],
+};
+
+const deliveryFieldsDimension = filterFieldsDimension<DeliveryFilterValues>;
+
+const DELIVERY_FILTER_DIMENSIONS = {
+  drilldown: [
+    { id: "orderId", isActive: (state) => isStorableOrderId(state.orderId) },
+    { id: "orderState", isActive: (state) => state.orderState !== null },
+  ],
+  panel: [
+    deliveryFieldsDimension({ id: "structure", keys: ["structure"] }),
+    deliveryFieldsDimension({ id: "store", keys: ["store"] }),
+    deliveryFieldsDimension({ id: "service", keys: ["service"] }),
+    deliveryFieldsDimension({ id: "ordered", keys: ["orderedFrom", "orderedTo"] }),
+    deliveryFieldsDimension({ id: "ageBucket", keys: ["ageBucket"] }),
+    deliveryFieldsDimension({ id: "expected", keys: ["expectedFrom", "expectedTo"] }),
+    deliveryFieldsDimension({ id: "books", keys: ["booksMin", "booksMax"] }),
+    deliveryFieldsDimension({ id: "currency", keys: ["currency"] }),
+    { id: "total", isActive: (values) => resolveDeliveryPriceCurrency(values) !== null },
+  ],
+} satisfies {
+  drilldown: FilterDimension<DeliveryAdvancedState>[];
+  panel: FilterDimension<DeliveryFilterValues>[];
+};
+
 export function canSortByOrderTotal(state: Pick<DeliveryQueryState, "currency">): boolean {
   return state.currency.length === 1;
 }
 
 export function countActiveDeliveryDimensions(state: DeliveryAdvancedState): number {
-  return [
-    state.ageBucket !== null,
-    isStorableOrderId(state.orderId),
-    state.orderState !== null,
-    state.store.length > 0,
-    state.orderedFrom !== null || state.orderedTo !== null,
-    state.booksMin !== null || state.booksMax !== null,
-    state.service.length > 0,
-    state.expectedFrom !== null || state.expectedTo !== null,
-    state.structure.length > 0,
-    state.currency.length > 0,
-    resolveDeliveryPriceCurrency(state) !== null,
-  ].filter(Boolean).length;
+  const drilldownCount = countActiveDimensions(
+    state,
+    DELIVERY_ADVANCED_EMPTY,
+    DELIVERY_FILTER_DIMENSIONS.drilldown,
+  );
+  return drilldownCount + countDeliveryFilters(state);
+}
+
+export function countDeliveryFilters(state: DeliveryAdvancedState): number {
+  return countActiveDimensions(
+    deliveryFilterValuesOf(state),
+    DELIVERY_FILTER_DEFAULTS,
+    DELIVERY_FILTER_DIMENSIONS.panel,
+  );
+}
+
+export function deliveryFilterValuesOf(state: DeliveryAdvancedState): DeliveryFilterValues {
+  return {
+    ageBucket: state.ageBucket,
+    booksMax: state.booksMax,
+    booksMin: state.booksMin,
+    currency: state.currency,
+    expectedFrom: storableDay(state.expectedFrom),
+    expectedTo: storableDay(state.expectedTo),
+    orderedFrom: storableDay(state.orderedFrom),
+    orderedTo: storableDay(state.orderedTo),
+    priceMax: state.priceMax,
+    priceMin: state.priceMin,
+    service: state.service,
+    store: state.store,
+    structure: state.structure,
+  };
 }
 
 export function deliveryRangeFlags(state: DeliveryAdvancedState): DeliveryRangeFlags {
   return {
-    books: isInvertedNumberRange(state.booksMin, state.booksMax),
+    books: isInvertedRange({ from: state.booksMin, to: state.booksMax }),
     expected: isInvertedDayRange(state.expectedFrom, state.expectedTo),
     ordered: isInvertedDayRange(state.orderedFrom, state.orderedTo),
-    price: isInvertedNumberRange(state.priceMin, state.priceMax),
+    price: isInvertedRange({ from: state.priceMin, to: state.priceMax }),
   };
 }
 
@@ -169,9 +242,15 @@ export function hasActiveDeliverySearch(state: DeliveryQueryState): boolean {
   return state.q.trim() !== "";
 }
 
-export function hasInvalidDeliveryRange(state: DeliveryAdvancedState): boolean {
-  const flags = deliveryRangeFlags(state);
-  return flags.books || flags.expected || flags.ordered || flags.price;
+export function hasInvalidDeliveryRange(values: DeliveryFilterValues): boolean {
+  return ![
+    { from: values.booksMin, to: values.booksMax },
+    ...(isOrderTotalEditable(values.currency)
+      ? [{ from: values.priceMin, to: values.priceMax }]
+      : []),
+    { from: parseRangeDay(values.orderedFrom), to: parseRangeDay(values.orderedTo) },
+    { from: parseRangeDay(values.expectedFrom), to: parseRangeDay(values.expectedTo) },
+  ].every((range) => isRangeValid(range));
 }
 
 export function isDeliveryPrimaryFilter(
@@ -186,7 +265,7 @@ export function resolveDeliveryPriceCurrency(
   const [only] = state.currency;
   if (only === undefined || state.currency.length > 1) return null;
   if (state.priceMin === null && state.priceMax === null) return null;
-  if (isInvertedNumberRange(state.priceMin, state.priceMax)) return null;
+  if (isInvertedRange({ from: state.priceMin, to: state.priceMax })) return null;
   return only;
 }
 
@@ -252,9 +331,4 @@ function dayBound(
   value: Nullable<string>,
 ): Partial<DeliveryListParams> {
   return isStorableDay(value) ? { [key]: value } : {};
-}
-
-function isInvertedNumberRange(min: Nullable<number>, max: Nullable<number>): boolean {
-  if (min === null || max === null) return false;
-  return min > max;
 }

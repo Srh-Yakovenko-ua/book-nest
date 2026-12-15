@@ -24,6 +24,47 @@
     },
     "suggestionCombobox": {
       "usageCount": "used {count, plural, one {# time} other {# times}}"
+    },
+    "close": "Close",
+    "filters": {
+      "title": "Filters",
+      "trigger": "Filters",
+      "triggerCount": "{count, plural, one {Filters, # active} other {Filters, # active}}",
+      "apply": "Apply",
+      "reset": "Reset",
+      "clearAll": "Clear all",
+      "done": "Done",
+      "close": "Close filters",
+      "activeLabel": "Active filters",
+      "removeFilter": "Remove filter: {label}",
+      "removeOption": "Remove {label}",
+      "liveDescription": "Changes are applied immediately",
+      "noResults": "No results found",
+      "emptyScope": "No options available",
+      "loadError": "Failed to load",
+      "retry": "Try again",
+      "rangeError": "Minimum cannot exceed maximum",
+      "invalidNumber": "Enter a valid number",
+      "invalidDate": "Enter a valid date",
+      "rangeFrom": "From",
+      "rangeTo": "To",
+      "presence": {
+        "any": "All",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "unavailable": {
+        "author": "Unavailable author",
+        "book": "Unavailable book",
+        "character": "Unavailable character",
+        "contact": "Unavailable contact",
+        "genre": "Unavailable genre",
+        "publisher": "Unavailable publisher",
+        "series": "Unavailable series",
+        "store": "Unavailable store",
+        "tag": "Unavailable tag",
+        "value": "Unavailable value"
+      }
     }
   },
   "nav": {
@@ -768,9 +809,6 @@
       "system": "System"
     }
   },
-  "facetMultiselect": {
-    "remove": "Remove {label}"
-  },
   "upload": {
     "browse": "Upload a file",
     "dropToUpload": "Release to upload",
@@ -1137,11 +1175,7 @@
         "solo": "Standalone book"
       },
       "filters": {
-        "trigger": "Filters",
-        "title": "Filters",
         "description": "Choose the attributes you need to quickly find a book on your shelf.",
-        "apply": "Apply filters",
-        "clear": "Clear filters",
         "clearField": "Clear",
         "customBadge": "Custom",
         "sections": {
@@ -1184,8 +1218,7 @@
           "yearMin": "Year from",
           "yearMax": "Year to",
           "pagesMin": "Pages from",
-          "pagesMax": "Pages to",
-          "invalid": "Minimum cannot exceed maximum"
+          "pagesMax": "Pages to"
         },
         "yearPicker": {
           "prev": "Previous years",
@@ -1217,9 +1250,6 @@
         "removePublisher": "Remove publisher {name}"
       },
       "activeFilters": {
-        "label": "Active filters",
-        "clearAll": "Clear all",
-        "remove": "Remove filter {label}",
         "search": "Search: {query}",
         "author": "Author: {name}",
         "publisher": "Publisher: {name}",
@@ -1238,6 +1268,7 @@
         "pagesFrom": "From {value} pp.",
         "pagesTo": "Up to {value} pp.",
         "pagesRange": "{min}–{max} pp.",
+        "groupValue": "{group}: {value}",
         "publisherPresence": {
           "assigned": "With a publisher",
           "missing": "No publisher"
@@ -2347,11 +2378,8 @@
     "addBook": "Add book",
     "counter": "Showing {shown} of {total, plural, one {# book} other {# books}}",
     "filters": {
-      "trigger": "Filters",
       "title": "Wishlist filters",
       "description": "Narrow the list down by offers and book details.",
-      "clear": "Clear filters",
-      "apply": "Apply filters",
       "more": "More filters",
       "sections": {
         "link": "Links and prices",
@@ -2388,31 +2416,14 @@
         "solo": "Standalone",
         "series_part": "Part of a series"
       },
-      "cover": {
-        "all": "All",
-        "with": "Has cover",
-        "without": "No cover"
-      },
       "favorite": {
         "all": "All",
         "only": "Favorites only",
         "without": "Not favorites"
       },
       "range": {
-        "min": "From",
-        "max": "To",
         "priceMin": "Price from",
-        "priceMax": "Price to",
-        "yearMin": "Year from",
-        "yearMax": "Year to",
-        "pagesMin": "Pages from",
-        "pagesMax": "Pages to",
-        "invalid": "Minimum cannot exceed maximum"
-      },
-      "yearPicker": {
-        "prev": "Previous years",
-        "next": "Next years",
-        "clear": "Clear year"
+        "priceMax": "Price to"
       },
       "chips": {
         "priceFrom": "Price from {value} {currency}",
@@ -2421,27 +2432,7 @@
       },
       "storePlaceholder": "Select stores",
       "storeSearch": "Search store…",
-      "storeEmpty": "No stores found",
-      "genrePlaceholder": "Select genres",
-      "genreSearch": "Search genre…",
-      "genreEmpty": "No genres found",
-      "languagePlaceholder": "Select languages",
-      "languageSearch": "Search language…",
-      "languageEmpty": "No languages found",
-      "tagPlaceholder": "Search tags…",
-      "tagSearching": "Searching tags…",
-      "tagEmpty": "No tags found",
-      "removeTag": "Remove tag {name}",
-      "authorPlaceholder": "Search author…",
-      "authorSearching": "Searching authors…",
-      "authorEmpty": "No authors found",
-      "removeAuthor": "Remove author {name}",
-      "publisherPlaceholder": "Search publisher…",
-      "publisherSearching": "Searching publishers…",
-      "publisherEmpty": "No publishers found",
-      "removePublisher": "Remove publisher {name}",
-      "authorSelected": "{count, plural, one {# author} other {# authors}}",
-      "genreSelected": "{count, plural, one {# genre} other {# genres}}"
+      "storeEmpty": "No stores found"
     },
     "summary": {
       "microfact": {
@@ -3085,22 +3076,17 @@
         "orderTotal": "Order total",
         "orderAge": "Time since ordering"
       },
-      "range": {
-        "from": "From",
-        "to": "To",
-        "min": "From",
-        "max": "To",
-        "invalid": "The start of the range is past its end"
-      },
       "store": {
         "placeholder": "Any store",
         "search": "Search stores",
-        "empty": "No stores found"
+        "empty": "No stores found",
+        "selected": "{count, plural, one {# store} other {# stores}}"
       },
       "service": {
         "placeholder": "Any service",
         "search": "Search services",
-        "empty": "No services found"
+        "empty": "No services found",
+        "selected": "{count, plural, one {# service} other {# services}}"
       },
       "booksCount": {
         "min": "At least",
@@ -3128,15 +3114,20 @@
       "attention": "Attention: {label}",
       "booksFrom": "Books: from {min}",
       "booksRange": "Books: {min}–{max}",
+      "booksRangeAccessible": "Books: from {min} to {max}",
       "booksTo": "Books: up to {max}",
+      "currency": "Currency: {value}",
       "expectedFrom": "Expected from {value}",
       "expectedRange": "Expected: {from} – {to}",
+      "expectedRangeAccessible": "Expected: from {from} to {to}",
       "expectedTo": "Expected until {value}",
       "orderedFrom": "Ordered from {value}",
       "orderedRange": "Ordered: {from} – {to}",
+      "orderedRangeAccessible": "Ordered: from {from} to {to}",
       "orderedTo": "Ordered until {value}",
       "priceFrom": "Total: from {min} {currency}",
       "priceRange": "Total: {min}–{max} {currency}",
+      "priceRangeAccessible": "Total: from {min} to {max} {currency}",
       "priceTo": "Total: up to {max} {currency}",
       "service": "Service: {value}",
       "store": "Store: {value}",
@@ -3557,33 +3548,17 @@
         },
         "range": {
           "from": "From",
-          "to": "To",
-          "min": "From",
-          "max": "To",
-          "invalid": "The start of the range is past its end"
-        },
-        "store": {
-          "placeholder": "Any store",
-          "search": "Search stores",
-          "empty": "No stores found"
+          "to": "To"
         },
         "service": {
-          "placeholder": "Any service",
-          "search": "Search services",
-          "empty": "No services found",
           "hint": "The card keeps only the parcels of the picked services."
         },
         "booksCount": {
-          "min": "At least this many books",
-          "max": "At most this many books",
           "receivedHint": "Counts the received books left after the other filters.",
           "cancelledHint": "Counts the cancelled books left after the other filters."
         },
         "orderTotal": {
-          "min": "Total from",
-          "max": "Total to",
-          "hint": "Filters by the final total of the order.",
-          "pickCurrency": "Pick one currency to filter by total."
+          "hint": "Filters by the final total of the order."
         },
         "orderDate": {
           "from": "Ordered from",
@@ -3606,16 +3581,22 @@
         "orderedRange": "Ordered: {from} – {to}",
         "orderedFrom": "Ordered from {value}",
         "orderedTo": "Ordered until {value}",
+        "orderedRangeAccessible": "Ordered: from {from} to {to}",
         "receivedRange": "Received: {from} – {to}",
+        "receivedRangeAccessible": "Received: from {from} to {to}",
         "receivedFrom": "Received from {value}",
         "receivedTo": "Received until {value}",
         "cancelledRange": "Cancelled: {from} – {to}",
+        "cancelledRangeAccessible": "Cancelled: from {from} to {to}",
         "cancelledFrom": "Cancelled from {value}",
         "cancelledTo": "Cancelled until {value}",
         "booksRange": "Books: {min}–{max}",
+        "booksRangeAccessible": "Books: from {min} to {max}",
         "booksFrom": "Books: from {min}",
         "booksTo": "Books: up to {max}",
+        "currency": "Currency: {value}",
         "priceRange": "Total: {min}–{max} {currency}",
+        "priceRangeAccessible": "Total: from {min} to {max} {currency}",
         "priceFrom": "Total: from {min} {currency}",
         "priceTo": "Total: up to {max} {currency}",
         "orderId": "A single order",
@@ -3786,14 +3767,11 @@
         "currency": "Currency",
         "status": "Status",
         "store": "Store",
-        "storePlaceholder": "Exact store name",
         "any": "Any",
-        "apply": "Apply",
-        "reset": "Reset",
         "cancelled": "Cancelled",
         "includeCancelled": "Count cancelled orders",
+        "description": "Narrow the statistics by order state, store and currency, or count cancelled orders.",
         "storeEmpty": "No stores found",
-        "storeSearch": "Search a store",
         "chips": {
           "currency": "Order currency: {value}",
           "includeCancelled": "Cancelled counted",
@@ -4568,11 +4546,7 @@
       }
     },
     "filters": {
-      "trigger": "Filters",
-      "title": "Advanced filters",
       "description": "Narrow the series list by progress, genre, author and added books.",
-      "apply": "Apply",
-      "clear": "Clear",
       "sections": {
         "progress": "Reading progress",
         "booksCount": "Added books in series",
@@ -4589,23 +4563,12 @@
       "progressAny": "Any",
       "progressRange": "{min}%–{max}%",
       "range": {
-        "min": "From",
-        "max": "To",
         "booksMin": "Books from",
         "booksMax": "Books to",
-        "invalid": "Minimum cannot exceed maximum"
+        "progressMin": "Minimum progress",
+        "progressMax": "Maximum progress"
       },
-      "genrePlaceholder": "Select genres",
-      "authorPlaceholder": "Select authors",
-      "searchPlaceholder": "Search…",
-      "empty": "No options available",
-      "authorEmpty": "No authors found",
-      "authorSearching": "Searching authors…",
-      "removeAuthor": "Remove author {name}",
-      "authorSelected": "{count, plural, one {# author} other {# authors}}",
-      "genreSelected": "{count, plural, one {# genre} other {# genres}}",
-      "genreEmpty": "No genres found",
-      "genreSearch": "Search genres…"
+      "empty": "No options available"
     },
     "status": {
       "completed": "Completed",
@@ -5096,9 +5059,6 @@
         "button": "Filters",
         "title": "Filters",
         "description": "Narrow the list down by status, ownership, format and other conditions.",
-        "activeCount": "Filters, active conditions: {count}",
-        "reset": "Reset",
-        "apply": "Apply",
         "groups": {
           "status": "Reading status",
           "ownership": "Ownership",
@@ -5125,18 +5085,6 @@
           "all": "All",
           "solo": "Standalone",
           "series_part": "Part of a series"
-        },
-        "author": {
-          "placeholder": "Any author",
-          "search": "Search authors…",
-          "empty": "No authors found",
-          "selected": "{count, plural, one {# author} other {# authors}}"
-        },
-        "genre": {
-          "placeholder": "Any genre",
-          "search": "Search genres…",
-          "empty": "No genres found",
-          "selected": "{count, plural, one {# genre} other {# genres}}"
         }
       },
       "stats": {
@@ -5520,11 +5468,8 @@
         "searchClear": "Clear search"
       },
       "filters": {
-        "trigger": "Filters",
         "title": "Filters",
         "description": "Choose which contacts the list should show.",
-        "clear": "Clear filters",
-        "apply": "Apply filters",
         "sections": {
           "status": "Contact state"
         },
@@ -6001,11 +5946,8 @@
         "lent_to_someone": "Lent to others"
       },
       "advancedFilters": {
-        "trigger": "Filters",
         "title": "History filters",
         "description": "They narrow the loan history. Search and quick filters work separately and add on top.",
-        "apply": "Apply",
-        "clear": "Clear",
         "sections": {
           "direction": "Direction",
           "person": "Person",
@@ -6013,9 +5955,8 @@
           "loanDate": "Loan / handover date"
         },
         "range": {
-          "from": "From",
-          "to": "To",
-          "invalid": "The “from” date cannot be later than the “to” date"
+          "returnedFrom": "Return date from",
+          "returnedTo": "Return date to"
         }
       },
       "person": {
@@ -6033,8 +5974,7 @@
         "lastYear": "Last year",
         "custom": "Custom range",
         "from": "From",
-        "to": "To",
-        "invalidRange": "The “from” date cannot be later than the “to” date"
+        "to": "To"
       },
       "activeFilters": {
         "search": "Search: {query}",
@@ -6255,11 +6195,8 @@
       }
     },
     "advancedFilters": {
-      "trigger": "Filters",
       "title": "Advanced filters",
       "description": "They narrow the list of loans. Quick filters work separately and add on top.",
-      "apply": "Apply",
-      "clear": "Reset",
       "sections": {
         "person": {
           "borrowed": "Borrowed from",
@@ -6275,11 +6212,6 @@
       },
       "person": {
         "placeholder": "Anyone"
-      },
-      "range": {
-        "from": "From",
-        "to": "To",
-        "invalid": "The start of the range is later than its end"
       },
       "dueDate": {
         "hint": "Only loans that have a return date are shown."
@@ -6500,11 +6432,7 @@
         "list": "List"
       },
       "advancedFilters": {
-        "trigger": "Filters",
-        "title": "Filters",
         "description": "Narrow down which notes to show.",
-        "clear": "Clear",
-        "apply": "Apply",
         "selected": "Selected: {count}",
         "sections": {
           "book": "Books",
@@ -7000,7 +6928,6 @@
       "want_to_buy": "Wishlisted"
     },
     "advancedFilters": {
-      "trigger": "Filters",
       "activeCount": "({count} active)",
       "title": "Genre filters",
       "description": "Narrow the list by genre group, number of books and average rating.",
@@ -7017,10 +6944,7 @@
         "any": "Any",
         "minLabel": "Minimum average rating",
         "maxLabel": "Maximum average rating"
-      },
-      "invalidRange": "The minimum cannot be greater than the maximum",
-      "reset": "Reset",
-      "apply": "Apply"
+      }
     },
     "card": {
       "booksCount": "{count, plural, one {# book} other {# books}}",
@@ -7186,21 +7110,14 @@
       "unused": "Unused"
     },
     "advancedFilters": {
-      "trigger": "Filters",
-      "activeCount": "({count} active)",
-      "title": "Tag filters",
       "description": "Narrow the list by tag type and colour.",
       "sections": {
         "types": "Tag type",
         "colors": "Tag colour"
-      },
-      "reset": "Reset",
-      "apply": "Apply"
+      }
     },
     "activeFilters": {
       "label": "Active filters",
-      "clearAll": "Clear all",
-      "remove": "Remove filter {label}",
       "search": "Search: {query}"
     },
     "types": {
@@ -7609,11 +7526,8 @@
       "showQuote": "Show quote"
     },
     "advancedFilters": {
-      "trigger": "Filters",
       "title": "Filters",
       "description": "Narrow down which quotes to show.",
-      "clear": "Clear",
-      "apply": "Apply",
       "sections": {
         "books": "Books",
         "authors": "Authors",
@@ -7633,8 +7547,7 @@
       },
       "range": {
         "from": "From",
-        "to": "To",
-        "invalid": "The From date cannot be later than To"
+        "to": "To"
       }
     }
   },
@@ -7794,14 +7707,11 @@
       "importanceLabel": "Importance",
       "unresolved": "Only open threads",
       "reset": "Reset filters",
-      "apply": "Apply",
-      "allTypes": "All types",
       "statusLabel": "Thread status",
       "description": "Narrow the events by type, importance, status and book structure.",
       "selectPlaceholder": "Select",
       "searchOptions": "Search…",
       "noOptions": "Nothing found",
-      "done": "Done",
       "structureLabel": "Book structure",
       "withoutChapter": "Without a chapter",
       "openThreads": "Open threads"
@@ -7973,11 +7883,6 @@
       "cancel": "Cancel",
       "deleting": "Deleting…"
     },
-    "activeFilters": {
-      "label": "Active filters",
-      "remove": "Remove “{label}”",
-      "clearAll": "Clear all"
-    },
     "spoiler": {
       "label": "Spoiler",
       "hint": "The event stays hidden while the spoiler guard is on."
@@ -8085,14 +7990,10 @@
       "series": "Has series"
     },
     "advancedFilters": {
-      "trigger": "Filters",
-      "title": "Publisher filters",
       "description": "Narrow down which publishers to show.",
       "geography": "Geography",
       "source": "Source",
       "books": "Publisher's books",
-      "clear": "Clear",
-      "apply": "Apply",
       "geographyOptions": {
         "all": "All",
         "ua": "Ukrainian",
@@ -8344,13 +8245,11 @@
       "gender": "Gender: {label}",
       "group": "Group: {name}",
       "importance": "Importance: {label}",
-      "pending": "loading…",
       "role": "Role: {label}",
       "search": "Search: {query}",
       "series": "Series: {name}",
       "species": "Species: {name}",
       "tag": "Tag: {name}",
-      "unknown": "Untitled",
       "withoutSpoilers": "Without spoilers",
       "withSpoilers": "With spoilers"
     },
@@ -8478,7 +8377,6 @@
       "filters": {
         "anyBook": "Any book",
         "anySeries": "Any series",
-        "apply": "Apply",
         "attitude": "My attitude",
         "book": "Book",
         "bookEmpty": "No books found",
@@ -8516,8 +8414,7 @@
         "tags": "Tags",
         "tagSearching": "Searching tags…",
         "tagSuggestions": "Your tags",
-        "title": "Filters",
-        "trigger": "Filters"
+        "title": "Filters"
       },
       "loadMoreError": "Couldn't load more characters",
       "metaTitle": "Characters",
@@ -11103,7 +11000,6 @@
       }
     },
     "filters": {
-      "apply": "Apply",
       "canonical": {
         "any": "All",
         "canonical": "Canon only",
@@ -11114,7 +11010,6 @@
       "description": "Narrow the list by type, status and canon.",
       "statuses": "Status",
       "title": "Relationship filters",
-      "trigger": "Filters",
       "types": {
         "empty": "No such type",
         "label": "Relationship types",
@@ -11627,28 +11522,17 @@
         },
         "lineage": "Links between parents and children are always shown within the selected generations.",
         "marriages": "Marriages",
-        "reset": "Restore the default view",
         "section": "Additional links",
         "siblings": "Siblings",
         "hidesCharacters": "If you hide a character’s only link to the tree, their card disappears too."
       },
       "filters": {
-        "active": "Active filters",
         "panel": {
-          "apply": "Apply filters",
           "categories": "Relationship categories",
-          "close": "Close filters",
           "explanation": "The type shows who the next character is to the previous one. The first step starts from the center of the map. For example, “Biological child of” shows the center’s children, not their parents.",
-          "title": "Relationship filters",
           "types": "Relationship types"
         },
-        "remove": "Remove filter “{label}”",
-        "reset": "Clear filters",
-        "clearAll": "Clear all",
-        "trigger": "Filters",
-        "triggerCount": "Filters · {count}",
-        "more": "+{count}",
-        "moreLabel": "+{count} {count, plural, one {filter} other {filters}}, show all"
+        "reset": "Clear filters"
       },
       "help": {
         "filters": "Filters narrow the connections, not the book’s character list.",
@@ -12245,7 +12129,6 @@
           "highlightWithFamilies": "Highlight house or family",
           "houses": "Houses",
           "linkTypes": "Relationship types",
-          "linkTypesCount": "Relationship types · {count}",
           "members": "{count, plural, one {# person} other {# people}}",
           "showHidden": "Show all hidden",
           "showHiddenLabel": "Show all hidden: {count, plural, one {# character} other {# characters}}"

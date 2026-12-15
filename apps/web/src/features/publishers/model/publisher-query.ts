@@ -5,11 +5,16 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type {
   PublishersControllerLibraryListParams,
   PublishersControllerLibraryQuickCountsParams,
 } from "@/shared/api/generated/model";
 
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
 import {
   PublishersControllerLibraryListFilter,
   PublishersControllerLibraryListGeography,
@@ -155,13 +160,20 @@ export const PUBLISHERS_CLEAR_ALL = {
   q: null,
 } satisfies Partial<Record<keyof PublisherQueryState, null>>;
 
+const publishersFieldsDimension = filterFieldsDimension<PublishersAdvancedFilters>;
+
+const PUBLISHER_FILTER_DIMENSIONS: readonly FilterDimension<PublishersAdvancedFilters>[] = [
+  publishersFieldsDimension({ id: "geography", keys: ["geography"] }),
+  publishersFieldsDimension({ id: "source", keys: ["source"] }),
+  publishersFieldsDimension({ id: "books", keys: PUBLISHERS_BOOLEAN_FILTERS }),
+];
+
 export function countActivePublisherAdvancedFilters(filters: PublishersAdvancedFilters): number {
-  const flags = [
-    filters.geography !== PUBLISHERS_QUERY_DEFAULTS.geography,
-    filters.source !== PUBLISHERS_QUERY_DEFAULTS.source,
-    ...PUBLISHERS_BOOLEAN_FILTERS.map((key) => filters[key]),
-  ];
-  return flags.filter(Boolean).length;
+  return countActiveDimensions(
+    filters,
+    EMPTY_PUBLISHERS_ADVANCED_FILTERS,
+    PUBLISHER_FILTER_DIMENSIONS,
+  );
 }
 
 export function hasActivePublisherFilters(state: PublisherQueryState): boolean {

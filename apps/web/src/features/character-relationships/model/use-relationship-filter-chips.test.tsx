@@ -107,7 +107,7 @@ describe("useRelationshipFilterChips labels", () => {
       search: `relBook=${RELATIONSHIP_FIXTURE.book.id}`,
     },
     {
-      label: copy.groups.chips.book,
+      label: messages.common.filters.unavailable.book,
       name: "unknown book",
       search: `relBook=${RELATIONSHIP_FIXTURE.secondBook.id}`,
     },
@@ -126,10 +126,10 @@ describe("useRelationshipFilterChips labels", () => {
     expect(labelsFrom({ search })).toEqual([label]);
   });
 
-  it("names a selected book generically while the book options are not loaded", () => {
+  it("shows a loading book chip while the book options are not loaded", () => {
     expect(
       labelsFrom({ bookOptions: null, search: `relBook=${RELATIONSHIP_FIXTURE.book.id}` }),
-    ).toEqual([copy.groups.chips.book]);
+    ).toEqual([messages.common.loading]);
   });
 
   it("names the book that narrows a character opened inside another book", () => {

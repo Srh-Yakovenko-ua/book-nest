@@ -5,7 +5,7 @@ import type { LoansQueryState } from "./loans-query";
 import {
   countActiveLoanFilters,
   hasActiveLoanFilters,
-  hasInvalidLoanRange,
+  isLoansAdvancedFilterValid,
   LOANS_ADVANCED_EMPTY,
   toLoansListParams,
 } from "./loans-query";
@@ -93,19 +93,45 @@ describe("toLoansListParams", () => {
   });
 });
 
-describe("hasInvalidLoanRange", () => {
-  it("flags a range that ends before it starts", () => {
+describe("isLoansAdvancedFilterValid", () => {
+  it("rejects a range that ends before it starts", () => {
     expect(
-      hasInvalidLoanRange({
+      isLoansAdvancedFilterValid({
         ...LOANS_ADVANCED_EMPTY,
         loanFrom: "2026-08-10",
         loanTo: "2026-08-01",
       }),
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it("rejects a due range that ends before it starts", () => {
+    expect(
+      isLoansAdvancedFilterValid({
+        ...LOANS_ADVANCED_EMPTY,
+        dueFrom: "2026-08-31",
+        dueTo: "2026-08-01",
+      }),
+    ).toBe(false);
   });
 
   it("accepts an open-ended range", () => {
-    expect(hasInvalidLoanRange({ ...LOANS_ADVANCED_EMPTY, loanFrom: "2026-08-10" })).toBe(false);
+    expect(isLoansAdvancedFilterValid({ ...LOANS_ADVANCED_EMPTY, loanFrom: "2026-08-10" })).toBe(
+      true,
+    );
+  });
+
+  it("accepts a range that starts and ends on the same day", () => {
+    expect(
+      isLoansAdvancedFilterValid({
+        ...LOANS_ADVANCED_EMPTY,
+        loanFrom: "2026-08-10",
+        loanTo: "2026-08-10",
+      }),
+    ).toBe(true);
+  });
+
+  it.each(["garbage", "2026-13-01", "2026-02-30"])("rejects the malformed bound %s", (day) => {
+    expect(isLoansAdvancedFilterValid({ ...LOANS_ADVANCED_EMPTY, dueTo: day })).toBe(false);
   });
 });
 
@@ -131,6 +157,20 @@ describe("countActiveLoanFilters", () => {
         reminder: "on",
       }),
     ).toBe(5);
+  });
+
+  it("does not count a date range that ends before it starts", () => {
+    expect(
+      countActiveLoanFilters({
+        ...LOANS_ADVANCED_EMPTY,
+        loanFrom: "2026-08-10",
+        loanTo: "2026-08-01",
+      }),
+    ).toBe(0);
+  });
+
+  it("does not count a date bound that is not a real day", () => {
+    expect(countActiveLoanFilters({ ...LOANS_ADVANCED_EMPTY, dueFrom: "garbage" })).toBe(0);
   });
 });
 

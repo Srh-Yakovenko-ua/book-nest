@@ -3,22 +3,12 @@
 import type { LoanContactCounts } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { FilterSection } from "@/components/filters/filter-section";
+import { FilterSheet } from "@/components/filters/filter-sheet";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { FilterSection } from "@/components/ui/filter-panel";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import type { UseLoanContactsQueryResult } from "../../model/use-loan-contacts-query";
 
@@ -35,6 +25,10 @@ type LoanContactsAdvancedFiltersProps = {
   status: UseLoanContactsQueryResult["status"];
 };
 
+type LoanContactsFilterValues = {
+  status: UseLoanContactsQueryResult["status"];
+};
+
 export function LoanContactsAdvancedFilters({
   activeCount,
   counts,
@@ -43,78 +37,44 @@ export function LoanContactsAdvancedFilters({
   status,
 }: LoanContactsAdvancedFiltersProps) {
   const t = useTranslations("loans.contactsPage.filters");
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(status);
+  const filterDraft = useFilterDraft<LoanContactsFilterValues>({
+    committed: { status },
+    defaults: { status: LOAN_CONTACTS_STATUS_DEFAULT },
+    isEqual: areFilterValuesEqual,
+    onApply: ({ status: nextStatus }) =>
+      void setState({ status: nextStatus === LOAN_CONTACTS_STATUS_DEFAULT ? null : nextStatus }),
+  });
+  const { draft, patchDraft } = filterDraft;
 
   return (
-    <Sheet
-      onOpenChange={(next) => {
-        if (next) setDraft(status);
-        setOpen(next);
-      }}
-      open={open}
+    <FilterSheet
+      activeCount={activeCount}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
+      description={t("description")}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={filterDraft.changeOpen}
+      onReset={filterDraft.resetDraft}
+      open={filterDraft.open}
     >
-      <SheetTrigger asChild>
-        <Button className="h-10 shrink-0 max-sm:w-full" type="button" variant="secondary">
-          <UiIcon name="funnel" size={16} />
-          {t("trigger")}
-          {activeCount > 0 ? (
-            <Badge className="ml-0.5" variant="secondary">
-              {activeCount}
-            </Badge>
-          ) : null}
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full sm:max-w-md" side="right">
-        <SheetHeader>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
-        </SheetHeader>
-
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
-          <FilterSection title={t("sections.status")}>
-            <ChipGroup
-              countsPending={countsPending}
-              label={t("sections.status")}
-              mode="single"
-              onValueChange={(next) => {
-                const match = LOAN_CONTACTS_STATUS_VALUES.find((value) => value === next);
-                if (match !== undefined) setDraft(match);
-              }}
-              options={LOAN_CONTACTS_STATUS_VALUES.map((value) => ({
-                count: counts?.[value],
-                label: t(`statusOptions.${value}`),
-                value,
-              }))}
-              size="sm"
-              value={draft}
-            />
-            <p className="text-xs text-muted-foreground">{t("statusHint")}</p>
-          </FilterSection>
-        </div>
-
-        <SheetFooter>
-          <Button
-            disabled={draft === LOAN_CONTACTS_STATUS_DEFAULT}
-            onClick={() => setDraft(LOAN_CONTACTS_STATUS_DEFAULT)}
-            type="button"
-            variant="ghost"
-          >
-            {t("clear")}
-          </Button>
-          <Button
-            onClick={() => {
-              void setState({
-                status: draft === LOAN_CONTACTS_STATUS_DEFAULT ? null : draft,
-              });
-              setOpen(false);
-            }}
-            type="button"
-          >
-            {t("apply")}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+      <FilterSection description={t("statusHint")} title={t("sections.status")}>
+        <ChipGroup
+          countsPending={countsPending}
+          label={t("sections.status")}
+          mode="single"
+          onValueChange={(next) => {
+            const match = LOAN_CONTACTS_STATUS_VALUES.find((value) => value === next);
+            if (match !== undefined) patchDraft({ status: match });
+          }}
+          options={LOAN_CONTACTS_STATUS_VALUES.map((value) => ({
+            count: counts?.[value],
+            label: t(`statusOptions.${value}`),
+            value,
+          }))}
+          size="sm"
+          value={draft.status}
+        />
+      </FilterSection>
+    </FilterSheet>
   );
 }

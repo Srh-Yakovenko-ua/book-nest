@@ -13,7 +13,13 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type { CharacterRelationshipsControllerListParams } from "@/shared/api/generated/model";
+
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
 
 import type { RelationshipScope } from "./relationship-scope";
 
@@ -100,10 +106,20 @@ export function countRelationshipAdvancedFilters(filters: RelationshipAdvancedFi
   ].filter(Boolean).length;
 }
 
-export function countRelationshipFilterValues(
-  filters: Omit<RelationshipAdvancedFilters, "relBook">,
-): number {
-  return (filters.relCanon === null ? 0 : 1) + filters.relStatus.length + filters.relType.length;
+const relationshipFieldsDimension = filterFieldsDimension<RelationshipAdvancedFilters>;
+
+const RELATIONSHIP_PANEL_DIMENSIONS: readonly FilterDimension<RelationshipAdvancedFilters>[] = [
+  relationshipFieldsDimension({ id: "type", keys: ["relType"] }),
+  relationshipFieldsDimension({ id: "status", keys: ["relStatus"] }),
+  relationshipFieldsDimension({ id: "canonical", keys: ["relCanon"] }),
+];
+
+export function countRelationshipPanelFilters(filters: RelationshipAdvancedFilters): number {
+  return countActiveDimensions(
+    filters,
+    RELATIONSHIP_LIST_RESET.advanced,
+    RELATIONSHIP_PANEL_DIMENSIONS,
+  );
 }
 
 export function hasActiveRelationshipCriteria(state: RelationshipListQueryState): boolean {

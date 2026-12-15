@@ -8,6 +8,7 @@ import {
 
 import type { SeriesControllerSearchParams } from "@/shared/api/generated/model";
 
+import { isInvertedRange, validRangeOrAny } from "@/lib/filters/range-validation";
 import {
   SeriesControllerSearchAttention,
   SeriesControllerSearchCompletenessItem,
@@ -83,14 +84,15 @@ export function hasActiveSeriesSearch(state: SeriesQueryState): boolean {
 }
 
 export function toSeriesAdvancedFilters(state: SeriesQueryState): SeriesAdvancedFilters {
+  const progress = validRangeOrAny({ from: state.progressMin, to: state.progressMax });
   return {
     authorIds: state.authorIds,
     booksMax: state.booksMax,
     booksMin: state.booksMin,
     completeness: state.completeness,
     genres: state.genres,
-    progressMax: state.progressMax,
-    progressMin: state.progressMin,
+    progressMax: progress.to,
+    progressMin: progress.from,
   };
 }
 
@@ -108,8 +110,8 @@ export function toSeriesFilterPatch(filters: SeriesAdvancedFilters) {
 
 export function toSeriesListParams(state: SeriesQueryState): SeriesControllerSearchParams {
   const search = state.q.trim();
-  const booksInverted = isInvertedRange({ max: state.booksMax, min: state.booksMin });
-  const progressInverted = isInvertedRange({ max: state.progressMax, min: state.progressMin });
+  const booksInverted = isInvertedRange({ from: state.booksMin, to: state.booksMax });
+  const progressInverted = isInvertedRange({ from: state.progressMin, to: state.progressMax });
 
   return {
     authorIds: state.authorIds,
@@ -152,8 +154,4 @@ function boundedRange({
     ...(min === null ? {} : { [`${key}Min`]: min }),
     ...(max === null ? {} : { [`${key}Max`]: max }),
   };
-}
-
-function isInvertedRange({ max, min }: { max: null | number; min: null | number }): boolean {
-  return min !== null && max !== null && min > max;
 }

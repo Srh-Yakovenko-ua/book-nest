@@ -33,12 +33,13 @@ type LibraryEntityMultiselectProps = {
   empty: string;
   icon: UiIconName;
   id: string;
+  label: string;
   onAdd: (item: { id: string; name: string }) => void;
   onRemove: (id: string) => void;
   placeholder: string;
   recentHeading: string;
   removeLabel: (name: string) => string;
-  resolveName: (id: string) => string | undefined;
+  resolveName: (id: string) => string;
   searching: string;
   useRecent: () => { data?: EntityItem[] };
   useSearch: (query: string) => EntitySearchResult;
@@ -50,6 +51,7 @@ export function LibraryEntityMultiselect({
   empty,
   icon,
   id,
+  label,
   onAdd,
   onRemove,
   placeholder,
@@ -132,7 +134,7 @@ export function LibraryEntityMultiselect({
   const inputPlaceholder = value.length > 0 ? "" : placeholder;
 
   return (
-    <CommandPrimitive shouldFilter={false}>
+    <CommandPrimitive label={label} shouldFilter={false}>
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverAnchor asChild>
           <div
@@ -140,7 +142,7 @@ export function LibraryEntityMultiselect({
             ref={anchorRef}
           >
             {value.map((entityId) => {
-              const name = resolveName(entityId) ?? entityId;
+              const name = resolveName(entityId);
               return (
                 <span
                   className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-[0.8125rem] font-medium whitespace-nowrap text-accent-foreground"

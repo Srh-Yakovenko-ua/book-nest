@@ -75,7 +75,7 @@ export const Default: Story = {
 export const Clearable: Story = {
   render: () => <GenrePicker clearable initial="fantasy" />,
   play: async ({ canvas }) => {
-    const clear = canvas.getByRole("button", { name: "Clear" });
+    const clear = canvas.getByRole("button", { name: "Очистити" });
     await expect(clear).toBeVisible();
 
     clear.focus();
@@ -85,6 +85,6 @@ export const Clearable: Story = {
 
     const trigger = canvas.getByRole("combobox");
     await expect(within(trigger).getByText("Оберіть жанр")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Очистити" })).not.toBeInTheDocument();
   },
 };

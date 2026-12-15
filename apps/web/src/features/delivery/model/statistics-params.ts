@@ -8,8 +8,13 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type { BookOrdersControllerStatisticsParams } from "@/shared/api/generated/model";
 
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
 import {
   BookOrdersControllerStatisticsCurrency,
   BookOrdersControllerStatisticsOrderState,
@@ -47,10 +52,44 @@ export const deliveryStatisticsParsers = {
   to: parseAsString.withDefault(""),
 };
 
+export type DeliveryStatisticsFilterValues = Pick<
+  DeliveryStatisticsQueryState,
+  "currency" | "includeCancelled" | "orderState" | "store"
+>;
+
 export type DeliveryStatisticsQueryState = inferParserType<typeof deliveryStatisticsParsers>;
 
+export const DELIVERY_STATISTICS_FILTER_DEFAULTS: DeliveryStatisticsFilterValues = {
+  currency: null,
+  includeCancelled: false,
+  orderState: null,
+  store: "",
+};
+
+const statisticsFieldsDimension = filterFieldsDimension<DeliveryStatisticsFilterValues>;
+
+const narrowingStatisticsDimensions = [
+  statisticsFieldsDimension({ id: "orderState", keys: ["orderState"] }),
+  statisticsFieldsDimension({ id: "store", keys: ["store"] }),
+  statisticsFieldsDimension({ id: "currency", keys: ["currency"] }),
+];
+
+const STATISTICS_FILTER_DIMENSIONS = {
+  narrowing: narrowingStatisticsDimensions,
+  panel: [
+    ...narrowingStatisticsDimensions,
+    statisticsFieldsDimension({ id: "cancelled", keys: ["includeCancelled"] }),
+  ],
+} satisfies Record<string, readonly FilterDimension<DeliveryStatisticsFilterValues>[]>;
+
 export function hasActiveStatisticsFilters(state: DeliveryStatisticsQueryState): boolean {
-  return statisticsFilterCount(state) > 0;
+  return (
+    countActiveDimensions(
+      statisticsFilterValuesOf(state),
+      DELIVERY_STATISTICS_FILTER_DEFAULTS,
+      STATISTICS_FILTER_DIMENSIONS.narrowing,
+    ) > 0
+  );
 }
 
 export function resolveStatisticsCompareMode(
@@ -61,8 +100,22 @@ export function resolveStatisticsCompareMode(
 }
 
 export function statisticsFilterCount(state: DeliveryStatisticsQueryState): number {
-  const flags = [state.currency !== null, state.orderState !== null, state.store.trim() !== ""];
-  return flags.filter(Boolean).length;
+  return countActiveDimensions(
+    statisticsFilterValuesOf(state),
+    DELIVERY_STATISTICS_FILTER_DEFAULTS,
+    STATISTICS_FILTER_DIMENSIONS.panel,
+  );
+}
+
+export function statisticsFilterValuesOf(
+  state: DeliveryStatisticsQueryState,
+): DeliveryStatisticsFilterValues {
+  return {
+    currency: state.currency,
+    includeCancelled: state.includeCancelled,
+    orderState: state.orderState,
+    store: state.store.trim(),
+  };
 }
 
 export function statisticsPeriodRange(

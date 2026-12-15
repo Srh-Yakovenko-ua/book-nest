@@ -1,17 +1,18 @@
-import type { Nullable } from "@app/shared";
-
+import { BOOK_RATING, type Nullable } from "@app/shared";
 import {
   type inferParserType,
   parseAsArrayOf,
   parseAsBoolean,
-  parseAsFloat,
   parseAsInteger,
   parseAsString,
   parseAsStringLiteral,
 } from "nuqs/server";
+import { z } from "zod";
 
 import type { BooksControllerListParams } from "@/shared/api/generated/model";
 
+import { isInvertedRange } from "@/lib/filters/range-validation";
+import { parseAsSchema } from "@/lib/parse-as-schema";
 import {
   BooksControllerListAgeCategoryItem,
   BooksControllerListBookType,
@@ -63,6 +64,12 @@ const LIBRARY_RANGE_KEYS = [
   "pages",
 ] as const satisfies readonly LibraryRangeKey[];
 
+const libraryRatingBoundSchema = z.coerce
+  .number()
+  .min(BOOK_RATING.min)
+  .max(BOOK_RATING.max)
+  .multipleOf(BOOK_RATING.step);
+
 export const libraryQueryParsers = {
   ageCategory: parseAsArrayOf(parseAsStringLiteral(LIBRARY_AGE_CATEGORY_VALUES)).withDefault([]),
   author: parseAsArrayOf(parseAsString).withDefault([]),
@@ -81,8 +88,8 @@ export const libraryQueryParsers = {
     LIBRARY_PUBLISHER_PRESENCE_DEFAULT,
   ),
   q: parseAsString.withDefault(""),
-  ratingMax: parseAsFloat,
-  ratingMin: parseAsFloat,
+  ratingMax: parseAsSchema(libraryRatingBoundSchema),
+  ratingMin: parseAsSchema(libraryRatingBoundSchema),
   sort: parseAsStringLiteral(sortValues).withDefault(LIBRARY_SORT_DEFAULT),
   status: parseAsArrayOf(parseAsStringLiteral(LIBRARY_STATUS_VALUES)).withDefault([]),
   tag: parseAsArrayOf(parseAsString).withDefault([]),
@@ -111,11 +118,6 @@ export type LibraryRangeFlags = {
 };
 
 export type LibraryRangeKey = keyof LibraryRangeFlags;
-
-type LibraryRange = {
-  max: Nullable<number> | undefined;
-  min: Nullable<number> | undefined;
-};
 
 type LibraryRangeSource = {
   pagesMax?: Nullable<number>;
@@ -194,9 +196,9 @@ export function libraryListParams(overrides: Partial<LibraryListParams> = {}): L
 
 export function libraryRangeFlags(source: LibraryRangeSource): LibraryRangeFlags {
   return {
-    pages: isInvertedRange({ max: source.pagesMax, min: source.pagesMin }),
-    rating: isInvertedRange({ max: source.ratingMax, min: source.ratingMin }),
-    year: isInvertedRange({ max: source.yearMax, min: source.yearMin }),
+    pages: isInvertedRange({ from: source.pagesMin, to: source.pagesMax }),
+    rating: isInvertedRange({ from: source.ratingMin, to: source.ratingMax }),
+    year: isInvertedRange({ from: source.yearMin, to: source.yearMax }),
   };
 }
 
@@ -248,12 +250,6 @@ export function toLibraryListParams(
 
 export function withoutPublisherFilters(state: LibraryQueryState): LibraryQueryState {
   return { ...state, publisher: [], publisherPresence: LIBRARY_PUBLISHER_PRESENCE_DEFAULT };
-}
-
-function isInvertedRange({ max, min }: LibraryRange): boolean {
-  if (min === null || min === undefined) return false;
-  if (max === null || max === undefined) return false;
-  return min > max;
 }
 
 function resolveIsFavoriteParam(state: LibraryQueryState, scope: LibraryScope): string | undefined {

@@ -53,10 +53,22 @@ export function useCharactersCatalogFilterChips({
   const tGender = useTranslations("characters.gender");
   const tImportance = useTranslations("characters.importance");
   const tRole = useTranslations("characters.roleType");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const groups = useCharacterGroupOptions(state.groupId.length > 0);
   const series = useSeriesDetails(state.seriesId ?? "", { enabled: state.seriesId !== null });
   const book = useBook(state.bookId ?? "", { enabled: state.bookId !== null });
   const { isPending: isTagLookupPending, tags } = useSelectedTagsLookup(state.tagId);
+
+  function unresolvedLabel({
+    entity,
+    isPending,
+  }: {
+    entity: "book" | "series" | "tag" | "value";
+    isPending: boolean;
+  }): string {
+    return isPending ? tCommon("loading") : tUnavailable(entity);
+  }
 
   const chips: ActiveFilterChip[] = [];
 
@@ -81,7 +93,8 @@ export function useCharactersCatalogFilterChips({
     chips.push({
       key: "seriesId",
       label: t("series", {
-        name: series.data?.name ?? (series.isPending ? t("pending") : t("unknown")),
+        name:
+          series.data?.name ?? unresolvedLabel({ entity: "series", isPending: series.isPending }),
       }),
       onRemove: () => onAdvancedChange({ seriesId: null }),
     });
@@ -91,7 +104,7 @@ export function useCharactersCatalogFilterChips({
     chips.push({
       key: "bookId",
       label: t("book", {
-        name: book.data?.title ?? (book.isPending ? t("pending") : t("unknown")),
+        name: book.data?.title ?? unresolvedLabel({ entity: "book", isPending: book.isPending }),
       }),
       onRemove: () => onAdvancedChange({ bookId: null }),
     });
@@ -126,7 +139,9 @@ export function useCharactersCatalogFilterChips({
     chips.push({
       key: `speciesId:${value}`,
       label: t("species", {
-        name: speciesNames.resolve(value) ?? (speciesNames.isPending ? t("pending") : t("unknown")),
+        name:
+          speciesNames.resolve(value) ??
+          unresolvedLabel({ entity: "value", isPending: speciesNames.isPending }),
       }),
       onRemove: () =>
         onAdvancedChange({ speciesId: state.speciesId.filter((item) => item !== value) }),
@@ -146,7 +161,9 @@ export function useCharactersCatalogFilterChips({
     chips.push({
       key: `tagId:${value}`,
       label: t("tag", {
-        name: tags.get(value)?.name ?? (isTagLookupPending ? t("pending") : t("unknown")),
+        name:
+          tags.get(value)?.name ??
+          unresolvedLabel({ entity: "tag", isPending: isTagLookupPending }),
       }),
       onRemove: () => onAdvancedChange({ tagId: state.tagId.filter((item) => item !== value) }),
     });
@@ -157,7 +174,7 @@ export function useCharactersCatalogFilterChips({
     chips.push({
       key: `groupId:${value}`,
       label: t("group", {
-        name: groupName ?? (groups.isPending ? t("pending") : t("unknown")),
+        name: groupName ?? unresolvedLabel({ entity: "value", isPending: groups.isPending }),
       }),
       onRemove: () => onAdvancedChange({ groupId: state.groupId.filter((item) => item !== value) }),
     });

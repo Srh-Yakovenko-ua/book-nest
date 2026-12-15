@@ -8,9 +8,23 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
+
 import { isInvertedDayRange, storableDay } from "@/lib/filter-chips";
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isRangeValid, parseRangeDay } from "@/lib/filters/range-validation";
 
 import { QUOTE_FILTER_VALUES, QUOTE_SORT_VALUES } from "./quote-options";
+
+export type QuotesAdvancedPatch = {
+  author: string[];
+  book: string[];
+  createdFrom: Nullable<string>;
+  createdTo: Nullable<string>;
+};
 
 export type QuotesFacetsParams = Omit<QuotesFacetsQuery, "searchIn"> & OptionalSearchScope;
 
@@ -49,12 +63,25 @@ export const QUOTES_FILTERS_RESET = {
   q: null,
 } satisfies Partial<Record<keyof QuotesQueryState, null>>;
 
+export const QUOTES_ADVANCED_DEFAULTS: QuotesAdvancedPatch = {
+  author: [],
+  book: [],
+  createdFrom: null,
+  createdTo: null,
+};
+
+const QUOTES_ADVANCED_DIMENSIONS: readonly FilterDimension<QuotesAdvancedPatch>[] = [
+  filterFieldsDimension<QuotesAdvancedPatch>({ id: "book", keys: ["book"] }),
+  filterFieldsDimension<QuotesAdvancedPatch>({ id: "author", keys: ["author"] }),
+  { id: "created", isActive: (values) => quoteCreatedRange(values) !== null },
+];
+
 export function activeQuoteFilterCount(state: QuotesQueryState): number {
-  return [
-    quoteBookIds(state).length > 0,
-    state.author.length > 0,
-    quoteCreatedRange(state) !== null,
-  ].filter(Boolean).length;
+  return countActiveDimensions(
+    quotesAdvancedValuesOf(state),
+    QUOTES_ADVANCED_DEFAULTS,
+    QUOTES_ADVANCED_DIMENSIONS,
+  );
 }
 
 export function hasActiveQuotesFilters(state: QuotesQueryState): boolean {
@@ -65,11 +92,11 @@ export function hasActiveQuotesFilters(state: QuotesQueryState): boolean {
   );
 }
 
-export function hasInvalidQuotesRange(state: {
-  createdFrom: Nullable<string>;
-  createdTo: Nullable<string>;
-}): boolean {
-  return isInvertedDayRange(state.createdFrom, state.createdTo);
+export function isQuotesAdvancedValid(values: QuotesAdvancedPatch): boolean {
+  return isRangeValid({
+    from: parseRangeDay(values.createdFrom),
+    to: parseRangeDay(values.createdTo),
+  });
 }
 
 export function quoteBookIds(state: Pick<QuotesQueryState, "book" | "bookId">): string[] {
@@ -86,6 +113,17 @@ export function quoteCreatedRange(state: {
   const from = storableDay(state.createdFrom);
   const to = storableDay(state.createdTo);
   return from === null && to === null ? null : { from, to };
+}
+
+export function quotesAdvancedValuesOf(
+  state: Pick<QuotesQueryState, "author" | "book" | "bookId" | "createdFrom" | "createdTo">,
+): QuotesAdvancedPatch {
+  return {
+    author: state.author,
+    book: quoteBookIds(state),
+    createdFrom: storableDay(state.createdFrom),
+    createdTo: storableDay(state.createdTo),
+  };
 }
 
 export function quotesListIdentity(params: QuotesListParams): string {
@@ -128,4 +166,11 @@ export function toQuotesListParams(state: QuotesQueryState): QuotesListParams {
 export function toQuotesSearch(q: string): string {
   const search = q.trim();
   return search.length > QUOTE_INPUT_LIMITS.searchMax ? "" : search;
+}
+
+function hasInvalidQuotesRange(state: {
+  createdFrom: Nullable<string>;
+  createdTo: Nullable<string>;
+}): boolean {
+  return isInvertedDayRange(state.createdFrom, state.createdTo);
 }

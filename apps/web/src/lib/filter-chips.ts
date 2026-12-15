@@ -1,13 +1,28 @@
 import type { Nullable } from "@app/shared";
 
-import { isAfter, isValid, parseISO } from "date-fns";
+import { isValid, parseISO } from "date-fns";
 import { z } from "zod";
+
+import { isInvertedRange } from "@/lib/filters/range-validation";
 
 const OrderIdSchema = z.uuid();
 
+export function closedRangeLabel<TValue>({
+  max,
+  min,
+  range,
+}: {
+  max: Nullable<TValue>;
+  min: Nullable<TValue>;
+  range: (min: TValue, max: TValue) => string;
+}): string | undefined {
+  if (min === null || max === null) return undefined;
+  return range(min, max);
+}
+
 export function isInvertedDayRange(from: Nullable<string>, to: Nullable<string>): boolean {
-  if (!isStorableDay(from) || !isStorableDay(to)) return false;
-  return isAfter(parseISO(from), parseISO(to));
+  if (from === null || to === null) return false;
+  return isInvertedRange({ from: parseISO(from), to: parseISO(to) });
 }
 
 export function isStorableDay(value: Nullable<string>): value is string {

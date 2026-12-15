@@ -1,4 +1,5 @@
 import { XIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import * as React from "react";
 
@@ -11,6 +12,11 @@ function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
 
 function SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.Close>) {
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
+}
+
+function SheetCloseLabel() {
+  const t = useTranslations("common");
+  return <span className="sr-only">{t("close")}</span>;
 }
 
 function SheetContent({
@@ -44,7 +50,7 @@ function SheetContent({
               variant="ghost"
             >
               <XIcon />
-              <span className="sr-only">Close</span>
+              <SheetCloseLabel />
             </Button>
           </SheetPrimitive.Close>
         )}

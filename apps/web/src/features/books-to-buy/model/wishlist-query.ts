@@ -10,11 +10,17 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type {
   BooksControllerWishlistParams,
   BooksControllerWishlistPriceCurrency,
 } from "@/shared/api/generated/model";
 
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
+import { isInvertedRange, isRangeValid } from "@/lib/filters/range-validation";
 import {
   BooksControllerWishlistAgeItem,
   BooksControllerWishlistBookType,
@@ -69,17 +75,14 @@ export const wishlistQueryParsers = {
   yearMin: parseAsInteger,
 };
 
+export type WishlistFilterValues = Omit<WishlistQueryState, "q" | "sort" | "view">;
+
 export type WishlistQueryState = inferParserType<typeof wishlistQueryParsers>;
 
 export type WishlistRangeFlags = {
   pages: boolean;
   price: boolean;
   year: boolean;
-};
-
-type WishlistRange = {
-  max: Nullable<number> | undefined;
-  min: Nullable<number> | undefined;
 };
 
 type WishlistRangeSource = {
@@ -114,26 +117,68 @@ export const WISHLIST_FILTERS_RESET = {
   yearMin: null,
 } satisfies Partial<Record<keyof WishlistQueryState, null>>;
 
-export function countActiveWishlistFilters(state: WishlistQueryState): number {
-  return [
-    state.age.length > 0,
-    state.author.length > 0,
-    state.currency.length > 0,
-    state.format.length > 0,
-    state.genre.length > 0,
-    state.language.length > 0,
-    state.publisher.length > 0,
-    state.seriesPlacement.length > 0,
-    state.store.length > 0,
-    state.tag.length > 0,
-    state.bookType !== null,
-    state.hasCover !== null,
-    state.isFavorite !== null,
-    state.link !== null,
-    state.pagesMax !== null || state.pagesMin !== null,
-    resolvePriceCurrency(state) !== null,
-    state.yearMax !== null || state.yearMin !== null,
-  ].filter(Boolean).length;
+export const WISHLIST_FILTER_DEFAULTS: WishlistFilterValues = {
+  age: [],
+  author: [],
+  bookType: null,
+  currency: [],
+  format: [],
+  genre: [],
+  hasCover: null,
+  isFavorite: null,
+  language: [],
+  link: null,
+  pagesMax: null,
+  pagesMin: null,
+  priceMax: null,
+  priceMin: null,
+  publisher: [],
+  seriesPlacement: [],
+  store: [],
+  tag: [],
+  yearMax: null,
+  yearMin: null,
+};
+
+const wishlistFieldsDimension = filterFieldsDimension<WishlistFilterValues>;
+
+const WISHLIST_FILTER_DIMENSIONS: {
+  all: readonly FilterDimension<WishlistFilterValues>[];
+  insideMore: ReadonlySet<string>;
+} = {
+  all: [
+    wishlistFieldsDimension({ id: "link", keys: ["link"] }),
+    { id: "price", isActive: (values) => resolvePriceCurrency(values) !== null },
+    wishlistFieldsDimension({ id: "currency", keys: ["currency"] }),
+    wishlistFieldsDimension({ id: "store", keys: ["store"] }),
+    wishlistFieldsDimension({ id: "age", keys: ["age"] }),
+    wishlistFieldsDimension({ id: "seriesPlacement", keys: ["seriesPlacement"] }),
+    wishlistFieldsDimension({ id: "genre", keys: ["genre"] }),
+    wishlistFieldsDimension({ id: "tag", keys: ["tag"] }),
+    wishlistFieldsDimension({ id: "author", keys: ["author"] }),
+    wishlistFieldsDimension({ id: "publisher", keys: ["publisher"] }),
+    wishlistFieldsDimension({ id: "format", keys: ["format"] }),
+    wishlistFieldsDimension({ id: "language", keys: ["language"] }),
+    wishlistFieldsDimension({ id: "bookType", keys: ["bookType"] }),
+    wishlistFieldsDimension({ id: "year", keys: ["yearMin", "yearMax"] }),
+    wishlistFieldsDimension({ id: "pages", keys: ["pagesMin", "pagesMax"] }),
+    wishlistFieldsDimension({ id: "cover", keys: ["hasCover"] }),
+    wishlistFieldsDimension({ id: "favorite", keys: ["isFavorite"] }),
+  ],
+  insideMore: new Set(["bookType", "cover", "favorite", "pages", "year"]),
+};
+
+export function countActiveWishlistFilters(values: WishlistFilterValues): number {
+  return countActiveDimensions(values, WISHLIST_FILTER_DEFAULTS, WISHLIST_FILTER_DIMENSIONS.all);
+}
+
+export function countWishlistMoreFilters(values: WishlistFilterValues): number {
+  const { all, insideMore } = WISHLIST_FILTER_DIMENSIONS;
+  return countActiveDimensions(
+    values,
+    WISHLIST_FILTER_DEFAULTS,
+    all.filter((dimension) => insideMore.has(dimension.id)),
+  );
 }
 
 export function hasActiveWishlistFilters(state: WishlistQueryState): boolean {
@@ -144,9 +189,20 @@ export function hasActiveWishlistSearch(state: WishlistQueryState): boolean {
   return state.q.trim() !== "";
 }
 
-export function isWishlistRangeValid(source: WishlistRangeSource): boolean {
-  const { pages, price, year } = wishlistRangeFlags(source);
-  return !pages && !price && !year;
+export function isWishlistPriceEditable(currency: readonly string[]): boolean {
+  return currency.length === 1;
+}
+
+export function isWishlistRangeValid(
+  source: Pick<WishlistFilterValues, "currency"> & WishlistRangeSource,
+): boolean {
+  return [
+    ...(isWishlistPriceEditable(source.currency)
+      ? [{ from: source.priceMin, to: source.priceMax }]
+      : []),
+    { from: source.yearMin, to: source.yearMax },
+    { from: source.pagesMin, to: source.pagesMax },
+  ].every((range) => isRangeValid(range));
 }
 
 export function resolvePriceCurrency(
@@ -155,7 +211,7 @@ export function resolvePriceCurrency(
   const [only] = state.currency;
   if (only === undefined || state.currency.length > 1) return null;
   if (state.priceMin === null && state.priceMax === null) return null;
-  if (isInvertedRange({ max: state.priceMax, min: state.priceMin })) return null;
+  if (isInvertedRange({ from: state.priceMin, to: state.priceMax })) return null;
   return only;
 }
 
@@ -202,14 +258,8 @@ export function toWishlistSearch(q: string): string {
 
 export function wishlistRangeFlags(source: WishlistRangeSource): WishlistRangeFlags {
   return {
-    pages: isInvertedRange({ max: source.pagesMax, min: source.pagesMin }),
-    price: isInvertedRange({ max: source.priceMax, min: source.priceMin }),
-    year: isInvertedRange({ max: source.yearMax, min: source.yearMin }),
+    pages: isInvertedRange({ from: source.pagesMin, to: source.pagesMax }),
+    price: isInvertedRange({ from: source.priceMin, to: source.priceMax }),
+    year: isInvertedRange({ from: source.yearMin, to: source.yearMax }),
   };
-}
-
-function isInvertedRange({ max, min }: WishlistRange): boolean {
-  if (min === null || min === undefined) return false;
-  if (max === null || max === undefined) return false;
-  return min > max;
 }

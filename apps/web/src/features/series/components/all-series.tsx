@@ -47,6 +47,7 @@ export function AllSeries() {
   const t = useTranslations("series.summary");
   const tSeries = useTranslations("series");
   const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const tStatusFilter = useTranslations("series.statusFilter");
   const tReadingFilter = useTranslations("series.readingFilter");
   const tCompleteness = useTranslations("series.filters.completeness");
@@ -132,6 +133,10 @@ export function AllSeries() {
   }
 
   const resolveAuthorName = (id: string) => rememberedAuthorNames.get(id) ?? authorNameById.get(id);
+  const authorChipName = (id: string) =>
+    resolveAuthorName(id) ?? (isPending ? tCommon("loading") : tUnavailable("author"));
+  const genreChipName = (key: string) =>
+    genreNameByKey.get(key) ?? (genres.isPending ? tCommon("loading") : tUnavailable("genre"));
 
   const overviewData = overview.data;
 
@@ -298,7 +303,7 @@ export function AllSeries() {
   for (const key of advancedFilters.genres) {
     filterChips.push({
       key: `genre:${key}`,
-      label: tSeries("activeFilters.genre", { name: genreNameByKey.get(key) ?? key }),
+      label: tSeries("activeFilters.genre", { name: genreChipName(key) }),
       onRemove: () =>
         void seriesQuery.setState({ genres: withoutValue(advancedFilters.genres, key) }),
     });
@@ -307,7 +312,7 @@ export function AllSeries() {
   for (const id of advancedFilters.authorIds) {
     filterChips.push({
       key: `author:${id}`,
-      label: tSeries("activeFilters.author", { name: resolveAuthorName(id) ?? id }),
+      label: tSeries("activeFilters.author", { name: authorChipName(id) }),
       onRemove: () =>
         void seriesQuery.setState({ authorIds: withoutValue(advancedFilters.authorIds, id) }),
     });

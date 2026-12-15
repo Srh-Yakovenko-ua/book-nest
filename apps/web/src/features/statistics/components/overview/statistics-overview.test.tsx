@@ -773,7 +773,7 @@ describe("StatisticsOverview period change", () => {
     const pending = deferredResponse();
     overviewResponse = () => pending.promise;
 
-    await user.click(screen.getByRole("button", { name: text.period.yearLabel }));
+    await user.click(screen.getByRole("button", { name: `${text.period.yearLabel}, 2025` }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "2026" }),
     );
@@ -790,7 +790,7 @@ describe("StatisticsOverview period change", () => {
 
     expect(status.closest("[role='status']")).not.toBeNull();
     expect(screen.getByRole("tablist").closest("[inert]")).not.toBeNull();
-    const yearControl = screen.getByRole("button", { name: text.period.yearLabel });
+    const yearControl = screen.getByRole("button", { name: `${text.period.yearLabel}, 2026` });
     expect(yearControl).toBeEnabled();
     expect(yearControl.closest("[inert]")).toBeNull();
   });

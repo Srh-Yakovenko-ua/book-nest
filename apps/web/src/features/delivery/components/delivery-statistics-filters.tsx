@@ -1,171 +1,138 @@
 "use client";
 
-import type { Currency, Nullable } from "@app/shared";
-
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId } from "react";
 
-import type { BookOrdersControllerStatisticsOrderState } from "@/shared/api/generated/model";
-
-import { UiIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { FilterSection } from "@/components/filters/filter-section";
+import { FilterSheet } from "@/components/filters/filter-sheet";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { FilterSection } from "@/components/ui/filter-panel";
-import { Multiselect } from "@/components/ui/multiselect";
 import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
-import type { DeliveryStatisticsQueryState } from "../model/statistics-params";
-import type { StatisticsFilterPatch } from "../model/use-statistics-params";
+import type {
+  DeliveryStatisticsFilterValues,
+  DeliveryStatisticsQueryState,
+} from "../model/statistics-params";
 
 import {
   DELIVERY_STATISTICS_CURRENCIES,
+  DELIVERY_STATISTICS_FILTER_DEFAULTS,
   DELIVERY_STATISTICS_ORDER_STATES,
+  statisticsFilterValuesOf,
 } from "../model/statistics-params";
 
 type DeliveryStatisticsFiltersProps = {
-  filterCount: number;
-  includeCancelled: boolean;
-  onApply: (patch: StatisticsFilterPatch) => void;
-  onIncludeCancelledChange: (value: boolean) => void;
-  onReset: () => void;
+  activeCount: number;
+  onApply: (values: DeliveryStatisticsFilterValues) => void;
   state: DeliveryStatisticsQueryState;
   stores: readonly string[];
 };
 
-type FilterDraft = {
-  currency: Nullable<Currency>;
-  orderState: Nullable<BookOrdersControllerStatisticsOrderState>;
-  store: string;
-};
-
 export function DeliveryStatisticsFilters({
-  filterCount,
-  includeCancelled,
+  activeCount,
   onApply,
-  onIncludeCancelledChange,
-  onReset,
   state,
   stores,
 }: DeliveryStatisticsFiltersProps) {
   const t = useTranslations("delivery.statistics.filters");
   const tOrderState = useTranslations("delivery.statistics.orderStatus");
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<FilterDraft>(() => toDraft(state));
-
-  function handleOpenChange(next: boolean) {
-    if (next) setDraft(toDraft(state));
-    setOpen(next);
-  }
-
-  function patch(next: Partial<FilterDraft>) {
-    setDraft((prev) => ({ ...prev, ...next }));
-  }
+  const storeTitleId = useId();
+  const storeTriggerId = useId();
+  const filterDraft = useFilterDraft({
+    committed: statisticsFilterValuesOf(state),
+    defaults: DELIVERY_STATISTICS_FILTER_DEFAULTS,
+    isEqual: areFilterValuesEqual,
+    onApply: (values) => onApply({ ...values, store: values.store.trim() }),
+  });
+  const { draft, patchDraft } = filterDraft;
+  const storeOptions =
+    draft.store === "" || stores.includes(draft.store) ? stores : [draft.store, ...stores];
 
   return (
-    <Sheet onOpenChange={handleOpenChange} open={open}>
-      <SheetTrigger asChild>
-        <Button className="relative" variant="secondary">
-          <UiIcon name="funnel" size={16} />
-          {t("label")}
-          {filterCount > 0 ? (
-            <Badge className="ms-1" variant="secondary">
-              {filterCount}
-            </Badge>
-          ) : null}
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md" side="right">
-        <SheetHeader>
-          <SheetTitle>{t("label")}</SheetTitle>
-        </SheetHeader>
+    <FilterSheet
+      activeCount={activeCount}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
+      description={t("description")}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={filterDraft.changeOpen}
+      onReset={filterDraft.resetDraft}
+      open={filterDraft.open}
+    >
+      <FilterSection title={t("status")}>
+        <ChipGroup
+          label={t("status")}
+          mode="single"
+          onValueChange={(value) =>
+            patchDraft({
+              orderState:
+                DELIVERY_STATISTICS_ORDER_STATES.find((option) => option === value) ?? null,
+            })
+          }
+          options={DELIVERY_STATISTICS_ORDER_STATES.map((orderState) => ({
+            label: tOrderState(orderState),
+            value: orderState,
+          }))}
+          value={draft.orderState ?? ""}
+        />
+      </FilterSection>
 
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
-          <FilterSection title={t("currency")}>
-            <ChipGroup
-              mode="single"
-              onValueChange={(value) => patch({ currency: (value as Currency) || null })}
-              options={DELIVERY_STATISTICS_CURRENCIES.map((currency) => ({
-                label: currency,
-                value: currency,
-              }))}
-              value={draft.currency ?? ""}
-            />
-          </FilterSection>
-
-          <FilterSection title={t("status")}>
-            <ChipGroup
-              mode="single"
-              onValueChange={(value) =>
-                patch({
-                  orderState: (value as BookOrdersControllerStatisticsOrderState) || null,
-                })
-              }
-              options={DELIVERY_STATISTICS_ORDER_STATES.map((orderState) => ({
-                label: tOrderState(orderState),
-                value: orderState,
-              }))}
-              value={draft.orderState ?? ""}
-            />
-          </FilterSection>
-
-          <FilterSection title={t("store")}>
-            <Multiselect
-              emptyText={t("storeEmpty")}
-              onValueChange={(value) => patch({ store: value.at(0) ?? "" })}
-              options={stores.map((store) => ({ label: store, value: store }))}
-              placeholder={t("storePlaceholder")}
-              searchPlaceholder={t("storeSearch")}
-              value={draft.store === "" ? [] : [draft.store]}
-            />
-          </FilterSection>
-
-          <FilterSection title={t("cancelled")}>
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground">
-              <Switch checked={includeCancelled} onCheckedChange={onIncludeCancelledChange} />
-              {t("includeCancelled")}
-            </label>
-          </FilterSection>
-        </div>
-
-        <SheetFooter className="flex-row items-center justify-between gap-2">
-          <Button
-            onClick={() => {
-              onReset();
-              setOpen(false);
-            }}
-            size="sm"
-            variant="ghost"
+      <FilterSection title={t("store")} titleId={storeTitleId}>
+        <Select onValueChange={(store) => patchDraft({ store })} value={draft.store}>
+          <SelectTrigger
+            aria-labelledby={`${storeTitleId} ${storeTriggerId}`}
+            className="h-10 w-full data-[size=default]:h-10"
+            disabled={storeOptions.length === 0}
+            id={storeTriggerId}
+            isClearable={draft.store !== ""}
+            onClear={() => patchDraft({ store: "" })}
           >
-            {t("reset")}
-          </Button>
-          <Button
-            onClick={() => {
-              onApply(toPatch(draft));
-              setOpen(false);
-            }}
-            size="sm"
-          >
-            {t("apply")}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+            <SelectValue placeholder={storeOptions.length === 0 ? t("storeEmpty") : t("any")} />
+          </SelectTrigger>
+          <SelectContent>
+            {storeOptions.map((store) => (
+              <SelectItem key={store} value={store}>
+                {store}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </FilterSection>
+
+      <FilterSection title={t("currency")}>
+        <ChipGroup
+          label={t("currency")}
+          mode="single"
+          onValueChange={(value) =>
+            patchDraft({
+              currency: DELIVERY_STATISTICS_CURRENCIES.find((option) => option === value) ?? null,
+            })
+          }
+          options={DELIVERY_STATISTICS_CURRENCIES.map((currency) => ({
+            label: currency,
+            value: currency,
+          }))}
+          value={draft.currency ?? ""}
+        />
+      </FilterSection>
+
+      <FilterSection title={t("cancelled")}>
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground">
+          <Switch
+            checked={draft.includeCancelled}
+            onCheckedChange={(includeCancelled) => patchDraft({ includeCancelled })}
+          />
+          {t("includeCancelled")}
+        </label>
+      </FilterSection>
+    </FilterSheet>
   );
-}
-
-function toDraft(state: DeliveryStatisticsQueryState): FilterDraft {
-  return { currency: state.currency, orderState: state.orderState, store: state.store };
-}
-
-function toPatch(draft: FilterDraft): StatisticsFilterPatch {
-  return { currency: draft.currency, orderState: draft.orderState, store: draft.store.trim() };
 }

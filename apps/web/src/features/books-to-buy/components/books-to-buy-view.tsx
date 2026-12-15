@@ -13,8 +13,12 @@ import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Button } from "@/components/ui/button";
-import { bookCreateHref, useLibraryPresence } from "@/features/books";
-import { useSelectedTags } from "@/features/books/api/use-tags-search";
+import {
+  bookCreateHref,
+  useBookFacets,
+  useLibraryPresence,
+  useSelectedTagsLookup,
+} from "@/features/books";
 import { useGenres } from "@/features/genres";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
@@ -52,20 +56,24 @@ export function BooksToBuyView() {
   const facets = useWishlistFacets();
   const libraryPresence = useLibraryPresence();
   const genres = useGenres();
-  const selectedTags = useSelectedTags(wishlist.state.tag);
+  const bookFacets = useBookFacets("wishlist");
+  const selectedTags = useSelectedTagsLookup(wishlist.state.tag);
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
   const resultsRegionRef = useRef<HTMLElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsRegionRef);
 
   const allBooks = data?.books ?? [];
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
+  const authorNameById = new Map(
+    (bookFacets.data?.authors ?? []).map((author) => [author.id, author.name]),
+  );
 
   function rememberEntity(id: string, name: string) {
     setEntityLabels((prev) => (prev[id] === name ? prev : { ...prev, [id]: name }));
   }
 
   function resolveEntityName(id: string): string | undefined {
-    return entityLabels[id] ?? selectedTags.get(id)?.name;
+    return entityLabels[id] ?? selectedTags.tags.get(id)?.name;
   }
 
   const storeOptions = (facets.data?.stores ?? []).map((store) => ({
@@ -73,9 +81,17 @@ export function BooksToBuyView() {
     value: store.name,
   }));
   const filterChips = useWishlistFilterChips({
-    genreName: (key) => genreNameByKey.get(key) ?? key,
-    resolveEntityName,
-    resolveTag: (id) => selectedTags.get(id),
+    labelSources: {
+      authorName: (id) => authorNameById.get(id),
+      genreName: (key) => genreNameByKey.get(key),
+      pending: {
+        authors: bookFacets.isPending,
+        genres: genres.isPending,
+        tags: selectedTags.isPending,
+      },
+      resolveEntityName,
+      resolveTag: (id) => selectedTags.tags.get(id),
+    },
     setState: wishlist.setState,
     state: wishlist.state,
   });

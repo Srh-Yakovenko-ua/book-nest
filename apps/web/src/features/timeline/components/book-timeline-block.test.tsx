@@ -27,6 +27,10 @@ import { BookTimelineBlock } from "./book-timeline-block";
 
 const LINE_PICKER_LABEL = "Лінії";
 
+const FILTERS = messages.common.filters;
+
+const TIMELINE_FILTERS = messages.timeline.filters;
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let timelinesResponder: () => Response;
@@ -579,12 +583,88 @@ describe("BookTimelineBlock", () => {
 
     await waitFor(() => expect(lastEventsParams().get("withoutChapter")).toBe("true"));
     expect(
-      await screen.findByRole("button", { name: "Прибрати «Без зазначеного розділу»" }),
+      await screen.findByRole("button", {
+        name: FILTERS.removeFilter.replace("{label}", TIMELINE_FILTERS.withoutChapter),
+      }),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Скинути все" }));
+    await userEvent.click(screen.getByRole("button", { name: FILTERS.clearAll }));
 
     await waitFor(() => expect(lastEventsParams().has("withoutChapter")).toBe(false));
+  });
+});
+
+describe("BookTimelineBlock live filter sheet", () => {
+  async function openLiveFilters() {
+    await screen.findByRole("button", { name: "Геральт прибуває до Визими" });
+    await userEvent.click(screen.getByRole("button", { name: FILTERS.trigger }));
+    return screen.findByRole("dialog", { name: FILTERS.title });
+  }
+
+  it("says in its header that changes apply at once", async () => {
+    renderBlock();
+
+    const sheet = await openLiveFilters();
+
+    expect(sheet).toHaveAccessibleDescription(expect.stringContaining(FILTERS.liveDescription));
+    expect(within(sheet).queryByRole("button", { name: FILTERS.apply })).not.toBeInTheDocument();
+  });
+
+  it("applies an edit at once and keeps the sheet open", async () => {
+    renderBlock();
+    const sheet = await openLiveFilters();
+
+    await userEvent.click(
+      within(sheet).getByRole("switch", { name: TIMELINE_FILTERS.withoutChapter }),
+    );
+
+    await waitFor(() => expect(lastEventsParams().get("withoutChapter")).toBe("true"));
+    expect(screen.getByRole("dialog", { name: FILTERS.title })).toBeInTheDocument();
+  });
+
+  it("keeps Reset disabled while the filters are at their defaults", async () => {
+    renderBlock();
+
+    const sheet = await openLiveFilters();
+
+    expect(within(sheet).getByRole("button", { name: FILTERS.reset })).toBeDisabled();
+  });
+
+  it("commits the defaults on Reset and keeps the sheet open", async () => {
+    renderBlock();
+    const sheet = within(await openLiveFilters());
+    await userEvent.click(sheet.getByRole("switch", { name: TIMELINE_FILTERS.withoutChapter }));
+    await userEvent.click(sheet.getByRole("switch", { name: TIMELINE_FILTERS.unresolved }));
+    await waitFor(() => expect(lastEventsParams().get("unresolved")).toBe("true"));
+
+    await userEvent.click(sheet.getByRole("button", { name: FILTERS.reset }));
+
+    await waitFor(() => expect(lastEventsParams().has("unresolved")).toBe(false));
+    expect(lastEventsParams().has("withoutChapter")).toBe(false);
+    expect(screen.getByRole("dialog", { name: FILTERS.title })).toBeInTheDocument();
+    expect(sheet.getByRole("switch", { name: TIMELINE_FILTERS.withoutChapter })).not.toBeChecked();
+    expect(sheet.getByRole("button", { name: FILTERS.reset })).toBeDisabled();
+  });
+
+  it("only closes the sheet on Done, keeping the applied filters", async () => {
+    renderBlock();
+    const sheet = within(await openLiveFilters());
+    await userEvent.click(sheet.getByRole("switch", { name: TIMELINE_FILTERS.withoutChapter }));
+    await waitFor(() => expect(lastEventsParams().get("withoutChapter")).toBe("true"));
+    const requestsBeforeDone = eventsCalls().length;
+
+    await userEvent.click(sheet.getByRole("button", { name: FILTERS.done }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: FILTERS.title })).not.toBeInTheDocument(),
+    );
+    expect(eventsCalls()).toHaveLength(requestsBeforeDone);
+    expect(lastEventsParams().get("withoutChapter")).toBe("true");
+    expect(
+      screen.getByRole("button", {
+        name: FILTERS.removeFilter.replace("{label}", TIMELINE_FILTERS.withoutChapter),
+      }),
+    ).toBeInTheDocument();
   });
 });
 

@@ -4,12 +4,15 @@ import type { ComponentProps } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { DeliveryAdvancedState } from "../model/in-transit-params";
 
 import { DELIVERY_ADVANCED_EMPTY } from "../model/in-transit-params";
 import { DeliveryToolbar } from "./delivery-toolbar";
+
+const filterCopy = messages.common.filters;
 
 const FILTER_COUNTS = {
   all: 12,
@@ -28,7 +31,11 @@ function chipNames(): string[] {
 }
 
 async function removeChip(label: string): Promise<void> {
-  await userEvent.click(screen.getByRole("button", { name: `Прибрати фільтр ${label}` }));
+  await userEvent.click(screen.getByRole("button", { name: removeFilterName(label) }));
+}
+
+function removeFilterName(label: string): string {
+  return filterCopy.removeFilter.replace("{label}", label);
 }
 
 function renderToolbar(overrides: Partial<ComponentProps<typeof DeliveryToolbar>> = {}) {
@@ -114,7 +121,7 @@ describe("DeliveryToolbar attention filter", () => {
 
     expect(screen.getByText("Увага: Без дати доставки")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Прибрати фільтр Увага: Без дати доставки" }),
+      screen.getByRole("button", { name: removeFilterName("Увага: Без дати доставки") }),
     ).toBeInTheDocument();
   });
 
@@ -122,7 +129,7 @@ describe("DeliveryToolbar attention filter", () => {
     const { onFilterChange } = renderToolbar({ filter: "unassigned" });
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Прибрати фільтр Увага: Не розподілені книги" }),
+      screen.getByRole("button", { name: removeFilterName("Увага: Не розподілені книги") }),
     );
 
     expect(onFilterChange).toHaveBeenCalledWith("all");
@@ -131,7 +138,7 @@ describe("DeliveryToolbar attention filter", () => {
   it("hands the whole chip row back to the page when everything is cleared", async () => {
     const { onClearAll } = renderToolbar({ filter: "pickup_expiring", searchValue: "Хобб" });
 
-    await userEvent.click(screen.getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.clearAll }));
 
     expect(onClearAll).toHaveBeenCalledOnce();
   });
@@ -140,7 +147,7 @@ describe("DeliveryToolbar attention filter", () => {
     renderToolbar({ filter: "delayed" });
 
     expect(screen.queryByText(/^Увага:/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Очистити все" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: filterCopy.clearAll })).not.toBeInTheDocument();
   });
 });
 
@@ -150,7 +157,11 @@ describe("DeliveryToolbar advanced filter chips", () => {
 
     expect(screen.getByText("Магазин: Yakaboo")).toBeInTheDocument();
     expect(screen.getByText("Магазин: Book24")).toBeInTheDocument();
-    expect(screen.queryByText(/Розширені фільтри/)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: filterCopy.activeLabel }))
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual([removeFilterName("Магазин: Yakaboo"), removeFilterName("Магазин: Book24"), null]);
   });
 
   it("drops a single store and leaves the other filters applied", async () => {
@@ -178,7 +189,7 @@ describe("DeliveryToolbar advanced filter chips", () => {
       screen.getByText("Дата замовлення: 1 серп. 2026 р. – 20 серп. 2026 р."),
     ).toBeInTheDocument();
 
-    await removeChip("Дата замовлення: 1 серп. 2026 р. – 20 серп. 2026 р.");
+    await removeChip("Дата замовлення: від 1 серп. 2026 р. до 20 серп. 2026 р.");
 
     expect(onApplyAdvanced).toHaveBeenCalledWith({
       ...advanced,
@@ -193,7 +204,7 @@ describe("DeliveryToolbar advanced filter chips", () => {
 
     expect(screen.getByText("Вартість: 100–500 UAH")).toBeInTheDocument();
 
-    await removeChip("Вартість: 100–500 UAH");
+    await removeChip("Вартість: від 100 до 500 UAH");
 
     expect(onApplyAdvanced).toHaveBeenCalledWith({
       ...advanced,
@@ -230,12 +241,16 @@ describe("DeliveryToolbar advanced filter chips", () => {
       filter: "no_delivery_date",
     });
 
-    const row = screen.getByRole("group", { name: "Активні фільтри" });
+    const row = screen.getByRole("group", { name: filterCopy.activeLabel });
     expect(
       within(row)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Прибрати фільтр Увага: Без дати доставки", "Прибрати фільтр Ще без посилки", null]);
+    ).toEqual([
+      removeFilterName("Увага: Без дати доставки"),
+      removeFilterName("Ще без посилки"),
+      null,
+    ]);
   });
 });
 

@@ -34,6 +34,10 @@ type RelationshipFilterFieldProps = {
   onChange: (patch: Partial<RelationshipAdvancedFilters>) => void;
 };
 
+type RelationshipTypeFieldProps = RelationshipFilterFieldProps & {
+  labelledBy: string;
+};
+
 export function RelationshipCanonicalField({ draft, onChange }: RelationshipFilterFieldProps) {
   const t = useTranslations("relationships.filters.canonical");
   const selected =
@@ -58,7 +62,7 @@ export function RelationshipCanonicalField({ draft, onChange }: RelationshipFilt
   );
 }
 
-export function RelationshipTypeField({ draft, onChange }: RelationshipFilterFieldProps) {
+export function RelationshipTypeField({ draft, labelledBy, onChange }: RelationshipTypeFieldProps) {
   const t = useTranslations("relationships.filters.types");
   const labels = useRelationshipLabels();
   const options = RelationshipCategorySchema.options.flatMap((category) =>
@@ -71,6 +75,7 @@ export function RelationshipTypeField({ draft, onChange }: RelationshipFilterFie
 
   return (
     <Multiselect
+      aria-labelledby={labelledBy}
       emptyText={t("empty")}
       onValueChange={(next) =>
         onChange({

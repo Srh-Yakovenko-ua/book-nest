@@ -7,6 +7,7 @@ import { LayoutGrid, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
+import type { FacetOptionsStatus } from "@/components/facet-multiselect";
 
 import { ActiveFilters } from "@/components/catalog/active-filters";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
@@ -22,8 +23,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 import type { QuoteFilterCounts } from "../model/quote-options";
-import type { QuotesQueryState, QuotesViewMode } from "../model/quotes-query";
-import type { QuotesAdvancedPatch } from "../model/use-quotes-query";
+import type { QuotesAdvancedPatch, QuotesQueryState, QuotesViewMode } from "../model/quotes-query";
 
 import { resolveQuoteFilterOptions, resolveQuoteSortOptions } from "../model/quote-options";
 import { QUOTES_FILTER_DEFAULT, QUOTES_SORT_DEFAULT } from "../model/quotes-query";
@@ -31,16 +31,17 @@ import { QuotesAdvancedFilters } from "./quotes-advanced-filters";
 import { QuotesSortSheet } from "./quotes-sort-sheet";
 
 type QuotesToolbarProps = {
-  activeFilterCount: number;
   chips: ActiveFilterChip[];
   counter?: string;
   counts?: QuoteFilterCounts;
   countsPending: boolean;
   facets: QuotesFacetsView | undefined;
+  facetsStatus: FacetOptionsStatus;
   filter: QuoteFilter;
   onApplyAdvanced: (patch: QuotesAdvancedPatch) => void;
   onClearAll: () => void;
   onFilterChange: (filter: QuoteFilter) => void;
+  onRetryFacets: () => void;
   onSearch: (value: string) => void;
   onSortChange: (sort: QuoteSort) => void;
   onViewChange: (view: QuotesViewMode) => void;
@@ -51,16 +52,17 @@ type QuotesToolbarProps = {
 };
 
 export function QuotesToolbar({
-  activeFilterCount,
   chips,
   counter,
   counts,
   countsPending,
   facets,
+  facetsStatus,
   filter,
   onApplyAdvanced,
   onClearAll,
   onFilterChange,
+  onRetryFacets,
   onSearch,
   onSortChange,
   onViewChange,
@@ -129,9 +131,10 @@ export function QuotesToolbar({
           </div>
 
           <QuotesAdvancedFilters
-            activeCount={activeFilterCount}
             facets={facets}
+            facetsStatus={facetsStatus}
             onApply={onApplyAdvanced}
+            onRetryFacets={onRetryFacets}
             state={state}
           />
 

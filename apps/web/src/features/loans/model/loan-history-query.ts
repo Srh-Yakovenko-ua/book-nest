@@ -3,13 +3,18 @@ import type { Nullable } from "@app/shared";
 import { endOfYear, startOfYear, subYears } from "date-fns";
 import { type inferParserType, parseAsString, parseAsStringLiteral } from "nuqs/server";
 
+import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 import type {
   LoanHistoryControllerListParams,
   LoanHistoryControllerOverviewParams,
   LoanHistoryControllerPeopleParams,
 } from "@/shared/api/generated/model";
 
-import { isInvertedDayRange, isStorableDay } from "@/lib/filter-chips";
+import { isInvertedDayRange, isStorableDay, storableDay } from "@/lib/filter-chips";
+import {
+  countActiveDimensions,
+  filterFieldsDimension,
+} from "@/lib/filters/count-active-dimensions";
 import { dateToIsoDay } from "@/lib/iso-day";
 import {
   LoanHistoryControllerListResult,
@@ -18,6 +23,7 @@ import {
 } from "@/shared/api/generated/model";
 
 import { parseAsContactId } from "./contact-id-param";
+import { isLoanDayRangeApplied, isLoanDayRangeValid } from "./loan-day-range";
 
 export const LOAN_HISTORY_PAGE_SIZE = 10;
 
@@ -104,15 +110,27 @@ export const LOAN_HISTORY_FILTERS_RESET = {
   result: null,
 } satisfies Partial<Record<keyof LoanHistoryQueryState, null>>;
 
-export function countActiveLoanHistoryFilters(state: LoanHistoryAdvancedState): number {
-  const flags = loanHistoryRangeFlags(state);
+const loanHistoryFieldsDimension = filterFieldsDimension<LoanHistoryAdvancedState>;
 
-  return [
-    state.type !== null,
-    state.contactId !== "",
-    !flags.returned && (state.from !== "" || state.to !== ""),
-    !flags.loanDate && (state.loanFrom !== null || state.loanTo !== null),
-  ].filter(Boolean).length;
+const LOAN_HISTORY_ADVANCED_DIMENSIONS: readonly FilterDimension<LoanHistoryAdvancedState>[] = [
+  loanHistoryFieldsDimension({ id: "type", keys: ["type"] }),
+  loanHistoryFieldsDimension({ id: "contact", keys: ["contactId"] }),
+  {
+    id: "returned",
+    isActive: (values) => isLoanDayRangeApplied({ from: values.from, to: values.to }),
+  },
+  {
+    id: "loanDate",
+    isActive: (values) => isLoanDayRangeApplied({ from: values.loanFrom, to: values.loanTo }),
+  },
+];
+
+export function countActiveLoanHistoryFilters(state: LoanHistoryAdvancedState): number {
+  return countActiveDimensions(
+    loanHistoryAdvancedValuesOf(state),
+    LOAN_HISTORY_ADVANCED_EMPTY,
+    LOAN_HISTORY_ADVANCED_DIMENSIONS,
+  );
 }
 
 export function hasActiveLoanHistoryFilters(state: LoanHistoryQueryState): boolean {
@@ -123,9 +141,24 @@ export function hasActiveLoanHistorySearch(state: LoanHistoryQueryState): boolea
   return state.q.trim() !== "";
 }
 
-export function hasInvalidLoanHistoryRange(state: LoanHistoryAdvancedState): boolean {
-  const flags = loanHistoryRangeFlags(state);
-  return flags.loanDate || flags.returned;
+export function isLoanHistoryAdvancedFilterValid(values: LoanHistoryAdvancedState): boolean {
+  return [
+    { from: values.from, to: values.to },
+    { from: values.loanFrom, to: values.loanTo },
+  ].every((range) => isLoanDayRangeValid(range));
+}
+
+export function loanHistoryAdvancedValuesOf(
+  state: LoanHistoryAdvancedState,
+): LoanHistoryAdvancedState {
+  return {
+    contactId: state.contactId,
+    from: storableDay(state.from) ?? "",
+    loanFrom: storableDay(state.loanFrom),
+    loanTo: storableDay(state.loanTo),
+    to: storableDay(state.to) ?? "",
+    type: state.type,
+  };
 }
 
 export function loanHistoryPeriodPresets(reference: Date): LoanHistoryPeriodPresets {

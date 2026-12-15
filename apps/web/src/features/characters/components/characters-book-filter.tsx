@@ -18,7 +18,8 @@ type CharactersBookFilterProps = {
 
 export function CharactersBookFilter({ onChange, value }: CharactersBookFilterProps) {
   const t = useTranslations("characters.catalog.filters");
-  const tActive = useTranslations("characters.activeFilters");
+  const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const selected = useBook(value ?? "", { enabled: value !== null });
 
   return (
@@ -32,7 +33,9 @@ export function CharactersBookFilter({ onChange, value }: CharactersBookFilterPr
         searching: t("bookSearching"),
       }}
       onChange={onChange}
-      selectedName={selected.data?.title ?? (selected.isError ? tActive("unknown") : undefined)}
+      selectedName={
+        selected.data?.title ?? (selected.isError ? tUnavailable("book") : tCommon("loading"))
+      }
       useSearch={useBookSearchResult}
       value={value}
     />

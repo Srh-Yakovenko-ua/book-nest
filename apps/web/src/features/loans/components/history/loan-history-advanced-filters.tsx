@@ -3,22 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { DateField } from "@/components/date-field";
-import { UiIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { DateRangeField } from "@/components/filters/fields/calendar-range-fields";
+import { FilterSection } from "@/components/filters/filter-section";
+import { FilterSheet } from "@/components/filters/filter-sheet";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { FilterSection } from "@/components/ui/filter-panel";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import type {
   LoanHistoryAdvancedState,
@@ -26,16 +16,17 @@ import type {
 } from "../../model/loan-history-query";
 
 import {
-  hasInvalidLoanHistoryRange,
+  isLoanHistoryAdvancedFilterValid,
   LOAN_HISTORY_ADVANCED_EMPTY,
   LOAN_HISTORY_PERIOD_PRESETS,
   LOAN_HISTORY_TYPE_VALUES,
+  loanHistoryAdvancedValuesOf,
   loanHistoryPeriodPresets,
-  loanHistoryRangeFlags,
   resolveLoanHistoryPeriodPreset,
   toLoanHistoryPeopleParams,
 } from "../../model/loan-history-query";
-import { LoanHistoryPersonPicker } from "./loan-history-person-picker";
+import { LoanHistoryPersonFilterField } from "../filters/contact-filter-fields";
+import { LoanDayRangeFilterField } from "../filters/date-filter-fields";
 
 type DirectionOption = "all" | (typeof LOAN_HISTORY_TYPE_VALUES)[number];
 
@@ -59,178 +50,100 @@ export function LoanHistoryAdvancedFilters({
   const tDirection = useTranslations("loans.history.direction");
   const tPeriod = useTranslations("loans.history.period");
   const presets = loanHistoryPeriodPresets(new Date());
+  const filterDraft = useFilterDraft({
+    committed: loanHistoryAdvancedValuesOf(state),
+    defaults: LOAN_HISTORY_ADVANCED_EMPTY,
+    isEqual: areFilterValuesEqual,
+    onApply,
+    validate: isLoanHistoryAdvancedFilterValid,
+  });
+  const { draft, patchDraft } = filterDraft;
+  const [isCustomPeriod, setIsCustomPeriod] = useState(false);
+  const returnedPreset: LoanHistoryPeriodPreset = isCustomPeriod
+    ? "custom"
+    : resolveLoanHistoryPeriodPreset({ from: draft.from, to: draft.to }, presets);
 
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<LoanHistoryAdvancedState>(state);
-  const [returnedPreset, setReturnedPreset] = useState<LoanHistoryPeriodPreset>(() =>
-    resolveLoanHistoryPeriodPreset({ from: state.from, to: state.to }, presets),
-  );
+  function changeOpen(next: boolean) {
+    setIsCustomPeriod(false);
+    filterDraft.changeOpen(next);
+  }
 
-  const rangeFlags = loanHistoryRangeFlags(draft);
-
-  function patch(next: Partial<LoanHistoryAdvancedState>) {
-    setDraft((prev) => ({ ...prev, ...next }));
+  function resetDraft() {
+    setIsCustomPeriod(false);
+    filterDraft.resetDraft();
   }
 
   function selectReturnedPreset(next: string) {
     const preset = LOAN_HISTORY_PERIOD_PRESETS.find((candidate) => candidate === next);
     if (preset === undefined) return;
 
-    setReturnedPreset(preset);
-    if (preset !== "custom") patch(presets[preset]);
+    setIsCustomPeriod(preset === "custom");
+    if (preset !== "custom") patchDraft(presets[preset]);
   }
 
   return (
-    <Sheet
-      onOpenChange={(next) => {
-        if (next) {
-          setDraft(state);
-          setReturnedPreset(
-            resolveLoanHistoryPeriodPreset({ from: state.from, to: state.to }, presets),
-          );
-        }
-        setOpen(next);
-      }}
-      open={open}
+    <FilterSheet
+      activeCount={activeCount}
+      canApply={filterDraft.canApply}
+      canReset={filterDraft.canReset}
+      description={t("description")}
+      onApply={filterDraft.applyDraft}
+      onOpenChange={changeOpen}
+      onReset={resetDraft}
+      open={filterDraft.open}
     >
-      <SheetTrigger asChild>
-        <Button
-          className={cn("h-10", activeCount > 0 ? "max-sm:px-2.5" : "max-sm:w-10 max-sm:px-0")}
-          type="button"
-          variant="secondary"
-        >
-          <UiIcon name="funnel" size={16} />
-          <span className="max-sm:sr-only">{t("trigger")}</span>
-          {activeCount > 0 ? (
-            <Badge className="ml-0.5" variant="secondary">
-              {activeCount}
-            </Badge>
-          ) : null}
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full sm:max-w-md" side="right">
-        <SheetHeader>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
-        </SheetHeader>
+      <FilterSection title={t("sections.direction")}>
+        <ChipGroup
+          label={t("sections.direction")}
+          mode="single"
+          onValueChange={(next) => {
+            const match = DIRECTION_OPTIONS.find((option) => option === next);
+            if (match !== undefined) patchDraft({ type: match === "all" ? null : match });
+          }}
+          options={DIRECTION_OPTIONS.map((value) => ({ label: tDirection(value), value }))}
+          size="sm"
+          value={draft.type ?? "all"}
+        />
+      </FilterSection>
 
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
-          <FilterSection title={t("sections.direction")}>
-            <ChipGroup
-              label={t("sections.direction")}
-              mode="single"
-              onValueChange={(next) => {
-                const match = DIRECTION_OPTIONS.find((option) => option === next);
-                if (match !== undefined) patch({ type: match === "all" ? null : match });
-              }}
-              options={DIRECTION_OPTIONS.map((value) => ({ label: tDirection(value), value }))}
-              size="sm"
-              value={draft.type ?? "all"}
-            />
-          </FilterSection>
+      <LoanHistoryPersonFilterField
+        enabled={filterDraft.open && filterDraft.isValid}
+        id="loan-history-filter-contact"
+        label={t("sections.person")}
+        onChange={(contactId) => patchDraft({ contactId })}
+        scope={toLoanHistoryPeopleParams(draft)}
+        value={draft.contactId}
+      />
 
-          <FilterSection title={t("sections.person")}>
-            <LoanHistoryPersonPicker
-              contactId={draft.contactId}
-              id="loan-history-filter-contact"
-              onChange={(contactId) => patch({ contactId })}
-              scope={toLoanHistoryPeopleParams(draft)}
-            />
-          </FilterSection>
+      <FilterSection title={t("sections.returned")}>
+        <ChipGroup
+          label={t("sections.returned")}
+          mode="single"
+          onValueChange={selectReturnedPreset}
+          options={LOAN_HISTORY_PERIOD_PRESETS.map((value) => ({
+            label: tPeriod(value),
+            value,
+          }))}
+          size="sm"
+          value={returnedPreset}
+        />
+        {returnedPreset === "custom" ? (
+          <DateRangeField
+            id="loan-history-filter-returned"
+            maxLabel={t("range.returnedTo")}
+            minLabel={t("range.returnedFrom")}
+            onChange={({ from, to }) => patchDraft({ from: from ?? "", to: to ?? "" })}
+            value={{ from: draft.from, to: draft.to }}
+          />
+        ) : null}
+      </FilterSection>
 
-          <FilterSection title={t("sections.returned")}>
-            <ChipGroup
-              label={t("sections.returned")}
-              mode="single"
-              onValueChange={selectReturnedPreset}
-              options={LOAN_HISTORY_PERIOD_PRESETS.map((value) => ({
-                label: tPeriod(value),
-                value,
-              }))}
-              size="sm"
-              value={returnedPreset}
-            />
-            {returnedPreset === "custom" ? (
-              <div className="grid gap-2.5">
-                <DateField
-                  ariaLabel={tPeriod("from")}
-                  className="h-9 text-sm"
-                  id="loan-history-filter-returned-from"
-                  invalid={rangeFlags.returned}
-                  onChange={(value) => patch({ from: value ?? "" })}
-                  placeholder={tPeriod("from")}
-                  value={draft.from}
-                />
-                <DateField
-                  ariaLabel={tPeriod("to")}
-                  className="h-9 text-sm"
-                  id="loan-history-filter-returned-to"
-                  invalid={rangeFlags.returned}
-                  onChange={(value) => patch({ to: value ?? "" })}
-                  placeholder={tPeriod("to")}
-                  value={draft.to}
-                />
-              </div>
-            ) : null}
-            {rangeFlags.returned ? (
-              <p className="text-xs text-destructive" role="alert">
-                {tPeriod("invalidRange")}
-              </p>
-            ) : null}
-          </FilterSection>
-
-          <FilterSection title={t("sections.loanDate")}>
-            <div className="grid gap-2.5">
-              <DateField
-                ariaLabel={t("range.from")}
-                className="h-9 text-sm"
-                id="loan-history-filter-loan-from"
-                invalid={rangeFlags.loanDate}
-                onChange={(value) => patch({ loanFrom: value })}
-                placeholder={t("range.from")}
-                value={draft.loanFrom}
-              />
-              <DateField
-                ariaLabel={t("range.to")}
-                className="h-9 text-sm"
-                id="loan-history-filter-loan-to"
-                invalid={rangeFlags.loanDate}
-                onChange={(value) => patch({ loanTo: value })}
-                placeholder={t("range.to")}
-                value={draft.loanTo}
-              />
-            </div>
-            {rangeFlags.loanDate ? (
-              <p className="text-xs text-destructive" role="alert">
-                {t("range.invalid")}
-              </p>
-            ) : null}
-          </FilterSection>
-        </div>
-
-        <SheetFooter className="border-t">
-          <Button
-            onClick={() => {
-              setDraft(LOAN_HISTORY_ADVANCED_EMPTY);
-              setReturnedPreset("all");
-            }}
-            type="button"
-            variant="ghost"
-          >
-            {t("clear")}
-          </Button>
-          <Button
-            disabled={hasInvalidLoanHistoryRange(draft)}
-            onClick={() => {
-              onApply(draft);
-              setOpen(false);
-            }}
-            type="button"
-          >
-            {t("apply")}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+      <LoanDayRangeFilterField
+        id="loan-history-filter-loan"
+        label={t("sections.loanDate")}
+        onChange={({ from, to }) => patchDraft({ loanFrom: from, loanTo: to })}
+        value={{ from: draft.loanFrom, to: draft.loanTo }}
+      />
+    </FilterSheet>
   );
 }

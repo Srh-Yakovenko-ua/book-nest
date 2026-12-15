@@ -166,9 +166,7 @@ export function GraphPersonToolbar({
               <GraphPersonFiltersPanel
                 categories={params.categories}
                 onChange={actions.setFilters}
-                onReset={actions.resetFilters}
                 triggerId={filtersTriggerId}
-                triggerSize={compact ? "touch" : "regular"}
                 types={params.types}
               />
             </div>
