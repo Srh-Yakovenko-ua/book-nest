@@ -309,7 +309,9 @@ describe("QuotesView advanced filters", () => {
     const sheet = await screen.findByRole("dialog");
     await userEvent.click(within(sheet).getByRole("button", { name: /^Книги / }));
     await userEvent.click(await screen.findByRole("option", { name: /Дюна 8/ }));
-    await userEvent.click(await screen.findByRole("option", { name: /Месія Дюни 5/ }));
+    const secondBook = await screen.findByRole("option", { name: /Месія Дюни/ });
+    expect(secondBook).not.toHaveAccessibleName(/\d/);
+    await userEvent.click(secondBook);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(within(sheet).getByRole("button", { name: "Застосувати" }));
 
