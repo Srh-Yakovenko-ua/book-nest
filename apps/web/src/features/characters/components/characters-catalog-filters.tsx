@@ -80,7 +80,6 @@ export function CharactersCatalogFilters({
         <CharactersEnumFacetFilter
           counts={facets.counts?.attitude}
           countsPending={facets.countsPending}
-          label={t("attitude")}
           labelOf={(option) => tAttitude(option)}
           onChange={(attitude) => patchDraft({ attitude })}
           options={ATTITUDE_OPTIONS}
@@ -92,7 +91,6 @@ export function CharactersCatalogFilters({
         <CharactersEnumFacetFilter
           counts={facets.counts?.importance}
           countsPending={facets.countsPending}
-          label={t("importance")}
           labelOf={(option) => tImportance(option)}
           onChange={(importance) => patchDraft({ importance })}
           options={BOOK_CHARACTER_IMPORTANCE.options}
@@ -104,7 +102,6 @@ export function CharactersCatalogFilters({
         <CharactersEnumFacetFilter
           counts={facets.counts?.role}
           countsPending={facets.countsPending}
-          label={t("role")}
           labelOf={(option) => tRole(option)}
           onChange={(role) => patchDraft({ role })}
           options={BOOK_CHARACTER_ROLE.options}
@@ -159,7 +156,6 @@ export function CharactersCatalogFilters({
         <CharactersEnumFacetFilter
           counts={facets.counts?.gender}
           countsPending={facets.countsPending}
-          label={t("gender")}
           labelOf={(option) => tGender(option)}
           onChange={(gender) => patchDraft({ gender })}
           options={GENDER_OPTIONS}

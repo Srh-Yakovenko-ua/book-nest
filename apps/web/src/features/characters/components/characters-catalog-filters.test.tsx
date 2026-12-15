@@ -92,14 +92,18 @@ function centralImportanceChip(): HTMLElement {
   return chipIn(filters.importance, importance.central);
 }
 
-function chipIn(groupLabel: string, label: string): HTMLElement {
-  return within(screen.getByRole("toolbar", { name: groupLabel })).getByRole("button", {
+function chipIn(sectionTitle: string, label: string): HTMLElement {
+  return within(chipsInSection(sectionTitle)).getByRole("button", {
     name: new RegExp(`^${label}`),
   });
 }
 
 function chipLabel(chip: HTMLElement): string {
   return (chip.textContent ?? "").replace(/\d+$/, "");
+}
+
+function chipsInSection(sectionTitle: string): HTMLElement {
+  return within(screen.getByRole("group", { name: sectionTitle })).getByRole("toolbar");
 }
 
 function jsonResponse(body: unknown): Promise<Response> {
@@ -223,7 +227,7 @@ describe("CharactersCatalogFilters attitude", () => {
     renderFilters();
     await openFilters();
 
-    const attitudes = screen.getByRole("toolbar", { name: filters.attitude });
+    const attitudes = chipsInSection(filters.attitude);
     const offered = within(attitudes).getAllByRole("button").map(chipLabel);
 
     expect(offered).toEqual([

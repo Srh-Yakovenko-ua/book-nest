@@ -184,7 +184,7 @@ describe("BooksToBuyView", () => {
     renderWishlist();
 
     expect(document.querySelector("[aria-busy]")).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Посилання та ціни" })).toBeNull();
+    expect(screen.queryByRole("button", { name: FILTERS.trigger })).not.toBeInTheDocument();
   });
 
   it("announces a failed wishlist load and hides the toolbar and sidebar", async () => {
@@ -194,7 +194,7 @@ describe("BooksToBuyView", () => {
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Не вдалося завантажити")).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Посилання та ціни" })).toBeNull();
+    expect(screen.queryByRole("button", { name: FILTERS.trigger })).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Огляд бажань" })).toBeNull();
   });
 
@@ -216,7 +216,7 @@ describe("BooksToBuyView", () => {
     renderWishlist();
 
     expect(await screen.findByText(messages.booksToBuy.empty.title)).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Посилання та ціни" })).toBeNull();
+    expect(screen.queryByRole("button", { name: FILTERS.trigger })).not.toBeInTheDocument();
   });
 
   it("keeps one add-book action on an empty wishlist and opens the create form with the wishlist status", async () => {
@@ -421,10 +421,8 @@ describe("BooksToBuyView", () => {
     renderWishlist();
 
     await userEvent.click(await screen.findByRole("button", { name: "Фільтри" }));
-    const chips = screen.getByRole("radiogroup", {
-      name: "Посилання та ціни",
-    });
-    await userEvent.click(within(chips).getByRole("radio", { name: "Є посилання" }));
+    const linkSection = screen.getByRole("group", { name: "Посилання та ціни" });
+    await userEvent.click(within(linkSection).getByRole("radio", { name: "Є посилання" }));
     await userEvent.click(screen.getByRole("button", { name: FILTERS.apply }));
 
     await waitFor(() =>

@@ -49,7 +49,6 @@ export function RelationshipFilters({ onApply, values }: RelationshipFiltersProp
     >
       <FilterSection title={t("statuses")}>
         <ChipGroup
-          label={t("statuses")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({

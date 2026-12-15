@@ -94,7 +94,6 @@ export function LoansAdvancedFilters({
 
       <FilterSection title={t("sections.reminder")}>
         <ChipGroup
-          label={t("sections.reminder")}
           mode="single"
           onValueChange={(next) => {
             const match = REMINDER_OPTIONS.find((option) => option === next);
@@ -111,7 +110,6 @@ export function LoansAdvancedFilters({
 
       <FilterSection title={t("sections.note")}>
         <ChipGroup
-          label={t("sections.note")}
           mode="single"
           onValueChange={(next) => {
             const match = NOTE_OPTIONS.find((option) => option === next);

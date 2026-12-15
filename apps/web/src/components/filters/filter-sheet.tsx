@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/sheet";
 
 import { FilterTrigger } from "./filter-trigger";
+import { loopTabWhileNestedLayerPausesRadixTrap } from "./loop-tab-while-nested-layer-pauses-trap";
 
 const FILTER_SHEET_ACTION_CLASS = "h-11 px-4 max-sm:flex-1 sm:h-10";
 
@@ -68,6 +69,7 @@ export function FilterSheet(props: FilterSheetProps) {
       </SheetTrigger>
       <SheetContent
         className="gap-0 overflow-hidden p-0 data-[side=right]:h-dvh data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        onKeyDown={loopTabWhileNestedLayerPausesRadixTrap}
         showCloseButton={false}
         side="right"
       >

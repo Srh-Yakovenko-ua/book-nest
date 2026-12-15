@@ -38,12 +38,10 @@ export function BookFormatFilter<TFormat extends BookFormatValue>({
 }: BookFormatFilterProps<TFormat>) {
   const t = useTranslations("books.format");
   const tOptions = useTranslations("books.format.options");
-  const title = t("filterTitle");
 
   return (
-    <FilterSection title={title}>
+    <FilterSection title={t("filterTitle")}>
       <ChipGroup
-        label={title}
         mode="multi"
         onValueChange={(next) => onValueChange(options.filter((option) => next.includes(option)))}
         options={options.map((option: BookFormatValue) => {
@@ -73,7 +71,6 @@ export function OwnershipStatusFilterField<TOwner extends OwnershipStatusValue>(
   return (
     <FilterSection title={label}>
       <ChipGroup
-        label={label}
         mode="multi"
         onValueChange={(next) => onChange(options.filter((option) => next.includes(option)))}
         options={options.map((option: OwnershipStatusValue) => {
@@ -102,7 +99,6 @@ export function ReadingStatusFilterField<TStatus extends ReadingStatusValue>({
   return (
     <FilterSection title={label}>
       <ChipGroup
-        label={label}
         mode="multi"
         onValueChange={(next) => onChange(options.filter((option) => next.includes(option)))}
         options={options.map((option: ReadingStatusValue) => {

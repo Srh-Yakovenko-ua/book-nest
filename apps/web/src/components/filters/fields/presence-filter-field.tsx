@@ -12,18 +12,16 @@ const PRESENCE_OPTIONS = ["any", "yes", "no"] as const;
 type Presence = (typeof PRESENCE_OPTIONS)[number];
 
 type PresenceFilterFieldProps = {
-  label: string;
   labels?: Record<Presence, string>;
   onChange: (value: Nullable<boolean>) => void;
   value: Nullable<boolean>;
 };
 
-export function PresenceFilterField({ label, labels, onChange, value }: PresenceFilterFieldProps) {
+export function PresenceFilterField({ labels, onChange, value }: PresenceFilterFieldProps) {
   const t = useTranslations("common.filters.presence");
 
   return (
     <ChipGroup
-      label={label}
       mode="single"
       onValueChange={(next) => {
         const match = PRESENCE_OPTIONS.find((option) => option === next);

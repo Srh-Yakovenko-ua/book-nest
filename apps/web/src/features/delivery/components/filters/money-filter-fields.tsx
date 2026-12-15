@@ -30,12 +30,10 @@ export function CurrencyFilterField<TCurrency extends string>({
   value,
 }: CurrencyFilterFieldProps<TCurrency>) {
   const t = useTranslations("delivery.advancedFilters.sections");
-  const label = t("currency");
 
   return (
-    <FilterSection title={label}>
+    <FilterSection title={t("currency")}>
       <ChipGroup
-        label={label}
         mode="multi"
         onValueChange={(next) => onChange(options.filter((option) => next.includes(option)))}
         options={options.map((option) => ({ label: option, value: option }))}

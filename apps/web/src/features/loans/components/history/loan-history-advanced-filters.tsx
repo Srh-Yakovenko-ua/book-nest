@@ -94,7 +94,6 @@ export function LoanHistoryAdvancedFilters({
     >
       <FilterSection title={t("sections.direction")}>
         <ChipGroup
-          label={t("sections.direction")}
           mode="single"
           onValueChange={(next) => {
             const match = DIRECTION_OPTIONS.find((option) => option === next);
@@ -117,7 +116,6 @@ export function LoanHistoryAdvancedFilters({
 
       <FilterSection title={t("sections.returned")}>
         <ChipGroup
-          label={t("sections.returned")}
           mode="single"
           onValueChange={selectReturnedPreset}
           options={LOAN_HISTORY_PERIOD_PRESETS.map((value) => ({

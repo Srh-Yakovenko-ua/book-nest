@@ -224,7 +224,6 @@ function DimensionField({
     case "hasPage":
       return (
         <PresenceFilterField
-          label={t(`sections.${dimension}`)}
           labels={{
             any: t("presence.any"),
             no: t("presence.no"),
@@ -317,12 +316,10 @@ function GenreField({ draft, facets, onChange }: DimensionFieldProps) {
 }
 
 function ReadingField({ draft, onChange }: DimensionFieldProps) {
-  const t = useTranslations("notes.archive.advancedFilters");
   const tReading = useTranslations("series.readingFilter");
 
   return (
     <ChipGroup
-      label={t("sections.reading")}
       mode="multi"
       onValueChange={(next) =>
         onChange({
@@ -340,12 +337,10 @@ function ReadingField({ draft, onChange }: DimensionFieldProps) {
 }
 
 function StatusField({ draft, onChange }: DimensionFieldProps) {
-  const t = useTranslations("notes.archive.advancedFilters");
   const tStatus = useTranslations("series.status");
 
   return (
     <ChipGroup
-      label={t("sections.status")}
       mode="multi"
       onValueChange={(next) =>
         onChange({

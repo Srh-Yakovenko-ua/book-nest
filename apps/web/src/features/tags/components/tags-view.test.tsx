@@ -994,7 +994,8 @@ describe("TagsView filters and sort", () => {
       await screen.findByRole("button", { name: messages.common.filters.trigger }),
     );
     const sheet = await screen.findByRole("dialog", { name: messages.common.filters.title });
-    const palette = within(sheet).getByRole("list", { name: "Колір тегу" });
+    const colorSection = within(sheet).getByRole("group", { name: "Колір тегу" });
+    const palette = within(colorSection).getByRole("list");
 
     expect(within(palette).getAllByRole("button")).toHaveLength(8);
     expect(within(sheet).getByText("Колір не вибрано")).toBeInTheDocument();

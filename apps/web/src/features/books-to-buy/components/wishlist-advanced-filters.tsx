@@ -122,7 +122,6 @@ export function WishlistAdvancedFilters({
     >
       <FilterSection title={t("sections.link")}>
         <ChipGroup
-          label={t("sections.link")}
           mode="single"
           onValueChange={(value) =>
             patchDraft({ link: WISHLIST_LINK_VALUES.find((item) => item === value) ?? null })
@@ -177,7 +176,6 @@ export function WishlistAdvancedFilters({
 
       <FilterSection title={t("sections.age")}>
         <ChipGroup
-          label={t("sections.age")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({ age: WISHLIST_AGE_VALUES.filter((value) => next.includes(value)) })
@@ -190,7 +188,6 @@ export function WishlistAdvancedFilters({
 
       <FilterSection title={t("sections.seriesPlacement")}>
         <ChipGroup
-          label={t("sections.seriesPlacement")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({
@@ -298,7 +295,6 @@ export function WishlistAdvancedFilters({
           />
           <FilterSection title={t("sections.favorite")}>
             <PresenceFilterField
-              label={t("sections.favorite")}
               labels={{
                 any: t("favorite.all"),
                 no: t("favorite.without"),

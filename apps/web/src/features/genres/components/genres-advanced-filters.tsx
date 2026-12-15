@@ -64,7 +64,6 @@ export function GenresAdvancedFilters({
     >
       <FilterSection title={t("sections.groups")}>
         <ChipGroup
-          label={t("sections.groups")}
           mode="multi"
           onValueChange={(group) => patchDraft({ group })}
           options={(groups ?? []).map((group) => ({ label: group.label, value: group.key }))}

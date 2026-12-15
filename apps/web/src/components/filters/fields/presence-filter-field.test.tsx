@@ -7,25 +7,29 @@ import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 import { PresenceFilterField } from "./presence-filter-field";
 
 const presence = messages.common.filters.presence;
-const LABEL = "Обкладинка";
 
 function optionNames() {
-  return within(screen.getByRole("radiogroup", { name: LABEL }))
+  return within(screen.getByRole("radiogroup"))
     .getAllByRole("radio")
     .map((option) => option.textContent);
 }
 
 describe("PresenceFilterField", () => {
   it("offers any, yes and no with the default labels", () => {
-    renderWithProviders(<PresenceFilterField label={LABEL} onChange={vi.fn()} value={null} />);
+    renderWithProviders(<PresenceFilterField onChange={vi.fn()} value={null} />);
 
     expect(optionNames()).toEqual([presence.any, presence.yes, presence.no]);
+  });
+
+  it("leaves the radiogroup unnamed so the surrounding section names it", () => {
+    renderWithProviders(<PresenceFilterField onChange={vi.fn()} value={null} />);
+
+    expect(screen.getByRole("radiogroup")).not.toHaveAccessibleName();
   });
 
   it("uses the custom labels when given", () => {
     renderWithProviders(
       <PresenceFilterField
-        label={LABEL}
         labels={{ any: "Будь-які", no: "Без обкладинки", yes: "З обкладинкою" }}
         onChange={vi.fn()}
         value={null}
@@ -40,7 +44,7 @@ describe("PresenceFilterField", () => {
     [true, presence.yes],
     [false, presence.no],
   ])("checks only the option matching %s", (value, checkedName) => {
-    renderWithProviders(<PresenceFilterField label={LABEL} onChange={vi.fn()} value={value} />);
+    renderWithProviders(<PresenceFilterField onChange={vi.fn()} value={value} />);
 
     const checked = screen.getAllByRole("radio", { checked: true });
 
@@ -53,7 +57,7 @@ describe("PresenceFilterField", () => {
     [true, presence.any, null],
   ])("starting from %s, choosing %s publishes %s", async (value, optionName, published) => {
     const onChange = vi.fn();
-    renderWithProviders(<PresenceFilterField label={LABEL} onChange={onChange} value={value} />);
+    renderWithProviders(<PresenceFilterField onChange={onChange} value={value} />);
 
     await userEvent.click(screen.getByRole("radio", { name: optionName }));
 

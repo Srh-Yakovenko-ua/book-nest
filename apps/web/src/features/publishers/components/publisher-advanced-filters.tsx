@@ -46,7 +46,6 @@ export function PublisherAdvancedFilters({ filters, onApply }: PublisherAdvanced
     >
       <FilterSection title={t("geography")}>
         <ChipGroup
-          label={t("geography")}
           mode="single"
           onValueChange={(next) => {
             const geography = PUBLISHERS_GEOGRAPHY_OPTIONS.find((value) => value === next);
@@ -63,7 +62,6 @@ export function PublisherAdvancedFilters({ filters, onApply }: PublisherAdvanced
 
       <FilterSection title={t("source")}>
         <ChipGroup
-          label={t("source")}
           mode="single"
           onValueChange={(next) => {
             const source = PUBLISHERS_SOURCE_OPTIONS.find((value) => value === next);
@@ -80,7 +78,6 @@ export function PublisherAdvancedFilters({ filters, onApply }: PublisherAdvanced
 
       <FilterSection title={t("books")}>
         <ChipGroup
-          label={t("books")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({

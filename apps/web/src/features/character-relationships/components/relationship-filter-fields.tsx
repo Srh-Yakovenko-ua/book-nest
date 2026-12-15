@@ -46,7 +46,6 @@ export function RelationshipCanonicalField({ draft, onChange }: RelationshipFilt
 
   return (
     <ChipGroup
-      label={t("label")}
       mode="single"
       onValueChange={(next) => {
         const choice = RELATIONSHIP_FILTERS.canonicalChoices.find((option) => option.key === next);

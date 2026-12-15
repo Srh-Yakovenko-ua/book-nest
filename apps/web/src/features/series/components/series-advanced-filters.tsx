@@ -145,7 +145,6 @@ export function SeriesAdvancedFilters({
 
       <FilterSection description={t("completenessHint")} title={t("sections.completeness")}>
         <ChipGroup
-          label={t("sections.completeness")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({

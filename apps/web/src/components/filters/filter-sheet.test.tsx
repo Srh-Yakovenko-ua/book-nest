@@ -1,4 +1,7 @@
 import "@testing-library/jest-dom/vitest";
+
+import type { ReactNode } from "react";
+
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,14 +18,27 @@ type DeferredSheetOptions = {
   activeCount?: number;
   canApply?: boolean;
   canReset?: boolean;
+  children?: ReactNode;
   open?: boolean;
   title?: string;
 };
+
+function PopoverHeldOpen() {
+  return (
+    <Popover open>
+      <PopoverTrigger>Мова</PopoverTrigger>
+      <PopoverContent aria-label="Вибір мови" onOpenAutoFocus={(event) => event.preventDefault()}>
+        Українська
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function renderDeferredSheet({
   activeCount = 0,
   canApply = true,
   canReset = true,
+  children = <p>Статус читання</p>,
   open = true,
   title,
 }: DeferredSheetOptions = {}) {
@@ -42,14 +58,14 @@ function renderDeferredSheet({
       open={open}
       title={title}
     >
-      <p>Статус читання</p>
+      {children}
     </FilterSheet>,
   );
 
   return { onApply, onOpenChange, onReset };
 }
 
-function renderLiveSheet() {
+function renderLiveSheet(children: ReactNode = <p>Статус читання</p>) {
   const onOpenChange = vi.fn();
   const onReset = vi.fn();
 
@@ -63,7 +79,7 @@ function renderLiveSheet() {
       onReset={onReset}
       open
     >
-      <p>Статус читання</p>
+      {children}
     </FilterSheet>,
   );
 
@@ -387,5 +403,46 @@ describe("FilterSheet closing", () => {
     );
     expect(screen.getByRole("dialog", { name: filters.title })).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("FilterSheet keeps Tab inside", () => {
+  it("moves Tab from Apply to the close button while a nested popover is open", async () => {
+    renderDeferredSheet({ canApply: true, children: <PopoverHeldOpen /> });
+    expect(await screen.findByText("Українська")).toBeInTheDocument();
+    screen.getByRole("button", { name: filters.apply }).focus();
+
+    await userEvent.tab();
+
+    expect(screen.getByRole("button", { name: filters.close })).toHaveFocus();
+  });
+
+  it("moves Shift+Tab from the close button to Apply while a nested popover is open", async () => {
+    renderDeferredSheet({ canApply: true, children: <PopoverHeldOpen /> });
+    expect(await screen.findByText("Українська")).toBeInTheDocument();
+    screen.getByRole("button", { name: filters.close }).focus();
+
+    await userEvent.tab({ shift: true });
+
+    expect(screen.getByRole("button", { name: filters.apply })).toHaveFocus();
+  });
+
+  it("moves Tab from Done to the close button while a nested popover is open in live mode", async () => {
+    renderLiveSheet(<PopoverHeldOpen />);
+    expect(await screen.findByText("Українська")).toBeInTheDocument();
+    screen.getByRole("button", { name: filters.done }).focus();
+
+    await userEvent.tab();
+
+    expect(screen.getByRole("button", { name: filters.close })).toHaveFocus();
+  });
+
+  it("moves Tab from Apply to the close button without a nested popover", async () => {
+    renderDeferredSheet({ canApply: true });
+    screen.getByRole("button", { name: filters.apply }).focus();
+
+    await userEvent.tab();
+
+    expect(screen.getByRole("button", { name: filters.close })).toHaveFocus();
   });
 });

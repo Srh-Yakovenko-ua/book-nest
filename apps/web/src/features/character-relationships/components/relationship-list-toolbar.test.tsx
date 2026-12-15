@@ -267,10 +267,9 @@ describe("RelationshipList URL criteria", () => {
     await waitForFirstRequest();
 
     const sheet = within(await openFilters());
+    const statuses = within(sheet.getByRole("group", { name: copy.filters.statuses }));
     await userEvent.click(
-      within(sheet.getByRole("toolbar", { name: copy.filters.statuses })).getByRole("button", {
-        name: copy.statuses.ended,
-      }),
+      within(statuses.getByRole("toolbar")).getByRole("button", { name: copy.statuses.ended }),
     );
     await userEvent.click(sheet.getByRole("radio", { name: copy.filters.canonical.nonCanonical }));
     await userEvent.click(sheet.getByRole("button", { name: filtersCopy.apply }));
@@ -340,7 +339,7 @@ describe("RelationshipList book filter", () => {
 
     const sheet = within(await openFilters());
 
-    expect(sheet.getByRole("toolbar", { name: copy.filters.statuses })).toBeInTheDocument();
+    expect(sheet.getByRole("group", { name: copy.filters.statuses })).toBeInTheDocument();
     expect(sheet.queryByRole("combobox", { name: /книг/iu })).not.toBeInTheDocument();
     expect(sheet.queryByText("Меч призначення")).not.toBeInTheDocument();
   });

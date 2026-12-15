@@ -49,7 +49,6 @@ export function ListsAdvancedFilters({ setState, state }: ListsAdvancedFiltersPr
     >
       <FilterSection title={t("sections.fill")}>
         <ChipGroup
-          label={t("sections.fill")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({ fill: LIST_FILL_VALUES.filter((value) => next.includes(value)) })
@@ -65,7 +64,6 @@ export function ListsAdvancedFilters({ setState, state }: ListsAdvancedFiltersPr
 
       <FilterSection title={t("sections.description")}>
         <ChipGroup
-          label={t("sections.description")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({
@@ -83,7 +81,6 @@ export function ListsAdvancedFilters({ setState, state }: ListsAdvancedFiltersPr
 
       <FilterSection title={t("sections.size")}>
         <ChipGroup
-          label={t("sections.size")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({ size: LIST_SIZE_VALUES.filter((value) => next.includes(value)) })
