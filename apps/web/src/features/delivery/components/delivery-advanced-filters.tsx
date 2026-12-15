@@ -63,7 +63,6 @@ export function DeliveryAdvancedFilters({
     >
       <FilterSection title={t("sections.structure")}>
         <ChipGroup
-          label={t("sections.structure")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({
@@ -98,7 +97,6 @@ export function DeliveryAdvancedFilters({
       />
       <FilterSection description={t("orderAgeHint")} title={t("sections.orderAge")}>
         <ChipGroup
-          label={t("sections.orderAge")}
           mode="single"
           onValueChange={(next) =>
             patchDraft({

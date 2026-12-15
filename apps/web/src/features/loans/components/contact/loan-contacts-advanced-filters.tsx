@@ -60,7 +60,6 @@ export function LoanContactsAdvancedFilters({
       <FilterSection description={t("statusHint")} title={t("sections.status")}>
         <ChipGroup
           countsPending={countsPending}
-          label={t("sections.status")}
           mode="single"
           onValueChange={(next) => {
             const match = LOAN_CONTACTS_STATUS_VALUES.find((value) => value === next);

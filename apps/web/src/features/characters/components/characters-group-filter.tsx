@@ -33,7 +33,6 @@ export function CharactersGroupFilter({
   return (
     <ChipGroup
       countsPending={countsPending}
-      label={t("groups")}
       mode="multi"
       onValueChange={onChange}
       options={options.map((group) => ({

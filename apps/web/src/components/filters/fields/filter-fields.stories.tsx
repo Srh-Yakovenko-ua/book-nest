@@ -75,7 +75,11 @@ function NumberRangeDemo({ initial }: { initial: RangeValue<number> }) {
 
 function PresenceDemo() {
   const [value, setValue] = useState<Nullable<boolean>>(null);
-  return <PresenceFilterField label="Cover" onChange={setValue} value={value} />;
+  return (
+    <FilterSection title="Cover">
+      <PresenceFilterField onChange={setValue} value={value} />
+    </FilterSection>
+  );
 }
 
 function YearRangeDemo() {

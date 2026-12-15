@@ -73,7 +73,6 @@ export function TimelineFilters({ filters, onChange }: TimelineFiltersProps) {
 
       <FilterSection title={t("importanceLabel")}>
         <ChipGroup
-          label={t("importanceLabel")}
           mode="multi"
           onValueChange={setImportance}
           options={importanceOptions}

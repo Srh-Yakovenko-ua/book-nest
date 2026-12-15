@@ -113,7 +113,6 @@ export function ReadingQueueFilters({
     >
       <FilterSection title={tQueue("priority")}>
         <ChipGroup
-          label={tQueue("priority")}
           mode="multi"
           onValueChange={(next) =>
             patchDraft({ priority: QUEUE_PRIORITY_VALUES.filter((value) => next.includes(value)) })

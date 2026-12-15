@@ -9,7 +9,6 @@ import { characterFacetCount } from "../model/character-facet-count";
 type CharactersEnumFacetFilterProps<Option extends string> = {
   counts: CharacterFacetsView["attitude" | "gender" | "importance" | "role"] | undefined;
   countsPending: boolean;
-  label: string;
   labelOf: (option: Option) => string;
   onChange: (value: Option[]) => void;
   options: readonly Option[];
@@ -19,7 +18,6 @@ type CharactersEnumFacetFilterProps<Option extends string> = {
 export function CharactersEnumFacetFilter<Option extends string>({
   counts,
   countsPending,
-  label,
   labelOf,
   onChange,
   options,
@@ -28,7 +26,6 @@ export function CharactersEnumFacetFilter<Option extends string>({
   return (
     <ChipGroup
       countsPending={countsPending}
-      label={label}
       mode="multi"
       onValueChange={(next) => onChange(options.filter((option) => next.includes(option)))}
       options={options.map((option) => ({

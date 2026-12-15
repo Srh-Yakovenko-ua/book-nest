@@ -19,9 +19,8 @@ const LIST_FILTERS = messages.lists.catalog.filters;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 function chipOf(dialog: HTMLElement, { group, label }: { group: string; label: string }) {
-  return within(within(dialog).getByRole("toolbar", { name: group })).getByRole("button", {
-    name: label,
-  });
+  const section = within(dialog).getByRole("group", { name: group });
+  return within(within(section).getByRole("toolbar")).getByRole("button", { name: label });
 }
 
 function ListsFiltersHarness() {
@@ -70,6 +69,19 @@ describe("ListsAdvancedFilters", () => {
     expect(
       chipOf(dialog, { group: LIST_FILTERS.sections.size, label: LIST_FILTERS.sizeOptions.huge }),
     ).toBeInTheDocument();
+  });
+
+  it("names the fill chips once, through their section", async () => {
+    showFilters();
+
+    const dialog = await openFilters(FILTERS.trigger);
+    const section = within(dialog).getByRole("group", { name: LIST_FILTERS.sections.fill });
+
+    expect(within(section).getAllByRole("toolbar")).toHaveLength(1);
+    expect(within(section).getByRole("toolbar")).not.toHaveAccessibleName();
+    expect(
+      within(dialog).queryByRole("toolbar", { name: LIST_FILTERS.sections.fill }),
+    ).not.toBeInTheDocument();
   });
 
   it("commits the whole draft in one URL update on Apply", async () => {

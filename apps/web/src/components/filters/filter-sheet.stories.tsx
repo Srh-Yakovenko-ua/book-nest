@@ -120,7 +120,6 @@ function DemoFields({
     <>
       <FilterSection title="Статус читання">
         <ChipGroup
-          label="Статус читання"
           mode="multi"
           onValueChange={(statuses) => onChange({ statuses })}
           options={STORY.statuses}
@@ -129,7 +128,6 @@ function DemoFields({
       </FilterSection>
       <FilterSection description="Можна обрати кілька жанрів." title="Жанр">
         <ChipGroup
-          label="Жанр"
           mode="multi"
           onValueChange={(genres) => onChange({ genres })}
           options={STORY.genres}
@@ -205,13 +203,7 @@ function PresenceSection({ title }: { title: string }) {
   const [value, setValue] = useState("any");
   return (
     <FilterSection title={title}>
-      <ChipGroup
-        label={title}
-        mode="single"
-        onValueChange={setValue}
-        options={STORY.presence}
-        value={value}
-      />
+      <ChipGroup mode="single" onValueChange={setValue} options={STORY.presence} value={value} />
     </FilterSection>
   );
 }

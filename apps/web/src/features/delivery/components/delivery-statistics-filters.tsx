@@ -69,7 +69,6 @@ export function DeliveryStatisticsFilters({
     >
       <FilterSection title={t("status")}>
         <ChipGroup
-          label={t("status")}
           mode="single"
           onValueChange={(value) =>
             patchDraft({
@@ -109,7 +108,6 @@ export function DeliveryStatisticsFilters({
 
       <FilterSection title={t("currency")}>
         <ChipGroup
-          label={t("currency")}
           mode="single"
           onValueChange={(value) =>
             patchDraft({

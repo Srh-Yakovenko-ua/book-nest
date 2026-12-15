@@ -59,7 +59,6 @@ export function TagsAdvancedFilters({ onApply, value }: TagsAdvancedFiltersProps
     >
       <FilterSection title={t("sections.types")}>
         <ChipGroup
-          label={t("sections.types")}
           mode="multi"
           onValueChange={(next) => patchDraft({ type: parseAll(next, TagTypeSchema.options) })}
           options={TagTypeSchema.options.map((type) => ({ label: tType(type), value: type }))}
@@ -70,7 +69,7 @@ export function TagsAdvancedFilters({ onApply, value }: TagsAdvancedFiltersProps
 
       <FilterSection title={t("sections.colors")}>
         <div className="flex flex-col gap-2">
-          <ul aria-label={t("sections.colors")} className={PALETTE_SWATCH.grid}>
+          <ul className={PALETTE_SWATCH.grid}>
             {TAG_COLORS.map((color) => {
               const isSelected = draft.color.includes(color);
               return (

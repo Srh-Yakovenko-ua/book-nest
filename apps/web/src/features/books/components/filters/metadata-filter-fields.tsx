@@ -116,7 +116,6 @@ export function CoverFilterField({ label, onChange, value }: CoverFilterFieldPro
   return (
     <FilterSection title={label}>
       <PresenceFilterField
-        label={label}
         labels={{ any: t("all"), no: t("without"), yes: t("with") }}
         onChange={onChange}
         value={value}
