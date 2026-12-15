@@ -113,14 +113,18 @@ describe("FacetMultiselect", () => {
     ).toEqual(["Террі Пратчетт1", "Френк Герберт3", "Урсула Ле Гуїн2"]);
   });
 
-  it("falls back to the resolver and then to the raw value for values missing from the options", () => {
+  it("falls back to the resolver and then to the localized unavailable label for values missing from the options", () => {
     renderMultiselect({
       resolveLabel: (value) => (value === "author-9" ? "Анджей Сапковський" : undefined),
       value: ["author-9", "author-unknown"],
     });
 
     const chips = within(screen.getByRole("list", { name: "Автори" })).getAllByRole("listitem");
-    expect(chips.map((chip) => chip.textContent)).toEqual(["Анджей Сапковський", "author-unknown"]);
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      "Анджей Сапковський",
+      filters.unavailable.value,
+    ]);
+    expect(screen.queryByText("author-unknown")).not.toBeInTheDocument();
   });
 
   it("uses the resolved label in the trigger for a single value missing from the options", () => {

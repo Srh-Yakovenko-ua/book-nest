@@ -10,6 +10,7 @@ import type { FacetOptionsStatus } from "@/components/facet-multiselect";
 import { rangeLabel } from "@/lib/filter-chips";
 import { formatDate } from "@/lib/format";
 
+import { useQuotesFacetsStableOptions } from "../api/use-quotes-facets-stable-options";
 import {
   quoteBookIds,
   quoteCreatedRange,
@@ -38,11 +39,18 @@ export function useQuotesFilterChips({
   const tQuotes = useTranslations("quotes.activeFilters");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
+  const stableOptions = useQuotesFacetsStableOptions();
 
   const chips: ActiveFilterChip[] = [];
   const books = quoteBookIds(state);
-  const titleById = new Map((facets?.books ?? []).map((book) => [book.id, book.title]));
-  const nameById = new Map((facets?.authors ?? []).map((author) => [author.id, author.name]));
+  const titleById = new Map([
+    ...stableOptions.books.map((option) => [option.value, option.label] as const),
+    ...(facets?.books ?? []).map((book) => [book.id, book.title] as const),
+  ]);
+  const nameById = new Map([
+    ...stableOptions.authors.map((option) => [option.value, option.label] as const),
+    ...(facets?.authors ?? []).map((author) => [author.id, author.name] as const),
+  ]);
 
   function applyAdvanced(patch: Partial<QuotesAdvancedPatch>): void {
     onApplyAdvanced({

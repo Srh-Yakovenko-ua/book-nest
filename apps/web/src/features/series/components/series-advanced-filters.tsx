@@ -1,19 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-
-import type { FacetOption } from "@/components/facet-multiselect";
 
 import { NumberRangeField } from "@/components/filters/fields/number-range-field";
 import { FilterSection } from "@/components/filters/filter-section";
 import { FilterSheet } from "@/components/filters/filter-sheet";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { Slider } from "@/components/ui/slider";
-import { AuthorFilterField, GenreFilterField, useBookFacets } from "@/features/books";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { AuthorFilterField, GenreFilterField, useBookFilterFacets } from "@/features/books";
 import { useFilterDraft } from "@/hooks/use-filter-draft";
-import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import type { SeriesAdvancedFilters as SeriesAdvancedFiltersValue } from "../model/series-derive";
@@ -37,8 +32,6 @@ const SERIES_FILTER_BOUNDS = {
   progress: { max: 100, min: 0, step: 5 },
 } as const;
 
-const FACET_SEARCH_DEBOUNCE_MS = 250;
-
 export function SeriesAdvancedFilters({
   filters,
   onApply,
@@ -56,21 +49,7 @@ export function SeriesAdvancedFilters({
   });
   const { draft, patchDraft } = filterDraft;
 
-  const [authorTerm, setAuthorTerm] = useState("");
-  const debouncedAuthorTerm = useDebouncedValue(authorTerm, FACET_SEARCH_DEBOUNCE_MS);
-  const facets = useBookFacets("series", debouncedAuthorTerm);
-  const facetsStatus = facetOptionsStatus(facets);
-  const retryFacets = () => void facets.refetch();
-  const authorFacetOptions: FacetOption[] = (facets.data?.authors ?? []).map((author) => ({
-    count: author.count,
-    label: author.name,
-    value: author.id,
-  }));
-  const genreFacetOptions: FacetOption[] = (facets.data?.genres ?? []).map((genre) => ({
-    count: genre.count,
-    label: genre.name,
-    value: genre.key,
-  }));
+  const bookFacets = useBookFilterFacets("series");
 
   const { progress } = SERIES_FILTER_BOUNDS;
   const progressLow = draft.progressMin ?? progress.min;
@@ -91,21 +70,21 @@ export function SeriesAdvancedFilters({
       <GenreFilterField
         label={t("sections.genre")}
         onChange={(genres) => patchDraft({ genres })}
-        onRetry={retryFacets}
-        options={genreFacetOptions}
-        status={facetsStatus}
+        onRetry={bookFacets.retry}
+        options={bookFacets.genreOptions}
+        status={bookFacets.status}
         value={draft.genres}
       />
       <AuthorFilterField
-        isSearching={facets.isFetching}
+        isSearching={bookFacets.isSearching}
         label={t("sections.author")}
         onChange={(authorIds) => patchDraft({ authorIds })}
         onRememberName={onRememberAuthor}
-        onRetry={retryFacets}
-        onSearchChange={setAuthorTerm}
-        options={authorFacetOptions}
-        resolveLabel={resolveAuthorName}
-        status={facetsStatus}
+        onRetry={bookFacets.retry}
+        onSearchChange={bookFacets.searchAuthors}
+        options={bookFacets.authorOptions}
+        resolveLabel={(id) => bookFacets.authorName(id) ?? resolveAuthorName(id)}
+        status={bookFacets.status}
         value={draft.authorIds}
       />
 

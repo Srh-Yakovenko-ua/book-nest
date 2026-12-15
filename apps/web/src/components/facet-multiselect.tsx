@@ -69,6 +69,7 @@ export function FacetMultiselect({
 }: FacetMultiselectProps) {
   const t = useTranslations("common.filters");
   const tCommon = useTranslations("common");
+  const tUnavailable = useTranslations("common.filters.unavailable");
   const triggerId = useId();
   const labelId = `${triggerId}-label`;
   const valueId = `${triggerId}-value`;
@@ -88,7 +89,7 @@ export function FacetMultiselect({
       options.find((option) => option.value === optionValue)?.label ?? resolveLabel?.(optionValue);
     if (knownLabel !== undefined) return knownLabel;
     if (status === "pending") return tCommon("loading");
-    return fallbackLabel?.(optionValue) ?? optionValue;
+    return fallbackLabel?.(optionValue) ?? tUnavailable("value");
   }
 
   function listNotice(): ListNotice {

@@ -1,21 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-
-import type { FacetOption } from "@/components/facet-multiselect";
 
 import { FilterSection } from "@/components/filters/filter-section";
 import { FilterSheet } from "@/components/filters/filter-sheet";
 import { UiIcon } from "@/components/icons";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useFilterDraft } from "@/hooks/use-filter-draft";
 import { queuePriorities } from "@/lib/book-status";
-import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
-import { useBookFacets } from "../api/use-book-facets";
+import { useBookFilterFacets } from "../api/use-book-filter-facets";
 import {
   LIBRARY_AGE_CATEGORY_VALUES,
   LIBRARY_BOOK_TYPE_VALUES,
@@ -64,8 +59,6 @@ type ReadingQueueFiltersProps = {
   state: QueueFilterState;
 };
 
-const FACET_SEARCH_DEBOUNCE_MS = 250;
-
 export function ReadingQueueFilters({
   activeCount,
   onApply,
@@ -85,20 +78,7 @@ export function ReadingQueueFilters({
   });
   const { draft, patchDraft } = filterDraft;
 
-  const [authorTerm, setAuthorTerm] = useState("");
-  const debouncedAuthorTerm = useDebouncedValue(authorTerm, FACET_SEARCH_DEBOUNCE_MS);
-  const facets = useBookFacets("queue", debouncedAuthorTerm);
-  const authorFacetOptions: FacetOption[] = (facets.data?.authors ?? []).map((author) => ({
-    count: author.count,
-    label: author.name,
-    value: author.id,
-  }));
-  const genreFacetOptions: FacetOption[] = (facets.data?.genres ?? []).map((genre) => ({
-    count: genre.count,
-    label: genre.name,
-    value: genre.key,
-  }));
-  const retryFacets = () => void facets.refetch();
+  const bookFacets = useBookFilterFacets("queue");
 
   return (
     <FilterSheet
@@ -149,9 +129,9 @@ export function ReadingQueueFilters({
       <GenreFilterField
         label={t("sections.genre")}
         onChange={(genre) => patchDraft({ genre })}
-        onRetry={retryFacets}
-        options={genreFacetOptions}
-        status={facetOptionsStatus(facets)}
+        onRetry={bookFacets.retry}
+        options={bookFacets.genreOptions}
+        status={bookFacets.status}
         value={draft.genre}
       />
       <TagFilterField
@@ -175,15 +155,15 @@ export function ReadingQueueFilters({
         value={draft.language}
       />
       <AuthorFilterField
-        isSearching={facets.isFetching}
+        isSearching={bookFacets.isSearching}
         label={t("sections.author")}
         onChange={(author) => patchDraft({ author })}
         onRememberName={onRememberEntity}
-        onRetry={retryFacets}
-        onSearchChange={setAuthorTerm}
-        options={authorFacetOptions}
-        resolveLabel={resolveEntityName}
-        status={facetOptionsStatus(facets)}
+        onRetry={bookFacets.retry}
+        onSearchChange={bookFacets.searchAuthors}
+        options={bookFacets.authorOptions}
+        resolveLabel={(id) => bookFacets.authorName(id) ?? resolveEntityName(id)}
+        status={bookFacets.status}
         value={draft.author}
       />
       <PublisherFilterField

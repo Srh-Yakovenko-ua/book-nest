@@ -1,6 +1,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 
 import { hashKey } from "@tanstack/react-query";
+import { z } from "zod";
 
 import type { QueryKeyMatcher } from "@/lib/query-keys";
 import type {
@@ -20,6 +21,11 @@ import type {
 import type { LibraryBooksRetention } from "./use-books";
 
 export const BOOKS_ROOT = "/api/books";
+
+const BookFacetsScopeSchema = z.object({
+  publisher: z.string().optional(),
+  scope: z.string(),
+});
 
 export const bookKeys = {
   chapters: (id: string) => [...bookKeys.detail(id), "chapters"] as const,
@@ -62,6 +68,27 @@ export function matchesPublisherScopedBookKey(publisherId: string): QueryKeyMatc
   return (query) =>
     matchesBookKey(query) &&
     query.queryKey.some((part) => carriesPublisherScope({ part, publisherId }));
+}
+
+export function sharesBookFacetsScope({
+  next,
+  previous,
+}: {
+  next: QueryKey;
+  previous: QueryKey | undefined;
+}): boolean {
+  if (previous === undefined) return false;
+  if (previous[0] !== next[0]) return false;
+  const previousScope = bookFacetsScopeOf(previous);
+  const nextScope = bookFacetsScopeOf(next);
+  if (previousScope === null || nextScope === null) return false;
+  return previousScope.scope === nextScope.scope && previousScope.publisher === nextScope.publisher;
+}
+
+function bookFacetsScopeOf(queryKey: QueryKey) {
+  const [, params] = queryKey;
+  const parsed = BookFacetsScopeSchema.safeParse(params);
+  return parsed.success ? parsed.data : null;
 }
 
 function carriesPublisherScope({ part, publisherId }: { part: unknown; publisherId: string }) {

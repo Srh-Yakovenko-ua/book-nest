@@ -1,14 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-
-import type { FacetOption } from "@/components/facet-multiselect";
 
 import { FilterSheet } from "@/components/filters/filter-sheet";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useFilterDraft } from "@/hooks/use-filter-draft";
-import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import type {
@@ -18,7 +13,7 @@ import type {
 } from "../model/library-query";
 import type { UseLibraryQueryResult } from "../model/use-library-query";
 
-import { useBookFacets } from "../api/use-book-facets";
+import { useBookFilterFacets } from "../api/use-book-filter-facets";
 import {
   countLibraryAdvancedFilters,
   isLibraryAdvancedFilterValid,
@@ -66,8 +61,6 @@ type LibraryAdvancedFiltersProps = {
   state: LibraryQueryState;
 };
 
-const FACET_SEARCH_DEBOUNCE_MS = 250;
-
 export function LibraryAdvancedFilters({
   onRememberEntity,
   publisherContext,
@@ -87,24 +80,10 @@ export function LibraryAdvancedFilters({
   });
   const { draft, patchDraft } = filterDraft;
 
-  const [authorTerm, setAuthorTerm] = useState("");
-  const debouncedAuthorTerm = useDebouncedValue(authorTerm, FACET_SEARCH_DEBOUNCE_MS);
-  const facets = useBookFacets(
+  const bookFacets = useBookFilterFacets(
     scope === "favorites" ? "favorites" : scope,
-    debouncedAuthorTerm,
     publisherContext,
   );
-  const authorFacetOptions: FacetOption[] = (facets.data?.authors ?? []).map((author) => ({
-    count: author.count,
-    label: author.name,
-    value: author.id,
-  }));
-  const genreFacetOptions: FacetOption[] = (facets.data?.genres ?? []).map((genre) => ({
-    count: genre.count,
-    label: genre.name,
-    value: genre.key,
-  }));
-  const retryFacets = () => void facets.refetch();
 
   return (
     <FilterSheet
@@ -137,9 +116,9 @@ export function LibraryAdvancedFilters({
       <GenreFilterField
         label={t("sections.genre")}
         onChange={(genre) => patchDraft({ genre })}
-        onRetry={retryFacets}
-        options={genreFacetOptions}
-        status={facetOptionsStatus(facets)}
+        onRetry={bookFacets.retry}
+        options={bookFacets.genreOptions}
+        status={bookFacets.status}
         value={draft.genre}
       />
       <TagFilterField
@@ -163,15 +142,15 @@ export function LibraryAdvancedFilters({
         value={draft.language}
       />
       <AuthorFilterField
-        isSearching={facets.isFetching}
+        isSearching={bookFacets.isSearching}
         label={t("sections.author")}
         onChange={(author) => patchDraft({ author })}
         onRememberName={onRememberEntity}
-        onRetry={retryFacets}
-        onSearchChange={setAuthorTerm}
-        options={authorFacetOptions}
-        resolveLabel={resolveEntityName}
-        status={facetOptionsStatus(facets)}
+        onRetry={bookFacets.retry}
+        onSearchChange={bookFacets.searchAuthors}
+        options={bookFacets.authorOptions}
+        resolveLabel={(id) => bookFacets.authorName(id) ?? resolveEntityName(id)}
+        status={bookFacets.status}
         value={draft.author}
       />
       {publisherContext === undefined ? (

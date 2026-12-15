@@ -149,6 +149,7 @@ export function QuotesView() {
               counts={filterCounts}
               countsPending={facets.isPending}
               facets={facets.data}
+              facetsCurrent={facets.isSuccess && !facets.isPlaceholderData}
               facetsStatus={facetsStatus}
               filter={state.filter}
               onApplyAdvanced={applyAdvanced}

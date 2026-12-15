@@ -48,6 +48,7 @@ type FacetFieldProps = {
   onValueChange: (next: string[]) => void;
   options: readonly FacetOption[];
   resolveLabel?: (value: string) => string | undefined;
+  stableOptions?: readonly FacetOption[];
   value: string[];
 };
 
@@ -66,6 +67,7 @@ type NotesFilterFacets = {
   countsKnown: boolean;
   data: NotesArchiveFacets | undefined;
   onRetry: () => void;
+  stableOptions?: Readonly<Record<NotesFacetDimension, readonly FacetOption[]>>;
   status: FacetOptionsStatus;
 };
 
@@ -175,6 +177,7 @@ function CharacterField({ config, draft, facets, onChange }: DimensionFieldProps
         onValueChange={(character) => onChange({ character })}
         options={facets.data?.options.character ?? []}
         resolveLabel={facets.characterLabel}
+        stableOptions={facets.stableOptions?.character}
         value={draft.character}
       />
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
@@ -201,6 +204,7 @@ function DimensionField({
           facets={props.facets}
           onValueChange={(author) => props.onChange({ author })}
           options={props.facets.data?.options.author ?? []}
+          stableOptions={props.facets.stableOptions?.author}
           value={props.draft.author}
         />
       );
@@ -211,6 +215,7 @@ function DimensionField({
           facets={props.facets}
           onValueChange={(book) => props.onChange({ book })}
           options={props.facets.data?.options.book ?? []}
+          stableOptions={props.facets.stableOptions?.book}
           value={props.draft.book}
         />
       );
@@ -244,6 +249,7 @@ function DimensionField({
           facets={props.facets}
           onValueChange={(series) => props.onChange({ series })}
           options={props.facets.data?.options.series ?? []}
+          stableOptions={props.facets.stableOptions?.series}
           value={props.draft.series}
         />
       );
@@ -261,6 +267,7 @@ function FacetField({
   onValueChange,
   options,
   resolveLabel,
+  stableOptions,
   value,
 }: FacetFieldProps) {
   const t = useTranslations("notes.archive.advancedFilters");
@@ -283,8 +290,10 @@ function FacetField({
         countsKnown: facets.countsKnown,
         fallbackLabel,
         options,
+        optionsComplete: true,
         resolveLabel,
         selected: value,
+        stableOptions,
       })}
       placeholder={t(`fields.${dimension}.placeholder`)}
       resolveLabel={resolveLabel}

@@ -5,8 +5,6 @@ import type { Nullable } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import type { FacetOption } from "@/components/facet-multiselect";
-
 import { NumberRangeField } from "@/components/filters/fields/number-range-field";
 import { PresenceFilterField } from "@/components/filters/fields/presence-filter-field";
 import { FilterSection } from "@/components/filters/filter-section";
@@ -27,11 +25,9 @@ import {
   PublicationYearFilterField,
   PublisherFilterField,
   TagFilterField,
-  useBookFacets,
+  useBookFilterFacets,
 } from "@/features/books";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useFilterDraft } from "@/hooks/use-filter-draft";
-import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 import { isRangeValid } from "@/lib/filters/range-validation";
 import { cn } from "@/lib/utils";
@@ -66,8 +62,6 @@ type WishlistAdvancedFiltersProps = {
   storeOptions: WishlistFilterOption[];
 };
 
-const FACET_SEARCH_DEBOUNCE_MS = 250;
-
 export function WishlistAdvancedFilters({
   activeCount,
   onRememberEntity,
@@ -88,20 +82,7 @@ export function WishlistAdvancedFilters({
   const { draft, patchDraft } = filterDraft;
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const [authorTerm, setAuthorTerm] = useState("");
-  const debouncedAuthorTerm = useDebouncedValue(authorTerm, FACET_SEARCH_DEBOUNCE_MS);
-  const facets = useBookFacets("wishlist", debouncedAuthorTerm);
-  const authorFacetOptions: FacetOption[] = (facets.data?.authors ?? []).map((author) => ({
-    count: author.count,
-    label: author.name,
-    value: author.id,
-  }));
-  const genreFacetOptions: FacetOption[] = (facets.data?.genres ?? []).map((genre) => ({
-    count: genre.count,
-    label: genre.name,
-    value: genre.key,
-  }));
-  const retryFacets = () => void facets.refetch();
+  const bookFacets = useBookFilterFacets("wishlist");
 
   const priceHint = resolvePriceHint(draft.currency);
   const moreCount = countWishlistMoreFilters(draft);
@@ -208,9 +189,9 @@ export function WishlistAdvancedFilters({
       <GenreFilterField
         label={t("sections.genre")}
         onChange={(genre) => patchDraft({ genre })}
-        onRetry={retryFacets}
-        options={genreFacetOptions}
-        status={facetOptionsStatus(facets)}
+        onRetry={bookFacets.retry}
+        options={bookFacets.genreOptions}
+        status={bookFacets.status}
         value={draft.genre}
       />
       <TagFilterField
@@ -222,15 +203,15 @@ export function WishlistAdvancedFilters({
         value={draft.tag}
       />
       <AuthorFilterField
-        isSearching={facets.isFetching}
+        isSearching={bookFacets.isSearching}
         label={t("sections.author")}
         onChange={(author) => patchDraft({ author })}
         onRememberName={onRememberEntity}
-        onRetry={retryFacets}
-        onSearchChange={setAuthorTerm}
-        options={authorFacetOptions}
-        resolveLabel={resolveEntityName}
-        status={facetOptionsStatus(facets)}
+        onRetry={bookFacets.retry}
+        onSearchChange={bookFacets.searchAuthors}
+        options={bookFacets.authorOptions}
+        resolveLabel={(id) => bookFacets.authorName(id) ?? resolveEntityName(id)}
+        status={bookFacets.status}
         value={draft.author}
       />
       <PublisherFilterField
