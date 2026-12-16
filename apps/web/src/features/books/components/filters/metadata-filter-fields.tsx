@@ -90,7 +90,7 @@ export function BookTypeFilterField<TBookType extends BooksControllerListBookTyp
       >
         <SelectTrigger
           aria-labelledby={`${titleId} ${triggerId}`}
-          className="h-10 w-full data-[size=default]:h-10"
+          className="h-10 w-full data-[size=default]:h-10 max-sm:h-11 max-sm:data-[size=default]:h-11"
           id={triggerId}
           isClearable={value !== null}
           onClear={() => onChange(null)}

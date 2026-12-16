@@ -74,6 +74,7 @@ export function RatingFilterField({ label, onChange, value }: RangeFilterFieldPr
           {isAnyRating ? t("any") : `${low} – ${high}`}
         </p>
         <Slider
+          className="max-sm:py-5"
           max={max}
           min={min}
           onValueChange={([nextLow = min, nextHigh = max]) =>

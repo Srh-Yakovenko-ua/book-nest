@@ -432,6 +432,32 @@ describe("CharacterNotesTab legacy set of books", () => {
     expect(onClearBookSubset).not.toHaveBeenCalled();
     expect(screen.getByText(SUBSET_CHIP)).toBeInTheDocument();
   });
+
+  it("closes the drawer and drops its draft when the set of books changes", async () => {
+    const onClearBookSubset = vi.fn();
+    const { onUrlUpdate } = urlSpy();
+    const { presence, sections } = copy.archive.advancedFilters;
+    const firstBookOnly = { ...SUBSET.scope, bookIds: [BOOKS.first.id] };
+    const view = showTab({ ...SUBSET, onClearBookSubset, onUrlUpdate });
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.trigger }));
+    const drawer = within(await screen.findByRole("dialog", { name: FILTERS.title }));
+    const pageChoice = within(drawer.getByRole("group", { name: sections.hasPage }));
+    await userEvent.click(pageChoice.getByRole("radio", { name: presence.yes }));
+    expect(pageChoice.getByRole("radio", { name: presence.yes })).toBeChecked();
+
+    view.rerender(tab({ ...SUBSET, onClearBookSubset, onUrlUpdate, scope: firstBookOnly }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(lastListRequest().getAll("book")).toEqual([BOOKS.first.id]));
+    expect(lastListRequest().get("contextCharacterId")).toBe(CHARACTER.id);
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+    expect(onClearBookSubset).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: FILTERS.trigger }));
+    const reopened = within(await screen.findByRole("dialog", { name: FILTERS.title }));
+    const reopenedPageChoice = within(reopened.getByRole("group", { name: sections.hasPage }));
+    expect(reopenedPageChoice.getByRole("radio", { name: presence.any })).toBeChecked();
+  });
 });
 
 describe("CharacterNotesTab own notes", () => {

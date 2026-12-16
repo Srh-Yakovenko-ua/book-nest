@@ -146,7 +146,7 @@ export function ListAdvancedFilters({ id, setState, state }: ListAdvancedFilters
         >
           <SelectTrigger
             aria-labelledby={`${queueIds.title} ${queueIds.trigger}`}
-            className="h-10 w-full data-[size=default]:h-10"
+            className="h-10 w-full data-[size=default]:h-10 max-sm:h-11 max-sm:data-[size=default]:h-11"
             clearLabel={tCommon("clear")}
             id={queueIds.trigger}
             isClearable={draft.inQueue !== null}
@@ -171,7 +171,7 @@ export function ListAdvancedFilters({ id, setState, state }: ListAdvancedFilters
         >
           <SelectTrigger
             aria-labelledby={`${favoriteIds.title} ${favoriteIds.trigger}`}
-            className="h-10 w-full data-[size=default]:h-10"
+            className="h-10 w-full data-[size=default]:h-10 max-sm:h-11 max-sm:data-[size=default]:h-11"
             clearLabel={tCommon("clear")}
             id={favoriteIds.trigger}
             isClearable={draft.isFavorite !== null}

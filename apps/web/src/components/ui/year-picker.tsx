@@ -21,6 +21,7 @@ type YearPickerClearProps = { clearable: false } | { clearable?: true; clearLabe
 
 type YearPickerProps = YearPickerClearProps & {
   ariaLabel?: string;
+  className?: string;
   describedBy?: string;
   id: string;
   invalid?: boolean;
@@ -35,6 +36,7 @@ type YearPickerProps = YearPickerClearProps & {
 
 export function YearPicker({
   ariaLabel,
+  className,
   describedBy,
   id,
   invalid,
@@ -81,7 +83,7 @@ export function YearPicker({
           aria-label={
             ariaLabel === undefined || value === null ? ariaLabel : `${ariaLabel}, ${value}`
           }
-          className={cn(triggerClassName, isClearShown && "pr-9")}
+          className={cn(triggerClassName, isClearShown && "pr-9", className)}
           id={id}
           type="button"
         >

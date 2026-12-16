@@ -274,7 +274,7 @@ describe("BookCharactersTab contextual roster", () => {
 
     await screen.findByText("Тут поки немає персонажів");
 
-    expect(screen.queryByPlaceholderText("Пошук у цій книзі...")).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Пошук у цій книзі…")).not.toBeInTheDocument();
   });
 
   it("keeps the toolbar and offers a search reset when a search finds nothing", async () => {
@@ -283,7 +283,7 @@ describe("BookCharactersTab contextual roster", () => {
     renderTab("characterSearch=zzz");
 
     expect(await screen.findByText("Нічого не знайдено")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Пошук у цій книзі...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Пошук у цій книзі…")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Очистити пошук/ }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Додати персонажа" })).toHaveLength(1);
   });

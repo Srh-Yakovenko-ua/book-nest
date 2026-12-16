@@ -88,7 +88,7 @@ export function DeliveryStatisticsFilters({
         <Select onValueChange={(store) => patchDraft({ store })} value={draft.store}>
           <SelectTrigger
             aria-labelledby={`${storeTitleId} ${storeTriggerId}`}
-            className="h-10 w-full data-[size=default]:h-10"
+            className="h-10 w-full data-[size=default]:h-10 max-sm:h-11 max-sm:data-[size=default]:h-11"
             disabled={storeOptions.length === 0}
             id={storeTriggerId}
             isClearable={draft.store !== ""}

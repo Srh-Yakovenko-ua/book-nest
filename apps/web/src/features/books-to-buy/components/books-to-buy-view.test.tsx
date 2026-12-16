@@ -582,6 +582,11 @@ describe("BooksToBuyView filter chip names", () => {
 
 describe("BooksToBuyView filter panel", () => {
   const PRICE_SECTION = messages.booksToBuy.filters.sections.price;
+  const CURRENCY_LABEL = messages.booksToBuy.filters.currencyLabel;
+  const UAH_CHIP_REMOVAL = FILTERS.removeFilter.replace(
+    "{label}",
+    LIBRARY_CHIPS.groupValue.replace("{group}", CURRENCY_LABEL).replace("{value}", "UAH"),
+  );
 
   function priceBounds(panel: HTMLElement) {
     const priceSection = within(panel).getByRole("group", { name: PRICE_SECTION });
@@ -649,5 +654,44 @@ describe("BooksToBuyView filter panel", () => {
     expect(url?.get("priceMin")).toBe("100");
     expect(url?.get("priceMax")).toBe("500");
     expect(url?.get("currency")).toBe("UAH");
+  });
+
+  it("clears the price together with the removed currency chip in one URL update", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderWishlist("?currency=UAH&priceMin=500&priceMax=1000", onUrlUpdate);
+    const chips = within(await screen.findByRole("group", { name: FILTERS.activeLabel }));
+
+    await userEvent.click(await chips.findByRole("button", { name: UAH_CHIP_REMOVAL }));
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalledTimes(1));
+    const url = onUrlUpdate.mock.lastCall?.[0].searchParams;
+    expect(url?.has("currency")).toBe(false);
+    expect(url?.has("priceMin")).toBe(false);
+    expect(url?.has("priceMax")).toBe(false);
+  });
+
+  it("drops the old range when the draft switches to another currency", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    renderWishlist("?currency=UAH&priceMin=500&priceMax=1000", onUrlUpdate);
+    const dialog = await openPanel();
+    const currencies = within(within(dialog).getByRole("toolbar", { name: CURRENCY_LABEL }));
+
+    await userEvent.click(currencies.getByRole("button", { name: "UAH" }));
+    await userEvent.click(currencies.getByRole("button", { name: "EUR" }));
+
+    const { from, to } = priceBounds(dialog);
+    expect(from).toHaveValue("");
+    expect(to).toHaveValue("");
+    expect(from).toBeEnabled();
+    expect(to).toBeEnabled();
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalledTimes(1));
+    const url = onUrlUpdate.mock.lastCall?.[0].searchParams;
+    expect(url?.get("currency")).toBe("EUR");
+    expect(url?.has("priceMin")).toBe(false);
+    expect(url?.has("priceMax")).toBe(false);
   });
 });

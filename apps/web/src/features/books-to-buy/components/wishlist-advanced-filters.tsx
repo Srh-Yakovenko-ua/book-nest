@@ -28,6 +28,7 @@ import {
   useBookFilterFacets,
 } from "@/features/books";
 import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { withCurrencySelection } from "@/lib/filters/currency-price";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 import { isRangeValid } from "@/lib/filters/range-validation";
 import { cn } from "@/lib/utils";
@@ -121,9 +122,12 @@ export function WishlistAdvancedFilters({
           label={t("currencyLabel")}
           mode="multi"
           onValueChange={(next) =>
-            patchDraft({
-              currency: WISHLIST_CURRENCY_VALUES.filter((value) => next.includes(value)),
-            })
+            patchDraft(
+              withCurrencySelection(
+                draft,
+                WISHLIST_CURRENCY_VALUES.filter((value) => next.includes(value)),
+              ),
+            )
           }
           options={WISHLIST_CURRENCY_VALUES.map((value) => ({ label: value, value }))}
           size="sm"

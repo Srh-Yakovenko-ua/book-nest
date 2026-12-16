@@ -163,7 +163,7 @@ export function LibraryEntityMultiselect({
             <CommandPrimitive.Input
               aria-expanded={open}
               autoComplete="off"
-              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground"
+              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground max-sm:-my-2 max-sm:h-11"
               id={id}
               onClick={() => setOpen(true)}
               onFocus={() => setOpen(true)}

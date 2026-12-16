@@ -6,6 +6,7 @@ import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 import type { DeliveryReadControllerInTransitListFilter } from "@/shared/api/generated/model";
 
 import { closedRangeLabel, isStorableOrderId, rangeLabel, storableDay } from "@/lib/filter-chips";
+import { withCurrencySelection } from "@/lib/filters/currency-price";
 import { formatDate } from "@/lib/format";
 
 import type { DeliveryAdvancedState } from "./in-transit-params";
@@ -185,7 +186,13 @@ export function useInTransitFilterChips({
       key: `currency:${value}`,
       label: value,
       onRemove: () =>
-        onApplyAdvanced({ ...state, currency: state.currency.filter((item) => item !== value) }),
+        onApplyAdvanced({
+          ...state,
+          ...withCurrencySelection(
+            state,
+            state.currency.filter((item) => item !== value),
+          ),
+        }),
     });
   }
 

@@ -154,7 +154,7 @@ export function FacetMultiselect({
         <PopoverTrigger asChild>
           <Button
             aria-labelledby={`${labelId} ${valueId}`}
-            className="h-10 w-full justify-between"
+            className="h-10 w-full justify-between max-sm:h-11"
             type="button"
             variant="secondary"
           >

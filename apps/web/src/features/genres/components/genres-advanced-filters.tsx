@@ -91,6 +91,7 @@ export function GenresAdvancedFilters({
               : `${formatNumber(ratingLow, locale, RATING_FORMAT)} – ${formatNumber(ratingHigh, locale, RATING_FORMAT)}`}
           </p>
           <Slider
+            className="max-sm:py-5"
             max={rating.max}
             min={rating.min}
             onValueChange={([low = rating.min, high = rating.max]) =>
