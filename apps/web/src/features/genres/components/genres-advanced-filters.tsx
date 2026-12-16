@@ -17,11 +17,6 @@ import type { GenresAdvancedFilters as GenresAdvancedFiltersValue } from "../mod
 
 import { GENRES_QUERY, isGenresAdvancedFilterValid } from "../model/genres-query";
 
-const RATING_FORMAT = {
-  maximumFractionDigits: 1,
-  minimumFractionDigits: 1,
-} as const satisfies Intl.NumberFormatOptions;
-
 type GenresAdvancedFiltersProps = {
   activeCount: number;
   groups: GenreGroupFacet[] | undefined;
@@ -88,7 +83,7 @@ export function GenresAdvancedFilters({
           <p className="text-sm text-muted-foreground tabular-nums">
             {ratingIsAny
               ? t("rating.any")
-              : `${formatNumber(ratingLow, locale, RATING_FORMAT)} – ${formatNumber(ratingHigh, locale, RATING_FORMAT)}`}
+              : `${formatNumber(ratingLow, locale, GENRES_QUERY.ratingFormat)} – ${formatNumber(ratingHigh, locale, GENRES_QUERY.ratingFormat)}`}
           </p>
           <Slider
             className="max-sm:py-5"

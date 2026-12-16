@@ -3,7 +3,7 @@
 import type { TagCatalogListItem } from "@app/shared";
 import type { Ref } from "react";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
@@ -12,7 +12,6 @@ import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@/lib/assert-never";
-import { formatNumber } from "@/lib/format";
 
 import type { TagsListState } from "../model/tags-list-state";
 import type { TagsViewMode } from "../model/tags-query";
@@ -56,6 +55,7 @@ export function TagsCatalog({
   view,
 }: TagsCatalogProps) {
   const t = useTranslations("tags.states");
+  const tFilters = useTranslations("common.filters");
 
   switch (state.kind) {
     case "all-used": {
@@ -71,13 +71,12 @@ export function TagsCatalog({
       const entry: EmptyStateEntry = {
         desc: t("contextualEmpty.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: t("contextualEmpty.clearAll") },
-        ...(state.hasSearch
-          ? { secondary: { icon: "search", label: t("contextualEmpty.clearSearch") } }
-          : {}),
+        primary: state.hasFilters
+          ? { icon: "x", label: tFilters("clearAll") }
+          : { icon: "x", label: t("contextualEmpty.clearSearch") },
         title: t("contextualEmpty.title"),
       };
-      return <EmptyState onPrimary={onClearAll} onSecondary={onClearSearch} state={entry} />;
+      return <EmptyState onPrimary={state.hasFilters ? onClearAll : onClearSearch} state={entry} />;
     }
     case "error": {
       const entry: EmptyStateEntry = {
@@ -164,7 +163,6 @@ function TagsList({
   view: TagsViewMode;
 }) {
   const t = useTranslations("tags.catalog");
-  const locale = useLocale();
 
   return (
     <div className="flex flex-col gap-4">
@@ -185,13 +183,6 @@ function TagsList({
           ))}
         </ul>
       </RefreshingRegion>
-
-      <p aria-atomic className="text-center text-sm text-muted-foreground" role="status">
-        {t("counter", {
-          shown: formatNumber(state.items.length, locale),
-          total: formatNumber(state.total, locale),
-        })}
-      </p>
 
       <InfiniteScrollFooter
         errorLabel={t("loadMoreError")}

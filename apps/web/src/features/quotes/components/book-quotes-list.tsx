@@ -24,7 +24,7 @@ const BOOK_QUOTES_LIST = {
 
 type BookQuotesListProps = {
   onAddQuote: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
   onClearSearch: () => void;
   onLoadMore: () => void;
   onRetry: () => void;
@@ -34,7 +34,7 @@ type BookQuotesListProps = {
 
 export function BookQuotesList({
   onAddQuote,
-  onClearFilters,
+  onClearAll,
   onClearSearch,
   onLoadMore,
   onRetry,
@@ -44,7 +44,8 @@ export function BookQuotesList({
   const emptyCopy = useBookQuotesEmptyCopy();
   const emptyActions = {
     book: onAddQuote,
-    filters: onClearFilters,
+    filters: onClearAll,
+    mixed: onClearAll,
     search: onClearSearch,
   } satisfies Record<BookQuotesEmptyReason, () => void>;
 

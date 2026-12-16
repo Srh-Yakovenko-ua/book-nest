@@ -172,7 +172,6 @@ export function useCharacterHubNavigation(appearances: readonly BookCharacterVie
 
   return {
     booksList: { memory: booksListMemory, onQueryChange: setBooksQuery, query: booksQuery },
-    clearNoteBookSubset: () => void setLocation({ noteBook: null }),
     location,
     openAll,
     openBook,

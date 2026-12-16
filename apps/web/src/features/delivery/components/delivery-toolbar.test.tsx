@@ -2,7 +2,9 @@ import "@testing-library/jest-dom/vitest";
 
 import type { ComponentProps } from "react";
 
-import { describe, expect, it, vi } from "vitest";
+import { createTranslator } from "next-intl";
+import { act, createRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
@@ -13,6 +15,17 @@ import { DELIVERY_ADVANCED_EMPTY } from "../model/in-transit-params";
 import { DeliveryToolbar } from "./delivery-toolbar";
 
 const filterCopy = messages.common.filters;
+const collection = messages.common.collection;
+const searchCopy = messages.delivery.search;
+const sortCopy = messages.delivery.sort;
+const deliveryResults = createTranslator({ locale: "uk", messages, namespace: "delivery.results" });
+
+const READY_RESULTS: ComponentProps<typeof DeliveryToolbar>["results"] = {
+  counts: { baseTotal: 12, filteredTotal: 12, loadedCount: 12 },
+  hasCriteria: false,
+  loadedOrders: 4,
+  status: "ready",
+};
 
 const FILTER_COUNTS = {
   all: 12,
@@ -41,31 +54,32 @@ function removeFilterName(label: string): string {
 function renderToolbar(overrides: Partial<ComponentProps<typeof DeliveryToolbar>> = {}) {
   const onApplyAdvanced = vi.fn();
   const onClearAll = vi.fn();
+  const onClearSearch = vi.fn();
   const onFilterChange = vi.fn();
+  const onSearch = vi.fn();
   const onSortChange = vi.fn();
 
   renderWithProviders(
     <DeliveryToolbar
       advanced={DELIVERY_ADVANCED_EMPTY}
       advancedCount={0}
-      counterLabel="12 книжок"
       filter="all"
-      isPending={false}
-      isRefreshing={false}
-      loadingLabel="Завантаження"
       onApplyAdvanced={onApplyAdvanced}
       onClearAll={onClearAll}
-      onClearSearch={vi.fn()}
+      onClearSearch={onClearSearch}
       onFilterChange={onFilterChange}
-      onSearch={vi.fn()}
+      onSearch={onSearch}
       onSortChange={onSortChange}
+      results={READY_RESULTS}
+      searchInputRef={createRef<HTMLInputElement>()}
+      searchResetKey={0}
       searchValue=""
       sort="closest_delivery"
       {...overrides}
     />,
   );
 
-  return { onApplyAdvanced, onClearAll, onFilterChange, onSortChange };
+  return { onApplyAdvanced, onClearAll, onClearSearch, onFilterChange, onSearch, onSortChange };
 }
 
 describe("DeliveryToolbar quick filters", () => {
@@ -307,13 +321,13 @@ describe("DeliveryToolbar sorting", () => {
   it("shortens the same order down to a chip on the mobile trigger", () => {
     renderToolbar({ sort: "newest_orders" });
 
-    expect(screen.getByRole("button", { name: "Сортування" })).toHaveTextContent("Замовлення ↓");
+    expect(screen.getByRole("button", { name: /^Сортування: / })).toHaveTextContent("Замовлення ↓");
   });
 
   it("groups the orders by criterion inside the drawer", async () => {
     renderToolbar();
 
-    await userEvent.click(screen.getByRole("button", { name: "Сортування" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Сортування: / }));
 
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("Дата замовлення")).toBeInTheDocument();
@@ -325,12 +339,121 @@ describe("DeliveryToolbar sorting", () => {
   it("asks for the picked order and closes the drawer", async () => {
     const { onSortChange } = renderToolbar();
 
-    await userEvent.click(screen.getByRole("button", { name: "Сортування" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Сортування: / }));
 
     const sheet = await screen.findByRole("dialog");
     await userEvent.click(within(sheet).getByText("Спочатку нові"));
 
     expect(onSortChange).toHaveBeenCalledWith("newest_orders");
     await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
+  });
+});
+
+describe("DeliveryToolbar order-total sort gate", () => {
+  it("holds the order-total sort back while two currencies are picked", async () => {
+    renderToolbar({ advanced: advancedState({ currency: ["UAH", "EUR"] }) });
+
+    await userEvent.click(screen.getByRole("combobox", { name: collection.sort.label }));
+
+    const priceName = new RegExp(sortCopy.options.price);
+    const option = await screen.findByRole("option", { name: priceName });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).toHaveTextContent(sortCopy.pickOneCurrency);
+  });
+
+  it("offers the order-total sort once exactly one currency is picked", async () => {
+    renderToolbar({ advanced: advancedState({ currency: ["UAH"] }) });
+
+    await userEvent.click(screen.getByRole("combobox", { name: collection.sort.label }));
+
+    const option = await screen.findByRole("option", { name: sortCopy.options.price });
+    expect(option).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("holds the order-total sort back in the drawer as well", async () => {
+    renderToolbar();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${collection.sort.label}: `) }),
+    );
+
+    const sheet = await screen.findByRole("dialog", { name: collection.sort.sheetTitle });
+    const priceName = new RegExp(`^${sortCopy.mobile.options.price}`);
+    expect(within(sheet).getByRole("radio", { name: priceName })).toBeDisabled();
+  });
+
+  it("titles the drawer with the shared sort heading and description", async () => {
+    renderToolbar();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${collection.sort.label}: `) }),
+    );
+
+    const sheet = await screen.findByRole("dialog", { name: collection.sort.sheetTitle });
+    expect(sheet).toHaveAccessibleDescription(collection.sort.sheetDescription);
+  });
+});
+
+describe("DeliveryToolbar search", () => {
+  it("returns focus to the search field after its clear button", async () => {
+    const { onClearSearch } = renderToolbar({ searchValue: "Хобіт" });
+
+    await userEvent.click(screen.getByRole("button", { name: collection.search.clear }));
+
+    expect(screen.getByRole("textbox", { name: searchCopy.label })).toHaveFocus();
+    expect(onClearSearch).toHaveBeenCalledOnce();
+  });
+
+  it("offers clear all next to the results when a search and a quick filter leave no chips", async () => {
+    const { onClearAll } = renderToolbar({ filter: "delayed", searchValue: "Хобіт" });
+
+    await userEvent.click(screen.getByRole("button", { name: filterCopy.clearAll }));
+
+    expect(onClearAll).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: searchCopy.label })).toHaveFocus();
+  });
+});
+
+describe("DeliveryToolbar search timing", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("clears the applied search 300 ms after deleting down to one character", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { onSearch } = renderToolbar({ searchValue: "Хоб" });
+
+    const search = screen.getByRole("textbox", { name: searchCopy.label });
+    await user.type(search, "{Backspace}{Backspace}");
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(onSearch).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(onSearch.mock.calls).toEqual([[""]]);
+  });
+});
+
+describe("DeliveryToolbar results", () => {
+  it("counts the books and the orders they sit in as separate units", () => {
+    renderToolbar();
+
+    const status = screen.getByRole("status");
+    expect(within(status).getByText(deliveryResults("total", { count: 12 }))).toBeInTheDocument();
+    expect(within(status).getByText(deliveryResults("orders", { count: 4 }))).toBeInTheDocument();
+  });
+
+  it("drops the stale order count while new results load", () => {
+    renderToolbar({ results: { ...READY_RESULTS, status: "updating" } });
+
+    const status = screen.getByRole("status");
+    const staleOrders = deliveryResults("orders", { count: 4 });
+    expect(status).toHaveTextContent(collection.results.updating);
+    expect(within(status).queryByText(staleOrders)).not.toBeInTheDocument();
   });
 });

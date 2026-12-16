@@ -2,18 +2,18 @@
 
 import type { Nullable } from "@app/shared";
 
-import { LayoutGrid, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { CollectionSortOption } from "@/components/catalog/responsive-sort-control";
+import type { CollectionResultsStatusKind } from "@/lib/collection-results";
+
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { CollectionViewSwitch } from "@/components/catalog/collection-view-switch";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
+import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { Segmented } from "@/components/ui/segmented";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 import type { GoalsQueryState, GoalsSort, GoalsStatus, GoalsViewMode } from "../model/goals-query";
 
@@ -21,10 +21,16 @@ import { GOALS_QUERY } from "../model/goals-query";
 
 const ALL_STATUSES_CHIP = "all";
 
+export type GoalsResults = {
+  counts: CollectionResultCounts;
+  status: CollectionResultsStatusKind;
+};
+
 type GoalsToolbarProps = {
   onSortChange: (value: GoalsSort) => void;
   onStatusChange: (value: Nullable<GoalsStatus>) => void;
   onViewChange: (value: GoalsViewMode) => void;
+  results: GoalsResults;
   state: GoalsQueryState;
 };
 
@@ -32,10 +38,10 @@ export function GoalsToolbar({
   onSortChange,
   onStatusChange,
   onViewChange,
+  results,
   state,
 }: GoalsToolbarProps) {
   const t = useTranslations("goals.catalog");
-  const tCommon = useTranslations("common");
 
   const statusOptions = [
     { label: t("filters.all"), value: ALL_STATUSES_CHIP },
@@ -45,70 +51,52 @@ export function GoalsToolbar({
     })),
   ];
 
+  const sortOptions: CollectionSortOption<GoalsSort>[] = GOALS_QUERY.sortOptions.map((value) => ({
+    label: t(`sort.${value}`),
+    triggerLabel: t(`sort.trigger.${value}`),
+    value,
+  }));
+
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <div className="-mx-1 -my-1 no-scrollbar min-w-0 overflow-x-auto px-1 py-1">
-        <ChipGroup
-          className="flex-nowrap"
-          label={t("filters.label")}
-          mode="single"
-          onValueChange={(next) =>
-            onStatusChange(GOALS_QUERY.statusOptions.find((status) => status === next) ?? null)
-          }
-          options={statusOptions}
-          size="sm"
-          value={state.status ?? ALL_STATUSES_CHIP}
+    <CollectionToolbar
+      quickFilters={
+        <QuickFiltersRow>
+          <ChipGroup
+            label={t("filters.label")}
+            mode="single"
+            onValueChange={(next) =>
+              onStatusChange(GOALS_QUERY.statusOptions.find((status) => status === next) ?? null)
+            }
+            options={statusOptions}
+            size="sm"
+            value={state.status ?? ALL_STATUSES_CHIP}
+          />
+        </QuickFiltersRow>
+      }
+      results={
+        <CollectionResultsStatus
+          counts={results.counts}
+          hasCriteria={state.status !== null}
+          labels={{
+            found: (count) => t("results.found", { count }),
+            foundPartial: ({ loaded, total }) => t("results.foundPartial", { loaded, total }),
+            partial: ({ loaded, total }) => t("results.partial", { loaded, total }),
+            total: (count) => t("results.total", { count }),
+          }}
+          status={results.status}
         />
-      </div>
-
-      <div className="flex w-full items-center gap-2 sm:gap-2.5 lg:w-auto">
-        <div className="min-w-0 flex-1 sm:w-72 sm:flex-none">
-          <Select
-            onValueChange={(next) => {
-              const sort = GOALS_QUERY.sortOptions.find((option) => option === next);
-              if (sort !== undefined) onSortChange(sort);
-            }}
-            value={state.sort}
-          >
-            <SelectTrigger
-              aria-label={t("sort.label")}
-              className="h-10 w-full data-[size=default]:h-10"
-              clearLabel={tCommon("clear")}
-              isClearable={state.sort !== GOALS_QUERY.sortDefault}
-              onClear={() => onSortChange(GOALS_QUERY.sortDefault)}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {GOALS_QUERY.sortOptions.map((sort) => (
-                <SelectItem key={sort} value={sort}>
-                  {t(`sort.${sort}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <Segmented
-          className="ml-auto sm:ml-0"
-          label={t("view.label")}
-          onValueChange={(next) => onViewChange(next === "list" ? "list" : "grid")}
-          options={[
-            {
-              icon: <LayoutGrid />,
-              label: <span className="max-sm:sr-only">{t("view.grid")}</span>,
-              value: "grid",
-            },
-            {
-              icon: <List />,
-              label: <span className="max-sm:sr-only">{t("view.list")}</span>,
-              value: "list",
-            },
-          ]}
-          size="toolbar"
-          value={state.view}
+      }
+      sort={
+        <ResponsiveSortControl
+          defaultValue={GOALS_QUERY.sortDefault}
+          label={t("sort.label")}
+          onChange={onSortChange}
+          options={sortOptions}
+          value={state.sort}
         />
-      </div>
-    </div>
+      }
+      variant="full"
+      view={<CollectionViewSwitch onChange={onViewChange} value={state.view} />}
+    />
   );
 }

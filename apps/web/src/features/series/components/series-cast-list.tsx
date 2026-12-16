@@ -7,6 +7,7 @@ import { useQueryState } from "nuqs";
 
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
@@ -50,13 +51,19 @@ export function SeriesCastList({ contextBookId, seriesId }: SeriesCastListProps)
   return (
     <div className="@container/cast flex flex-col gap-5">
       {isEmptyCast ? null : (
-        <DebouncedSearchInput
-          clearLabel={t("searchClear")}
-          label={t("searchLabel")}
-          onClear={() => void setSearch(null)}
-          onSearch={(value) => void setSearch(value)}
-          placeholder={t("searchPlaceholder")}
-          value={search}
+        <CollectionToolbar
+          search={
+            <DebouncedSearchInput
+              clearLabel={t("searchClear")}
+              label={t("searchLabel")}
+              onClear={() => void setSearch(null)}
+              onSearch={(value) => void setSearch(value)}
+              placeholder={t("searchPlaceholder")}
+              size="collection"
+              value={search}
+            />
+          }
+          variant="detail"
         />
       )}
       <SeriesCastContent

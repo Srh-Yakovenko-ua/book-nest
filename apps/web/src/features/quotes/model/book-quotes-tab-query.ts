@@ -29,7 +29,7 @@ export type BookQuotesTabState = inferParserType<typeof BOOK_QUOTES_TAB_PARSERS>
 type BookQuotesTabResetPatch = Partial<Record<keyof BookQuotesTabState, null>>;
 
 export const BOOK_QUOTES_TAB_RESET = {
-  filters: { quoteFilter: null },
+  all: { quoteFilter: null, quoteQ: null },
   search: { quoteQ: null },
 } satisfies Record<string, BookQuotesTabResetPatch>;
 
@@ -64,10 +64,4 @@ export function toBookQuotesListParams(
     pageSize: BOOK_QUOTES_TAB.pageSize,
     sort: state.quoteSort,
   };
-}
-
-export function toBookQuotesTabSort(value: string): BookQuotesTabSort {
-  return (
-    BOOK_QUOTES_TAB.sortOptions.find((option) => option === value) ?? BOOK_QUOTES_TAB.sortDefault
-  );
 }

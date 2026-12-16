@@ -66,6 +66,7 @@ const quickFilters = messages.loans.quickFilters;
 const advanced = messages.loans.advancedFilters;
 const activeFilters = messages.loans.activeFilters;
 const filters = messages.common.filters;
+const collection = messages.common.collection;
 const row = messages.loans.row;
 const sort = messages.loans.sort;
 const upcoming = messages.loans.sidebar.upcoming;
@@ -247,7 +248,7 @@ describe("LoansView", () => {
 
     renderLoans("borrowed_from_someone");
 
-    expect(await screen.findByText("Показано 10 із 12 книг")).toBeInTheDocument();
+    expect(await screen.findByText("Показано 10 з 12 книг")).toBeInTheDocument();
   });
 
   it("leads the borrowed card with the term and the owner", async () => {
@@ -495,6 +496,23 @@ describe("LoansView", () => {
     expect(within(sheet).getByText(sort.lent.person)).toBeInTheDocument();
     expect(within(sheet).queryByText(sort.borrowed.loan_date)).not.toBeInTheDocument();
     expect(within(sheet).queryByText(sort.borrowed.person)).not.toBeInTheDocument();
+  });
+
+  it("puts the sort ahead of the filters in the toolbar", async () => {
+    mockLoans([loanItem("borrowed_from_someone", "Гобіт")]);
+
+    renderLoans("borrowed_from_someone");
+
+    const filtersTrigger = await screen.findByRole("button", { name: new RegExp(filters.trigger) });
+    const sortControls = [
+      screen.getByRole("button", { name: new RegExp(`^${collection.sort.label}: `) }),
+      screen.getByRole("combobox", { name: collection.sort.label }),
+    ];
+    for (const sortControl of sortControls) {
+      expect(sortControl.compareDocumentPosition(filtersTrigger)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
   });
 
   it("shows the next loans in place instead of paging through them", async () => {
@@ -1068,6 +1086,33 @@ describe("LoansView", () => {
 
     expect(push).toHaveBeenCalledWith("/loans/lent");
   });
+
+  it("sends the reader to the borrowed page when nothing is lent out", async () => {
+    mockLoans([], { borrowed: { ...EMPTY_DIRECTION_SUMMARY, totalCount: 4 } });
+
+    renderLoans("lent_to_someone");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.states.typeEmpty.lent.openOther }),
+    );
+
+    expect(push).toHaveBeenCalledWith("/loans/borrowed");
+  });
+
+  it("hides the lent toolbar when nothing is lent out, however many books are borrowed", async () => {
+    mockLoans([], { borrowed: { ...EMPTY_DIRECTION_SUMMARY, totalCount: 4 } });
+
+    renderLoans("lent_to_someone");
+
+    await screen.findByRole("button", { name: copy.states.typeEmpty.lent.openOther });
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel.lent }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: new RegExp(filters.trigger) }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: collection.sort.label })).not.toBeInTheDocument();
+  });
 });
 
 describe("LoansView quick filter counts", () => {
@@ -1279,20 +1324,21 @@ describe("LoansView advanced filters", () => {
     });
   });
 
-  it("clears the search from its own chip without touching the filters", async () => {
+  it("clears the search from its field without touching the filters", async () => {
     mockLoans([loanItem("lent_to_someone", "Дюна")]);
 
     renderLoans("lent_to_someone", "q=дюна&reminder=off");
 
-    const searchLabel = activeFilters.search.replace("{query}", "дюна");
-    await screen.findByText(searchLabel);
-    await userEvent.click(
-      screen.getByRole("button", { name: filters.removeFilter.replace("{label}", searchLabel) }),
-    );
+    await screen.findByText("Дюна");
+    const search = screen.getByRole("textbox", { name: copy.toolbar.searchLabel.lent });
+    expect(search).toHaveValue("дюна");
+    await userEvent.click(screen.getByRole("button", { name: collection.search.clear }));
 
     await waitFor(() => {
-      expect(screen.queryByText(searchLabel)).not.toBeInTheDocument();
+      expect(listUrls().at(-1)).not.toContain("search=");
     });
+    expect(search).toHaveValue("");
+    expect(listUrls().at(-1)).toContain("reminder=off");
     expect(screen.getByText(activeFilters.reminder.off)).toBeInTheDocument();
   });
 
@@ -1314,6 +1360,21 @@ describe("LoansView advanced filters", () => {
       ).toBe(true);
     });
     expect(screen.queryByText(activeFilters.reminder.off)).not.toBeInTheDocument();
+  });
+
+  it("clears search and filters from the no-results action in one URL update and keeps the sort", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    mockLoans([], { lent: { ...EMPTY_DIRECTION_SUMMARY, totalCount: 3 } });
+
+    renderLoans("lent_to_someone", "q=дюна&filter=overdue&reminder=off&sort=title", onUrlUpdate);
+
+    const results = await screen.findByRole("region", { name: copy.pages.lent.listHeading });
+    await userEvent.click(await within(results).findByRole("button", { name: filters.clearAll }));
+
+    await waitFor(() => {
+      expect(events.map((event) => event.searchParams.toString())).toEqual(["sort=title"]);
+    });
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel.lent })).toHaveValue("");
   });
 
   it("counts the applied conditions on the trigger", async () => {

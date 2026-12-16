@@ -1,18 +1,20 @@
 "use client";
 
-import type { TagCatalogListItem } from "@app/shared";
+import type { Nullable, TagCatalogListItem } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { TAG_QUICK_FILTER_DEFAULT } from "@app/shared";
+import { TAG_QUICK_FILTER_DEFAULT, TagQuickFilterSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { UiIcon } from "@/components/icons";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Button } from "@/components/ui/button";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +33,7 @@ import { TagsCatalog } from "./tags-catalog";
 import { TagsOverviewPanel } from "./tags-overview-panel";
 import { TagsSidebar } from "./tags-sidebar";
 import { TagsSummaryCards } from "./tags-summary";
-import { TagsToolbar, TagsToolbarSkeleton } from "./tags-toolbar";
+import { type TagsResults, TagsToolbar } from "./tags-toolbar";
 
 type TagDialog =
   | { kind: "add" }
@@ -53,13 +55,15 @@ export function TagsView() {
   const catalogHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(catalogHeadingRef);
   const { createButtonRef, focusCreateButtonOnClose } = useCreateButtonFocus();
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
 
   const listState = tagsListState({
     catalog,
     criteria: {
       filter: query.state.filter,
+      hasAdvancedFilters: query.state.type.length > 0 || query.state.color.length > 0,
       hasContextualCriteria: query.hasContextualCriteria,
-      hasSearch: query.hasActiveSearch,
     },
     globalCounts:
       summary.data === undefined
@@ -73,6 +77,21 @@ export function TagsView() {
   const hasQuery = query.hasContextualCriteria || query.state.filter !== TAG_QUICK_FILTER_DEFAULT;
   const chrome = collectionChrome({ baseTotal: summary.data?.totalTagsCount, hasQuery });
   const showHeaderAction = chrome.showMetrics || listState.kind !== "first-use";
+  const results: TagsResults = {
+    counts: catalog.isLoadingError
+      ? {}
+      : {
+          baseTotal: summary.data?.totalTagsCount,
+          filteredTotal: catalog.data?.pages.at(-1)?.totalCount,
+          loadedCount: catalog.data?.pages.reduce((count, page) => count + page.items.length, 0),
+        },
+    status: collectionResultsStatus(catalog),
+  };
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    query.clearAll();
+  }
 
   function closeDialog() {
     setDialog(CLOSED_DIALOG);
@@ -140,8 +159,14 @@ export function TagsView() {
           <TagsCatalog
             firstTagButtonRef={showHeaderAction ? null : createButtonRef}
             onAddTag={() => setDialog({ kind: "add" })}
-            onClearAll={query.clearAll}
-            onClearSearch={query.clearSearch}
+            onClearAll={() => {
+              clearAll();
+              searchInputRef.current?.focus();
+            }}
+            onClearSearch={() => {
+              query.clearSearch();
+              searchInputRef.current?.focus();
+            }}
             onDeleteTag={(tag) => setDialog({ kind: "delete", tag })}
             onEditTag={(tag) => setDialog({ kind: "edit", tag })}
             onLoadMore={loadMore}
@@ -171,13 +196,28 @@ export function TagsView() {
   );
 
   function toolbarSlot(state: TagsListState): ReactNode {
-    if (state.kind === "loading" && catalog.data === undefined) return <TagsToolbarSkeleton />;
+    if (state.kind === "loading" && catalog.data === undefined) {
+      return (
+        <CollectionToolbarSkeleton
+          filters
+          quickFilters={TagQuickFilterSchema.options.length}
+          results
+          search
+          sort
+          variant="full"
+          view
+        />
+      );
+    }
     if (state.kind === "first-use" && !hasQuery) return null;
     return (
       <TagsToolbar
+        onClearAll={clearAll}
         query={query}
-        quickCounts={facets.data?.quickCounts}
-        quickCountsPending={facets.isPending}
+        quickCounts={{ data: facets.data?.quickCounts, isPending: facets.isPending }}
+        results={results}
+        searchInputRef={searchInputRef}
+        searchResetKey={searchResetKey}
       />
     );
   }

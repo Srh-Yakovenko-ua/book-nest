@@ -26,24 +26,21 @@ export function PublisherQuickFilters({
   const t = useTranslations("publishers.quickFilters");
 
   return (
-    <div className="-mx-1 -my-1 no-scrollbar overflow-x-auto px-1 py-1">
-      <ChipGroup
-        className="flex-nowrap"
-        countsPending={countsPending}
-        label={t("label")}
-        mode="single"
-        onValueChange={(next) => {
-          const match = PUBLISHERS_QUICK_FILTERS.find((filter) => filter === next);
-          if (match !== undefined) onChange(match);
-        }}
-        options={PUBLISHERS_QUICK_FILTERS.map((filter) => ({
-          count: counts?.[filter],
-          label: t(filter),
-          value: filter,
-        }))}
-        size="sm"
-        value={value}
-      />
-    </div>
+    <ChipGroup
+      countsPending={countsPending}
+      label={t("label")}
+      mode="single"
+      onValueChange={(next) => {
+        const match = PUBLISHERS_QUICK_FILTERS.find((filter) => filter === next);
+        if (match !== undefined) onChange(match);
+      }}
+      options={PUBLISHERS_QUICK_FILTERS.map((filter) => ({
+        count: counts?.[filter],
+        label: t(filter),
+        value: filter,
+      }))}
+      size="sm"
+      value={value}
+    />
   );
 }

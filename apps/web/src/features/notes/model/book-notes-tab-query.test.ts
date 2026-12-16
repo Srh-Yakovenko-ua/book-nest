@@ -6,15 +6,14 @@ import { describe, expect, it } from "vitest";
 import {
   BOOK_NOTES_TAB_CONFIG,
   BOOK_NOTES_TAB_PARSERS,
-  BOOK_NOTES_TAB_RESET,
   BOOK_NOTES_TAB_URL_KEYS,
   bookNotesFixedScope,
   toBookNotesArchiveState,
   toBookNotesDatasetParams,
   toBookNotesListParams,
-  toBookNotesTabSort,
   toBookNotesUrlPatch,
 } from "./book-notes-tab-query";
+import { notesClearAllPatch } from "./notes-archive-query";
 
 const BOOK_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OTHER_BOOK_ID = "fe9470b2-f67a-4c37-8356-dd6a4b108182";
@@ -100,15 +99,6 @@ describe("book notes tab URL state", () => {
 
   it.each(["title", "author", "random"])("falls back to page for the %s sort", (sort) => {
     expect(urlStateFrom(`noteSort=${sort}`).sort).toBe("page");
-  });
-
-  it.each([
-    ["oldest", "oldest"],
-    ["pinned_first", "pinned_first"],
-    ["title", "page"],
-    ["random", "page"],
-  ])("narrows the %s sort to %s", (value, sort) => {
-    expect(toBookNotesTabSort(value)).toBe(sort);
   });
 
   it("drops an unknown filter, category and character instead of failing", () => {
@@ -251,13 +241,15 @@ describe("book notes tab URL patch", () => {
 });
 
 describe("book notes tab reset", () => {
-  it("leaves the tab, character search, search and sort keys in the URL when clearing the filters", () => {
+  it("clears the search with the filters and keeps the tab, character search and sort keys", () => {
     const url = new URLSearchParams(
-      "tab=notes&characterSearch=paul&noteQ=dune&noteFilter=pinned&noteSort=oldest&noteCategory=plot",
+      `tab=notes&characterSearch=paul&noteQ=dune&noteFilter=pinned&noteSort=oldest&noteCategory=plot&noteCharacter=${CHARACTER_ID}`,
     );
 
-    const cleared = new URLSearchParams(serializeBookNotesTab(url, BOOK_NOTES_TAB_RESET.filters));
+    const cleared = new URLSearchParams(
+      serializeBookNotesTab(url, toBookNotesUrlPatch(notesClearAllPatch(BOOK_NOTES_TAB_CONFIG))),
+    );
 
-    expect([...cleared.keys()]).toEqual(["tab", "characterSearch", "noteQ", "noteSort"]);
+    expect([...cleared.keys()]).toEqual(["tab", "characterSearch", "noteSort"]);
   });
 });

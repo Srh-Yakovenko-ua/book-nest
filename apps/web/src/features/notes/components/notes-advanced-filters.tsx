@@ -17,7 +17,6 @@ import { assertNever } from "@/lib/assert-never";
 import { withSelectedFacetOptions } from "@/lib/filters/facet-options";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
-import type { NotesFilterDraft } from "../hooks/use-notes-filter-draft";
 import type {
   NotesArchiveConfig,
   NotesArchiveDimension,
@@ -57,7 +56,7 @@ type NotesAdvancedFiltersProps = {
   config: NotesArchiveConfig;
   description?: string;
   facets: NotesFilterFacets;
-  filterDraft: FilterDraftController<NotesFilterDraft>;
+  filterDraft: FilterDraftController<NotesAdvancedValues>;
 };
 
 type NotesFacetFieldDimension = "category" | NotesFacetDimension;

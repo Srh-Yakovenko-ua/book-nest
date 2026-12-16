@@ -9,7 +9,7 @@ import { makePublisherListItem } from "./publisher.fixtures";
 const BASE = {
   hasActiveFilters: false,
   hasActiveSearch: false,
-  list: { items: [], totalCount: 0 },
+  list: { items: [] },
   listFailed: false,
   listIsPlaceholder: false,
   summaryPending: false,
@@ -75,18 +75,19 @@ describe("resolvePublishersArchiveState", () => {
 
   it("keeps showing loaded results even when a later request failed", () => {
     const items = [makePublisherListItem()];
-    expect(
-      resolvePublishersArchiveState({ ...BASE, list: { items, totalCount: 30 }, listFailed: true }),
-    ).toEqual({ isRefreshing: false, items, kind: "results", totalCount: 30 });
+    expect(resolvePublishersArchiveState({ ...BASE, list: { items }, listFailed: true })).toEqual({
+      isRefreshing: false,
+      items,
+      kind: "results",
+    });
   });
 
   it("reports settled results as not refreshing", () => {
     const items = [makePublisherListItem()];
-    expect(resolvePublishersArchiveState({ ...BASE, list: { items, totalCount: 7 } })).toEqual({
+    expect(resolvePublishersArchiveState({ ...BASE, list: { items } })).toEqual({
       isRefreshing: false,
       items,
       kind: "results",
-      totalCount: 7,
     });
   });
 
@@ -99,10 +100,10 @@ describe("resolvePublishersArchiveState", () => {
       resolvePublishersArchiveState({
         ...BASE,
         hasActiveSearch: true,
-        list: { items, totalCount: 12 },
+        list: { items },
         listIsPlaceholder: true,
       }),
-    ).toEqual({ isRefreshing: true, items, kind: "results", totalCount: 12 });
+    ).toEqual({ isRefreshing: true, items, kind: "results" });
   });
 
   it("reports loading instead of a stale search zero while an empty previous page is replaced", () => {

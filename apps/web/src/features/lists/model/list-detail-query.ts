@@ -53,7 +53,7 @@ export type ListDetailBooksParams = Omit<ListDetailsControllerDetailParams, "pag
 
 export type ListDetailQueryState = inferParserType<typeof listDetailQueryParsers>;
 
-export const LIST_DETAIL_FILTERS_RESET = {
+export const LIST_DETAIL_CRITERIA_RESET = {
   author: null,
   bookType: null,
   format: null,
@@ -61,7 +61,9 @@ export const LIST_DETAIL_FILTERS_RESET = {
   inQueue: null,
   isFavorite: null,
   owner: null,
+  q: null,
   status: null,
+  tab: null,
 } satisfies Partial<Record<keyof ListDetailQueryState, null>>;
 
 export type ListDetailEmptyReason = "filters" | "none" | "search" | "tab";
@@ -80,6 +82,14 @@ export function activeListDetailFilterCount(state: ListDetailQueryState): number
   return conditions.filter(Boolean).length;
 }
 
+export function hasActiveListDetailCriteria(state: ListDetailQueryState): boolean {
+  return (
+    hasActiveListDetailSearch(state) ||
+    hasActiveListDetailFilters(state) ||
+    hasActiveListDetailTab(state)
+  );
+}
+
 export function hasActiveListDetailFilters(state: ListDetailQueryState): boolean {
   return activeListDetailFilterCount(state) > 0;
 }
@@ -88,10 +98,16 @@ export function hasActiveListDetailSearch(state: ListDetailQueryState): boolean 
   return state.q.trim() !== "";
 }
 
+export function hasActiveListDetailTab(state: ListDetailQueryState): boolean {
+  return state.tab !== ListDetailsControllerDetailTab.all;
+}
+
 export function listDetailEmptyReason(state: ListDetailQueryState): ListDetailEmptyReason {
-  if (hasActiveListDetailFilters(state)) return "filters";
-  if (hasActiveListDetailSearch(state)) return "search";
-  if (state.tab !== ListDetailsControllerDetailTab.all) return "tab";
+  const hasSearch = hasActiveListDetailSearch(state);
+  const hasTab = hasActiveListDetailTab(state);
+  if (hasActiveListDetailFilters(state) || (hasSearch && hasTab)) return "filters";
+  if (hasSearch) return "search";
+  if (hasTab) return "tab";
   return "none";
 }
 

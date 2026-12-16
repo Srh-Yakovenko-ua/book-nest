@@ -7,12 +7,13 @@ import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 
 import { rangeLabel } from "@/lib/filter-chips";
 
-import type { LibraryQueryState } from "./library-query";
+import type { LibraryQueryState, LibraryScope } from "./library-query";
 import type { UseLibraryQueryResult } from "./use-library-query";
 
 import { LIBRARY_PUBLISHER_PRESENCE_DEFAULT } from "./library-query";
+import { scopedQuickFilter } from "./library-quick-filters";
 
-type LibraryChipLabelSources = {
+export type LibraryChipLabelSources = {
   authorName: (id: string) => string | undefined;
   genreName: (key: string) => string | undefined;
   pending: { authors: boolean; genres: boolean; tags: boolean };
@@ -22,12 +23,14 @@ type LibraryChipLabelSources = {
 
 type UseLibraryFilterChipsOptions = {
   labelSources: LibraryChipLabelSources;
+  scope: LibraryScope;
   setState: UseLibraryQueryResult["setState"];
   state: LibraryQueryState;
 };
 
 export function useLibraryFilterChips({
   labelSources,
+  scope,
   setState,
   state,
 }: UseLibraryFilterChipsOptions): ActiveFilterChip[] {
@@ -54,17 +57,10 @@ export function useLibraryFilterChips({
   }
 
   const chips: ActiveFilterChip[] = [];
+  const unrepresented =
+    scopedQuickFilter(state, scope) === null ? state : withoutQuickPresetFields(state);
 
-  const search = state.q.trim();
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => void setState({ q: null }),
-    });
-  }
-
-  for (const value of state.status) {
+  for (const value of unrepresented.status) {
     chips.push({
       key: `status:${value}`,
       label: tStatus(value),
@@ -72,7 +68,7 @@ export function useLibraryFilterChips({
     });
   }
 
-  for (const value of state.owner) {
+  for (const value of unrepresented.owner) {
     chips.push({
       key: `owner:${value}`,
       label: tOwner(value),
@@ -156,15 +152,15 @@ export function useLibraryFilterChips({
     });
   }
 
-  if (state.bookType !== null) {
+  if (unrepresented.bookType !== null) {
     chips.push({
       key: "bookType",
-      label: tBookType(state.bookType),
+      label: tBookType(unrepresented.bookType),
       onRemove: () => void setState({ bookType: null }),
     });
   }
 
-  if (state.isFavorite === true) {
+  if (unrepresented.isFavorite === true) {
     chips.push({
       key: "isFavorite",
       label: t("favorite"),
@@ -235,4 +231,8 @@ export function useLibraryFilterChips({
   }
 
   return chips;
+}
+
+function withoutQuickPresetFields(state: LibraryQueryState): LibraryQueryState {
+  return { ...state, bookType: null, isFavorite: null, owner: [], status: [] };
 }

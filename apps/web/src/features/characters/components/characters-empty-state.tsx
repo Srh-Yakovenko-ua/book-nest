@@ -8,13 +8,15 @@ import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 
+import { type NoResultsReset, useNoResultsResetAction } from "../model/use-no-results-reset-action";
+
 type CharactersEmptyStateProps = {
   addRef?: Ref<HTMLButtonElement>;
   onAdd: () => void;
 };
 
 type CharactersNoResultsProps = {
-  onClear: () => void;
+  reset: NoResultsReset;
 };
 
 export function CharactersEmptyState({ addRef, onAdd }: CharactersEmptyStateProps) {
@@ -30,15 +32,16 @@ export function CharactersEmptyState({ addRef, onAdd }: CharactersEmptyStateProp
   return <EmptyState onPrimary={onAdd} primaryRef={addRef} state={state} />;
 }
 
-export function CharactersNoResults({ onClear }: CharactersNoResultsProps) {
+export function CharactersNoResults({ reset }: CharactersNoResultsProps) {
   const t = useTranslations("characters.noResults");
+  const primary = useNoResultsResetAction(reset.kind);
 
   const state: EmptyStateEntry = {
     desc: t("description"),
     illu: "empty-search",
-    primary: { icon: "x", label: t("clear") },
+    primary,
     title: t("title"),
   };
 
-  return <EmptyState onPrimary={onClear} state={state} />;
+  return <EmptyState onPrimary={reset.onReset} state={state} />;
 }

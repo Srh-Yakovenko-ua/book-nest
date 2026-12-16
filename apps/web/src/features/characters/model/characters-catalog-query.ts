@@ -44,6 +44,8 @@ export type CharactersCatalogAdvancedFilters = Pick<
 
 export type CharactersCatalogQuickFilter = (typeof CHARACTERS_CATALOG_QUICK_FILTERS)[number];
 
+export type CharactersCatalogSort = (typeof CHARACTERS_CATALOG_SORTS)[number];
+
 export type CharactersCatalogSpoilerFilter = (typeof CHARACTERS_CATALOG_SPOILER_FILTERS)[number];
 
 export type CharactersCatalogState = inferParserType<typeof charactersCatalogParsers>;

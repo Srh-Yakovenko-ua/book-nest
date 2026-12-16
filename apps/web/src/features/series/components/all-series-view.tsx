@@ -34,16 +34,16 @@ const SKELETON_COUNT = 6;
 const SERIES_RESULTS_PANEL_ID = "series-results";
 
 type AllSeriesViewProps = {
-  activeFilters: ReactNode;
-  counterLabel: string;
   createButtonRef: Ref<HTMLButtonElement>;
+  hasActiveFilters: boolean;
   hasActiveQuery: boolean;
   hasAnySeries: boolean;
   isError: boolean;
   isPending: boolean;
   isRefreshing: boolean;
   onAddBook: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onCreateSeries: () => void;
   onOverviewRetry: () => void;
   onRetry: () => void;
@@ -63,16 +63,16 @@ type AllSeriesViewProps = {
 };
 
 export function AllSeriesView({
-  activeFilters,
-  counterLabel,
   createButtonRef,
+  hasActiveFilters,
   hasActiveQuery,
   hasAnySeries,
   isError,
   isPending,
   isRefreshing,
   onAddBook,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onCreateSeries,
   onOverviewRetry,
   onRetry,
@@ -92,7 +92,7 @@ export function AllSeriesView({
 }: AllSeriesViewProps) {
   const t = useTranslations("series");
   const showsFirstSeriesState = !isError && !isPending && !hasAnySeries;
-  const showToolbar = !isError && (isPending || hasAnySeries || hasActiveQuery);
+  const showToolbar = !showsFirstSeriesState || hasActiveQuery;
   const showHeaderCreate = !showsFirstSeriesState || hasActiveQuery;
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
@@ -151,10 +151,6 @@ export function AllSeriesView({
             value={tab}
           />
           {toolbar}
-          {activeFilters}
-          <p aria-live="polite" className="text-sm text-muted-foreground">
-            {counterLabel}
-          </p>
         </div>
       ) : null}
 
@@ -175,13 +171,15 @@ export function AllSeriesView({
           <RefetchErrorBanner state={refetchError} />
           <SeriesContent
             firstSeriesButtonRef={showHeaderCreate ? null : createButtonRef}
+            hasActiveFilters={hasActiveFilters}
             hasActiveQuery={hasActiveQuery}
             hasAnySeries={hasAnySeries}
             isError={isError}
             isPending={isPending}
             isRefreshing={isRefreshing}
             onAddBook={onAddBook}
-            onClearFilters={onClearFilters}
+            onClearAll={onClearAll}
+            onClearSearch={onClearSearch}
             onCreateSeries={onCreateSeries}
             onRetry={withRetryFocus(onRetry)}
             onShowAll={onShowAll}
@@ -225,13 +223,15 @@ function SeriesCardSkeleton() {
 
 function SeriesContent({
   firstSeriesButtonRef,
+  hasActiveFilters,
   hasActiveQuery,
   hasAnySeries,
   isError,
   isPending,
   isRefreshing,
   onAddBook,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onCreateSeries,
   onRetry,
   onShowAll,
@@ -241,13 +241,15 @@ function SeriesContent({
   view,
 }: {
   firstSeriesButtonRef: Ref<HTMLButtonElement>;
+  hasActiveFilters: boolean;
   hasActiveQuery: boolean;
   hasAnySeries: boolean;
   isError: boolean;
   isPending: boolean;
   isRefreshing: boolean;
   onAddBook: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onCreateSeries: () => void;
   onRetry: () => void;
   onShowAll: () => void;
@@ -257,6 +259,8 @@ function SeriesContent({
   view: SeriesListLayout;
 }) {
   const t = useTranslations("series.states");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
 
   const emptyState: EmptyStateEntry = {
     desc: t("empty.description"),
@@ -314,11 +318,13 @@ function SeriesContent({
     return (
       <RefreshingRegion isRefreshing={isRefreshing}>
         <EmptyState
-          onPrimary={onClearFilters}
+          onPrimary={hasActiveFilters ? onClearAll : onClearSearch}
           state={{
             desc: t("noResults.description"),
             illu: "empty-search",
-            primary: { icon: "x", label: t("noResults.clear") },
+            primary: hasActiveFilters
+              ? { icon: "refresh", label: tFilters("clearAll") }
+              : { icon: "x", label: tSearch("clear") },
             title: t("noResults.title"),
           }}
         />

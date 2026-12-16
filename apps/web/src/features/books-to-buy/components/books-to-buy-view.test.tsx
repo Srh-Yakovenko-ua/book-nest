@@ -4,6 +4,7 @@ import type { WishlistBookView, WishlistSummaryView } from "@app/shared";
 import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,10 +41,18 @@ const COPY = {
   refetchError: messages.common.refetchError,
   retry: messages.common.retry,
   searchLabel: messages.booksToBuy.toolbar.searchLabel,
-  updating: messages.common.updating,
+  updating: messages.common.collection.results.updating,
 };
 
 const FILTERS = messages.common.filters;
+
+const COLLECTION = messages.common.collection;
+
+const translateResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "booksToBuy.results",
+});
 
 const LIBRARY_CHIPS = messages.books.library.activeFilters;
 
@@ -187,14 +196,15 @@ describe("BooksToBuyView", () => {
     expect(screen.queryByRole("button", { name: FILTERS.trigger })).not.toBeInTheDocument();
   });
 
-  it("announces a failed wishlist load and hides the toolbar and sidebar", async () => {
+  it("announces a failed wishlist load, keeps the toolbar and hides the sidebar", async () => {
     respondToWishlist = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
 
     renderWishlist();
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Не вдалося завантажити")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: FILTERS.trigger })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: COPY.searchLabel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: FILTERS.trigger })).toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Огляд бажань" })).toBeNull();
   });
 
@@ -361,8 +371,8 @@ describe("BooksToBuyView", () => {
 
     renderWishlist("?link=without_links");
 
-    expect(await screen.findByText("Нічого не знайдено")).toBeInTheDocument();
-    expect(await screen.findByText(/^Показано 0 з /)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: COPY.noResultsTitle })).toBeInTheDocument();
+    expect(screen.queryByText(/^Показано 0 з /)).not.toBeInTheDocument();
     expect(screen.queryByText(messages.booksToBuy.empty.title)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: messages.booksToBuy.addBook })).toBeInTheDocument();
   });
@@ -376,7 +386,8 @@ describe("BooksToBuyView", () => {
       events.push(event.queryString);
     });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Очистити фільтри" }));
+    const results = screen.getByRole("region", { name: messages.booksToBuy.listLabel });
+    await userEvent.click(await within(results).findByRole("button", { name: FILTERS.clearAll }));
 
     await waitFor(() => expect(events.at(-1)).toBe(""));
   });
@@ -460,15 +471,15 @@ describe("BooksToBuyView", () => {
     expect(screen.queryByRole("generic", { busy: true })).not.toBeInTheDocument();
   });
 
-  it("keeps the no-results state busy and swaps the counter for the updating label while another search loads", async () => {
+  it("keeps the no-results state busy and swaps the results line for the updating status while another search loads", async () => {
     respondToWishlist = (url) =>
       url.includes("q=dune")
         ? new Promise<Response>(() => undefined)
         : Promise.resolve(jsonResponse({ ...wishlistOf([]), totalBooksCount: 1 }));
 
     renderWishlist("?q=zzz");
-    expect(await screen.findByText(COPY.noResultsTitle)).toBeInTheDocument();
-    expect(screen.getByText("Показано 0 з 1 книги")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: COPY.noResultsTitle })).toBeInTheDocument();
+    expect(screen.queryByText(COPY.updating)).not.toBeInTheDocument();
 
     const search = screen.getByRole("textbox", { name: COPY.searchLabel });
     await userEvent.clear(search);
@@ -479,9 +490,8 @@ describe("BooksToBuyView", () => {
 
     const refreshing = await screen.findByRole("generic", { busy: true });
     expect(within(refreshing).getByText(COPY.noResultsTitle)).toBeInTheDocument();
-    expect(screen.getByText(COPY.updating)).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByText(COPY.updating)).toBeInTheDocument();
     expect(within(refreshing).queryByText(COPY.updating)).not.toBeInTheDocument();
-    expect(screen.queryByText("Показано 0 з 1 книги")).not.toBeInTheDocument();
   });
 
   it("keeps the rows and the search field when a background refresh fails", async () => {
@@ -693,5 +703,88 @@ describe("BooksToBuyView filter panel", () => {
     expect(url?.get("currency")).toBe("EUR");
     expect(url?.has("priceMin")).toBe(false);
     expect(url?.has("priceMax")).toBe(false);
+  });
+});
+
+describe("BooksToBuyView collection controls", () => {
+  it("lays the loading toolbar out from the real wishlist controls, without quick-filter chips", () => {
+    respondToWishlist = () => new Promise<Response>(() => {});
+
+    renderWishlist();
+
+    const elements = screen.getAllByRole("generic");
+    const slots = elements.flatMap((node) => node.getAttribute("data-toolbar-slot") ?? []);
+    expect(slots).toEqual(["search", "sort", "filters", "view", "results"]);
+  });
+
+  it("measures an unfiltered wishlist against the wishlist total in the results line", async () => {
+    respondToWishlist = () =>
+      Promise.resolve(
+        jsonResponse({
+          ...wishlistOf([
+            makeWishlistBook({ id: "alpha", title: "Альфа" }),
+            makeWishlistBook({ id: "beta", title: "Бета" }),
+          ]),
+          totalBooksCount: 3,
+        }),
+      );
+
+    renderWishlist();
+
+    expect(
+      await screen.findByText(translateResults("partial", { loaded: 2, total: 3 })),
+    ).toBeInTheDocument();
+  });
+
+  it("counts only the books the filters keep in the results line", async () => {
+    respondToWishlist = () =>
+      Promise.resolve(jsonResponse({ ...wishlistOf([makeWishlistBook()]), totalBooksCount: 3 }));
+
+    renderWishlist("?link=has_price");
+
+    expect(await screen.findByText(translateResults("found", { count: 1 }))).toBeInTheDocument();
+  });
+
+  it("keeps the search in the field and out of the filter chips", async () => {
+    renderWishlist("?q=dune&link=has_price");
+
+    const chips = await screen.findByRole("group", { name: FILTERS.activeLabel });
+    expect(within(chips).getByText(messages.booksToBuy.linkFilter.has_price)).toBeInTheDocument();
+    expect(within(chips).queryByText(/dune/)).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: COPY.searchLabel })).toHaveValue("dune");
+  });
+
+  it("searches the wishlist from a single typed character", async () => {
+    const searchedQueries = () =>
+      fetchMock.mock.calls
+        .map(([input]) => new URL(String(input), "http://localhost"))
+        .filter((url) => url.pathname === "/api/books/wishlist")
+        .map((url) => url.searchParams.get("q"));
+    renderWishlist();
+    const search = await screen.findByRole("textbox", { name: COPY.searchLabel });
+
+    await userEvent.type(search, "x");
+
+    await waitFor(() => expect(searchedQueries()).toContain("x"));
+  });
+
+  it("returns to the oldest-first order from the sort reset", async () => {
+    const lastWishlistSort = () =>
+      fetchMock.mock.calls
+        .map(([input]) => new URL(String(input), "http://localhost"))
+        .filter((url) => url.pathname === "/api/books/wishlist")
+        .at(-1)
+        ?.searchParams.get("sort");
+    renderWishlist("?sort=price_asc");
+    await screen.findByRole("heading", { name: "Останнє бажання" });
+    expect(lastWishlistSort()).toBe("price_asc");
+
+    await userEvent.click(screen.getByRole("button", { name: COLLECTION.sort.reset }));
+
+    await waitFor(() => expect(lastWishlistSort()).toBe("added_asc"));
+    expect(screen.getByRole("combobox", { name: COLLECTION.sort.label })).toHaveTextContent(
+      messages.booksToBuy.sort.added_asc,
+    );
+    expect(screen.queryByRole("button", { name: COLLECTION.sort.reset })).not.toBeInTheDocument();
   });
 });

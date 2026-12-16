@@ -43,7 +43,7 @@ type NotesArchiveContentProps = {
   loadMoreFocus?: NotesArchiveLoadMoreFocus;
   onAddNote: () => void;
   onClearFilters: () => void;
-  onClearSearch?: () => void;
+  onClearSearch: () => void;
   onLoadMore: () => void;
   onRetry: () => void;
   retryButtonRef?: Ref<HTMLButtonElement>;
@@ -62,7 +62,7 @@ export function NotesArchiveContent({
   loadMoreFocus = "first-new-note",
   onAddNote,
   onClearFilters,
-  onClearSearch = onClearFilters,
+  onClearSearch,
   onLoadMore,
   onRetry,
   retryButtonRef,
@@ -117,12 +117,13 @@ function NotesArchiveEmpty({
   reason: NotesArchiveEmptyReason;
 }) {
   const t = useTranslations("notes.archive");
+  const tFilters = useTranslations("common.filters");
 
   const archiveCopy: Record<NotesArchiveEmptyReason, EmptyStateEntry> = {
     filters: {
       desc: t("emptyFilters.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("emptyFilters.clear") },
+      primary: { icon: "x", label: tFilters("clearAll") },
       title: t("emptyFilters.title"),
     },
     library: {
@@ -134,13 +135,13 @@ function NotesArchiveEmpty({
     search: {
       desc: t("emptySearch.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("emptySearch.clear") },
+      primary: { icon: "x", label: t("toolbar.searchClear") },
       title: t("emptySearch.title"),
     },
     spoilerCharacters: {
       desc: t("emptySpoilerCharacters.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("emptyFilters.clear") },
+      primary: { icon: "x", label: tFilters("clearAll") },
       title: t("emptySpoilerCharacters.title"),
     },
   };

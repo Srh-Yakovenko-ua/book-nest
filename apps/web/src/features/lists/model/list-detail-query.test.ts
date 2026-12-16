@@ -42,6 +42,10 @@ describe("listDetailEmptyReason", () => {
     expect(listDetailEmptyReason(makeState({ q: "толкін" }))).toBe("search");
   });
 
+  it("blames the conditions together when a search runs inside a quick status", () => {
+    expect(listDetailEmptyReason(makeState({ q: "толкін", tab: "reading" }))).toBe("filters");
+  });
+
   it("blames the tab when nothing else is active", () => {
     expect(listDetailEmptyReason(makeState({ tab: "finished" }))).toBe("tab");
   });

@@ -61,13 +61,22 @@ describe("useHistoryParams", () => {
     expect(result.current.advanced.cancelledFrom).toBeNull();
   });
 
-  it("keeps the search, the sort and the tab when the advanced filters are cleared", async () => {
+  it("clears the search along with the advanced filters when everything is cleared", async () => {
     const { result } = renderParams("?tab=cancelled&q=dune&sort=oldest_orders&store=Yakaboo");
 
-    result.current.clearAdvanced();
+    result.current.clearAll();
 
     await waitFor(() => expect(result.current.advanced.store).toEqual([]));
-    expect(result.current.state.q).toBe("dune");
+    expect(result.current.state.q).toBe("");
+    expect(result.current.hasActiveSearch).toBe(false);
+  });
+
+  it("keeps the sort and the tab when everything is cleared", async () => {
+    const { result } = renderParams("?tab=cancelled&q=dune&sort=oldest_orders&store=Yakaboo");
+
+    result.current.clearAll();
+
+    await waitFor(() => expect(result.current.advanced.store).toEqual([]));
     expect(result.current.sort).toBe("oldest_orders");
     expect(result.current.tab).toBe("cancelled");
   });

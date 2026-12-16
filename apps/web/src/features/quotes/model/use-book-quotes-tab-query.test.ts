@@ -43,16 +43,16 @@ describe("useBookQuotesTabQuery", () => {
     expect(result.current.listParams).not.toHaveProperty("q");
   });
 
-  it("resets the filter but keeps the search, the sort and the other tabs' keys", async () => {
+  it("clears the search and the filter in one URL update but keeps the sort and the other tabs' keys", async () => {
     const { onUrlUpdate, result } = renderTabQuery(ACTIVE_URL);
 
-    act(() => result.current.clearFilters());
+    act(() => result.current.clearAll());
 
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate).toHaveBeenCalledOnce();
     expect(Object.fromEntries(lastUrl(onUrlUpdate))).toEqual({
       characterSearch: "пол",
       noteQ: "дюна",
-      quoteQ: "страх",
       quoteSort: "oldest",
       tab: "quotes",
     });

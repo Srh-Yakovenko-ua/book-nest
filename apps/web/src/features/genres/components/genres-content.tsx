@@ -26,10 +26,10 @@ const GENRES_GRID = {
 type GenresContentProps = {
   libraryPresence: LibraryPresence;
   onAddFirstBook: () => void;
+  onClearAll: () => void;
   onClearSearch: () => void;
   onLoadMore: () => void;
   onOpenLibrary: () => void;
-  onResetFilters: () => void;
   onRetry: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
   state: GenresListState;
@@ -38,10 +38,10 @@ type GenresContentProps = {
 export function GenresContent({
   libraryPresence,
   onAddFirstBook,
+  onClearAll,
   onClearSearch,
   onLoadMore,
   onOpenLibrary,
-  onResetFilters,
   onRetry,
   retryButtonRef,
   state,
@@ -59,11 +59,7 @@ export function GenresContent({
         );
       }
       return (
-        <GenresEmpty
-          onClearSearch={onClearSearch}
-          onResetFilters={onResetFilters}
-          reason={state.reason}
-        />
+        <GenresEmpty onClearAll={onClearAll} onClearSearch={onClearSearch} reason={state.reason} />
       );
     case "error":
       return <GenresError onRetry={onRetry} retryButtonRef={retryButtonRef} />;
@@ -77,25 +73,26 @@ export function GenresContent({
 }
 
 function GenresEmpty({
+  onClearAll,
   onClearSearch,
-  onResetFilters,
   reason,
 }: {
+  onClearAll: () => void;
   onClearSearch: () => void;
-  onResetFilters: () => void;
   reason: Exclude<GenresEmptyReason, "library">;
 }) {
   const t = useTranslations("genres.states");
+  const tFilters = useTranslations("common.filters");
 
   switch (reason) {
     case "filters": {
       const entry: EmptyStateEntry = {
         desc: t("emptyFilters.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: t("emptyFilters.action") },
+        primary: { icon: "x", label: tFilters("clearAll") },
         title: t("emptyFilters.title"),
       };
-      return <EmptyState onPrimary={onResetFilters} state={entry} />;
+      return <EmptyState onPrimary={onClearAll} state={entry} />;
     }
     case "search": {
       const entry: EmptyStateEntry = {

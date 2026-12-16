@@ -65,9 +65,15 @@ describe("hasActiveDedicationFilters", () => {
     ["filter", makeState({ filter: "finished" })],
     ["genre", makeState({ genre: "romance" })],
     ["search", makeState({ search: "мрія" })],
-    ["sort", makeState({ sort: "favorites_first" })],
   ])("reports an active %s", (_name, state) => {
     expect(hasActiveDedicationFilters(state)).toBe(true);
+  });
+
+  it.each([
+    ["sort", makeState({ sort: "favorites_first" })],
+    ["view", makeState({ view: "list" })],
+  ])("does not count a non-default %s as a filter", (_name, state) => {
+    expect(hasActiveDedicationFilters(state)).toBe(false);
   });
 
   it("ignores a whitespace-only search", () => {

@@ -11,7 +11,6 @@ type ChromeCase = {
   isPending: boolean;
   listState: NotesArchiveListState;
   name: string;
-  totalCount: number;
 };
 
 type ReadyState = Extract<NotesArchiveListState, { kind: "ready" }>;
@@ -32,51 +31,37 @@ describe("characterNotesChrome without search or filters", () => {
       isPending: false,
       listState: { kind: "empty", reason: "library" },
       name: "shows only the heading for a character without notes",
-      totalCount: 0,
     },
     {
       expected: { kind: "headingOnly" },
       isPending: true,
       listState: { kind: "loading" },
       name: "shows only the heading during the first load when no notes are known",
-      totalCount: 0,
     },
     {
-      expected: { count: null, kind: "tools", toolbar: { kind: "hidden" } },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: { kind: "error" },
-      name: "hides the toolbar when the notes fail to load",
-      totalCount: 0,
+      name: "keeps the toolbar when the notes fail to load",
     },
     {
-      expected: {
-        count: 37,
-        kind: "tools",
-        toolbar: { counter: { kind: "none" }, kind: "shown" },
-      },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: READY,
-      name: "counts every note in the heading and none in the toolbar",
-      totalCount: 37,
+      name: "shows the toolbar once the notes arrive",
     },
     {
-      expected: {
-        count: null,
-        kind: "tools",
-        toolbar: { counter: { kind: "updating" }, kind: "shown" },
-      },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: REFRESHING,
-      name: "withholds the outdated count while the notes refresh",
-      totalCount: 37,
+      name: "keeps the toolbar while the notes refresh",
     },
-  ])("$name", ({ expected, isPending, listState, totalCount }) => {
+  ])("$name", ({ expected, isPending, listState }) => {
     const chrome = characterNotesChrome({
       hasCriteria: false,
       hasKnownContent: false,
       isPending,
       listState,
-      totalCount,
     });
 
     expect(chrome).toEqual(expected);
@@ -86,37 +71,29 @@ describe("characterNotesChrome without search or filters", () => {
 describe("characterNotesChrome when the summary knows the character has notes", () => {
   it.each<ChromeCase>([
     {
-      expected: { count: null, kind: "tools", toolbar: { kind: "skeleton" } },
+      expected: { kind: "tools", toolbar: "skeleton" },
       isPending: true,
       listState: { kind: "loading" },
       name: "holds the toolbar's place during the first load",
-      totalCount: 0,
     },
     {
       expected: { kind: "headingOnly" },
       isPending: false,
       listState: { kind: "empty", reason: "library" },
       name: "still shows only the heading when the list comes back without notes",
-      totalCount: 0,
     },
     {
-      expected: {
-        count: 37,
-        kind: "tools",
-        toolbar: { counter: { kind: "none" }, kind: "shown" },
-      },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: READY,
-      name: "still counts every note in the heading once the notes arrive",
-      totalCount: 37,
+      name: "shows the toolbar once the notes arrive",
     },
-  ])("$name", ({ expected, isPending, listState, totalCount }) => {
+  ])("$name", ({ expected, isPending, listState }) => {
     const chrome = characterNotesChrome({
       hasCriteria: false,
       hasKnownContent: true,
       isPending,
       listState,
-      totalCount,
     });
 
     expect(chrome).toEqual(expected);
@@ -126,52 +103,35 @@ describe("characterNotesChrome when the summary knows the character has notes", 
 describe("characterNotesChrome with search or filters", () => {
   it.each<ChromeCase>([
     {
-      expected: { count: null, kind: "tools", toolbar: { kind: "skeleton" } },
+      expected: { kind: "tools", toolbar: "skeleton" },
       isPending: true,
       listState: { kind: "loading" },
       name: "holds the toolbar's place during the first load",
-      totalCount: 0,
     },
     {
-      expected: {
-        count: null,
-        kind: "tools",
-        toolbar: { counter: { kind: "results", shown: 2, total: 37 }, kind: "shown" },
-      },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: READY,
-      name: "counts the shown and the matching notes in the toolbar",
-      totalCount: 37,
+      name: "shows the toolbar with the matching notes",
     },
     {
-      expected: {
-        count: null,
-        kind: "tools",
-        toolbar: { counter: { kind: "none" }, kind: "shown" },
-      },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: { kind: "empty", reason: "filters" },
       name: "keeps the toolbar when the filters match nothing",
-      totalCount: 0,
     },
     {
-      expected: {
-        count: null,
-        kind: "tools",
-        toolbar: { counter: { kind: "none" }, kind: "shown" },
-      },
+      expected: { kind: "tools", toolbar: "shown" },
       isPending: false,
       listState: { kind: "empty", reason: "search" },
       name: "keeps the toolbar when the search matches nothing",
-      totalCount: 0,
     },
-  ])("$name", ({ expected, isPending, listState, totalCount }) => {
+  ])("$name", ({ expected, isPending, listState }) => {
     const chrome = characterNotesChrome({
       hasCriteria: true,
       hasKnownContent: false,
       isPending,
       listState,
-      totalCount,
     });
 
     expect(chrome).toEqual(expected);

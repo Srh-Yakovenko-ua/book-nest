@@ -1,25 +1,39 @@
 "use client";
 
 import type { BookCharacterRosterItem, BookView, Nullable } from "@app/shared";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
+import { DetailSectionHeader } from "@/components/detail-section-header";
+import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { Button } from "@/components/ui/button";
 import { focusedElement } from "@/features/character-relationships";
 import { useRouter } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
+import { collectionResultsStatus } from "@/lib/collection-results";
+
+import type { RosterToolbar } from "../model/characters-roster-toolbar";
+import type { NoResultsReset } from "../model/use-no-results-reset-action";
 
 import { useBookCharacterSummary } from "../api/use-book-character-summary";
 import { useBookCharactersInfinite } from "../api/use-book-characters-infinite";
 import { useUnlinkCharacter } from "../api/use-unlink-character";
 import { getCharacterDetailsPath } from "../model/character-routes";
-import { toCharacterBookContext } from "../model/characters-roster-query";
+import {
+  CHARACTERS_ROSTER_FILTERS,
+  toCharacterBookContext,
+} from "../model/characters-roster-query";
+import { rosterToolbarOf } from "../model/characters-roster-toolbar";
 import { useCharactersRosterQuery } from "../model/use-characters-roster-query";
 import { CharacterCard } from "./character-card";
 import { CharacterCommandPalette } from "./character-command-palette";
@@ -43,8 +57,8 @@ type RosterListProps = {
   hasActiveCriteria: boolean;
   hasError: boolean;
   items: BookCharacterRosterItem[];
+  noResultsReset: NoResultsReset;
   onAdd: () => void;
-  onClearCriteria: () => void;
   onRetry: () => void;
   onUnlink: (characterId: string, trigger: Nullable<HTMLElement>) => void;
 };
@@ -61,8 +75,10 @@ export function BookCharactersTab({
   onAdd,
 }: BookCharactersTabProps) {
   const bookId = book.id;
-  const t = useTranslations("characters.states");
+  const tCharacters = useTranslations("characters");
+  const tToolbar = useTranslations("characters.toolbar");
   const tToast = useTranslations("characters.toast");
+  const t = useTranslations("characters.states");
 
   const bookContext = toCharacterBookContext(book);
   const roster = useCharactersRosterQuery(bookContext);
@@ -73,7 +89,10 @@ export function BookCharactersTab({
 
   const [unlinkTarget, setUnlinkTarget] = useState<Nullable<UnlinkTarget>>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const rosterStartRef = useRef<HTMLDivElement>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const headingId = useId();
+  const rosterStartRef = useRef<HTMLElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const rosterCriteriaKey = JSON.stringify(roster.listParams);
   const previousCriteriaKey = useRef(rosterCriteriaKey);
   const previousIsEmptyBook = useRef<Nullable<boolean>>(null);
@@ -84,7 +103,21 @@ export function BookCharactersTab({
   const hasRosterError = characters.isError && !hasLoadedRoster;
   const isRosterSettled = hasLoadedRoster && !characters.isPlaceholderData;
   const isEmptyBook = isRosterSettled && rosterItems.length === 0 && !roster.hasActiveCriteria;
-  const showControls = !isEmptyBook && (hasLoadedRoster || roster.hasActiveCriteria);
+  const baseTotal = summary.data?.totalVisibleCharacters;
+  const toolbar = rosterToolbarOf({
+    baseTotal,
+    hasActiveCriteria: roster.hasActiveCriteria,
+    hasLoadedRoster,
+    hasRosterError,
+    isEmptyBook,
+  });
+  const resultCounts: CollectionResultCounts = hasRosterError
+    ? {}
+    : {
+        baseTotal,
+        filteredTotal: characters.data?.pages[0]?.totalCount,
+        loadedCount: hasLoadedRoster ? rosterItems.length : undefined,
+      };
 
   useEffect(() => {
     if (!isRosterSettled) return;
@@ -114,6 +147,20 @@ export function BookCharactersTab({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  function clearAllCriteria() {
+    setSearchResetKey((key) => key + 1);
+    roster.clearSearchAndFilters();
+  }
+
+  function resetFromNoResults() {
+    if (roster.hasActiveFilters) {
+      clearAllCriteria();
+    } else {
+      roster.clearSearch();
+    }
+    searchInputRef.current?.focus();
+  }
 
   function openDetails(characterId: string) {
     router.push(getCharacterDetailsPath({ bookId, characterId, tab: "books" }));
@@ -157,18 +204,40 @@ export function BookCharactersTab({
   }
 
   return (
-    <div className="@container/roster flex scroll-mt-4 flex-col gap-5" ref={rosterStartRef}>
+    <section
+      aria-labelledby={headingId}
+      className="@container/roster flex scroll-mt-4 flex-col gap-5"
+      ref={rosterStartRef}
+    >
+      <DetailSectionHeader
+        actions={
+          toolbar === "ready" ? (
+            <Button onClick={onAdd} ref={addButtonRef}>
+              <UiIcon name="plus" size={16} />
+              {tToolbar("add")}
+            </Button>
+          ) : null
+        }
+        id={headingId}
+        title={tCharacters("tab")}
+      />
+
       <RefetchErrorBanner message={t("countError")} state={hasLoadedRoster ? countError : null} />
 
-      {showControls ? (
-        <CharactersToolbar
-          addButtonRef={addButtonRef}
-          onAdd={onAdd}
-          roster={roster}
-          summary={summary.data}
-          summaryPending={summary.isPending}
-        />
-      ) : null}
+      <RosterToolbarSlot
+        toolbar={
+          <CharactersToolbar
+            onClearAll={clearAllCriteria}
+            results={{ counts: resultCounts, status: collectionResultsStatus(characters) }}
+            roster={roster}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
+            summary={summary.data}
+            summaryPending={summary.isPending}
+          />
+        }
+        value={toolbar}
+      />
 
       <RosterList
         addButtonRef={addButtonRef}
@@ -177,8 +246,11 @@ export function BookCharactersTab({
         hasActiveCriteria={roster.hasActiveCriteria}
         hasError={hasRosterError}
         items={rosterItems}
+        noResultsReset={{
+          kind: roster.hasActiveFilters ? "all" : "search",
+          onReset: resetFromNoResults,
+        }}
         onAdd={onAdd}
-        onClearCriteria={roster.clearSearchAndFilters}
         onRetry={retryRoster}
         onUnlink={requestUnlink}
       />
@@ -203,7 +275,7 @@ export function BookCharactersTab({
         onSelect={openDetails}
         open={paletteOpen}
       />
-    </div>
+    </section>
   );
 }
 
@@ -214,8 +286,8 @@ function RosterList({
   hasActiveCriteria,
   hasError,
   items,
+  noResultsReset,
   onAdd,
-  onClearCriteria,
   onRetry,
   onUnlink,
 }: RosterListProps) {
@@ -238,7 +310,7 @@ function RosterList({
   }
 
   if (items.length === 0) {
-    return <CharactersNoResults onClear={onClearCriteria} />;
+    return <CharactersNoResults reset={noResultsReset} />;
   }
 
   return (
@@ -262,6 +334,28 @@ function RosterList({
       />
     </div>
   );
+}
+
+function RosterToolbarSlot({ toolbar, value }: { toolbar: ReactNode; value: RosterToolbar }) {
+  switch (value) {
+    case "hidden":
+      return null;
+    case "loading":
+      return (
+        <CollectionToolbarSkeleton
+          filters
+          quickFilters={CHARACTERS_ROSTER_FILTERS.length}
+          results
+          search
+          sort
+          variant="detail"
+        />
+      );
+    case "ready":
+      return toolbar;
+    default:
+      return assertNever(value);
+  }
 }
 
 function toLoadMoreState(characters: RosterListProps["characters"]): InfiniteScrollState {

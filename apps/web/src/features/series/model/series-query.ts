@@ -93,6 +93,8 @@ export function toSeriesAdvancedFilters(state: SeriesQueryState): SeriesAdvanced
     genres: state.genres,
     progressMax: progress.to,
     progressMin: progress.from,
+    reading: state.reading,
+    status: state.status,
   };
 }
 
@@ -105,6 +107,8 @@ export function toSeriesFilterPatch(filters: SeriesAdvancedFilters) {
     genres: filters.genres.length === 0 ? null : filters.genres,
     progressMax: filters.progressMax,
     progressMin: filters.progressMin,
+    reading: filters.reading,
+    status: filters.status,
   };
 }
 

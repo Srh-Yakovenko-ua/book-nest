@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
@@ -15,6 +16,7 @@ import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
@@ -22,8 +24,8 @@ import { cn } from "@/lib/utils";
 import { useQuotes } from "../api/use-quotes";
 import { useQuotesFacets } from "../api/use-quotes-facets";
 import { useQuotesSummary } from "../api/use-quotes-summary";
-import { quoteFilterCounts } from "../model/quote-options";
-import { quotesListIdentity } from "../model/quotes-query";
+import { quoteFilterCounts, resolveQuoteFilterOptions } from "../model/quote-options";
+import { QUOTES_FILTER_DEFAULT, quotesListIdentity } from "../model/quotes-query";
 import { useQuotesFilterChips } from "../model/use-quotes-filter-chips";
 import { useQuotesQuery } from "../model/use-quotes-query";
 import { QuoteDialog } from "./quote-dialog";
@@ -31,7 +33,7 @@ import { QuotesContent } from "./quotes-content";
 import { QuotesOverviewPanel } from "./quotes-overview-panel";
 import { QuotesSidebar } from "./quotes-sidebar";
 import { QuotesSummaryCards, useQuotesSummaryCards } from "./quotes-summary-cards";
-import { QuotesToolbar, QuotesToolbarSkeleton } from "./quotes-toolbar";
+import { QuotesToolbar } from "./quotes-toolbar";
 
 const QUOTES_ROUTES = {
   addFirstBook: BOOK_CREATE_PATH,
@@ -41,28 +43,18 @@ const QUOTES_ROUTES = {
 export function QuotesView() {
   const t = useTranslations("quotes");
   const tActions = useTranslations("quotes.actions");
-  const tCommon = useTranslations("common");
   const router = useRouter();
   const [addOpen, setAddOpen] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const resultsRegionRef = useRef<HTMLElement>(null);
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsRegionRef);
 
-  const {
-    applyAdvanced,
-    clearFilters,
-    facetsParams,
-    hasActiveFilters,
-    listParams,
-    setFilter,
-    setSearch,
-    setSort,
-    setView,
-    state,
-  } = useQuotesQuery();
+  const query = useQuotesQuery();
 
-  const quotes = useQuotes(listParams);
+  const quotes = useQuotes(query.listParams);
   const summary = useQuotesSummary();
-  const facets = useQuotesFacets(facetsParams);
+  const facets = useQuotesFacets(query.facetsParams);
   const presence = useLibraryPresence();
   const libraryPresence = withPresenceRetry({ presence, wrapRetry: withRetryFocus });
 
@@ -70,36 +62,42 @@ export function QuotesView() {
 
   const chrome = collectionChrome({
     baseTotal: summary.data?.totalCount,
-    hasQuery: hasActiveFilters,
+    hasQuery: query.hasActiveFilters,
   });
   const showMetrics = !quotes.isLoadingError && chrome.showMetrics;
-
-  const filterCounts = facets.data === undefined ? undefined : quoteFilterCounts(facets.data);
-  const counter =
-    filterCounts === undefined || !chrome.showMetrics
-      ? undefined
-      : facets.isPlaceholderData
-        ? tCommon("updating")
-        : t("counter", { shown: filterCounts[state.filter], total: filterCounts.all });
 
   const facetsStatus = facetOptionsStatus(facets);
   const filterChips = useQuotesFilterChips({
     facets: facets.data,
     facetsStatus,
-    onApplyAdvanced: applyAdvanced,
-    onSearch: setSearch,
-    state,
+    onApplyAdvanced: query.applyAdvanced,
+    state: query.state,
   });
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    query.clearFilters();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    query.setSearch("");
+    searchInputRef.current?.focus();
+  }
 
   const summaryCards = useQuotesSummaryCards(summary.data);
   const overviewPanel = (
     <QuotesOverviewPanel
       isLoading={summary.isPending}
       onAddQuote={() => setAddOpen(true)}
-      onClearFilters={clearFilters}
-      onShowFavorites={() => setFilter("favorites")}
-      onShowRecent={() => setSort("newest")}
-      onShowWithComment={() => setFilter("with_comment")}
+      onClearFilters={clearAll}
+      onShowFavorites={() => query.setFilter("favorites")}
+      onShowRecent={() => query.setSort("newest")}
+      onShowWithComment={() => query.setFilter("with_comment")}
       summaryCards={summary.isLoadingError ? null : summaryCards}
     />
   );
@@ -139,33 +137,43 @@ export function QuotesView() {
       ) : null}
 
       {chrome.showTools ? (
-        <ToolbarSlot
-          isError={quotes.isLoadingError}
-          isPending={quotes.isPending}
-          toolbar={
-            <QuotesToolbar
-              chips={filterChips}
-              counter={counter}
-              counts={filterCounts}
-              countsPending={facets.isPending}
-              facets={facets.data}
-              facetsCurrent={facets.isSuccess && !facets.isPlaceholderData}
-              facetsStatus={facetsStatus}
-              filter={state.filter}
-              onApplyAdvanced={applyAdvanced}
-              onClearAll={clearFilters}
-              onFilterChange={setFilter}
-              onRetryFacets={() => void facets.refetch()}
-              onSearch={setSearch}
-              onSortChange={setSort}
-              onViewChange={setView}
-              search={state.q}
-              sort={state.sort}
-              state={state}
-              view={state.view}
-            />
-          }
-        />
+        quotes.isPending ? (
+          <CollectionToolbarSkeleton
+            filters
+            quickFilters={resolveQuoteFilterOptions(QUOTES_FILTER_DEFAULT).length}
+            results
+            search
+            sort
+            variant="full"
+            view
+          />
+        ) : (
+          <QuotesToolbar
+            chips={filterChips}
+            facets={{
+              counts: facets.data === undefined ? undefined : quoteFilterCounts(facets.data),
+              current: facets.isSuccess && !facets.isPlaceholderData,
+              data: facets.data,
+              onRetry: () => void facets.refetch(),
+              pending: facets.isPending,
+              status: facetsStatus,
+            }}
+            onClearAll={clearAll}
+            query={query}
+            results={{
+              counts: quotes.isLoadingError
+                ? {}
+                : {
+                    baseTotal: summary.data?.totalCount,
+                    filteredTotal: quotes.data?.pages[0]?.totalCount,
+                    loadedCount: quoteItems.length,
+                  },
+              status: collectionResultsStatus(quotes),
+            }}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
+          />
+        )
       ) : null}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
@@ -183,7 +191,8 @@ export function QuotesView() {
             }
           />
           <QuotesContent
-            hasActiveFilters={hasActiveFilters}
+            hasActiveFilters={query.hasActiveFilters}
+            hasFiltersBesidesSearch={query.hasFiltersBesidesSearch}
             hasNextPage={quotes.hasNextPage}
             isError={quotes.isLoadingError}
             isFetchingNextPage={quotes.isFetchingNextPage}
@@ -191,16 +200,17 @@ export function QuotesView() {
             isPending={quotes.isPending}
             isRefreshing={quotes.isPlaceholderData}
             libraryPresence={libraryPresence}
-            listIdentity={quotesListIdentity(listParams)}
+            listIdentity={quotesListIdentity(query.listParams)}
             onAddFirstBook={() => router.push(QUOTES_ROUTES.addFirstBook)}
             onAddQuote={() => setAddOpen(true)}
-            onClearFilters={clearFilters}
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
             onLoadMore={() => void quotes.fetchNextPage()}
             onOpenBooks={() => router.push(QUOTES_ROUTES.books)}
             onRetry={withRetryFocus(() => void quotes.refetch())}
             quotes={quoteItems}
             retryButtonRef={retryButtonRef}
-            view={state.view}
+            view={query.state.view}
           />
         </section>
 
@@ -210,18 +220,4 @@ export function QuotesView() {
       <QuoteDialog mode="createWithBookPicker" onOpenChange={setAddOpen} open={addOpen} />
     </div>
   );
-}
-
-function ToolbarSlot({
-  isError,
-  isPending,
-  toolbar,
-}: {
-  isError: boolean;
-  isPending: boolean;
-  toolbar: ReactNode;
-}) {
-  if (isError) return null;
-  if (isPending) return <QuotesToolbarSkeleton />;
-  return toolbar;
 }

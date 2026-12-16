@@ -1,9 +1,12 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import type { Nullable } from "@app/shared";
 
-import { type ActiveFilterChip, ActiveFilters } from "@/components/catalog/active-filters";
+import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
+
+import type { ActiveFilterChip } from "@/components/catalog/active-filters";
+
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
@@ -11,13 +14,13 @@ import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 
 import { usePublisherQuickCounts } from "../api/use-publisher-quick-counts";
 import { usePublisherSummary } from "../api/use-publisher-summary";
 import { usePublishersList } from "../api/use-publishers-list";
 import { buildMissingPublisherBooksHref } from "../model/missing-publisher-books-href";
 import {
-  type PublishersArchiveState,
   resolvePublishersArchiveState,
   resolvePublishersEmptyEntry,
 } from "../model/publisher-archive-state";
@@ -30,14 +33,12 @@ import { usePublisherQuery } from "../model/use-publisher-query";
 import { AllPublishersView } from "./all-publishers-view";
 import { hasPublisherInsights, PublisherInsights } from "./publisher-insights";
 import { PublisherOverviewPanel } from "./publisher-overview-panel";
-import { PublisherQuickFilters } from "./publisher-quick-filters";
 import { PublisherSummaryCards, usePublisherSummaryCards } from "./publisher-summary-cards";
-import { PublisherToolbar } from "./publisher-toolbar";
+import { type PublisherResults, PublisherToolbar } from "./publisher-toolbar";
 import { PublishersContent } from "./publishers-content";
 
 export function AllPublishers() {
   const t = useTranslations("publishers");
-  const tCommon = useTranslations("common");
   const router = useRouter();
   const query = usePublisherQuery();
   const list = usePublishersList(query.listQuery);
@@ -45,6 +46,8 @@ export function AllPublishers() {
   const summary = usePublisherSummary();
   const summaryCards = usePublisherSummaryCards(summary.data);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
 
   const state = resolvePublishersArchiveState({
@@ -57,10 +60,6 @@ export function AllPublishers() {
     summaryPublishersCount: summary.data?.publishersCount ?? null,
   });
 
-  const resultsAnnouncement =
-    state.kind === "results" && state.isRefreshing
-      ? tCommon("updating")
-      : announceResults(state, t);
   const emptyEntry = resolvePublishersEmptyEntry({
     summary: summary.data ?? null,
     summaryFailed: summary.isLoadingError,
@@ -73,14 +72,6 @@ export function AllPublishers() {
   const onAddBook = () => router.push(BOOK_CREATE_PATH);
 
   const chips: ActiveFilterChip[] = [];
-  const search = query.state.q.trim();
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("activeFilters.search", { query: search }),
-      onRemove: query.clearSearch,
-    });
-  }
   if (query.advancedFilters.geography !== PUBLISHERS_QUERY_DEFAULTS.geography) {
     chips.push({
       key: "geography",
@@ -106,6 +97,32 @@ export function AllPublishers() {
       label: t(`advancedFilters.booleans.${filter}`),
       onRemove: () => query.clearBooleanFilter(filter),
     });
+  }
+
+  const results: PublisherResults = {
+    counts: list.isLoadingError
+      ? {}
+      : {
+          baseTotal: summary.data?.publishersCount,
+          filteredTotal: list.data?.totalCount,
+          loadedCount: list.data?.items.length,
+        },
+    status: collectionResultsStatus(list),
+  };
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    query.clearAll();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    query.clearSearch();
+    searchInputRef.current?.focus();
   }
 
   return (
@@ -137,10 +154,9 @@ export function AllPublishers() {
               onLoadMore: () => void list.fetchNextPage(),
             }}
             onAddBook={onAddBook}
-            onClearAll={query.clearAll}
-            onClearSearch={query.clearSearch}
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
             onOpenBooksWithoutPublisher={() => router.push(buildMissingPublisherBooksHref())}
-            onResetFilters={query.resetFilters}
             onRetry={withRetryFocus(() => void list.refetch())}
             onRetrySummary={withRetryFocus(() => void summary.refetch())}
             retryButtonRef={retryButtonRef}
@@ -151,29 +167,15 @@ export function AllPublishers() {
       }
       controls={
         showControls ? (
-          <div className="flex flex-col gap-4">
-            <PublisherToolbar
-              advancedFilters={query.advancedFilters}
-              onAdvancedApply={query.applyAdvancedFilters}
-              onSearchChange={query.setSearch}
-              onSearchClear={query.clearSearch}
-              onSortChange={query.setSort}
-              onViewChange={query.setView}
-              search={query.state.q}
-              sort={query.state.sort}
-              view={query.state.view}
-            />
-            <PublisherQuickFilters
-              counts={quickCounts.data}
-              countsPending={quickCounts.isPending}
-              onChange={query.setQuickFilter}
-              value={query.state.filter}
-            />
-            <ActiveFilters chips={chips} onClearAll={query.clearAll} />
-            <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
-              {resultsAnnouncement}
-            </p>
-          </div>
+          <PublisherToolbar
+            filterChips={chips}
+            onClearAll={clearAll}
+            query={query}
+            quickCounts={{ data: quickCounts.data, isPending: quickCounts.isPending }}
+            results={results}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
+          />
         ) : null
       }
       insights={
@@ -202,22 +204,4 @@ export function AllPublishers() {
       }
     />
   );
-}
-
-function announceResults(
-  state: PublishersArchiveState,
-  t: ReturnType<typeof useTranslations<"publishers">>,
-): string {
-  switch (state.kind) {
-    case "empty":
-    case "error":
-    case "loading":
-      return "";
-    case "noFilteredResults":
-      return t("results.noFilteredResultsAnnouncement");
-    case "noSearchResults":
-      return t("results.noSearchResultsAnnouncement");
-    case "results":
-      return t("results.counter", { shown: state.items.length, total: state.totalCount });
-  }
 }

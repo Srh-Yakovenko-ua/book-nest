@@ -7,13 +7,16 @@ import type {
   ReadingQueueVolumeSummaryView,
   SeriesOrderIssuesView,
 } from "@app/shared";
+import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeSeriesView } from "../../series/model/series.fixtures";
 import { makeQueueVolumeSummary } from "../model/queue-volume.fixtures";
@@ -22,9 +25,9 @@ import { ReadingQueueView } from "./reading-queue-view";
 
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
 
-function renderQueue(searchParams = "") {
+function renderQueue(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {
   return renderWithProviders(
-    <NuqsTestingAdapter hasMemory searchParams={searchParams}>
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
       <ReadingQueueView />
     </NuqsTestingAdapter>,
   );
@@ -44,6 +47,13 @@ const pageRange = messages.books.library.filters.range;
 const readingStatus = messages.books.readingStatus.options;
 const volume = messages.readingQueue.volume;
 const summaryError = messages.common.summaryError;
+const collectionSearch = messages.common.collection.search;
+
+const translateResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "readingQueue.results",
+});
 
 const AVAILABLE_OWNERSHIP: OwnershipStatus[] = ["owned", "borrowed_from_someone"];
 
@@ -464,7 +474,7 @@ describe("ReadingQueueView", () => {
     renderQueue("?q=том");
     await screen.findByText("Перший том");
 
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.clearSearch }));
+    await userEvent.click(screen.getByRole("button", { name: collectionSearch.clear }));
 
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("");
     expect(screen.queryByText("Збірка оповідань")).not.toBeInTheDocument();
@@ -644,5 +654,96 @@ describe("ReadingQueueView empty queue", () => {
 
     expect(await screen.findByRole("heading", { name: copy.empty.title })).toBeInTheDocument();
     expect(overviewRequests).toBe(2);
+  });
+});
+
+describe("ReadingQueueView collection controls", () => {
+  it("keeps the search and the filters above a queue that failed to load", async () => {
+    mockQueueFetch(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+
+    renderQueue();
+    await screen.findByRole("alert");
+
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: filters.trigger })).toBeInTheDocument();
+  });
+
+  it("counts the whole queue in the results line while nothing narrows it", async () => {
+    mockQueue(twoPriorityItems());
+
+    renderQueue();
+
+    expect(await screen.findByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
+  });
+
+  it("counts only the matching books in the results line, not the whole queue", async () => {
+    mockQueue(twoPriorityItems());
+
+    renderQueue("?priority=high");
+
+    expect(await screen.findByText(translateResults("found", { count: 1 }))).toBeInTheDocument();
+  });
+
+  it("clears only the search from a search that matches nothing", async () => {
+    mockQueue(twoPriorityItems());
+    const urls: string[] = [];
+    renderQueue("?q=zzzzzz", (event) => urls.push(event.queryString));
+    await screen.findByText(copy.noSearchResults.title);
+    expect(screen.queryByRole("button", { name: filters.clearAll })).not.toBeInTheDocument();
+
+    const noResultsAction = screen.getAllByRole("button", { name: collectionSearch.clear }).at(-1);
+    if (noResultsAction === undefined) throw new Error("no clear-search action in the no-results");
+    await userEvent.click(noResultsAction);
+
+    expect(await screen.findByText("Звичайна")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("");
+    await waitFor(() => expect(urls).toEqual([""]));
+  });
+
+  it("clears the search and every filter in one URL update when the filters leave nothing", async () => {
+    mockQueue(twoPriorityItems());
+    const urls: string[] = [];
+    renderQueue("?q=звич&priority=high", (event) => urls.push(event.queryString));
+    await screen.findByText(copy.noSearchResults.title);
+
+    const noResultsAction = screen.getAllByRole("button", { name: filters.clearAll }).at(-1);
+    if (noResultsAction === undefined) throw new Error("no clear-all action in the no-results");
+    await userEvent.click(noResultsAction);
+
+    expect(await screen.findByText("Пріоритетна")).toBeInTheDocument();
+    expect(screen.getByText("Звичайна")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("");
+    await waitFor(() => expect(urls).toEqual([""]));
+  });
+});
+
+describe("ReadingQueueView search debounce", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("asks the queue endpoint once, 300 ms after the last of several fast keystrokes", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    mockQueue(twoPriorityItems());
+    const searchedQueries = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([input]) => new URL(String(input), "http://localhost"))
+        .filter((url) => url.pathname === "/api/reading-queue" && url.searchParams.has("q"))
+        .map((url) => url.searchParams.get("q"));
+    renderQueue();
+    await screen.findByText("Звичайна");
+
+    await user.type(screen.getByRole("textbox", { name: copy.toolbar.searchLabel }), "звич");
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(searchedQueries()).toEqual([]);
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await waitFor(() => expect(searchedQueries()).toEqual(["звич"]));
   });
 });

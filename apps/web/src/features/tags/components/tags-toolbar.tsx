@@ -1,23 +1,23 @@
 "use client";
 
-import type { TagQuickCounts } from "@app/shared";
+import type { Nullable, TagQuickCounts, TagSort } from "@app/shared";
+import type { RefObject } from "react";
 
-import { TagQuickFilterSchema, TagSortSchema } from "@app/shared";
-import { LayoutGrid, List } from "lucide-react";
+import { TAG_QUICK_FILTER_DEFAULT, TagQuickFilterSchema, TagSortSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { CollectionSortOption } from "@/components/catalog/responsive-sort-control";
+import type { CollectionResultsStatusKind } from "@/lib/collection-results";
+
+import { ActiveFiltersClearAll } from "@/components/catalog/active-filters";
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { CollectionViewSwitch } from "@/components/catalog/collection-view-switch";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
+import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { ChipGroup } from "@/components/ui/chip-group";
-import { MobileSortSheet } from "@/components/ui/mobile-sort-sheet";
-import { Segmented } from "@/components/ui/segmented";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import type { UseTagQueryResult } from "../model/use-tag-query";
 
@@ -25,150 +25,117 @@ import { TAGS_QUERY } from "../model/tags-query";
 import { TagsActiveChips } from "./tags-active-chips";
 import { TagsAdvancedFilters } from "./tags-advanced-filters";
 
-type TagsToolbarProps = {
-  query: UseTagQueryResult;
-  quickCounts: TagQuickCounts | undefined;
-  quickCountsPending: boolean;
+export type TagsResults = {
+  counts: CollectionResultCounts;
+  status: CollectionResultsStatusKind;
 };
 
-export function TagsToolbar({ query, quickCounts, quickCountsPending }: TagsToolbarProps) {
+type TagsToolbarProps = {
+  onClearAll: () => void;
+  query: UseTagQueryResult;
+  quickCounts: { data: TagQuickCounts | undefined; isPending: boolean };
+  results: TagsResults;
+  searchInputRef: RefObject<Nullable<HTMLInputElement>>;
+  searchResetKey: number;
+};
+
+export function TagsToolbar({
+  onClearAll,
+  query,
+  quickCounts,
+  results,
+  searchInputRef,
+  searchResetKey,
+}: TagsToolbarProps) {
   const t = useTranslations("tags");
-  const tCommon = useTranslations("common");
+  const tFilters = useTranslations("common.filters");
   const { state } = query;
+  const hasChips = state.type.length > 0 || state.color.length > 0;
+  const hasUnchippedCriteria =
+    !hasChips && query.hasActiveSearch && state.filter !== TAG_QUICK_FILTER_DEFAULT;
 
-  function selectSort(value: string) {
-    const parsed = TagSortSchema.safeParse(value);
-    if (parsed.success) query.setSort(parsed.data);
-  }
+  const sortOptions: CollectionSortOption<TagSort>[] = TagSortSchema.options.map((value) => ({
+    label: t(`sort.${value}`),
+    triggerLabel: t(`sortMobile.trigger.${value}`),
+    value,
+  }));
 
-  function selectQuickFilter(value: string) {
-    const parsed = TagQuickFilterSchema.safeParse(value);
-    if (parsed.success) query.setFilter(parsed.data);
+  function clearAllFromResults() {
+    onClearAll();
+    searchInputRef.current?.focus();
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="min-w-0 lg:flex-1">
-          <DebouncedSearchInput
-            clearLabel={t("toolbar.searchClear")}
-            label={t("toolbar.searchTagsLabel")}
-            onClear={query.clearSearch}
-            onSearch={query.setSearch}
-            placeholder={t("toolbar.searchTagsPlaceholder")}
-            value={state.q}
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-3">
-          <MobileSortSheet
-            className="max-w-[9.5rem] flex-1 sm:hidden"
-            closeLabel={t("sortMobile.close")}
-            description={t("sortMobile.tagDescription")}
-            groups={[
-              {
-                key: "sort",
-                options: TagSortSchema.options.map((value) => ({
-                  label: t(`sort.${value}`),
-                  value,
-                })),
-              },
-            ]}
-            id="tags-sort"
-            label={t("toolbar.sortLabel")}
-            onChange={query.setSort}
-            title={t("sortMobile.title")}
-            triggerLabel={t(`sortMobile.trigger.${state.sort}`)}
-            value={state.sort}
-          />
-
-          <div className="hidden sm:block sm:w-80">
-            <Select onValueChange={selectSort} value={state.sort}>
-              <SelectTrigger
-                aria-label={t("toolbar.sortLabel")}
-                className="w-full data-[size=default]:h-10"
-                clearLabel={tCommon("clear")}
-                isClearable={state.sort !== TAGS_QUERY.sort.default}
-                onClear={() => query.setSort(TAGS_QUERY.sort.default)}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TagSortSchema.options.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {t(`sort.${option}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <TagsAdvancedFilters
-            onApply={query.setAdvancedFilters}
-            value={{ color: state.color, type: state.type }}
-          />
-
-          <Segmented
-            className="ml-auto sm:ml-0"
-            label={t("toolbar.viewLabel")}
-            onValueChange={(next) => query.setView(next === "list" ? "list" : "grid")}
-            options={[
-              {
-                icon: <LayoutGrid />,
-                label: <span className="max-sm:sr-only">{t("toolbar.viewGrid")}</span>,
-                value: "grid",
-              },
-              {
-                icon: <List />,
-                label: <span className="max-sm:sr-only">{t("toolbar.viewList")}</span>,
-                value: "list",
-              },
-            ]}
-            size="toolbar"
-            value={state.view}
-          />
-        </div>
-      </div>
-
-      <div className="-mx-1 -my-1 no-scrollbar overflow-x-auto px-1 py-1">
-        <ChipGroup
-          className="flex-nowrap"
-          countsPending={quickCountsPending}
-          label={t("toolbar.quickFilterLabel")}
-          mode="single"
-          onValueChange={selectQuickFilter}
-          options={TagQuickFilterSchema.options.map((option) => ({
-            count: quickCounts?.[option],
-            label: t(`quickFilter.${option}`),
-            value: option,
-          }))}
-          size="sm"
-          value={state.filter}
+    <CollectionToolbar
+      activeFilters={<TagsActiveChips onClearAll={onClearAll} query={query} />}
+      filters={
+        <TagsAdvancedFilters
+          onApply={query.setAdvancedFilters}
+          value={{ color: state.color, type: state.type }}
         />
-      </div>
-
-      <TagsActiveChips query={query} />
-    </div>
-  );
-}
-
-export function TagsToolbarSkeleton() {
-  return (
-    <div aria-hidden className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Skeleton className="h-10 min-w-0 rounded-md lg:flex-1" />
-        <div className="flex items-center gap-1.5 sm:gap-3">
-          <Skeleton className="h-10 w-[9.5rem] shrink-0 rounded-md sm:hidden" />
-          <Skeleton className="hidden h-10 rounded-md sm:block sm:w-80" />
-          <Skeleton className="h-10 w-10 shrink-0 rounded-md sm:w-28" />
-          <Skeleton className="ml-auto h-10 w-20 shrink-0 rounded-full sm:ml-0 sm:w-44" />
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {TagQuickFilterSchema.options.map((option) => (
-          <Skeleton className="h-8 w-24 rounded-full" key={option} />
-        ))}
-      </div>
-    </div>
+      }
+      quickFilters={
+        <QuickFiltersRow>
+          <ChipGroup
+            countsPending={quickCounts.isPending}
+            label={t("toolbar.quickFilterLabel")}
+            mode="single"
+            onValueChange={(next) => {
+              const parsed = TagQuickFilterSchema.safeParse(next);
+              if (parsed.success) query.setFilter(parsed.data);
+            }}
+            options={TagQuickFilterSchema.options.map((option) => ({
+              count: quickCounts.data?.[option],
+              label: t(`quickFilter.${option}`),
+              value: option,
+            }))}
+            size="sm"
+            value={state.filter}
+          />
+        </QuickFiltersRow>
+      }
+      results={
+        <CollectionResultsStatus
+          action={
+            hasUnchippedCriteria ? (
+              <ActiveFiltersClearAll onClick={clearAllFromResults}>
+                {tFilters("clearAll")}
+              </ActiveFiltersClearAll>
+            ) : undefined
+          }
+          counts={results.counts}
+          hasCriteria={query.hasActiveFilters}
+          labels={{
+            found: (count) => t("results.found", { count }),
+            foundPartial: ({ loaded, total }) => t("results.foundPartial", { loaded, total }),
+            partial: ({ loaded, total }) => t("results.partial", { loaded, total }),
+            total: (count) => t("results.total", { count }),
+          }}
+          status={results.status}
+        />
+      }
+      search={
+        <DebouncedSearchInput
+          inputRef={searchInputRef}
+          label={t("toolbar.searchTagsLabel")}
+          onClear={query.clearSearch}
+          onSearch={query.setSearch}
+          placeholder={t("toolbar.searchTagsPlaceholder")}
+          resetKey={searchResetKey}
+          size="collection"
+          value={state.q}
+        />
+      }
+      sort={
+        <ResponsiveSortControl
+          defaultValue={TAGS_QUERY.sort.default}
+          onChange={query.setSort}
+          options={sortOptions}
+          value={state.sort}
+        />
+      }
+      variant="full"
+      view={<CollectionViewSwitch onChange={query.setView} value={state.view} />}
+    />
   );
 }

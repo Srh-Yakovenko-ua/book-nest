@@ -1,4 +1,5 @@
 import type { ListsSummaryView } from "@app/shared";
+import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -6,7 +7,13 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { mockIntersectionObserver, renderWithProviders, screen, userEvent } from "@/test-utils";
+import {
+  mockIntersectionObserver,
+  renderWithProviders,
+  screen,
+  userEvent,
+  within,
+} from "@/test-utils";
 
 import { listKeys } from "../api/list-keys";
 import { makeCustomListCard } from "../model/lists.fixtures";
@@ -22,6 +29,8 @@ vi.mock("@/i18n/navigation", () => ({
 mockIntersectionObserver();
 
 const { summaryError } = messages.common;
+const filters = messages.common.filters;
+const searchLabel = messages.lists.catalog.search.label;
 
 const LIST_NAME = "Осіннє читання";
 
@@ -84,6 +93,34 @@ describe("AllLists summary", () => {
   });
 });
 
+describe("AllLists toolbar", () => {
+  it("names the search field after the lists it searches", async () => {
+    stubListsApi([200]);
+    renderAllLists();
+
+    expect(await screen.findByRole("textbox", { name: searchLabel })).toBeInTheDocument();
+  });
+
+  it("clears the search and filters in one update and keeps the sort and view", async () => {
+    stubListsApi([200]);
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderAllLists({
+      onUrlUpdate: (event) => {
+        urlUpdates.push(event);
+      },
+      searchParams: "?fill=empty&q=осінь&sort=title_asc&view=list",
+    });
+
+    const activeFilters = await screen.findByRole("group", { name: filters.activeLabel });
+    await userEvent.click(within(activeFilters).getByRole("button", { name: filters.clearAll }));
+
+    expect(urlUpdates.map((event) => Object.fromEntries(event.searchParams))).toEqual([
+      { sort: "title_asc", view: "list" },
+    ]);
+    expect(screen.getByRole("textbox", { name: searchLabel })).toHaveValue("");
+  });
+});
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
@@ -91,9 +128,15 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderAllLists() {
+function renderAllLists(
+  options: { onUrlUpdate?: OnUrlUpdateFunction; searchParams?: string } = {},
+) {
   return renderWithProviders(
-    <NuqsTestingAdapter hasMemory>
+    <NuqsTestingAdapter
+      hasMemory
+      onUrlUpdate={options.onUrlUpdate}
+      searchParams={options.searchParams}
+    >
       <AllLists />
     </NuqsTestingAdapter>,
   );

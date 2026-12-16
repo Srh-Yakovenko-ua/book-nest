@@ -23,7 +23,7 @@ export type UseGoalsQueryResult = {
   state: GoalsQueryState;
 };
 
-const GOALS_URL_OPTIONS = { history: "push" } as const satisfies Options;
+const GOALS_URL_OPTIONS = { history: "replace" } as const satisfies Options;
 
 export function useGoalsQuery(): UseGoalsQueryResult {
   const [state, setState] = useQueryStates(GOALS_QUERY_PARSERS, GOALS_URL_OPTIONS);

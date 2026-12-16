@@ -26,6 +26,7 @@ vi.mock("sonner", () => ({
 const viewport = mockIntersectionObserver();
 
 const archive = messages.notes.archive;
+const clearAll = messages.common.filters.clearAll;
 
 const LOADED_NOTE = makeBookNote({ id: "note-1", text: "Завантажена нотатка." });
 const NEXT_PAGE_NOTE = makeBookNote({ id: "note-2", text: "Нотатка з наступної сторінки." });
@@ -49,6 +50,7 @@ function renderContent(
   const handlers = {
     onAddNote: vi.fn(),
     onClearFilters: vi.fn(),
+    onClearSearch: vi.fn(),
     onLoadMore: vi.fn(),
     onRetry: vi.fn(),
   };
@@ -109,21 +111,22 @@ describe("NotesArchiveContent", () => {
     expect(onAddNote).toHaveBeenCalledOnce();
   });
 
-  it("offers to reset the filters when a search finds nothing", async () => {
-    const { onClearFilters } = renderContent({ kind: "empty", reason: "search" });
+  it("offers to clear only the search when a search finds nothing", async () => {
+    const { onClearFilters, onClearSearch } = renderContent({ kind: "empty", reason: "search" });
 
     expect(screen.getByText(archive.emptySearch.title)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Додати нотатку" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: archive.toolbar.searchClear }));
 
-    expect(onClearFilters).toHaveBeenCalledOnce();
+    expect(onClearSearch).toHaveBeenCalledOnce();
+    expect(onClearFilters).not.toHaveBeenCalled();
   });
 
   it("offers to reset the filters when the filters leave nothing", async () => {
     const { onClearFilters } = renderContent({ kind: "empty", reason: "filters" });
 
     expect(screen.getByText(archive.emptyFilters.title)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: clearAll }));
 
     expect(onClearFilters).toHaveBeenCalledOnce();
   });
@@ -137,7 +140,7 @@ describe("NotesArchiveContent", () => {
     expect(
       screen.getByText(/Фільтр за персонажами показує лише нотатки без спойлерів/),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: clearAll }));
 
     expect(onClearFilters).toHaveBeenCalledOnce();
   });
@@ -191,6 +194,7 @@ describe("NotesArchiveContent", () => {
     const handlers = {
       onAddNote: vi.fn(),
       onClearFilters: vi.fn(),
+      onClearSearch: vi.fn(),
       onLoadMore: vi.fn(),
       onRetry: vi.fn(),
     };
@@ -216,6 +220,7 @@ describe("NotesArchiveContent", () => {
     const handlers = {
       onAddNote: vi.fn(),
       onClearFilters: vi.fn(),
+      onClearSearch: vi.fn(),
       onLoadMore: vi.fn(),
       onRetry: vi.fn(),
     };
@@ -416,7 +421,7 @@ describe("NotesArchiveContent in the book notes tab", () => {
     );
 
     expect(screen.getByText(messages.notes.bookTab.emptyFilters.title)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: clearAll }));
 
     expect(handlers.onClearFilters).toHaveBeenCalledOnce();
     expect(handlers.onClearSearch).not.toHaveBeenCalled();

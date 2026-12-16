@@ -45,6 +45,7 @@ export type UseNotesArchiveQueryResult = {
   datasetParams: NotesDatasetParams;
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
+  hasFiltersBesidesSearch: boolean;
   listParams: NotesListParams;
   removeFilter: (entry: NotesActiveFilterEntry) => void;
   setFilter: (value: NoteFilter) => void;
@@ -72,6 +73,7 @@ export function notesArchiveQueryResult(
     datasetParams: toNotesDatasetParams(config, state),
     hasActiveFilters: hasActiveNotesFilters(config, state),
     hasActiveSearch: committedNotesSearch(config.searchRule, state.q) !== "",
+    hasFiltersBesidesSearch: hasActiveNotesFilters(config, { ...state, q: "" }),
     listParams: toNotesListParams(url),
     removeFilter: (entry) => update(notesFilterRemovalPatch(entry, state)),
     setFilter: (filter) => update({ filter }),

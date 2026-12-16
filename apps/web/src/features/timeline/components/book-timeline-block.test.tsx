@@ -31,6 +31,10 @@ const FILTERS = messages.common.filters;
 
 const TIMELINE_FILTERS = messages.timeline.filters;
 
+const TIMELINE_STATES = messages.timeline.states;
+
+const COLLECTION = messages.common.collection;
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let timelinesResponder: () => Response;
@@ -404,13 +408,35 @@ describe("BookTimelineBlock", () => {
     await screen.findByRole("button", { name: "Геральт прибуває до Визими" });
     await userEvent.type(screen.getByLabelText("Пошук подій"), "zzz");
 
-    expect(await screen.findByText("Нічого не знайдено за вашим запитом")).toBeInTheDocument();
+    expect(await screen.findByText(TIMELINE_STATES.searchEmptyText)).toBeInTheDocument();
+    const clearActions = screen.getAllByRole("button", { name: TIMELINE_STATES.searchEmptyAction });
+    const emptyStateClear = clearActions.at(-1);
+    if (emptyStateClear === undefined) throw new Error("no clear action in the search-empty state");
+    expect(clearActions).toHaveLength(2);
 
-    await userEvent.click(screen.getByRole("button", { name: "Очистити пошук" }));
+    await userEvent.click(emptyStateClear);
 
     expect(
       await screen.findByRole("button", { name: "Геральт прибуває до Визими" }),
     ).toBeInTheDocument();
+  });
+
+  it("names the clear button of the search field after the search, not after the filters", async () => {
+    renderBlock();
+
+    await screen.findByRole("button", { name: "Геральт прибуває до Визими" });
+    const search = screen.getByRole("textbox", { name: TIMELINE_FILTERS.searchLabel });
+    await userEvent.type(search, "Геральт");
+    await waitFor(() => expect(lastEventsParams().get("search")).toBe("Геральт"));
+    expect(
+      screen.queryByRole("button", { name: TIMELINE_STATES.filteredEmptyAction }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: COLLECTION.search.clear }));
+
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    await waitFor(() => expect(lastEventsParams().has("search")).toBe(false));
   });
 
   it("marks the current reading position on the stream", async () => {

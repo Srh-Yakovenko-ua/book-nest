@@ -74,6 +74,10 @@ export const GENRES_QUERY = {
     .min(BOOK_RATING.min)
     .max(BOOK_RATING.max)
     .multipleOf(BOOK_RATING.step),
+  ratingFormat: {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  } satisfies Intl.NumberFormatOptions,
   search: {
     minLength: 2,
     schema: GenreFacetsQuerySchema.shape.q,

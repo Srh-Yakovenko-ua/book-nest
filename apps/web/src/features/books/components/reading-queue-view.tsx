@@ -7,8 +7,10 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
@@ -24,12 +26,14 @@ import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { LibraryPresence } from "../api/use-library-presence";
 import type { LibraryBookLabels } from "../model/library-book";
 
+import { useBookFacets } from "../api/use-book-facets";
 import { useLibraryPresence } from "../api/use-library-presence";
 import {
   useReadingQueue,
@@ -37,7 +41,7 @@ import {
   useReorderReadingQueue,
 } from "../api/use-reading-queue";
 import { useSeriesOrderIssues } from "../api/use-series-order-check";
-import { useSelectedTags } from "../api/use-tags-search";
+import { useSelectedTagsLookup } from "../api/use-tags-search";
 import { useQueueSummaryCards } from "../hooks/use-queue-summary-cards";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { toQueuePickerItems } from "../model/queue-placement";
@@ -47,6 +51,7 @@ import {
   toQueueFilterState,
 } from "../model/reading-queue-filters";
 import { SERIES_ORDER_SIDEBAR_LIMIT } from "../model/series-order-check";
+import { useReadingQueueFilterChips } from "../model/use-reading-queue-filter-chips";
 import { useReadingQueueQuery } from "../model/use-reading-queue-query";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { AddBookToQueueDialog } from "./add-book-to-queue-dialog";
@@ -79,8 +84,11 @@ export function ReadingQueueView() {
   const tStatus = useTranslations("books.readingStatus.options");
   const tOwnership = useTranslations("books.ownershipStatus.options");
   const tAgeCategory = useTranslations("books.classification.ageCategoryLabels");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
 
   const queue = useReadingQueueQuery();
+  const queueQuery = useReadingQueue(queue.listParams);
   const {
     data,
     isLoadingError,
@@ -89,18 +97,21 @@ export function ReadingQueueView() {
     isRefetchError,
     isRefetching,
     refetch,
-  } = useReadingQueue(queue.listParams);
+  } = queueQuery;
   const summary = useReadingQueueSummary();
   const presence = useLibraryPresence();
   const seriesOrderIssues = useSeriesOrderIssues({ limit: SERIES_ORDER_SIDEBAR_LIMIT });
   const genres = useGenres();
-  const selectedTags = useSelectedTags(queue.state.tag);
+  const bookFacets = useBookFacets("queue");
+  const selectedTags = useSelectedTagsLookup(queue.state.tag);
   const removeFromQueue = useRemoveFromQueueWithUndo();
   const reorder = useReorderReadingQueue(queue.listParams);
 
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
   const [addOpen, setAddOpen] = useState(false);
   const [startTarget, setStartTarget] = useState<null | StartTarget>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const serverItems = data?.items ?? [];
   const unfilteredQueueTotal = data?.totalCount;
@@ -127,13 +138,16 @@ export function ReadingQueueView() {
     .filter((item): item is ReadingQueueItemView => item !== undefined);
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
+  const authorNameById = new Map(
+    (bookFacets.data?.authors ?? []).map((author) => [author.id, author.name]),
+  );
 
   function rememberEntity(id: string, name: string) {
     setEntityLabels((prev) => (prev[id] === name ? prev : { ...prev, [id]: name }));
   }
 
   function resolveEntityName(id: string): string | undefined {
-    return entityLabels[id] ?? selectedTags.get(id)?.name;
+    return entityLabels[id] ?? selectedTags.tags.get(id)?.name;
   }
 
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -180,9 +194,39 @@ export function ReadingQueueView() {
   const draggable = !isFiltered && !reorder.isPending && !isPlaceholderData;
   const canMove = !isFiltered && !reorder.isPending && !isPlaceholderData;
   const filters: QueueFilterState = toQueueFilterState(queue.state);
+  const filterChips = useReadingQueueFilterChips({
+    filters,
+    labelSources: {
+      authorName: (id) => authorNameById.get(id),
+      genreName: (key) => genreNameByKey.get(key),
+      pending: {
+        authors: bookFacets.isPending,
+        genres: genres.isPending,
+        tags: selectedTags.isPending,
+      },
+      resolveEntityName,
+      resolveTag: (id) => selectedTags.tags.get(id),
+    },
+    setState: queue.setState,
+  });
+  const resultCounts: CollectionResultCounts =
+    data === undefined
+      ? {}
+      : { baseTotal: data.totalCount, filteredTotal: data.count, loadedCount: data.items.length };
 
-  function clearQueueFilters() {
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
     queue.clearAll();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    queue.clearSearch();
+    searchInputRef.current?.focus();
   }
 
   function commitOrder(items: ReadingQueueItemView[]) {
@@ -207,14 +251,18 @@ export function ReadingQueueView() {
   const noResultsState: EmptyStateEntry = {
     desc: t("noSearchResults.description"),
     illu: "empty-search",
-    primary: { icon: "x", label: t("noSearchResults.clear") },
+    primary: queue.hasActiveFilters
+      ? { icon: "refresh", label: tFilters("clearAll") }
+      : { icon: "x", label: tSearch("clear") },
     title: t("noSearchResults.title"),
   };
 
-  const dragHint = isQueueEmpty ? "hidden" : isFiltered ? "filtered" : "available";
+  const dragHint =
+    isQueueEmpty || isLoadingError ? "hidden" : isFiltered ? "filtered" : "available";
   const toolbar = (
     <ReadingQueueToolbar
       dragHint={dragHint}
+      filterChips={filterChips}
       filters={
         <ReadingQueueFilters
           activeCount={filterCount}
@@ -224,9 +272,17 @@ export function ReadingQueueView() {
           state={filters}
         />
       }
+      onClearAll={clearAll}
       onClearSearch={queue.clearSearch}
-      onSearchChange={queue.setSearch}
+      onSearch={queue.setSearch}
+      results={{
+        counts: resultCounts,
+        hasCriteria: isFiltered,
+        status: collectionResultsStatus(queueQuery),
+      }}
       search={queue.state.q}
+      searchInputRef={searchInputRef}
+      searchResetKey={searchResetKey}
     />
   );
 
@@ -265,13 +321,16 @@ export function ReadingQueueView() {
         tabIndex={-1}
       >
         {isLoadingError ? (
-          <div aria-live="assertive" role="alert">
-            <EmptyState
-              onPrimary={withRetryFocus(() => void refetch())}
-              primaryRef={retryButtonRef}
-              state={errorState}
-            />
-          </div>
+          <>
+            {toolbar}
+            <div aria-live="assertive" role="alert">
+              <EmptyState
+                onPrimary={withRetryFocus(() => void refetch())}
+                primaryRef={retryButtonRef}
+                state={errorState}
+              />
+            </div>
+          </>
         ) : isPending ? (
           <QueueSkeleton />
         ) : isQueueEmpty ? (
@@ -313,7 +372,12 @@ export function ReadingQueueView() {
                 {toolbar}
                 {isFiltered && displayItems.length === 0 ? (
                   <RefreshingRegion isRefreshing={isPlaceholderData}>
-                    <EmptyState onPrimary={clearQueueFilters} state={noResultsState} />
+                    <EmptyState
+                      onPrimary={
+                        queue.hasActiveFilters ? clearAllFromNoResults : clearSearchFromNoResults
+                      }
+                      state={noResultsState}
+                    />
                   </RefreshingRegion>
                 ) : (
                   <RefreshingRegion isRefreshing={isPlaceholderData}>
@@ -440,7 +504,7 @@ function QueueSkeleton() {
           role="status"
         >
           <QueueVolumeSkeleton className="max-sm:hidden lg:hidden" />
-          <Skeleton className="h-10 w-full rounded-md" />
+          <CollectionToolbarSkeleton filters results search variant="full" />
           <div className="flex flex-col gap-2.5">
             {Array.from({ length: SKELETON_COUNT }, (_, index) => (
               <Skeleton className="h-[9.5rem] w-full rounded-xl" key={index} />

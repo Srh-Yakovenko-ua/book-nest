@@ -443,19 +443,27 @@ describe("BookCharactersPanel relationships mode", () => {
     expect(lastUrl(events).get("tab")).toBe("characters");
   });
 
-  it("stays in the relationships mode when the toolbar clears every filter", async () => {
+  it("resets every criterion in one replace update and keeps the sort and the relationships mode", async () => {
     const events: UrlUpdateEvent[] = [];
     renderPanel({
       onUrlUpdate: (event) => events.push(event),
-      search: "?tab=characters&charactersView=relationships&relCat=family&relSort=newest",
+      search: `${RELATIONSHIPS_SEARCH}&relQ=Цірі&relCat=family,romantic&relCanon=true&relSort=newest`,
     });
+    await screen.findByRole("button", { name: openLabel(RELATIONSHIP) });
+    const updatesBefore = events.length;
 
-    await userEvent.click(await screen.findByRole("button", { name: copy.toolbar.clearAll }));
+    const activeFilters = screen.getByRole("group", { name: messages.common.filters.activeLabel });
+    await userEvent.click(
+      within(activeFilters).getByRole("button", { name: messages.common.filters.clearAll }),
+    );
 
-    await waitFor(() => expect(lastUrl(events).has("relSort")).toBe(false));
-    expect(lastUrl(events).has("relCat")).toBe(false);
-    expect(lastUrl(events).get("charactersView")).toBe("relationships");
-    expect(lastUrl(events).get("tab")).toBe("characters");
+    await waitFor(() => expect(lastUrl(events).has("relQ")).toBe(false));
+    expect(events.slice(updatesBefore).map(({ options }) => options.history)).toEqual(["replace"]);
+    expect(Object.fromEntries(lastUrl(events))).toEqual({
+      charactersView: "relationships",
+      relSort: "newest",
+      tab: "characters",
+    });
     expect(await findMode(viewModes.relationships)).toBeChecked();
   });
 

@@ -94,10 +94,17 @@ describe("genresListState", () => {
       expect(resolve(empty)).toEqual({ kind: "empty", reason: "library" });
     });
 
-    it("is the search when a committed search finds nothing, even with filters on", () => {
-      expect(resolve(empty, { filters: true, search: true })).toEqual({
+    it("is the search when only a committed search finds nothing", () => {
+      expect(resolve(empty, { filters: false, search: true })).toEqual({
         kind: "empty",
         reason: "search",
+      });
+    });
+
+    it("is the filters when a search finds nothing with filters on", () => {
+      expect(resolve(empty, { filters: true, search: true })).toEqual({
+        kind: "empty",
+        reason: "filters",
       });
     });
 

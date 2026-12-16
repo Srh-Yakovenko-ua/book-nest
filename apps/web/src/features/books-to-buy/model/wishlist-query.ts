@@ -251,15 +251,15 @@ export function toWishlistParams(state: WishlistQueryState): BooksControllerWish
   };
 }
 
-export function toWishlistSearch(q: string): string {
-  const search = q.trim();
-  return search.length > WISHLIST_INPUT_LIMITS.searchMax ? "" : search;
-}
-
 export function wishlistRangeFlags(source: WishlistRangeSource): WishlistRangeFlags {
   return {
     pages: isInvertedRange({ from: source.pagesMin, to: source.pagesMax }),
     price: isInvertedRange({ from: source.priceMin, to: source.priceMax }),
     year: isInvertedRange({ from: source.yearMin, to: source.yearMax }),
   };
+}
+
+function toWishlistSearch(q: string): string {
+  const search = q.trim();
+  return search.length > WISHLIST_INPUT_LIMITS.searchMax ? "" : search;
 }

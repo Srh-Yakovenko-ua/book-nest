@@ -1,7 +1,7 @@
 import type { SeriesView } from "@app/shared";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 
@@ -52,19 +52,24 @@ const summaryCards: SummaryCard[] = [
 const toolbar = (
   <SeriesToolbar
     advancedFilters={EMPTY_SERIES_ADVANCED_FILTERS}
+    filterChips={[]}
     onAdvancedApply={fn()}
-    onReadingChange={fn()}
+    onClearAll={fn()}
     onRememberAuthor={fn()}
     onSearchChange={fn()}
     onSearchClear={fn()}
     onSortChange={fn()}
-    onStatusChange={fn()}
     onViewChange={fn()}
-    readingFilter="all"
     resolveAuthorName={() => undefined}
+    results={{
+      counts: { baseTotal: 8, filteredTotal: 8, loadedCount: 4 },
+      hasCriteria: false,
+      status: "ready",
+    }}
     search=""
+    searchInputRef={{ current: null }}
+    searchResetKey={0}
     sort={SERIES_SORT_DEFAULT}
-    statusFilter="all"
     view="grid"
   />
 );
@@ -102,16 +107,16 @@ const sidebar = (
 
 const meta = {
   args: {
-    activeFilters: null,
-    counterLabel: "Показано 4 із 8 серій",
     createButtonRef: null,
+    hasActiveFilters: false,
     hasActiveQuery: false,
     hasAnySeries: true,
     isError: false,
     isPending: false,
     isRefreshing: false,
     onAddBook: fn(),
-    onClearFilters: fn(),
+    onClearAll: fn(),
+    onClearSearch: fn(),
     onCreateSeries: fn(),
     onOverviewRetry: fn(),
     onRetry: fn(),
@@ -179,10 +184,22 @@ export const UnfinishedEmpty: Story = {
 
 export const NoResults: Story = {
   args: { hasActiveQuery: true, series: [] },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Нічого не знайдено за поточним пошуком чи фільтрами" }),
     ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Очистити пошук" }));
+    await expect(args.onClearSearch).toHaveBeenCalledOnce();
+    await expect(args.onClearAll).not.toHaveBeenCalled();
+  },
+};
+
+export const NoResultsWithFilters: Story = {
+  args: { hasActiveFilters: true, hasActiveQuery: true, series: [] },
+  play: async ({ args, canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Скинути все" }));
+    await expect(args.onClearAll).toHaveBeenCalledOnce();
+    await expect(args.onClearSearch).not.toHaveBeenCalled();
   },
 };
 
@@ -192,5 +209,6 @@ export const ErrorState: Story = {
     await expect(
       canvas.getByRole("heading", { name: "Не вдалося завантажити серії" }),
     ).toBeVisible();
+    await expect(canvas.getByLabelText("Пошук серій")).toBeVisible();
   },
 };

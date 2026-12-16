@@ -3,6 +3,7 @@ import type { BookView } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -286,6 +287,42 @@ describe("BookCharactersTab contextual roster", () => {
     expect(screen.getByPlaceholderText("Пошук у цій книзі…")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Очистити пошук/ }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Додати персонажа" })).toHaveLength(1);
+  });
+});
+
+describe("BookCharactersTab section header", () => {
+  const toolbarCopy = messages.characters.toolbar;
+
+  it("puts the add action after the section heading and before the search", async () => {
+    renderTab();
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    const heading = screen.getByRole("heading", { name: messages.characters.tab });
+    const add = screen.getByRole("button", { name: toolbarCopy.add });
+    const search = screen.getByRole("textbox", { name: toolbarCopy.searchLabel });
+    expect(heading.compareDocumentPosition(add)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(add.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("keeps the search and the add action when the first roster load fails", async () => {
+    respondToRoster = () => jsonResponse({ message: "boom" }, 500);
+
+    renderTab();
+
+    await screen.findByText(messages.characters.states.errorTitle);
+    expect(screen.getByRole("textbox", { name: toolbarCopy.searchLabel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: toolbarCopy.add })).toBeInTheDocument();
+  });
+
+  it("keeps the add action out of the header while neither the roster nor its count has arrived", async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+
+    renderTab();
+
+    expect(
+      await screen.findByRole("heading", { name: messages.characters.tab }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: toolbarCopy.add })).not.toBeInTheDocument();
   });
 });
 
@@ -612,8 +649,27 @@ describe("BookCharactersTab roster-wide signals", () => {
 });
 
 describe("BookCharactersTab filters", () => {
+  const filtersCopy = messages.common.filters;
+  const translateFilters = createTranslator({
+    locale: "uk",
+    messages,
+    namespace: "common.filters",
+  });
+
   function activeFilters(): Promise<HTMLElement> {
     return screen.findByRole("group", { name: "Активні фільтри" });
+  }
+
+  function emptyResultClearAll(chips: HTMLElement): HTMLElement {
+    const rowClearAll = within(chips).getByRole("button", { name: filtersCopy.clearAll });
+    const buttons = screen.getAllByRole("button", { name: filtersCopy.clearAll });
+    const button = buttons.find((candidate) => candidate !== rowClearAll);
+    if (button === undefined) throw new Error("the empty result offers no clear all");
+    return button;
+  }
+
+  function importanceLevels(sheet: HTMLElement): HTMLElement {
+    return within(sheet).getByRole("group", { name: messages.characters.toolbar.importance });
   }
 
   function lastRosterQuery(): URLSearchParams {
@@ -621,9 +677,9 @@ describe("BookCharactersTab filters", () => {
     return new URL(url ?? "/", "http://localhost").searchParams;
   }
 
-  async function openImportanceFacet(): Promise<HTMLElement> {
-    await userEvent.click(screen.getByRole("button", { name: /^Важливість/ }));
-    return screen.findByRole("listbox", { name: "Важливість" });
+  async function openFilters(): Promise<HTMLElement> {
+    await userEvent.click(screen.getByRole("button", { name: /^Фільтри/ }));
+    return screen.findByRole("dialog", { name: filtersCopy.title });
   }
 
   it("sends the URL filters to the backend and keeps the toolbar when nothing matches", async () => {
@@ -697,12 +753,16 @@ describe("BookCharactersTab filters", () => {
     await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.has("characterFilter")).toBe(false));
   });
 
-  it("filters by importance, including unspecified, from the importance facet", async () => {
+  it("filters by importance, including unspecified, only once the filters sheet is applied", async () => {
     renderTab();
     await screen.findByRole("heading", { name: "Ґеральт" });
 
-    const levels = await openImportanceFacet();
-    await userEvent.click(within(levels).getByRole("option", { name: /^Не вказано/ }));
+    const sheet = await openFilters();
+    const levels = importanceLevels(sheet);
+    await userEvent.click(within(levels).getByRole("button", { name: /^Не вказано/ }));
+
+    expect(rosterRequestUrls().some((url) => url.includes("importance="))).toBe(false);
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.apply }));
 
     await waitFor(() => expect(lastRosterQuery().getAll("importance")).toEqual(["not_specified"]));
   });
@@ -711,34 +771,85 @@ describe("BookCharactersTab filters", () => {
     renderTab();
     await screen.findByRole("heading", { name: "Ґеральт" });
 
-    const levels = await openImportanceFacet();
+    const levels = importanceLevels(await openFilters());
 
     await waitFor(() =>
-      expect(within(levels).getByRole("option", { name: /^Головний/ })).toHaveTextContent(
+      expect(within(levels).getByRole("button", { name: /^Головний/ })).toHaveTextContent(
         /^Головний\s*4$/,
       ),
     );
-    expect(within(levels).getByRole("option", { name: /^Центральний/ })).toHaveTextContent(
+    expect(within(levels).getByRole("button", { name: /^Центральний/ })).toHaveTextContent(
       /^Центральний\s*1$/,
     );
-    expect(within(levels).getByRole("option", { name: /^Другорядний/ })).toHaveTextContent(
+    expect(within(levels).getByRole("button", { name: /^Другорядний/ })).toHaveTextContent(
       /^Другорядний\s*2$/,
     );
-    expect(within(levels).getAllByRole("option")).toHaveLength(6);
+    expect(within(levels).getAllByRole("button")).toHaveLength(6);
   });
 
-  it("lists each chosen importance level as its own active filter", async () => {
+  it("lists each applied importance level as its own active filter", async () => {
     renderTab();
     await screen.findByRole("heading", { name: "Ґеральт" });
 
-    const levels = await openImportanceFacet();
-    await userEvent.click(within(levels).getByRole("option", { name: /^Головний/ }));
-    await userEvent.click(within(levels).getByRole("option", { name: /^Центральний/ }));
+    const sheet = await openFilters();
+    const levels = importanceLevels(sheet);
+    await userEvent.click(within(levels).getByRole("button", { name: /^Головний/ }));
+    await userEvent.click(within(levels).getByRole("button", { name: /^Центральний/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.apply }));
 
     const chips = await activeFilters();
     expect(await within(chips).findByText("Важливість: Центральний")).toBeInTheDocument();
     expect(within(chips).getByText("Важливість: Головний")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Важливість" })).not.toBeInTheDocument();
+  });
+
+  it("discards the drafted importance levels when the sheet closes without applying", async () => {
+    renderTab();
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    const sheet = await openFilters();
+    const levels = importanceLevels(sheet);
+    await userEvent.click(within(levels).getByRole("button", { name: /^Головний/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.close }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: filtersCopy.title })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("group", { name: "Активні фільтри" })).not.toBeInTheDocument();
+    const reopened = importanceLevels(await openFilters());
+    expect(within(reopened).getByRole("button", { name: /^Головний/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("resets only the draft and keeps the applied importance until the sheet is applied", async () => {
+    renderTab("characterImportance=major");
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    const sheet = await openFilters();
+    const levels = importanceLevels(sheet);
+    expect(within(levels).getByRole("button", { name: /^Головний/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.reset }));
+
+    expect(within(levels).getByRole("button", { name: /^Головний/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await userEvent.click(within(sheet).getByRole("button", { name: filtersCopy.close }));
+    expect(within(await activeFilters()).getByText("Важливість: Головний")).toBeInTheDocument();
+    expect(lastRosterQuery().getAll("importance")).toEqual(["major"]);
+  });
+
+  it("counts the importance filter once on the filters trigger however many levels apply", async () => {
+    renderTab("characterImportance=central,major");
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    ).toBeInTheDocument();
   });
 
   it("drops only the removed importance level and asks the backend without it", async () => {
@@ -755,19 +866,17 @@ describe("BookCharactersTab filters", () => {
     expect(within(remaining).getByText("Важливість: Головний")).toBeInTheDocument();
   });
 
-  it("removes the POV filter chip and keeps the search and the sort", async () => {
+  it("clears the search and the POV filter from next to the results when no chip shows them", async () => {
     renderTab("characterSearch=Ге&characterFilter=pov&characterSort=name");
     await screen.findByRole("heading", { name: "Ґеральт" });
+    expect(screen.queryByRole("group", { name: "Активні фільтри" })).not.toBeInTheDocument();
 
-    const chips = await activeFilters();
-    await userEvent.click(within(chips).getByRole("button", { name: "Видалити фільтр: POV" }));
+    await userEvent.click(screen.getByRole("button", { name: filtersCopy.clearAll }));
 
-    await waitFor(() => expect(lastRosterQuery().get("povOnly")).toBeNull());
-    expect(lastRosterQuery().get("search")).toBe("Ге");
+    await waitFor(() => expect(lastRosterQuery().get("search")).toBeNull());
+    expect(lastRosterQuery().get("povOnly")).toBeNull();
     expect(lastRosterQuery().get("sort")).toBe("name");
-    const remaining = screen.getByRole("group", { name: "Активні фільтри" });
-    expect(within(remaining).queryByText("POV")).not.toBeInTheDocument();
-    expect(within(remaining).getByText("Пошук: Ге")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Усі/ })).toBeChecked();
   });
 
   it("clears the search and every filter at once from the active filters but keeps the sort", async () => {
@@ -777,8 +886,7 @@ describe("BookCharactersTab filters", () => {
     await screen.findByRole("heading", { name: "Ґеральт" });
 
     const chips = await activeFilters();
-    expect(within(chips).getByText("Пошук: Ге")).toBeInTheDocument();
-    expect(within(chips).getByText("POV")).toBeInTheDocument();
+    expect(within(chips).getAllByRole("button", { name: /^Видалити фільтр: / })).toHaveLength(1);
     expect(within(chips).getByText("Важливість: Головний")).toBeInTheDocument();
 
     await userEvent.click(within(chips).getByRole("button", { name: "Скинути все" }));
@@ -799,9 +907,10 @@ describe("BookCharactersTab filters", () => {
     respondToRoster = (url) => rosterPage(url.includes("search=") ? [] : [geralt], 1);
 
     renderTab("characterSearch=zzz&characterImportance=major&characterSort=name");
+    const chips = await activeFilters();
     await screen.findByText("Нічого не знайдено");
 
-    await userEvent.click(screen.getByRole("button", { name: "Скинути пошук і фільтри" }));
+    await userEvent.click(emptyResultClearAll(chips));
 
     expect(await screen.findByRole("heading", { name: "Ґеральт" })).toBeInTheDocument();
     const query = lastRosterQuery();

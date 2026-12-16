@@ -25,6 +25,7 @@ const SKELETON_COUNT = 6;
 
 type QuotesContentProps = {
   hasActiveFilters: boolean;
+  hasFiltersBesidesSearch: boolean;
   hasNextPage: boolean;
   isError: boolean;
   isFetchingNextPage: boolean;
@@ -35,7 +36,8 @@ type QuotesContentProps = {
   listIdentity: string;
   onAddFirstBook: () => void;
   onAddQuote: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onLoadMore: () => void;
   onOpenBooks: () => void;
   onRetry: () => void;
@@ -46,6 +48,7 @@ type QuotesContentProps = {
 
 export function QuotesContent({
   hasActiveFilters,
+  hasFiltersBesidesSearch,
   hasNextPage,
   isError,
   isFetchingNextPage,
@@ -56,7 +59,8 @@ export function QuotesContent({
   listIdentity,
   onAddFirstBook,
   onAddQuote,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onLoadMore,
   onOpenBooks,
   onRetry,
@@ -66,6 +70,8 @@ export function QuotesContent({
 }: QuotesContentProps) {
   const t = useTranslations("quotes");
   const tBooks = useTranslations("books");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
 
   const errorState: EmptyStateEntry = {
     desc: t("error.description"),
@@ -128,12 +134,17 @@ export function QuotesContent({
     const noResultsState: EmptyStateEntry = {
       desc: t("noResults.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("noResults.clear") },
+      primary: hasFiltersBesidesSearch
+        ? { icon: "refresh", label: tFilters("clearAll") }
+        : { icon: "x", label: tSearch("clear") },
       title: t("noResults.title"),
     };
     return (
       <RefreshingRegion isRefreshing={isRefreshing}>
-        <EmptyState onPrimary={onClearFilters} state={noResultsState} />
+        <EmptyState
+          onPrimary={hasFiltersBesidesSearch ? onClearAll : onClearSearch}
+          state={noResultsState}
+        />
       </RefreshingRegion>
     );
   }

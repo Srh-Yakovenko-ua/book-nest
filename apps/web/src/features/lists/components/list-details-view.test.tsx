@@ -34,6 +34,10 @@ vi.mock("sonner", () => ({
 
 const FILTER_COPY = messages.common.filters;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+const SEARCH_CLEAR = messages.common.collection.search.clear;
+const QUICK_COPY = messages.lists.details.quickFilters;
+const SEARCH_LABEL = messages.lists.details.toolbar.searchLabel;
+const SELECTION_COPY = messages.lists.details.selection;
 
 const fetchMock = vi.fn();
 
@@ -480,8 +484,10 @@ describe("ListDetailsView", () => {
       { searchParams: { genre: "fantasy", q: "толкін" } },
     );
 
-    expect(screen.getByRole("button", { name: "Скинути фільтри" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Очистити пошук" })).not.toBeInTheDocument();
+    const activeFilters = within(screen.getByRole("group", { name: FILTER_COPY.activeLabel }));
+    expect(activeFilters.getAllByRole("button", { name: FILTER_COPY.clearAll })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: FILTER_COPY.clearAll })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: SEARCH_CLEAR })).toHaveLength(1);
   });
 
   it("offers a search reset when only the search emptied the page", () => {
@@ -496,8 +502,77 @@ describe("ListDetailsView", () => {
       { searchParams: { q: "толкін" } },
     );
 
-    expect(screen.getByRole("button", { name: "Очистити пошук" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Скинути фільтри" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: SEARCH_CLEAR })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: FILTER_COPY.clearAll })).not.toBeInTheDocument();
+  });
+
+  it("names the search field after the books it searches", () => {
+    renderPopulatedList();
+
+    expect(screen.getByRole("textbox", { name: SEARCH_LABEL })).toBeInTheDocument();
+  });
+
+  it("resets quick status, search and filters at once and keeps sort and view", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    renderQuickFilterList({
+      hasMemory: true,
+      onUrlUpdate,
+      searchParams: {
+        genre: "fantasy",
+        q: "толкін",
+        sort: "title_asc",
+        tab: "reading",
+        view: "list",
+      },
+    });
+
+    const activeFilters = within(screen.getByRole("group", { name: FILTER_COPY.activeLabel }));
+    await userEvent.click(activeFilters.getByRole("button", { name: FILTER_COPY.clearAll }));
+
+    expect(events.map((event) => Object.fromEntries(event.searchParams))).toEqual([
+      { sort: "title_asc", view: "list" },
+    ]);
+    expect(screen.getByRole("radio", { name: `${QUICK_COPY.all} 100` })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: SEARCH_LABEL })).toHaveValue("");
+  });
+
+  it("returns an emptied quick status to all and keeps sort and view", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    renderView(
+      [
+        makeCustomListDetail({
+          bookCount: 12,
+          books: { items: [], totalCount: 0 },
+          quickCounts: quickCounts({ all: 12, finished: 3, not_started: 9 }),
+        }),
+      ],
+      {
+        hasMemory: true,
+        onUrlUpdate,
+        searchParams: { sort: "title_asc", tab: "reading", view: "list" },
+      },
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.clearAll }));
+
+    expect(events.map((event) => Object.fromEntries(event.searchParams))).toEqual([
+      { sort: "title_asc", view: "list" },
+    ]);
+    expect(screen.getByRole("radio", { name: `${QUICK_COPY.all} 12` })).toBeChecked();
+  });
+
+  it("clears a search inside a quick status from the results line", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    renderQuickFilterList({
+      hasMemory: true,
+      onUrlUpdate,
+      searchParams: { q: "толкін", tab: "reading" },
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.clearAll }));
+
+    expect(events.map((event) => Object.fromEntries(event.searchParams))).toEqual([{}]);
+    expect(screen.getByRole("radio", { name: `${QUICK_COPY.all} 100` })).toBeChecked();
   });
 });
 
@@ -805,6 +880,19 @@ describe("ListDetailsView bulk selection", () => {
   async function enterSelection() {
     await userEvent.click(screen.getByRole("button", { name: "Вибрати" }));
   }
+
+  it("marks the selection toggle as pressed while selecting", async () => {
+    renderTwoBookList();
+    expect(
+      screen.getByRole("button", { name: SELECTION_COPY.enter, pressed: false }),
+    ).toBeInTheDocument();
+
+    await enterSelection();
+
+    expect(
+      screen.getByRole("button", { name: SELECTION_COPY.exit, pressed: true }),
+    ).toBeInTheDocument();
+  });
 
   it("selects only the loaded books and captions how many that is", async () => {
     renderView(

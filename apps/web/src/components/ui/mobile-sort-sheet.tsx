@@ -10,29 +10,27 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerTitle,
+  DrawerTrigger,
 } from "@/components/ui/drawer";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 
-export type MobileSortGroup<TValue extends string> = {
+type MobileSortGroup<TValue extends string> = {
   key: string;
   label?: string;
   options: MobileSortOption<TValue>[];
 };
 
-export type MobileSortOption<TValue extends string> = {
+type MobileSortOption<TValue extends string> = {
   disabledHint?: string;
   label: string;
   value: TValue;
 };
 
-type MobileSortGroupsInput<TValue extends string, TGroupKey extends string> = {
-  disabledHint?: (value: TValue) => string | undefined;
-  groupKeyByValue: Record<TValue, TGroupKey>;
-  groupLabel: (key: TGroupKey) => string;
-  optionLabel: (value: TValue) => string;
-  values: readonly TValue[];
+type MobileSortRow<TValue extends string> = MobileSortOption<TValue> & {
+  groupKey: string;
+  groupLabel?: string;
 };
 
 type MobileSortSheetProps<TValue extends string> = {
@@ -48,26 +46,22 @@ type MobileSortSheetProps<TValue extends string> = {
   value: TValue;
 };
 
-export function buildMobileSortGroups<TValue extends string, TGroupKey extends string>({
-  disabledHint,
-  groupKeyByValue,
-  groupLabel,
-  optionLabel,
-  values,
-}: MobileSortGroupsInput<TValue, TGroupKey>): MobileSortGroup<TValue>[] {
+export function groupMobileSortRows<TValue extends string>(
+  rows: readonly MobileSortRow<TValue>[],
+): MobileSortGroup<TValue>[] {
   const groups: MobileSortGroup<TValue>[] = [];
 
-  for (const value of values) {
-    const key = groupKeyByValue[value];
-    const hint = disabledHint?.(value);
-    const option = {
-      label: optionLabel(value),
-      value,
-      ...(hint === undefined ? {} : { disabledHint: hint }),
-    };
-    const group = groups.find((candidate) => candidate.key === key);
-    if (group === undefined) groups.push({ key, label: groupLabel(key), options: [option] });
-    else group.options.push(option);
+  for (const { groupKey, groupLabel, ...option } of rows) {
+    const group = groups.find((candidate) => candidate.key === groupKey);
+    if (group !== undefined) {
+      group.options.push(option);
+      continue;
+    }
+    groups.push({
+      key: groupKey,
+      options: [option],
+      ...(groupLabel === undefined ? {} : { label: groupLabel }),
+    });
   }
 
   return groups;
@@ -98,16 +92,17 @@ export function MobileSortSheet<TValue extends string>({
 
   return (
     <Drawer onOpenChange={setOpen} open={open}>
-      <Button
-        aria-label={label}
-        className={cn("h-10 min-w-0 flex-1 px-3", className)}
-        onClick={() => setOpen(true)}
-        type="button"
-        variant="outline"
-      >
-        <ArrowUpDown className="shrink-0" />
-        <span className="truncate">{triggerLabel}</span>
-      </Button>
+      <DrawerTrigger asChild>
+        <Button
+          aria-label={`${label}: ${triggerLabel}`}
+          className={cn("h-10 min-w-0 flex-1 px-3", className)}
+          type="button"
+          variant="outline"
+        >
+          <ArrowUpDown className="shrink-0" />
+          <span className="truncate">{triggerLabel}</span>
+        </Button>
+      </DrawerTrigger>
       <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[88dvh] [&>:first-child]:w-9 [&>:first-child]:bg-border">
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-5">
           <ArrowUpDown aria-hidden className="size-5 shrink-0 text-primary" />
@@ -134,11 +129,16 @@ export function MobileSortSheet<TValue extends string>({
         >
           {groups.map((group, index) => (
             <div
+              aria-labelledby={group.label === undefined ? undefined : `${id}-group-${group.key}`}
               className={cn("flex flex-col gap-1.5 py-3", index > 0 && "border-t border-border")}
               key={group.key}
+              role={group.label === undefined ? undefined : "group"}
             >
               {group.label === undefined ? null : (
-                <p className="px-3 text-[0.6875rem] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+                <p
+                  className="px-3 text-[0.6875rem] font-semibold tracking-[0.04em] text-muted-foreground uppercase"
+                  id={`${id}-group-${group.key}`}
+                >
                   {group.label}
                 </p>
               )}
@@ -146,7 +146,7 @@ export function MobileSortSheet<TValue extends string>({
                 {group.options.map((option) => (
                   <Label
                     className={cn(
-                      "min-h-6 gap-3 rounded-lg px-3 py-1.5 font-normal text-foreground transition-colors has-data-checked:bg-primary/10 has-data-checked:font-medium has-data-checked:text-ink",
+                      "min-h-11 gap-3 rounded-lg px-3 py-1.5 font-normal text-foreground transition-colors has-data-checked:bg-primary/10 has-data-checked:font-medium has-data-checked:text-ink",
                       option.disabledHint === undefined
                         ? "cursor-pointer hover:bg-secondary/60"
                         : "cursor-not-allowed text-muted-foreground",

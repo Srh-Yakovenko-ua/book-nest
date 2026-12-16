@@ -34,6 +34,7 @@ type AllListsViewProps = {
   allShownLabel: string;
   createButtonRef?: Ref<HTMLButtonElement>;
   hasActiveFilters: boolean;
+  hasActiveSearch: boolean;
   hasAnyLists: boolean;
   hasNextPage: boolean;
   isError: boolean;
@@ -43,7 +44,8 @@ type AllListsViewProps = {
   isRefreshing: boolean;
   lists: CustomListCard[];
   loadMoreErrorLabel: string;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onCreateList: () => void;
   onDeleteList: (list: CustomListCard) => void;
   onEditList: (list: CustomListCard) => void;
@@ -61,6 +63,7 @@ export function AllListsView({
   allShownLabel,
   createButtonRef,
   hasActiveFilters,
+  hasActiveSearch,
   hasAnyLists,
   hasNextPage,
   isError,
@@ -70,7 +73,8 @@ export function AllListsView({
   isRefreshing,
   lists,
   loadMoreErrorLabel,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onCreateList,
   onDeleteList,
   onEditList,
@@ -84,7 +88,6 @@ export function AllListsView({
   view,
 }: AllListsViewProps) {
   const t = useTranslations("lists.catalog");
-  const showToolbar = !isError && (isPending || hasAnyLists);
   const isConfirmedEmpty = !isError && !isPending && !hasAnyLists;
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
@@ -109,9 +112,9 @@ export function AllListsView({
         )}
       </header>
 
-      {showToolbar ? summary : null}
+      {isConfirmedEmpty ? null : summary}
 
-      {showToolbar ? toolbar : null}
+      {isConfirmedEmpty ? null : toolbar}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <div
@@ -124,12 +127,14 @@ export function AllListsView({
           <ListsContent
             createButtonRef={createButtonRef}
             hasActiveFilters={hasActiveFilters}
+            hasActiveSearch={hasActiveSearch}
             hasAnyLists={hasAnyLists}
             isError={isError}
             isPending={isPending}
             isRefreshing={isRefreshing}
             lists={lists}
-            onClearFilters={onClearFilters}
+            onClearAll={onClearAll}
+            onClearSearch={onClearSearch}
             onCreateList={onCreateList}
             onDeleteList={onDeleteList}
             onEditList={onEditList}
@@ -153,7 +158,7 @@ export function AllListsView({
             </div>
           )}
         </div>
-        {showToolbar ? sidebar : null}
+        {isConfirmedEmpty ? null : sidebar}
       </div>
     </div>
   );
@@ -179,12 +184,14 @@ function ListCardSkeleton() {
 function ListsContent({
   createButtonRef,
   hasActiveFilters,
+  hasActiveSearch,
   hasAnyLists,
   isError,
   isPending,
   isRefreshing,
   lists,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onCreateList,
   onDeleteList,
   onEditList,
@@ -195,12 +202,14 @@ function ListsContent({
 }: {
   createButtonRef?: Ref<HTMLButtonElement>;
   hasActiveFilters: boolean;
+  hasActiveSearch: boolean;
   hasAnyLists: boolean;
   isError: boolean;
   isPending: boolean;
   isRefreshing: boolean;
   lists: CustomListCard[];
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onCreateList: () => void;
   onDeleteList: (list: CustomListCard) => void;
   onEditList: (list: CustomListCard) => void;
@@ -210,6 +219,8 @@ function ListsContent({
   view: ListViewMode;
 }) {
   const t = useTranslations("lists.catalog");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
 
   if (isError) {
     const errorState: EmptyStateEntry = {
@@ -248,20 +259,23 @@ function ListsContent({
         />
       );
     }
-    if (hasActiveFilters) {
-      const noResultsState: EmptyStateEntry = {
-        desc: t("noResults.description"),
-        illu: "empty-search",
-        primary: { icon: "x", label: t("noResults.clear") },
-        title: t("noResults.title"),
-      };
-      return (
-        <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState onPrimary={onClearFilters} state={noResultsState} />
-        </RefreshingRegion>
-      );
-    }
-    return null;
+    if (!hasActiveFilters && !hasActiveSearch) return null;
+    const noResultsState: EmptyStateEntry = {
+      desc: t("noResults.description"),
+      illu: "empty-search",
+      primary: hasActiveFilters
+        ? { icon: "refresh", label: tFilters("clearAll") }
+        : { icon: "x", label: tSearch("clear") },
+      title: t("noResults.title"),
+    };
+    return (
+      <RefreshingRegion isRefreshing={isRefreshing}>
+        <EmptyState
+          onPrimary={hasActiveFilters ? onClearAll : onClearSearch}
+          state={noResultsState}
+        />
+      </RefreshingRegion>
+    );
   }
 
   if (view === "list") {

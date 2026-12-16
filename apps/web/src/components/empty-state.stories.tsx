@@ -55,14 +55,14 @@ const ENTRIES = {
   search: {
     desc: lists.noResults.description,
     illu: "empty-search",
-    primary: { icon: "x", label: lists.noResults.clear },
+    primary: { icon: "x", label: messages.common.collection.search.clear },
     title: lists.noResults.title,
   },
   searchCompact: {
     desc: lists.noResults.description,
     illu: "empty-search",
     illuSize: "sm",
-    primary: { icon: "x", label: lists.noResults.clear },
+    primary: { icon: "x", label: messages.common.collection.search.clear },
     title: lists.noResults.title,
   },
 } as const satisfies Record<string, EmptyStateEntry>;

@@ -6,6 +6,12 @@ import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+
+import { ActiveFiltersClearAll } from "@/components/catalog/active-filters";
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
@@ -44,8 +50,6 @@ import { CharacterAppearanceRow } from "./character-appearances";
 import { CharacterBookAppearance } from "./character-book-appearance";
 import { CharacterBookSwitcher } from "./character-book-switcher";
 import { CharacterBooksRecovery } from "./character-books-recovery";
-
-type BooksResults = "all" | "filtered" | "none";
 
 type CharacterBooksListProps = {
   appearances: BookCharacterView[];
@@ -180,17 +184,6 @@ function AddAppearanceButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function booksResultsOf({
-  filters,
-  shownCount,
-}: {
-  filters: CharacterBooksFilters;
-  shownCount: number;
-}): BooksResults {
-  if (shownCount === 0) return "none";
-  return hasCharacterBooksCriteria(filters) ? "filtered" : "all";
-}
-
 function CharacterBooksEmpty({ onAddAppearance }: { onAddAppearance: () => void }) {
   const tPage = useTranslations("characters.page");
   const t = useTranslations("characters.page.hub.books.empty");
@@ -227,6 +220,8 @@ function CharacterBooksList({
 }: CharacterBooksListProps) {
   const t = useTranslations("characters.page");
   const tBooks = useTranslations("characters.page.hub.books");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
   const headingId = useId();
   const searchRegionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -234,6 +229,7 @@ function CharacterBooksList({
   const focusesSearchOnOpenRef = useRef(false);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [isSearchOpen, setSearchOpen] = useState(filters.query.length > 0);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const counts = countCharacterBooksByImpression(appearances);
   const showsSearch = showsCharacterBooksSearch(appearances);
   const showsImpressionsFilter =
@@ -248,18 +244,27 @@ function CharacterBooksList({
     ? tBooks("filters.closeSearch")
     : tBooks("filters.openSearch");
   const shown = filterCharacterBooks({ appearances, filters });
-  const results = booksResultsOf({ filters, shownCount: shown.length });
-  const isFiltered = results === "filtered";
-  const resultsStatus = {
-    all: "",
-    filtered: tBooks("filters.found", { shown: shown.length, total: appearances.length }),
-    none: tBooks("noResults.title"),
-  } satisfies Record<BooksResults, string>;
+  const hasSearch = filters.query.trim().length > 0;
+  const hasImpressionsFilter = filters.impressions !== CHARACTER_BOOKS_LIST.noFilters.impressions;
+  const hasCriteria = hasCharacterBooksCriteria(filters);
+  const resultCounts: CollectionResultCounts = hasCriteria
+    ? { baseTotal: appearances.length, filteredTotal: shown.length, loadedCount: shown.length }
+    : {};
 
-  function resetFilters() {
-    onFiltersChange(CHARACTER_BOOKS_LIST.noFilters);
+  function focusStableControl() {
     const focusTarget = isSearchShown ? searchInputRef.current : headingRef.current;
     focusTarget?.focus();
+  }
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    onFiltersChange(CHARACTER_BOOKS_LIST.noFilters);
+    focusStableControl();
+  }
+
+  function clearSearch() {
+    onFiltersChange({ ...filters, query: CHARACTER_BOOKS_LIST.noFilters.query });
+    focusStableControl();
   }
 
   function openSearch() {
@@ -317,62 +322,83 @@ function CharacterBooksList({
         title={t("appearancesSection")}
       />
 
-      {isSearchShown ? (
-        <div id={searchRegionId}>
-          <DebouncedSearchInput
-            clearLabel={tBooks("filters.clearSearch")}
-            inputRef={searchInputRef}
-            label={tBooks("filters.search")}
-            onClear={() => onFiltersChange({ ...filters, query: "" })}
-            onSearch={(query) => onFiltersChange({ ...filters, query })}
-            placeholder={tBooks("filters.searchPlaceholder")}
-            value={filters.query}
+      <CollectionToolbar
+        quickFilters={
+          showsImpressionsFilter ? (
+            <QuickFiltersRow>
+              <ChipGroup
+                label={tBooks("filters.impressions.label")}
+                mode="single"
+                onValueChange={(next) => {
+                  const match = CHARACTER_BOOKS_IMPRESSION_FILTERS.find(
+                    (filter) => filter === next,
+                  );
+                  if (match !== undefined) onFiltersChange({ ...filters, impressions: match });
+                }}
+                options={CHARACTER_BOOKS_IMPRESSION_FILTERS.map((filter) => ({
+                  count: counts[filter],
+                  label: tBooks(`filters.impressions.${filter}`),
+                  value: filter,
+                }))}
+                size="sm"
+                value={filters.impressions}
+              />
+            </QuickFiltersRow>
+          ) : undefined
+        }
+        results={
+          <CollectionResultsStatus
+            action={
+              hasSearch && hasImpressionsFilter ? (
+                <ActiveFiltersClearAll onClick={clearAll}>
+                  {tFilters("clearAll")}
+                </ActiveFiltersClearAll>
+              ) : undefined
+            }
+            counts={resultCounts}
+            hasCriteria={hasCriteria}
+            labels={{
+              found: (count) => tBooks("results.found", { count }),
+              foundPartial: ({ loaded, total }) =>
+                tBooks("results.foundPartial", { loaded, total }),
+              partial: ({ loaded, total }) => tBooks("results.partial", { loaded, total }),
+              total: (count) => t("appearancesCount", { count }),
+            }}
+            status="ready"
           />
-        </div>
-      ) : null}
-
-      {showsImpressionsFilter ? (
-        <ChipGroup
-          label={tBooks("filters.impressions.label")}
-          mode="single"
-          onValueChange={(next) => {
-            const match = CHARACTER_BOOKS_IMPRESSION_FILTERS.find((filter) => filter === next);
-            if (match !== undefined) onFiltersChange({ ...filters, impressions: match });
-          }}
-          options={CHARACTER_BOOKS_IMPRESSION_FILTERS.map((filter) => ({
-            count: counts[filter],
-            label: tBooks(`filters.impressions.${filter}`),
-            value: filter,
-          }))}
-          size="sm"
-          value={filters.impressions}
-        />
-      ) : null}
+        }
+        search={
+          isSearchShown ? (
+            <div id={searchRegionId}>
+              <DebouncedSearchInput
+                inputRef={searchInputRef}
+                label={tBooks("filters.search")}
+                onClear={() => onFiltersChange({ ...filters, query: "" })}
+                onSearch={(query) => onFiltersChange({ ...filters, query })}
+                placeholder={tBooks("filters.searchPlaceholder")}
+                resetKey={searchResetKey}
+                size="collection"
+                value={filters.query}
+              />
+            </div>
+          ) : undefined
+        }
+        variant="compact"
+      />
 
       <div className="flex flex-col gap-3" ref={resultsRef}>
-        <div
-          className={isFiltered ? "flex flex-wrap items-center justify-between gap-2" : "contents"}
-        >
-          <p
-            className={isFiltered ? "text-sm text-muted-foreground tabular-nums" : "sr-only"}
-            role="status"
-          >
-            {resultsStatus[results]}
-          </p>
-          {isFiltered ? (
-            <Button onClick={resetFilters} size="sm" variant="ghost">
-              {tBooks("filters.reset")}
-            </Button>
-          ) : null}
-        </div>
-        {results === "none" ? (
+        {shown.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-8 text-center">
             <p aria-hidden className="font-medium text-foreground">
               {tBooks("noResults.title")}
             </p>
             <p className="text-sm text-muted-foreground">{tBooks("noResults.description")}</p>
-            <Button onClick={resetFilters} size="sm" variant="secondary">
-              {tBooks("noResults.reset")}
+            <Button
+              onClick={hasImpressionsFilter ? clearAll : clearSearch}
+              size="sm"
+              variant="secondary"
+            >
+              {hasImpressionsFilter ? tFilters("clearAll") : tSearch("clear")}
             </Button>
           </div>
         ) : (

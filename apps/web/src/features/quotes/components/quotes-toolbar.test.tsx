@@ -1,34 +1,38 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { ComponentProps } from "react";
+import type { Nullable } from "@app/shared";
+import type { UrlUpdateEvent } from "nuqs/adapters/testing";
 
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import type { QuotesResults } from "./quotes-toolbar";
+
+import { useQuotesQuery } from "../model/use-quotes-query";
 import { QuotesToolbar } from "./quotes-toolbar";
 
+const SORT_COPY = messages.quotes.sort;
+
 const VISIBLE_SORT_LABELS = [
-  "За датою додавання: спочатку нові",
-  "За датою додавання: спочатку старі",
-  "За назвою книги: А–Я",
-  "За автором: А–Я",
-  "За сторінкою: від меншої",
+  SORT_COPY.options.newest,
+  SORT_COPY.options.oldest,
+  SORT_COPY.options.book_title,
+  SORT_COPY.options.book_author,
+  SORT_COPY.options.page,
 ];
 
-const SORT_LABEL = "Сортування цитат";
+const SORT_LABEL = messages.common.collection.sort.label;
 
-const TOOLBAR_STATE = {
-  author: [],
-  book: [],
-  bookId: null,
-  createdFrom: null,
-  createdTo: null,
-  filter: "all",
-  q: "",
-  sort: "newest",
-  view: "grid",
-} as const satisfies ComponentProps<typeof QuotesToolbar>["state"];
+const MOBILE_SORT_TRIGGER = new RegExp(`^${SORT_LABEL}: `);
+
+const READY_RESULTS: QuotesResults = {
+  counts: { baseTotal: 13, filteredTotal: 13, loadedCount: 12 },
+  status: "ready",
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -39,7 +43,7 @@ function desktopSort(): HTMLElement {
 }
 
 function mobileSort(): HTMLElement {
-  return screen.getByRole("button", { name: SORT_LABEL });
+  return screen.getByRole("button", { name: MOBILE_SORT_TRIGGER });
 }
 
 async function openDesktopSort(): Promise<string[]> {
@@ -53,7 +57,7 @@ async function openMobileSheet(): Promise<HTMLElement> {
   return screen.findByRole("dialog");
 }
 
-function renderToolbar(overrides: Partial<ComponentProps<typeof QuotesToolbar>> = {}) {
+function renderToolbar(searchParams = "") {
   vi.stubGlobal(
     "fetch",
     vi.fn(() =>
@@ -69,32 +73,39 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof QuotesToolbar>> 
     ),
   );
 
-  const onSortChange = vi.fn();
+  const onUrlUpdate = vi.fn<(event: UrlUpdateEvent) => void>();
 
   renderWithProviders(
-    <QuotesToolbar
-      chips={[]}
-      countsPending={false}
-      facets={undefined}
-      facetsCurrent={false}
-      facetsStatus="success"
-      filter="all"
-      onApplyAdvanced={vi.fn()}
-      onClearAll={vi.fn()}
-      onFilterChange={vi.fn()}
-      onRetryFacets={vi.fn()}
-      onSearch={vi.fn()}
-      onSortChange={onSortChange}
-      onViewChange={vi.fn()}
-      search=""
-      sort="newest"
-      state={TOOLBAR_STATE}
-      view="grid"
-      {...overrides}
-    />,
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
+      <ToolbarWithUrlState />
+    </NuqsTestingAdapter>,
   );
 
-  return { onSortChange };
+  return { sortInUrl: () => onUrlUpdate.mock.lastCall?.[0].searchParams.get("sort") };
+}
+
+function ToolbarWithUrlState() {
+  const query = useQuotesQuery();
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
+
+  return (
+    <QuotesToolbar
+      chips={[]}
+      facets={{
+        counts: undefined,
+        current: false,
+        data: undefined,
+        onRetry: vi.fn(),
+        pending: false,
+        status: "success",
+      }}
+      onClearAll={vi.fn()}
+      query={query}
+      results={READY_RESULTS}
+      searchInputRef={searchInputRef}
+      searchResetKey={0}
+    />
+  );
 }
 
 describe("QuotesToolbar desktop sorting", () => {
@@ -119,37 +130,38 @@ describe("QuotesToolbar desktop sorting", () => {
   });
 
   it("spells out the criterion and the direction on the trigger", () => {
-    renderToolbar({ sort: "book_author" });
+    renderToolbar("?sort=book_author");
 
     expect(desktopSort()).toHaveTextContent("За автором: А–Я");
   });
 
   it("asks for the picked order", async () => {
-    const { onSortChange } = renderToolbar();
+    const { sortInUrl } = renderToolbar();
 
     await userEvent.click(desktopSort());
     await userEvent.click(await screen.findByRole("option", { name: "За сторінкою: від меншої" }));
 
-    expect(onSortChange).toHaveBeenCalledWith("page");
+    await waitFor(() => expect(sortInUrl()).toBe("page"));
   });
 });
 
 describe("QuotesToolbar mobile sorting", () => {
   it("shortens the order down to a directional chip on the trigger", () => {
-    renderToolbar({ sort: "book_title" });
+    renderToolbar("?sort=book_title");
 
     expect(mobileSort()).toHaveTextContent("Книга А–Я");
   });
 
   it.each([
-    { expected: "Нові", sort: "newest" as const },
-    { expected: "Старі", sort: "oldest" as const },
-    { expected: "Книга А–Я", sort: "book_title" as const },
-    { expected: "Автор А–Я", sort: "book_author" as const },
-    { expected: "Сторінка ↑", sort: "page" as const },
-  ])("keeps the direction readable on the $sort trigger", ({ expected, sort }) => {
-    renderToolbar({ sort });
+    { expected: SORT_COPY.mobile.trigger.newest, search: "" },
+    { expected: SORT_COPY.mobile.trigger.oldest, search: "?sort=oldest" },
+    { expected: SORT_COPY.mobile.trigger.book_title, search: "?sort=book_title" },
+    { expected: SORT_COPY.mobile.trigger.book_author, search: "?sort=book_author" },
+    { expected: SORT_COPY.mobile.trigger.page, search: "?sort=page" },
+  ])("names the sort and its direction on the trigger for $search", ({ expected, search }) => {
+    renderToolbar(search);
 
+    expect(mobileSort()).toHaveAccessibleName(`${SORT_LABEL}: ${expected}`);
     expect(mobileSort()).toHaveTextContent(expected);
   });
 
@@ -157,10 +169,11 @@ describe("QuotesToolbar mobile sorting", () => {
     renderToolbar();
 
     const sheet = await openMobileSheet();
+    const groups = SORT_COPY.mobile.groups;
 
-    expect(within(sheet).getByText("Дата додавання")).toBeInTheDocument();
-    expect(within(sheet).getByText("Книга")).toBeInTheDocument();
-    expect(within(sheet).getByText("Сторінка")).toBeInTheDocument();
+    expect(within(sheet).getByRole("group", { name: groups.added })).toBeInTheDocument();
+    expect(within(sheet).getByRole("group", { name: groups.book })).toBeInTheDocument();
+    expect(within(sheet).getByRole("group", { name: groups.page })).toBeInTheDocument();
     expect(within(sheet).getAllByRole("radio")).toHaveLength(5);
     expect(within(sheet).getByText("Спочатку нові")).toBeInTheDocument();
     expect(within(sheet).getByText("Спочатку старі")).toBeInTheDocument();
@@ -180,44 +193,56 @@ describe("QuotesToolbar mobile sorting", () => {
   });
 
   it("asks for the picked order and closes the drawer", async () => {
-    const { onSortChange } = renderToolbar();
+    const { sortInUrl } = renderToolbar();
 
     const sheet = await openMobileSheet();
     await userEvent.click(within(sheet).getByText("Автор: А–Я"));
 
-    expect(onSortChange).toHaveBeenCalledWith("book_author");
+    await waitFor(() => expect(sortInUrl()).toBe("book_author"));
     await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
   });
 });
 
 describe("QuotesToolbar legacy sorting from an old link", () => {
   it("keeps naming the order the link asked for", async () => {
-    renderToolbar({ sort: "favorites_first" });
+    renderToolbar("?sort=favorites_first");
 
     expect(desktopSort()).toHaveTextContent("Спочатку улюблені");
     expect(await openDesktopSort()).toEqual([...VISIBLE_SORT_LABELS, "Спочатку улюблені"]);
   });
 
   it("keeps the drawer showing which order is on", async () => {
-    renderToolbar({ sort: "no_spoiler_first" });
+    renderToolbar("?sort=no_spoiler_first");
 
-    expect(mobileSort()).toHaveTextContent("Без спойлерів");
+    expect(mobileSort()).toHaveTextContent(SORT_COPY.mobile.trigger.no_spoiler_first);
 
     const sheet = await openMobileSheet();
 
-    expect(within(sheet).getByText("Поточне сортування")).toBeInTheDocument();
+    expect(
+      within(sheet).getByRole("group", { name: SORT_COPY.mobile.groups.legacy }),
+    ).toBeInTheDocument();
     expect(within(sheet).getByRole("radio", { checked: true })).toBeInTheDocument();
     expect(within(sheet).getByText("Спочатку без спойлерів")).toBeInTheDocument();
   });
 
   it("drops the legacy order once another one is picked", async () => {
-    const { onSortChange } = renderToolbar({ sort: "with_spoiler_first" });
+    const { sortInUrl } = renderToolbar("?sort=with_spoiler_first");
 
     await userEvent.click(desktopSort());
     await userEvent.click(
       await screen.findByRole("option", { name: "За датою додавання: спочатку старі" }),
     );
 
-    expect(onSortChange).toHaveBeenCalledWith("oldest");
+    await waitFor(() => expect(sortInUrl()).toBe("oldest"));
+  });
+});
+
+describe("QuotesToolbar search", () => {
+  it("caps the quote search at 100 characters", () => {
+    renderToolbar();
+
+    expect(
+      screen.getByRole("textbox", { name: messages.quotes.toolbar.searchLabel }),
+    ).toHaveAttribute("maxlength", "100");
   });
 });

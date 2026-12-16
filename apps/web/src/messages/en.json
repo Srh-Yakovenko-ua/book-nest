@@ -65,6 +65,28 @@
         "tag": "Unavailable tag",
         "value": "Unavailable value"
       }
+    },
+    "collection": {
+      "search": {
+        "clear": "Clear search"
+      },
+      "sort": {
+        "label": "Sort",
+        "reset": "Reset sort",
+        "sheetTitle": "Sorting",
+        "sheetDescription": "Choose the order of items.",
+        "close": "Close"
+      },
+      "view": {
+        "label": "View mode",
+        "grid": "Grid",
+        "list": "List"
+      },
+      "results": {
+        "loading": "Loading…",
+        "updating": "Updating results…",
+        "empty": "Nothing found"
+      }
     }
   },
   "nav": {
@@ -124,13 +146,17 @@
     },
     "noSearchResults": {
       "title": "Nothing matches the current search or filters",
-      "description": "Try a different query or filters, or clear them.",
-      "clear": "Clear search"
+      "description": "Try a different query or filters, or clear them."
+    },
+    "results": {
+      "total": "{count, plural, one {# book} other {# books}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# book} other {# books}}",
+      "found": "Found {count, plural, one {# book} other {# books}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching book} other {# matching books}}"
     },
     "toolbar": {
       "searchLabel": "Search the queue",
       "searchPlaceholder": "Search by title, author, or series",
-      "clearSearch": "Clear search",
       "dragHint": "Drag books, or use the row menu, to reorder",
       "dragDisabledHint": "Drag-and-drop is unavailable while searching or filtering. Clear the filters to reorder the queue."
     },
@@ -1005,7 +1031,12 @@
       "loading": "Loading books…",
       "menu": "Actions",
       "delete": "Delete",
-      "counter": "Showing {shown} of {total, plural, one {# book} other {# books}}",
+      "results": {
+        "total": "{count, plural, one {# book} other {# books}}",
+        "partial": "Showing {loaded, number} of {total, plural, one {# book} other {# books}}",
+        "found": "Found {count, plural, one {# book} other {# books}}",
+        "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching book} other {# matching books}}"
+      },
       "allShown": "All books shown",
       "summary": {
         "total": "Total books",
@@ -1037,7 +1068,6 @@
         }
       },
       "sort": {
-        "label": "Sort",
         "options": {
           "created_desc": "Date added: newest first",
           "created_asc": "Date added: oldest first",
@@ -1056,9 +1086,6 @@
           "favorite_added_asc": "Added to favorites: oldest first"
         },
         "mobile": {
-          "title": "Sorting",
-          "description": "Choose the order of books in your library.",
-          "close": "Close",
           "groups": {
             "date": "Date",
             "favorite_added": "Added to favorites",
@@ -1104,11 +1131,6 @@
           }
         }
       },
-      "view": {
-        "label": "View",
-        "grid": "Grid",
-        "list": "List"
-      },
       "progress": {
         "unit": "pp.",
         "ariaLabel": "Reading progress: {current} of {total}"
@@ -1135,14 +1157,11 @@
       },
       "noSearchResults": {
         "title": "Nothing matches the current search",
-        "description": "Try changing your search query or clearing the search.",
-        "clearSearch": "Clear search"
+        "description": "Try changing your search query or clearing the search."
       },
       "noFilteredResults": {
         "title": "No books match the selected filters",
-        "description": "Try changing the filters or clearing them to see more books.",
-        "clearFilters": "Clear filters",
-        "clearAll": "Clear all"
+        "description": "Try changing the filters or clearing them to see more books."
       },
       "error": {
         "title": "Couldn't load your library",
@@ -1161,8 +1180,7 @@
       },
       "search": {
         "label": "Search books",
-        "placeholder": "Book title, author or series",
-        "clear": "Clear search"
+        "placeholder": "Book title, author or series"
       },
       "quickFilters": {
         "label": "Quick filters",
@@ -1253,7 +1271,6 @@
         "removePublisher": "Remove publisher {name}"
       },
       "activeFilters": {
-        "search": "Search: {query}",
         "author": "Author: {name}",
         "publisher": "Publisher: {name}",
         "unknown": "Untitled",
@@ -2379,7 +2396,12 @@
     "subtitle": "Books you don't own yet but want on your shelf",
     "listLabel": "Books on the wishlist",
     "addBook": "Add book",
-    "counter": "Showing {shown} of {total, plural, one {# book} other {# books}}",
+    "results": {
+      "total": "{count, plural, one {# book} other {# books}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# book} other {# books}}",
+      "found": "Found {count, plural, one {# book} other {# books}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching book} other {# matching books}}"
+    },
     "filters": {
       "title": "Wishlist filters",
       "description": "Narrow the list down by offers and book details.",
@@ -2492,9 +2514,7 @@
     },
     "toolbar": {
       "searchLabel": "Search the wishlist",
-      "searchPlaceholder": "Search the list…",
-      "searchClear": "Clear search",
-      "sortLabel": "Sorting"
+      "searchPlaceholder": "Search the list…"
     },
     "linkFilter": {
       "has_links": "With links",
@@ -2513,9 +2533,6 @@
       "stores_desc": "Store count: most first"
     },
     "sortMobile": {
-      "title": "Sorting",
-      "description": "Choose the order of books in your wishlist.",
-      "close": "Close",
       "groups": {
         "added": "Date added",
         "author": "Author",
@@ -2535,11 +2552,11 @@
         "title_asc": "A–Z"
       },
       "trigger": {
-        "added_asc": "Oldest",
-        "added_desc": "Newest",
-        "title_asc": "Title",
-        "author_asc": "Author",
-        "publisher_asc": "Publisher",
+        "added_asc": "Added ↑",
+        "added_desc": "Added ↓",
+        "title_asc": "Title A–Z",
+        "author_asc": "Author A–Z",
+        "publisher_asc": "Publisher A–Z",
         "price_asc": "Price ↑",
         "price_desc": "Price ↓",
         "stores_desc": "Stores ↓"
@@ -2553,8 +2570,7 @@
     },
     "noResults": {
       "title": "Nothing found",
-      "description": "Try changing your query or clearing the filters.",
-      "clear": "Clear filters"
+      "description": "Try changing your query or clearing the filters."
     },
     "error": {
       "title": "Could not load",
@@ -2667,20 +2683,20 @@
     "added": "Dedication added",
     "loadMoreError": "Couldn't load more dedications",
     "allShown": "All dedications shown",
-    "counter": "Showing {shown} of {total, plural, one {# dedication} other {# dedications}}",
+    "results": {
+      "total": "{count, plural, one {# dedication} other {# dedications}}",
+      "partial": "Showing {loaded} of {total, plural, one {# dedication} other {# dedications}}",
+      "found": "{count, plural, one {Found # dedication} other {Found # dedications}}",
+      "foundPartial": "Showing {loaded} of {total, plural, one {# matching dedication} other {# matching dedications}}"
+    },
     "toolbar": {
       "searchLabel": "Search dedications",
       "searchPlaceholder": "Dedication, book or author",
-      "searchClear": "Clear search",
-      "sortLabel": "Sorting",
       "filterLabel": "Dedication filter",
+      "filtersDescription": "Narrow dedications down by book genre.",
       "genreLabel": "By genre",
-      "genreAny": "All genres"
-    },
-    "view": {
-      "label": "View",
-      "grid": "Grid",
-      "list": "List"
+      "genreAny": "All genres",
+      "genreChip": "Genre: {name}"
     },
     "filter": {
       "all": "All",
@@ -2697,15 +2713,12 @@
       "favorites_first": "Favorites: favorites first",
       "publication_year_desc": "Publication year: newest first",
       "mobile": {
-        "title": "Sorting",
-        "description": "Choose the order of dedications.",
-        "close": "Close",
         "trigger": {
-          "newest": "Newest",
-          "recently_updated": "Updated",
+          "newest": "Added ↓",
+          "recently_updated": "Updated ↓",
           "book_title_asc": "Book A–Z",
           "author_asc": "Author A–Z",
-          "favorites_first": "Favorites",
+          "favorites_first": "Favorites first",
           "publication_year_desc": "Year ↓"
         }
       }
@@ -2813,8 +2826,7 @@
     },
     "noResults": {
       "title": "Nothing matches the current search or filters",
-      "description": "Try changing your query or clearing the filters.",
-      "clear": "Clear filters"
+      "description": "Try changing your query or clearing the filters."
     },
     "error": {
       "title": "Could not load the dedications",
@@ -2827,7 +2839,13 @@
     "title": "Books in transit",
     "subtitle": "Track ordered books from purchase to delivery",
     "resultsTitle": "Active deliveries",
-    "counter": "Showing {shown} of {total, plural, one {# book} other {# books}} across {orders, plural, one {# order} other {# orders}}",
+    "results": {
+      "total": "{count, plural, one {# book} other {# books}}",
+      "partial": "Showing {loaded} of {total, plural, one {# book} other {# books}}",
+      "found": "Found {count, plural, one {# book} other {# books}}",
+      "foundPartial": "Showing {loaded} of {total, plural, one {# found book} other {# found books}}",
+      "orders": "across {count, plural, one {# order} other {# orders}}"
+    },
     "loadMoreError": "Couldn't load more orders",
     "actions": {
       "addOrder": "Add order",
@@ -3051,8 +3069,7 @@
     },
     "search": {
       "label": "Search deliveries",
-      "placeholder": "Title, author, store, tracking…",
-      "clear": "Clear search"
+      "placeholder": "Title, author, store, tracking…"
     },
     "filters": {
       "label": "Delivery filters",
@@ -3230,7 +3247,6 @@
       }
     },
     "sort": {
-      "label": "Sort",
       "options": {
         "closest_delivery": "Delivery date: closest first",
         "newest_orders": "Order date: newest first",
@@ -3243,9 +3259,6 @@
         "price": "By order total: lowest first"
       },
       "mobile": {
-        "title": "Sorting",
-        "description": "Choose the order of books on the way.",
-        "close": "Close",
         "groups": {
           "delivery_date": "Delivery date",
           "order_date": "Order date",
@@ -3401,7 +3414,6 @@
       "confirm": "Mark as received"
     },
     "states": {
-      "loading": "Loading…",
       "error": {
         "title": "Could not load the data",
         "description": "Please try refreshing the page.",
@@ -3418,8 +3430,7 @@
       },
       "filteredEmpty": {
         "title": "Nothing found",
-        "description": "Try changing the search or resetting the filters.",
-        "reset": "Reset filters"
+        "description": "Try changing the search or resetting the filters."
       }
     },
     "toast": {
@@ -3441,7 +3452,13 @@
       "title": "Order history",
       "subtitle": "Received and cancelled orders — the finished part of your delivery history.",
       "resultsTitle": "Order list",
-      "counter": "Showing {shown} of {total, plural, one {# order} other {# orders}} · {books, plural, one {# book} other {# books}}",
+      "results": {
+        "total": "{count, plural, one {# order} other {# orders}}",
+        "partial": "Showing {loaded} of {total, plural, one {# order} other {# orders}}",
+        "found": "Found {count, plural, one {# order} other {# orders}}",
+        "foundPartial": "Showing {loaded} of {total, plural, one {# found order} other {# found orders}}",
+        "books": "{count, plural, one {# book} other {# books}}"
+      },
       "loadMoreError": "Couldn't load more history orders",
       "summary": {
         "units": {
@@ -3495,7 +3512,6 @@
         "cancelled": "Cancelled"
       },
       "sort": {
-        "label": "Sort",
         "options": {
           "newest_orders": "Order date: newest first",
           "oldest_orders": "Order date: oldest first",
@@ -3505,9 +3521,6 @@
           "price_desc": "By order total: highest first"
         },
         "mobile": {
-          "title": "Sorting",
-          "description": "Choose the order of past orders.",
-          "close": "Close",
           "groups": {
             "order_date": "Order date",
             "updated": "Last updated",
@@ -3612,7 +3625,6 @@
         "expectedOn": "Expected {date}"
       },
       "states": {
-        "loading": "Loading…",
         "error": {
           "title": "Could not load the data",
           "description": "Please try refreshing the page.",
@@ -3631,8 +3643,7 @@
         },
         "filteredEmpty": {
           "title": "No orders match the selected filters",
-          "description": "Try changing the search or resetting the filters.",
-          "reset": "Reset filters"
+          "description": "Try changing the search or resetting the filters."
         }
       },
       "sidebar": {
@@ -4482,12 +4493,16 @@
       "all": "All series",
       "unfinished": "Unfinished"
     },
-    "counter": "Showing {shown} of {total, plural, one {# series} other {# series}}",
+    "results": {
+      "total": "{count, plural, one {# series} other {# series}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# series} other {# series}}",
+      "found": "Found {count, plural, one {# series} other {# series}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching series} other {# matching series}}"
+    },
     "activeFilters": {
       "label": "Active filters",
       "clearAll": "Clear all",
       "remove": "Remove filter {label}",
-      "search": "Search: {query}",
       "status": "Status: {label}",
       "reading": "State: {label}",
       "progressFrom": "Progress from {min}%",
@@ -4503,16 +4518,7 @@
     },
     "toolbar": {
       "searchLabel": "Search series",
-      "searchPlaceholder": "Series title or author",
-      "searchClear": "Clear search",
-      "statusLabel": "Cycle status",
-      "readingLabel": "Reading state",
-      "sortLabel": "Sort"
-    },
-    "view": {
-      "label": "View",
-      "grid": "Grid",
-      "list": "List"
+      "searchPlaceholder": "Series title or author"
     },
     "statusFilter": {
       "all": "All release statuses",
@@ -4535,22 +4541,21 @@
       "books_desc": "Books in series: most first",
       "activity_desc": "Date updated: newest first",
       "mobile": {
-        "title": "Sorting",
-        "description": "Choose the order of series.",
-        "close": "Close",
         "trigger": {
-          "name_asc": "A–Z",
-          "name_desc": "Z–A",
+          "name_asc": "Name A–Z",
+          "name_desc": "Name Z–A",
           "progress_desc": "Progress ↓",
           "progress_asc": "Progress ↑",
           "books_desc": "Books ↓",
-          "activity_desc": "Newest"
+          "activity_desc": "Updated ↓"
         }
       }
     },
     "filters": {
-      "description": "Narrow the series list by progress, genre, author and added books.",
+      "description": "Narrow the series list by cycle status, reading state, progress, genre, author and added books.",
       "sections": {
+        "status": "Cycle status",
+        "reading": "Reading state",
         "progress": "Reading progress",
         "booksCount": "Added books in series",
         "completeness": "Books added",
@@ -4671,8 +4676,7 @@
       },
       "noResults": {
         "title": "Nothing matches the current search or filters",
-        "description": "Try changing your search or resetting the filters.",
-        "clear": "Reset filters"
+        "description": "Try changing your search or resetting the filters."
       },
       "error": {
         "title": "Could not load series",
@@ -4878,11 +4882,9 @@
       "booksHeading": "Books in this list",
       "loadMoreError": "Couldn't load more books",
       "toolbar": {
-        "searchLabel": "Search in list",
+        "searchLabel": "Search books in this list",
         "searchPlaceholder": "Search by title, author, or series",
-        "counter": "Showing {shown} of {total, plural, one {# book} other {# books}}",
         "sort": {
-          "label": "Sort",
           "position": "Position in list",
           "added_desc": "Date added: newest first",
           "added_asc": "Date added: oldest first",
@@ -4897,9 +4899,6 @@
           "pages_desc": "Page count: most first",
           "pages_asc": "Page count: fewest first",
           "mobile": {
-            "title": "Sorting",
-            "description": "Choose the order of books in this list.",
-            "close": "Close",
             "groups": {
               "position": "Position in list",
               "date": "Date added",
@@ -4926,14 +4925,14 @@
             },
             "trigger": {
               "position": "Position",
-              "added_desc": "Newest",
-              "added_asc": "Oldest",
+              "added_desc": "Added ↓",
+              "added_asc": "Added ↑",
               "title_asc": "Title A–Z",
               "title_desc": "Title Z–A",
               "author_asc": "Author A–Z",
               "author_desc": "Author Z–A",
-              "status_unread_first": "Unread",
-              "status_read_first": "Read",
+              "status_unread_first": "Unread first",
+              "status_read_first": "Read first",
               "rating_desc": "Rating ↓",
               "rating_asc": "Rating ↑",
               "pages_desc": "Pages ↓",
@@ -4982,8 +4981,13 @@
       },
       "noResults": {
         "title": "Nothing matches the current search",
-        "description": "Try changing your search query or clearing the search.",
-        "clear": "Clear search"
+        "description": "Try changing your search query or clearing the search."
+      },
+      "results": {
+        "total": "{count, plural, one {# book} other {# books}}",
+        "partial": "Showing {loaded, number} of {total, plural, one {# book} other {# books}}",
+        "found": "Found {count, plural, one {# book} other {# books}}",
+        "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching book} other {# matching books}}"
       },
       "empty": {
         "title": "This list is empty",
@@ -4997,8 +5001,7 @@
         "filtered": {
           "title": "No books match these conditions",
           "description": "Try removing some of the filters or reset them all.",
-          "conditions": "Active conditions: {conditions}",
-          "reset": "Reset filters"
+          "conditions": "Active conditions: {conditions}"
         },
         "tab": {
           "all": "This list has no books yet.",
@@ -5024,11 +5027,6 @@
         "favorites": "Favorites",
         "in_queue": "In the queue",
         "series": "Part of a series"
-      },
-      "view": {
-        "label": "View mode",
-        "grid": "Grid",
-        "list": "List"
       },
       "reorder": {
         "announced": "Book “{title}” moved to position {n} of {total}",
@@ -5175,7 +5173,6 @@
       "title": "Custom lists",
       "subtitle": "Create themed collections and organize books your way",
       "create": "Create list",
-      "counter": "Showing {shown} of {total, plural, one {# list} other {# lists}}",
       "allShown": "All lists shown",
       "loadMoreError": "Could not load more lists",
       "filters": {
@@ -5205,10 +5202,16 @@
         }
       },
       "search": {
+        "label": "Search lists",
         "placeholder": "List name or description"
       },
+      "results": {
+        "total": "{count, plural, one {# list} other {# lists}}",
+        "partial": "Showing {loaded, number} of {total, plural, one {# list} other {# lists}}",
+        "found": "Found {count, plural, one {# list} other {# lists}}",
+        "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching list} other {# matching lists}}"
+      },
       "sort": {
-        "label": "Sort",
         "updated_desc": "Date updated: newest first",
         "created_desc": "Date created: newest first",
         "created_asc": "Date created: oldest first",
@@ -5217,9 +5220,6 @@
         "books_count_desc": "Book count: most first",
         "books_count_asc": "Book count: fewest first",
         "mobile": {
-          "title": "Sorting",
-          "description": "Choose the order of your lists.",
-          "close": "Close",
           "groups": {
             "date": "Date",
             "title": "Name",
@@ -5235,20 +5235,15 @@
             "books_count_asc": "Fewest books"
           },
           "trigger": {
-            "updated_desc": "Updated",
-            "created_desc": "Newest",
-            "created_asc": "Oldest",
-            "title_asc": "A–Z",
-            "title_desc": "Z–A",
+            "updated_desc": "Updated ↓",
+            "created_desc": "Created ↓",
+            "created_asc": "Created ↑",
+            "title_asc": "Name A–Z",
+            "title_desc": "Name Z–A",
             "books_count_desc": "Books ↓",
             "books_count_asc": "Books ↑"
           }
         }
-      },
-      "view": {
-        "label": "View",
-        "grid": "Grid",
-        "list": "List"
       },
       "card": {
         "books": "{count, plural, one {# book} other {# books}}",
@@ -5266,8 +5261,7 @@
       },
       "noResults": {
         "title": "Nothing found",
-        "description": "Try changing your search query or clearing the filters.",
-        "clear": "Clear filters"
+        "description": "Try changing your search query or clearing the filters."
       },
       "attention": {
         "title": "Needs attention",
@@ -5467,8 +5461,13 @@
       },
       "toolbar": {
         "searchLabel": "Search contacts",
-        "searchPlaceholder": "Name or contact details",
-        "searchClear": "Clear search"
+        "searchPlaceholder": "Name or contact details"
+      },
+      "results": {
+        "total": "{count, plural, one {# contact} other {# contacts}}",
+        "partial": "Showing {loaded} of {total, plural, one {# contact} other {# contacts}}",
+        "found": "Found {count, plural, one {# contact} other {# contacts}}",
+        "foundPartial": "Showing {loaded} of {total, plural, one {# found contact} other {# found contacts}}"
       },
       "filters": {
         "title": "Filters",
@@ -5495,8 +5494,7 @@
         },
         "noResults": {
           "title": "Nothing found",
-          "description": "Try changing your query or clearing the filters.",
-          "clear": "Clear filters"
+          "description": "Try changing your query or clearing the filters."
         },
         "error": {
           "title": "Could not load your contacts",
@@ -5695,9 +5693,7 @@
         "borrowed": "Search borrowed books",
         "lent": "Search lent books"
       },
-      "searchPlaceholder": "Book title, author or person",
-      "searchClear": "Clear search",
-      "sortLabel": "Sort"
+      "searchPlaceholder": "Book title, author or person"
     },
     "sort": {
       "borrowed": {
@@ -5717,9 +5713,6 @@
         "person": "Recipient: A–Z"
       },
       "mobile": {
-        "title": "Sorting",
-        "description": "Choose the order of borrowed books.",
-        "close": "Close",
         "groups": {
           "urgency": "Urgency",
           "date": "Date",
@@ -5728,20 +5721,20 @@
         },
         "trigger": {
           "borrowed": {
-            "overdue_first": "Urgency",
-            "return_date": "Return date",
-            "loan_date": "Borrow date",
-            "title": "Title",
-            "author": "Author",
-            "person": "Owner"
+            "overdue_first": "Urgency ↓",
+            "return_date": "Return date ↑",
+            "loan_date": "Borrow date ↓",
+            "title": "Title A–Z",
+            "author": "Author A–Z",
+            "person": "Owner A–Z"
           },
           "lent": {
-            "overdue_first": "Urgency",
-            "return_date": "Return date",
-            "loan_date": "Handover date",
-            "title": "Title",
-            "author": "Author",
-            "person": "Recipient"
+            "overdue_first": "Urgency ↓",
+            "return_date": "Return date ↑",
+            "loan_date": "Handover date ↓",
+            "title": "Title A–Z",
+            "author": "Author A–Z",
+            "person": "Recipient A–Z"
           }
         }
       }
@@ -5828,8 +5821,7 @@
       },
       "noResults": {
         "title": "Nothing found",
-        "description": "Try changing your query or clearing the filters.",
-        "clear": "Clear filters"
+        "description": "Try changing your query or clearing the filters."
       },
       "error": {
         "title": "Could not load your borrowed books",
@@ -5889,7 +5881,12 @@
     },
     "loadMoreError": "Couldn't load more loans",
     "history": {
-      "shownCount": "Showing {shown} of {total, plural, one {# loan} other {# loans}}",
+      "results": {
+        "total": "{count, plural, one {# loan} other {# loans}}",
+        "partial": "Showing {loaded} of {total, plural, one {# loan} other {# loans}}",
+        "found": "Found {count, plural, one {# loan} other {# loans}}",
+        "foundPartial": "Showing {loaded} of {total, plural, one {# found loan} other {# found loans}}"
+      },
       "loadMoreError": "Couldn't load more history records",
       "cards": {
         "unitLoans": "{count, plural, one {loan} other {loans}}",
@@ -5932,9 +5929,7 @@
       },
       "toolbar": {
         "searchLabel": "Search the loan history",
-        "searchPlaceholder": "Search by title, author or person…",
-        "searchClear": "Clear search",
-        "sortLabel": "Sort"
+        "searchPlaceholder": "Search by title, author or person…"
       },
       "quickFilters": {
         "label": "Return outcome",
@@ -5980,7 +5975,6 @@
         "to": "To"
       },
       "activeFilters": {
-        "search": "Search: {query}",
         "direction": {
           "borrowed_from_someone": "Direction: Borrowed from others",
           "lent_to_someone": "Direction: Lent to others"
@@ -6038,9 +6032,6 @@
           }
         },
         "mobile": {
-          "title": "Sorting",
-          "description": "Choose the order of the history entries.",
-          "close": "Close",
           "groups": {
             "returned": "Return",
             "loan": "Loan",
@@ -6049,12 +6040,12 @@
             "person": "Person"
           },
           "trigger": {
-            "returned_desc": "Recent",
-            "returned_asc": "Oldest",
-            "loan_date_desc": "Loan date",
-            "duration_desc": "Duration",
-            "title_asc": "Title",
-            "person_asc": "Person"
+            "returned_desc": "Return date ↓",
+            "returned_asc": "Return date ↑",
+            "loan_date_desc": "Loan date ↓",
+            "duration_desc": "Duration ↓",
+            "title_asc": "Title A–Z",
+            "person_asc": "Person A–Z"
           }
         }
       },
@@ -6106,8 +6097,7 @@
         },
         "noResults": {
           "title": "Nothing matches these conditions",
-          "description": "Try changing the query, the period, or clearing the filters.",
-          "clear": "Clear filters"
+          "description": "Try changing the query, the period, or clearing the filters."
         },
         "error": {
           "title": "Could not load the loan history",
@@ -6231,7 +6221,6 @@
       }
     },
     "activeFilters": {
-      "search": "Search: {query}",
       "person": {
         "borrowed": "Borrowed from: {name}",
         "lent": "Lent to: {name}"
@@ -6266,7 +6255,12 @@
       "return_soon": "Returning soon",
       "no_return_date": "No date"
     },
-    "shownCount": "Showing {shown} of {total, plural, one {# book} other {# books}}"
+    "results": {
+      "total": "{count, plural, one {# book} other {# books}}",
+      "partial": "Showing {loaded} of {total, plural, one {# book} other {# books}}",
+      "found": "Found {count, plural, one {# book} other {# books}}",
+      "foundPartial": "Showing {loaded} of {total, plural, one {# found book} other {# found books}}"
+    }
   },
   "changelog": {
     "category": {
@@ -6293,7 +6287,6 @@
       "resultsTitle": "Note list",
       "loadMore": "Show more",
       "loadMoreError": "Could not load more notes.",
-      "counter": "Showing {shown} of {total}",
       "summaryFacts": {
         "empty": "—",
         "createdRecently": "{count, plural, one {# added in the last 30 days} other {# added in the last 30 days}}",
@@ -6372,8 +6365,7 @@
       },
       "emptySearch": {
         "title": "Nothing found for the current search",
-        "description": "Try changing your search query or filters.",
-        "clear": "Reset filters"
+        "description": "Try changing your search query or filters."
       },
       "emptySpoilerCharacters": {
         "title": "Spoiler notes are not filtered by character",
@@ -6381,8 +6373,7 @@
       },
       "emptyFilters": {
         "title": "No notes match these filters",
-        "description": "Try changing or resetting the filters.",
-        "clear": "Reset filters"
+        "description": "Try changing or resetting the filters."
       },
       "quickFilter": {
         "all": "All",
@@ -6410,29 +6401,9 @@
         "page": "By page",
         "pinned_first": "Pinned first"
       },
-      "sortMobile": {
-        "title": "Sorting",
-        "description": "Choose the order of notes.",
-        "close": "Close",
-        "trigger": {
-          "newest": "Newest",
-          "oldest": "Oldest",
-          "recently_updated": "Updated",
-          "title": "Title",
-          "author": "Author",
-          "page": "Page",
-          "pinned_first": "Pinned"
-        }
-      },
       "toolbar": {
         "searchClear": "Clear search",
-        "sortLabel": "Sorting",
         "quickFilterLabel": "Quick filters"
-      },
-      "view": {
-        "label": "View",
-        "grid": "Grid",
-        "list": "List"
       },
       "advancedFilters": {
         "description": "Narrow down which notes to show.",
@@ -6690,18 +6661,22 @@
       "errorDescription": "Try refreshing the page.",
       "retry": "Refresh"
     },
+    "results": {
+      "total": "{count, plural, one {# note} other {# notes}}",
+      "partial": "Showing {loaded} of {total, plural, one {# note} other {# notes}}",
+      "found": "{count, plural, one {Found # note} other {Found # notes}}",
+      "foundPartial": "Showing {loaded} of {total, plural, one {# matching note} other {# matching notes}}"
+    },
     "bookTab": {
       "characterUnavailable": "Character unavailable",
       "characterUnknown": "Character (name not loaded)",
-      "count": "{count, plural, one {# note} other {# notes}}",
       "empty": {
         "title": "This book has no notes yet.",
         "description": "Write down thoughts, questions, review ideas or important details you’ll want to come back to."
       },
       "emptyCriteria": {
         "title": "Nothing matches the selected criteria",
-        "description": "Change the search or the active filters.",
-        "clearAll": "Reset all"
+        "description": "Change the search or the active filters."
       },
       "emptyFilters": {
         "title": "No matching notes"
@@ -6711,8 +6686,6 @@
         "description": "Try a different search."
       },
       "filtersDescription": "Choose which notes of this book to show.",
-      "foundOf": "Found {found} of {total}",
-      "resultsFound": "{count, plural, one {Found # note} other {Found # notes}}",
       "searchLabel": "Search this book’s notes",
       "searchPlaceholder": "Search notes…",
       "tab": "Notes"
@@ -6812,24 +6785,21 @@
       "empty": {
         "title": "This character has no notes yet",
         "bookTitle": "No notes in this book yet",
+        "subsetTitle": "No notes in the selected books yet",
         "description": "Write down interesting details, observations and thoughts about the character as you read."
       },
       "emptySearch": {
         "title": "Nothing found",
-        "description": "Try changing your search query.",
-        "clearAll": "Clear search and filters"
+        "description": "Try changing your search query."
       },
       "selectedBooks": {
-        "label": "Selected books ({count})",
-        "withTitles": "Selected books ({count}): {titles}"
+        "label": "Selected books ({count})"
       },
       "noBooks": {
         "title": "This character has no book appearances yet",
         "description": "Notes belong to a book. Add the character to a book to write notes.",
         "action": "Add to a book"
-      },
-      "count": "{count, plural, one {# note} other {# notes}}",
-      "resultsFound": "{count, plural, one {Found # note} other {Found # notes}}"
+      }
     },
     "characterHub": {
       "recentTitle": "Recent notes",
@@ -6900,8 +6870,6 @@
     "toolbar": {
       "searchLabel": "Search genres",
       "searchPlaceholder": "Search a genre…",
-      "searchClear": "Clear search",
-      "sortLabel": "Sorting",
       "quickFilterLabel": "Genre quick filters"
     },
     "sort": {
@@ -6912,9 +6880,6 @@
       "rating_desc": "Highest average rating"
     },
     "sortMobile": {
-      "title": "Sorting",
-      "description": "Choose the order of genres.",
-      "close": "Close",
       "trigger": {
         "books_count_desc": "Books ↓",
         "name_asc": "Name A–Z",
@@ -6949,6 +6914,20 @@
         "maxLabel": "Maximum average rating"
       }
     },
+    "activeFilters": {
+      "booksRange": "Number of books: {min}–{max}",
+      "booksFrom": "Number of books: from {value}",
+      "booksTo": "Number of books: up to {value}",
+      "ratingRange": "Average rating: {min}–{max}",
+      "ratingFrom": "Average rating: from {value}",
+      "ratingTo": "Average rating: up to {value}"
+    },
+    "results": {
+      "total": "{count, plural, one {# genre} other {# genres}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# genre} other {# genres}}",
+      "found": "Found {count, plural, one {# genre} other {# genres}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching genre} other {# matching genres}}"
+    },
     "card": {
       "booksCount": "{count, plural, one {# book} other {# books}}",
       "progress": "{read} of {total} read",
@@ -6957,7 +6936,6 @@
     },
     "list": {
       "loading": "Loading genres",
-      "shown": "{count, plural, one {Showing # genre} other {Showing # genres}}",
       "loadMoreError": "Could not load more genres.",
       "retry": "Try again"
     },
@@ -6980,8 +6958,7 @@
       },
       "emptyFilters": {
         "title": "No genres match these conditions",
-        "description": "Change the conditions or reset the filters to see genres.",
-        "action": "Reset filters"
+        "description": "Change the conditions or reset the filters to see genres."
       }
     },
     "insights": {
@@ -7077,24 +7054,16 @@
     "toolbar": {
       "searchTagsLabel": "Search tags",
       "searchTagsPlaceholder": "Search by name or description…",
-      "searchClear": "Clear search",
-      "sortLabel": "Sorting",
-      "quickFilterLabel": "Quick tag filters",
-      "viewLabel": "View",
-      "viewGrid": "Grid",
-      "viewList": "List"
+      "quickFilterLabel": "Quick tag filters"
     },
     "sortMobile": {
-      "title": "Sorting",
-      "tagDescription": "Choose the order of tags.",
-      "close": "Close",
       "trigger": {
         "usage_count_desc": "Usage ↓",
         "books_count_desc": "Books ↓",
         "characters_count_desc": "Characters ↓",
-        "name_asc": "Name",
-        "type_asc": "Type",
-        "created_desc": "Newest"
+        "name_asc": "Name A–Z",
+        "type_asc": "Type: tropes first",
+        "created_desc": "Created ↓"
       }
     },
     "sort": {
@@ -7119,9 +7088,11 @@
         "colors": "Tag colour"
       }
     },
-    "activeFilters": {
-      "label": "Active filters",
-      "search": "Search: {query}"
+    "results": {
+      "total": "{count, plural, one {# tag} other {# tags}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# tag} other {# tags}}",
+      "found": "Found {count, plural, one {# tag} other {# tags}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching tag} other {# matching tags}}"
     },
     "types": {
       "trope": "Tropes",
@@ -7158,7 +7129,6 @@
     "catalog": {
       "title": "Tag catalog",
       "loading": "Loading tags",
-      "counter": "Showing {shown} of {total} tags",
       "loadMoreError": "Could not load more tags.",
       "retry": "Try again"
     },
@@ -7236,7 +7206,6 @@
       "contextualEmpty": {
         "title": "No tags match these conditions",
         "description": "Change the search or filters to see tags.",
-        "clearAll": "Clear all",
         "clearSearch": "Clear search"
       }
     }
@@ -7255,7 +7224,6 @@
       "tab": "Quotes",
       "searchLabel": "Search this book’s quotes",
       "searchPlaceholder": "Search by text, comment, chapter or page…",
-      "resultsFound": "{count, plural, one {Found # quote} other {Found # quotes}}",
       "empty": {
         "title": "This book has no quotes yet",
         "description": "Save a beautiful passage, an important thought or a line you will want to come back to."
@@ -7265,8 +7233,7 @@
       },
       "emptyFilters": {
         "title": "No quotes match this filter",
-        "description": "Pick another filter or reset it to see every quote from this book.",
-        "clear": "Reset filter"
+        "description": "Pick another filter or reset it to see every quote from this book."
       }
     },
     "card": {
@@ -7382,8 +7349,7 @@
     "listLabel": "Quote list",
     "noResults": {
       "title": "Nothing matches the current search or filters",
-      "description": "Try changing your search query or clearing the filters.",
-      "clear": "Reset filters"
+      "description": "Try changing your search query or clearing the filters."
     },
     "overviewPanel": {
       "trigger": "Quotes overview",
@@ -7439,9 +7405,6 @@
         "with_spoiler_first": "Spoilers first"
       },
       "mobile": {
-        "title": "Sorting",
-        "description": "Choose the order of quotes.",
-        "close": "Close",
         "groups": {
           "added": "Date added",
           "book": "Book",
@@ -7459,14 +7422,14 @@
           "with_spoiler_first": "Spoilers first"
         },
         "trigger": {
-          "newest": "Newest",
-          "oldest": "Oldest",
+          "newest": "Added ↓",
+          "oldest": "Added ↑",
           "book_title": "Book A–Z",
           "book_author": "Author A–Z",
           "page": "Page ↑",
-          "favorites_first": "Favorites",
-          "no_spoiler_first": "No spoilers",
-          "with_spoiler_first": "Spoilers"
+          "favorites_first": "Favorites first",
+          "no_spoiler_first": "No spoilers first",
+          "with_spoiler_first": "Spoilers first"
         }
       }
     },
@@ -7508,19 +7471,17 @@
       "createdTo": "Added until {value}",
       "createdRange": "Added {from} – {to}"
     },
-    "counter": "Showing {shown} of {total, plural, one {# quote} other {# quotes}}",
+    "results": {
+      "total": "{count, plural, one {# quote} other {# quotes}}",
+      "partial": "Showing {loaded} of {total, plural, one {# quote} other {# quotes}}",
+      "found": "{count, plural, one {Found # quote} other {Found # quotes}}",
+      "foundPartial": "Showing {loaded} of {total, plural, one {# matching quote} other {# matching quotes}}"
+    },
     "toolbar": {
       "searchLabel": "Search quotes",
       "searchPlaceholder": "Search by quote, book, author or comment…",
-      "searchClear": "Clear search",
       "filterLabel": "Quote quick filters",
-      "bookPlaceholder": "Book",
-      "sortLabel": "Sort quotes"
-    },
-    "view": {
-      "label": "View",
-      "grid": "Grid",
-      "list": "List"
+      "bookPlaceholder": "Book"
     },
     "spoiler": {
       "statusBadge": "Spoiler",
@@ -7709,7 +7670,6 @@
       "typeLabel": "Event type",
       "importanceLabel": "Importance",
       "unresolved": "Only open threads",
-      "reset": "Reset filters",
       "statusLabel": "Thread status",
       "description": "Narrow the events by type, importance, status and book structure.",
       "selectPlaceholder": "Select",
@@ -7951,11 +7911,6 @@
     "toolbar": {
       "searchLabel": "Search publishers",
       "searchPlaceholder": "Search by publisher name",
-      "searchClear": "Clear search",
-      "sortLabel": "Sort",
-      "viewLabel": "View",
-      "viewGrid": "Grid",
-      "viewList": "List",
       "sort": {
         "books_desc": "Most books",
         "books_asc": "Fewest books",
@@ -7971,9 +7926,6 @@
         "name_desc": "Name: Z–A"
       },
       "sortMobile": {
-        "title": "Sorting",
-        "description": "Choose the order of publishers.",
-        "close": "Close",
         "groups": {
           "books": "Books",
           "read": "Read",
@@ -8015,17 +7967,17 @@
       }
     },
     "activeFilters": {
-      "search": "Search: {query}",
       "geography": "Geography: {label}",
       "source": "Source: {label}"
     },
     "results": {
-      "counter": "Showing {shown} of {total, plural, one {# publisher} other {# publishers}}",
+      "total": "{count, plural, one {# publisher} other {# publishers}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# publisher} other {# publishers}}",
+      "found": "Found {count, plural, one {# publisher} other {# publishers}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching publisher} other {# matching publishers}}",
       "loadMoreError": "Couldn't load more publishers",
       "loadMoreRetry": "Try again",
-      "loading": "Loading publishers…",
-      "noSearchResultsAnnouncement": "No publishers match this search",
-      "noFilteredResultsAnnouncement": "No publisher matches these conditions"
+      "loading": "Loading publishers…"
     },
     "card": {
       "geographyUnknown": "No country",
@@ -8085,9 +8037,7 @@
       },
       "noFilteredResults": {
         "title": "No publishers match these conditions",
-        "description": "Try changing or resetting the active filters.",
-        "reset": "Reset filters",
-        "clearAll": "Clear all"
+        "description": "Try changing or resetting the active filters."
       },
       "error": {
         "title": "Couldn't load publishers",
@@ -8249,7 +8199,6 @@
       "group": "Group: {name}",
       "importance": "Importance: {label}",
       "role": "Role: {label}",
-      "search": "Search: {query}",
       "series": "Series: {name}",
       "species": "Species: {name}",
       "tag": "Tag: {name}",
@@ -8369,7 +8318,6 @@
         "title": "Books with this character",
         "total": "{count, plural, one {# book} other {# books}}"
       },
-      "counter": "Showing {shown} of {total, plural, one {# character} other {# characters}}",
       "empty": {
         "description": "Characters are added on a book page, in its Characters tab. Open your latest book or pick another one in the library.",
         "noBooksDescription": "Characters live in books. Add your first book, and you can record its characters.",
@@ -8422,7 +8370,6 @@
       "loadMoreError": "Couldn't load more characters",
       "metaTitle": "Characters",
       "noResults": {
-        "clear": "Clear filters",
         "description": "Try a different query or clear the filters.",
         "title": "Nothing matches your current search"
       },
@@ -8433,7 +8380,6 @@
         "withImpression": "With my impressions"
       },
       "quickLabel": "Quick filters",
-      "searchClear": "Clear search",
       "searchLabel": "Search characters",
       "searchPlaceholder": "Search by name…",
       "sidebar": {
@@ -8445,9 +8391,10 @@
         "recently_added": "Date added: newest first",
         "recently_updated": "Date updated: newest first"
       },
-      "sortLabel": "Sort",
-      "states": {
-        "loading": "Loading characters"
+      "sortTrigger": {
+        "name": "Name A–Z",
+        "recently_added": "Added ↓",
+        "recently_updated": "Updated ↓"
       },
       "subtitle": "Every character from your books",
       "summary": {
@@ -8462,12 +8409,7 @@
       "tags": {
         "more": "{count, plural, one {# more tag} other {# more tags}}: {names}"
       },
-      "title": "Characters",
-      "view": {
-        "grid": "Grid",
-        "list": "List"
-      },
-      "viewLabel": "View"
+      "title": "Characters"
     },
     "creatableSelect": {
       "notSaved": "Not saved",
@@ -8677,7 +8619,6 @@
       },
       "page": "p. {page}",
       "search": {
-        "clear": "Clear search",
         "label": "Search facts",
         "placeholder": "Search by title or text…"
       },
@@ -8773,9 +8714,14 @@
       "title": "Add one more character"
     },
     "noResults": {
-      "clear": "Clear search and filters",
       "description": "Try adjusting your search or filters.",
       "title": "Nothing found"
+    },
+    "results": {
+      "total": "{count, plural, one {# character} other {# characters}}",
+      "partial": "Showing {loaded, number} of {total, plural, one {# character} other {# characters}}",
+      "found": "Found {count, plural, one {# character} other {# characters}}",
+      "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching character} other {# matching characters}}"
     },
     "page": {
       "appearanceNotes": "Appearance details",
@@ -8944,9 +8890,7 @@
             "title": "Entries in this book"
           },
           "filters": {
-            "clearSearch": "Clear search",
             "closeSearch": "Hide search",
-            "found": "Found {shown} of {total}",
             "impressions": {
               "all": "All",
               "label": "Filter by impression",
@@ -8954,7 +8898,6 @@
               "without": "Without impression"
             },
             "openSearch": "Search by book title",
-            "reset": "Reset",
             "search": "Search books by title",
             "searchPlaceholder": "Book title"
           },
@@ -8964,8 +8907,12 @@
           },
           "noResults": {
             "description": "None of the character’s books match the filters.",
-            "reset": "Reset filters",
             "title": "Nothing found"
+          },
+          "results": {
+            "partial": "Showing {loaded, number} of {total, plural, one {# book} other {# books}}",
+            "found": "Found {count, plural, one {# book} other {# books}}",
+            "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching book} other {# matching books}}"
           },
           "profile": {
             "emptyHint": "Add a role, status or other details for this character in this book.",
@@ -9177,29 +9124,19 @@
     },
     "toolbar": {
       "add": "Add character",
+      "filtersDescription": "Narrow down the characters of this book.",
       "importance": "Importance",
-      "importanceFilter": {
-        "empty": "No levels found",
-        "placeholder": "Choose importance…",
-        "search": "Search importance"
-      },
       "quick": {
         "all": "All",
         "favorites": "Favorites",
         "pov": "POV"
       },
       "quickLabel": "Quick filters",
-      "searchClear": "Clear search",
       "searchLabel": "Search characters",
       "searchPlaceholder": "Search in this book…",
-      "selectedCount": "Selected: {count}",
-      "sortLabel": "Sort",
       "sortMobile": {
-        "close": "Close",
-        "description": "Choose the order of characters.",
-        "title": "Sorting",
         "trigger": {
-          "importance": "Importance",
+          "importance": "Importance ↓",
           "name": "Name A–Z"
         }
       }
@@ -9862,12 +9799,22 @@
         "deadline_desc": "Furthest deadline",
         "progress_desc": "Most progress",
         "progress_asc": "Least progress",
-        "risk_desc": "Highest risk"
+        "risk_desc": "Highest risk",
+        "trigger": {
+          "created_desc": "Created ↓",
+          "created_asc": "Created ↑",
+          "deadline_asc": "Deadline ↑",
+          "deadline_desc": "Deadline ↓",
+          "progress_desc": "Progress ↓",
+          "progress_asc": "Progress ↑",
+          "risk_desc": "Risk ↓"
+        }
       },
-      "view": {
-        "label": "View",
-        "grid": "Grid",
-        "list": "List"
+      "results": {
+        "total": "{count, plural, one {# goal} other {# goals}}",
+        "partial": "Showing {loaded, number} of {total, plural, one {# goal} other {# goals}}",
+        "found": "Found {count, plural, one {# goal} other {# goals}}",
+        "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching goal} other {# matching goals}}"
       },
       "card": {
         "sourceList": "List:",
@@ -11148,25 +11095,18 @@
     },
     "groups": {
       "allCategories": "All",
-      "chips": {
-        "book": "Selected book",
-        "search": "Search: {query}"
-      },
       "halfSiblingRole": "{gender, select, female {Half-sister} male {Half-brother} other {Half-sibling}}",
       "heading": "Character relationships",
       "noResults": {
         "filters": {
-          "clear": "Reset filters",
           "description": "Try changing or resetting the filters.",
           "title": "No relationships match these filters"
         },
         "search": {
-          "clear": "Clear search",
           "description": "Try changing your search query.",
           "title": "Nothing found"
         },
         "searchAndFilters": {
-          "clear": "Clear search and filters",
           "description": "Try changing the search or the filters.",
           "title": "Nothing found"
         }
@@ -11222,7 +11162,6 @@
       "loadMoreError": "Could not load more relationships",
       "loading": "Loading relationships",
       "noResults": {
-        "clear": "Reset filters",
         "description": "Try changing the search or the filters.",
         "title": "Nothing found"
       }
@@ -11306,6 +11245,19 @@
       "removing": "Removing…",
       "title": "Remove details for this book?"
     },
+    "results": {
+      "characters": {
+        "found": "Found {count, plural, one {# character} other {# characters}}",
+        "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching character} other {# matching characters}}",
+        "partial": "Showing {loaded, number} of {total, plural, one {# character} other {# characters}}",
+        "total": "{count, plural, one {# character} other {# characters}}"
+      },
+      "relationships": {
+        "found": "Found {count, plural, one {# relationship} other {# relationships}}",
+        "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching relationship} other {# matching relationships}}",
+        "partial": "Showing {loaded, number} of {total, plural, one {# relationship} other {# relationships}}"
+      }
+    },
     "reveal": {
       "cancel": "Cancel",
       "confirm": "Show",
@@ -11329,12 +11281,6 @@
     },
     "sideRole": "<strong>{name}</strong> — {role}",
     "sort": {
-      "label": "Sort",
-      "mobile": {
-        "close": "Close",
-        "description": "Choose the order of relationships",
-        "title": "Sort relationships"
-      },
       "options": {
         "name_asc": "By name (A to Z)",
         "name_desc": "By name (Z to A)",
@@ -11372,9 +11318,7 @@
     },
     "toolbar": {
       "categoriesLabel": "Relationship categories",
-      "clearAll": "Reset all",
       "create": "Add relationship",
-      "searchClear": "Clear search",
       "searchLabel": "Search relationships",
       "searchPlaceholder": "Search by name, type or description",
       "searchTooShort": "Type at least {min} characters to search"

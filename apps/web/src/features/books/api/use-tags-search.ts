@@ -32,10 +32,6 @@ export function useSearchedTagColors(): ReadonlyMap<string, TagColor> {
   );
 }
 
-export function useSelectedTags(ids: readonly string[]): ReadonlyMap<string, TagView> {
-  return useSelectedTagsLookup(ids).tags;
-}
-
 export function useSelectedTagsLookup(ids: readonly string[]): {
   isPending: boolean;
   tags: ReadonlyMap<string, TagView>;

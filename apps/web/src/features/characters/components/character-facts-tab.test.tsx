@@ -55,6 +55,7 @@ const viewport = mockIntersectionObserver();
 
 const copy = messages.characters.facts;
 const hubCopy = messages.characters.page.hub;
+const collectionCopy = messages.common.collection;
 
 const PATHS = {
   aggregate: "/api/characters/char-1/facts",
@@ -545,7 +546,7 @@ describe("CharacterFactsTab search", () => {
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
     expect(screen.queryByRole("heading", { name: "Плотва" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.search.clear }));
+    await userEvent.click(screen.getByRole("button", { name: collectionCopy.search.clear }));
 
     expect(await screen.findByRole("heading", { level: 3, name: "Плотва" })).toBeInTheDocument();
   });
@@ -554,7 +555,7 @@ describe("CharacterFactsTab search", () => {
     renderTab({ search: "q=меч" });
     await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
 
-    await userEvent.click(screen.getByRole("button", { name: copy.search.clear }));
+    await userEvent.click(screen.getByRole("button", { name: collectionCopy.search.clear }));
 
     expect(screen.getByRole("textbox", { name: copy.search.label })).toHaveFocus();
   });
@@ -564,6 +565,32 @@ describe("CharacterFactsTab search", () => {
 
     expect(await screen.findByRole("heading", { level: 3, name: "Плотва" })).toBeInTheDocument();
     expect(aggregateRequests).toEqual([{ pageNumber: "1", pageSize: "20" }]);
+  });
+
+  it("keeps the search and the book select usable and the focus in the search while a new search loads", async () => {
+    renderTab();
+    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+    respondToAggregate = (query) =>
+      query.q === undefined ? respondFromStoredFacts(query) : new Promise<Response>(() => {});
+    const search = screen.getByRole("textbox", { name: copy.search.label });
+
+    await userEvent.type(search, "меч");
+
+    expect(await screen.findByText(copy.loading)).toBeInTheDocument();
+    expect(search).toBeEnabled();
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("меч");
+    expect(screen.getByRole("combobox", { name: hubCopy.bookContext.label })).toBeEnabled();
+  });
+
+  it("caps the search at one hundred characters", async () => {
+    renderTab();
+    await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
+
+    expect(screen.getByRole("textbox", { name: copy.search.label })).toHaveAttribute(
+      "maxlength",
+      "100",
+    );
   });
 
   it("sends a search from the URL that is exactly at the limit", async () => {

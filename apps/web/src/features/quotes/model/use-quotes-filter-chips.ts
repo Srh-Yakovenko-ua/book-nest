@@ -16,14 +16,12 @@ import {
   quoteCreatedRange,
   type QuotesAdvancedPatch,
   type QuotesQueryState,
-  toQuotesSearch,
 } from "./quotes-query";
 
 type UseQuotesFilterChipsOptions = {
   facets: QuotesFacetsView | undefined;
   facetsStatus: FacetOptionsStatus;
   onApplyAdvanced: (patch: QuotesAdvancedPatch) => void;
-  onSearch: (value: string) => void;
   state: QuotesQueryState;
 };
 
@@ -31,7 +29,6 @@ export function useQuotesFilterChips({
   facets,
   facetsStatus,
   onApplyAdvanced,
-  onSearch,
   state,
 }: UseQuotesFilterChipsOptions): ActiveFilterChip[] {
   const locale = useLocale();
@@ -59,15 +56,6 @@ export function useQuotesFilterChips({
       createdFrom: state.createdFrom,
       createdTo: state.createdTo,
       ...patch,
-    });
-  }
-
-  const search = toQuotesSearch(state.q);
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => onSearch(""),
     });
   }
 

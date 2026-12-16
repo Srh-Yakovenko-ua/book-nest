@@ -16,12 +16,14 @@ import {
   canonicalRosterImportance,
   CHARACTERS_ROSTER_RESET,
   charactersRosterParsers,
+  countActiveRosterAdvancedFilters,
   hasActiveRosterFilters,
   hasActiveRosterSearch,
   toBookCharactersListParams,
 } from "./characters-roster-query";
 
 export type UseCharactersRosterQueryResult = {
+  activeAdvancedCount: number;
   clearSearch: () => void;
   clearSearchAndFilters: () => void;
   hasActiveCriteria: boolean;
@@ -43,6 +45,7 @@ export function useCharactersRosterQuery(
   const hasActiveSearch = hasActiveRosterSearch(state);
 
   return {
+    activeAdvancedCount: countActiveRosterAdvancedFilters(state),
     clearSearch: () => void setState(CHARACTERS_ROSTER_RESET.search),
     clearSearchAndFilters: () =>
       void setState({ ...CHARACTERS_ROSTER_RESET.search, ...CHARACTERS_ROSTER_RESET.filters }),

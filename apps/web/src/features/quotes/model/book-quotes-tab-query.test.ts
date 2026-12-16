@@ -11,7 +11,6 @@ import {
   hasActiveBookQuotesFilters,
   toBookQuotesFacetsParams,
   toBookQuotesListParams,
-  toBookQuotesTabSort,
 } from "./book-quotes-tab-query";
 
 const BOOK_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -50,7 +49,6 @@ describe("book quotes tab URL state", () => {
     "falls back to page for the %s sort",
     (sort) => {
       expect(stateFrom(`quoteSort=${sort}`).quoteSort).toBe("page");
-      expect(toBookQuotesTabSort(sort)).toBe("page");
     },
   );
 
@@ -128,8 +126,8 @@ describe("book quotes tab params", () => {
 });
 
 describe("book quotes tab reset patches", () => {
-  it("splits the filter reset from the search reset", () => {
-    expect(BOOK_QUOTES_TAB_RESET.filters).toEqual({ quoteFilter: null });
+  it("clears the search and the filter together and the search alone, never the sort", () => {
+    expect(BOOK_QUOTES_TAB_RESET.all).toEqual({ quoteFilter: null, quoteQ: null });
     expect(BOOK_QUOTES_TAB_RESET.search).toEqual({ quoteQ: null });
   });
 
@@ -138,20 +136,12 @@ describe("book quotes tab reset patches", () => {
       "tab=quotes&noteQ=дюна&characterSearch=пол&quoteQ=страх&quoteFilter=favorites&quoteSort=oldest",
     );
 
-    const filtersCleared = new URLSearchParams(
-      serializeBookQuotesTab(url, BOOK_QUOTES_TAB_RESET.filters),
-    );
+    const allCleared = new URLSearchParams(serializeBookQuotesTab(url, BOOK_QUOTES_TAB_RESET.all));
     const searchCleared = new URLSearchParams(
       serializeBookQuotesTab(url, BOOK_QUOTES_TAB_RESET.search),
     );
 
-    expect([...filtersCleared.keys()]).toEqual([
-      "tab",
-      "noteQ",
-      "characterSearch",
-      "quoteQ",
-      "quoteSort",
-    ]);
+    expect([...allCleared.keys()]).toEqual(["tab", "noteQ", "characterSearch", "quoteSort"]);
     expect([...searchCleared.keys()]).toEqual([
       "tab",
       "noteQ",

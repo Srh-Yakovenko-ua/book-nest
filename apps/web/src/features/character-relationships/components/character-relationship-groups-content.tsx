@@ -17,9 +17,11 @@ import type { RelationshipActions } from "../model/relationship-adapter";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
 import type { RelationshipGroupsEmptyTitles } from "../model/use-relationship-groups-empty-titles";
 import type { UseRelationshipListQueryResult } from "../model/use-relationship-list-query";
+import type { RelationshipNoResultsReset } from "../model/use-relationship-list-reset";
 import type { RelationshipListView } from "./relationship-list-content";
 
 import { toRelationshipNoResultsReason } from "../model/relationship-list-query";
+import { useRelationshipNoResultsAction } from "../model/use-relationship-no-results-action";
 import { RelationshipGroupCard } from "./relationship-group-card";
 import { RelationshipGroupCardSkeleton } from "./relationship-group-card-skeleton";
 import { RelationshipsErrorState } from "./relationships-error-state";
@@ -35,6 +37,7 @@ type CharacterRelationshipGroupsContentProps = {
   emptyTitles: RelationshipGroupsEmptyTitles;
   groups: CharacterRelationshipGroupView[];
   groupsQuery: ReturnType<typeof useRelationshipGroups>;
+  noResultsReset: RelationshipNoResultsReset;
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
   query: UseRelationshipListQueryResult;
@@ -48,6 +51,7 @@ export function CharacterRelationshipGroupsContent({
   emptyTitles,
   groups,
   groupsQuery,
+  noResultsReset,
   onCreate,
   onOpen,
   query,
@@ -55,6 +59,7 @@ export function CharacterRelationshipGroupsContent({
   view,
 }: CharacterRelationshipGroupsContentProps) {
   const t = useTranslations("relationships");
+  const noResultsAction = useRelationshipNoResultsAction(noResultsReset.kind);
   const createAction: EmptyStateAction | undefined =
     onCreate === undefined ? undefined : { icon: "plus", label: t("list.empty.create") };
 
@@ -91,20 +96,18 @@ export function CharacterRelationshipGroupsContent({
           </div>
         </div>
       );
-    case "noResults": {
-      const reason = toRelationshipNoResultsReason(query.state);
+    case "noResults":
       return (
         <EmptyState
-          onPrimary={reason === "search" ? () => query.setSearch("") : query.clearCriteria}
+          onPrimary={noResultsReset.onReset}
           state={{
-            desc: t(`groups.noResults.${reason}.description`),
+            desc: t(`groups.noResults.${toRelationshipNoResultsReason(query.state)}.description`),
             illu: "empty-search",
-            primary: { icon: "x", label: t(`groups.noResults.${reason}.clear`) },
+            primary: noResultsAction,
             title: emptyTitles.noResults,
           }}
         />
       );
-    }
     case "results":
       return (
         <div className="flex flex-col gap-4">

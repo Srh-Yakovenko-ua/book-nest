@@ -17,7 +17,7 @@ import {
 } from "./book-quotes-tab-query";
 
 export type UseBookQuotesTabQueryResult = {
-  clearFilters: () => void;
+  clearAll: () => void;
   clearSearch: () => void;
   facetsParams: QuotesFacetsParams;
   hasActiveFilters: boolean;
@@ -33,7 +33,7 @@ export function useBookQuotesTabQuery(bookId: string): UseBookQuotesTabQueryResu
   const [state, setState] = useQueryStates(BOOK_QUOTES_TAB_PARSERS);
 
   return {
-    clearFilters: () => void setState(BOOK_QUOTES_TAB_RESET.filters),
+    clearAll: () => void setState(BOOK_QUOTES_TAB_RESET.all),
     clearSearch: () => void setState(BOOK_QUOTES_TAB_RESET.search),
     facetsParams: toBookQuotesFacetsParams(bookId, state),
     hasActiveFilters: hasActiveBookQuotesFilters(state),

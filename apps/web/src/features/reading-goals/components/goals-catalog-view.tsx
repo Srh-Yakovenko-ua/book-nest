@@ -93,7 +93,7 @@ export function GoalsCatalogView({
 
       {hidesCatalogChrome ? null : overview}
 
-      {hidesCatalogChrome || content.kind === "error" ? null : toolbar}
+      {content.kind === "empty" ? null : toolbar}
 
       <section className={cn("flex min-w-0 flex-col gap-6", RETRY_FOCUS_RING.aroundHiddenHeading)}>
         <h2 className="sr-only" ref={listHeadingRef} tabIndex={-1}>

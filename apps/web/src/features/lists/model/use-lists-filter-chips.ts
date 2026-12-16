@@ -16,20 +16,10 @@ export function useListsFilterChips({
   setState,
   state,
 }: UseListsFilterChipsOptions): ActiveFilterChip[] {
-  const t = useTranslations("books.library.activeFilters");
   const tFilters = useTranslations("lists.catalog.filters");
   const tAttention = useTranslations("lists.catalog.attention");
 
   const chips: ActiveFilterChip[] = [];
-
-  const search = state.q.trim();
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => void setState({ q: null }),
-    });
-  }
 
   for (const value of state.fill) {
     chips.push({

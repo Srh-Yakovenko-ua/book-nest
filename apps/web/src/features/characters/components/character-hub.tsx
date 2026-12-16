@@ -457,7 +457,6 @@ export function CharacterHub({
                 characterId={character.id}
                 key={contentSession}
                 noteContext={notesContext}
-                onClearBookSubset={navigation.clearNoteBookSubset}
                 onOpenBooks={() => openAll("books")}
                 onRecover={() => recoverContext("notes")}
                 onSelectBook={(bookId) => navigation.selectContextBook({ bookId, tab: "notes" })}

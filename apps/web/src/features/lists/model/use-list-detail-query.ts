@@ -14,9 +14,9 @@ import type {
 import type { ListQuickFilterKey } from "./list-quick-filters";
 
 import {
-  hasActiveListDetailFilters,
+  hasActiveListDetailCriteria,
   hasActiveListDetailSearch,
-  LIST_DETAIL_FILTERS_RESET,
+  LIST_DETAIL_CRITERIA_RESET,
   listDetailEmptyReason,
   listDetailQueryParsers,
   toListDetailParams,
@@ -25,10 +25,9 @@ import { activeListQuickFilter, listQuickFilterPatch } from "./list-quick-filter
 
 export type UseListDetailQueryResult = {
   clearAll: () => void;
-  clearFilters: () => void;
   clearSearch: () => void;
   emptyReason: ListDetailEmptyReason;
-  hasActiveFilters: boolean;
+  hasActiveCriteria: boolean;
   hasActiveSearch: boolean;
   params: ListDetailBooksParams;
   quickFilter: Nullable<ListQuickFilterKey>;
@@ -44,11 +43,10 @@ export function useListDetailQuery(): UseListDetailQueryResult {
   const [state, setState] = useQueryStates(listDetailQueryParsers);
 
   return {
-    clearAll: () => void setState({ q: null, ...LIST_DETAIL_FILTERS_RESET }),
-    clearFilters: () => void setState(LIST_DETAIL_FILTERS_RESET),
+    clearAll: () => void setState(LIST_DETAIL_CRITERIA_RESET),
     clearSearch: () => void setState({ q: null }),
     emptyReason: listDetailEmptyReason(state),
-    hasActiveFilters: hasActiveListDetailFilters(state),
+    hasActiveCriteria: hasActiveListDetailCriteria(state),
     hasActiveSearch: hasActiveListDetailSearch(state),
     params: toListDetailParams(state),
     quickFilter: activeListQuickFilter(state),

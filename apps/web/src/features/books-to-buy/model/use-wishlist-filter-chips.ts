@@ -11,7 +11,7 @@ import { withCurrencySelection } from "@/lib/filters/currency-price";
 import type { UseWishlistQueryResult } from "./use-wishlist-query";
 import type { WishlistQueryState } from "./wishlist-query";
 
-import { resolvePriceCurrency, toWishlistSearch } from "./wishlist-query";
+import { resolvePriceCurrency } from "./wishlist-query";
 
 type UseWishlistFilterChipsOptions = {
   labelSources: WishlistChipLabelSources;
@@ -52,15 +52,6 @@ export function useWishlistFilterChips({
   }
 
   const chips: ActiveFilterChip[] = [];
-
-  const search = toWishlistSearch(state.q);
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => void setState({ q: null }),
-    });
-  }
 
   if (state.link !== null) {
     chips.push({

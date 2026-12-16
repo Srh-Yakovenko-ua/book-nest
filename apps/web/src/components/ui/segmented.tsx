@@ -19,6 +19,7 @@ const segmentedVariants = cva(
         default: "",
         toolbar: "h-10 shrink-0 items-stretch",
         touch: "shrink-0 items-stretch p-0.5",
+        collection: "shrink-0 items-stretch p-0.5",
       },
     },
     defaultVariants: {
@@ -41,6 +42,8 @@ const segmentedItemVariants = cva(
         default: "",
         toolbar: "py-0 max-sm:px-2.5",
         touch: "min-h-11 py-0 max-sm:px-2.5",
+        collection:
+          "relative min-w-11 px-3 py-0 max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-0.75 sm:min-w-10",
       },
     },
     defaultVariants: {

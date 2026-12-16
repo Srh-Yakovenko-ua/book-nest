@@ -1,65 +1,88 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { Nullable } from "@app/shared";
+import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { CollectionResultsStatusKind } from "@/lib/collection-results";
+
+import { type ActiveFilterChip, ActiveFilters } from "@/components/catalog/active-filters";
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { UiIcon } from "@/components/icons";
 import { assertNever } from "@/lib/assert-never";
 
 export type ReadingQueueDragHint = "available" | "filtered" | "hidden";
 
+export type ReadingQueueResults = {
+  counts: CollectionResultCounts;
+  hasCriteria: boolean;
+  status: CollectionResultsStatusKind;
+};
+
 type ReadingQueueToolbarProps = {
   dragHint: ReadingQueueDragHint;
+  filterChips: ActiveFilterChip[];
   filters: ReactNode;
+  onClearAll: () => void;
   onClearSearch: () => void;
-  onSearchChange: (value: string) => void;
+  onSearch: (value: string) => void;
+  results: ReadingQueueResults;
   search: string;
+  searchInputRef: RefObject<Nullable<HTMLInputElement>>;
+  searchResetKey: number;
 };
 
 export function ReadingQueueToolbar({
   dragHint,
+  filterChips,
   filters,
+  onClearAll,
   onClearSearch,
-  onSearchChange,
+  onSearch,
+  results,
   search,
+  searchInputRef,
+  searchResetKey,
 }: ReadingQueueToolbarProps) {
   const t = useTranslations("readingQueue.toolbar");
+  const tResults = useTranslations("readingQueue.results");
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-1.5 sm:gap-3">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <UiIcon
-            aria-hidden
-            className="pointer-events-none absolute left-3 text-muted-foreground"
-            name="search"
-            size={18}
+      <CollectionToolbar
+        activeFilters={<ActiveFilters chips={filterChips} onClearAll={onClearAll} />}
+        filters={filters}
+        results={
+          <CollectionResultsStatus
+            counts={results.counts}
+            hasCriteria={results.hasCriteria}
+            labels={{
+              found: (count) => tResults("found", { count }),
+              foundPartial: ({ loaded, total }) => tResults("foundPartial", { loaded, total }),
+              partial: ({ loaded, total }) => tResults("partial", { loaded, total }),
+              total: (count) => tResults("total", { count }),
+            }}
+            status={results.status}
           />
-          <input
-            aria-label={t("searchLabel")}
-            autoComplete="off"
-            className="h-10 w-full rounded-md border border-input bg-field pr-10 pl-10 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            enterKeyHint="search"
-            onChange={(event) => onSearchChange(event.target.value)}
+        }
+        search={
+          <DebouncedSearchInput
+            inputRef={searchInputRef}
+            label={t("searchLabel")}
+            onClear={onClearSearch}
+            onSearch={onSearch}
             placeholder={t("searchPlaceholder")}
-            type="text"
+            resetKey={searchResetKey}
+            size="collection"
             value={search}
           />
-          {search.length > 0 ? (
-            <button
-              aria-label={t("clearSearch")}
-              className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              onClick={onClearSearch}
-              type="button"
-            >
-              <UiIcon name="x" size={16} />
-            </button>
-          ) : null}
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{filters}</div>
-      </div>
+        }
+        variant="full"
+      />
 
       <QueueDragHint hint={dragHint} />
     </div>

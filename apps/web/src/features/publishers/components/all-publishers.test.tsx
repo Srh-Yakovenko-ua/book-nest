@@ -46,13 +46,21 @@ let respondToSummary: () => Response;
 const QUICK_COUNTS_PATH = "/api/publishers/library/quick-counts";
 
 const COPY = {
+  clearSearch: messages.common.collection.search.clear,
   filters: messages.common.filters,
   loading: messages.publishers.results.loading,
+  noResults: messages.common.collection.results.empty,
   searchLabel: messages.publishers.toolbar.searchLabel,
-  updating: messages.common.updating,
+  sortReset: messages.common.collection.sort.reset,
+  updating: messages.common.collection.results.updating,
 };
 
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+const translateResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "publishers.results",
+});
 
 function chip(name: string): HTMLElement {
   const match = screen
@@ -71,6 +79,15 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function listRequests(): URL[] {
   return requestsTo("/api/publishers/library");
+}
+
+function noResultsAction(name: string): HTMLElement {
+  const matches = screen.getAllByRole("button", { name });
+  const action = matches.at(-1);
+  if (matches.length !== 2 || action === undefined) {
+    throw new Error(`Expected a toolbar and a no-results button named ${name}`);
+  }
+  return action;
 }
 
 function publishers(count: number, prefix = "publisher"): LibraryPublisherListItem[] {
@@ -113,14 +130,6 @@ function trackUrl() {
     events.push(event);
   };
   return { events, lastParams: () => events.at(-1)?.searchParams, onUrlUpdate };
-}
-
-function visibleButton(text: string): HTMLElement {
-  const match = screen
-    .getAllByRole("button", { name: text })
-    .find((button) => button.textContent?.includes(text));
-  if (match === undefined) throw new Error(`Button with visible text not found: ${text}`);
-  return match;
 }
 
 beforeEach(() => {
@@ -378,10 +387,9 @@ describe("AllPublishers results", () => {
 
     renderList();
 
-    expect(await screen.findByText("Показано 2 із 30 видавництв")).toHaveAttribute(
-      "aria-live",
-      "polite",
-    );
+    expect(
+      await screen.findByText(translateResults("partial", { loaded: 2, total: 30 })),
+    ).toBeInTheDocument();
   });
 
   it("appends the next page when the list end scrolls into view and dedupes by id", async () => {
@@ -404,7 +412,7 @@ describe("AllPublishers results", () => {
 
     expect(await screen.findByRole("link", { name: "next 0" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "publisher 1" })).toHaveLength(1);
-    expect(screen.getByText("Показано 3 із 3 видавництв")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("total", { count: 3 }))).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
 
     viewport.enterViewport();
@@ -431,7 +439,9 @@ describe("AllPublishers results", () => {
 
     expect(await screen.findByText("Не вдалося завантажити ще видавництва")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "publisher 0" })).toBeInTheDocument();
-    expect(screen.getByText("Показано 2 із 3 видавництв")).toBeInTheDocument();
+    expect(
+      screen.getByText(translateResults("partial", { loaded: 2, total: 3 })),
+    ).toBeInTheDocument();
 
     failNextPage = false;
     await userEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
@@ -452,7 +462,7 @@ describe("AllPublishers results", () => {
 
     renderList();
     await screen.findByRole("link", { name: "publisher 0" });
-    expect(screen.getByText("Показано 2 із 2 видавництв")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("textbox", { name: COPY.searchLabel }), "vi");
     await waitFor(() => expect(listRequests().at(-1)?.searchParams.get("search")).toBe("vi"));
@@ -461,9 +471,9 @@ describe("AllPublishers results", () => {
     expect(within(refreshing).getByRole("link", { name: "publisher 0" })).toBeInTheDocument();
     expect(within(refreshing).getByRole("link", { name: "publisher 1" })).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: COPY.loading })).not.toBeInTheDocument();
-    expect(screen.getByText(COPY.updating)).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByText(COPY.updating)).toBeInTheDocument();
     expect(within(refreshing).queryByText(COPY.updating)).not.toBeInTheDocument();
-    expect(screen.queryByText("Показано 2 із 2 видавництв")).not.toBeInTheDocument();
+    expect(screen.queryByText(translateResults("total", { count: 2 }))).not.toBeInTheDocument();
   });
 });
 
@@ -580,7 +590,7 @@ describe("AllPublishers controls", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows chips for q and Advanced, removes one at a time and clears all", async () => {
+  it("shows chips for Advanced only, removes one at a time and clears them with q", async () => {
     const url = trackUrl();
     renderList(
       "?q=vi&geography=foreign&hasRatedBooks=true&filter=read&sort=name_asc",
@@ -588,9 +598,10 @@ describe("AllPublishers controls", () => {
     );
 
     const chips = await screen.findByRole("group", { name: "Активні фільтри" });
-    expect(within(chips).getByText("Пошук: vi")).toBeInTheDocument();
     expect(within(chips).getByText("Географія: Іноземні")).toBeInTheDocument();
     expect(within(chips).getByText("Є оцінені книги")).toBeInTheDocument();
+    expect(within(chips).getAllByRole("button")).toHaveLength(3);
+    expect(screen.getByRole("textbox", { name: COPY.searchLabel })).toHaveValue("vi");
 
     await userEvent.click(
       within(chips).getByRole("button", {
@@ -605,6 +616,58 @@ describe("AllPublishers controls", () => {
     expect(url.lastParams()?.has("filter")).toBe(false);
     expect(url.lastParams()?.has("hasRatedBooks")).toBe(false);
     expect(url.lastParams()?.get("sort")).toBe("name_asc");
+  });
+
+  it("offers clear all next to the results when the search and a quick filter leave no chips", async () => {
+    const url = trackUrl();
+    renderList("?q=vi&filter=read&sort=name_asc", url.onUrlUpdate);
+
+    expect(await screen.findByText(translateResults("found", { count: 1 }))).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: COPY.filters.activeLabel })).not.toBeInTheDocument();
+    const updatesBefore = url.events.length;
+
+    await userEvent.click(screen.getByRole("button", { name: COPY.filters.clearAll }));
+
+    await waitFor(() => expect(url.events.length).toBeGreaterThan(updatesBefore));
+    expect(url.events.at(updatesBefore)?.searchParams.toString()).toBe("sort=name_asc");
+    const search = screen.getByRole("textbox", { name: COPY.searchLabel });
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+  });
+
+  it("keeps clear all away from the results when only the search is active", async () => {
+    renderList("?q=vi");
+
+    expect(await screen.findByText(translateResults("found", { count: 1 }))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.filters.clearAll })).not.toBeInTheDocument();
+  });
+
+  it("leaves clear all to the chips row when an Advanced filter has a chip", async () => {
+    renderList("?q=vi&filter=read&hasQueue=true");
+
+    const chips = await screen.findByRole("group", { name: COPY.filters.activeLabel });
+    expect(await screen.findByText(translateResults("found", { count: 1 }))).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: COPY.filters.clearAll })).toHaveLength(1);
+    expect(within(chips).getByRole("button", { name: COPY.filters.clearAll })).toBeInTheDocument();
+  });
+
+  it("hides the sort reset while the default sort is active", async () => {
+    renderList();
+
+    expect(await screen.findByRole("link", { name: "Vivat" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Сортування" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.sortReset })).not.toBeInTheDocument();
+  });
+
+  it("resets a non-default sort to the default from the sort reset", async () => {
+    const url = trackUrl();
+    renderList("?sort=name_asc&q=vi", url.onUrlUpdate);
+
+    await userEvent.click(await screen.findByRole("button", { name: COPY.sortReset }));
+
+    await waitFor(() => expect(url.lastParams()?.has("sort")).toBe(false));
+    expect(url.lastParams()?.get("q")).toBe("vi");
+    expect(screen.queryByRole("button", { name: COPY.sortReset })).not.toBeInTheDocument();
   });
 });
 
@@ -644,36 +707,43 @@ describe("AllPublishers states", () => {
     expect(
       await screen.findByText(messages.publishers.states.noSearchResults.title),
     ).toBeInTheDocument();
-    expect(screen.getByText("За цим запитом видавництв не знайдено")).toHaveAttribute(
-      "aria-live",
-      "polite",
-    );
-    await userEvent.click(visibleButton("Очистити пошук"));
+    expect(screen.getByText(COPY.noResults)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.filters.clearAll })).not.toBeInTheDocument();
+    await userEvent.click(noResultsAction(COPY.clearSearch));
 
     await waitFor(() => expect(url.lastParams()?.has("q")).toBe(false));
     expect(url.lastParams()?.get("sort")).toBe("name_asc");
   });
 
-  it("resets filters but keeps q on a filtered zero, and keeps insights visible", async () => {
-    const url = trackUrl();
+  it("shows the filtered zero with the results line and insights still visible", async () => {
     respondToList = () => jsonResponse(makePublishersPage([]));
     respondToSummary = () => jsonResponse(makePublishersSummary({ booksWithoutPublisherCount: 2 }));
 
-    renderList("?q=vi&filter=series&hasQueue=true", url.onUrlUpdate);
+    renderList("?q=vi&filter=series&hasQueue=true");
 
     expect(await screen.findByText("Немає видавництв за цими умовами")).toBeInTheDocument();
-    expect(screen.getByText("Жодне видавництво не відповідає цим умовам")).toHaveAttribute(
-      "aria-live",
-      "polite",
-    );
+    expect(screen.getByText(COPY.noResults)).toBeInTheDocument();
     expect(screen.getByText("Потребують уваги")).toBeInTheDocument();
     expect(screen.queryByText(/^Показано/)).not.toBeInTheDocument();
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+  it("clears the search and every filter in one update from a filtered zero, keeping sort and view", async () => {
+    const url = trackUrl();
+    respondToList = () => jsonResponse(makePublishersPage([]));
 
-    await waitFor(() => expect(url.lastParams()?.has("filter")).toBe(false));
-    expect(url.lastParams()?.has("hasQueue")).toBe(false);
-    expect(url.lastParams()?.get("q")).toBe("vi");
+    renderList("?q=vi&filter=series&hasQueue=true&sort=name_asc&view=list", url.onUrlUpdate);
+
+    expect(await screen.findByText("Немає видавництв за цими умовами")).toBeInTheDocument();
+    const updatesBefore = url.events.length;
+    await userEvent.click(noResultsAction(COPY.filters.clearAll));
+
+    await waitFor(() => expect(url.events.length).toBeGreaterThan(updatesBefore));
+    const cleared = url.events.at(updatesBefore)?.searchParams;
+    expect(cleared?.has("q")).toBe(false);
+    expect(cleared?.has("filter")).toBe(false);
+    expect(cleared?.has("hasQueue")).toBe(false);
+    expect(cleared?.get("sort")).toBe("name_asc");
+    expect(cleared?.get("view")).toBe("list");
   });
 
   it("keeps a healthy list when the summary fails", async () => {

@@ -3,6 +3,8 @@ import "@testing-library/jest-dom/vitest";
 import type { BookOrderHistoryFacetsView } from "@app/shared";
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
+import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -17,6 +19,12 @@ const EMPTY_ADVANCED: DeliveryHistoryAdvancedState = DELIVERY_HISTORY_ADVANCED_E
 
 const filterCopy = messages.common.filters;
 const advancedCopy = messages.delivery.advancedFilters;
+const historySort = messages.delivery.history.sort;
+const historyResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "delivery.history.results",
+});
 
 function removeFilterName(label: string): string {
   return filterCopy.removeFilter.replace("{label}", label);
@@ -74,23 +82,24 @@ async function openDesktopSort(): Promise<string[]> {
 
 function renderToolbar(overrides: Partial<ComponentProps<typeof DeliveryHistoryToolbar>> = {}) {
   const onApplyAdvanced = vi.fn();
-  const onClearAdvanced = vi.fn();
+  const onClearAll = vi.fn();
   const onSortChange = vi.fn();
-  const onTabChange = vi.fn();
   const props: ComponentProps<typeof DeliveryHistoryToolbar> = {
     advanced: EMPTY_ADVANCED,
     advancedCount: 0,
     canSortByPrice: false,
-    counterLabel: "6 замовлень",
-    isPending: false,
-    isRefreshing: false,
-    loadingLabel: "Завантаження",
     onApplyAdvanced,
-    onClearAdvanced,
+    onClearAll,
     onClearSearch: vi.fn(),
     onSearch: vi.fn(),
     onSortChange,
-    onTabChange,
+    results: {
+      counts: { baseTotal: 6, filteredTotal: 6, loadedCount: 6 },
+      hasCriteria: false,
+      status: "ready",
+    },
+    searchInputRef: createRef<HTMLInputElement>(),
+    searchResetKey: 0,
     searchValue: "",
     sort: "newest_orders",
     tab: "received",
@@ -101,9 +110,8 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof DeliveryHistoryT
 
   return {
     onApplyAdvanced,
-    onClearAdvanced,
+    onClearAll,
     onSortChange,
-    onTabChange,
     showTab: (tab: DeliveryHistoryTab) => rerender(<DeliveryHistoryToolbar {...props} tab={tab} />),
   };
 }
@@ -144,13 +152,13 @@ describe("DeliveryHistoryToolbar sorting", () => {
   it("shortens the same order down to a chip on the mobile trigger", () => {
     renderToolbar({ sort: "oldest_orders" });
 
-    expect(screen.getByRole("button", { name: "Сортування" })).toHaveTextContent("Замовлення ↑");
+    expect(screen.getByRole("button", { name: /^Сортування: / })).toHaveTextContent("Замовлення ↑");
   });
 
   it("groups the orders by criterion inside the drawer", async () => {
     renderToolbar();
 
-    await userEvent.click(screen.getByRole("button", { name: "Сортування" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Сортування: / }));
 
     const sheet = await screen.findByRole("dialog");
     for (const group of ["Дата замовлення", "Останні зміни", "Магазин", "Вартість замовлення"]) {
@@ -163,7 +171,7 @@ describe("DeliveryHistoryToolbar sorting", () => {
   it("asks for the picked order and closes the drawer", async () => {
     const { onSortChange } = renderToolbar();
 
-    await userEvent.click(screen.getByRole("button", { name: "Сортування" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Сортування: / }));
 
     const sheet = await screen.findByRole("dialog");
     await userEvent.click(within(sheet).getByText("Спочатку старі"));
@@ -386,13 +394,60 @@ describe("DeliveryHistoryToolbar active filter chips", () => {
     );
   });
 
-  it("asks to clear only the advanced filters", async () => {
-    const { onClearAdvanced } = renderToolbar({
+  it("hands clearing everything, the search included, back to the page", async () => {
+    const { onClearAll } = renderToolbar({
       advanced: { ...EMPTY_ADVANCED, store: ["Yakaboo"] },
+      searchValue: "Хобіт",
     });
 
     await userEvent.click(screen.getByRole("button", { name: filterCopy.clearAll }));
 
-    expect(onClearAdvanced).toHaveBeenCalledTimes(1);
+    expect(onClearAll).toHaveBeenCalledOnce();
+  });
+});
+
+describe("DeliveryHistoryToolbar order-total sort gate", () => {
+  it("offers both order-total sorts once a single currency gates them", async () => {
+    renderToolbar({ canSortByPrice: true });
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Сортування" }));
+
+    for (const name of [historySort.options.price_asc, historySort.options.price_desc]) {
+      const option = await screen.findByRole("option", { name });
+      expect(option).not.toHaveAttribute("aria-disabled", "true");
+    }
+  });
+});
+
+describe("DeliveryHistoryToolbar results", () => {
+  it("counts the orders and the books in them as separate units", () => {
+    renderToolbar({
+      results: {
+        counts: { baseTotal: 6, filteredTotal: 6, loadedCount: 6 },
+        hasCriteria: false,
+        status: "ready",
+        totalBooks: 9,
+      },
+    });
+
+    const status = screen.getByRole("status");
+    expect(within(status).getByText(historyResults("total", { count: 6 }))).toBeInTheDocument();
+    expect(within(status).getByText(historyResults("books", { count: 9 }))).toBeInTheDocument();
+  });
+
+  it("drops the stale book count while new results load", () => {
+    renderToolbar({
+      results: {
+        counts: { baseTotal: 6, filteredTotal: 6, loadedCount: 6 },
+        hasCriteria: true,
+        status: "updating",
+        totalBooks: 9,
+      },
+    });
+
+    const status = screen.getByRole("status");
+    const staleBooks = historyResults("books", { count: 9 });
+    expect(status).toHaveTextContent(messages.common.collection.results.updating);
+    expect(within(status).queryByText(staleBooks)).not.toBeInTheDocument();
   });
 });

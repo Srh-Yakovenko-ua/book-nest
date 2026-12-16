@@ -16,13 +16,13 @@ import { useRetryFocus } from "@/hooks/use-retry-focus";
 
 import type { NoteEntityRef } from "../model/note-entity";
 import type { NotesArchiveListState } from "../model/notes-archive-list-state";
-import type { UseBookNotesTabQueryResult } from "../model/use-book-notes-tab-query";
+import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
+import { notesResults } from "../model/notes-results";
 import { useBookNotesEmptyCopy } from "../model/use-book-notes-empty-copy";
 import { useBookNotesTabQuery } from "../model/use-book-notes-tab-query";
-import { BookNotesResultsStatus } from "./book-notes-results-status";
 import { BookNotesToolbar } from "./book-notes-toolbar";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
@@ -31,7 +31,7 @@ type BookNotesList = ReturnType<typeof useNotesArchiveList>;
 
 type BookNotesListStateInput = {
   notes: BookNotesList;
-  query: Pick<UseBookNotesTabQueryResult, "hasActiveFilters" | "hasActiveSearch" | "listParams">;
+  query: Pick<UseNotesArchiveQueryResult, "hasActiveFilters" | "hasActiveSearch" | "listParams">;
 };
 
 type BookNotesTabProps = {
@@ -41,25 +41,24 @@ type BookNotesTabProps = {
 
 export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
   const t = useTranslations("notes");
-  const tCommon = useTranslations("common");
   const query = useBookNotesTabQuery(book.id);
   const notes = useNotesArchiveList(query.listParams);
   const emptyCopy = useBookNotesEmptyCopy({
     hasFiltersBesidesSearch: query.hasFiltersBesidesSearch,
   });
   const [isCreateOpen, setCreateOpen] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const resultsStartRef = useRef<HTMLElement>(null);
   const headingRef = useRef<Nullable<HTMLHeadingElement>>(null);
   const addButtonRef = useRef<Nullable<HTMLButtonElement>>(null);
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
   const criteriaKey = JSON.stringify(query.listParams);
 
   const listState = bookNotesListState({ notes, query });
   const isEmptyBook = listState.kind === "empty" && listState.reason === "library";
-  const hasCriteria = query.hasActiveSearch || query.hasFiltersBesidesSearch;
   const showTools =
-    !isEmptyBook && (notes.data !== undefined || hasCriteria || book.notesCount > 0);
-  const totalCount = notes.data?.pages[0]?.totalCount;
+    !isEmptyBook && (notes.data !== undefined || query.hasActiveFilters || book.notesCount > 0);
 
   useBookTabScrollAnchor({
     bookId: book.id,
@@ -80,14 +79,24 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
     type: "book",
   };
 
-  function counter(): Nullable<string> {
-    if (!showTools) return null;
-    if (!hasCriteria) {
-      return book.notesCount > 0 ? t("bookTab.count", { count: book.notesCount }) : null;
-    }
-    if (listState.kind === "loading") return tCommon("updating");
-    if (listState.kind === "error" || totalCount === undefined) return null;
-    return t("bookTab.foundOf", { found: totalCount, total: book.notesCount });
+  function clearAll() {
+    query.clearAll();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearSearch() {
+    query.setSearch("");
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    clearSearch();
+    searchInputRef.current?.focus();
   }
 
   return (
@@ -105,27 +114,35 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
             </Button>
           ) : null
         }
-        description={counter()}
         id="book-notes-heading"
         ref={headingRef}
         title={t("bookTab.tab")}
       />
 
-      <BookNotesResultsStatus
-        emptyCopy={emptyCopy}
-        state={listState}
-        totalCount={totalCount ?? 0}
-      />
-
-      {showTools ? <BookNotesToolbar bookId={book.id} query={query} /> : null}
+      {showTools ? (
+        <BookNotesToolbar
+          bookId={book.id}
+          onClearAll={clearAll}
+          query={query}
+          results={notesResults({
+            baseTotal: book.notesCount,
+            hasCriteria: query.hasActiveFilters,
+            list: notes,
+          })}
+          searchInputRef={searchInputRef}
+          searchResetKey={searchResetKey}
+        />
+      ) : null}
 
       <NotesArchiveContent
         addButtonRef={addButtonRef}
         emptyCopy={emptyCopy}
         loadMoreFocus="none"
         onAddNote={() => setCreateOpen(true)}
-        onClearFilters={query.clearFilters}
-        onClearSearch={query.hasFiltersBesidesSearch ? query.clearAll : () => query.setSearch("")}
+        onClearFilters={clearAllFromNoResults}
+        onClearSearch={
+          query.hasFiltersBesidesSearch ? clearAllFromNoResults : clearSearchFromNoResults
+        }
         onLoadMore={() => void notes.fetchNextPage()}
         onRetry={withRetryFocus(() => void notes.refetch())}
         retryButtonRef={retryButtonRef}

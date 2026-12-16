@@ -35,7 +35,7 @@ export type TagsStatePatch = {
 export type TagsViewMode = (typeof TAGS_QUERY.view.modes)[number];
 
 export const TAGS_QUERY = {
-  history: "push",
+  history: "replace",
   search: {
     minLength: 2,
     schema: TagsCatalogFacetsQuerySchema.shape.q,

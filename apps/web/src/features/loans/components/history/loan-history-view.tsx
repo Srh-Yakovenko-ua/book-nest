@@ -7,12 +7,13 @@ import { useRef, useState } from "react";
 
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
+import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -27,13 +28,11 @@ import {
 } from "../../model/loan-focus";
 import { LOAN_PAGES } from "../../model/loan-pages";
 import { useLoanContactDrawer } from "../../model/use-loan-contact-drawer";
-import { useLoanHistoryFilterChips } from "../../model/use-loan-history-filter-chips";
 import { useLoanHistoryQuery } from "../../model/use-loan-history-query";
 import { LoanContactDrawer } from "../contact/loan-contact-drawer";
 import { LoanHistoryCorrectionDialog } from "./loan-history-correction-dialog";
 import { LoanHistoryDetailDrawer } from "./loan-history-detail-drawer";
 import { LoanHistoryList } from "./loan-history-list";
-import { LoanHistoryQuickFilters } from "./loan-history-quick-filters";
 import { LoanHistoryOverviewPanel, LoanHistorySidebar } from "./loan-history-sidebar";
 import { LoanHistorySummaryCards, useLoanHistorySummaryCards } from "./loan-history-summary-cards";
 import { LoanHistoryToolbar } from "./loan-history-toolbar";
@@ -47,21 +46,16 @@ type LoanHistoryCorrection = {
 export function LoanHistoryView() {
   const t = useTranslations("loans.history");
   const tPage = useTranslations("loans.pages.history");
-  const tCommon = useTranslations("common");
   const router = useRouter();
 
   const query = useLoanHistoryQuery();
   const overview = useLoanHistoryOverview(query.overviewParams);
   const list = useLoanHistory(query.listParams);
-  const filterChips = useLoanHistoryFilterChips({
-    onApplyAdvanced: query.applyAdvanced,
-    onClearSearch: query.clearSearch,
-    search: query.state.q,
-    state: query.advanced,
-  });
 
   const [detailLoanId, setDetailLoanId] = useState<Nullable<string>>(null);
   const [correction, setCorrection] = useState<Nullable<LoanHistoryCorrection>>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const detailActionRef = useRef<Nullable<HTMLElement>>(null);
   const openedDetailRef = useRef<Nullable<string>>(null);
   const contactDrawer = useLoanContactDrawer();
@@ -82,12 +76,29 @@ export function LoanHistoryView() {
 
   const loadedPages = list.data?.pages ?? [];
   const items = loadedPages.flatMap((page) => page.items);
-  const firstPage = loadedPages[0];
+  const listTotal = loadedPages[0]?.totalCount;
 
   const summaryCards = useLoanHistorySummaryCards(overview.data);
   const hasQuery = query.hasActiveFilters || query.hasActiveSearch;
-  const isHistoryEmpty = !list.isPending && !list.isLoadingError && items.length === 0 && !hasQuery;
-  const showChrome = !list.isLoadingError && !isHistoryEmpty;
+  const baseTotal = hasQuery || list.isPlaceholderData ? undefined : listTotal;
+  const chrome = collectionChrome({ baseTotal, hasQuery });
+  const showMetrics = chrome.showMetrics && !list.isLoadingError;
+
+  function clearAllCriteria() {
+    query.clearFilters();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllAndFocusSearch() {
+    clearAllCriteria();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchAndFocus() {
+    query.clearSearch();
+    setSearchResetKey((key) => key + 1);
+    searchInputRef.current?.focus();
+  }
 
   const analytics = {
     isLoading: overview.isPending,
@@ -105,12 +116,14 @@ export function LoanHistoryView() {
         }
       />
       <LoanHistoryList
-        hasQuery={hasQuery}
+        hasActiveFilters={query.hasActiveFilters}
+        hasActiveSearch={query.hasActiveSearch}
         isError={list.isLoadingError}
         isPending={list.isPending}
         isRefreshing={list.isPlaceholderData}
         items={items}
-        onClearFilters={query.clearFilters}
+        onClearAll={clearAllAndFocusSearch}
+        onClearSearch={clearSearchAndFocus}
         onCorrectDate={(loanId) => setCorrection({ loanId, mode: "date", origin: "row" })}
         onEditNote={(loanId) => setCorrection({ loanId, mode: "note", origin: "row" })}
         onOpenActiveLoans={() => router.push(LOAN_PAGES.borrowed_from_someone.href)}
@@ -137,7 +150,7 @@ export function LoanHistoryView() {
           </p>
         </div>
 
-        {showChrome ? (
+        {showMetrics ? (
           <LoanHistorySummaryCards
             cards={summaryCards}
             isError={overview.isLoadingError}
@@ -149,36 +162,39 @@ export function LoanHistoryView() {
       </header>
 
       <div className="flex flex-col gap-6">
-        {showChrome ? (
-          <div className="flex flex-col gap-4">
-            <LoanHistoryToolbar
-              advanced={query.advanced}
-              advancedCount={query.advancedCount}
-              onApplyAdvanced={query.applyAdvanced}
-              onSearchChange={query.setSearch}
-              onSearchClear={query.clearSearch}
-              onSortChange={query.setSort}
-              search={query.state.q}
-              sort={query.sort}
-            />
-
-            <LoanHistoryQuickFilters
-              counts={firstPage?.resultCounts}
-              countsPending={list.isPending}
-              onSelect={query.setResult}
-              value={query.result}
-            />
-
-            <ActiveFilters chips={filterChips} onClearAll={query.clearFilters} />
-
-            <p className="text-sm text-muted-foreground" role="status">
-              {list.isPending || firstPage === undefined
-                ? ""
-                : list.isPlaceholderData
-                  ? tCommon("updating")
-                  : t("shownCount", { shown: items.length, total: firstPage.totalCount })}
-            </p>
-          </div>
+        {chrome.showTools ? (
+          <LoanHistoryToolbar
+            advanced={query.advanced}
+            advancedCount={query.advancedCount}
+            onApplyAdvanced={query.applyAdvanced}
+            onClearAll={clearAllCriteria}
+            onClearSearch={query.clearSearch}
+            onResultChange={query.setResult}
+            onSearch={query.setSearch}
+            onSortChange={query.setSort}
+            result={query.result}
+            resultCounts={{ counts: loadedPages[0]?.resultCounts, isPending: list.isPending }}
+            results={{
+              counts: list.isLoadingError
+                ? {}
+                : {
+                    filteredTotal: listTotal,
+                    loadedCount: list.data === undefined ? undefined : items.length,
+                  },
+              hasCriteria: hasQuery,
+              status: collectionResultsStatus({
+                isError: list.isError,
+                isFetching: list.isFetching,
+                isFetchingNextPage: list.isFetchingNextPage,
+                isPending: list.isPending,
+                isPlaceholderData: list.isPlaceholderData,
+              }),
+            }}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
+            searchValue={query.state.q}
+            sort={query.sort}
+          />
         ) : null}
 
         <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
@@ -199,7 +215,7 @@ export function LoanHistoryView() {
             ) : null}
           </section>
 
-          {showChrome ? <LoanHistorySidebar {...analytics} /> : null}
+          {showMetrics ? <LoanHistorySidebar {...analytics} /> : null}
         </div>
       </div>
 

@@ -11,7 +11,7 @@ import { useGenres } from "@/features/genres";
 import { assertNever } from "@/lib/assert-never";
 
 import type { NotesArchiveFacets } from "../api/use-notes-facets";
-import type { NotesFacetDimension } from "../model/notes-archive-config";
+import type { NotesArchiveDimension, NotesFacetDimension } from "../model/notes-archive-config";
 import type { NotesActiveFilterEntry } from "../model/notes-archive-query";
 
 type ActiveFiltersWithGenresProps = NotesActiveFiltersProps & {
@@ -20,8 +20,8 @@ type ActiveFiltersWithGenresProps = NotesActiveFiltersProps & {
 };
 
 type NotesActiveFiltersProps = {
+  dimensions: readonly NotesArchiveDimension[];
   entries: NotesActiveFilterEntry[];
-  externalChips: readonly ActiveFilterChip[];
   facets: NotesArchiveFacets | undefined;
   facetsStatus: FacetOptionsStatus;
   onClearAll: () => void;
@@ -40,17 +40,12 @@ const PRESENCE_MESSAGE_KEYS = {
 } as const;
 
 export function NotesActiveFilters(props: NotesActiveFiltersProps) {
-  const hasGenreFilter = props.entries.some(
-    (entry) => entry.kind === "value" && entry.dimension === "genre",
-  );
-
-  if (hasGenreFilter) return <ActiveFiltersWithGenreNames {...props} />;
+  if (props.dimensions.includes("genre")) return <ActiveFiltersWithGenreNames {...props} />;
   return <ActiveFilterChips {...props} genreNames={NO_GENRE_NAMES} genresPending={false} />;
 }
 
 function ActiveFilterChips({
   entries,
-  externalChips,
   facets,
   facetsStatus,
   genreNames,
@@ -61,7 +56,6 @@ function ActiveFilterChips({
   stableOptions,
 }: ActiveFiltersWithGenresProps) {
   const t = useTranslations("notes.archive");
-  const tLibrary = useTranslations("books.library.activeFilters");
   const tCategories = useTranslations("notes.categories");
   const tReading = useTranslations("series.readingFilter");
   const tStatus = useTranslations("series.status");
@@ -122,8 +116,6 @@ function ActiveFilterChips({
         return t(
           `presence.${PRESENCE_MESSAGE_KEYS[entry.dimension]}.${entry.value ? "yes" : "no"}`,
         );
-      case "search":
-        return tLibrary("search", { query: entry.query });
       case "value":
         return resolveLabel?.(entry) ?? valueLabel(entry);
       default:
@@ -131,14 +123,11 @@ function ActiveFilterChips({
     }
   }
 
-  const chips: ActiveFilterChip[] = [
-    ...externalChips,
-    ...entries.map((entry) => ({
-      key: entry.key,
-      label: chipLabel(entry),
-      onRemove: () => onRemove(entry),
-    })),
-  ];
+  const chips: ActiveFilterChip[] = entries.map((entry) => ({
+    key: entry.key,
+    label: chipLabel(entry),
+    onRemove: () => onRemove(entry),
+  }));
 
   return <ActiveFilters chips={chips} onClearAll={onClearAll} />;
 }

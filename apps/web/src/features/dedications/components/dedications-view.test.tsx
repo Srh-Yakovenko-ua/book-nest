@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { DedicationsQuickCounts } from "@app/shared";
+import type { DedicationsQuickCounts, GenreView } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,8 +48,46 @@ let respondToSummary: () => Response;
 let respondToUpdate: () => Response;
 let libraryBooks: ReturnType<typeof makeDedicationBook>[];
 let respondToLibraryBooks: () => Promise<Response>;
+let genreCatalog: GenreView[];
 
 const copy = messages.dedications;
+
+const COLLECTION = messages.common.collection;
+
+const FILTERS = messages.common.filters;
+
+const translateResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "dedications.results",
+});
+
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+
+const translateToolbar = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "dedications.toolbar",
+});
+
+const GENRES = {
+  fantasy: {
+    groupKey: "fiction",
+    groupName: "Художня література",
+    id: "genre-fantasy",
+    isDefault: true,
+    key: "fantasy",
+    name: "Фентезі",
+  },
+  romance: {
+    groupKey: "fiction",
+    groupName: "Художня література",
+    id: "genre-romance",
+    isDefault: true,
+    key: "romance",
+    name: "Романтика",
+  },
+} as const satisfies Record<string, GenreView>;
 
 function chip(name: string): HTMLElement {
   const match = screen
@@ -143,6 +182,7 @@ beforeEach(() => {
   respondToUpdate = () => jsonResponse(makeDedicationBook());
   libraryBooks = [makeDedicationBook()];
   respondToLibraryBooks = () => Promise.resolve(pageResponse({ items: libraryBooks }));
+  genreCatalog = [];
 
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -158,7 +198,7 @@ beforeEach(() => {
       return Promise.resolve(jsonResponse(libraryOverview(libraryBooks.length)));
     }
     if (url.includes("/api/books?")) return respondToLibraryBooks();
-    if (url.includes("/api/genres")) return Promise.resolve(jsonResponse([]));
+    if (url.includes("/api/genres")) return Promise.resolve(jsonResponse(genreCatalog));
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -238,7 +278,7 @@ describe("DedicationsView", () => {
     renderView("?filter=favorites");
 
     expect(await screen.findByText(copy.noResults.title)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Очистити фільтри/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: FILTERS.clearAll })).toBeInTheDocument();
   });
 
   it("shows the error state when the list request fails", async () => {
@@ -247,6 +287,16 @@ describe("DedicationsView", () => {
 
     expect(await screen.findByText("Не вдалося завантажити присвяти")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Спробувати ще раз/ })).toBeInTheDocument();
+  });
+
+  it("keeps the search, sort and filters reachable when the first load fails", async () => {
+    respondToList = () => jsonResponse({ message: "boom" }, 500);
+    renderView();
+
+    expect(await screen.findByText("Не вдалося завантажити присвяти")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: COLLECTION.sort.label })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: FILTERS.trigger })).toBeInTheDocument();
   });
 
   it("renders the statistics from the summary, not from the current page", async () => {
@@ -286,7 +336,9 @@ describe("DedicationsView", () => {
       pageResponse({ items: [makeDedicationBook()], pagesCount: 3, totalCount: 30 });
     renderView();
 
-    expect(await screen.findByText("Показано 1 з 30 присвят")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translateResults("partial", { loaded: 1, total: 30 })),
+    ).toBeInTheDocument();
   });
 
   it("drops the all-shown label once the server reports several pages", async () => {
@@ -303,14 +355,15 @@ describe("DedicationsView", () => {
       url.includes("filter=favorites")
         ? new Promise<Response>(() => undefined)
         : pageResponse({ items: [makeDedicationBook()], pagesCount: 3, totalCount: 30 });
+    const settled = translateResults("partial", { loaded: 1, total: 30 });
     renderView();
-    expect(await screen.findByText("Показано 1 з 30 присвят")).toBeInTheDocument();
+    expect(await screen.findByText(settled)).toBeInTheDocument();
 
     await userEvent.click(chip("Улюблені"));
     await waitFor(() => expect(listUrls().at(-1)).toContain("filter=favorites"));
 
-    expect(await screen.findByText("Оновлюємо…")).toHaveAttribute("aria-live", "polite");
-    expect(screen.queryByText("Показано 1 з 30 присвят")).not.toBeInTheDocument();
+    expect(await screen.findByText(COLLECTION.results.updating)).toBeInTheDocument();
+    expect(screen.queryByText(settled)).not.toBeInTheDocument();
   });
 
   it("requests the next page when the sentinel reaches the viewport", async () => {
@@ -605,5 +658,132 @@ describe("DedicationsView first step", () => {
 
     expect(within(picker).getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(within(picker).queryByText(copy.picker.allDedicated)).not.toBeInTheDocument();
+  });
+});
+
+describe("DedicationsView genre filter", () => {
+  const appliedTrigger = translateFilters("triggerCount", { count: 1 });
+  const fantasyChip = translateToolbar("genreChip", { name: GENRES.fantasy.name });
+
+  beforeEach(() => {
+    genreCatalog = [GENRES.fantasy, GENRES.romance];
+    respondToSummary = () =>
+      jsonResponse(makeDedicationsSummary({ availableGenres: ["fantasy", "romance"] }));
+  });
+
+  async function openFilters(triggerName: string): Promise<HTMLElement> {
+    await userEvent.click(await screen.findByRole("button", { name: triggerName }));
+    return screen.findByRole("dialog", { name: FILTERS.title });
+  }
+
+  it("applies a genre picked in the filters only on Apply", async () => {
+    renderView();
+    await screen.findByText("Останнє бажання");
+
+    const sheet = await openFilters(FILTERS.trigger);
+    await userEvent.click(await within(sheet).findByRole("radio", { name: GENRES.fantasy.name }));
+
+    expect(listUrls().some((url) => url.includes("genre="))).toBe(false);
+
+    await userEvent.click(within(sheet).getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(listUrls().at(-1)).toContain("genre=fantasy"));
+    const active = await screen.findByRole("group", { name: FILTERS.activeLabel });
+    expect(within(active).getByText(fantasyChip)).toBeInTheDocument();
+  });
+
+  it("resets only the draft and keeps the applied genre until Apply", async () => {
+    renderView("?genre=fantasy");
+    await screen.findByText("Останнє бажання");
+    const requestsBefore = listUrls().length;
+
+    const sheet = await openFilters(appliedTrigger);
+    expect(await within(sheet).findByRole("radio", { name: GENRES.fantasy.name })).toBeChecked();
+    await userEvent.click(within(sheet).getByRole("button", { name: FILTERS.reset }));
+
+    expect(within(sheet).getByRole("radio", { name: copy.toolbar.genreAny })).toBeChecked();
+    expect(screen.getByRole("dialog", { name: FILTERS.title })).toBeInTheDocument();
+    expect(listUrls()).toHaveLength(requestsBefore);
+    expect(listUrls().every((url) => url.includes("genre=fantasy"))).toBe(true);
+  });
+
+  it("discards an unapplied genre when the filters close", async () => {
+    renderView();
+    await screen.findByText("Останнє бажання");
+
+    const draftSheet = await openFilters(FILTERS.trigger);
+    await userEvent.click(
+      await within(draftSheet).findByRole("radio", { name: GENRES.romance.name }),
+    );
+    await userEvent.click(within(draftSheet).getByRole("button", { name: FILTERS.close }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: FILTERS.title })).not.toBeInTheDocument(),
+    );
+
+    const reopened = await openFilters(FILTERS.trigger);
+
+    expect(
+      await within(reopened).findByRole("radio", { name: copy.toolbar.genreAny }),
+    ).toBeChecked();
+    expect(within(reopened).getByRole("radio", { name: GENRES.romance.name })).not.toBeChecked();
+    expect(listUrls().some((url) => url.includes("genre="))).toBe(false);
+  });
+
+  it("counts only the genre on the filters trigger, not the quick filter, search or sort", async () => {
+    renderView("?genre=fantasy&filter=favorites&search=mria&sort=author_asc");
+
+    expect(await screen.findByRole("button", { name: appliedTrigger })).toBeInTheDocument();
+  });
+
+  it("removes the genre from its active chip and keeps the sort", async () => {
+    renderView("?genre=fantasy&sort=author_asc");
+
+    const active = await screen.findByRole("group", { name: FILTERS.activeLabel });
+    await within(active).findByText(fantasyChip);
+    await userEvent.click(
+      within(active).getByRole("button", {
+        name: translateFilters("removeFilter", { label: fantasyChip }),
+      }),
+    );
+
+    await waitFor(() => expect(listUrls().at(-1)).not.toContain("genre="));
+    expect(listUrls().at(-1)).toContain("sort=author_asc");
+  });
+});
+
+describe("DedicationsView criteria", () => {
+  it("treats a picked sort as an order, never as a filter", async () => {
+    renderView("?sort=author_asc");
+
+    expect(await screen.findByText(translateResults("total", { count: 1 }))).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: FILTERS.activeLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: FILTERS.clearAll })).not.toBeInTheDocument();
+  });
+
+  it("clears every filter from the active row but keeps the sort and the view", async () => {
+    genreCatalog = [GENRES.fantasy];
+    renderView("?genre=fantasy&filter=favorites&search=mria&sort=author_asc&view=list");
+
+    const active = await screen.findByRole("group", { name: FILTERS.activeLabel });
+    await userEvent.click(within(active).getByRole("button", { name: FILTERS.clearAll }));
+
+    await waitFor(() => expect(listUrls().at(-1)).toContain("filter=all"));
+    const lastRequest = new URL(listUrls().at(-1) ?? "", "http://localhost").searchParams;
+    expect(lastRequest.get("genre")).toBeNull();
+    expect(lastRequest.get("q")).toBeNull();
+    expect(lastRequest.get("sort")).toBe("author_asc");
+    expect(screen.getByRole("radio", { name: COLLECTION.view.list })).toBeChecked();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue(""),
+    );
+  });
+
+  it("searches from the first character", async () => {
+    renderView();
+    await screen.findByText("Останнє бажання");
+
+    await userEvent.type(screen.getByRole("textbox", { name: copy.toolbar.searchLabel }), "м");
+
+    await waitFor(() => expect(decodeURIComponent(listUrls().at(-1) ?? "")).toContain("q=м"));
   });
 });

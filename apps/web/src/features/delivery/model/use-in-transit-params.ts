@@ -24,6 +24,7 @@ import {
   deliveryQueryParsers,
   hasActiveDeliveryFilters,
   hasActiveDeliverySearch,
+  resolveDeliverySort,
   toDeliveryListParams,
 } from "./in-transit-params";
 
@@ -31,7 +32,6 @@ export type UseInTransitParamsResult = {
   advancedCount: number;
   applyAdvanced: (draft: DeliveryAdvancedState) => void;
   clearAll: () => void;
-  clearFilters: () => void;
   clearSearch: () => void;
   filter: DeliveryReadControllerInTransitListFilter;
   hasActiveFilters: boolean;
@@ -52,7 +52,6 @@ export function useInTransitParams(): UseInTransitParamsResult {
     advancedCount: countDeliveryFilters(state),
     applyAdvanced: (draft) => void setState(toAdvancedPatch(draft)),
     clearAll: () => void setState({ ...DELIVERY_ADVANCED_RESET, filter: null, q: null }),
-    clearFilters: () => void setState({ ...DELIVERY_ADVANCED_RESET, filter: null }),
     clearSearch: () => void setState({ q: null }),
     filter: state.filter,
     hasActiveFilters: hasActiveDeliveryFilters(state),
@@ -62,7 +61,7 @@ export function useInTransitParams(): UseInTransitParamsResult {
     setFilterAndClearSearch: (value) => void setState({ filter: value, q: null }),
     setSearch: (value) => void setState({ q: value }),
     setSort: (value) => void setState({ sort: value }),
-    sort: state.sort,
+    sort: resolveDeliverySort(state),
     state,
   };
 }

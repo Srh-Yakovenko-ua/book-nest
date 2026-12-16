@@ -19,12 +19,13 @@ export function useBookNotesEmptyCopy({
   hasFiltersBesidesSearch,
 }: BookNotesEmptyCopyInput): BookNotesEmptyCopy {
   const t = useTranslations("notes");
+  const tFilters = useTranslations("common.filters");
 
   return {
     filters: {
       desc: t("archive.emptyFilters.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("archive.emptyFilters.clear") },
+      primary: { icon: "x", label: tFilters("clearAll") },
       title: t("bookTab.emptyFilters.title"),
     },
     library: {
@@ -37,7 +38,7 @@ export function useBookNotesEmptyCopy({
       ? {
           desc: t("bookTab.emptyCriteria.description"),
           illu: "empty-search",
-          primary: { icon: "x", label: t("bookTab.emptyCriteria.clearAll") },
+          primary: { icon: "x", label: tFilters("clearAll") },
           title: t("bookTab.emptyCriteria.title"),
         }
       : {

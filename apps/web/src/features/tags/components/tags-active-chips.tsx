@@ -8,23 +8,17 @@ import { ActiveFilters } from "@/components/catalog/active-filters";
 
 import type { UseTagQueryResult } from "../model/use-tag-query";
 
-import { committedTagSearch } from "../model/tags-query";
-
 type TagsActiveChipsProps = {
+  onClearAll: () => void;
   query: UseTagQueryResult;
 };
 
-export function TagsActiveChips({ query }: TagsActiveChipsProps) {
-  const t = useTranslations("tags.activeFilters");
+export function TagsActiveChips({ onClearAll, query }: TagsActiveChipsProps) {
   const tType = useTranslations("tags.types");
   const tColor = useTranslations("tags.colors");
   const { state } = query;
-  const search = committedTagSearch(state.q);
 
   const chips: ActiveFilterChip[] = [
-    ...(search === ""
-      ? []
-      : [{ key: "q", label: t("search", { query: search }), onRemove: query.clearSearch }]),
     ...state.type.map((type) => ({
       key: `type-${type}`,
       label: tType(type),
@@ -37,5 +31,5 @@ export function TagsActiveChips({ query }: TagsActiveChipsProps) {
     })),
   ];
 
-  return <ActiveFilters chips={chips} onClearAll={query.clearAll} />;
+  return <ActiveFilters chips={chips} onClearAll={onClearAll} />;
 }

@@ -31,7 +31,13 @@ import { QUOTES_PAGE_SIZE } from "../model/quotes-query";
 import { makeQuote } from "../model/quotes.fixtures";
 import { QuotesView } from "./quotes-view";
 
-const SORT_LABEL = "Сортування цитат";
+const COLLECTION = messages.common.collection;
+
+const FILTERS = messages.common.filters;
+
+const SORT_LABEL = COLLECTION.sort.label;
+
+const MOBILE_SORT_TRIGGER = new RegExp(`^${COLLECTION.sort.label}: `);
 
 const translateQuotes = createTranslator({ locale: "uk", messages, namespace: "quotes" });
 const translateCommonFilters = createTranslator({
@@ -187,7 +193,9 @@ describe("QuotesView legacy sort links", () => {
     expect(screen.getByRole("combobox", { name: SORT_LABEL })).toHaveTextContent(
       "Спочатку улюблені",
     );
-    expect(screen.getByRole("button", { name: SORT_LABEL })).toHaveTextContent("Улюблені");
+    expect(screen.getByRole("button", { name: MOBILE_SORT_TRIGGER })).toHaveTextContent(
+      messages.quotes.sort.mobile.trigger.favorites_first,
+    );
   });
 
   it("hands the link back to a visible order once one is picked", async () => {
@@ -226,15 +234,26 @@ describe("QuotesView quick filters", () => {
         .getAllByRole("radio")
         .map((chip) => chip.textContent),
     ).toEqual(["Усі13", "Улюблені2", "З коментарем3", "Без спойлерів12", "Зі спойлерами1"]);
-    expect(screen.getByText("Показано 13 із 13 цитат")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translateQuotes("results.partial", { loaded: 12, total: 13 })),
+    ).toBeInTheDocument();
   });
 
-  it("counts the active preset against the dataset behind it", async () => {
+  it("counts the active preset from the loaded quotes and the list total, never the facet count", async () => {
     mockQuotes(quotes(13));
 
     renderQuotes("?filter=favorites");
 
-    expect(await screen.findByText("Показано 2 із 13 цитат")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translateQuotes("results.foundPartial", { loaded: 12, total: 13 })),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(filterChipTexts()[1]).toBe("Улюблені2"));
+    expect(
+      screen.queryByText(translateQuotes("results.found", { count: 2 })),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(translateQuotes("results.foundPartial", { loaded: 12, total: 2 })),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps a retired preset usable when an old link pinned it", async () => {
@@ -248,10 +267,12 @@ describe("QuotesView quick filters", () => {
     expect(within(group).getByRole("radio", { checked: true })).toHaveTextContent(
       "Без коментаря10",
     );
-    expect(screen.getByText("Показано 10 із 13 цитат")).toBeInTheDocument();
+    expect(
+      screen.getByText(translateQuotes("results.foundPartial", { loaded: 12, total: 13 })),
+    ).toBeInTheDocument();
   });
 
-  it("dims the quotes but not the facet-driven counter while a preset loads", async () => {
+  it("dims the quotes and announces the update outside the dimmed list while a preset loads", async () => {
     mockQuotes(quotes(13), {
       listHeldUntil: (url) =>
         url.includes("filter=favorites") ? new Promise<void>(() => {}) : Promise.resolve(),
@@ -265,8 +286,11 @@ describe("QuotesView quick filters", () => {
 
     await waitFor(() => expect(regionBusyState(screen.getByText("Цитата 1"))).toBe("true"));
     expect(listUrls().at(-1)).toContain("filter=favorites");
-    const counter = screen.getByText(translateQuotes("counter", { shown: 2, total: 13 }));
-    expect(counter.closest('[aria-busy="true"]')).toBeNull();
+    const updating = screen.getByText(COLLECTION.results.updating);
+    expect(regionBusyState(updating)).toBeUndefined();
+    expect(
+      screen.queryByText(translateQuotes("results.partial", { loaded: 12, total: 13 })),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -401,20 +425,36 @@ describe("QuotesView advanced filters", () => {
     expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("clears every filter but leaves the order alone", async () => {
+  it("clears every filter in one URL update but leaves the order and the view alone", async () => {
     const { events, onUrlUpdate } = trackUrl();
     mockQuotes(quotes(13));
 
-    renderQuotes("?sort=oldest&book=book-1&filter=favorites&q=дюна", onUrlUpdate);
+    renderQuotes("?sort=oldest&view=list&book=book-1&filter=favorites&q=дюна", onUrlUpdate);
 
     expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: messages.common.filters.clearAll }));
+    const updatesBefore = events.length;
+    const activeFilters = screen.getByRole("group", { name: FILTERS.activeLabel });
+    await userEvent.click(within(activeFilters).getByRole("button", { name: FILTERS.clearAll }));
 
     await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBeNull());
+    expect(events).toHaveLength(updatesBefore + 1);
     const last = events.at(-1)?.searchParams;
     expect(last?.get("filter")).toBeNull();
     expect(last?.get("q")).toBeNull();
     expect(last?.get("sort")).toBe("oldest");
+    expect(last?.get("view")).toBe("list");
+  });
+
+  it("shows the search only in the search field, never as an active filter chip", async () => {
+    mockQuotes(quotes(3));
+
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    const search = screen.getByRole("textbox", { name: messages.quotes.toolbar.searchLabel });
+    expect(search).toHaveValue("дюна");
+    expect(screen.queryByRole("group", { name: FILTERS.activeLabel })).not.toBeInTheDocument();
+    expect(screen.queryByText(/дюна/)).not.toBeInTheDocument();
   });
 });
 
@@ -519,6 +559,20 @@ describe("QuotesView first-load retry", () => {
     );
 
     expect(screen.getByRole("region", { name: messages.quotes.listLabel })).toHaveFocus();
+  });
+
+  it("keeps the search, sort and filters reachable when the first load fails", async () => {
+    mockQuotes(quotes(3), { listStatus: 500 });
+    renderQuotes();
+
+    expect(
+      await screen.findByRole("button", { name: messages.quotes.actions.retry }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: messages.quotes.toolbar.searchLabel }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: SORT_LABEL })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(FILTERS.trigger) })).toBeInTheDocument();
   });
 });
 
@@ -635,7 +689,9 @@ describe("QuotesView empty base", () => {
       screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: SORT_LABEL })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Показано 0 із 0/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(translateQuotes("results.total", { count: 0 })),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.actions.add })).not.toBeInTheDocument();
   });
 

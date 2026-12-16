@@ -8,7 +8,14 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { mockIntersectionObserver, renderWithProviders, screen } from "@/test-utils";
+import {
+  mockIntersectionObserver,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@/test-utils";
 
 import { DeliveryHistory } from "./delivery-history";
 
@@ -24,6 +31,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const history = messages.delivery.history;
+const clearAllLabel = messages.common.filters.clearAll;
+const clearSearchLabel = messages.common.collection.search.clear;
 const fetchMock = vi.fn();
 
 let summary: BookOrderHistorySummaryView;
@@ -47,6 +56,12 @@ function emptySummary(): BookOrderHistorySummaryView {
   };
 }
 
+function historyRequests(): URL[] {
+  return fetchMock.mock.calls
+    .map(([input]) => new URL(String(input), "http://localhost"))
+    .filter((url) => url.pathname === "/api/delivery/books/history");
+}
+
 function jsonResponse(body: unknown): Promise<Response> {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
@@ -56,9 +71,9 @@ function jsonResponse(body: unknown): Promise<Response> {
   );
 }
 
-function renderHistory() {
+function renderHistory(searchParams = "") {
   return renderWithProviders(
-    <NuqsTestingAdapter hasMemory>
+    <NuqsTestingAdapter hasMemory searchParams={searchParams}>
       <DeliveryHistory />
     </NuqsTestingAdapter>,
   );
@@ -121,5 +136,63 @@ describe("DeliveryHistory on a clean account", () => {
     renderHistory();
 
     expect(await screen.findAllByText(history.summary.completed.label)).not.toHaveLength(0);
+  });
+});
+
+describe("DeliveryHistory tabs", () => {
+  it("switches the list from received to cancelled orders", async () => {
+    summary = { ...emptySummary(), cancelledOrdersCount: 1, receivedOrdersCount: 2 };
+    renderHistory();
+
+    const cancelled = await screen.findByRole("tab", { name: history.tabs.cancelled });
+    await userEvent.click(cancelled);
+
+    await waitFor(() => expect(cancelled).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() =>
+      expect(historyRequests().at(-1)?.searchParams.get("tab")).toBe("cancelled"),
+    );
+  });
+});
+
+describe("DeliveryHistory no results", () => {
+  it("clears the search together with the filters from the no-results action", async () => {
+    renderHistory("?tab=cancelled&q=dune&store=Yakaboo&sort=oldest_orders");
+
+    const panel = await screen.findByRole("tabpanel");
+    await userEvent.click(await within(panel).findByRole("button", { name: clearAllLabel }));
+
+    await waitFor(() => expect(historyRequests().at(-1)?.searchParams.has("store")).toBe(false));
+    expect(historyRequests().at(-1)?.searchParams.has("search")).toBe(false);
+  });
+
+  it("keeps the sort and the tab when the no-results action clears everything", async () => {
+    renderHistory("?tab=cancelled&q=dune&store=Yakaboo&sort=oldest_orders");
+
+    const panel = await screen.findByRole("tabpanel");
+    await userEvent.click(await within(panel).findByRole("button", { name: clearAllLabel }));
+
+    await waitFor(() => expect(historyRequests().at(-1)?.searchParams.has("store")).toBe(false));
+    expect(historyRequests().at(-1)?.searchParams.get("sort")).toBe("oldest_orders");
+    expect(historyRequests().at(-1)?.searchParams.get("tab")).toBe("cancelled");
+  });
+
+  it("offers only to clear the search when the search alone finds nothing", async () => {
+    renderHistory("?q=dune");
+
+    const panel = await screen.findByRole("tabpanel");
+    const clearSearch = await within(panel).findByRole("button", { name: clearSearchLabel });
+
+    expect(clearSearch).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: clearAllLabel })).not.toBeInTheDocument();
+  });
+
+  it("clears only the search from the search-only no-results action", async () => {
+    renderHistory("?q=dune&sort=oldest_orders");
+
+    const panel = await screen.findByRole("tabpanel");
+    await userEvent.click(await within(panel).findByRole("button", { name: clearSearchLabel }));
+
+    await waitFor(() => expect(historyRequests().at(-1)?.searchParams.has("search")).toBe(false));
+    expect(historyRequests().at(-1)?.searchParams.get("sort")).toBe("oldest_orders");
   });
 });

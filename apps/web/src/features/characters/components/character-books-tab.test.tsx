@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import type { BookCharacterView } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +53,13 @@ const NEW_BOOK = { id: "3d4e5f60-7182-4c9d-8e1f-2a3b4c5d6e7f", title: "Воло�
 
 const books = messages.characters.page.hub.books;
 const page = messages.characters.page;
+const collectionCopy = messages.common.collection;
+const filtersCopy = messages.common.filters;
+const translateBooksResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "characters.page.hub.books.results",
+});
 
 const CHARACTER_PATH = `/api/characters/${CHARACTER_ID}`;
 const APPEARANCE_PATH = new RegExp(`^/api/books/(?<bookId>[^/]+)/characters/${CHARACTER_ID}$`);
@@ -121,8 +129,14 @@ function BooksTabHarness({ layout }: { layout: CharacterHubLayout }) {
   );
 }
 
-function foundLine(shown: number, total: number): string {
-  return books.filters.found.replace("{shown}", String(shown)).replace("{total}", String(total));
+function emptyResultClearAll(): HTMLElement {
+  const [, emptyResultButton] = screen.getAllByRole("button", { name: filtersCopy.clearAll });
+  if (emptyResultButton === undefined) throw new Error("the empty result offers no clear all");
+  return emptyResultButton;
+}
+
+function foundLine(count: number): string {
+  return translateBooksResults("found", { count });
 }
 
 function impressionChipName(filter: CharacterBooksImpressionFilter, count: number): string {
@@ -369,11 +383,11 @@ describe("CharacterBooksTab list", () => {
     await screen.findByRole("heading", { name: page.appearancesSection });
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
     await userEvent.type(await openTitleSearch(), "вежа");
-    await screen.findByText(foundLine(1, 15));
+    await screen.findByText(foundLine(1));
 
     await userEvent.click(screen.getByRole("button", { name: books.filters.closeSearch }));
 
-    expect(await screen.findByText(foundLine(2, 15))).toBeInTheDocument();
+    expect(await screen.findByText(foundLine(2))).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: books.filters.search })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: impressionChipName("with", 2) })).toBeChecked();
     expect(await openTitleSearch()).toHaveValue("");
@@ -388,7 +402,7 @@ describe("CharacterBooksTab list", () => {
       expect(screen.queryByRole("button", { name: /Останнє бажання/u })).not.toBeInTheDocument(),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: books.filters.clearSearch }));
+    await userEvent.click(screen.getByRole("button", { name: collectionCopy.search.clear }));
 
     expect(await screen.findByRole("button", { name: /Останнє бажання/u })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveValue("");
@@ -436,7 +450,7 @@ describe("CharacterBooksTab list", () => {
     renderTab("impressions=with");
 
     expect(await screen.findByRole("radio", { name: impressionChipName("with", 0) })).toBeChecked();
-    expect(listStatus()).toHaveTextContent(books.noResults.title);
+    expect(listStatus()).toHaveTextContent(collectionCopy.results.empty);
   });
 
   it("narrows the list to the books with an impression", async () => {
@@ -502,14 +516,14 @@ describe("CharacterBooksTab list", () => {
     ).toBeInTheDocument();
   });
 
-  it("reports the matching share under an active filter and keeps the header total", async () => {
+  it("reports the books found under an active filter and keeps the header total", async () => {
     servedAppearances = appearancesWithImpressions(6, [1, 5]);
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
 
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
 
-    expect(await screen.findByText(foundLine(2, 6))).toBeInTheDocument();
+    expect(await screen.findByText(foundLine(2))).toBeInTheDocument();
     expect(screen.getByText("6 книг")).toBeInTheDocument();
   });
 
@@ -519,14 +533,14 @@ describe("CharacterBooksTab list", () => {
     await screen.findByRole("heading", { name: page.appearancesSection });
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
     await userEvent.type(await openTitleSearch(), "вежа");
-    await screen.findByText(foundLine(1, 15));
+    await screen.findByText(foundLine(1));
 
-    await userEvent.click(screen.getByRole("button", { name: books.filters.reset }));
+    await userEvent.click(screen.getByRole("button", { name: filtersCopy.clearAll }));
 
     expect(await screen.findByRole("button", { name: /Останнє бажання/u })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveValue("");
     expect(screen.getByRole("radio", { name: impressionChipName("all", 15) })).toBeChecked();
-    expect(screen.queryByText(foundLine(1, 15))).not.toBeInTheDocument();
+    expect(screen.queryByText(foundLine(1))).not.toBeInTheDocument();
   });
 
   it("clears both criteria from the empty result", async () => {
@@ -535,53 +549,60 @@ describe("CharacterBooksTab list", () => {
     await screen.findByRole("heading", { name: page.appearancesSection });
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("without", 13) }));
     await userEvent.type(await openTitleSearch(), "вежа");
-    await waitFor(() => expect(listStatus()).toHaveTextContent(books.noResults.title));
+    await waitFor(() => expect(listStatus()).toHaveTextContent(collectionCopy.results.empty));
 
-    await userEvent.click(screen.getByRole("button", { name: books.noResults.reset }));
+    await userEvent.click(emptyResultClearAll());
 
     expect(await screen.findByRole("button", { name: /Вежа ластівки/u })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveValue("");
     expect(screen.getByRole("radio", { name: impressionChipName("all", 15) })).toBeChecked();
   });
 
-  it("moves the focus to the open title search after the reset of fifteen books", async () => {
+  it("moves the focus to the open title search after clearing all of fifteen books", async () => {
     servedAppearances = appearancesWithImpressions(15, [1, 5]);
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
-    await openTitleSearch();
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
+    await userEvent.type(await openTitleSearch(), "вежа");
+    await screen.findByText(foundLine(1));
 
-    await userEvent.click(await screen.findByRole("button", { name: books.filters.reset }));
+    await userEvent.click(screen.getByRole("button", { name: filtersCopy.clearAll }));
 
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveFocus(),
     );
   });
 
-  it("moves the focus to the books heading after the reset of fifteen books with the search collapsed", async () => {
+  it("offers no clear all next to the results while only the impressions filter narrows the list", async () => {
     servedAppearances = appearancesWithImpressions(15, [1, 5]);
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
 
-    await userEvent.click(await screen.findByRole("button", { name: books.filters.reset }));
-
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: page.appearancesSection })).toHaveFocus(),
-    );
+    expect(await screen.findByText(foundLine(2))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: filtersCopy.clearAll })).not.toBeInTheDocument();
   });
 
-  it("moves the focus to the books heading after the reset of fewer than fifteen books", async () => {
-    servedAppearances = appearancesWithImpressions(3, [1]);
+  it("offers no clear all next to the results while only the title query narrows the list", async () => {
+    servedAppearances = appearancesWithImpressions(15, [1, 5]);
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
-    await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 1) }));
+    await userEvent.type(await openTitleSearch(), "вежа");
 
-    await userEvent.click(await screen.findByRole("button", { name: books.filters.reset }));
+    expect(await screen.findByText(foundLine(1))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: filtersCopy.clearAll })).not.toBeInTheDocument();
+  });
 
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: page.appearancesSection })).toHaveFocus(),
-    );
+  it("offers to clear only the title query when it alone finds nothing", async () => {
+    servedAppearances = appearancesOf(15);
+    renderTab();
+    await screen.findByRole("heading", { name: page.appearancesSection });
+
+    await userEvent.type(await openTitleSearch(), "дракон");
+
+    await waitFor(() => expect(listStatus()).toHaveTextContent(collectionCopy.results.empty));
+    expect(screen.getAllByRole("button", { name: collectionCopy.search.clear })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: filtersCopy.clearAll })).not.toBeInTheDocument();
   });
 
   it("moves the focus to the open title search after clearing the empty result of fifteen books", async () => {
@@ -590,8 +611,9 @@ describe("CharacterBooksTab list", () => {
     await screen.findByRole("heading", { name: page.appearancesSection });
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("without", 13) }));
     await userEvent.type(await openTitleSearch(), "вежа");
+    await waitFor(() => expect(listStatus()).toHaveTextContent(collectionCopy.results.empty));
 
-    await userEvent.click(await screen.findByRole("button", { name: books.noResults.reset }));
+    await userEvent.click(emptyResultClearAll());
 
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: books.filters.search })).toHaveFocus(),
@@ -601,7 +623,7 @@ describe("CharacterBooksTab list", () => {
   it("moves the focus to the books heading after clearing the empty result of fewer than fifteen books", async () => {
     renderTab("impressions=with");
 
-    await userEvent.click(await screen.findByRole("button", { name: books.noResults.reset }));
+    await userEvent.click(await screen.findByRole("button", { name: filtersCopy.clearAll }));
 
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: page.appearancesSection })).toHaveFocus(),
@@ -615,20 +637,20 @@ describe("CharacterBooksTab list", () => {
     expect(listStatus()).toHaveTextContent(/^$/u);
   });
 
-  it("reports the matching share in the status of the list under an active criterion", async () => {
+  it("reports the books found in the status of the list under an active criterion", async () => {
     servedAppearances = appearancesWithImpressions(6, [1, 5]);
     renderTab();
     await screen.findByRole("heading", { name: page.appearancesSection });
 
     await userEvent.click(screen.getByRole("radio", { name: impressionChipName("with", 2) }));
 
-    await waitFor(() => expect(listStatus()).toHaveTextContent(foundLine(2, 6)));
+    await waitFor(() => expect(listStatus()).toHaveTextContent(foundLine(2)));
   });
 
   it("reports nothing found in the status of the list when no book matches", async () => {
     renderTab("impressions=with");
 
-    await waitFor(() => expect(listStatus()).toHaveTextContent(books.noResults.title));
+    await waitFor(() => expect(listStatus()).toHaveTextContent(collectionCopy.results.empty));
   });
 
   it("starts on the books with an impression from a legacy URL", async () => {
@@ -717,7 +739,7 @@ describe("CharacterBooksTab list", () => {
     expect(search).toBeVisible();
     expect(search).toHaveValue("меч");
     expect(screen.getByRole("radio", { name: impressionChipName("with", 2) })).toBeChecked();
-    expect(screen.getByText(foundLine(1, 15))).toBeInTheDocument();
+    expect(screen.getByText(foundLine(1))).toBeInTheDocument();
   });
 
   it("hands the focus to the fallback when the row of the book it left is filtered out", async () => {

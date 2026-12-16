@@ -17,34 +17,53 @@ function stateFrom(search: string): LibraryQueryState {
 
 describe("countLibraryAdvancedFilters", () => {
   it("counts nothing for an empty URL", () => {
-    expect(countLibraryAdvancedFilters(stateFrom(""))).toBe(0);
+    expect(countLibraryAdvancedFilters(stateFrom(""), "all")).toBe(0);
   });
 
   it("leaves the fields of an active quick preset out of the badge", () => {
-    expect(countLibraryAdvancedFilters(stateFrom("?status=finished&format=paper"))).toBe(1);
+    expect(countLibraryAdvancedFilters(stateFrom("?status=finished&format=paper"), "all")).toBe(1);
   });
 
   it("counts the status once it no longer matches a quick preset", () => {
-    expect(countLibraryAdvancedFilters(stateFrom("?status=finished,reading&format=paper"))).toBe(2);
+    expect(
+      countLibraryAdvancedFilters(stateFrom("?status=finished,reading&format=paper"), "all"),
+    ).toBe(2);
+  });
+
+  it("counts the borrowed owner pair on favorites, where no quick preset represents it", () => {
+    expect(
+      countLibraryAdvancedFilters(
+        stateFrom("?owner=borrowed_from_someone,lent_to_someone"),
+        "favorites",
+      ),
+    ).toBe(1);
+  });
+
+  it("leaves the borrowed owner pair out on all books, where its preset represents it", () => {
+    expect(
+      countLibraryAdvancedFilters(stateFrom("?owner=borrowed_from_someone,lent_to_someone"), "all"),
+    ).toBe(0);
   });
 
   it("counts a group once however many values it holds", () => {
-    expect(countLibraryAdvancedFilters(stateFrom("?format=paper,ebook,audiobook"))).toBe(1);
+    expect(countLibraryAdvancedFilters(stateFrom("?format=paper,ebook,audiobook"), "all")).toBe(1);
   });
 
   it.each(["?yearMin=2000", "?yearMax=2020", "?yearMin=2000&yearMax=2020"])(
     "counts the year range %s once",
     (search) => {
-      expect(countLibraryAdvancedFilters(stateFrom(search))).toBe(1);
+      expect(countLibraryAdvancedFilters(stateFrom(search), "all")).toBe(1);
     },
   );
 
   it("does not count search, sort or view", () => {
-    expect(countLibraryAdvancedFilters(stateFrom("?q=Дюна&sort=title_asc&view=list"))).toBe(0);
+    expect(countLibraryAdvancedFilters(stateFrom("?q=Дюна&sort=title_asc&view=list"), "all")).toBe(
+      0,
+    );
   });
 
   it("does not count an inverted rating range", () => {
-    expect(countLibraryAdvancedFilters(stateFrom("?ratingMin=8&ratingMax=3"))).toBe(0);
+    expect(countLibraryAdvancedFilters(stateFrom("?ratingMin=8&ratingMax=3"), "all")).toBe(0);
   });
 });
 

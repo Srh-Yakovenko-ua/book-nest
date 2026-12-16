@@ -27,12 +27,12 @@ export type UseGenresQueryResult = {
   activeAdvancedCount: number;
   advancedFilters: GenresAdvancedFilters;
   applyAdvanced: (filters: GenresAdvancedFilters) => void;
+  clearAll: () => void;
   clearSearch: () => void;
   datasetParams: GenresDatasetParams;
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   listParams: GenresListParams;
-  resetFilters: () => void;
   setFilter: (filter: GenreQuickFilter) => void;
   setSearch: (query: string) => void;
   setSort: (sort: GenreSort) => void;
@@ -47,12 +47,12 @@ export function useGenresQuery(): UseGenresQueryResult {
     activeAdvancedCount: activeAdvancedFilterCount(advancedFilters),
     advancedFilters,
     applyAdvanced: (filters) => void setState(toGenresAdvancedPatch(filters)),
+    clearAll: () => void setState({ ...resetGenresFiltersPatch(), q: null }),
     clearSearch: () => void setState({ q: null }),
     datasetParams: toGenresDatasetParams(state),
     hasActiveFilters: hasActiveGenresFilters(state),
     hasActiveSearch: committedGenresSearch(state.q) !== "",
     listParams: toGenresListParams(state),
-    resetFilters: () => void setState(resetGenresFiltersPatch()),
     setFilter: (filter) => void setState({ filter }),
     setSearch: (query) => void setState({ q: query === "" ? null : query }),
     setSort: (sort) => void setState({ sort }),

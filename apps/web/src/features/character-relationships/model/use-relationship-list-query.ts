@@ -14,7 +14,6 @@ import type { RelationshipScope } from "./relationship-scope";
 
 import {
   hasActiveRelationshipCriteria,
-  hasRelationshipListState,
   isRelationshipSearchTooShort,
   RELATIONSHIP_LIST_PARSERS,
   RELATIONSHIP_LIST_RESET,
@@ -23,11 +22,9 @@ import {
 } from "./relationship-list-query";
 
 export type UseRelationshipListQueryResult = {
-  clearAll: () => void;
   clearCriteria: () => void;
   criteria: RelationshipListCriteria;
   hasActiveCriteria: boolean;
-  hasListState: boolean;
   isSearchTooShort: boolean;
   setAdvancedFilters: (filters: RelationshipAdvancedFilters) => void;
   setCategories: (categories: RelationshipCategory[]) => void;
@@ -41,11 +38,9 @@ export function useRelationshipListQuery(scope: RelationshipScope): UseRelations
   const state = toScopedRelationshipListState({ scope, state: urlState });
 
   return {
-    clearAll: () => void setState(RELATIONSHIP_LIST_RESET.all),
     clearCriteria: () => void setState(RELATIONSHIP_LIST_RESET.criteria),
     criteria: toRelationshipListCriteria(state),
     hasActiveCriteria: hasActiveRelationshipCriteria(state),
-    hasListState: hasRelationshipListState(state),
     isSearchTooShort: isRelationshipSearchTooShort(state.relQ),
     setAdvancedFilters: (filters) => void setState(filters),
     setCategories: (relCat) => void setState({ relCat }),

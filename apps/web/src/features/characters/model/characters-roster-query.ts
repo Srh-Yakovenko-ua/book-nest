@@ -64,6 +64,10 @@ export function canonicalRosterImportance(
   return BookCharacterImportanceSchema.options.filter((option) => selected.includes(option));
 }
 
+export function countActiveRosterAdvancedFilters(state: CharactersRosterState): number {
+  return state.characterImportance.length > 0 ? 1 : 0;
+}
+
 export function hasActiveRosterFilters(state: CharactersRosterState): boolean {
   return (
     state.characterImportance.length > 0 ||

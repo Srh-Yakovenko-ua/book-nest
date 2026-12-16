@@ -95,7 +95,11 @@ export function activeListFilterCount(state: ListsQueryState): number {
 }
 
 export function hasActiveListFilters(state: ListsQueryState): boolean {
-  return activeListFilterCount(state) > 0 || state.attention !== null || state.q.trim() !== "";
+  return activeListFilterCount(state) > 0 || state.attention !== null;
+}
+
+export function hasActiveListSearch(state: ListsQueryState): boolean {
+  return state.q.trim() !== "";
 }
 
 export function listsAdvancedFilterValuesOf(state: ListsQueryState): ListsAdvancedFilterValues {

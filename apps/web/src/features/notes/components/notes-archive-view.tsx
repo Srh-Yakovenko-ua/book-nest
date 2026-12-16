@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import type { LibraryPresence } from "@/features/books/api/use-library-presence";
 import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useLibraryPresence } from "@/features/books/api/use-library-presence";
@@ -17,7 +18,10 @@ import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
-import type { NotesArchiveListState } from "../model/notes-archive-list-state";
+import type {
+  NotesArchiveEmptyCopy,
+  NotesArchiveListState,
+} from "../model/notes-archive-list-state";
 import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
 import type { NotesContextualColumn } from "./notes-archive-page-shell";
 
@@ -31,7 +35,9 @@ import { useNoteRediscoveryImpressions } from "../hooks/use-note-rediscovery-imp
 import { usePostFinishReview } from "../hooks/use-post-finish-review";
 import { NOTES_ENTITY_START_HREF } from "../model/notes-archive-config";
 import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
+import { NOTES_ARCHIVE } from "../model/notes-archive-query";
 import { hasContextualBlocks } from "../model/notes-overview";
+import { notesResults } from "../model/notes-results";
 import {
   useBookNotesArchiveQuery,
   useSeriesNotesArchiveQuery,
@@ -40,7 +46,7 @@ import { useNotesSummaryCards } from "../model/use-notes-summary-cards";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
 import { NotesArchivePageShell } from "./notes-archive-page-shell";
-import { NotesArchiveToolbar, NotesArchiveToolbarSkeleton } from "./notes-archive-toolbar";
+import { NotesArchiveToolbar } from "./notes-archive-toolbar";
 import { NotesContextualSidebar } from "./notes-contextual-sidebar";
 import { NotesOverviewPanel } from "./notes-overview-panel";
 import { NotesSummaryCards } from "./notes-summary-cards";
@@ -75,7 +81,7 @@ function NotesArchive({
 }) {
   const t = useTranslations("notes.archive");
   const tBooks = useTranslations("books");
-  const tCommon = useTranslations("common");
+  const tFilters = useTranslations("common.filters");
   const router = useRouter();
   const { config } = query;
   const notes = useNotesArchiveList(query.listParams);
@@ -89,12 +95,14 @@ function NotesArchive({
   const isWideViewport = useIsWideViewport();
   const archiveRef = useRef<Nullable<HTMLDivElement>>(null);
   const resultsHeadingRef = useRef<Nullable<HTMLHeadingElement>>(null);
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
   const postFinishReview = usePostFinishReview((bookId) => {
     query.showBookNotes(bookId);
     if (!isWideViewport) archiveRef.current?.scrollIntoView({ block: "start" });
   });
   const [isCreateOpen, setCreateOpen] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
 
   const contextualOverview =
     overview.data !== undefined && hasContextualBlocks(overview.data) ? overview.data : null;
@@ -127,6 +135,17 @@ function NotesArchive({
         primary: { icon: "plus", label: t("empty.cta") },
         title: t(`${config.scope}.empty.title`),
       };
+  const emptyCopy: NotesArchiveEmptyCopy = query.hasFiltersBesidesSearch
+    ? {
+        library: libraryEmptyState,
+        search: {
+          desc: t("emptySearch.description"),
+          illu: "empty-search",
+          primary: { icon: "x", label: tFilters("clearAll") },
+          title: t("emptySearch.title"),
+        },
+      }
+    : { library: libraryEmptyState };
 
   function addFromEmptyLibrary() {
     if (hasNoEntities) {
@@ -134,6 +153,26 @@ function NotesArchive({
       return;
     }
     setCreateOpen(true);
+  }
+
+  function clearAll() {
+    query.clearAll();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearSearch() {
+    query.setSearch("");
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    clearSearch();
+    searchInputRef.current?.focus();
   }
 
   function retryArchive() {
@@ -156,9 +195,12 @@ function NotesArchive({
     <NotesArchivePageShell
       archive={
         <NotesArchiveContent
-          emptyCopy={{ library: libraryEmptyState }}
+          emptyCopy={emptyCopy}
           onAddNote={addFromEmptyLibrary}
-          onClearFilters={query.clearAll}
+          onClearFilters={clearAllFromNoResults}
+          onClearSearch={
+            query.hasFiltersBesidesSearch ? clearAllFromNoResults : clearSearchFromNoResults
+          }
           onLoadMore={() => void notes.fetchNextPage()}
           onRetry={withRetryFocus(retryArchive)}
           retryButtonRef={retryButtonRef}
@@ -204,16 +246,34 @@ function NotesArchive({
 
   function archiveToolbar() {
     if (!chrome.showTools) return null;
-    if (notes.isPending)
-      return <NotesArchiveToolbarSkeleton hasViewSwitch={config.hasViewSwitch} />;
-    return <NotesArchiveToolbar counter={archiveCounter()} facets={facets} query={query} />;
-  }
-
-  function archiveCounter(): Nullable<string> {
-    if (listState.kind !== "ready") return null;
-    if (listState.isRefreshing) return tCommon("updating");
-    const total = notes.data?.pages[0]?.totalCount ?? listState.notes.length;
-    return t("counter", { shown: listState.notes.length, total });
+    if (notes.isPending) {
+      return (
+        <CollectionToolbarSkeleton
+          filters
+          quickFilters={NOTES_ARCHIVE.quickFilters.length}
+          results
+          search
+          sort
+          variant="full"
+          view={config.hasViewSwitch}
+        />
+      );
+    }
+    return (
+      <NotesArchiveToolbar
+        facets={facets}
+        onClearAll={clearAll}
+        query={query}
+        results={notesResults({
+          baseTotal: summary.data?.notesCount,
+          hasCriteria: query.hasActiveFilters,
+          list: notes,
+        })}
+        searchInputRef={searchInputRef}
+        searchResetKey={searchResetKey}
+        variant="full"
+      />
+    );
   }
 
   function contextualColumn(): NotesContextualColumn {

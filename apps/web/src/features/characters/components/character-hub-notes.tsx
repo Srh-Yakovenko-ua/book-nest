@@ -28,7 +28,6 @@ type CharacterHubNotesProps = {
   bookOptions: readonly { id: string; title: string }[];
   characterId: string;
   noteContext: Nullable<NoteCharacterContext>;
-  onClearBookSubset: () => void;
   onOpenBooks: () => void;
   onRecover: () => void;
   onSelectBook: (bookId: Nullable<string>) => void;
@@ -40,7 +39,6 @@ export function CharacterHubNotes({
   bookOptions,
   characterId,
   noteContext,
-  onClearBookSubset,
   onOpenBooks,
   onRecover,
   onSelectBook,
@@ -74,7 +72,6 @@ export function CharacterHubNotes({
           }
         />
       }
-      onClearBookSubset={onClearBookSubset}
       scope={notesTabScopeOf({ bookContext, characterId })}
       unfilteredTotal={bookContext.kind === "subset" ? null : unfilteredTotal}
     />

@@ -61,10 +61,10 @@ function facetsWithBooks(book: FacetOption[]): NotesArchiveFacets {
 function showChips({ currentBooks, facetsStatus, selectedBook, stableBooks }: ChipsSetup) {
   renderWithProviders(
     <NotesActiveFilters
+      dimensions={["book"]}
       entries={[
         { dimension: "book", key: `book:${selectedBook}`, kind: "value", value: selectedBook },
       ]}
-      externalChips={[]}
       facets={currentBooks === undefined ? undefined : facetsWithBooks(currentBooks)}
       facetsStatus={facetsStatus}
       onClearAll={vi.fn()}

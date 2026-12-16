@@ -4,7 +4,7 @@ import type { CustomListCard, CustomListDetail, ListBookView } from "@app/shared
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { LibraryBookLabels } from "@/features/books/model/library-book";
@@ -21,6 +21,7 @@ import { useGenres } from "@/features/genres";
 import { ListGoalCard } from "@/features/reading-goals";
 import { Link, useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { cn } from "@/lib/utils";
 
 import type { ListBookItemProps } from "../model/list-book-item";
@@ -42,11 +43,7 @@ import {
 import { useListOverview } from "../api/use-list-overview";
 import { useListRelated } from "../api/use-list-related";
 import { LIST_BOOK_SORT_DEFAULT } from "../model/list-book-sort";
-import {
-  canReorderListDetail,
-  isListDetailOrderView,
-  listBookReorder,
-} from "../model/list-reorder";
+import { canReorderListDetail, listBookReorder } from "../model/list-reorder";
 import { useListSelectionStore } from "../model/list-selection-store";
 import { useListBookDrag } from "../model/use-list-book-drag";
 import { useListDetailChips } from "../model/use-list-detail-chips";
@@ -62,7 +59,6 @@ import { ListCurrentlyReadingCard } from "./list-currently-reading-card";
 import { ListDetailsHeader } from "./list-details-header";
 import { ListDetailsOverviewPanel } from "./list-details-overview-panel";
 import { ListDetailsToolbar } from "./list-details-toolbar";
-import { ListQuickFilters } from "./list-quick-filters";
 import { ListRelatedCard } from "./list-related-card";
 import { ListSidebar } from "./list-sidebar";
 import { ListStatsCards, useListSummaryCards } from "./list-stats-cards";
@@ -79,7 +75,7 @@ type ListDetailsViewProps = {
 
 type NoResultsProps = {
   conditions: string[];
-  onClearFilters: () => void;
+  onClearAll: () => void;
   onClearSearch: () => void;
   reason: ListDetailEmptyReason;
   tab: ListDetailQueryState["tab"];
@@ -143,6 +139,8 @@ export function ListDetailsView({
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveAnnouncement, setMoveAnnouncement] = useState("");
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const enterSelection = useListSelectionStore((state) => state.enterSelection);
   const exitSelection = useListSelectionStore((state) => state.exitSelection);
@@ -209,6 +207,7 @@ export function ListDetailsView({
   };
 
   const isListEmpty = bookCount === 0;
+  const isTrueEmpty = isListEmpty && !listQuery.hasActiveCriteria;
   const isListView = listQuery.state.view === "list";
   const showPosition = listQuery.state.sort === LIST_BOOK_SORT_DEFAULT;
   const canReorder = canReorderListDetail({ isFetching, state: listQuery.state });
@@ -229,6 +228,21 @@ export function ListDetailsView({
     previewCovers: firstPage.previewCovers,
     updatedAt: firstPage.updatedAt,
   };
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    listQuery.clearAll();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    listQuery.clearSearch();
+    searchInputRef.current?.focus();
+  }
 
   function handleRemove(book: ListBookView) {
     removeBook.mutate(book.id, {
@@ -334,8 +348,8 @@ export function ListDetailsView({
         <RefreshingRegion isRefreshing={isRefreshing}>
           <NoResults
             conditions={chips.map((chip) => chip.label)}
-            onClearFilters={listQuery.clearFilters}
-            onClearSearch={listQuery.clearSearch}
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
             reason={listQuery.emptyReason}
             tab={listQuery.state.tab}
           />
@@ -395,49 +409,51 @@ export function ListDetailsView({
       />
 
       {isListEmpty ? null : (
-        <>
-          <ListStatsCards
-            isPending={overviewQuery.isPending}
-            mobileAction={
-              <ListDetailsOverviewPanel
-                bookCount={bookCount}
-                isLoading={overviewQuery.isPending}
-                listId={id}
-                listName={firstPage.name}
-                overview={overview}
-                relatedLists={relatedLists}
-                summaryCards={summaryCards}
-              />
-            }
-            overview={overview}
-          />
+        <ListStatsCards
+          isPending={overviewQuery.isPending}
+          mobileAction={
+            <ListDetailsOverviewPanel
+              bookCount={bookCount}
+              isLoading={overviewQuery.isPending}
+              listId={id}
+              listName={firstPage.name}
+              overview={overview}
+              relatedLists={relatedLists}
+              summaryCards={summaryCards}
+            />
+          }
+          overview={overview}
+        />
+      )}
 
-          <ListDetailsToolbar
-            chips={chips}
-            counterLabel={
-              isRefreshing
-                ? tCommon("updating")
-                : t("toolbar.counter", { shown: books.length, total: firstPage.books.totalCount })
-            }
-            id={id}
-            isReorderLocked={!isListDetailOrderView(listQuery.state)}
-            isSelecting={selectionMode}
-            onClearAll={listQuery.clearAll}
-            onSearchChange={listQuery.setSearch}
-            onSortChange={listQuery.setSort}
-            onToggleSelecting={selectionMode ? exitSelection : enterSelection}
-            onViewChange={listQuery.setView}
-            quickFilters={
-              <ListQuickFilters
-                counts={firstPage.quickCounts}
-                onSelect={listQuery.selectQuickFilter}
-                value={listQuery.quickFilter}
-              />
-            }
-            setState={listQuery.setState}
-            state={listQuery.state}
-          />
-        </>
+      {isTrueEmpty ? null : (
+        <ListDetailsToolbar
+          chips={chips}
+          id={id}
+          onClearAll={clearAll}
+          query={listQuery}
+          quickCounts={firstPage.quickCounts}
+          results={{
+            counts: {
+              baseTotal: bookCount,
+              filteredTotal: firstPage.books.totalCount,
+              loadedCount: books.length,
+            },
+            status: collectionResultsStatus({
+              isError: false,
+              isFetching,
+              isFetchingNextPage: loadMoreState === "loading",
+              isPending: false,
+              isPlaceholderData: isRefreshing,
+            }),
+          }}
+          searchInputRef={searchInputRef}
+          searchResetKey={searchResetKey}
+          selection={{
+            isSelecting: selectionMode,
+            onToggle: selectionMode ? exitSelection : enterSelection,
+          }}
+        />
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-8">
@@ -543,21 +559,25 @@ function EmptyResultsShell({
   );
 }
 
-function NoResults({ conditions, onClearFilters, onClearSearch, reason, tab }: NoResultsProps) {
+function NoResults({ conditions, onClearAll, onClearSearch, reason, tab }: NoResultsProps) {
   const t = useTranslations("lists.details.noResults");
   const tFiltered = useTranslations("lists.details.empty.filtered");
   const tTab = useTranslations("lists.details.empty.tab");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
+
+  const clearAllAction = (
+    <Button onClick={onClearAll} variant="secondary">
+      <UiIcon name="refresh" size={16} />
+      {tFilters("clearAll")}
+    </Button>
+  );
 
   switch (reason) {
     case "filters":
       return (
         <EmptyResultsShell
-          action={
-            <Button onClick={onClearFilters} variant="secondary">
-              <UiIcon name="x" size={16} />
-              {tFiltered("reset")}
-            </Button>
-          }
+          action={clearAllAction}
           description={
             <>
               <p className="text-sm text-muted-foreground">{tFiltered("description")}</p>
@@ -586,7 +606,7 @@ function NoResults({ conditions, onClearFilters, onClearSearch, reason, tab }: N
           action={
             <Button onClick={onClearSearch} variant="secondary">
               <UiIcon name="x" size={16} />
-              {t("clear")}
+              {tSearch("clear")}
             </Button>
           }
           description={<p className="text-sm text-muted-foreground">{t("description")}</p>}
@@ -595,7 +615,7 @@ function NoResults({ conditions, onClearFilters, onClearSearch, reason, tab }: N
         />
       );
     case "tab":
-      return <EmptyResultsShell icon="list" title={tTab(tab)} />;
+      return <EmptyResultsShell action={clearAllAction} icon="list" title={tTab(tab)} />;
     default:
       return assertNever(reason);
   }

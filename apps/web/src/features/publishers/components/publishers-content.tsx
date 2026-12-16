@@ -44,7 +44,6 @@ type PublishersContentProps = {
   onClearAll: () => void;
   onClearSearch: () => void;
   onOpenBooksWithoutPublisher: () => void;
-  onResetFilters: () => void;
   onRetry: () => void;
   onRetrySummary: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
@@ -60,7 +59,6 @@ export function PublishersContent({
   onClearAll,
   onClearSearch,
   onOpenBooksWithoutPublisher,
-  onResetFilters,
   onRetry,
   onRetrySummary,
   retryButtonRef,
@@ -69,6 +67,7 @@ export function PublishersContent({
 }: PublishersContentProps) {
   const t = useTranslations("publishers.states");
   const tBooks = useTranslations("books");
+  const tFilters = useTranslations("common.filters");
   const gridColumns = hasSidebar ? GRID_COLUMNS.withSidebar : GRID_COLUMNS.withoutSidebar;
 
   const errorState = (
@@ -139,13 +138,11 @@ export function PublishersContent({
     case "noFilteredResults":
       return (
         <EmptyState
-          onPrimary={onResetFilters}
-          onSecondary={onClearAll}
+          onPrimary={onClearAll}
           state={{
             desc: t("noFilteredResults.description"),
             illu: "empty-search",
-            primary: { icon: "x", label: t("noFilteredResults.reset") },
-            secondary: { icon: "x", label: t("noFilteredResults.clearAll") },
+            primary: { icon: "x", label: tFilters("clearAll") },
             title: t("noFilteredResults.title"),
           }}
         />

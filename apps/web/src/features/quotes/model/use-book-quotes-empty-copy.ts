@@ -8,6 +8,8 @@ import type { BookQuotesEmptyReason } from "./book-quotes-list-state";
 
 export function useBookQuotesEmptyCopy(): Record<BookQuotesEmptyReason, EmptyStateEntry> {
   const t = useTranslations("quotes");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
 
   return {
     book: {
@@ -19,13 +21,19 @@ export function useBookQuotesEmptyCopy(): Record<BookQuotesEmptyReason, EmptySta
     filters: {
       desc: t("bookTab.emptyFilters.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("bookTab.emptyFilters.clear") },
+      primary: { icon: "refresh", label: tFilters("clearAll") },
       title: t("bookTab.emptyFilters.title"),
+    },
+    mixed: {
+      desc: t("noResults.description"),
+      illu: "empty-search",
+      primary: { icon: "refresh", label: tFilters("clearAll") },
+      title: t("noResults.title"),
     },
     search: {
       desc: t("bookTab.emptySearch.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("toolbar.searchClear") },
+      primary: { icon: "x", label: tSearch("clear") },
       title: t("noResults.title"),
     },
   };

@@ -24,13 +24,15 @@ const SKELETON_COUNT = DEDICATIONS_PAGE_SIZE_DEFAULT;
 type DedicationsContentProps = {
   books: BookView[];
   hasActiveFilters: boolean;
+  hasFiltersBesidesSearch: boolean;
   isError: boolean;
   isPending: boolean;
   isPlaceholderData: boolean;
   libraryPresence: LibraryPresence;
   onAddFirstBook: () => void;
   onChooseBook: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onOpenDedication: (book: BookView) => void;
   onRetry: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
@@ -40,13 +42,15 @@ type DedicationsContentProps = {
 export function DedicationsContent({
   books,
   hasActiveFilters,
+  hasFiltersBesidesSearch,
   isError,
   isPending,
   isPlaceholderData,
   libraryPresence,
   onAddFirstBook,
   onChooseBook,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onOpenDedication,
   onRetry,
   retryButtonRef,
@@ -54,6 +58,8 @@ export function DedicationsContent({
 }: DedicationsContentProps) {
   const t = useTranslations("dedications");
   const tBooks = useTranslations("books");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
 
   const errorState: EmptyStateEntry = {
     desc: t("error.description"),
@@ -79,12 +85,17 @@ export function DedicationsContent({
       const noResultsState: EmptyStateEntry = {
         desc: t("noResults.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: t("noResults.clear") },
+        primary: hasFiltersBesidesSearch
+          ? { icon: "refresh", label: tFilters("clearAll") }
+          : { icon: "x", label: tSearch("clear") },
         title: t("noResults.title"),
       };
       return (
         <RefreshingRegion isRefreshing={isPlaceholderData}>
-          <EmptyState onPrimary={onClearFilters} state={noResultsState} />
+          <EmptyState
+            onPrimary={hasFiltersBesidesSearch ? onClearAll : onClearSearch}
+            state={noResultsState}
+          />
         </RefreshingRegion>
       );
     }

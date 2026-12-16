@@ -1,10 +1,16 @@
 "use client";
 
-import type { LoanContactCounts } from "@app/shared";
+import type { LoanContactCounts, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { CollectionResultsStatusKind } from "@/lib/collection-results";
+
 import { ActiveFilters } from "@/components/catalog/active-filters";
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 
 import type { UseLoanContactsQueryResult } from "../../model/use-loan-contacts-query";
@@ -12,30 +18,38 @@ import type { UseLoanContactsQueryResult } from "../../model/use-loan-contacts-q
 import { useLoanContactsFilterChips } from "../../model/use-loan-contacts-filter-chips";
 import { LoanContactsAdvancedFilters } from "./loan-contacts-advanced-filters";
 
+type LoanContactsResults = {
+  counts: CollectionResultCounts;
+  status: CollectionResultsStatusKind;
+};
+
 type LoanContactsToolbarProps = {
   counts?: LoanContactCounts;
   countsPending?: boolean;
+  onClearAll: () => void;
   query: UseLoanContactsQueryResult;
+  results: LoanContactsResults;
+  searchInputRef: RefObject<Nullable<HTMLInputElement>>;
+  searchResetKey: number;
 };
 
-export function LoanContactsToolbar({ counts, countsPending, query }: LoanContactsToolbarProps) {
+export function LoanContactsToolbar({
+  counts,
+  countsPending,
+  onClearAll,
+  query,
+  results,
+  searchInputRef,
+  searchResetKey,
+}: LoanContactsToolbarProps) {
   const t = useTranslations("loans.contactsPage.toolbar");
+  const tResults = useTranslations("loans.contactsPage.results");
   const chips = useLoanContactsFilterChips({ setState: query.setState, state: query.state });
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2 sm:gap-3">
-        <div className="min-w-0 flex-1">
-          <DebouncedSearchInput
-            clearLabel={t("searchClear")}
-            label={t("searchLabel")}
-            onClear={() => query.setSearch("")}
-            onSearch={query.setSearch}
-            placeholder={t("searchPlaceholder")}
-            value={query.state.q}
-          />
-        </div>
-
+    <CollectionToolbar
+      activeFilters={<ActiveFilters chips={chips} onClearAll={onClearAll} />}
+      filters={
         <LoanContactsAdvancedFilters
           activeCount={query.activeFilterCount}
           counts={counts}
@@ -43,9 +57,33 @@ export function LoanContactsToolbar({ counts, countsPending, query }: LoanContac
           setState={query.setState}
           status={query.status}
         />
-      </div>
-
-      <ActiveFilters chips={chips} onClearAll={query.clearQuery} />
-    </div>
+      }
+      results={
+        <CollectionResultsStatus
+          counts={results.counts}
+          hasCriteria={query.hasActiveQuery}
+          labels={{
+            found: (count) => tResults("found", { count }),
+            foundPartial: ({ loaded, total }) => tResults("foundPartial", { loaded, total }),
+            partial: ({ loaded, total }) => tResults("partial", { loaded, total }),
+            total: (count) => tResults("total", { count }),
+          }}
+          status={results.status}
+        />
+      }
+      search={
+        <DebouncedSearchInput
+          inputRef={searchInputRef}
+          label={t("searchLabel")}
+          onClear={() => query.setSearch("")}
+          onSearch={query.setSearch}
+          placeholder={t("searchPlaceholder")}
+          resetKey={searchResetKey}
+          size="collection"
+          value={query.state.q}
+        />
+      }
+      variant="full"
+    />
   );
 }

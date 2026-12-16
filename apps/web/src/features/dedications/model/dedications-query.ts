@@ -40,22 +40,28 @@ export const dedicationsQueryParsers = {
   view: parseAsStringLiteral(DEDICATION_VIEW_MODES).withDefault(DEDICATION_VIEW_DEFAULT),
 };
 
+export type DedicationAdvancedFilters = Pick<DedicationsQueryState, "genre">;
+
 export type DedicationsQueryState = inferParserType<typeof dedicationsQueryParsers>;
+
+export const DEDICATION_ADVANCED_DEFAULTS: DedicationAdvancedFilters = { genre: "" };
 
 export const DEDICATIONS_FILTERS_RESET = {
   filter: null,
   genre: null,
   search: null,
-  sort: null,
 } satisfies Partial<Record<keyof DedicationsQueryState, null>>;
 
 export function hasActiveDedicationFilters(state: DedicationsQueryState): boolean {
-  return (
-    state.filter !== DEDICATION_FILTER_DEFAULT ||
-    state.genre !== "" ||
-    state.search.trim() !== "" ||
-    state.sort !== DEDICATION_SORT_DEFAULT
-  );
+  return hasActiveDedicationSearch(state) || hasDedicationFiltersBesidesSearch(state);
+}
+
+export function hasActiveDedicationSearch(state: DedicationsQueryState): boolean {
+  return state.search.trim() !== "";
+}
+
+export function hasDedicationFiltersBesidesSearch(state: DedicationsQueryState): boolean {
+  return state.filter !== DEDICATION_FILTER_DEFAULT || state.genre !== "";
 }
 
 export function toDedicationsParams(state: DedicationsQueryState): DedicationsListParams {

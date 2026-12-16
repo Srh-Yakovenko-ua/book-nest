@@ -60,6 +60,8 @@ const advanced = messages.loans.history.advancedFilters;
 const quickFilters = messages.loans.history.quickFilters;
 const contactDrawer = messages.loans.contactDrawer;
 const filters = messages.common.filters;
+const collection = messages.common.collection;
+const listHeading = messages.loans.pages.history.listHeading;
 
 const requests: RecordedRequest[] = [];
 
@@ -166,7 +168,7 @@ describe("LoanHistoryView states", () => {
     expect(routerPush).toHaveBeenCalledWith("/loans/borrowed");
   });
 
-  it("keeps the cards, the toolbar and the clear action when the filters match nothing", async () => {
+  it("keeps the cards, the toolbar and the clear-search action when the search matches nothing", async () => {
     mockHistory([]);
 
     renderHistory("?q=нічого");
@@ -174,7 +176,8 @@ describe("LoanHistoryView states", () => {
     expect(await screen.findByText(copy.states.noResults.title)).toBeInTheDocument();
     expect(screen.getByText(copy.cards.total.label)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: new RegExp(filters.trigger) })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.states.noResults.clear })).toBeInTheDocument();
+    const list = screen.getByRole("region", { name: listHeading });
+    expect(within(list).getByRole("button", { name: collection.search.clear })).toBeInTheDocument();
     expect(lastListUrl()).toContain(`search=${encodeURIComponent("нічого")}`);
   });
 
@@ -184,13 +187,29 @@ describe("LoanHistoryView states", () => {
     renderHistory("?q=нічого&result=late&type=lent_to_someone");
 
     await screen.findByText(copy.states.noResults.title);
-    await userEvent.click(screen.getByRole("button", { name: copy.states.noResults.clear }));
+    const list = screen.getByRole("region", { name: listHeading });
+    await userEvent.click(within(list).getByRole("button", { name: filters.clearAll }));
 
     await waitFor(() => {
       expect(lastListUrl()).not.toContain("search=");
     });
     expect(lastListUrl()).toContain("result=all");
     expect(lastListUrl()).not.toContain("type=");
+  });
+
+  it("clears search and filters from the no-results action in one URL update and keeps the sort", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    mockHistory([]);
+
+    renderHistory("?q=нічого&result=late&type=lent_to_someone&sort=title_asc", onUrlUpdate);
+
+    await screen.findByText(copy.states.noResults.title);
+    const list = screen.getByRole("region", { name: listHeading });
+    await userEvent.click(within(list).getByRole("button", { name: filters.clearAll }));
+
+    await waitFor(() => {
+      expect(events.map((event) => event.searchParams.toString())).toEqual(["sort=title_asc"]);
+    });
   });
 
   it("announces that the history is loading while the first page is in flight", async () => {
@@ -257,16 +276,15 @@ describe("LoanHistoryView states", () => {
     expect(document.body).not.toHaveFocus();
   });
 
-  it("hides the toolbar and the sidebar while the history cannot be loaded", async () => {
+  it("keeps the toolbar but hides the sidebar while the history cannot be loaded", async () => {
     server.listStatus = 500;
     mockHistory([historyItem()]);
 
     renderHistory();
 
     await screen.findByText(copy.states.error.title);
-    expect(
-      screen.queryByRole("button", { name: new RegExp(filters.trigger) }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(filters.trigger) })).toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 });
@@ -496,7 +514,7 @@ describe("LoanHistoryView toolbar", () => {
     renderHistory();
 
     await findRow("Дюна");
-    await pickOption(copy.toolbar.sortLabel, copy.sort.options.all.duration_desc);
+    await pickOption(collection.sort.label, copy.sort.options.all.duration_desc);
 
     await waitFor(() => {
       expect(lastListUrl()).toContain("sort=duration_desc");
@@ -509,7 +527,7 @@ describe("LoanHistoryView toolbar", () => {
     renderHistory("?type=lent_to_someone");
 
     await findRow("Дюна");
-    await userEvent.click(screen.getByRole("combobox", { name: copy.toolbar.sortLabel }));
+    await userEvent.click(screen.getByRole("combobox", { name: collection.sort.label }));
 
     expect(
       await screen.findByRole("option", { name: copy.sort.options.lent_to_someone.loan_date_desc }),
@@ -517,6 +535,24 @@ describe("LoanHistoryView toolbar", () => {
     expect(
       screen.queryByRole("option", { name: copy.sort.options.all.loan_date_desc }),
     ).not.toBeInTheDocument();
+  });
+
+  it("puts the sort ahead of the filters in the toolbar", async () => {
+    mockHistory([historyItem()]);
+
+    renderHistory();
+
+    await findRow("Дюна");
+    const filtersTrigger = screen.getByRole("button", { name: new RegExp(filters.trigger) });
+    const sortControls = [
+      screen.getByRole("button", { name: new RegExp(`^${collection.sort.label}: `) }),
+      screen.getByRole("combobox", { name: collection.sort.label }),
+    ];
+    for (const sortControl of sortControls) {
+      expect(sortControl.compareDocumentPosition(filtersTrigger)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
   });
 
   it("sends the typed query once the reader stops typing", async () => {
@@ -768,7 +804,9 @@ describe("LoanHistoryView active filters", () => {
       `?q=дюна&type=lent_to_someone&contactId=${CONTACT_IDS.olena}&from=2026-01-01&to=2026-12-31&loanFrom=2026-02-01`,
     );
 
-    expect(await screen.findByText(searchChip("дюна"))).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue(
+      "дюна",
+    );
     expect(screen.getByText(activeFilters.direction.lent_to_someone)).toBeInTheDocument();
     expect(await screen.findByText(personChip("Олена"))).toBeInTheDocument();
     expect(screen.getByText(activeFilters.returnedPreset.thisYear)).toBeInTheDocument();
@@ -777,6 +815,8 @@ describe("LoanHistoryView active filters", () => {
         activeFilters.loanDateFrom.lent_to_someone.replace("{value}", "1 лют. 2026 р."),
       ),
     ).toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: filters.activeLabel });
+    expect(within(chips).queryByText(/дюна/i)).not.toBeInTheDocument();
   });
 
   it("leaves the picked outcome to the quick filters", async () => {
@@ -811,20 +851,21 @@ describe("LoanHistoryView active filters", () => {
     expect(lastListUrl()).toContain(`contactId=${CONTACT_IDS.olena}`);
   });
 
-  it("clears the search from its own chip without touching the filters", async () => {
+  it("clears the search from its field without touching the filters", async () => {
     mockHistory([historyItem()]);
 
     renderHistory("?q=дюна&type=lent_to_someone");
 
-    const searchLabel = searchChip("дюна");
-    await screen.findByText(searchLabel);
-    await userEvent.click(
-      screen.getByRole("button", { name: filters.removeFilter.replace("{label}", searchLabel) }),
-    );
+    await findRow("Дюна");
+    const search = screen.getByRole("textbox", { name: copy.toolbar.searchLabel });
+    expect(search).toHaveValue("дюна");
+    await userEvent.click(screen.getByRole("button", { name: collection.search.clear }));
 
     await waitFor(() => {
-      expect(screen.queryByText(searchLabel)).not.toBeInTheDocument();
+      expect(lastListUrl()).not.toContain("search=");
     });
+    expect(search).toHaveValue("");
+    expect(lastListUrl()).toContain("type=lent_to_someone");
     expect(screen.getByText(activeFilters.direction.lent_to_someone)).toBeInTheDocument();
   });
 
@@ -943,7 +984,7 @@ describe("LoanHistoryView result count", () => {
 
     renderHistory();
 
-    expect(await screen.findByText(shownCount(10, 12))).toBeInTheDocument();
+    expect(await screen.findByText("Показано 10 з 12 позик")).toBeInTheDocument();
   });
 
   it("grows the count when the next page scrolls into view", async () => {
@@ -951,10 +992,39 @@ describe("LoanHistoryView result count", () => {
 
     renderHistory();
 
-    await screen.findByText(shownCount(10, 12));
+    await screen.findByText("Показано 10 з 12 позик");
     viewport.enterViewport();
 
-    expect(await screen.findByText(shownCount(12, 12))).toBeInTheDocument();
+    expect(await screen.findByText("12 позик")).toBeInTheDocument();
+  });
+
+  it("says the count is updating while a new outcome loads instead of the previous total", async () => {
+    const resultCounts = { all: 12, late: 3, no_due_date: 0, on_time: 9 };
+    const latePage = {
+      items: historyItems(3).map((loan) => historyItem({ ...loan, historyResult: "late" })),
+      page: 1,
+      pagesCount: 1,
+      pageSize: 10,
+      resultCounts,
+      totalCount: 3,
+    };
+    mockHistory(historyItems(12), { resultCounts });
+    renderHistory();
+    await screen.findByText("Показано 10 з 12 позик");
+
+    let deliverLatePage = () => {};
+    server.listReply = new Promise<Response>((resolve) => {
+      deliverLatePage = () => resolve(jsonResponse(latePage));
+    });
+    await userEvent.click(chip(quickFilters.late));
+
+    expect(await screen.findByText(collection.results.updating)).toBeInTheDocument();
+    expect(screen.queryByText("Показано 10 з 12 позик")).not.toBeInTheDocument();
+
+    deliverLatePage();
+
+    expect(await screen.findByText("Знайдено 3 позики")).toBeInTheDocument();
+    expect(screen.queryByText(collection.results.updating)).not.toBeInTheDocument();
   });
 
   it("says nothing while the first page is in flight", async () => {
@@ -1636,7 +1706,7 @@ describe("LoanHistoryView pagination", () => {
     renderHistory();
 
     await findRow("Книга 1");
-    expect(screen.getByText(shownCount(10, 12))).toBeInTheDocument();
+    expect(screen.getByText("Показано 10 з 12 позик")).toBeInTheDocument();
     expect(screen.queryByText("Книга 11")).not.toBeInTheDocument();
   });
 
@@ -2109,14 +2179,6 @@ function renderHistory(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {
       <LoanHistoryView />
     </NuqsTestingAdapter>,
   );
-}
-
-function searchChip(query: string): string {
-  return activeFilters.search.replace("{query}", query);
-}
-
-function shownCount(shown: number, total: number): string {
-  return `Показано ${shown} із ${total} позик`;
 }
 
 function trackUrl() {

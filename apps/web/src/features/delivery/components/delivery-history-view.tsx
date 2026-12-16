@@ -12,7 +12,7 @@ import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
-import { pageTabsTriggerId } from "@/components/page-tabs";
+import { PageTabs, pageTabsTriggerId } from "@/components/page-tabs";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { TitleLeaf } from "@/components/title-leaf";
@@ -24,21 +24,23 @@ import { cn } from "@/lib/utils";
 import type { HistoryOrderCardModel } from "../model/history-order-card-model";
 import type { DeliveryHistoryTab } from "../model/history-params";
 
-import { DELIVERY_HISTORY_PANEL_ID } from "../model/history-params";
+import { DELIVERY_HISTORY_PANEL_ID, DELIVERY_HISTORY_TABS } from "../model/history-params";
 
 export type HistoryContent =
   | { isRefreshing: boolean; items: HistoryOrderCardModel[]; kind: "ready" }
-  | { isRefreshing: boolean; kind: "filtered-empty" }
+  | { isRefreshing: boolean; kind: "filtered-empty"; reset: "all" | "search" }
   | { kind: "empty" }
   | { kind: "error" }
   | { kind: "loading" };
 
 type DeliveryHistoryViewProps = {
   content: HistoryContent;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onGoToInTransit: () => void;
   onLoadMore: () => void;
-  onResetFilters: () => void;
   onRetry: () => void;
+  onTabChange: (tab: DeliveryHistoryTab) => void;
   pagination: {
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
@@ -46,6 +48,7 @@ type DeliveryHistoryViewProps = {
   };
   refetchError: Nullable<RefetchErrorState>;
   renderCard: (model: HistoryOrderCardModel) => ReactNode;
+  showTabs: boolean;
   showToolbar: boolean;
   sidebar?: ReactNode;
   summary: ReactNode;
@@ -57,13 +60,16 @@ const SKELETON_COUNT = 4;
 
 export function DeliveryHistoryView({
   content,
+  onClearAll,
+  onClearSearch,
   onGoToInTransit,
   onLoadMore,
-  onResetFilters,
   onRetry,
+  onTabChange,
   pagination,
   refetchError,
   renderCard,
+  showTabs,
   showToolbar,
   sidebar,
   summary,
@@ -71,6 +77,7 @@ export function DeliveryHistoryView({
   toolbar,
 }: DeliveryHistoryViewProps) {
   const t = useTranslations("delivery.history");
+  const tTabs = useTranslations("delivery.history.tabs");
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
 
@@ -90,12 +97,28 @@ export function DeliveryHistoryView({
         {summary}
       </header>
 
-      {showToolbar ? toolbar : null}
+      {showTabs || showToolbar ? (
+        <div className="flex flex-col gap-4">
+          {showTabs ? (
+            <PageTabs
+              ariaLabel={tTabs("label")}
+              items={DELIVERY_HISTORY_TABS.map((value) => ({ label: tTabs(value), value }))}
+              onValueChange={(next) => {
+                const match = DELIVERY_HISTORY_TABS.find((value) => value === next);
+                if (match !== undefined) onTabChange(match);
+              }}
+              panelId={DELIVERY_HISTORY_PANEL_ID}
+              value={tab}
+            />
+          ) : null}
+          {showToolbar ? toolbar : null}
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <div
           className={cn("flex min-w-0 flex-1 flex-col gap-6", RETRY_FOCUS_RING.aroundHiddenHeading)}
-          {...(showToolbar
+          {...(showTabs
             ? {
                 "aria-labelledby": pageTabsTriggerId(DELIVERY_HISTORY_PANEL_ID, tab),
                 id: DELIVERY_HISTORY_PANEL_ID,
@@ -109,9 +132,10 @@ export function DeliveryHistoryView({
           <RefetchErrorBanner state={refetchError} />
           <HistoryContentArea
             content={content}
+            onClearAll={onClearAll}
+            onClearSearch={onClearSearch}
             onGoToInTransit={onGoToInTransit}
             onLoadMore={onLoadMore}
-            onResetFilters={onResetFilters}
             onRetry={withRetryFocus(onRetry)}
             pagination={pagination}
             renderCard={renderCard}
@@ -127,9 +151,10 @@ export function DeliveryHistoryView({
 
 function HistoryContentArea({
   content,
+  onClearAll,
+  onClearSearch,
   onGoToInTransit,
   onLoadMore,
-  onResetFilters,
   onRetry,
   pagination,
   renderCard,
@@ -138,15 +163,17 @@ function HistoryContentArea({
 }: Pick<
   DeliveryHistoryViewProps,
   | "content"
+  | "onClearAll"
+  | "onClearSearch"
   | "onGoToInTransit"
   | "onLoadMore"
-  | "onResetFilters"
   | "onRetry"
   | "pagination"
   | "renderCard"
   | "tab"
 > & { retryButtonRef: Ref<HTMLButtonElement> }) {
   const t = useTranslations("delivery.history");
+  const tCommon = useTranslations("common");
 
   if (content.kind === "error") {
     const errorState: EmptyStateEntry = {
@@ -189,12 +216,21 @@ function HistoryContentArea({
     const filteredState: EmptyStateEntry = {
       desc: t("states.filteredEmpty.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("states.filteredEmpty.reset") },
+      primary: {
+        icon: "x",
+        label:
+          content.reset === "search"
+            ? tCommon("collection.search.clear")
+            : tCommon("filters.clearAll"),
+      },
       title: t("states.filteredEmpty.title"),
     };
     return (
       <RefreshingRegion isRefreshing={content.isRefreshing}>
-        <EmptyState onPrimary={onResetFilters} state={filteredState} />
+        <EmptyState
+          onPrimary={content.reset === "search" ? onClearSearch : onClearAll}
+          state={filteredState}
+        />
       </RefreshingRegion>
     );
   }

@@ -24,6 +24,9 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const emptyTitle = messages.lists.catalog.empty.title;
+const catalog = messages.lists.catalog;
+const { clearAll } = messages.common.filters;
+const clearSearch = messages.common.collection.search.clear;
 
 type ViewProps = Parameters<typeof AllListsView>[0];
 
@@ -31,6 +34,7 @@ function renderView(overrides: Partial<ViewProps> = {}) {
   const props: ViewProps = {
     allShownLabel: "Усі списки показано",
     hasActiveFilters: false,
+    hasActiveSearch: false,
     hasAnyLists: true,
     hasNextPage: false,
     isError: false,
@@ -40,7 +44,8 @@ function renderView(overrides: Partial<ViewProps> = {}) {
     isRefreshing: false,
     lists: [makeCustomListCard()],
     loadMoreErrorLabel: "Не вдалося завантажити ще списки",
-    onClearFilters: vi.fn(),
+    onClearAll: vi.fn(),
+    onClearSearch: vi.fn(),
     onCreateList: vi.fn(),
     onDeleteList: vi.fn(),
     onEditList: vi.fn(),
@@ -94,13 +99,13 @@ describe("AllListsView", () => {
     expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
   });
 
-  it("shows an error alert with a retry action and hides the toolbar", async () => {
+  it("shows an error alert with a retry action and keeps the toolbar", async () => {
     const onRetry = vi.fn();
     renderView({ isError: true, lists: [], onRetry });
 
     const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("Не вдалося завантажити списки")).toBeInTheDocument();
-    expect(screen.queryByText("TOOLBAR")).not.toBeInTheDocument();
+    expect(within(alert).getByText(catalog.error.title)).toBeInTheDocument();
+    expect(screen.getByText("TOOLBAR")).toBeInTheDocument();
 
     await userEvent.click(within(alert).getByRole("button", { name: "Спробувати ще раз" }));
 
@@ -126,15 +131,37 @@ describe("AllListsView", () => {
     expect(screen.queryByRole("button", { name: "Перейти до всіх книг" })).not.toBeInTheDocument();
   });
 
-  it("offers to clear the filters when nothing matches", async () => {
-    const onClearFilters = vi.fn();
-    renderView({ hasActiveFilters: true, hasAnyLists: true, lists: [], onClearFilters });
+  it("offers to clear everything when a filter matches nothing", async () => {
+    const onClearAll = vi.fn();
+    const onClearSearch = vi.fn();
+    renderView({
+      hasActiveFilters: true,
+      hasActiveSearch: true,
+      hasAnyLists: true,
+      lists: [],
+      onClearAll,
+      onClearSearch,
+    });
 
-    expect(screen.getByText("Нічого не знайдено")).toBeInTheDocument();
+    expect(screen.getByText(catalog.noResults.title)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: clearAll }));
 
-    expect(onClearFilters).toHaveBeenCalledOnce();
+    expect(onClearAll).toHaveBeenCalledOnce();
+    expect(onClearSearch).not.toHaveBeenCalled();
+  });
+
+  it("offers to clear only the search when the search alone matches nothing", async () => {
+    const onClearAll = vi.fn();
+    const onClearSearch = vi.fn();
+    renderView({ hasActiveSearch: true, hasAnyLists: true, lists: [], onClearAll, onClearSearch });
+
+    expect(screen.queryByRole("button", { name: clearAll })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: clearSearch }));
+
+    expect(onClearSearch).toHaveBeenCalledOnce();
+    expect(onClearAll).not.toHaveBeenCalled();
   });
 
   it("loads the next page once the sentinel reaches the viewport", () => {
@@ -167,12 +194,19 @@ describe("AllListsView", () => {
     expect(screen.getByText("Усі списки показано")).toBeInTheDocument();
   });
 
-  it("shows the summary cards once lists are loaded and hides them on error", () => {
+  it("shows the summary cards once lists are loaded and keeps them on error", () => {
     const { unmount } = renderView();
     expect(screen.getByText("SUMMARY")).toBeInTheDocument();
     unmount();
 
     renderView({ isError: true, lists: [] });
+    expect(screen.getByText("SUMMARY")).toBeInTheDocument();
+  });
+
+  it("hides the summary and the toolbar when there are no lists at all", () => {
+    renderView({ hasAnyLists: false, lists: [] });
+
     expect(screen.queryByText("SUMMARY")).not.toBeInTheDocument();
+    expect(screen.queryByText("TOOLBAR")).not.toBeInTheDocument();
   });
 });

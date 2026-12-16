@@ -43,6 +43,8 @@ const translateGoals = createTranslator({ locale: "uk", messages, namespace: "go
 
 const catalogCopy = messages.goals.catalog;
 
+const collectionCopy = messages.common.collection;
+
 const SUCCESS_RATE_EXPLANATION =
   "Рахуються виконані й прострочені цілі, також в архіві. Активні й заархівовані до підсумку не рахуються.";
 
@@ -189,7 +191,7 @@ describe("GoalsCatalog pagination", () => {
     ]);
   });
 
-  it("starts over without a cursor when the status changes and pushes it to history", async () => {
+  it("starts over without a cursor when the status changes and replaces the history entry", async () => {
     const events: UrlUpdateEvent[] = [];
     respondToCatalog = twoPageCatalog;
 
@@ -210,7 +212,7 @@ describe("GoalsCatalog pagination", () => {
     );
     expect(firstExpiredRequest?.searchParams.has("cursor")).toBe(false);
     expect(events.at(-1)?.searchParams.get("status")).toBe("expired");
-    expect(events.at(-1)?.options.history).toBe("push");
+    expect(events.at(-1)?.options.history).toBe("replace");
   });
 });
 
@@ -576,15 +578,15 @@ describe("GoalsCatalog empty archive", () => {
     respondToCatalog = () => jsonResponse(catalogPage([]));
   });
 
-  it("tells a reader without goals the archive is empty and hides the toolbar", async () => {
+  it("tells a reader without goals the archive is empty and keeps the toolbar", async () => {
     renderCatalog("status=archived");
 
     expect(await screen.findByRole("heading", { name: archivedTitle })).toBeInTheDocument();
     expect(screen.getByText(noGoalsFiltered.description)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: filteredEmpty.showAll })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: catalogCopy.create })).not.toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: filters.archived })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: sort.label })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: filters.archived })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: sort.label })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: kpi.label })).not.toBeInTheDocument();
   });
 
@@ -649,5 +651,43 @@ describe("GoalsCatalog empty archive", () => {
     renderCatalog("status=archived");
 
     expect(await screen.findByRole("link", { name: archivedGoalName })).toBeInTheDocument();
+  });
+});
+
+describe("GoalsCatalog controls while loading", () => {
+  it("keeps the status chips usable while the goals of a newly picked status load", async () => {
+    const answer = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(String(input), "http://localhost").searchParams.get("status") === "expired"
+        ? new Promise<Response>(() => undefined)
+        : answer?.(input, init),
+    );
+    renderCatalog();
+    await screen.findByRole("link", { name: "Осінній марафон" });
+
+    await userEvent.click(screen.getByRole("radio", { name: catalogCopy.filters.expired }));
+
+    expect(await screen.findByRole("generic", { busy: true })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Осінній марафон" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("radio", { name: catalogCopy.filters.active }));
+
+    await waitFor(() =>
+      expect(catalogPageRequests().at(-1)?.searchParams.get("status")).toBe("active"),
+    );
+  });
+});
+
+describe("GoalsCatalog narrow-screen sort", () => {
+  it("opens the sort sheet from the sort button with the current order picked", async () => {
+    renderCatalog();
+    await screen.findByRole("link", { name: "Осінній марафон" });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${catalogCopy.sort.label}: `) }),
+    );
+
+    const sheet = await screen.findByRole("dialog", { name: collectionCopy.sort.sheetTitle });
+    expect(within(sheet).getByRole("radio", { name: catalogCopy.sort.created_desc })).toBeChecked();
   });
 });

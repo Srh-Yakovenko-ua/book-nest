@@ -48,6 +48,7 @@ const UNLINKED_BOOK_ID = "9c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 
 const copy = messages.notes.characterTab;
 const addNote = messages.notes.archive.addNote;
+const filters = messages.common.filters;
 const hub = messages.characters.page.hub;
 
 const NOTES_TAB = new RegExp(`^${messages.characters.facts.tabs.notes}`, "u");
@@ -279,6 +280,36 @@ describe("CharacterHubNotes with several books in the URL", () => {
     const panel = within(await findNotesPanel());
 
     expect(await panel.findByRole("combobox", { name: hub.bookContext.label })).toHaveTextContent(
+      "Вибрані книги (2)",
+    );
+  });
+
+  it("shows the chosen books in the select only, never as an active filter chip", async () => {
+    showPage(`${SEVERAL_BOOKS_SEARCH}&noteCategory=plot`);
+    const panel = within(await findNotesPanel());
+    await panel.findByText(firstBookNote.text);
+
+    const active = within(panel.getByRole("group", { name: filters.activeLabel }));
+    const removeFilter = new RegExp(`^${filters.removeFilter.replace("{label}", "")}`, "u");
+    expect(active.getAllByRole("button", { name: removeFilter })).toHaveLength(1);
+    expect(panel.getAllByText(/Вибрані книги/u)).toHaveLength(1);
+  });
+
+  it("keeps the chosen books, the sort and the tab when every criterion is cleared", async () => {
+    const lastUrl = showPage(`${SEVERAL_BOOKS_SEARCH}&noteCategory=plot&noteSort=oldest`);
+    const panel = within(await findNotesPanel());
+    const active = within(await panel.findByRole("group", { name: filters.activeLabel }));
+
+    await userEvent.click(active.getByRole("button", { name: filters.clearAll }));
+
+    await waitFor(() =>
+      expect(lastUrl()).toEqual({
+        noteBook: `${FIRST_BOOK.id},${SECOND_BOOK.id}`,
+        noteSort: "oldest",
+        tab: "notes",
+      }),
+    );
+    expect(panel.getByRole("combobox", { name: hub.bookContext.label })).toHaveTextContent(
       "Вибрані книги (2)",
     );
   });

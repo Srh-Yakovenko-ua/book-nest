@@ -138,6 +138,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function listParams(): URLSearchParams {
+  return new URL(listRequests().at(-1) ?? "", "http://localhost").searchParams;
+}
+
 function listRequests(): string[] {
   return fetchMock.mock.calls
     .map(([url]) => String(url))
@@ -841,5 +845,49 @@ describe("DeliveryInTransit shipment next step", () => {
     );
 
     await waitFor(() => expect(queryClient.getQueryState(statisticsKey)?.isInvalidated).toBe(true));
+  });
+});
+
+describe("DeliveryInTransit criteria reset", () => {
+  it("keeps the search on screen when the first load fails", async () => {
+    respondToList = () => jsonResponse({}, 500);
+    renderPage();
+
+    expect(await screen.findByText(messages.delivery.states.error.title)).toBeInTheDocument();
+    const search = screen.getByRole("textbox", { name: messages.delivery.search.label });
+    expect(search).toBeInTheDocument();
+  });
+
+  it.each([
+    { action: "toolbar", index: 0 },
+    { action: "no-results state", index: 1 },
+  ])("clears search and quick filter from the $action, keeping the sort", async ({ index }) => {
+    const clearAllLabel = messages.common.filters.clearAll;
+    respondToList = () => jsonResponse(makeDeliveryInTransitPage([]));
+    renderPage("?q=Амадока&filter=delayed&sort=newest_orders");
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: clearAllLabel })).toHaveLength(2),
+    );
+    const action = screen.getAllByRole("button", { name: clearAllLabel }).at(index);
+    if (action === undefined) throw new Error(`no clear-all action ${index}`);
+    await userEvent.click(action);
+
+    await waitFor(() => expect(listParams().get("filter")).toBe("all"));
+    expect(listParams().has("search")).toBe(false);
+    expect(listParams().get("sort")).toBe("newest_orders");
+  });
+
+  it("offers only to clear the search when the search alone finds nothing", async () => {
+    respondToList = () => jsonResponse(makeDeliveryInTransitPage([]));
+    renderPage("?q=Амадока");
+
+    const clearSearchLabel = messages.common.collection.search.clear;
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: clearSearchLabel })).toHaveLength(2),
+    );
+    expect(
+      screen.queryByRole("button", { name: messages.common.filters.clearAll }),
+    ).not.toBeInTheDocument();
   });
 });
