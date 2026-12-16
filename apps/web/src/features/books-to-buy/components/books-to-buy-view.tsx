@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { SummaryCards } from "@/components/catalog/summary-cards";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
@@ -23,6 +24,7 @@ import { useGenres } from "@/features/genres";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { withPresenceRetry } from "@/lib/collection-presence";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -34,16 +36,16 @@ import { useWishlistQuery } from "../model/use-wishlist-query";
 import { BooksToBuyContent } from "./books-to-buy-content";
 import { BooksToBuyOverviewPanel } from "./books-to-buy-overview-panel";
 import { BooksToBuySidebar } from "./books-to-buy-sidebar";
-import { BooksToBuyToolbar, BooksToBuyToolbarSkeleton } from "./books-to-buy-toolbar";
+import { BooksToBuyToolbar } from "./books-to-buy-toolbar";
 
 type WishlistSummaryKey = "books" | "missingFromSeries" | "nextInSeries" | "waitingLong";
 
 export function BooksToBuyView() {
   const t = useTranslations("booksToBuy");
   const tUnit = useTranslations("books.library.summary");
-  const tCommon = useTranslations("common");
   const router = useRouter();
   const wishlist = useWishlistQuery();
+  const wishlistQuery = useWishlist(wishlist.listParams);
   const {
     data,
     isLoadingError,
@@ -52,13 +54,15 @@ export function BooksToBuyView() {
     isRefetchError,
     isRefetching,
     refetch,
-  } = useWishlist(wishlist.listParams);
+  } = wishlistQuery;
   const facets = useWishlistFacets();
   const libraryPresence = useLibraryPresence();
   const genres = useGenres();
   const bookFacets = useBookFacets("wishlist");
   const selectedTags = useSelectedTagsLookup(wishlist.state.tag);
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const resultsRegionRef = useRef<HTMLElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsRegionRef);
 
@@ -98,7 +102,31 @@ export function BooksToBuyView() {
 
   const onAddBook = () => router.push(bookCreateHref({ ownershipStatus: "want_to_buy" }));
   const showOverview = !isLoadingError && (isPending || allBooks.length > 0);
-  const hasAnyBooks = allBooks.length > 0 || wishlist.hasActiveFilters || wishlist.hasActiveSearch;
+  const hasCriteria = wishlist.hasActiveFilters || wishlist.hasActiveSearch;
+  const hasAnyBooks = allBooks.length > 0 || hasCriteria;
+  const resultCounts: CollectionResultCounts =
+    data === undefined
+      ? {}
+      : {
+          baseTotal: data.totalBooksCount,
+          filteredTotal: hasCriteria ? data.books.length : undefined,
+          loadedCount: data.books.length,
+        };
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    wishlist.clearAll();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    wishlist.clearSearch();
+    searchInputRef.current?.focus();
+  }
   const isLoadingResults = isPending || (isPlaceholderData && !hasAnyBooks);
   const showHeaderAddBook =
     isLoadingError || isLoadingResults || hasAnyBooks || libraryPresence.kind !== "ready";
@@ -203,26 +231,20 @@ export function BooksToBuyView() {
         isPending={isPending}
         toolbar={
           <BooksToBuyToolbar
-            activeFilterCount={wishlist.activeFilterCount}
-            activeFilters={<ActiveFilters chips={filterChips} onClearAll={wishlist.clearAll} />}
-            counterLabel={
-              isPlaceholderData
-                ? tCommon("updating")
-                : t("counter", {
-                    shown: allBooks.length,
-                    total: data?.totalBooksCount ?? allBooks.length,
-                  })
-            }
+            filterChips={filterChips}
+            onClearAll={clearAll}
+            onClearSearch={wishlist.clearSearch}
             onRememberEntity={rememberEntity}
-            onSearchChange={wishlist.setSearch}
-            onSortChange={wishlist.setSort}
-            onViewChange={wishlist.setView}
+            query={wishlist}
             resolveEntityName={resolveEntityName}
-            setState={wishlist.setState}
-            sort={wishlist.sort}
-            state={wishlist.state}
+            results={{
+              counts: resultCounts,
+              hasCriteria,
+              status: collectionResultsStatus(wishlistQuery),
+            }}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
             storeOptions={storeOptions}
-            view={wishlist.view}
           />
         }
       />
@@ -241,6 +263,7 @@ export function BooksToBuyView() {
           />
           <BooksToBuyContent
             books={allBooks}
+            hasActiveFilters={wishlist.hasActiveFilters}
             hasAnyBooks={hasAnyBooks}
             isError={isLoadingError}
             isPending={isLoadingResults}
@@ -250,7 +273,8 @@ export function BooksToBuyView() {
               wrapRetry: withRetryFocus,
             })}
             onAddBook={onAddBook}
-            onClearFilters={wishlist.clearAll}
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
             onOpenLibrary={() => router.push("/books")}
             onRetry={withRetryFocus(() => void refetch())}
             retryButtonRef={retryButtonRef}
@@ -274,8 +298,9 @@ function ToolbarSlot({
   isPending: boolean;
   toolbar: ReactNode;
 }) {
-  if (isError) return null;
-  if (isPending) return <BooksToBuyToolbarSkeleton />;
-  if (!hasAnyBooks) return null;
+  if (isPending) {
+    return <CollectionToolbarSkeleton filters results search sort variant="full" view />;
+  }
+  if (!isError && !hasAnyBooks) return null;
   return toolbar;
 }

@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,8 @@ export function LoanContactsView() {
   const list = useLoanContactsList(query.listParams);
   const contactDrawer = useLoanContactDrawer();
   const [isCreating, setIsCreating] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const resultsRegionRef = useRef<HTMLElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsRegionRef);
   const { createButtonRef, focusCreateButtonOnClose } = useCreateButtonFocus();
@@ -47,9 +50,25 @@ export function LoanContactsView() {
   const loadedPages = list.data?.pages ?? [];
   const items = loadedPages.flatMap((page) => page.items);
   const counts: Nullable<LoanContactCounts> = loadedPages[0]?.counts ?? null;
-  const baseTotal = query.hasActiveQuery ? undefined : counts?.all;
+  const baseTotal = query.hasActiveQuery || list.isPlaceholderData ? undefined : counts?.all;
   const chrome = collectionChrome({ baseTotal, hasQuery: query.hasActiveQuery });
   const isBaseEmpty = baseTotal === 0;
+
+  function clearAllCriteria() {
+    query.clearQuery();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllAndFocusSearch() {
+    clearAllCriteria();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchAndFocus() {
+    query.setSearch("");
+    setSearchResetKey((key) => key + 1);
+    searchInputRef.current?.focus();
+  }
 
   function handleResolved({ contact, kind }: LoanContactResolution) {
     setIsCreating(false);
@@ -89,7 +108,25 @@ export function LoanContactsView() {
         <LoanContactsToolbar
           counts={counts ?? undefined}
           countsPending={list.isPending}
+          onClearAll={clearAllCriteria}
           query={query}
+          results={{
+            counts: list.isLoadingError
+              ? {}
+              : {
+                  filteredTotal: loadedPages[0]?.totalCount,
+                  loadedCount: list.data === undefined ? undefined : items.length,
+                },
+            status: collectionResultsStatus({
+              isError: list.isError,
+              isFetching: list.isFetching,
+              isFetchingNextPage: list.isFetchingNextPage,
+              isPending: list.isPending,
+              isPlaceholderData: list.isPlaceholderData,
+            }),
+          }}
+          searchInputRef={searchInputRef}
+          searchResetKey={searchResetKey}
         />
       ) : null}
 
@@ -109,12 +146,14 @@ export function LoanContactsView() {
       >
         <LoanContactsContent
           firstContactButtonRef={isBaseEmpty ? createButtonRef : null}
+          hasActiveFilters={query.activeFilterCount > 0}
           hasActiveQuery={query.hasActiveQuery}
           isError={list.isLoadingError}
           isPending={list.isPending}
           isRefreshing={list.isPlaceholderData}
           items={items}
-          onClearQuery={query.clearQuery}
+          onClearAll={clearAllAndFocusSearch}
+          onClearSearch={clearSearchAndFocus}
           onCreate={() => setIsCreating(true)}
           onOpenContact={contactDrawer.openContact}
           onRetry={withRetryFocus(() => void list.refetch())}
@@ -145,30 +184,35 @@ export function LoanContactsView() {
 
 function LoanContactsContent({
   firstContactButtonRef,
+  hasActiveFilters,
   hasActiveQuery,
   isError,
   isPending,
   isRefreshing,
   items,
-  onClearQuery,
+  onClearAll,
+  onClearSearch,
   onCreate,
   onOpenContact,
   onRetry,
   retryButtonRef,
 }: {
   firstContactButtonRef: Ref<HTMLButtonElement>;
+  hasActiveFilters: boolean;
   hasActiveQuery: boolean;
   isError: boolean;
   isPending: boolean;
   isRefreshing: boolean;
   items: LoanContactView[];
-  onClearQuery: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onCreate: () => void;
   onOpenContact: (contactId: string) => void;
   onRetry: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations("loans.contactsPage.states");
+  const tCommon = useTranslations("common");
 
   if (isError) {
     const errorState: EmptyStateEntry = {
@@ -204,12 +248,17 @@ function LoanContactsContent({
       const noResults: EmptyStateEntry = {
         desc: t("noResults.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: t("noResults.clear") },
+        primary: {
+          icon: "x",
+          label: hasActiveFilters
+            ? tCommon("filters.clearAll")
+            : tCommon("collection.search.clear"),
+        },
         title: t("noResults.title"),
       };
       return (
         <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState onPrimary={onClearQuery} state={noResults} />
+          <EmptyState onPrimary={hasActiveFilters ? onClearAll : onClearSearch} state={noResults} />
         </RefreshingRegion>
       );
     }

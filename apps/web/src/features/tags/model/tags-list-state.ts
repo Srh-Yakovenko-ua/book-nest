@@ -17,8 +17,8 @@ export type TagsCatalogSnapshot = {
 
 export type TagsCriteria = {
   filter: TagQuickFilter;
+  hasAdvancedFilters: boolean;
   hasContextualCriteria: boolean;
-  hasSearch: boolean;
 };
 
 export type TagsGlobalCounts = {
@@ -27,13 +27,12 @@ export type TagsGlobalCounts = {
 };
 
 export type TagsListState =
-  | { hasSearch: boolean; kind: "contextual-empty" }
+  | { hasFilters: boolean; kind: "contextual-empty" }
   | {
       isRefreshing: boolean;
       items: TagCatalogListItem[];
       kind: "list";
       nextPage: InfiniteScrollState;
-      total: number;
     }
   | { kind: "all-used" }
   | { kind: "error" }
@@ -67,7 +66,6 @@ export function tagsListState({
     items,
     kind: "list",
     nextPage: catalog.isPlaceholderData ? "none" : infiniteScrollStateOf(catalog),
-    total: catalog.data.pages.at(-1)?.totalCount ?? items.length,
   };
 }
 
@@ -88,5 +86,8 @@ function emptyState(
     return { kind: "all-used" };
   }
 
-  return { hasSearch: criteria.hasSearch, kind: "contextual-empty" };
+  return {
+    hasFilters: criteria.hasAdvancedFilters || criteria.filter !== TAG_QUICK_FILTER_DEFAULT,
+    kind: "contextual-empty",
+  };
 }

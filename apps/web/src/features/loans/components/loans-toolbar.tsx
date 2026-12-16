@@ -1,78 +1,136 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { LoansQuickCounts, Nullable } from "@app/shared";
+import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 
-import type { LoansControllerListSort } from "@/shared/api/generated/model";
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { CollectionSortOption } from "@/components/catalog/responsive-sort-control";
+import type { CollectionResultsStatusKind } from "@/lib/collection-results";
+import type {
+  LoansControllerListFilter,
+  LoansControllerListSort,
+} from "@/shared/api/generated/model";
 
+import { ActiveFilters, ActiveFiltersClearAll } from "@/components/catalog/active-filters";
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
+import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ChipGroup } from "@/components/ui/chip-group";
 
 import type { LoanDirection } from "../model/loan-pages";
 import type { LoansAdvancedState } from "../model/loans-query";
+import type { LoansQuickFilterKey } from "../model/loans-quick-filters";
 
-import { LOANS_SORT_DEFAULT, LOANS_SORT_VALUES } from "../model/loans-query";
+import { LOANS_FILTER_DEFAULT, LOANS_SORT_DEFAULT, LOANS_SORT_VALUES } from "../model/loans-query";
+import { LOANS_QUICK_FILTER_KEYS } from "../model/loans-quick-filters";
+import { useLoansFilterChips } from "../model/use-loans-filter-chips";
 import { LoansAdvancedFilters } from "./loans-advanced-filters";
-import { LoansSortSheet } from "./loans-sort-sheet";
+
+type LoansQuickFilterCounts = {
+  counts?: LoansQuickCounts;
+  isPending: boolean;
+};
+
+type LoansResults = {
+  counts: CollectionResultCounts;
+  hasCriteria: boolean;
+  status: CollectionResultsStatusKind;
+};
 
 type LoansToolbarProps = {
   advanced: LoansAdvancedState;
   advancedCount: number;
   contactName: Nullable<string>;
   direction: LoanDirection;
+  filter: LoansControllerListFilter;
   onApplyAdvanced: (draft: LoansAdvancedState) => void;
-  onSearchChange: (value: string) => void;
-  onSearchClear: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
+  onFilterChange: (value: LoansQuickFilterKey) => void;
+  onSearch: (value: string) => void;
   onSortChange: (value: LoansControllerListSort) => void;
-  search: string;
+  quickCounts: LoansQuickFilterCounts;
+  results: LoansResults;
+  searchInputRef: RefObject<Nullable<HTMLInputElement>>;
+  searchResetKey: number;
+  searchValue: string;
   sort: LoansControllerListSort;
 };
+
+const LOANS_SORT_GROUP = {
+  author: "book",
+  loan_date: "date",
+  overdue_first: "urgency",
+  person: "person",
+  return_date: "date",
+  title: "book",
+} as const satisfies Record<LoansControllerListSort, string>;
 
 export function LoansToolbar({
   advanced,
   advancedCount,
   contactName,
   direction,
+  filter,
   onApplyAdvanced,
-  onSearchChange,
-  onSearchClear,
+  onClearAll,
+  onClearSearch,
+  onFilterChange,
+  onSearch,
   onSortChange,
-  search,
+  quickCounts,
+  results,
+  searchInputRef,
+  searchResetKey,
+  searchValue,
   sort,
 }: LoansToolbarProps) {
   const t = useTranslations("loans.toolbar");
-  const tCommon = useTranslations("common");
-  const tSort = useTranslations(`loans.sort.${direction}`);
+  const tCommonFilters = useTranslations("common.filters");
+  const tQuickFilters = useTranslations("loans.quickFilters");
+  const tResults = useTranslations("loans.results");
+  const tSort = useTranslations("loans.sort.mobile");
+  const tSortOptions = useTranslations(`loans.sort.${direction}`);
+
+  const activeFilterChips = useLoansFilterChips({
+    contactName,
+    direction,
+    onApplyAdvanced,
+    state: advanced,
+  });
+
+  const sortOptions: CollectionSortOption<LoansControllerListSort>[] = LOANS_SORT_VALUES.map(
+    (value) => ({
+      groupKey: LOANS_SORT_GROUP[value],
+      groupLabel: tSort(`groups.${LOANS_SORT_GROUP[value]}`),
+      label: tSortOptions(value),
+      triggerLabel: tSort(`trigger.${direction}.${value}`),
+      value,
+    }),
+  );
+
+  const quickFilterOptions = LOANS_QUICK_FILTER_KEYS.map((key) => ({
+    count: quickCounts.counts?.[key],
+    label: tQuickFilters(key),
+    value: key,
+  }));
+
+  const hasChiplessSearchAndQuickFilter =
+    activeFilterChips.length === 0 && searchValue.trim() !== "" && filter !== LOANS_FILTER_DEFAULT;
+
+  function clearAllFromResults() {
+    onClearAll();
+    searchInputRef.current?.focus();
+  }
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-      <div className="lg:flex-1">
-        <DebouncedSearchInput
-          clearLabel={t("searchClear")}
-          label={t(`searchLabel.${direction}`)}
-          onClear={onSearchClear}
-          onSearch={onSearchChange}
-          placeholder={t("searchPlaceholder")}
-          value={search}
-        />
-      </div>
-
-      <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2.5">
-        <LoansSortSheet
-          className="sm:hidden"
-          direction={direction}
-          label={t("sortLabel")}
-          onChange={onSortChange}
-          value={sort}
-        />
-
+    <CollectionToolbar
+      activeFilters={<ActiveFilters chips={activeFilterChips} onClearAll={onClearAll} />}
+      filters={
         <LoansAdvancedFilters
           activeCount={advancedCount}
           contactName={contactName}
@@ -80,60 +138,64 @@ export function LoansToolbar({
           onApply={onApplyAdvanced}
           state={advanced}
         />
-
-        <div className="hidden sm:block sm:w-80">
-          <ToolbarSelect
-            clearable={sort !== LOANS_SORT_DEFAULT}
-            clearLabel={tCommon("clear")}
-            label={t("sortLabel")}
-            onChange={onSortChange}
-            onClear={() => onSortChange(LOANS_SORT_DEFAULT)}
-            options={LOANS_SORT_VALUES.map((value) => ({ label: tSort(value), value }))}
-            value={sort}
+      }
+      quickFilters={
+        <QuickFiltersRow>
+          <ChipGroup
+            countsPending={quickCounts.isPending}
+            label={tQuickFilters("label")}
+            mode="single"
+            onValueChange={(next) => {
+              const match = LOANS_QUICK_FILTER_KEYS.find((key) => key === next);
+              if (match !== undefined) onFilterChange(match);
+            }}
+            options={quickFilterOptions}
+            size="sm"
+            value={filter}
           />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ToolbarSelect<TValue extends string>({
-  clearable = false,
-  clearLabel,
-  label,
-  onChange,
-  onClear,
-  options,
-  value,
-}: {
-  clearable?: boolean;
-  clearLabel?: string;
-  label: string;
-  onChange: (value: TValue) => void;
-  onClear?: () => void;
-  options: { label: string; value: TValue }[];
-  value: TValue;
-}) {
-  return (
-    <div className="w-full">
-      <Select onValueChange={(next) => onChange(next as TValue)} value={value}>
-        <SelectTrigger
-          aria-label={label}
-          className="h-10 w-full data-[size=default]:h-10"
-          clearLabel={clearLabel}
-          isClearable={clearable}
-          onClear={onClear}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+        </QuickFiltersRow>
+      }
+      results={
+        <CollectionResultsStatus
+          action={
+            hasChiplessSearchAndQuickFilter ? (
+              <ActiveFiltersClearAll onClick={clearAllFromResults}>
+                {tCommonFilters("clearAll")}
+              </ActiveFiltersClearAll>
+            ) : undefined
+          }
+          counts={results.counts}
+          hasCriteria={results.hasCriteria}
+          labels={{
+            found: (count) => tResults("found", { count }),
+            foundPartial: ({ loaded, total }) => tResults("foundPartial", { loaded, total }),
+            partial: ({ loaded, total }) => tResults("partial", { loaded, total }),
+            total: (count) => tResults("total", { count }),
+          }}
+          status={results.status}
+        />
+      }
+      search={
+        <DebouncedSearchInput
+          inputRef={searchInputRef}
+          label={t(`searchLabel.${direction}`)}
+          onClear={onClearSearch}
+          onSearch={onSearch}
+          placeholder={t("searchPlaceholder")}
+          resetKey={searchResetKey}
+          size="collection"
+          value={searchValue}
+        />
+      }
+      sort={
+        <ResponsiveSortControl
+          defaultValue={LOANS_SORT_DEFAULT}
+          onChange={onSortChange}
+          options={sortOptions}
+          value={sort}
+        />
+      }
+      variant="full"
+    />
   );
 }

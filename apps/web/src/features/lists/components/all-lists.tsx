@@ -3,12 +3,15 @@
 import type { CustomListCard, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 
 import { useLibraryPresence } from "@/features/books";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRouter } from "@/i18n/navigation";
+import { collectionResultsStatus } from "@/lib/collection-results";
 
 import { useDeleteList } from "../api/use-delete-list";
 import { useLists } from "../api/use-lists";
@@ -26,9 +29,9 @@ import { ListsToolbar } from "./lists-toolbar";
 export function AllLists() {
   const t = useTranslations("lists.manage.toast");
   const tCatalog = useTranslations("lists.catalog");
-  const tCommon = useTranslations("common");
   const router = useRouter();
   const lists = useListsQuery();
+  const listsQuery = useLists(lists.listParams);
   const {
     data,
     fetchNextPage,
@@ -41,7 +44,7 @@ export function AllLists() {
     isRefetchError,
     isRefetching,
     refetch,
-  } = useLists(lists.listParams);
+  } = listsQuery;
   const summary = useListsSummary();
   const libraryPresence = useLibraryPresence();
   const hasLibraryBooks = libraryPresence.kind === "ready" && libraryPresence.total > 0;
@@ -50,19 +53,43 @@ export function AllLists() {
   const { createButtonRef, focusCreateButtonOnClose } = useCreateButtonFocus();
   const [editing, setEditing] = useState<Nullable<CustomListCard>>(null);
   const [deleting, setDeleting] = useState<Nullable<CustomListCard>>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const deleteList = useDeleteList(deleting?.id ?? "");
 
   const pages = data?.pages ?? [];
   const visibleLists = pages.flatMap((page) => page.items);
-  const totalCount = pages[0]?.totalCount ?? 0;
+  const filteredTotal = pages[0]?.totalCount;
   const attentionCounts = {
     empty: summary.data?.emptyListCount ?? 0,
     no_description: summary.data?.noDescriptionListCount ?? 0,
     stale: summary.data?.staleListCount ?? 0,
   };
-  const hasAnyLists = totalCount > 0 || lists.hasActiveFilters;
+  const hasAnyLists = (filteredTotal ?? 0) > 0 || lists.hasActiveCriteria || isPlaceholderData;
   const summaryCards = useListsSummaryCards(summary.data);
+  const resultCounts: CollectionResultCounts = isLoadingError
+    ? {}
+    : {
+        baseTotal: summary.data?.totalListCount,
+        filteredTotal,
+        loadedCount: visibleLists.length,
+      };
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    lists.clearAll();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    lists.setSearch("");
+    searchInputRef.current?.focus();
+  }
 
   function confirmDelete() {
     deleteList.mutate(undefined, {
@@ -80,6 +107,7 @@ export function AllLists() {
         allShownLabel={tCatalog("allShown")}
         createButtonRef={createButtonRef}
         hasActiveFilters={lists.hasActiveFilters}
+        hasActiveSearch={lists.hasActiveSearch}
         hasAnyLists={hasAnyLists}
         hasNextPage={hasNextPage}
         isError={isLoadingError}
@@ -89,7 +117,8 @@ export function AllLists() {
         isRefreshing={isPlaceholderData}
         lists={visibleLists}
         loadMoreErrorLabel={tCatalog("loadMoreError")}
-        onClearFilters={lists.clearFilters}
+        onClearAll={clearAllFromNoResults}
+        onClearSearch={clearSearchFromNoResults}
         onCreateList={() => setCreateOpen(true)}
         onDeleteList={setDeleting}
         onEditList={setEditing}
@@ -126,19 +155,11 @@ export function AllLists() {
         }
         toolbar={
           <ListsToolbar
-            counter={
-              isPending || isLoadingError || visibleLists.length === 0
-                ? undefined
-                : isPlaceholderData
-                  ? tCommon("updating")
-                  : tCatalog("counter", { shown: visibleLists.length, total: totalCount })
-            }
-            onClearFilters={lists.clearFilters}
-            onSearchChange={lists.setSearch}
-            onSortChange={lists.setSort}
-            onViewChange={lists.setView}
-            setState={lists.setState}
-            state={lists.state}
+            onClearAll={clearAll}
+            query={lists}
+            results={{ counts: resultCounts, status: collectionResultsStatus(listsQuery) }}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
           />
         }
         view={lists.state.view}

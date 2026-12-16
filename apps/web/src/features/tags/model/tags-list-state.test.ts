@@ -28,8 +28,8 @@ const COZY: TagCatalogListItem = {
 
 const NO_CRITERIA: TagsCriteria = {
   filter: "all",
+  hasAdvancedFilters: false,
   hasContextualCriteria: false,
-  hasSearch: false,
 };
 
 const COUNTS: TagsGlobalCounts = { totalTagsCount: 5, unusedCount: 2 };
@@ -71,7 +71,7 @@ describe("tagsListState", () => {
     expect(resolve({ catalog: snapshot({ data: undefined }) })).toEqual({ kind: "error" });
   });
 
-  it("accumulates every loaded page in server order and takes the total from the last page", () => {
+  it("accumulates every loaded page in server order", () => {
     const state = resolve({
       catalog: snapshot({
         data: {
@@ -89,7 +89,6 @@ describe("tagsListState", () => {
       items: [SLOW_BURN, COZY],
       kind: "list",
       nextPage: "idle",
-      total: 42,
     });
   });
 
@@ -129,7 +128,7 @@ describe("tagsListState", () => {
       expect(
         resolve({
           catalog,
-          criteria: { filter: "used", hasContextualCriteria: true, hasSearch: true },
+          criteria: { filter: "used", hasAdvancedFilters: true, hasContextualCriteria: true },
           globalCounts: { totalTagsCount: 0, unusedCount: 0 },
         }),
       ).toEqual({ kind: "first-use" });
@@ -149,10 +148,10 @@ describe("tagsListState", () => {
       expect(
         resolve({
           catalog,
-          criteria: { filter: "unused", hasContextualCriteria: true, hasSearch: false },
+          criteria: { filter: "unused", hasAdvancedFilters: false, hasContextualCriteria: true },
           globalCounts: { totalTagsCount: 5, unusedCount: 0 },
         }),
-      ).toEqual({ hasSearch: false, kind: "contextual-empty" });
+      ).toEqual({ hasFilters: true, kind: "contextual-empty" });
     });
 
     it("stays contextual for filter=unused while the summary is unknown", () => {
@@ -162,16 +161,25 @@ describe("tagsListState", () => {
           criteria: { ...NO_CRITERIA, filter: "unused" },
           globalCounts: undefined,
         }),
-      ).toEqual({ hasSearch: false, kind: "contextual-empty" });
+      ).toEqual({ hasFilters: true, kind: "contextual-empty" });
     });
 
-    it("reports whether a committed search is part of the contextual empty state", () => {
+    it("has no filters when only a committed search empties the catalog", () => {
       expect(
         resolve({
           catalog,
-          criteria: { filter: "all", hasContextualCriteria: true, hasSearch: true },
+          criteria: { filter: "all", hasAdvancedFilters: false, hasContextualCriteria: true },
         }),
-      ).toEqual({ hasSearch: true, kind: "contextual-empty" });
+      ).toEqual({ hasFilters: false, kind: "contextual-empty" });
+    });
+
+    it("has filters when a type or color empties the catalog", () => {
+      expect(
+        resolve({
+          catalog,
+          criteria: { filter: "all", hasAdvancedFilters: true, hasContextualCriteria: true },
+        }),
+      ).toEqual({ hasFilters: true, kind: "contextual-empty" });
     });
   });
 });

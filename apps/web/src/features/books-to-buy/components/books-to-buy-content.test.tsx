@@ -18,19 +18,23 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const emptyTitle = messages.booksToBuy.empty.title;
+const clearAllLabel = messages.common.filters.clearAll;
+const clearSearchLabel = messages.common.collection.search.clear;
 
 type ContentProps = Parameters<typeof BooksToBuyContent>[0];
 
 function renderContent(overrides: Partial<ContentProps> = {}) {
   const props: ContentProps = {
     books: [makeWishlistBook()],
+    hasActiveFilters: false,
     hasAnyBooks: true,
     isError: false,
     isPending: false,
     isRefreshing: false,
     libraryPresence: { kind: "ready", total: 3 },
     onAddBook: vi.fn(),
-    onClearFilters: vi.fn(),
+    onClearAll: vi.fn(),
+    onClearSearch: vi.fn(),
     onOpenLibrary: vi.fn(),
     onRetry: vi.fn(),
     retryButtonRef: null,
@@ -142,12 +146,37 @@ describe("BooksToBuyContent", () => {
     expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
   });
 
-  it("clears the filters when nothing matches them", async () => {
-    const onClearFilters = vi.fn();
-    renderContent({ books: [], hasAnyBooks: true, onClearFilters });
+  it("clears the search and the filters together when nothing matches the filters", async () => {
+    const onClearAll = vi.fn();
+    const onClearSearch = vi.fn();
+    renderContent({
+      books: [],
+      hasActiveFilters: true,
+      hasAnyBooks: true,
+      onClearAll,
+      onClearSearch,
+    });
 
-    await userEvent.click(screen.getByRole("button", { name: "Очистити фільтри" }));
+    await userEvent.click(screen.getByRole("button", { name: clearAllLabel }));
 
-    expect(onClearFilters).toHaveBeenCalledOnce();
+    expect(onClearAll).toHaveBeenCalledOnce();
+    expect(onClearSearch).not.toHaveBeenCalled();
+  });
+
+  it("clears only the search when a search alone matches nothing", async () => {
+    const onClearAll = vi.fn();
+    const onClearSearch = vi.fn();
+    renderContent({
+      books: [],
+      hasActiveFilters: false,
+      hasAnyBooks: true,
+      onClearAll,
+      onClearSearch,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: clearSearchLabel }));
+
+    expect(onClearSearch).toHaveBeenCalledOnce();
+    expect(onClearAll).not.toHaveBeenCalled();
   });
 });

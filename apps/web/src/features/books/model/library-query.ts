@@ -202,6 +202,20 @@ export function libraryRangeFlags(source: LibraryRangeSource): LibraryRangeFlags
   };
 }
 
+export function scopedLibraryState(
+  state: LibraryQueryState,
+  scope: LibraryScope,
+): LibraryQueryState {
+  const allowedOwners: ReadonlySet<BooksControllerListOwnerItem> = new Set(
+    scopedOwnerValues(scope),
+  );
+  return {
+    ...state,
+    isFavorite: scope === "favorites" ? null : state.isFavorite,
+    owner: state.owner.filter((value) => allowedOwners.has(value)),
+  };
+}
+
 export function scopedOwnerValues(scope: LibraryScope): BooksControllerListOwnerItem[] {
   if (scope === "my") {
     return LIBRARY_OWNER_VALUES.filter((value) => LIBRARY_OWNERSHIP_SCOPE_SET.has(value));

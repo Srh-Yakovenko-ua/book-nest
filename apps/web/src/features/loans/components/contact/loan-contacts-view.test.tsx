@@ -33,6 +33,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 const copy = messages.loans.contactsPage;
 const filterCopy = messages.common.filters;
+const collection = messages.common.collection;
 
 const CONTACT_IDS = {
   ihor: "11111111-1111-4111-8111-111111111111",
@@ -91,6 +92,21 @@ describe("LoanContactsView", () => {
 
     expect(
       screen.queryByRole("radio", { name: new RegExp(`^${copy.filters.statusOptions.archived}`) }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no sort next to the search and the filters", async () => {
+    renderView();
+
+    await screen.findByText("Ігор");
+
+    expect(screen.getByLabelText(copy.toolbar.searchLabel)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: new RegExp(`^${filterCopy.trigger}`) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: collection.sort.label })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${collection.sort.label}`) }),
     ).not.toBeInTheDocument();
   });
 
@@ -260,7 +276,8 @@ describe("LoanContactsView", () => {
 
     await userEvent.type(await screen.findByLabelText(copy.toolbar.searchLabel), "Хтось");
 
-    expect(await screen.findByText(copy.states.noResults.title)).toBeInTheDocument();
+    const list = screen.getByRole("region", { name: copy.listLabel });
+    expect(await within(list).findByText(copy.states.noResults.title)).toBeInTheDocument();
   });
 
   it("shows the contacts art when the reader has no contacts and no query", async () => {

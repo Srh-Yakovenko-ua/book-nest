@@ -1,22 +1,24 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
-import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { toCollectionPresence, withPresenceRetry } from "@/lib/collection-presence";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
-import type { GenresEmptyReason, GenresListState } from "../model/genres-list-state";
+import type { GenresListState } from "../model/genres-list-state";
 
 import { useGenreFacets } from "../api/use-genre-facets";
 import { useGenreSummary } from "../api/use-genre-summary";
@@ -24,7 +26,9 @@ import { useGenresList } from "../api/use-genres-list";
 import { useGenresOverview } from "../api/use-genres-overview";
 import { hasGenreInsights } from "../model/genre-insights";
 import { genresListState } from "../model/genres-list-state";
+import { GENRES_QUERY } from "../model/genres-query";
 import { useGenreSummaryCards } from "../model/use-genre-summary-cards";
+import { useGenresFilterChips } from "../model/use-genres-filter-chips";
 import { useGenresQuery } from "../model/use-genres-query";
 import { GenresContent } from "./genres-content";
 import {
@@ -33,24 +37,18 @@ import {
   GenresInsightsSidebarSkeleton,
 } from "./genres-insights";
 import { GenresSummaryCards, GenresSummaryPanel } from "./genres-summary";
-import { GenresToolbar, GenresToolbarSkeleton } from "./genres-toolbar";
-
-const EMPTY_TITLE_KEYS = {
-  filters: "emptyFilters",
-  search: "emptySearch",
-} as const satisfies Record<Exclude<GenresEmptyReason, "library">, string>;
+import { type GenresResults, GenresToolbar } from "./genres-toolbar";
 
 const GENRES_PAGE = {
   addFirstBookPath: BOOK_CREATE_PATH,
   libraryPath: "/books",
-  searchInput: "input",
 } as const;
 
 export function Genres() {
   const t = useTranslations("genres.page");
-  const tGenres = useTranslations("genres");
-  const toolbarRef = useRef<HTMLDivElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
   const router = useRouter();
   const query = useGenresQuery();
@@ -67,6 +65,10 @@ export function Genres() {
     }),
     wrapRetry: withRetryFocus,
   });
+  const filterChips = useGenresFilterChips({
+    groups: { data: facets.data?.groups, isPending: facets.isPending },
+    query,
+  });
 
   const listState = genresListState({
     hasActiveFilters: query.hasActiveFilters,
@@ -79,6 +81,21 @@ export function Genres() {
     baseTotal: summary.data?.usedGenresCount,
     hasQuery: query.hasActiveFilters || query.hasActiveSearch,
   });
+  const results: GenresResults = {
+    counts: list.isLoadingError
+      ? {}
+      : {
+          baseTotal: summary.data?.usedGenresCount,
+          filteredTotal: list.data?.pages[0]?.totalCount,
+          loadedCount: list.data?.pages.reduce((count, page) => count + page.items.length, 0),
+        },
+    status: collectionResultsStatus(list),
+  };
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    query.clearAll();
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -114,13 +131,7 @@ export function Genres() {
         {insights === null ? null : <GenresInsightsPanel overview={insights} />}
       </div>
 
-      <div className="empty:hidden" ref={toolbarRef}>
-        {toolbarSlot(listState)}
-      </div>
-
-      <p aria-atomic className="sr-only" role="status">
-        {listAnnouncement(listState)}
-      </p>
+      {toolbarSlot(listState)}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <div
@@ -132,16 +143,16 @@ export function Genres() {
           <GenresContent
             libraryPresence={libraryPresence}
             onAddFirstBook={() => router.push(GENRES_PAGE.addFirstBookPath)}
+            onClearAll={() => {
+              clearAll();
+              searchInputRef.current?.focus();
+            }}
             onClearSearch={() => {
               query.clearSearch();
-              toolbarRef.current?.querySelector<HTMLInputElement>(GENRES_PAGE.searchInput)?.focus();
+              searchInputRef.current?.focus();
             }}
             onLoadMore={() => void list.fetchNextPage()}
             onOpenLibrary={() => router.push(GENRES_PAGE.libraryPath)}
-            onResetFilters={() => {
-              query.resetFilters();
-              resultsHeadingRef.current?.focus();
-            }}
             onRetry={withRetryFocus(() => void list.refetch())}
             retryButtonRef={retryButtonRef}
             state={listState}
@@ -152,24 +163,6 @@ export function Genres() {
     </div>
   );
 
-  function listAnnouncement(state: GenresListState): string {
-    switch (state.kind) {
-      case "empty":
-        if (state.reason === "library") return "";
-        return tGenres(`states.${EMPTY_TITLE_KEYS[state.reason]}.title`);
-      case "error":
-        return "";
-      case "loading":
-        return tGenres("list.loading");
-      case "ready":
-        return state.isRefreshing
-          ? tGenres("list.loading")
-          : tGenres("list.shown", { count: state.genres.length });
-      default:
-        return assertNever(state);
-    }
-  }
-
   function sidebarSlot(): ReactNode {
     if (overview.isPending) return <GenresInsightsSidebarSkeleton />;
     if (insights === null) return null;
@@ -177,9 +170,29 @@ export function Genres() {
   }
 
   function toolbarSlot(state: GenresListState): ReactNode {
-    if (list.data === undefined && list.isPending) return <GenresToolbarSkeleton />;
-    if (state.kind === "error") return null;
+    if (list.data === undefined && list.isPending) {
+      return (
+        <CollectionToolbarSkeleton
+          filters
+          quickFilters={GENRES_QUERY.quickFilters.length}
+          results
+          search
+          sort
+          variant="full"
+        />
+      );
+    }
     if (state.kind === "empty" && state.reason === "library") return null;
-    return <GenresToolbar facets={facets.data} facetsPending={facets.isPending} query={query} />;
+    return (
+      <GenresToolbar
+        facets={{ data: facets.data, isPending: facets.isPending }}
+        filterChips={filterChips}
+        onClearAll={clearAll}
+        query={query}
+        results={results}
+        searchInputRef={searchInputRef}
+        searchResetKey={searchResetKey}
+      />
+    );
   }
 }

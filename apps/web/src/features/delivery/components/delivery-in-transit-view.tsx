@@ -25,7 +25,7 @@ import type { DeliveryOrderCardModel } from "../model/order-card-model";
 
 export type DeliveryContent =
   | { isRefreshing: boolean; items: DeliveryOrderCardModel[]; kind: "ready" }
-  | { isRefreshing: boolean; kind: "filtered-empty" }
+  | { isRefreshing: boolean; kind: "filtered-empty"; reset: "all" | "search" }
   | { kind: "empty" }
   | { kind: "error" }
   | { kind: "library-error"; onRetry: () => void }
@@ -37,9 +37,10 @@ type DeliveryInTransitViewProps = {
   content: DeliveryContent;
   headerActions?: ReactNode;
   onAddToWishlist: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onGoToBooksToBuy: () => void;
   onLoadMore: () => void;
-  onResetFilters: () => void;
   onRetry: () => void;
   pagination: {
     hasNextPage: boolean;
@@ -62,9 +63,10 @@ export function DeliveryInTransitView({
   content,
   headerActions,
   onAddToWishlist,
+  onClearAll,
+  onClearSearch,
   onGoToBooksToBuy,
   onLoadMore,
-  onResetFilters,
   onRetry,
   pagination,
   refetchError,
@@ -115,9 +117,10 @@ export function DeliveryInTransitView({
                 : content
             }
             onAddToWishlist={onAddToWishlist}
+            onClearAll={onClearAll}
+            onClearSearch={onClearSearch}
             onGoToBooksToBuy={onGoToBooksToBuy}
             onLoadMore={onLoadMore}
-            onResetFilters={onResetFilters}
             onRetry={withRetryFocus(onRetry)}
             pagination={pagination}
             renderCard={renderCard}
@@ -136,9 +139,10 @@ export function DeliveryInTransitView({
 function DeliveryContentArea({
   content,
   onAddToWishlist,
+  onClearAll,
+  onClearSearch,
   onGoToBooksToBuy,
   onLoadMore,
-  onResetFilters,
   onRetry,
   pagination,
   renderCard,
@@ -148,15 +152,17 @@ function DeliveryContentArea({
   DeliveryInTransitViewProps,
   | "content"
   | "onAddToWishlist"
+  | "onClearAll"
+  | "onClearSearch"
   | "onGoToBooksToBuy"
   | "onLoadMore"
-  | "onResetFilters"
   | "onRetry"
   | "pagination"
   | "renderCard"
   | "selectAll"
 > & { retryButtonRef: Ref<HTMLButtonElement> }) {
   const t = useTranslations("delivery");
+  const tCommon = useTranslations("common");
 
   if (content.kind === "error" || content.kind === "library-error") {
     const errorState: EmptyStateEntry = {
@@ -204,12 +210,21 @@ function DeliveryContentArea({
     const filteredState: EmptyStateEntry = {
       desc: t("states.filteredEmpty.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("states.filteredEmpty.reset") },
+      primary: {
+        icon: "x",
+        label:
+          content.reset === "search"
+            ? tCommon("collection.search.clear")
+            : tCommon("filters.clearAll"),
+      },
       title: t("states.filteredEmpty.title"),
     };
     return (
       <RefreshingRegion isRefreshing={content.isRefreshing}>
-        <EmptyState onPrimary={onResetFilters} state={filteredState} />
+        <EmptyState
+          onPrimary={content.reset === "search" ? onClearSearch : onClearAll}
+          state={filteredState}
+        />
       </RefreshingRegion>
     );
   }

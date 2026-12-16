@@ -17,8 +17,6 @@ type UseLoansFilterChipsOptions = {
   contactName: Nullable<string>;
   direction: LoanDirection;
   onApplyAdvanced: (draft: LoansAdvancedState) => void;
-  onClearSearch: () => void;
-  search: string;
   state: LoansAdvancedState;
 };
 
@@ -26,8 +24,6 @@ export function useLoansFilterChips({
   contactName,
   direction,
   onApplyAdvanced,
-  onClearSearch,
-  search,
   state,
 }: UseLoansFilterChipsOptions): ActiveFilterChip[] {
   const locale = useLocale();
@@ -35,15 +31,6 @@ export function useLoansFilterChips({
 
   const chips: ActiveFilterChip[] = [];
   const isInverted = loanRangeFlags(state);
-  const trimmedSearch = search.trim();
-
-  if (trimmedSearch !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: trimmedSearch }),
-      onRemove: onClearSearch,
-    });
-  }
 
   if (state.contactId !== "") {
     chips.push({

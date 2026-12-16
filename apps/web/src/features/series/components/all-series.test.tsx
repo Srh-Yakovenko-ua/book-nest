@@ -1,5 +1,7 @@
+import type { Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +23,12 @@ vi.mock("@/i18n/navigation", () => ({
 const common = messages.common;
 const seriesStates = messages.series.states;
 const resultsTitle = messages.series.page.resultsTitle;
+const searchLabel = messages.series.toolbar.searchLabel;
+const filterSections = messages.series.filters.sections;
+const completenessCopy = messages.series.filters.completeness;
+const { readingFilter, statusFilter } = messages.series;
+const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+const translateResults = createTranslator({ locale: "uk", messages, namespace: "series.results" });
 
 const SERIES_LIST = { pagesCount: 3, pageSize: 100 } as const;
 
@@ -130,6 +138,15 @@ describe("AllSeries first load failure", () => {
     expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
   });
 
+  it("keeps the search field so the reader can change the query", async () => {
+    replyToSeriesPage = serverError;
+    renderAllSeries();
+
+    await screen.findByRole("heading", { name: seriesStates.error.title });
+
+    expect(screen.getByRole("textbox", { name: searchLabel })).toBeInTheDocument();
+  });
+
   it("moves focus to the new retry button when the retried first load fails again", async () => {
     let failRetry = () => {};
     const retryFailure = new Promise<Response>((resolve) => {
@@ -199,10 +216,112 @@ describe("AllSeries advanced filters", () => {
     expect(apply).toBeDisabled();
     expect(booksFrom).toHaveAccessibleDescription(common.filters.rangeError);
   });
+
+  it("sends the cycle status and the reading state together only on Apply", async () => {
+    renderAllSeries();
+    await screen.findByRole("heading", { level: 3, name: seriesName(1) });
+    const sheet = await openFilters();
+    const status = filterSection(sheet, filterSections.status);
+    const reading = filterSection(sheet, filterSections.reading);
+
+    await userEvent.click(within(status).getByRole("radio", { name: statusFilter.completed }));
+    await userEvent.click(within(reading).getByRole("radio", { name: readingFilter.in_progress }));
+    expect(firstPageRequests()).toHaveLength(1);
+
+    await userEvent.click(within(sheet).getByRole("button", { name: common.filters.apply }));
+
+    await waitFor(() => expect(firstPageRequests()).toHaveLength(2));
+    expect(firstPageRequests()[1]?.get("status")).toBe("completed");
+    expect(firstPageRequests()[1]?.get("reading")).toBe("in_progress");
+  });
+
+  it("keeps the applied filters when Reset clears only the draft", async () => {
+    renderAllSeries("?status=completed");
+    await screen.findByRole("heading", { level: 3, name: seriesName(1) });
+    const sheet = await openFilters();
+    const status = filterSection(sheet, filterSections.status);
+    expect(within(status).getByRole("radio", { name: statusFilter.completed })).toBeChecked();
+
+    await userEvent.click(within(sheet).getByRole("button", { name: common.filters.reset }));
+    expect(within(status).getByRole("radio", { name: statusFilter.all })).toBeChecked();
+    await userEvent.click(within(sheet).getByRole("button", { name: common.filters.close }));
+
+    expect(await screen.findByRole("button", { name: filtersTrigger(1) })).toBeInTheDocument();
+    expect(firstPageRequests().map((params) => params.get("status"))).toEqual(["completed"]);
+  });
+
+  it("discards the draft when the sheet closes without Apply", async () => {
+    renderAllSeries();
+    await screen.findByRole("heading", { level: 3, name: seriesName(1) });
+    const sheet = await openFilters();
+    const status = filterSection(sheet, filterSections.status);
+
+    await userEvent.click(within(status).getByRole("radio", { name: statusFilter.ongoing }));
+    await userEvent.click(within(sheet).getByRole("button", { name: common.filters.close }));
+    const reopened = filterSection(await openFilters(), filterSections.status);
+
+    expect(within(reopened).getByRole("radio", { name: statusFilter.all })).toBeChecked();
+    expect(firstPageRequests().map((params) => params.get("status"))).toEqual([null]);
+  });
+
+  it("counts each filter group once on the trigger", async () => {
+    renderAllSeries();
+    await screen.findByRole("heading", { level: 3, name: seriesName(1) });
+    const sheet = await openFilters();
+    const status = filterSection(sheet, filterSections.status);
+    const completeness = filterSection(sheet, filterSections.completeness);
+
+    await userEvent.click(within(status).getByRole("radio", { name: statusFilter.completed }));
+    await userEvent.click(
+      within(completeness).getByRole("button", { name: completenessCopy.complete }),
+    );
+    await userEvent.click(
+      within(completeness).getByRole("button", { name: completenessCopy.incomplete }),
+    );
+    await userEvent.click(within(sheet).getByRole("button", { name: common.filters.apply }));
+
+    expect(await screen.findByRole("button", { name: filtersTrigger(2) })).toBeInTheDocument();
+  });
+});
+
+describe("AllSeries search", () => {
+  it("sends fast typing as a single search once the typing pauses", async () => {
+    renderAllSeries();
+    await screen.findByRole("heading", { level: 3, name: seriesName(1) });
+
+    await userEvent.type(screen.getByRole("textbox", { name: searchLabel }), "Сага");
+    expect(searchedQueries()).toEqual([null]);
+
+    await waitFor(() => expect(searchedQueries()).toEqual([null, "Сага"]));
+  });
+});
+
+describe("AllSeries results line", () => {
+  it("reports the filtered total instead of the whole collection", async () => {
+    fetchMock.mockImplementation(replyWithTwoMatchesOfMany);
+    renderAllSeries("?status=completed");
+
+    expect(await screen.findByText(translateResults("found", { count: 2 }))).toBeInTheDocument();
+  });
 });
 
 function failSecondPage(request: SeriesPageRequest): Promise<Response> {
   return request.pageNumber === 2 ? serverError() : seriesPage(request);
+}
+
+function filterSection(sheet: HTMLElement, title: string) {
+  return within(sheet).getByRole("group", { name: title });
+}
+
+function filtersTrigger(count: number): string {
+  return translateFilters("triggerCount", { count });
+}
+
+function firstPageRequests(): URLSearchParams[] {
+  return fetchMock.mock.calls
+    .map(([input]) => new URL(String(input), "http://localhost"))
+    .filter((url) => url.pathname === "/api/series" && url.searchParams.get("pageNumber") === "1")
+    .map((url) => url.searchParams);
 }
 
 function json(body: unknown, status = 200): Promise<Response> {
@@ -214,13 +333,20 @@ function json(body: unknown, status = 200): Promise<Response> {
   );
 }
 
+async function openFilters(): Promise<HTMLElement> {
+  await userEvent.click(
+    await screen.findByRole("button", { name: new RegExp(`^${common.filters.trigger}`) }),
+  );
+  return screen.findByRole("dialog", { name: common.filters.title });
+}
+
 function pageRequests(pageNumber: number): number {
   return requestedPages.filter((requested) => requested === pageNumber).length;
 }
 
 function renderAllSeries(searchParams = "") {
   return renderWithProviders(
-    <NuqsTestingAdapter searchParams={searchParams}>
+    <NuqsTestingAdapter hasMemory searchParams={searchParams}>
       <AllSeries />
     </NuqsTestingAdapter>,
   );
@@ -252,6 +378,30 @@ function replyWithNoSeries(input: RequestInfo | URL): Promise<Response> {
   }
   if (url.pathname === "/api/series/overview") return json(makeSeriesOverview({ totalSeries: 0 }));
   return reply(input);
+}
+
+function replyWithTwoMatchesOfMany(input: RequestInfo | URL): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  if (url.pathname === "/api/series") {
+    return json({
+      items: [
+        makeSeriesView({ covers: [], id: "match-1", name: "Перша збіжна сага" }),
+        makeSeriesView({ covers: [], id: "match-2", name: "Друга збіжна сага" }),
+      ],
+      page: 1,
+      pagesCount: 1,
+      pageSize: SERIES_LIST.pageSize,
+      totalCount: 2,
+    });
+  }
+  if (url.pathname === "/api/series/overview") {
+    return json(makeSeriesOverview({ totalSeries: 48 }));
+  }
+  return reply(input);
+}
+
+function searchedQueries(): Nullable<string>[] {
+  return firstPageRequests().map((params) => params.get("search"));
 }
 
 function seriesName(pageNumber: number): string {

@@ -58,7 +58,7 @@ function emptyReason({
   hasActiveFilters,
   hasActiveSearch,
 }: Omit<GenresListStateInput, "list">): GenresEmptyReason {
-  if (hasActiveSearch) return "search";
   if (hasActiveFilters) return "filters";
+  if (hasActiveSearch) return "search";
   return "library";
 }

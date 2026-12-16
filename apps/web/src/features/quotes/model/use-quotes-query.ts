@@ -14,6 +14,8 @@ import type {
 
 import {
   hasActiveQuotesFilters,
+  hasActiveQuotesSearch,
+  hasQuotesFiltersBesidesSearch,
   QUOTES_FILTERS_RESET,
   quotesQueryParsers,
   toQuotesFacetsParams,
@@ -25,6 +27,8 @@ export type UseQuotesQueryResult = {
   clearFilters: () => void;
   facetsParams: QuotesFacetsParams;
   hasActiveFilters: boolean;
+  hasActiveSearch: boolean;
+  hasFiltersBesidesSearch: boolean;
   listParams: QuotesListParams;
   setFilter: (value: QuoteFilter) => void;
   setSearch: (value: string) => void;
@@ -49,6 +53,8 @@ export function useQuotesQuery(): UseQuotesQueryResult {
     clearFilters: () => void setState(QUOTES_FILTERS_RESET),
     facetsParams: toQuotesFacetsParams(state),
     hasActiveFilters: hasActiveQuotesFilters(state),
+    hasActiveSearch: hasActiveQuotesSearch(state),
+    hasFiltersBesidesSearch: hasQuotesFiltersBesidesSearch(state),
     listParams: toQuotesListParams(state),
     setFilter: (filter) => void setState({ filter }),
     setSearch: (q) => void setState({ q }),

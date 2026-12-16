@@ -6,7 +6,9 @@ import type { RelationshipScope } from "./relationship-scope";
 import {
   countRelationshipPanelFilters,
   hasActiveRelationshipCriteria,
+  needsRelationshipResultsReset,
   RELATIONSHIP_LIST_PARSERS,
+  toRelationshipNoResultsReason,
   toScopedRelationshipListState,
 } from "./relationship-list-query";
 import { RELATIONSHIP_FIXTURE } from "./relationships.fixtures";
@@ -55,6 +57,102 @@ describe("hasActiveRelationshipCriteria", () => {
 
   it("treats a sort alone as inactive", () => {
     expect(hasActiveRelationshipCriteria({ ...EMPTY_STATE, relSort: "name_desc" })).toBe(false);
+  });
+});
+
+describe("needsRelationshipResultsReset", () => {
+  it.each<{
+    categoriesHaveAllChip: boolean;
+    expected: boolean;
+    name: string;
+    state: Partial<RelationshipListQueryState>;
+  }>([
+    {
+      categoriesHaveAllChip: false,
+      expected: false,
+      name: "a sheet filter, whose chip row already resets",
+      state: { relCanon: "true", relCat: ["family", "romantic"], relQ: "Цірі" },
+    },
+    {
+      categoriesHaveAllChip: true,
+      expected: true,
+      name: "a search together with a category in the character list",
+      state: { relCat: ["family"], relQ: "Цірі" },
+    },
+    {
+      categoriesHaveAllChip: false,
+      expected: true,
+      name: "a search together with a category in a flat list",
+      state: { relCat: ["family"], relQ: "Цірі" },
+    },
+    {
+      categoriesHaveAllChip: true,
+      expected: false,
+      name: "a search alone",
+      state: { relQ: "Цірі" },
+    },
+    {
+      categoriesHaveAllChip: false,
+      expected: false,
+      name: "a one-character search with a single category",
+      state: { relCat: ["family"], relQ: "Ц" },
+    },
+    {
+      categoriesHaveAllChip: false,
+      expected: true,
+      name: "two categories in a flat list",
+      state: { relCat: ["family", "romantic"] },
+    },
+    {
+      categoriesHaveAllChip: true,
+      expected: false,
+      name: "two categories that the all chip clears",
+      state: { relCat: ["family", "romantic"] },
+    },
+    {
+      categoriesHaveAllChip: false,
+      expected: false,
+      name: "a single category in a flat list",
+      state: { relCat: ["family"] },
+    },
+    {
+      categoriesHaveAllChip: false,
+      expected: false,
+      name: "a sort alone",
+      state: { relSort: "newest" },
+    },
+  ])("returns $expected for $name", ({ categoriesHaveAllChip, expected, state }) => {
+    expect(
+      needsRelationshipResultsReset({ categoriesHaveAllChip, state: { ...EMPTY_STATE, ...state } }),
+    ).toBe(expected);
+  });
+});
+
+describe("toRelationshipNoResultsReason", () => {
+  it.each<{
+    expected: ReturnType<typeof toRelationshipNoResultsReason>;
+    name: string;
+    state: Partial<RelationshipListQueryState>;
+  }>([
+    { expected: "search", name: "a search alone", state: { relQ: "Цірі" } },
+    {
+      expected: "searchAndFilters",
+      name: "a search with a category",
+      state: { relCat: ["family"], relQ: "Цірі" },
+    },
+    {
+      expected: "searchAndFilters",
+      name: "a search with a sheet filter",
+      state: { relQ: "Цірі", relStatus: ["ended"] },
+    },
+    {
+      expected: "filters",
+      name: "a one-character search with a category",
+      state: { relCat: ["family"], relQ: "Ц" },
+    },
+    { expected: "filters", name: "a category alone", state: { relCat: ["family"] } },
+  ])("names $expected for $name", ({ expected, state }) => {
+    expect(toRelationshipNoResultsReason({ ...EMPTY_STATE, ...state })).toBe(expected);
   });
 });
 

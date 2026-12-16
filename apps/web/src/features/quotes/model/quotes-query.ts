@@ -85,11 +85,15 @@ export function activeQuoteFilterCount(state: QuotesQueryState): number {
 }
 
 export function hasActiveQuotesFilters(state: QuotesQueryState): boolean {
-  return (
-    state.q.trim() !== "" ||
-    state.filter !== QUOTES_FILTER_DEFAULT ||
-    activeQuoteFilterCount(state) > 0
-  );
+  return hasActiveQuotesSearch(state) || hasQuotesFiltersBesidesSearch(state);
+}
+
+export function hasActiveQuotesSearch(state: QuotesQueryState): boolean {
+  return state.q.trim() !== "";
+}
+
+export function hasQuotesFiltersBesidesSearch(state: QuotesQueryState): boolean {
+  return state.filter !== QUOTES_FILTER_DEFAULT || activeQuoteFilterCount(state) > 0;
 }
 
 export function isQuotesAdvancedValid(values: QuotesAdvancedPatch): boolean {

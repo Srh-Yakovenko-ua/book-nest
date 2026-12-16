@@ -12,6 +12,7 @@ import type { ComponentProps } from "react";
 
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "@testing-library/react";
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +98,10 @@ const SUMMARY: TagsSummaryView = {
 
 const PREVIEW: TagDeletionPreviewView = { bookLinksCount: 3, characterLinksCount: 0 };
 
+const translateResults = createTranslator({ locale: "uk", messages, namespace: "tags.results" });
+
+const VIEW_COPY = messages.common.collection.view;
+
 const requests: RecordedRequest[] = [];
 
 const viewport = mockIntersectionObserver();
@@ -121,7 +126,7 @@ describe("TagsView", () => {
     expect(screen.getByRole("button", { name: "Додати тег" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
     expect(screen.getByText("Повільний розвиток почуттів")).toBeInTheDocument();
-    expect(screen.getByText("Показано 2 із 2 тегів")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Жанри" })).not.toBeInTheDocument();
     expect(loadMoreRegion()).toBeUndefined();
   });
@@ -158,12 +163,14 @@ describe("TagsView", () => {
 
     renderTags();
 
-    expect(await screen.findByText("Показано 1 із 2 тегів")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translateResults("partial", { loaded: 1, total: 2 })),
+    ).toBeInTheDocument();
     viewport.enterViewport();
 
     expect(await screen.findByRole("heading", { level: 3, name: "cozy" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
-    expect(screen.getByText("Показано 2 із 2 тегів")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
     expect(loadMoreRegion()).toBeUndefined();
 
     viewport.enterViewport();
@@ -233,7 +240,7 @@ describe("TagsView", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders chips for q/type/color only and clears them while keeping sort", async () => {
+  it("renders chips for type/color only and clears them with q while keeping sort", async () => {
     mockTagsApi();
     const urlUpdates: UrlUpdateEvent[] = [];
     renderTags("?q=cozy&type=trope&color=rose&filter=unused&sort=name_asc", (event) =>
@@ -241,7 +248,8 @@ describe("TagsView", () => {
     );
 
     const chips = await screen.findByRole("group", { name: "Активні фільтри" });
-    expect(within(chips).getByText("Пошук: cozy")).toBeInTheDocument();
+    expect(screen.getByLabelText("Пошук тегу")).toHaveValue("cozy");
+    expect(within(chips).getAllByRole("button")).toHaveLength(3);
     expect(within(chips).getByText("Тропи")).toBeInTheDocument();
     expect(within(chips).getByText("Пудрова троянда")).toBeInTheDocument();
     expect(within(chips).queryByText("Невикористані")).not.toBeInTheDocument();
@@ -710,7 +718,22 @@ describe("TagsView grid and list views", () => {
     expect(within(tagItem("slow burn")).getByText("Повільний розвиток почуттів")).toHaveClass(
       "truncate",
     );
-    expect(screen.getByText("Показано 2 із 2 тегів")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("found", { count: 2 }))).toBeInTheDocument();
+  });
+
+  it("offers the grid and list views as one named radio group", async () => {
+    mockTagsApi();
+    renderTags("?view=list");
+
+    const views = await screen.findByRole("radiogroup", { name: VIEW_COPY.label });
+    expect(within(views).getByRole("radio", { name: VIEW_COPY.list })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(within(views).getByRole("radio", { name: VIEW_COPY.grid })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   });
 
   it("shows a skeleton that matches the active view while the first page loads", async () => {
@@ -832,14 +855,14 @@ describe("TagsView URL state", () => {
     expect(request?.searchParams.get("sort")).toBe("name_asc");
   });
 
-  it("pushes URL changes to history and restores URL-owned state on back and forward", async () => {
+  it("replaces the history entry on a quick filter and restores URL-owned state on back and forward", async () => {
     mockTagsApi();
     const urlUpdates: UrlUpdateEvent[] = [];
     const { rerender } = renderTags("?q=cozy", (event) => urlUpdates.push(event));
 
     await userEvent.click(await quickFilter("Невикористані"));
     await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?q=cozy&filter=unused"));
-    expect(urlUpdates.at(-1)?.options.history).toBe("push");
+    expect(urlUpdates.at(-1)?.options.history).toBe("replace");
 
     rerender(
       <NuqsTestingAdapter hasMemory searchParams="?q=slow&filter=used">
@@ -861,6 +884,33 @@ describe("TagsView URL state", () => {
       expect(latest?.searchParams.get("q")).toBe("cozy");
       expect(latest?.searchParams.get("filter")).toBe("all");
     });
+  });
+
+  it("replaces the history entry when the view changes", async () => {
+    mockTagsApi();
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderTags("", (event) => urlUpdates.push(event));
+    await screen.findByRole("heading", { level: 3, name: "slow burn" });
+
+    await userEvent.click(screen.getByRole("radio", { name: VIEW_COPY.list }));
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?view=list"));
+    expect(urlUpdates.at(-1)?.options.history).toBe("replace");
+  });
+
+  it("replaces the history entry when the sort changes", async () => {
+    mockTagsApi();
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderTags("", (event) => urlUpdates.push(event));
+    await screen.findByRole("heading", { level: 3, name: "slow burn" });
+
+    await userEvent.click(
+      screen.getByRole("combobox", { name: messages.common.collection.sort.label }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: messages.tags.sort.name_asc }));
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?sort=name_asc"));
+    expect(urlUpdates.at(-1)?.options.history).toBe("replace");
   });
 });
 
@@ -927,11 +977,11 @@ describe("TagsView search", () => {
     renderTags("?type=trope&sort=name_asc", (event) => urlUpdates.push(event));
     await screen.findByRole("heading", { level: 3, name: "slow burn" });
     viewport.enterViewport();
-    expect(await screen.findByText("Показано 2 із 2 тегів")).toBeInTheDocument();
+    expect(await screen.findByText(translateResults("found", { count: 2 }))).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText("Пошук тегу"), "cozy");
 
-    expect(await screen.findByText("Показано 1 із 1 тегів")).toBeInTheDocument();
+    expect(await screen.findByText(translateResults("found", { count: 1 }))).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "slow burn" })).not.toBeInTheDocument();
     const searched = requestsTo("GET /api/tags/catalog").filter(
       (request) => request.searchParams.get("q") === "cozy",
@@ -1038,7 +1088,7 @@ describe("TagsView filters and sort", () => {
     renderTags("?type=trope&filter=used", (event) => urlUpdates.push(event));
     await screen.findByRole("heading", { level: 3, name: "slow burn" });
     viewport.enterViewport();
-    await screen.findByText("Показано 2 із 2 тегів");
+    await screen.findByText(translateResults("found", { count: 2 }));
 
     await userEvent.click(screen.getByRole("combobox", { name: "Сортування" }));
     await userEvent.click(await screen.findByRole("option", { name: "За назвою: А–Я" }));
@@ -1074,7 +1124,9 @@ describe("TagsView progressive paging", () => {
     expect(await screen.findByText("Завантажуємо ще...")).toBeInTheDocument();
     await waitFor(() => expect(loadMoreRegion()).toHaveAttribute("aria-busy", "true"));
     expect(screen.getByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
-    expect(screen.getByText("Показано 1 із 2 тегів")).toBeInTheDocument();
+    expect(
+      screen.getByText(translateResults("partial", { loaded: 1, total: 2 })),
+    ).toBeInTheDocument();
     nextPage.resolve(await json(page([COZY], { page: 2, pagesCount: 2, totalCount: 2 })));
     expect(await screen.findByRole("heading", { level: 3, name: "cozy" })).toBeInTheDocument();
   });
@@ -1122,7 +1174,7 @@ describe("TagsView progressive paging", () => {
 
     expect(await screen.findByRole("heading", { level: 3, name: "cozy" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
-    expect(screen.getByText("Показано 2 із 2 тегів")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
     expect(screen.queryByText("Не вдалося завантажити ще теги.")).not.toBeInTheDocument();
   });
 
@@ -1134,7 +1186,36 @@ describe("TagsView progressive paging", () => {
 
     renderTags();
 
-    expect(await screen.findByText("Показано 2 із 57 тегів")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translateResults("partial", { loaded: 2, total: 57 })),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("TagsView results line", () => {
+  it.each([
+    [1, "1 тег"],
+    [2, "2 теги"],
+    [5, "5 тегів"],
+  ])("names %i loaded tags as «%s» above the catalog", async (count, text) => {
+    mockTagsApi({
+      "GET /api/tags/catalog": () =>
+        json(
+          page(
+            Array.from({ length: count }, (_, index) => ({
+              ...COZY,
+              id: `tag-${index}`,
+              name: `tag ${index}`,
+            })),
+          ),
+        ),
+    });
+
+    renderTags();
+
+    await screen.findByRole("heading", { level: 3, name: "tag 0" });
+    expect(resultsLineAboveCatalog(text)).toBeInTheDocument();
+    expect(within(catalogRegion()).queryByText(text)).not.toBeInTheDocument();
   });
 });
 
@@ -1157,7 +1238,7 @@ describe("TagsView loading and failure states", () => {
 
     expect(await screen.findByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Дії з тегом «slow burn»" })).toBeEnabled();
-    expect(screen.getByText("Показано 2 із 2 тегів")).toBeInTheDocument();
+    expect(screen.getByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
   });
 
   it("keeps the catalog usable without invented counts while facets are loading", async () => {
@@ -1320,9 +1401,57 @@ describe("TagsView empty states", () => {
     await screen.findByRole("heading", { name: "Тегів за цими умовами не знайдено" });
     expect(screen.queryByText(messages.tags.states.firstUse.title)).not.toBeInTheDocument();
     expect(screen.queryByText("Усі теги використовуються")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Очистити все" }));
+    await userEvent.click(
+      within(catalogRegion()).getByRole("button", { name: messages.common.filters.clearAll }),
+    );
 
     await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?sort=name_asc"));
+  });
+
+  it("offers only Clear search when a search alone empties the catalog", async () => {
+    const { contextualEmpty } = messages.tags.states;
+    mockTagsApi({
+      "GET /api/tags/catalog": (request) =>
+        json(page(request.searchParams.has("q") ? [] : [SLOW_BURN])),
+    });
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderTags("?q=zzz&sort=name_asc&view=list", (event) => urlUpdates.push(event));
+
+    await screen.findByRole("heading", { name: contextualEmpty.title });
+    const catalog = catalogRegion();
+    expect(
+      within(catalog).queryByRole("button", { name: messages.common.filters.clearAll }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      within(catalog).getByRole("button", { name: contextualEmpty.clearSearch }),
+    );
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?sort=name_asc&view=list"));
+    expect(screen.getByLabelText("Пошук тегу")).toHaveFocus();
+  });
+
+  it("clears the search and the filters in one update when filters empty the catalog", async () => {
+    const { contextualEmpty } = messages.tags.states;
+    mockTagsApi({
+      "GET /api/tags/catalog": (request) =>
+        json(page(request.searchParams.get("filter") === "books" ? [] : [SLOW_BURN])),
+    });
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderTags("?q=zzz&filter=books&sort=name_asc&view=list", (event) => urlUpdates.push(event));
+
+    await screen.findByRole("heading", { name: contextualEmpty.title });
+    const catalog = catalogRegion();
+    expect(
+      within(catalog).queryByRole("button", { name: contextualEmpty.clearSearch }),
+    ).not.toBeInTheDocument();
+    const updatesBefore = urlUpdates.length;
+    await userEvent.click(
+      within(catalog).getByRole("button", { name: messages.common.filters.clearAll }),
+    );
+
+    await waitFor(() => expect(urlUpdates.length).toBeGreaterThan(updatesBefore));
+    expect(urlUpdates.at(updatesBefore)?.queryString).toBe("?sort=name_asc&view=list");
+    expect(screen.getByLabelText("Пошук тегу")).toHaveFocus();
   });
 });
 
@@ -1428,7 +1557,7 @@ describe("TagsView mutations refresh the page", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("heading", { level: 3, name: "cozy" })).toBeInTheDocument();
-    expect(screen.getByText("Показано 1 із 1 тегів")).toBeInTheDocument();
+    expect(resultsLineAboveCatalog(translateResults("total", { count: 1 }))).toBeInTheDocument();
     await waitFor(() => expect(aggregateRequestCounts()).toEqual([2, 2, 2]));
   });
 });
@@ -1610,6 +1739,19 @@ function renderTags(
 
 function requestsTo(key: string): RecordedRequest[] {
   return requests.filter((request) => `${request.method} ${request.path}` === key);
+}
+
+function resultsLineAboveCatalog(text: string): HTMLElement {
+  const [line, ...rest] = screen
+    .getAllByText(text)
+    .filter(
+      (element) =>
+        element.compareDocumentPosition(catalogRegion()) === Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  if (line === undefined || rest.length > 0) {
+    throw new Error(`Expected one results line above the catalog: ${text}`);
+  }
+  return line;
 }
 
 async function settle<TValue>(start: () => Promise<TValue>): Promise<TValue> {

@@ -9,7 +9,7 @@ import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 import type { RelationshipBookOption } from "./relationship-adapter";
 import type { UseRelationshipListQueryResult } from "./use-relationship-list-query";
 
-import { toRelationshipAdvancedFilters, toRelationshipSearch } from "./relationship-list-query";
+import { toRelationshipAdvancedFilters } from "./relationship-list-query";
 import { useRelationshipLabels } from "./use-relationship-labels";
 
 type UseRelationshipFilterChipsOptions = {
@@ -21,32 +21,14 @@ export function useRelationshipFilterChips({
   bookOptions,
   query,
 }: UseRelationshipFilterChipsOptions): ActiveFilterChip[] {
-  const t = useTranslations("relationships.groups.chips");
   const tCanonical = useTranslations("relationships.filters.canonical");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
   const labels = useRelationshipLabels();
   const { state } = query;
   const advanced = toRelationshipAdvancedFilters(state);
-  const search = toRelationshipSearch(state.relQ);
 
   const chips: ActiveFilterChip[] = [];
-
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => query.setSearch(""),
-    });
-  }
-
-  for (const value of state.relCat) {
-    chips.push({
-      key: `category:${value}`,
-      label: labels.category(value),
-      onRemove: () => query.setCategories(state.relCat.filter((item) => item !== value)),
-    });
-  }
 
   for (const value of state.relType) {
     chips.push({

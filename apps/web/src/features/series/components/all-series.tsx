@@ -1,16 +1,18 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useLocale, useTranslations } from "next-intl";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 
-import { type ActiveFilterChip, ActiveFilters } from "@/components/catalog/active-filters";
 import { useGenres } from "@/features/genres";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { formatNumber } from "@/lib/format";
 
 import { useSeriesList } from "../api/use-series-list";
@@ -19,16 +21,15 @@ import {
   SERIES_LIST_LAYOUT_DEFAULT,
   SERIES_LIST_LAYOUTS,
   type SeriesAttentionReason,
-  type SeriesReadingFilter,
-  type SeriesStatusFilter,
 } from "../model/series-derive";
 import { toSeriesAdvancedFilters, toSeriesFilterPatch } from "../model/series-query";
+import { useSeriesFilterChips } from "../model/use-series-filter-chips";
 import { useSeriesQuery } from "../model/use-series-query";
 import { AllSeriesView } from "./all-series-view";
 import { CreateSeriesDialog } from "./create-series-dialog";
 import { SeriesOverviewPanel } from "./series-overview-panel";
 import { SeriesSidebar } from "./series-sidebar";
-import { SeriesToolbar } from "./series-toolbar";
+import { type SeriesResults, SeriesToolbar } from "./series-toolbar";
 
 const viewParser = parseAsStringLiteral(SERIES_LIST_LAYOUTS).withDefault(
   SERIES_LIST_LAYOUT_DEFAULT,
@@ -45,17 +46,13 @@ const EMPTY_ATTENTION_COUNTS: Record<SeriesAttentionReason, number> = {
 
 export function AllSeries() {
   const t = useTranslations("series.summary");
-  const tSeries = useTranslations("series");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
-  const tStatusFilter = useTranslations("series.statusFilter");
-  const tReadingFilter = useTranslations("series.readingFilter");
-  const tCompleteness = useTranslations("series.filters.completeness");
-  const tAttention = useTranslations("series.attention");
   const locale = useLocale();
   const router = useRouter();
 
   const seriesQuery = useSeriesQuery();
+  const seriesList = useSeriesList(seriesQuery.listParams);
   const {
     data,
     fetchNextPage,
@@ -67,7 +64,7 @@ export function AllSeries() {
     isRefetchError,
     isRefetching,
     refetch,
-  } = useSeriesList(seriesQuery.listParams);
+  } = seriesList;
   const listFetchError = isFetchNextPageError
     ? { isRetrying: isFetchingNextPage, onRetry: () => void fetchNextPage() }
     : isRefetchError
@@ -81,22 +78,16 @@ export function AllSeries() {
     new Map(),
   );
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
   const { createButtonRef, focusCreateButtonOnClose } = useCreateButtonFocus();
 
   const { state } = seriesQuery;
   const tab = state.tab;
-  const search = state.q;
-  const sort = state.sort;
   const attentionFilter = state.attention;
-  const statusFilter: SeriesStatusFilter = state.status ?? "all";
-  const readingFilter: SeriesReadingFilter = state.reading ?? "all";
   const advancedFilters = toSeriesAdvancedFilters(state);
 
   const setSearch = (value: string) => void seriesQuery.setState({ q: value });
-  const setStatusFilter = (value: SeriesStatusFilter) =>
-    void seriesQuery.setState({ status: value === "all" ? null : value });
-  const setReadingFilter = (value: SeriesReadingFilter) =>
-    void seriesQuery.setState({ reading: value === "all" ? null : value });
   const setAttentionFilter = (value: "any" | null | SeriesAttentionReason) =>
     void seriesQuery.setState({ attention: value });
   const setTab = (value: (typeof state)["tab"]) => void seriesQuery.setState({ tab: value });
@@ -113,6 +104,8 @@ export function AllSeries() {
     baseTotal: overview.data?.totalSeries,
     hasQuery: hasActiveQuery,
   });
+  const tabBaseTotal =
+    tab === "unfinished" ? overview.data?.unfinishedSeries : overview.data?.totalSeries;
 
   const authorNameById = new Map<string, string>();
   for (const series of items) {
@@ -137,6 +130,13 @@ export function AllSeries() {
     resolveAuthorName(id) ?? (isPending ? tCommon("loading") : tUnavailable("author"));
   const genreChipName = (key: string) =>
     genreNameByKey.get(key) ?? (genres.isPending ? tCommon("loading") : tUnavailable("genre"));
+
+  const filterChips = useSeriesFilterChips({
+    advancedFilters,
+    attention: attentionFilter,
+    labelSources: { authorName: authorChipName, genreName: genreChipName },
+    setState: seriesQuery.setState,
+  });
 
   const overviewData = overview.data;
 
@@ -217,120 +217,46 @@ export function AllSeries() {
     },
   ];
 
-  function clearFilters() {
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
     seriesQuery.clearAll();
   }
 
-  const counterLabel = isPlaceholderData
-    ? tCommon("updating")
-    : tSeries("counter", { shown: visibleSeries.length, total: totalSeries });
-
-  const filterChips: ActiveFilterChip[] = [];
-
-  if (search.trim() !== "") {
-    filterChips.push({
-      key: "search",
-      label: tSeries("activeFilters.search", { query: search }),
-      onRemove: () => setSearch(""),
-    });
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
   }
 
-  if (statusFilter !== "all") {
-    filterChips.push({
-      key: "status",
-      label: tSeries("activeFilters.status", { label: tStatusFilter(statusFilter) }),
-      onRemove: () => setStatusFilter("all"),
-    });
+  function clearSearchFromNoResults() {
+    setSearch("");
+    searchInputRef.current?.focus();
   }
 
-  if (readingFilter !== "all") {
-    filterChips.push({
-      key: "reading",
-      label: tSeries("activeFilters.reading", { label: tReadingFilter(readingFilter) }),
-      onRemove: () => setReadingFilter("all"),
-    });
-  }
-
-  if (attentionFilter !== null) {
-    filterChips.push({
-      key: "attention",
-      label: tSeries("activeFilters.attention", { label: tAttention(`chip.${attentionFilter}`) }),
-      onRemove: () => setAttentionFilter(null),
-    });
-  }
-
-  const progressLabel = rangeChipLabel({
-    from: (min) => tSeries("activeFilters.progressFrom", { min }),
-    max: advancedFilters.progressMax,
-    min: advancedFilters.progressMin,
-    range: (min, max) => tSeries("activeFilters.progressRange", { max, min }),
-    to: (max) => tSeries("activeFilters.progressTo", { max }),
-  });
-  if (progressLabel !== null) {
-    filterChips.push({
-      key: "progress",
-      label: progressLabel,
-      onRemove: () => void seriesQuery.setState({ progressMax: null, progressMin: null }),
-    });
-  }
-
-  const booksLabel = rangeChipLabel({
-    from: (min) => tSeries("activeFilters.booksFrom", { min }),
-    max: advancedFilters.booksMax,
-    min: advancedFilters.booksMin,
-    range: (min, max) => tSeries("activeFilters.booksRange", { max, min }),
-    to: (max) => tSeries("activeFilters.booksTo", { max }),
-  });
-  if (booksLabel !== null) {
-    filterChips.push({
-      key: "books",
-      label: booksLabel,
-      onRemove: () => void seriesQuery.setState({ booksMax: null, booksMin: null }),
-    });
-  }
-
-  for (const value of advancedFilters.completeness) {
-    filterChips.push({
-      key: `completeness:${value}`,
-      label: tSeries("activeFilters.completeness", { label: tCompleteness(value) }),
-      onRemove: () =>
-        void seriesQuery.setState({
-          completeness: withoutValue(advancedFilters.completeness, value),
-        }),
-    });
-  }
-
-  for (const key of advancedFilters.genres) {
-    filterChips.push({
-      key: `genre:${key}`,
-      label: tSeries("activeFilters.genre", { name: genreChipName(key) }),
-      onRemove: () =>
-        void seriesQuery.setState({ genres: withoutValue(advancedFilters.genres, key) }),
-    });
-  }
-
-  for (const id of advancedFilters.authorIds) {
-    filterChips.push({
-      key: `author:${id}`,
-      label: tSeries("activeFilters.author", { name: authorChipName(id) }),
-      onRemove: () =>
-        void seriesQuery.setState({ authorIds: withoutValue(advancedFilters.authorIds, id) }),
-    });
-  }
+  const seriesResults: SeriesResults = {
+    counts: isLoadingError
+      ? {}
+      : {
+          baseTotal: tabBaseTotal,
+          filteredTotal: data?.pages[0]?.totalCount,
+          loadedCount: visibleSeries.length,
+        },
+    hasCriteria: hasActiveQuery,
+    status: collectionResultsStatus(seriesList),
+  };
 
   return (
     <>
       <AllSeriesView
-        activeFilters={<ActiveFilters chips={filterChips} onClearAll={clearFilters} />}
-        counterLabel={counterLabel}
         createButtonRef={createButtonRef}
+        hasActiveFilters={seriesQuery.activeFilterCount > 0}
         hasActiveQuery={hasActiveQuery}
         hasAnySeries={hasAnySeries}
         isError={isLoadingError}
         isPending={isPending}
         isRefreshing={isPlaceholderData}
         onAddBook={() => router.push("/books/new")}
-        onClearFilters={clearFilters}
+        onClearAll={clearAllFromNoResults}
+        onClearSearch={clearSearchFromNoResults}
         onCreateSeries={() => setDialogOpen(true)}
         onOverviewRetry={() => void overview.refetch()}
         onRetry={() => void refetch()}
@@ -372,19 +298,20 @@ export function AllSeries() {
         toolbar={
           <SeriesToolbar
             advancedFilters={advancedFilters}
+            filterChips={filterChips}
             onAdvancedApply={(next) => void seriesQuery.setState(toSeriesFilterPatch(next))}
-            onReadingChange={setReadingFilter}
+            onClearAll={clearAll}
             onRememberAuthor={rememberAuthorName}
             onSearchChange={setSearch}
             onSearchClear={() => setSearch("")}
             onSortChange={(value) => void seriesQuery.setState({ sort: value })}
-            onStatusChange={setStatusFilter}
             onViewChange={(value) => void setView(value)}
-            readingFilter={readingFilter}
             resolveAuthorName={resolveAuthorName}
-            search={search}
-            sort={sort}
-            statusFilter={statusFilter}
+            results={seriesResults}
+            search={state.q}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
+            sort={state.sort}
             view={view}
           />
         }
@@ -398,28 +325,4 @@ export function AllSeries() {
       />
     </>
   );
-}
-
-function rangeChipLabel({
-  from,
-  max,
-  min,
-  range,
-  to,
-}: {
-  from: (value: number) => string;
-  max: null | number;
-  min: null | number;
-  range: (min: number, max: number) => string;
-  to: (value: number) => string;
-}): null | string {
-  if (min !== null && max !== null) return range(min, max);
-  if (min !== null) return from(min);
-  if (max !== null) return to(max);
-  return null;
-}
-
-function withoutValue<Value extends string>(values: Value[], removed: Value): null | Value[] {
-  const next = values.filter((value) => value !== removed);
-  return next.length === 0 ? null : next;
 }

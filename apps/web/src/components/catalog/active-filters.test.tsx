@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { FilterTrigger } from "@/components/filters/filter-trigger";
@@ -14,6 +14,7 @@ const filters = messages.common.filters;
 const LONG_LABEL =
   "Видавництво Старого Лева, Видавництво Анетти Антоненко та Видавничий дім «Абабагаламага»";
 const GENRE_LABELS = ["Фентезі", "Детектив", "Класика"];
+const SEARCH_LABEL = "Пошук книг";
 
 function chipsWithSpies() {
   const chips: ActiveFilterChip[] = [
@@ -26,6 +27,26 @@ function chipsWithSpies() {
 
 function removeName(label: string) {
   return filters.removeFilter.replace("{label}", label);
+}
+
+function SearchScopedFilters({ initialLabels }: { initialLabels: string[] }) {
+  const [labels, setLabels] = useState(initialLabels);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <div>
+      <input aria-label={SEARCH_LABEL} ref={searchRef} />
+      <ActiveFilters
+        chips={labels.map((label) => ({
+          key: label,
+          label,
+          onRemove: () => setLabels((current) => current.filter((item) => item !== label)),
+        }))}
+        focusFallbackRef={searchRef}
+        onClearAll={() => setLabels([])}
+      />
+    </div>
+  );
 }
 
 function ToolbarWithFilters({ initialLabels }: { initialLabels: string[] }) {
@@ -142,5 +163,49 @@ describe("ActiveFilters focus after removal", () => {
     await userEvent.click(screen.getByRole("button", { name: filters.clearAll }));
 
     expect(screen.getByRole("button", { name: filters.trigger })).toHaveFocus();
+  });
+
+  it("moves focus to the filter trigger of its own toolbar, not the first one on the page", async () => {
+    renderWithProviders(
+      <>
+        <section aria-label="Книги">
+          <ToolbarWithFilters initialLabels={["Фентезі"]} />
+        </section>
+        <section aria-label="Серії">
+          <ToolbarWithFilters initialLabels={["Детектив"]} />
+        </section>
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: removeName("Детектив") }));
+
+    const seriesToolbar = within(screen.getByRole("region", { name: "Серії" }));
+    expect(seriesToolbar.getByRole("button", { name: filters.trigger })).toHaveFocus();
+  });
+
+  it("drops the clear-all together with the last chip", async () => {
+    renderWithProviders(<ToolbarWithFilters initialLabels={["Фентезі"]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: removeName("Фентезі") }));
+
+    expect(screen.queryByRole("button", { name: filters.clearAll })).not.toBeInTheDocument();
+  });
+});
+
+describe("ActiveFilters focus fallback without a filter trigger", () => {
+  it("moves focus to the given fallback after removing the only chip", async () => {
+    renderWithProviders(<SearchScopedFilters initialLabels={["Фентезі"]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: removeName("Фентезі") }));
+
+    expect(screen.getByRole("textbox", { name: SEARCH_LABEL })).toHaveFocus();
+  });
+
+  it("moves focus to the given fallback after clearing every filter", async () => {
+    renderWithProviders(<SearchScopedFilters initialLabels={GENRE_LABELS} />);
+
+    await userEvent.click(screen.getByRole("button", { name: filters.clearAll }));
+
+    expect(screen.getByRole("textbox", { name: SEARCH_LABEL })).toHaveFocus();
   });
 });

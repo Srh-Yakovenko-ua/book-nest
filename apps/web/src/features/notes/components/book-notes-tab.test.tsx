@@ -81,12 +81,10 @@ const BASE_FACETS: BookNotesFacetsView = {
 const COPY = {
   activeFilters: messages.common.filters.activeLabel,
   addNote: "Додати нотатку",
-  bookCount: "41 нотатка",
   characterLoading: "Персонаж: завантаження…",
   characterUnavailable: messages.notes.bookTab.characterUnavailable,
   characterUnknown: messages.notes.bookTab.characterUnknown,
   clearAll: messages.common.filters.clearAll,
-  clearFilters: "Скинути фільтри",
   clearSearch: "Очистити пошук",
   emptyBook: "У цієї книги ще немає нотаток.",
   emptyCriteria: messages.notes.bookTab.emptyCriteria.title,
@@ -100,12 +98,11 @@ const COPY = {
   openSpoiler: "Показати нотатку",
   quickFilters: "Швидкі фільтри",
   refresh: "Оновити",
-  resetAll: messages.notes.bookTab.emptyCriteria.clearAll,
+  results: messages.common.collection.results,
   retryNextPage: "Повторити",
   search: "Пошук у нотатках цієї книги",
   spoilerGate: "Ця нотатка містить спойлер",
   tabHeading: "Нотатки",
-  updating: messages.common.updating,
 } as const;
 
 const FORTY_ONE_NOTES = Array.from({ length: 41 }, (_, index) =>
@@ -336,7 +333,7 @@ describe("BookNotesTab announcements", () => {
     renderTab();
 
     await screen.findByText("Нотатка номер 20");
-    expect(resultsStatus()).toHaveTextContent("Знайдено 41 нотатку");
+    expect(resultsStatus()).toHaveTextContent("Показано 20 з 41 нотатки");
 
     const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
     await userEvent.click(chips.getByRole("radio", { name: /^Закріплені/ }));
@@ -346,13 +343,31 @@ describe("BookNotesTab announcements", () => {
 });
 
 describe("BookNotesTab header", () => {
-  it("counts every note of the book while no criteria apply", async () => {
+  it("counts the book notes once, in the results status and not beside the heading", async () => {
+    respondToList = fortyOneNotesPage;
+
     renderTab();
 
+    await screen.findByText("Нотатка номер 20");
+    expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toBeInTheDocument();
+    expect(resultsStatus()).toHaveTextContent("Показано 20 з 41 нотатки");
+    expect(screen.getAllByText("Показано 20 з 41 нотатки")).toHaveLength(1);
+  });
+
+  it("puts the add button in the section header above the search", async () => {
+    renderTab();
     await screen.findByText(makeBookNote().text);
 
-    expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toBeInTheDocument();
-    expect(screen.getByText(COPY.bookCount)).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 2, name: COPY.tabHeading });
+    const addButton = screen.getByRole("button", { name: COPY.addNote });
+    const search = screen.getByRole("textbox", { name: COPY.search });
+
+    expect(
+      heading.compareDocumentPosition(addButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      addButton.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("opens the note form with this book preselected", async () => {
@@ -371,10 +386,11 @@ describe("BookNotesTab header", () => {
 
     renderTab({ search: "?noteFilter=pinned" });
 
-    expect(await screen.findByText("Знайдено 23 із 41")).toBeInTheDocument();
+    await screen.findByText("Нотатка номер 20");
+    expect(resultsStatus()).toHaveTextContent("Показано 20 з 23 знайдених нотаток");
   });
 
-  it("reads «Оновлюємо…» while the new criteria load", async () => {
+  it("withholds the previous count while the new criteria load", async () => {
     respondToList = (url) =>
       url.searchParams.get("filter") === "pinned" ? pending() : json(notesPage([makeBookNote()]));
 
@@ -383,8 +399,8 @@ describe("BookNotesTab header", () => {
     const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
     await userEvent.click(chips.getByRole("radio", { name: /^Закріплені/ }));
 
-    expect(await screen.findByText(COPY.updating)).toBeInTheDocument();
-    expect(screen.queryByText(COPY.bookCount)).not.toBeInTheDocument();
+    await waitFor(() => expect(resultsStatus()).toHaveTextContent(COPY.results.updating));
+    expect(resultsStatus()).not.toHaveTextContent("1 нотатка");
   });
 });
 
@@ -396,7 +412,7 @@ describe("BookNotesTab states", () => {
 
     expect(screen.getByLabelText(COPY.loading)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: COPY.emptyBook })).not.toBeInTheDocument();
-    expect(resultsStatus()).toHaveTextContent(COPY.loading);
+    expect(resultsStatus()).toHaveTextContent(COPY.results.loading);
   });
 
   it("offers to add the first note to this book when it has none", async () => {
@@ -406,7 +422,6 @@ describe("BookNotesTab states", () => {
 
     const empty = await findEmptyState(COPY.emptyBook);
     expect(screen.queryByLabelText(COPY.search)).not.toBeInTheDocument();
-    expect(resultsStatus()).toHaveTextContent(COPY.emptyBook);
 
     await userEvent.click(within(empty).getByRole("button", { name: COPY.addNote }));
 
@@ -436,29 +451,32 @@ describe("BookNotesTab states", () => {
     });
 
     const empty = await findEmptyState(COPY.emptySearch);
-    expect(resultsStatus()).toHaveTextContent(COPY.emptySearch);
+    expect(resultsStatus()).toHaveTextContent(COPY.results.empty);
     await userEvent.click(within(empty).getByRole("button", { name: COPY.clearSearch }));
 
     await waitFor(() => expect(lastUrl(events).get("noteQ")).toBeNull());
     expect(lastUrl(events).get("noteSort")).toBe("newest");
   });
 
-  it("resets only the filters when the filters match nothing", async () => {
+  it("resets every criterion, an uncommitted search included, when the filters match nothing", async () => {
     const events: UrlUpdateEvent[] = [];
-    respondToList = () => json(notesPage([]));
+    respondToList = (url) =>
+      json(notesPage(url.searchParams.get("filter") === "favorite" ? [] : [makeBookNote()]));
 
     renderTab({
       onUrlUpdate: (event) => events.push(event),
-      search: `?noteFilter=favorite&noteCategory=plot&noteCharacter=${CHARACTER.paul.id}&noteSort=newest`,
+      search: `?noteQ=д&noteFilter=favorite&noteCategory=plot&noteCharacter=${CHARACTER.paul.id}&noteSort=newest`,
     });
 
     const empty = await findEmptyState(COPY.emptyFilters);
     expect(within(empty).queryByRole("button", { name: COPY.addNote })).not.toBeInTheDocument();
-    expect(resultsStatus()).toHaveTextContent(COPY.emptyFilters);
+    expect(resultsStatus()).toHaveTextContent(COPY.results.empty);
 
-    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearFilters }));
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
 
     await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
+    expect(lastUrl(events).get("noteQ")).toBeNull();
+    expect(await screen.findByLabelText(COPY.search)).toHaveValue("");
     expect(lastUrl(events).get("noteCategory")).toBeNull();
     expect(lastUrl(events).get("noteCharacter")).toBeNull();
     expect(lastUrl(events).get("noteSort")).toBe("newest");
@@ -474,15 +492,41 @@ describe("BookNotesTab states", () => {
     });
 
     const empty = await findEmptyState(COPY.emptyCriteria);
-    expect(resultsStatus()).toHaveTextContent(COPY.emptyCriteria);
+    expect(resultsStatus()).toHaveTextContent(COPY.results.empty);
 
-    await userEvent.click(within(empty).getByRole("button", { name: COPY.resetAll }));
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
 
     await waitFor(() => expect(lastUrl(events).get("noteQ")).toBeNull());
     expect(lastUrl(events).get("noteFilter")).toBeNull();
     expect(lastUrl(events).get("noteCategory")).toBeNull();
     expect(lastUrl(events).get("noteCharacter")).toBeNull();
     expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("moves focus to the search input once clearing the search from the empty state brings notes back", async () => {
+    respondToList = (url) =>
+      json(notesPage(url.searchParams.has("search") ? [] : [makeBookNote()]));
+
+    renderTab({ search: "?noteQ=дракон&noteSort=newest" });
+
+    const empty = await findEmptyState(COPY.emptySearch);
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearSearch }));
+
+    await screen.findByText(makeBookNote().text);
+    await waitFor(() => expect(screen.getByLabelText(COPY.search)).toHaveFocus());
+  });
+
+  it("moves focus to the search input once resetting every criterion from the empty state brings notes back", async () => {
+    respondToList = (url) =>
+      json(notesPage(url.searchParams.get("filter") === "favorite" ? [] : [makeBookNote()]));
+
+    renderTab({ search: "?noteQ=дракон&noteFilter=favorite&noteSort=newest" });
+
+    const empty = await findEmptyState(COPY.emptyCriteria);
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
+
+    await screen.findByText(makeBookNote().text);
+    await waitFor(() => expect(screen.getByLabelText(COPY.search)).toHaveFocus());
   });
 
   it("explains that spoiler notes are not filtered by character and resets the filters", async () => {
@@ -495,7 +539,7 @@ describe("BookNotesTab states", () => {
     });
 
     const empty = await findEmptyState(COPY.emptySpoilerCharacters);
-    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearFilters }));
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
 
     await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
     expect(lastUrl(events).get("noteCharacter")).toBeNull();
@@ -740,7 +784,7 @@ describe("BookNotesTab URL criteria", () => {
 });
 
 describe("BookNotesTab active criteria", () => {
-  it("offers «Скинути все» without a chip when only a quick filter is on, keeping the sort", async () => {
+  it("leaves a lone quick filter to its all chip instead of a clear all row, keeping the sort", async () => {
     const events: UrlUpdateEvent[] = [];
     renderTab({
       onUrlUpdate: (event) => events.push(event),
@@ -749,10 +793,30 @@ describe("BookNotesTab active criteria", () => {
     await screen.findByText(makeBookNote().text);
 
     expect(screen.queryByRole("group", { name: COPY.activeFilters })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: COPY.clearAll }));
+    expect(screen.queryByRole("button", { name: COPY.clearAll })).not.toBeInTheDocument();
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
+    await userEvent.click(chips.getByRole("radio", { name: /^Усі/ }));
 
     await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
     expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("resets a search and a quick filter without chips from the results row, keeping the sort and the tab", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderTab({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?tab=notes&noteQ=дракон&noteFilter=pinned&noteSort=newest",
+    });
+    await screen.findByText(makeBookNote().text);
+
+    expect(screen.queryByRole("group", { name: COPY.activeFilters })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: COPY.clearAll }));
+
+    await waitFor(() => expect(lastUrl(events).get("noteQ")).toBeNull());
+    expect(lastUrl(events).get("noteFilter")).toBeNull();
+    expect(lastUrl(events).get("noteSort")).toBe("newest");
+    expect(lastUrl(events).get("tab")).toBe("notes");
+    expect(screen.getByLabelText(COPY.search)).toHaveValue("");
   });
 
   it("names a selected character from the book facets when the search facets no longer list it", async () => {

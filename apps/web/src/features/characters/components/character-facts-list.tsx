@@ -6,6 +6,7 @@ import { CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
@@ -155,16 +156,21 @@ export function CharacterFactsList({
         selectedBookId={contextBookId}
       />
       {isScopeEmpty ? null : (
-        <DebouncedSearchInput
-          clearLabel={t("search.clear")}
-          inputRef={searchInputRef}
-          key={contextBookId ?? "allBooks"}
-          label={t("search.label")}
-          maxLength={CHARACTER_FACT_INPUT_LIMITS.searchMax}
-          onClear={clearSearch}
-          onSearch={(value) => void setQuery(value)}
-          placeholder={t("search.placeholder")}
-          value={q}
+        <CollectionToolbar
+          search={
+            <DebouncedSearchInput
+              inputRef={searchInputRef}
+              key={contextBookId ?? "allBooks"}
+              label={t("search.label")}
+              maxLength={CHARACTER_FACT_INPUT_LIMITS.searchMax}
+              onClear={clearSearch}
+              onSearch={(value) => void setQuery(value)}
+              placeholder={t("search.placeholder")}
+              size="collection"
+              value={q}
+            />
+          }
+          variant="detail"
         />
       )}
       <CharacterFactsContent

@@ -6,9 +6,9 @@ import {
 } from "@/lib/filters/count-active-dimensions";
 import { isRangeValid, validRangeOrAny } from "@/lib/filters/range-validation";
 
-import type { LibraryQueryState } from "./library-query";
+import type { LibraryQueryState, LibraryScope } from "./library-query";
 
-import { activeQuickFilter } from "./library-quick-filters";
+import { scopedQuickFilter } from "./library-quick-filters";
 
 export type LibraryAdvancedFilterValues = Pick<
   LibraryQueryState,
@@ -76,10 +76,10 @@ const LIBRARY_ADVANCED_FILTER_DIMENSIONS: {
   ownedByQuickPreset: new Set(["bookType", "owner", "status"]),
 };
 
-export function countLibraryAdvancedFilters(state: LibraryQueryState): number {
+export function countLibraryAdvancedFilters(state: LibraryQueryState, scope: LibraryScope): number {
   const { all, ownedByQuickPreset } = LIBRARY_ADVANCED_FILTER_DIMENSIONS;
   const dimensions =
-    activeQuickFilter(state) === null
+    scopedQuickFilter(state, scope) === null
       ? all
       : all.filter((dimension) => !ownedByQuickPreset.has(dimension.id));
   return countActiveDimensions(

@@ -93,4 +93,35 @@ describe("useInTransitParams", () => {
     expect(result.current.advancedCount).toBe(1);
     expect(result.current.hasActiveFilters).toBe(true);
   });
+
+  it("sorts by the closest delivery while the order-total sort has no single currency", () => {
+    const { result } = renderParams("?currency=UAH,EUR&sort=price");
+
+    expect(result.current.sort).toBe("closest_delivery");
+  });
+
+  it("keeps the order-total sort once exactly one currency gates it", () => {
+    const { result } = renderParams("?currency=UAH&sort=price");
+
+    expect(result.current.sort).toBe("price");
+  });
+
+  it("clears the search, the quick filter and the advanced filters when everything is cleared", async () => {
+    const { result } = renderParams("?q=dune&filter=delayed&store=Yakaboo&sort=newest_orders");
+
+    result.current.clearAll();
+
+    await waitFor(() => expect(result.current.state.store).toEqual([]));
+    expect(result.current.state.q).toBe("");
+    expect(result.current.state.filter).toBe("all");
+  });
+
+  it("keeps the sort when everything is cleared", async () => {
+    const { result } = renderParams("?q=dune&filter=delayed&store=Yakaboo&sort=newest_orders");
+
+    result.current.clearAll();
+
+    await waitFor(() => expect(result.current.state.store).toEqual([]));
+    expect(result.current.sort).toBe("newest_orders");
+  });
 });

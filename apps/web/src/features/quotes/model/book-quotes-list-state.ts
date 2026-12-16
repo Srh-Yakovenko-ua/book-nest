@@ -2,7 +2,7 @@ import type { QuoteView } from "@app/shared";
 
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
-export type BookQuotesEmptyReason = "book" | "filters" | "search";
+export type BookQuotesEmptyReason = "book" | "filters" | "mixed" | "search";
 
 export type BookQuotesListState =
   | { kind: "empty"; reason: BookQuotesEmptyReason }
@@ -47,6 +47,7 @@ function emptyReason({
   hasActiveFilters,
   hasActiveSearch,
 }: Omit<BookQuotesListStateInput, "list">): BookQuotesEmptyReason {
+  if (hasActiveSearch && hasActiveFilters) return "mixed";
   if (hasActiveSearch) return "search";
   if (hasActiveFilters) return "filters";
   return "book";

@@ -38,7 +38,6 @@ export type UseHistoryParamsResult = {
   advancedCount: number;
   applyAdvanced: (draft: DeliveryHistoryAdvancedState) => void;
   canSortByPrice: boolean;
-  clearAdvanced: () => void;
   clearAll: () => void;
   clearSearch: () => void;
   hasActiveFilters: boolean;
@@ -82,7 +81,6 @@ export function useHistoryParams(): UseHistoryParamsResult {
     advancedCount: countHistoryFilters({ state, tab: state.tab }),
     applyAdvanced: (draft) => void setState(toAdvancedPatch(draft)),
     canSortByPrice: canSortByHistoryTotal(state),
-    clearAdvanced: () => void setState({ ...DELIVERY_HISTORY_ADVANCED_RESET }),
     clearAll: () => void setState({ ...DELIVERY_HISTORY_ADVANCED_RESET, q: null }),
     clearSearch: () => void setState({ q: null }),
     hasActiveFilters: hasActiveHistoryFilters({ state, tab: state.tab }),

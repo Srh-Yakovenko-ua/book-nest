@@ -14,12 +14,14 @@ import { LoansListSkeleton } from "../loans-skeleton";
 import { LoanHistoryRow } from "./loan-history-row";
 
 type LoanHistoryListProps = {
-  hasQuery: boolean;
+  hasActiveFilters: boolean;
+  hasActiveSearch: boolean;
   isError: boolean;
   isPending: boolean;
   isRefreshing: boolean;
   items: LoanHistoryListItemView[];
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onCorrectDate: (loanId: string) => void;
   onEditNote: (loanId: string) => void;
   onOpenActiveLoans: () => void;
@@ -30,12 +32,14 @@ type LoanHistoryListProps = {
 };
 
 export function LoanHistoryList({
-  hasQuery,
+  hasActiveFilters,
+  hasActiveSearch,
   isError,
   isPending,
   isRefreshing,
   items,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onCorrectDate,
   onEditNote,
   onOpenActiveLoans,
@@ -46,6 +50,7 @@ export function LoanHistoryList({
 }: LoanHistoryListProps) {
   const t = useTranslations("loans.history.states");
   const tPage = useTranslations("loans.pages.history");
+  const tCommon = useTranslations("common");
 
   if (isError) {
     const errorState: EmptyStateEntry = {
@@ -74,17 +79,22 @@ export function LoanHistoryList({
   }
 
   if (items.length === 0) {
-    if (hasQuery) {
+    if (hasActiveFilters || hasActiveSearch) {
       const noResults: EmptyStateEntry = {
         desc: t("noResults.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: t("noResults.clear") },
+        primary: {
+          icon: "x",
+          label: hasActiveFilters
+            ? tCommon("filters.clearAll")
+            : tCommon("collection.search.clear"),
+        },
         title: t("noResults.title"),
       };
 
       return (
         <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState onPrimary={onClearFilters} state={noResults} />
+          <EmptyState onPrimary={hasActiveFilters ? onClearAll : onClearSearch} state={noResults} />
         </RefreshingRegion>
       );
     }

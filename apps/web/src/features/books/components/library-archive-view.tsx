@@ -3,23 +3,20 @@
 import type { MediaView, Nullable } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
-import { LayoutGrid, List, SquareCheckBig } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type { EmptyStateEntry } from "@/lib/empty-states";
-import type { BooksControllerListSort } from "@/shared/api/generated/model";
 
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { BookCard } from "@/components/ui/book-card";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { infiniteScrollStateOf } from "@/hooks/use-infinite-scroll-sentinel";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
@@ -30,30 +27,26 @@ import { cn } from "@/lib/utils";
 import type { LibraryPresence } from "../api/use-library-presence";
 import type { LibraryActions, PendingBookAction } from "../model/book-card-actions";
 import type { LibraryBook, LibraryBookLinkComponent } from "../model/library-book";
-import type { LibraryViewMode } from "../model/library-query";
 import type { LibraryInvalidRange } from "../model/use-library-query";
-import type { LibrarySortOption } from "./library-sort-select";
 
 import { useLibrarySelectionStore } from "../model/selection-store";
 import { BookActionDialogs } from "./book-action-dialogs";
 import { BookCardActions } from "./book-card-actions";
 import { BookRow } from "./book-row";
+import { LibraryArchiveToolbar, type LibraryToolbarControls } from "./library-archive-toolbar";
 import { LibraryBulkBar } from "./library-bulk-bar";
 import { LibraryCoverViewer } from "./library-cover-viewer";
 import { LibraryInvalidRangeState } from "./library-invalid-range-state";
-import { LibrarySortSelect } from "./library-sort-select";
 
-export type LibraryArchiveViewProps = {
+export type LibraryArchiveViewProps = LibraryToolbarControls & {
   actions: LibraryActions;
-  activeFilters?: ReactNode;
-  advancedFilters?: ReactNode;
   allShownLabel: string;
   books: LibraryBook[];
-  counterLabel: string;
   coverViewLabel: string;
   emptyState: EmptyStateEntry;
   emptyStatePrecondition?: LibraryPresence;
   errorState: EmptyStateEntry;
+  filteredTotal?: number;
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   hasNextPage: boolean;
@@ -67,29 +60,16 @@ export type LibraryArchiveViewProps = {
   libraryTotal: number;
   libraryTotalLoading: boolean;
   linkComponent?: LibraryBookLinkComponent;
-  loadingLabel: string;
   loadMoreErrorLabel: string;
-  noFilteredResultsState: EmptyStateEntry;
-  noSearchResultsState: EmptyStateEntry;
   onAddBook?: () => void;
   onClearAll: () => void;
-  onClearFilters: () => void;
   onClearSearch: () => void;
   onEmptySecondary?: () => void;
   onLoadMore: () => void;
   onRetry: () => void;
-  onSortChange: (value: BooksControllerListSort) => void;
-  onViewChange: (value: LibraryViewMode) => void;
-  quickFilters?: ReactNode;
   refetchError: Nullable<RefetchErrorState>;
-  searchControl?: ReactNode;
   showPublisher?: boolean;
   sidebar?: ReactNode;
-  sort: BooksControllerListSort;
-  sortLabel: string;
-  sortOptions: LibrarySortOption[];
-  view: LibraryViewMode;
-  viewLabels: ViewLabels;
 };
 
 type ActiveCover = {
@@ -101,12 +81,6 @@ type ActiveCover = {
 type CardRenderProps = {
   renderActions: (book: LibraryBook, compact?: boolean) => ReactNode;
   selectBookLabel: (title: string) => string;
-};
-
-type ViewLabels = {
-  grid: string;
-  label: string;
-  list: string;
 };
 
 const SKELETON_COUNT = 8;
@@ -125,6 +99,8 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
     invalidRange,
     isError,
     isPending,
+    onClearAll,
+    onClearSearch,
     onRetry,
     refetchError,
     sidebar,
@@ -132,8 +108,10 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
 
   const t = useTranslations("books.library");
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
   const [pending, setPending] = useState<null | PendingBookAction>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const clearSelection = useLibrarySelectionStore((state) => state.clear);
   const selectionMode = useLibrarySelectionStore((state) => state.selectionMode);
   const exitSelection = useLibrarySelectionStore((state) => state.exitSelection);
@@ -176,14 +154,37 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
       ? undefined
       : withPresenceRetry({ presence: emptyStatePrecondition, wrapRetry: withRetryFocus });
 
-  const showToolbar =
-    !isError && (isPending || books.length > 0 || hasActiveSearch || hasActiveFilters);
+  const isTrueEmpty =
+    !isPending && !isError && books.length === 0 && !hasActiveSearch && !hasActiveFilters;
+
+  function clearAll() {
+    setSearchResetKey((key) => key + 1);
+    onClearAll();
+  }
+
+  function clearAllFromNoResults() {
+    clearAll();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    onClearSearch();
+    searchInputRef.current?.focus();
+  }
 
   return (
     <div className="flex flex-col gap-6">
       {header}
 
-      {showToolbar ? <LibraryToolbar {...props} /> : null}
+      {isTrueEmpty ? null : (
+        <LibraryArchiveToolbar
+          {...props}
+          onClearAll={clearAll}
+          resultCounts={invalidRange === null ? libraryResultCounts(props) : null}
+          searchInputRef={searchInputRef}
+          searchResetKey={searchResetKey}
+        />
+      )}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <div
@@ -197,13 +198,15 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
             {...props}
             emptyStatePrecondition={emptyStatePreconditionRetryingFocus}
             invalidRange={invalidRangeFocusingResults}
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
             onRetry={withRetryFocus(onRetry)}
             renderActions={renderActions}
             retryButtonRef={retryButtonRef}
             selectBookLabel={selectBookLabel}
           />
         </div>
-        {showToolbar && sidebar ? sidebar : null}
+        {isTrueEmpty ? null : sidebar}
       </div>
 
       <LibrarySelectionBar actions={actions} books={books} onOpenDialog={setPending} />
@@ -308,11 +311,8 @@ function LibraryContent({
   libraryTotalLoading,
   linkComponent,
   loadMoreErrorLabel,
-  noFilteredResultsState,
-  noSearchResultsState,
   onAddBook,
   onClearAll,
-  onClearFilters,
   onClearSearch,
   onEmptySecondary,
   onLoadMore,
@@ -359,20 +359,13 @@ function LibraryContent({
         />
       );
     }
-    if (hasActiveSearch && !hasActiveFilters) {
+    if (hasActiveSearch || hasActiveFilters) {
       return (
         <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState onPrimary={onClearSearch} state={noSearchResultsState} />
-        </RefreshingRegion>
-      );
-    }
-    if (hasActiveFilters) {
-      return (
-        <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState
-            onPrimary={onClearFilters}
-            onSecondary={onClearAll}
-            state={noFilteredResultsState}
+          <LibraryNoResults
+            hasActiveFilters={hasActiveFilters}
+            onClearAll={onClearAll}
+            onClearSearch={onClearSearch}
           />
         </RefreshingRegion>
       );
@@ -581,6 +574,61 @@ function LibraryListRow({
   );
 }
 
+function LibraryNoResults({
+  hasActiveFilters,
+  onClearAll,
+  onClearSearch,
+}: Pick<LibraryArchiveViewProps, "hasActiveFilters" | "onClearAll" | "onClearSearch">) {
+  const t = useTranslations("books.library");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
+
+  if (hasActiveFilters) {
+    return (
+      <EmptyState
+        onPrimary={onClearAll}
+        state={{
+          desc: t("noFilteredResults.description"),
+          illu: "empty-search",
+          primary: { icon: "refresh", label: tFilters("clearAll") },
+          title: t("noFilteredResults.title"),
+        }}
+      />
+    );
+  }
+
+  return (
+    <EmptyState
+      onPrimary={onClearSearch}
+      state={{
+        desc: t("noSearchResults.description"),
+        illu: "empty-search",
+        illuSize: "sm",
+        primary: { icon: "x", label: tSearch("clear") },
+        title: t("noSearchResults.title"),
+      }}
+    />
+  );
+}
+
+function libraryResultCounts({
+  books,
+  filteredTotal,
+  isError,
+  libraryTotal,
+  libraryTotalLoading,
+}: Pick<
+  LibraryArchiveViewProps,
+  "books" | "filteredTotal" | "isError" | "libraryTotal" | "libraryTotalLoading"
+>): CollectionResultCounts {
+  if (isError) return {};
+  return {
+    baseTotal: libraryTotalLoading ? undefined : libraryTotal,
+    filteredTotal,
+    loadedCount: books.length,
+  };
+}
+
 function LibrarySelectionBar({
   actions,
   books,
@@ -650,97 +698,6 @@ function LibrarySelectionBar({
       ) : null}
     </>
   );
-}
-
-function LibraryToolbar({
-  activeFilters,
-  advancedFilters,
-  counterLabel,
-  invalidRange,
-  isPending,
-  isRefreshing,
-  loadingLabel,
-  onSortChange,
-  onViewChange,
-  quickFilters,
-  searchControl,
-  sort,
-  sortLabel,
-  sortOptions,
-  view,
-  viewLabels,
-}: LibraryArchiveViewProps) {
-  const t = useTranslations("books.library");
-  const selectionMode = useLibrarySelectionStore((state) => state.selectionMode);
-  const enterSelection = useLibrarySelectionStore((state) => state.enterSelection);
-  const exitSelection = useLibrarySelectionStore((state) => state.exitSelection);
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        {searchControl ? <div className="lg:flex-1">{searchControl}</div> : null}
-        <div className="flex flex-wrap items-center gap-2.5 max-sm:flex-nowrap max-sm:gap-1.5">
-          <LibrarySortSelect
-            label={sortLabel}
-            onChange={onSortChange}
-            options={sortOptions}
-            value={sort}
-          />
-          {advancedFilters}
-          <Button
-            className="h-10 max-sm:w-10 max-sm:px-0"
-            onClick={selectionMode ? exitSelection : enterSelection}
-            variant={selectionMode ? "secondary" : "outline"}
-          >
-            <SquareCheckBig />
-            <span className="max-sm:sr-only">
-              {selectionMode ? t("bulk.exitSelection") : t("bulk.enterSelection")}
-            </span>
-          </Button>
-          <Segmented
-            className="ml-auto"
-            label={viewLabels.label}
-            onValueChange={(next) => onViewChange(next === "list" ? "list" : "grid")}
-            options={[
-              {
-                icon: <LayoutGrid />,
-                label: <span className="max-sm:sr-only">{viewLabels.grid}</span>,
-                value: "grid",
-              },
-              {
-                icon: <List />,
-                label: <span className="max-sm:sr-only">{viewLabels.list}</span>,
-                value: "list",
-              },
-            ]}
-            size="toolbar"
-            value={view}
-          />
-        </div>
-      </div>
-
-      {quickFilters}
-      {activeFilters}
-
-      <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
-        {resultsStatusLabel({ counterLabel, invalidRange, isPending, isRefreshing, loadingLabel })}
-      </p>
-    </div>
-  );
-}
-
-function resultsStatusLabel({
-  counterLabel,
-  invalidRange,
-  isPending,
-  isRefreshing,
-  loadingLabel,
-}: Pick<
-  LibraryArchiveViewProps,
-  "counterLabel" | "invalidRange" | "isPending" | "isRefreshing" | "loadingLabel"
->): Nullable<string> {
-  if (invalidRange) return null;
-  return isPending || isRefreshing ? loadingLabel : counterLabel;
 }
 
 function SelectionCheckbox({

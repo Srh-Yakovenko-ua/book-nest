@@ -20,15 +20,11 @@ import {
 
 type UseLoanHistoryFilterChipsOptions = {
   onApplyAdvanced: (draft: LoanHistoryAdvancedState) => void;
-  onClearSearch: () => void;
-  search: string;
   state: LoanHistoryAdvancedState;
 };
 
 export function useLoanHistoryFilterChips({
   onApplyAdvanced,
-  onClearSearch,
-  search,
   state,
 }: UseLoanHistoryFilterChipsOptions): ActiveFilterChip[] {
   const locale = useLocale();
@@ -39,7 +35,6 @@ export function useLoanHistoryFilterChips({
   const chips: ActiveFilterChip[] = [];
   const isInverted = loanHistoryRangeFlags(state);
   const direction = state.type ?? "all";
-  const trimmedSearch = search.trim();
 
   function returnedChipLabel(): Nullable<string> {
     if (isInverted.returned) return null;
@@ -63,14 +58,6 @@ export function useLoanHistoryFilterChips({
   function contactChipName(): string {
     if (contact.data !== undefined) return contact.data.name;
     return contact.isError ? tUnavailable("contact") : t("personUnknown");
-  }
-
-  if (trimmedSearch !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: trimmedSearch }),
-      onRemove: onClearSearch,
-    });
   }
 
   if (state.type !== null) {

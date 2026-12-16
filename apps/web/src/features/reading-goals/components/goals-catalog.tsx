@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
+import { collectionResultsStatus } from "@/lib/collection-results";
 
 import type { GoalListChoice, GoalListTarget } from "../model/goal-list-choice";
 
@@ -19,7 +20,7 @@ import { GoalFormDialog } from "./goal-form-dialog";
 import { GoalListPicker } from "./goal-list-picker";
 import { GoalsCatalogView } from "./goals-catalog-view";
 import { GoalsOverview } from "./goals-overview";
-import { GoalsToolbar } from "./goals-toolbar";
+import { type GoalsResults, GoalsToolbar } from "./goals-toolbar";
 
 type GoalCreationFlow =
   | { kind: "closed" }
@@ -36,8 +37,19 @@ export function GoalsCatalog() {
   const [pickerSearch, setPickerSearch] = useState("");
   const createButtonRef = useRef<HTMLButtonElement>(null);
 
+  const goals = catalog.data?.pages.flatMap((page) => page.items) ?? [];
+  const goalsResults: GoalsResults = {
+    counts: catalog.isLoadingError
+      ? {}
+      : {
+          filteredTotal: catalog.hasNextPage ? undefined : goals.length,
+          loadedCount: goals.length,
+        },
+    status: collectionResultsStatus(catalog),
+  };
+
   const content = resolveGoalsCatalogContent({
-    goals: catalog.data?.pages.flatMap((page) => page.items) ?? [],
+    goals,
     hasNextPage: catalog.hasNextPage,
     isError: catalog.isError,
     isFetchingNextPage: catalog.isFetchingNextPage,
@@ -87,6 +99,7 @@ export function GoalsCatalog() {
             onSortChange={goalsQuery.setSort}
             onStatusChange={goalsQuery.setStatus}
             onViewChange={goalsQuery.setView}
+            results={goalsResults}
             state={goalsQuery.state}
           />
         }

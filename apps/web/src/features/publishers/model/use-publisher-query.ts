@@ -17,7 +17,6 @@ import {
   hasActivePublisherSearch,
   publisherQueryParsers,
   PUBLISHERS_CLEAR_ALL,
-  PUBLISHERS_FILTERS_RESET,
   toPublishersAdvancedFilters,
   toPublishersAdvancedPatch,
   toPublishersListQuery,
@@ -34,7 +33,6 @@ export type UsePublisherQueryResult = {
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   listQuery: PublishersListQuery;
-  resetFilters: () => void;
   setQuickFilter: (value: PublishersQuickFilter) => void;
   setSearch: (value: string) => void;
   setSort: (value: PublishersSort) => void;
@@ -56,7 +54,6 @@ export function usePublisherQuery(): UsePublisherQueryResult {
     hasActiveFilters: hasActivePublisherFilters(state),
     hasActiveSearch: hasActivePublisherSearch(state),
     listQuery: toPublishersListQuery(state),
-    resetFilters: () => void setState(PUBLISHERS_FILTERS_RESET),
     setQuickFilter: (value) => void setState({ filter: value }),
     setSearch: (value) => void setState({ q: value === "" ? null : value }),
     setSort: (value) => void setState({ sort: value }),

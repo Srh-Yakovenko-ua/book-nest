@@ -116,8 +116,7 @@ export const NOTES_ARCHIVE_PARSERS = {
 
 export type NotesActiveFilterEntry =
   | { dimension: NotesPresenceDimension; key: string; kind: "presence"; value: boolean }
-  | { dimension: NotesValueDimension; key: string; kind: "value"; value: string }
-  | { key: string; kind: "search"; query: string };
+  | { dimension: NotesValueDimension; key: string; kind: "value"; value: string };
 
 export type NotesAdvancedValues = inferParserType<typeof NOTES_DIMENSION_PARSERS>;
 
@@ -190,11 +189,7 @@ export function notesActiveFilterEntries(
   config: NotesArchiveConfig,
   state: NotesArchiveState,
 ): NotesActiveFilterEntry[] {
-  const search = committedNotesSearch(config.searchRule, state.q);
-  const searchEntries: NotesActiveFilterEntry[] =
-    search === "" ? [] : [{ key: "q", kind: "search", query: search }];
-
-  return [...searchEntries, ...config.dimensions.flatMap(dimensionKeys).flatMap(keyEntries(state))];
+  return config.dimensions.flatMap(dimensionKeys).flatMap(keyEntries(state));
 }
 
 export function notesAdvancedValues(state: NotesArchiveState): NotesAdvancedValues {
@@ -228,8 +223,6 @@ export function notesFilterRemovalPatch(
   switch (entry.kind) {
     case "presence":
       return entry.dimension === "hasPage" ? { hasPage: null } : { hasChapter: null };
-    case "search":
-      return { q: null };
     case "value":
       return valueRemovalPatch(entry.dimension, entry.value, state);
     default:

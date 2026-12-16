@@ -21,8 +21,10 @@ import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { CharactersCatalogState } from "../model/characters-catalog-query";
+import type { NoResultsReset } from "../model/use-no-results-reset-action";
 
 import { getBookCharactersPath } from "../model/character-routes";
+import { useNoResultsResetAction } from "../model/use-no-results-reset-action";
 import { CatalogCharacterCard } from "./catalog-character-card";
 import { CharacterCardSkeleton } from "./character-card-skeleton";
 import { CharactersErrorState } from "./characters-error-state";
@@ -33,7 +35,7 @@ type CharactersCatalogContentProps = {
   isPending: boolean;
   isRefreshing: boolean;
   loadMoreState: InfiniteScrollState;
-  onClearFilters: () => void;
+  noResultsReset: NoResultsReset;
   onLoadMore: () => void;
   view: CharactersCatalogState["view"];
 };
@@ -57,7 +59,7 @@ export function CharactersCatalogContent({
   isPending,
   isRefreshing,
   loadMoreState,
-  onClearFilters,
+  noResultsReset,
   onLoadMore,
   view,
 }: CharactersCatalogContentProps) {
@@ -73,7 +75,7 @@ export function CharactersCatalogContent({
     }
     return (
       <RefreshingRegion isRefreshing={isRefreshing}>
-        <NoResults onClear={onClearFilters} />
+        <NoResults reset={noResultsReset} />
       </RefreshingRegion>
     );
   }
@@ -213,15 +215,16 @@ function EmptyCatalogBody({ retryButtonRef, view, withRetryFocus }: EmptyCatalog
   }
 }
 
-function NoResults({ onClear }: { onClear: () => void }) {
+function NoResults({ reset }: { reset: NoResultsReset }) {
   const t = useTranslations("characters.catalog.noResults");
+  const primary = useNoResultsResetAction(reset.kind);
 
   const state: EmptyStateEntry = {
     desc: t("description"),
     illu: "empty-search",
-    primary: { icon: "x", label: t("clear") },
+    primary,
     title: t("title"),
   };
 
-  return <EmptyState onPrimary={onClear} state={state} />;
+  return <EmptyState onPrimary={reset.onReset} state={state} />;
 }

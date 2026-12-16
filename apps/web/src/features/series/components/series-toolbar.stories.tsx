@@ -8,19 +8,24 @@ import { SeriesToolbar } from "./series-toolbar";
 const meta = {
   args: {
     advancedFilters: EMPTY_SERIES_ADVANCED_FILTERS,
+    filterChips: [],
     onAdvancedApply: fn(),
-    onReadingChange: fn(),
+    onClearAll: fn(),
     onRememberAuthor: fn(),
     onSearchChange: fn(),
     onSearchClear: fn(),
     onSortChange: fn(),
-    onStatusChange: fn(),
     onViewChange: fn(),
-    readingFilter: "all",
     resolveAuthorName: () => undefined,
+    results: {
+      counts: { baseTotal: 8, filteredTotal: 8, loadedCount: 8 },
+      hasCriteria: false,
+      status: "ready",
+    },
     search: "",
+    searchInputRef: { current: null },
+    searchResetKey: 0,
     sort: SERIES_SORT_DEFAULT,
-    statusFilter: "all",
     view: "grid",
   },
   component: SeriesToolbar,
@@ -44,8 +49,10 @@ export const Default: Story = {
   play: async ({ args, canvas }) => {
     const search = canvas.getByLabelText("Пошук серій");
     await expect(search).toBeVisible();
+    await expect(canvas.getByText("8 серій")).toBeVisible();
     await userEvent.type(search, "Відьмак");
-    await waitFor(() => expect(args.onSearchChange).toHaveBeenCalled());
+    await waitFor(() => expect(args.onSearchChange).toHaveBeenCalledWith("Відьмак"));
+    await expect(args.onSearchChange).toHaveBeenCalledTimes(1);
   },
 };
 
@@ -54,5 +61,23 @@ export const WithActiveSearch: Story = {
   play: async ({ args, canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Очистити пошук" }));
     await waitFor(() => expect(args.onSearchClear).toHaveBeenCalled());
+  },
+};
+
+export const WithActiveFilters: Story = {
+  args: {
+    advancedFilters: { ...EMPTY_SERIES_ADVANCED_FILTERS, status: "completed" },
+    filterChips: [{ key: "status:completed", label: "Статус: Завершена", onRemove: fn() }],
+    results: {
+      counts: { baseTotal: 48, filteredTotal: 2, loadedCount: 2 },
+      hasCriteria: true,
+      status: "ready",
+    },
+  },
+  play: async ({ args, canvas }) => {
+    await expect(canvas.getByText("Знайдено 2 серії")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Фільтри, 1 активний" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Скинути все" }));
+    await expect(args.onClearAll).toHaveBeenCalledOnce();
   },
 };

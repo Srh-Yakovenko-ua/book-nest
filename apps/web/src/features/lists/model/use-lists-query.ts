@@ -12,14 +12,17 @@ import type {
 
 import {
   hasActiveListFilters,
+  hasActiveListSearch,
   LISTS_FILTERS_RESET,
   listsQueryParsers,
   toListsListParams,
 } from "./lists-query";
 
 export type UseListsQueryResult = {
-  clearFilters: () => void;
+  clearAll: () => void;
+  hasActiveCriteria: boolean;
   hasActiveFilters: boolean;
+  hasActiveSearch: boolean;
   listParams: ListsListParams;
   setSearch: (value: string) => void;
   setSort: (value: ListSort) => void;
@@ -31,10 +34,14 @@ export type UseListsQueryResult = {
 
 export function useListsQuery(): UseListsQueryResult {
   const [state, setState] = useQueryStates(listsQueryParsers);
+  const hasActiveFilters = hasActiveListFilters(state);
+  const hasActiveSearch = hasActiveListSearch(state);
 
   return {
-    clearFilters: () => void setState(LISTS_FILTERS_RESET),
-    hasActiveFilters: hasActiveListFilters(state),
+    clearAll: () => void setState(LISTS_FILTERS_RESET),
+    hasActiveCriteria: hasActiveFilters || hasActiveSearch,
+    hasActiveFilters,
+    hasActiveSearch,
     listParams: toListsListParams(state),
     setSearch: (value) => void setState({ q: value === "" ? null : value }),
     setSort: (value) => void setState({ sort: value }),

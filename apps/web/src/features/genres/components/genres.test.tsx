@@ -46,7 +46,14 @@ type Replies = {
 type Reply = (request: RecordedRequest) => Promise<Response>;
 
 const FILTER_COPY = messages.common.filters;
+const RESULTS_COPY = messages.common.collection.results;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+const translateResults = createTranslator({ locale: "uk", messages, namespace: "genres.results" });
+const translateChips = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "genres.activeFilters",
+});
 
 const PATHS = {
   facets: "/api/genres/facets",
@@ -278,6 +285,85 @@ describe("Genres sort and filters", () => {
     expect(within(sheet).getByLabelText("Від")).toHaveAccessibleDescription(FILTER_COPY.rangeError);
     expect(within(sheet).getByRole("button", { name: FILTER_COPY.apply })).toBeDisabled();
   });
+
+  it("shows a removable chip for every applied advanced filter", async () => {
+    mockGenresApi();
+
+    renderGenres("?group=fiction&booksMin=3&booksMax=10&ratingMin=6.5&ratingMax=9");
+
+    const chips = await screen.findByRole("group", { name: FILTER_COPY.activeLabel });
+    expect(
+      await within(chips).findByRole("button", { name: removeChipLabel("Художня література") }),
+    ).toBeInTheDocument();
+    expect(
+      within(chips).getByRole("button", {
+        name: removeChipLabel(translateChips("booksRange", { max: 10, min: 3 })),
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(chips).getByRole("button", {
+        name: removeChipLabel(translateChips("ratingRange", { max: "9,0", min: "6,5" })),
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("drops only the removed group from the list request", async () => {
+    mockGenresApi();
+
+    renderGenres("?group=fiction,nonfiction&booksMin=3");
+
+    const chips = await screen.findByRole("group", { name: FILTER_COPY.activeLabel });
+    await waitFor(() =>
+      expect(lastRequest(PATHS.stats).searchParams.getAll("group")).toEqual([
+        "fiction",
+        "nonfiction",
+      ]),
+    );
+    await userEvent.click(
+      await within(chips).findByRole("button", { name: removeChipLabel("Художня література") }),
+    );
+
+    await waitFor(() =>
+      expect(lastRequest(PATHS.stats).searchParams.getAll("group")).toEqual(["nonfiction"]),
+    );
+    expect(lastRequest(PATHS.stats).searchParams.get("booksMin")).toBe("3");
+  });
+
+  it("drops the books range from the list request when its chip is removed", async () => {
+    mockGenresApi();
+
+    renderGenres("?booksMin=3&booksMax=10&ratingMin=6.5");
+
+    const chips = await screen.findByRole("group", { name: FILTER_COPY.activeLabel });
+    await waitFor(() => expect(lastRequest(PATHS.stats).searchParams.get("booksMax")).toBe("10"));
+    await userEvent.click(
+      within(chips).getByRole("button", {
+        name: removeChipLabel(translateChips("booksRange", { max: 10, min: 3 })),
+      }),
+    );
+
+    await waitFor(() => expect(lastRequest(PATHS.stats).searchParams.has("booksMin")).toBe(false));
+    expect(lastRequest(PATHS.stats).searchParams.has("booksMax")).toBe(false);
+    expect(lastRequest(PATHS.stats).searchParams.get("ratingMin")).toBe("6.5");
+  });
+
+  it("drops the rating range from the list request when its chip is removed", async () => {
+    mockGenresApi();
+
+    renderGenres("?ratingMin=6.5&ratingMax=9&booksMin=3");
+
+    const chips = await screen.findByRole("group", { name: FILTER_COPY.activeLabel });
+    await waitFor(() => expect(lastRequest(PATHS.stats).searchParams.get("ratingMax")).toBe("9"));
+    await userEvent.click(
+      within(chips).getByRole("button", {
+        name: removeChipLabel(translateChips("ratingRange", { max: "9,0", min: "6,5" })),
+      }),
+    );
+
+    await waitFor(() => expect(lastRequest(PATHS.stats).searchParams.has("ratingMin")).toBe(false));
+    expect(lastRequest(PATHS.stats).searchParams.has("ratingMax")).toBe(false);
+    expect(lastRequest(PATHS.stats).searchParams.get("booksMin")).toBe("3");
+  });
 });
 
 describe("Genres list states", () => {
@@ -393,12 +479,12 @@ describe("Genres list states", () => {
     expect(quickFilter).toHaveFocus();
   });
 
-  it("announces how many genres are shown", async () => {
+  it("shows how many genres are listed as visible text", async () => {
     mockGenresApi();
 
     renderGenres();
 
-    await waitFor(() => expect(listAnnouncement()).toHaveTextContent("Показано 2 жанри"));
+    expect(await screen.findByText(translateResults("total", { count: 2 }))).toBeVisible();
   });
 
   it("clears only the search when a search finds nothing", async () => {
@@ -407,35 +493,37 @@ describe("Genres list states", () => {
     });
     const url = trackUrl();
 
-    renderGenres("?q=ццц&filter=finished&sort=name_asc", url.onUrlUpdate);
+    renderGenres("?q=ццц&sort=name_asc", url.onUrlUpdate);
 
     expect(
       await screen.findByRole("heading", { name: statesCopy.emptySearch.title }),
     ).toBeInTheDocument();
-    expect(listAnnouncement()).toHaveTextContent(statesCopy.emptySearch.title);
-    await userEvent.click(emptyStateAction("Очистити пошук"));
+    expect(screen.getByText(RESULTS_COPY.empty)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: FILTER_COPY.clearAll })).not.toBeInTheDocument();
+    await userEvent.click(emptyStateAction(statesCopy.emptySearch.action));
 
     expect(screen.getByLabelText("Пошук жанру")).toHaveFocus();
     await waitFor(() => expect(lastUrl(url.events).has("q")).toBe(false));
-    expect(lastUrl(url.events).get("filter")).toBe("finished");
     expect(lastUrl(url.events).get("sort")).toBe("name_asc");
   });
 
-  it("resets quick and advanced filters but keeps the sort when filters find nothing", async () => {
-    mockGenresApi({ stats: () => json(page([])) });
+  it("clears the search and every filter in one update when filters find nothing, keeping the sort", async () => {
+    mockGenresApi({
+      stats: ({ searchParams }) => json(page(searchParams.has("group") ? [] : [FANTASY])),
+    });
     const url = trackUrl();
 
-    renderGenres("?filter=want_to_buy&group=fiction&sort=name_asc", url.onUrlUpdate);
+    renderGenres("?q=фе&filter=want_to_buy&group=fiction&sort=name_asc", url.onUrlUpdate);
 
     expect(
-      await screen.findByRole("heading", { name: "Жодного жанру з такими умовами" }),
+      await screen.findByRole("heading", { name: statesCopy.emptyFilters.title }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    const updatesBefore = url.events.length;
+    await userEvent.click(emptyStateAction(FILTER_COPY.clearAll));
 
-    expect(screen.getByRole("heading", { level: 2, name: "Список жанрів" })).toHaveFocus();
-    await waitFor(() => expect(lastUrl(url.events).has("filter")).toBe(false));
-    expect(lastUrl(url.events).has("group")).toBe(false);
-    expect(lastUrl(url.events).get("sort")).toBe("name_asc");
+    expect(screen.getByLabelText("Пошук жанру")).toHaveFocus();
+    await waitFor(() => expect(url.events.length).toBeGreaterThan(updatesBefore));
+    expect(url.events.at(updatesBefore)?.searchParams.toString()).toBe("sort=name_asc");
   });
 
   it("hides the toolbar and sends the user to the Library when no book has a genre", async () => {
@@ -484,17 +572,17 @@ describe("Genres list states", () => {
 
     renderGenres("?q=zzz");
 
-    await waitFor(() => expect(listAnnouncement()).toHaveTextContent(statesCopy.emptySearch.title));
+    expect(await screen.findByText(RESULTS_COPY.empty)).toBeInTheDocument();
   });
 
-  it("shows a retry in place of the list when the first page fails, keeping the insights", async () => {
+  it("shows a retry in place of the list when the first page fails, keeping the toolbar and insights", async () => {
     mockGenresApi({ stats: failure(500) });
 
     renderGenres();
 
     expect(await screen.findByRole("button", { name: "Спробувати ще раз" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Не вдалося завантажити жанри");
-    expect(screen.queryByLabelText("Пошук жанру")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Пошук жанру")).toBeInTheDocument();
     expect(await screen.findByRole("complementary", { name: "Для вас" })).toBeInTheDocument();
   });
 });
@@ -710,10 +798,11 @@ function emptyGenreSummary({ libraryBooksCount }: { libraryBooksCount: number })
 }
 
 function emptyStateAction(name: string): HTMLElement {
-  const action = screen
-    .getAllByRole("button", { name })
-    .find((button) => button.textContent?.includes(name) === true);
-  if (action === undefined) throw new Error(`no empty-state action named ${name}`);
+  const matches = screen.getAllByRole("button", { name });
+  const action = matches.at(-1);
+  if (matches.length !== 2 || action === undefined) {
+    throw new Error(`expected a toolbar and an empty-state action named ${name}`);
+  }
   return action;
 }
 
@@ -738,14 +827,6 @@ function lastRequest(path: string): RecordedRequest {
 
 function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
   return events.at(-1)?.searchParams ?? new URLSearchParams();
-}
-
-function listAnnouncement(): HTMLElement {
-  const region = screen
-    .getAllByRole("status")
-    .find((element) => element.getAttribute("aria-atomic") === "true");
-  if (region === undefined) throw new Error("no list announcement region");
-  return region;
 }
 
 function mockGenresApi(replies: Replies = {}) {
@@ -786,6 +867,10 @@ function page(
     totalCount: items.length,
     ...overrides,
   };
+}
+
+function removeChipLabel(label: string): string {
+  return translateFilters("removeFilter", { label });
 }
 
 function renderGenres(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {

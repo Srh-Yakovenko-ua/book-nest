@@ -21,6 +21,11 @@
   --text-cover-title: 9cqi;
   --text-cover-title--line-height: 1.2;
 
+  --container-toolbar-narrow: 20rem;
+  --container-toolbar: 37.5rem;
+  --container-toolbar-detail: 44rem;
+  --container-toolbar-wide: 60rem;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-ink: var(--ink);

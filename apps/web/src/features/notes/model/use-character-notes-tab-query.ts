@@ -13,12 +13,7 @@ import type { UseNotesArchiveQueryResult } from "./use-notes-archive-query";
 
 import { BOOK_NOTES_TAB } from "./book-notes-tab-query";
 import { NOTES_ARCHIVE_CONFIG } from "./notes-archive-config";
-import {
-  hasActiveNotesFilters,
-  NOTES_ARCHIVE,
-  NOTES_ARCHIVE_PARSERS,
-  notesClearAllPatch,
-} from "./notes-archive-query";
+import { NOTES_ARCHIVE, NOTES_ARCHIVE_PARSERS, notesClearAllPatch } from "./notes-archive-query";
 import { notesArchiveQueryResult } from "./use-notes-archive-query";
 
 export type CharacterNotesTabScope =
@@ -29,10 +24,6 @@ export type CharacterNotesTabScope =
 type CharacterNotesSorting = {
   sortDefault: BookNotesTabSort;
   sortOptions: readonly BookNotesTabSort[];
-};
-
-type UseCharacterNotesTabQueryResult = UseNotesArchiveQueryResult & {
-  hasFiltersBesidesSearch: boolean;
 };
 
 const MANY_BOOKS_SORTING: CharacterNotesSorting = {
@@ -77,7 +68,7 @@ const CHARACTER_NOTES_PARSERS = {
 
 export function useCharacterNotesTabQuery(
   scope: CharacterNotesTabScope,
-): UseCharacterNotesTabQueryResult {
+): UseNotesArchiveQueryResult {
   const [parsed, setState] = useQueryStates(CHARACTER_NOTES_PARSERS, {
     urlKeys: CHARACTER_NOTES_URL_KEYS,
   });
@@ -90,8 +81,6 @@ export function useCharacterNotesTabQuery(
     view: "list",
   };
   const fixedScope = fixedScopeParams(scope);
-  const hasFiltersBesidesSearch =
-    scope.kind === "subset" || hasActiveNotesFilters(config, { ...state, q: "" });
 
   const result = notesArchiveQueryResult(
     {
@@ -109,8 +98,6 @@ export function useCharacterNotesTabQuery(
   return {
     ...result,
     datasetParams: { ...result.datasetParams, ...fixedScope },
-    hasActiveFilters: result.hasActiveSearch || hasFiltersBesidesSearch,
-    hasFiltersBesidesSearch,
     listParams: { ...result.listParams, ...fixedScope },
   };
 }

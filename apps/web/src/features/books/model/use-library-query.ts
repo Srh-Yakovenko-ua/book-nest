@@ -23,6 +23,7 @@ import {
   invertedRangesReset,
   LIBRARY_FILTERS_RESET,
   libraryQueryParsers,
+  scopedLibraryState,
   toLibraryListParams,
   withoutPublisherFilters,
 } from "./library-query";
@@ -34,7 +35,6 @@ export type LibraryInvalidRange = {
 
 export type UseLibraryQueryResult = {
   clearAll: () => void;
-  clearFilters: () => void;
   clearSearch: () => void;
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
@@ -45,6 +45,7 @@ export type UseLibraryQueryResult = {
   setState: ReturnType<typeof useQueryStates<typeof libraryQueryParsers>>[1];
   setView: (value: LibraryViewMode) => void;
   sort: BooksControllerListSort;
+  sortDefault: BooksControllerListSort;
   state: LibraryQueryState;
   view: LibraryViewMode;
 };
@@ -56,12 +57,12 @@ export function useLibraryQuery(
   const parsers: typeof libraryQueryParsers =
     scope === "favorites" ? favoritesQueryParsers : libraryQueryParsers;
   const [urlState, setState] = useQueryStates(parsers);
-  const state = context === undefined ? urlState : withoutPublisherFilters(urlState);
+  const scopedState = scopedLibraryState(urlState, scope);
+  const state = context === undefined ? scopedState : withoutPublisherFilters(scopedState);
   const invertedRanges = invertedLibraryRanges(state);
 
   return {
     clearAll: () => void setState({ q: null, ...LIBRARY_FILTERS_RESET }),
-    clearFilters: () => void setState(LIBRARY_FILTERS_RESET),
     clearSearch: () => void setState({ q: null }),
     hasActiveFilters: hasActiveLibraryFilters(state),
     hasActiveSearch: hasActiveLibrarySearch(state),
@@ -75,6 +76,7 @@ export function useLibraryQuery(
     setState,
     setView: (value) => void setState({ view: value }),
     sort: state.sort,
+    sortDefault: parsers.sort.defaultValue,
     state,
     view: state.view,
   };

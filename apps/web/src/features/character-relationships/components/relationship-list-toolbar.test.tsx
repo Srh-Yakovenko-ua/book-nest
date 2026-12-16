@@ -44,6 +44,7 @@ type ScopeCase = {
 
 const copy = messages.relationships;
 const filtersCopy = messages.common.filters;
+const sortCopy = messages.common.collection.sort;
 
 const translateFilters = createTranslator({
   locale: "uk",
@@ -227,24 +228,50 @@ describe("RelationshipList URL criteria", () => {
     expect(Array.from(lastUrl(events).keys())).toEqual([]);
   });
 
+  it("keeps several chosen categories together under the one relCat key", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderList({ onUrlUpdate: (event) => events.push(event) });
+    await waitForFirstRequest();
+
+    await userEvent.click(categoryChip(copy.categories.family));
+    await userEvent.click(categoryChip(copy.categories.romantic));
+
+    await waitFor(() => expect(lastUrl(events).get("relCat")).toBe("family,romantic"));
+    expect(Array.from(lastUrl(events).keys())).toEqual(["relCat"]);
+    expect(categoryChip(copy.categories.family)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryChip(copy.categories.romantic)).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(lastListRequest().getAll("categories")).toEqual(["family", "romantic"]),
+    );
+  });
+
   it("writes a chosen sort and omits it again once the default is chosen", async () => {
     const events: UrlUpdateEvent[] = [];
     renderList({ onUrlUpdate: (event) => events.push(event) });
     await waitForFirstRequest();
 
-    await userEvent.click(screen.getByRole("combobox", { name: copy.sort.label }));
+    await userEvent.click(screen.getByRole("combobox", { name: sortCopy.label }));
     await userEvent.click(await screen.findByRole("option", { name: copy.sort.options.newest }));
 
     await waitFor(() => expect(lastUrl(events).get("relSort")).toBe("newest"));
     await waitFor(() => expect(lastListRequest().get("sort")).toBe("newest"));
 
-    await userEvent.click(screen.getByRole("combobox", { name: copy.sort.label }));
+    await userEvent.click(screen.getByRole("combobox", { name: sortCopy.label }));
     await userEvent.click(await screen.findByRole("option", { name: copy.sort.options.name_asc }));
 
     await waitFor(() => expect(lastUrl(events).has("relSort")).toBe(false));
   });
 
-  it("clears every rel key and keeps the page's own params", async () => {
+  it("names the chosen sort on the phone sort trigger", async () => {
+    renderList({ search: "?relSort=newest" });
+    await waitForFirstRequest();
+
+    expect(
+      screen.getByRole("button", { name: `${sortCopy.label}: ${copy.sort.options.newest}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("clears the search, the categories and the sheet filters and keeps the sort and the page's own params", async () => {
     const events: UrlUpdateEvent[] = [];
     renderList({
       onUrlUpdate: (event) => events.push(event),
@@ -252,13 +279,43 @@ describe("RelationshipList URL criteria", () => {
     });
     await waitForFirstRequest();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.toolbar.clearAll }));
+    const activeFilters = screen.getByRole("group", { name: filtersCopy.activeLabel });
+    await userEvent.click(
+      within(activeFilters).getByRole("button", { name: filtersCopy.clearAll }),
+    );
 
-    await waitFor(() => expect(Array.from(lastUrl(events).keys())).toEqual(["tab"]));
-    await waitFor(() => expect(lastListRequest().get("sort")).toBe("name_asc"));
+    await waitFor(() =>
+      expect(Object.fromEntries(lastUrl(events))).toEqual({
+        relSort: "newest",
+        tab: "relationships",
+      }),
+    );
+    await waitFor(() => expect(lastListRequest().has("isCanonical")).toBe(false));
+    expect(lastListRequest().get("sort")).toBe("newest");
     expect(lastListRequest().has("q")).toBe(false);
     expect(lastListRequest().has("categories")).toBe(false);
-    expect(lastListRequest().has("isCanonical")).toBe(false);
+  });
+
+  it("offers a reset beside the results for two categories in a flat list and keeps the sort", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderList({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?relCat=family,romantic&relSort=newest",
+    });
+    await waitForFirstRequest();
+    expect(screen.queryByRole("group", { name: filtersCopy.activeLabel })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: filtersCopy.clearAll }));
+
+    await waitFor(() => expect(Object.fromEntries(lastUrl(events))).toEqual({ relSort: "newest" }));
+  });
+
+  it("offers no reset for a single category in a flat list", async () => {
+    renderList({ search: "?relCat=family" });
+    await waitForFirstRequest();
+
+    expect(categoryChip(copy.categories.family)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: filtersCopy.clearAll })).not.toBeInTheDocument();
   });
 
   it("applies the advanced filters chosen in the sheet", async () => {

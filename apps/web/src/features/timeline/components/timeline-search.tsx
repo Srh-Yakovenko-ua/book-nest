@@ -14,11 +14,11 @@ export function TimelineSearch({ onChange, value }: TimelineSearchProps) {
 
   return (
     <DebouncedSearchInput
-      clearLabel={t("reset")}
       label={t("searchLabel")}
       onClear={() => onChange("")}
       onSearch={onChange}
       placeholder={t("searchPlaceholder")}
+      size="collection"
       value={value}
     />
   );

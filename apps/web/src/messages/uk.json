@@ -65,6 +65,28 @@
         "tag": "Недоступний тег",
         "value": "Недоступне значення"
       }
+    },
+    "collection": {
+      "search": {
+        "clear": "Очистити пошук"
+      },
+      "sort": {
+        "label": "Сортування",
+        "reset": "Скинути сортування",
+        "sheetTitle": "Сортування",
+        "sheetDescription": "Виберіть порядок записів.",
+        "close": "Закрити"
+      },
+      "view": {
+        "label": "Режим перегляду",
+        "grid": "Сітка",
+        "list": "Список"
+      },
+      "results": {
+        "loading": "Завантаження…",
+        "updating": "Оновлення результатів…",
+        "empty": "Нічого не знайдено"
+      }
     }
   },
   "nav": {
@@ -124,13 +146,17 @@
     },
     "noSearchResults": {
       "title": "Нічого не знайдено за поточним пошуком чи фільтрами",
-      "description": "Спробуй змінити запит або фільтри чи очисти їх.",
-      "clear": "Очистити пошук"
+      "description": "Спробуй змінити запит або фільтри чи очисти їх."
+    },
+    "results": {
+      "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+      "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}"
     },
     "toolbar": {
       "searchLabel": "Пошук у черзі",
       "searchPlaceholder": "Пошук за назвою, автором або серією",
-      "clearSearch": "Очистити пошук",
       "dragHint": "Перетягніть книги або скористайтеся меню рядка, щоб змінити порядок",
       "dragDisabledHint": "Drag-and-drop недоступний під час пошуку та фільтрації. Очисти фільтри, щоб змінити порядок черги."
     },
@@ -1005,7 +1031,12 @@
       "loading": "Завантаження книг…",
       "menu": "Дії",
       "delete": "Видалити",
-      "counter": "Показано {shown} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книг}}",
+      "results": {
+        "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+        "partial": "Показано {loaded, number} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+        "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+        "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}"
+      },
       "allShown": "Усі книги показано",
       "summary": {
         "total": "Усього книг",
@@ -1037,7 +1068,6 @@
         }
       },
       "sort": {
-        "label": "Сортування",
         "options": {
           "created_desc": "За датою додавання: спочатку нові",
           "created_asc": "За датою додавання: спочатку старі",
@@ -1056,9 +1086,6 @@
           "favorite_added_asc": "Додані в улюблені: спочатку старі"
         },
         "mobile": {
-          "title": "Сортування",
-          "description": "Виберіть порядок книг у бібліотеці.",
-          "close": "Закрити",
           "groups": {
             "date": "Дата",
             "favorite_added": "Додано в улюблені",
@@ -1104,11 +1131,6 @@
           }
         }
       },
-      "view": {
-        "label": "Вигляд",
-        "grid": "Сітка",
-        "list": "Список"
-      },
       "progress": {
         "unit": "стор.",
         "ariaLabel": "Прогрес читання: {current} з {total}"
@@ -1135,14 +1157,11 @@
       },
       "noSearchResults": {
         "title": "Нічого не знайдено за поточним пошуком",
-        "description": "Спробуй змінити пошуковий запит або очистити пошук.",
-        "clearSearch": "Очистити пошук"
+        "description": "Спробуй змінити пошуковий запит або очистити пошук."
       },
       "noFilteredResults": {
         "title": "Немає книг за вибраними фільтрами",
-        "description": "Спробуй змінити фільтри або очистити їх, щоб побачити більше книг.",
-        "clearFilters": "Очистити фільтри",
-        "clearAll": "Очистити все"
+        "description": "Спробуй змінити фільтри або очистити їх, щоб побачити більше книг."
       },
       "error": {
         "title": "Не вдалося завантажити бібліотеку",
@@ -1161,8 +1180,7 @@
       },
       "search": {
         "label": "Пошук книг",
-        "placeholder": "Назва книги, автор або серія",
-        "clear": "Очистити пошук"
+        "placeholder": "Назва книги, автор або серія"
       },
       "quickFilters": {
         "label": "Швидкі фільтри",
@@ -1253,7 +1271,6 @@
         "removePublisher": "Прибрати видавництво {name}"
       },
       "activeFilters": {
-        "search": "Пошук: {query}",
         "author": "Автор: {name}",
         "publisher": "Видавництво: {name}",
         "unknown": "Без назви",
@@ -2379,7 +2396,12 @@
     "subtitle": "Книги, яких ще немає в колекції, але хочеться мати",
     "listLabel": "Книги у списку бажань",
     "addBook": "Додати книгу",
-    "counter": "Показано {shown} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книг}}",
+    "results": {
+      "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+      "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}"
+    },
     "filters": {
       "title": "Фільтри списку бажань",
       "description": "Звузьте список за пропозиціями та даними книги.",
@@ -2492,9 +2514,7 @@
     },
     "toolbar": {
       "searchLabel": "Пошук у списку бажань",
-      "searchPlaceholder": "Назва книги, автор або видавництво…",
-      "searchClear": "Очистити пошук",
-      "sortLabel": "Сортування"
+      "searchPlaceholder": "Назва книги, автор або видавництво…"
     },
     "linkFilter": {
       "has_links": "Є посилання",
@@ -2513,9 +2533,6 @@
       "stores_desc": "За кількістю магазинів: від більшої"
     },
     "sortMobile": {
-      "title": "Сортування",
-      "description": "Виберіть порядок книг у списку бажань.",
-      "close": "Закрити",
       "groups": {
         "added": "Дата додавання",
         "author": "Автор",
@@ -2535,11 +2552,11 @@
         "title_asc": "А–Я"
       },
       "trigger": {
-        "added_asc": "Старі",
-        "added_desc": "Нові",
-        "title_asc": "Назва",
-        "author_asc": "Автор",
-        "publisher_asc": "Видавництво",
+        "added_asc": "Додано ↑",
+        "added_desc": "Додано ↓",
+        "title_asc": "Назва А–Я",
+        "author_asc": "Автор А–Я",
+        "publisher_asc": "Видавництво А–Я",
         "price_asc": "Ціна ↑",
         "price_desc": "Ціна ↓",
         "stores_desc": "Магазини ↓"
@@ -2553,8 +2570,7 @@
     },
     "noResults": {
       "title": "Нічого не знайдено",
-      "description": "Спробуйте змінити запит або очистити фільтри.",
-      "clear": "Очистити фільтри"
+      "description": "Спробуйте змінити запит або очистити фільтри."
     },
     "error": {
       "title": "Не вдалося завантажити",
@@ -2667,20 +2683,20 @@
     "added": "Присвяту додано",
     "loadMoreError": "Не вдалося завантажити ще присвяти",
     "allShown": "Усі присвяти показано",
-    "counter": "Показано {shown} з {total, plural, one {# присвяти} few {# присвят} many {# присвят} other {# присвят}}",
+    "results": {
+      "total": "{count, plural, one {# присвята} few {# присвяти} many {# присвят} other {# присвяти}}",
+      "partial": "Показано {loaded} з {total, plural, one {# присвяти} few {# присвят} many {# присвят} other {# присвяти}}",
+      "found": "{count, plural, one {Знайдено # присвяту} few {Знайдено # присвяти} many {Знайдено # присвят} other {Знайдено # присвяти}}",
+      "foundPartial": "Показано {loaded} з {total, plural, one {# знайденої присвяти} few {# знайдених присвят} many {# знайдених присвят} other {# знайденої присвяти}}"
+    },
     "toolbar": {
       "searchLabel": "Пошук присвят",
       "searchPlaceholder": "Присвята, книга або автор",
-      "searchClear": "Очистити пошук",
-      "sortLabel": "Сортування",
       "filterLabel": "Фільтр присвят",
+      "filtersDescription": "Звузьте присвяти за жанром книги.",
       "genreLabel": "За жанром",
-      "genreAny": "Усі жанри"
-    },
-    "view": {
-      "label": "Вигляд",
-      "grid": "Сітка",
-      "list": "Список"
+      "genreAny": "Усі жанри",
+      "genreChip": "Жанр: {name}"
     },
     "filter": {
       "all": "Усі",
@@ -2697,15 +2713,12 @@
       "favorites_first": "За улюбленими: спочатку улюблені",
       "publication_year_desc": "За роком видання: спочатку нові",
       "mobile": {
-        "title": "Сортування",
-        "description": "Виберіть порядок присвят.",
-        "close": "Закрити",
         "trigger": {
-          "newest": "Нові",
-          "recently_updated": "Оновлені",
+          "newest": "Додано ↓",
+          "recently_updated": "Оновлено ↓",
           "book_title_asc": "Книга А–Я",
           "author_asc": "Автор А–Я",
-          "favorites_first": "Улюблені",
+          "favorites_first": "Спершу улюблені",
           "publication_year_desc": "Рік ↓"
         }
       }
@@ -2813,8 +2826,7 @@
     },
     "noResults": {
       "title": "Нічого не знайдено за поточним пошуком чи фільтрами",
-      "description": "Спробуй змінити запит або очистити фільтри.",
-      "clear": "Очистити фільтри"
+      "description": "Спробуй змінити запит або очистити фільтри."
     },
     "error": {
       "title": "Не вдалося завантажити присвяти",
@@ -2827,7 +2839,13 @@
     "title": "Книги в дорозі",
     "subtitle": "Відстежуй замовлені книги від покупки до отримання",
     "resultsTitle": "Активні доставки",
-    "counter": "Показано {shown} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книг}} у {orders, plural, one {# замовленні} few {# замовленнях} many {# замовленнях} other {# замовленнях}}",
+    "results": {
+      "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+      "partial": "Показано {loaded} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+      "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+      "foundPartial": "Показано {loaded} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}",
+      "orders": "у {count, plural, one {# замовленні} few {# замовленнях} many {# замовленнях} other {# замовленнях}}"
+    },
     "loadMoreError": "Не вдалося завантажити ще замовлення",
     "actions": {
       "addOrder": "Додати замовлення",
@@ -3051,8 +3069,7 @@
     },
     "search": {
       "label": "Пошук доставок",
-      "placeholder": "Назва, автор, магазин, ТТН…",
-      "clear": "Очистити пошук"
+      "placeholder": "Назва, автор, магазин, ТТН…"
     },
     "filters": {
       "label": "Фільтри доставок",
@@ -3230,7 +3247,6 @@
       }
     },
     "sort": {
-      "label": "Сортування",
       "options": {
         "closest_delivery": "За датою доставки: спочатку найближчі",
         "newest_orders": "За датою замовлення: спочатку нові",
@@ -3243,9 +3259,6 @@
         "price": "За вартістю замовлення: від нижчої"
       },
       "mobile": {
-        "title": "Сортування",
-        "description": "Виберіть порядок книжок у дорозі.",
-        "close": "Закрити",
         "groups": {
           "delivery_date": "Дата доставки",
           "order_date": "Дата замовлення",
@@ -3401,7 +3414,6 @@
       "confirm": "Позначити як отримані"
     },
     "states": {
-      "loading": "Завантаження…",
       "error": {
         "title": "Не вдалося завантажити дані",
         "description": "Спробуйте оновити сторінку ще раз.",
@@ -3418,8 +3430,7 @@
       },
       "filteredEmpty": {
         "title": "Нічого не знайдено",
-        "description": "Спробуй змінити пошук або скинути фільтри.",
-        "reset": "Скинути фільтри"
+        "description": "Спробуй змінити пошук або скинути фільтри."
       }
     },
     "toast": {
@@ -3441,7 +3452,13 @@
       "title": "Історія замовлень",
       "subtitle": "Отримані та скасовані замовлення — завершена історія ваших доставок.",
       "resultsTitle": "Список замовлень",
-      "counter": "Показано {shown} з {total, plural, one {# замовлення} few {# замовлень} many {# замовлень} other {# замовлень}} · {books, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+      "results": {
+        "total": "{count, plural, one {# замовлення} few {# замовлення} many {# замовлень} other {# замовлення}}",
+        "partial": "Показано {loaded} з {total, plural, one {# замовлення} few {# замовлень} many {# замовлень} other {# замовлення}}",
+        "found": "Знайдено {count, plural, one {# замовлення} few {# замовлення} many {# замовлень} other {# замовлення}}",
+        "foundPartial": "Показано {loaded} з {total, plural, one {# знайденого замовлення} few {# знайдених замовлень} many {# знайдених замовлень} other {# знайденого замовлення}}",
+        "books": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}"
+      },
       "loadMoreError": "Не вдалося завантажити ще замовлення з історії",
       "summary": {
         "units": {
@@ -3495,7 +3512,6 @@
         "cancelled": "Скасовані"
       },
       "sort": {
-        "label": "Сортування",
         "options": {
           "newest_orders": "За датою замовлення: спочатку нові",
           "oldest_orders": "За датою замовлення: спочатку старі",
@@ -3505,9 +3521,6 @@
           "price_desc": "За вартістю замовлення: від вищої"
         },
         "mobile": {
-          "title": "Сортування",
-          "description": "Виберіть порядок замовлень в історії.",
-          "close": "Закрити",
           "groups": {
             "order_date": "Дата замовлення",
             "updated": "Останні зміни",
@@ -3612,7 +3625,6 @@
         "expectedOn": "Очікувалось {date}"
       },
       "states": {
-        "loading": "Завантаження…",
         "error": {
           "title": "Не вдалося завантажити дані",
           "description": "Спробуйте оновити сторінку ще раз.",
@@ -3631,8 +3643,7 @@
         },
         "filteredEmpty": {
           "title": "Немає замовлень за вибраними фільтрами",
-          "description": "Спробуй змінити пошук або скинути фільтри.",
-          "reset": "Скинути фільтри"
+          "description": "Спробуй змінити пошук або скинути фільтри."
         }
       },
       "sidebar": {
@@ -4482,12 +4493,16 @@
       "all": "Усі серії",
       "unfinished": "Недочитані"
     },
-    "counter": "Показано {shown} із {total, plural, one {# серії} few {# серій} many {# серій} other {# серій}}",
+    "results": {
+      "total": "{count, plural, one {# серія} few {# серії} many {# серій} other {# серії}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# серії} few {# серій} many {# серій} other {# серії}}",
+      "found": "Знайдено {count, plural, one {# серію} few {# серії} many {# серій} other {# серії}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої серії} few {# знайдених серій} many {# знайдених серій} other {# знайденої серії}}"
+    },
     "activeFilters": {
       "label": "Активні фільтри",
       "clearAll": "Очистити все",
       "remove": "Прибрати фільтр {label}",
-      "search": "Пошук: {query}",
       "status": "Статус: {label}",
       "reading": "Стан: {label}",
       "progressFrom": "Прогрес від {min}%",
@@ -4503,16 +4518,7 @@
     },
     "toolbar": {
       "searchLabel": "Пошук серій",
-      "searchPlaceholder": "Назва серії або автор",
-      "searchClear": "Очистити пошук",
-      "statusLabel": "Статус циклу",
-      "readingLabel": "Стан читання",
-      "sortLabel": "Сортування"
-    },
-    "view": {
-      "label": "Вигляд",
-      "grid": "Сітка",
-      "list": "Список"
+      "searchPlaceholder": "Назва серії або автор"
     },
     "statusFilter": {
       "all": "Усі статуси виходу",
@@ -4535,22 +4541,21 @@
       "books_desc": "Книг у серії: від більшої кількості",
       "activity_desc": "За датою оновлення: спочатку нові",
       "mobile": {
-        "title": "Сортування",
-        "description": "Виберіть порядок серій.",
-        "close": "Закрити",
         "trigger": {
-          "name_asc": "А–Я",
-          "name_desc": "Я–А",
+          "name_asc": "Назва А–Я",
+          "name_desc": "Назва Я–А",
           "progress_desc": "Прогрес ↓",
           "progress_asc": "Прогрес ↑",
           "books_desc": "Книг ↓",
-          "activity_desc": "Нові"
+          "activity_desc": "Оновлено ↓"
         }
       }
     },
     "filters": {
-      "description": "Звузьте список серій за прогресом, жанром, автором і доданими книгами.",
+      "description": "Звузьте список серій за статусом циклу, станом читання, прогресом, жанром, автором і доданими книгами.",
       "sections": {
+        "status": "Статус циклу",
+        "reading": "Стан читання",
         "progress": "Прогрес читання",
         "booksCount": "Додано книг у серії",
         "completeness": "Скільки книг додано",
@@ -4671,8 +4676,7 @@
       },
       "noResults": {
         "title": "Нічого не знайдено за поточним пошуком чи фільтрами",
-        "description": "Спробуй змінити пошук або скинути фільтри.",
-        "clear": "Скинути фільтри"
+        "description": "Спробуй змінити пошук або скинути фільтри."
       },
       "error": {
         "title": "Не вдалося завантажити серії",
@@ -4878,11 +4882,9 @@
       "booksHeading": "Книги у списку",
       "loadMoreError": "Не вдалося завантажити ще книги",
       "toolbar": {
-        "searchLabel": "Пошук у списку",
+        "searchLabel": "Пошук книг у списку",
         "searchPlaceholder": "Пошук за назвою, автором або серією",
-        "counter": "Показано {shown} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книг}}",
         "sort": {
-          "label": "Сортування",
           "position": "За позицією в списку",
           "added_desc": "За датою додавання: спочатку нові",
           "added_asc": "За датою додавання: спочатку старі",
@@ -4897,9 +4899,6 @@
           "pages_desc": "За кількістю сторінок: від більшої",
           "pages_asc": "За кількістю сторінок: від меншої",
           "mobile": {
-            "title": "Сортування",
-            "description": "Виберіть порядок книг у списку.",
-            "close": "Закрити",
             "groups": {
               "position": "Позиція у списку",
               "date": "Дата додавання",
@@ -4926,14 +4925,14 @@
             },
             "trigger": {
               "position": "Позиція",
-              "added_desc": "Нові",
-              "added_asc": "Старі",
+              "added_desc": "Додано ↓",
+              "added_asc": "Додано ↑",
               "title_asc": "Назва А–Я",
               "title_desc": "Назва Я–А",
               "author_asc": "Автор А–Я",
               "author_desc": "Автор Я–А",
-              "status_unread_first": "Непрочитані",
-              "status_read_first": "Прочитані",
+              "status_unread_first": "Спершу непрочитані",
+              "status_read_first": "Спершу прочитані",
               "rating_desc": "Рейтинг ↓",
               "rating_asc": "Рейтинг ↑",
               "pages_desc": "Сторінок ↓",
@@ -4982,8 +4981,13 @@
       },
       "noResults": {
         "title": "Нічого не знайдено за поточним пошуком",
-        "description": "Спробуй змінити пошуковий запит або очистити пошук.",
-        "clear": "Очистити пошук"
+        "description": "Спробуй змінити пошуковий запит або очистити пошук."
+      },
+      "results": {
+        "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+        "partial": "Показано {loaded, number} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+        "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+        "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}"
       },
       "empty": {
         "title": "У цьому списку ще немає книг",
@@ -4997,8 +5001,7 @@
         "filtered": {
           "title": "Немає книг за цими умовами",
           "description": "Спробуй прибрати частину фільтрів або скинь їх усі.",
-          "conditions": "Активні умови: {conditions}",
-          "reset": "Скинути фільтри"
+          "conditions": "Активні умови: {conditions}"
         },
         "tab": {
           "all": "У цій добірці ще немає книг.",
@@ -5024,11 +5027,6 @@
         "favorites": "Улюблені",
         "in_queue": "У черзі",
         "series": "Частина серії"
-      },
-      "view": {
-        "label": "Режим перегляду",
-        "grid": "Сітка",
-        "list": "Список"
       },
       "reorder": {
         "announced": "Книгу «{title}» переміщено на позицію {n} з {total}",
@@ -5175,7 +5173,6 @@
       "title": "Власні списки",
       "subtitle": "Створюй тематичні добірки й організовуй книги так, як зручно тобі",
       "create": "Створити список",
-      "counter": "Показано {shown} із {total, plural, one {# списку} few {# списків} many {# списків} other {# списків}}",
       "allShown": "Усі списки показано",
       "loadMoreError": "Не вдалося завантажити ще списки",
       "filters": {
@@ -5205,10 +5202,16 @@
         }
       },
       "search": {
+        "label": "Пошук списків",
         "placeholder": "Назва або опис списку"
       },
+      "results": {
+        "total": "{count, plural, one {# список} few {# списки} many {# списків} other {# списку}}",
+        "partial": "Показано {loaded, number} з {total, plural, one {# списку} few {# списків} many {# списків} other {# списку}}",
+        "found": "Знайдено {count, plural, one {# список} few {# списки} many {# списків} other {# списку}}",
+        "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого списку} few {# знайдених списків} many {# знайдених списків} other {# знайденого списку}}"
+      },
       "sort": {
-        "label": "Сортування",
         "updated_desc": "За датою оновлення: спочатку нові",
         "created_desc": "За датою створення: спочатку нові",
         "created_asc": "За датою створення: спочатку старі",
@@ -5217,9 +5220,6 @@
         "books_count_desc": "За кількістю книг: спочатку більше",
         "books_count_asc": "За кількістю книг: спочатку менше",
         "mobile": {
-          "title": "Сортування",
-          "description": "Виберіть порядок списків.",
-          "close": "Закрити",
           "groups": {
             "date": "Дата",
             "title": "Назва",
@@ -5235,20 +5235,15 @@
             "books_count_asc": "Найменше книг"
           },
           "trigger": {
-            "updated_desc": "Оновлені",
-            "created_desc": "Нові",
-            "created_asc": "Старі",
-            "title_asc": "А–Я",
-            "title_desc": "Я–А",
+            "updated_desc": "Оновлено ↓",
+            "created_desc": "Створено ↓",
+            "created_asc": "Створено ↑",
+            "title_asc": "Назва А–Я",
+            "title_desc": "Назва Я–А",
             "books_count_desc": "Книг ↓",
             "books_count_asc": "Книг ↑"
           }
         }
-      },
-      "view": {
-        "label": "Вигляд",
-        "grid": "Сітка",
-        "list": "Список"
       },
       "card": {
         "books": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книг}}",
@@ -5266,8 +5261,7 @@
       },
       "noResults": {
         "title": "Нічого не знайдено",
-        "description": "Спробуйте змінити пошуковий запит або скинути фільтри.",
-        "clear": "Скинути фільтри"
+        "description": "Спробуйте змінити пошуковий запит або скинути фільтри."
       },
       "attention": {
         "title": "Потребують уваги",
@@ -5467,8 +5461,13 @@
       },
       "toolbar": {
         "searchLabel": "Пошук контактів",
-        "searchPlaceholder": "Імʼя або контактні дані",
-        "searchClear": "Очистити пошук"
+        "searchPlaceholder": "Імʼя або контактні дані"
+      },
+      "results": {
+        "total": "{count, plural, one {# контакт} few {# контакти} many {# контактів} other {# контакту}}",
+        "partial": "Показано {loaded} з {total, plural, one {# контакту} few {# контактів} many {# контактів} other {# контакту}}",
+        "found": "Знайдено {count, plural, one {# контакт} few {# контакти} many {# контактів} other {# контакту}}",
+        "foundPartial": "Показано {loaded} з {total, plural, one {# знайденого контакту} few {# знайдених контактів} many {# знайдених контактів} other {# знайденого контакту}}"
       },
       "filters": {
         "title": "Фільтри",
@@ -5495,8 +5494,7 @@
         },
         "noResults": {
           "title": "Нічого не знайдено",
-          "description": "Спробуй змінити запит або скинути фільтри.",
-          "clear": "Скинути фільтри"
+          "description": "Спробуй змінити запит або скинути фільтри."
         },
         "error": {
           "title": "Не вдалося завантажити контакти",
@@ -5695,9 +5693,7 @@
         "borrowed": "Пошук позичених книг",
         "lent": "Пошук переданих книг"
       },
-      "searchPlaceholder": "Назва книги, автор або людина",
-      "searchClear": "Очистити пошук",
-      "sortLabel": "Сортування"
+      "searchPlaceholder": "Назва книги, автор або людина"
     },
     "sort": {
       "borrowed": {
@@ -5717,9 +5713,6 @@
         "person": "За отримувачем: А–Я"
       },
       "mobile": {
-        "title": "Сортування",
-        "description": "Виберіть порядок позичених книг.",
-        "close": "Закрити",
         "groups": {
           "urgency": "Терміновість",
           "date": "Дата",
@@ -5728,20 +5721,20 @@
         },
         "trigger": {
           "borrowed": {
-            "overdue_first": "Терміновість",
-            "return_date": "Повернення",
-            "loan_date": "Позика",
-            "title": "Назва",
-            "author": "Автор",
-            "person": "Власник"
+            "overdue_first": "Терміновість ↓",
+            "return_date": "Повернення ↑",
+            "loan_date": "Позика ↓",
+            "title": "Назва А–Я",
+            "author": "Автор А–Я",
+            "person": "Власник А–Я"
           },
           "lent": {
-            "overdue_first": "Терміновість",
-            "return_date": "Повернення",
-            "loan_date": "Передача",
-            "title": "Назва",
-            "author": "Автор",
-            "person": "Отримувач"
+            "overdue_first": "Терміновість ↓",
+            "return_date": "Повернення ↑",
+            "loan_date": "Передача ↓",
+            "title": "Назва А–Я",
+            "author": "Автор А–Я",
+            "person": "Отримувач А–Я"
           }
         }
       }
@@ -5828,8 +5821,7 @@
       },
       "noResults": {
         "title": "Нічого не знайдено",
-        "description": "Спробуйте змінити запит або очистити фільтри.",
-        "clear": "Очистити фільтри"
+        "description": "Спробуйте змінити запит або очистити фільтри."
       },
       "error": {
         "title": "Не вдалося завантажити позичені книги",
@@ -5889,7 +5881,12 @@
     },
     "loadMoreError": "Не вдалося завантажити ще позичені книги",
     "history": {
-      "shownCount": "Показано {shown} із {total, plural, one {# позики} few {# позик} many {# позик} other {# позик}}",
+      "results": {
+        "total": "{count, plural, one {# позика} few {# позики} many {# позик} other {# позики}}",
+        "partial": "Показано {loaded} з {total, plural, one {# позики} few {# позик} many {# позик} other {# позики}}",
+        "found": "Знайдено {count, plural, one {# позику} few {# позики} many {# позик} other {# позики}}",
+        "foundPartial": "Показано {loaded} з {total, plural, one {# знайденої позики} few {# знайдених позик} many {# знайдених позик} other {# знайденої позики}}"
+      },
       "loadMoreError": "Не вдалося завантажити більше записів історії",
       "cards": {
         "unitLoans": "{count, plural, one {позика} few {позики} many {позик} other {позик}}",
@@ -5932,9 +5929,7 @@
       },
       "toolbar": {
         "searchLabel": "Пошук в історії позик",
-        "searchPlaceholder": "Пошук за назвою, автором або людиною…",
-        "searchClear": "Очистити пошук",
-        "sortLabel": "Сортування"
+        "searchPlaceholder": "Пошук за назвою, автором або людиною…"
       },
       "quickFilters": {
         "label": "Результат повернення",
@@ -5980,7 +5975,6 @@
         "to": "До"
       },
       "activeFilters": {
-        "search": "Пошук: {query}",
         "direction": {
           "borrowed_from_someone": "Напрямок: Позичено в інших",
           "lent_to_someone": "Напрямок: Передано іншим"
@@ -6038,9 +6032,6 @@
           }
         },
         "mobile": {
-          "title": "Сортування",
-          "description": "Виберіть порядок записів історії.",
-          "close": "Закрити",
           "groups": {
             "returned": "Повернення",
             "loan": "Позика",
@@ -6049,12 +6040,12 @@
             "person": "Людина"
           },
           "trigger": {
-            "returned_desc": "Нещодавні",
-            "returned_asc": "Найдавніші",
-            "loan_date_desc": "Дата позики",
-            "duration_desc": "Тривалість",
-            "title_asc": "Назва",
-            "person_asc": "Людина"
+            "returned_desc": "Повернення ↓",
+            "returned_asc": "Повернення ↑",
+            "loan_date_desc": "Позика ↓",
+            "duration_desc": "Тривалість ↓",
+            "title_asc": "Назва А–Я",
+            "person_asc": "Людина А–Я"
           }
         }
       },
@@ -6106,8 +6097,7 @@
         },
         "noResults": {
           "title": "За цими умовами нічого не знайдено",
-          "description": "Спробуй змінити запит, період або очистити фільтри.",
-          "clear": "Очистити фільтри"
+          "description": "Спробуй змінити запит, період або очистити фільтри."
         },
         "error": {
           "title": "Не вдалося завантажити історію позик",
@@ -6231,7 +6221,6 @@
       }
     },
     "activeFilters": {
-      "search": "Пошук: {query}",
       "person": {
         "borrowed": "У кого позичено: {name}",
         "lent": "Кому передано: {name}"
@@ -6266,7 +6255,12 @@
       "return_soon": "Повернути скоро",
       "no_return_date": "Без дати"
     },
-    "shownCount": "Показано {shown} із {total, plural, one {# книги} few {# книг} many {# книг} other {# книг}}"
+    "results": {
+      "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+      "partial": "Показано {loaded} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+      "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+      "foundPartial": "Показано {loaded} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}"
+    }
   },
   "changelog": {
     "category": {
@@ -6293,7 +6287,6 @@
       "resultsTitle": "Список нотаток",
       "loadMore": "Показати ще",
       "loadMoreError": "Не вдалося завантажити наступні нотатки.",
-      "counter": "Показано {shown} із {total}",
       "summaryFacts": {
         "empty": "—",
         "createdRecently": "{count, plural, one {# додано за останні 30 днів} few {# додано за останні 30 днів} many {# додано за останні 30 днів} other {# додано за останні 30 днів}}",
@@ -6372,8 +6365,7 @@
       },
       "emptySearch": {
         "title": "Нічого не знайдено за поточним пошуком",
-        "description": "Спробуй змінити пошуковий запит або фільтри.",
-        "clear": "Скинути фільтри"
+        "description": "Спробуй змінити пошуковий запит або фільтри."
       },
       "emptySpoilerCharacters": {
         "title": "Спойлерні нотатки не фільтруються за персонажами",
@@ -6381,8 +6373,7 @@
       },
       "emptyFilters": {
         "title": "За цими фільтрами нотаток немає",
-        "description": "Спробуй змінити або скинути фільтри.",
-        "clear": "Скинути фільтри"
+        "description": "Спробуй змінити або скинути фільтри."
       },
       "quickFilter": {
         "all": "Усі",
@@ -6410,29 +6401,9 @@
         "page": "За сторінкою",
         "pinned_first": "Спочатку закріплені"
       },
-      "sortMobile": {
-        "title": "Сортування",
-        "description": "Виберіть порядок нотаток.",
-        "close": "Закрити",
-        "trigger": {
-          "newest": "Нові",
-          "oldest": "Старі",
-          "recently_updated": "Оновлені",
-          "title": "Назва",
-          "author": "Автор",
-          "page": "Сторінка",
-          "pinned_first": "Закріплені"
-        }
-      },
       "toolbar": {
         "searchClear": "Очистити пошук",
-        "sortLabel": "Сортування",
         "quickFilterLabel": "Швидкі фільтри"
-      },
-      "view": {
-        "label": "Вигляд",
-        "grid": "Сітка",
-        "list": "Список"
       },
       "advancedFilters": {
         "description": "Уточніть, які нотатки показувати.",
@@ -6690,18 +6661,22 @@
       "errorDescription": "Спробуйте оновити сторінку.",
       "retry": "Оновити"
     },
+    "results": {
+      "total": "{count, plural, one {# нотатка} few {# нотатки} many {# нотаток} other {# нотатки}}",
+      "partial": "Показано {loaded} з {total, plural, one {# нотатки} few {# нотаток} many {# нотаток} other {# нотатки}}",
+      "found": "{count, plural, one {Знайдено # нотатку} few {Знайдено # нотатки} many {Знайдено # нотаток} other {Знайдено # нотатки}}",
+      "foundPartial": "Показано {loaded} з {total, plural, one {# знайденої нотатки} few {# знайдених нотаток} many {# знайдених нотаток} other {# знайденої нотатки}}"
+    },
     "bookTab": {
       "characterUnavailable": "Персонаж недоступний",
       "characterUnknown": "Персонаж (назву не завантажено)",
-      "count": "{count, plural, one {# нотатка} few {# нотатки} many {# нотаток} other {# нотатки}}",
       "empty": {
         "title": "У цієї книги ще немає нотаток.",
         "description": "Записуйте думки, питання, ідеї для рецензії або важливі деталі, до яких хочеться повернутися."
       },
       "emptyCriteria": {
         "title": "Нічого не знайдено за вибраними критеріями",
-        "description": "Зміни пошуковий запит або активні фільтри.",
-        "clearAll": "Скинути все"
+        "description": "Зміни пошуковий запит або активні фільтри."
       },
       "emptyFilters": {
         "title": "Немає відповідних нотаток"
@@ -6711,8 +6686,6 @@
         "description": "Спробуй змінити пошуковий запит."
       },
       "filtersDescription": "Налаштуй відображення нотаток цієї книги.",
-      "foundOf": "Знайдено {found} із {total}",
-      "resultsFound": "{count, plural, one {Знайдено # нотатку} few {Знайдено # нотатки} many {Знайдено # нотаток} other {Знайдено # нотатки}}",
       "searchLabel": "Пошук у нотатках цієї книги",
       "searchPlaceholder": "Пошук у нотатках…",
       "tab": "Нотатки"
@@ -6812,24 +6785,21 @@
       "empty": {
         "title": "У персонажа ще немає нотаток",
         "bookTitle": "У цій книзі ще немає нотаток",
+        "subsetTitle": "У вибраних книгах ще немає нотаток",
         "description": "Записуй цікаві деталі, спостереження та думки про персонажа під час читання."
       },
       "emptySearch": {
         "title": "Нічого не знайдено",
-        "description": "Спробуй змінити пошуковий запит.",
-        "clearAll": "Очистити пошук і фільтри"
+        "description": "Спробуй змінити пошуковий запит."
       },
       "selectedBooks": {
-        "label": "Вибрані книги ({count})",
-        "withTitles": "Вибрані книги ({count}): {titles}"
+        "label": "Вибрані книги ({count})"
       },
       "noBooks": {
         "title": "Персонаж ще не має книжкових представлень",
         "description": "Нотатки пишуться до книги. Додайте персонажа до книги, щоб створювати нотатки.",
         "action": "Додати до книги"
-      },
-      "count": "{count, plural, one {# нотатка} few {# нотатки} many {# нотаток} other {# нотатки}}",
-      "resultsFound": "{count, plural, one {Знайдено # нотатку} few {Знайдено # нотатки} many {Знайдено # нотаток} other {Знайдено # нотатки}}"
+      }
     },
     "characterHub": {
       "recentTitle": "Останні нотатки",
@@ -6900,8 +6870,6 @@
     "toolbar": {
       "searchLabel": "Пошук жанру",
       "searchPlaceholder": "Пошук жанру…",
-      "searchClear": "Очистити пошук",
-      "sortLabel": "Сортування",
       "quickFilterLabel": "Швидкі фільтри жанрів"
     },
     "sort": {
@@ -6912,9 +6880,6 @@
       "rating_desc": "Найвищий середній рейтинг"
     },
     "sortMobile": {
-      "title": "Сортування",
-      "description": "Виберіть порядок жанрів.",
-      "close": "Закрити",
       "trigger": {
         "books_count_desc": "Книги ↓",
         "name_asc": "Назва А–Я",
@@ -6949,6 +6914,20 @@
         "maxLabel": "Максимальна середня оцінка"
       }
     },
+    "activeFilters": {
+      "booksRange": "Кількість книг: {min}–{max}",
+      "booksFrom": "Кількість книг: від {value}",
+      "booksTo": "Кількість книг: до {value}",
+      "ratingRange": "Середня оцінка: {min}–{max}",
+      "ratingFrom": "Середня оцінка: від {value}",
+      "ratingTo": "Середня оцінка: до {value}"
+    },
+    "results": {
+      "total": "{count, plural, one {# жанр} few {# жанри} many {# жанрів} other {# жанру}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# жанру} few {# жанрів} many {# жанрів} other {# жанру}}",
+      "found": "Знайдено {count, plural, one {# жанр} few {# жанри} many {# жанрів} other {# жанру}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого жанру} few {# знайдених жанрів} many {# знайдених жанрів} other {# знайденого жанру}}"
+    },
     "card": {
       "booksCount": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книг}}",
       "progress": "Прочитано {read} з {total}",
@@ -6957,7 +6936,6 @@
     },
     "list": {
       "loading": "Завантажуємо жанри",
-      "shown": "{count, plural, one {Показано # жанр} few {Показано # жанри} many {Показано # жанрів} other {Показано # жанру}}",
       "loadMoreError": "Не вдалося завантажити ще жанри.",
       "retry": "Спробувати знову"
     },
@@ -6980,8 +6958,7 @@
       },
       "emptyFilters": {
         "title": "Жодного жанру з такими умовами",
-        "description": "Зміни умови або скинь фільтри, щоб побачити жанри.",
-        "action": "Скинути фільтри"
+        "description": "Зміни умови або скинь фільтри, щоб побачити жанри."
       }
     },
     "insights": {
@@ -7077,24 +7054,16 @@
     "toolbar": {
       "searchTagsLabel": "Пошук тегу",
       "searchTagsPlaceholder": "Пошук за назвою або описом…",
-      "searchClear": "Очистити пошук",
-      "sortLabel": "Сортування",
-      "quickFilterLabel": "Швидкі фільтри тегів",
-      "viewLabel": "Вигляд",
-      "viewGrid": "Сітка",
-      "viewList": "Список"
+      "quickFilterLabel": "Швидкі фільтри тегів"
     },
     "sortMobile": {
-      "title": "Сортування",
-      "tagDescription": "Виберіть порядок тегів.",
-      "close": "Закрити",
       "trigger": {
         "usage_count_desc": "Використання ↓",
         "books_count_desc": "Книги ↓",
         "characters_count_desc": "Персонажі ↓",
-        "name_asc": "Назва",
-        "type_asc": "Тип",
-        "created_desc": "Нові"
+        "name_asc": "Назва А–Я",
+        "type_asc": "Тип: спочатку тропи",
+        "created_desc": "Створено ↓"
       }
     },
     "sort": {
@@ -7119,9 +7088,11 @@
         "colors": "Колір тегу"
       }
     },
-    "activeFilters": {
-      "label": "Активні фільтри",
-      "search": "Пошук: {query}"
+    "results": {
+      "total": "{count, plural, one {# тег} few {# теги} many {# тегів} other {# тегу}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# тегу} few {# тегів} many {# тегів} other {# тегу}}",
+      "found": "Знайдено {count, plural, one {# тег} few {# теги} many {# тегів} other {# тегу}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого тегу} few {# знайдених тегів} many {# знайдених тегів} other {# знайденого тегу}}"
     },
     "types": {
       "trope": "Тропи",
@@ -7158,7 +7129,6 @@
     "catalog": {
       "title": "Каталог тегів",
       "loading": "Завантажуємо теги",
-      "counter": "Показано {shown} із {total} тегів",
       "loadMoreError": "Не вдалося завантажити ще теги.",
       "retry": "Спробувати знову"
     },
@@ -7236,7 +7206,6 @@
       "contextualEmpty": {
         "title": "Тегів за цими умовами не знайдено",
         "description": "Зміни пошук або фільтри, щоб побачити теги.",
-        "clearAll": "Очистити все",
         "clearSearch": "Очистити пошук"
       }
     }
@@ -7255,7 +7224,6 @@
       "tab": "Цитати",
       "searchLabel": "Пошук у цитатах цієї книги",
       "searchPlaceholder": "Пошук за текстом, коментарем, розділом або сторінкою…",
-      "resultsFound": "{count, plural, one {Знайдено # цитату} few {Знайдено # цитати} many {Знайдено # цитат} other {Знайдено # цитати}}",
       "empty": {
         "title": "У цій книзі ще немає цитат",
         "description": "Збережіть красивий уривок, важливу думку або фразу, до якої захочеться повернутися."
@@ -7265,8 +7233,7 @@
       },
       "emptyFilters": {
         "title": "За цим фільтром цитат немає",
-        "description": "Виберіть інший фільтр або скиньте його, щоб побачити всі цитати цієї книги.",
-        "clear": "Скинути фільтр"
+        "description": "Виберіть інший фільтр або скиньте його, щоб побачити всі цитати цієї книги."
       }
     },
     "card": {
@@ -7382,8 +7349,7 @@
     "listLabel": "Список цитат",
     "noResults": {
       "title": "Нічого не знайдено за поточним пошуком чи фільтрами",
-      "description": "Спробуй змінити пошуковий запит або скинути фільтри.",
-      "clear": "Скинути фільтри"
+      "description": "Спробуй змінити пошуковий запит або скинути фільтри."
     },
     "overviewPanel": {
       "trigger": "Огляд цитат",
@@ -7439,9 +7405,6 @@
         "with_spoiler_first": "Спочатку зі спойлерами"
       },
       "mobile": {
-        "title": "Сортування",
-        "description": "Виберіть порядок цитат.",
-        "close": "Закрити",
         "groups": {
           "added": "Дата додавання",
           "book": "Книга",
@@ -7459,14 +7422,14 @@
           "with_spoiler_first": "Спочатку зі спойлерами"
         },
         "trigger": {
-          "newest": "Нові",
-          "oldest": "Старі",
+          "newest": "Додано ↓",
+          "oldest": "Додано ↑",
           "book_title": "Книга А–Я",
           "book_author": "Автор А–Я",
           "page": "Сторінка ↑",
-          "favorites_first": "Улюблені",
-          "no_spoiler_first": "Без спойлерів",
-          "with_spoiler_first": "Зі спойлерами"
+          "favorites_first": "Спершу улюблені",
+          "no_spoiler_first": "Спершу без спойлерів",
+          "with_spoiler_first": "Спершу зі спойлерами"
         }
       }
     },
@@ -7508,19 +7471,17 @@
       "createdTo": "Додано до {value}",
       "createdRange": "Додано {from} – {to}"
     },
-    "counter": "Показано {shown} із {total, plural, one {# цитати} few {# цитат} many {# цитат} other {# цитат}}",
+    "results": {
+      "total": "{count, plural, one {# цитата} few {# цитати} many {# цитат} other {# цитати}}",
+      "partial": "Показано {loaded} з {total, plural, one {# цитати} few {# цитат} many {# цитат} other {# цитати}}",
+      "found": "{count, plural, one {Знайдено # цитату} few {Знайдено # цитати} many {Знайдено # цитат} other {Знайдено # цитати}}",
+      "foundPartial": "Показано {loaded} з {total, plural, one {# знайденої цитати} few {# знайдених цитат} many {# знайдених цитат} other {# знайденої цитати}}"
+    },
     "toolbar": {
       "searchLabel": "Пошук цитат",
       "searchPlaceholder": "Пошук за цитатою, книгою, автором або коментарем…",
-      "searchClear": "Очистити пошук",
       "filterLabel": "Швидкі фільтри цитат",
-      "bookPlaceholder": "Книга",
-      "sortLabel": "Сортування цитат"
-    },
-    "view": {
-      "label": "Вигляд",
-      "grid": "Сітка",
-      "list": "Список"
+      "bookPlaceholder": "Книга"
     },
     "spoiler": {
       "statusBadge": "Спойлер",
@@ -7709,7 +7670,6 @@
       "typeLabel": "Тип події",
       "importanceLabel": "Важливість",
       "unresolved": "Лише відкриті питання",
-      "reset": "Скинути фільтри",
       "statusLabel": "Статус лінії",
       "description": "Звузь список подій за типом, важливістю, статусом і структурою книги.",
       "selectPlaceholder": "Оберіть",
@@ -7951,11 +7911,6 @@
     "toolbar": {
       "searchLabel": "Пошук видавництв",
       "searchPlaceholder": "Пошук за назвою видавництва",
-      "searchClear": "Очистити пошук",
-      "sortLabel": "Сортування",
-      "viewLabel": "Вигляд",
-      "viewGrid": "Сітка",
-      "viewList": "Список",
       "sort": {
         "books_desc": "Найбільше книг",
         "books_asc": "Найменше книг",
@@ -7971,9 +7926,6 @@
         "name_desc": "Назва: Я–А"
       },
       "sortMobile": {
-        "title": "Сортування",
-        "description": "Вибери порядок видавництв.",
-        "close": "Закрити",
         "groups": {
           "books": "Книги",
           "read": "Прочитано",
@@ -8015,17 +7967,17 @@
       }
     },
     "activeFilters": {
-      "search": "Пошук: {query}",
       "geography": "Географія: {label}",
       "source": "Джерело: {label}"
     },
     "results": {
-      "counter": "Показано {shown} із {total, plural, one {# видавництва} few {# видавництв} many {# видавництв} other {# видавництва}}",
+      "total": "{count, plural, one {# видавництво} few {# видавництва} many {# видавництв} other {# видавництва}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# видавництва} few {# видавництв} many {# видавництв} other {# видавництва}}",
+      "found": "Знайдено {count, plural, one {# видавництво} few {# видавництва} many {# видавництв} other {# видавництва}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого видавництва} few {# знайдених видавництв} many {# знайдених видавництв} other {# знайденого видавництва}}",
       "loadMoreError": "Не вдалося завантажити ще видавництва",
       "loadMoreRetry": "Спробувати ще раз",
-      "loading": "Завантаження видавництв…",
-      "noSearchResultsAnnouncement": "За цим запитом видавництв не знайдено",
-      "noFilteredResultsAnnouncement": "Жодне видавництво не відповідає цим умовам"
+      "loading": "Завантаження видавництв…"
     },
     "card": {
       "geographyUnknown": "Без країни",
@@ -8085,9 +8037,7 @@
       },
       "noFilteredResults": {
         "title": "Немає видавництв за цими умовами",
-        "description": "Спробуй змінити або скинути активні фільтри.",
-        "reset": "Скинути фільтри",
-        "clearAll": "Очистити все"
+        "description": "Спробуй змінити або скинути активні фільтри."
       },
       "error": {
         "title": "Не вдалося завантажити видавництва",
@@ -8249,7 +8199,6 @@
       "group": "Група: {name}",
       "importance": "Важливість: {label}",
       "role": "Роль: {label}",
-      "search": "Пошук: {query}",
       "series": "Серія: {name}",
       "species": "Вид: {name}",
       "tag": "Тег: {name}",
@@ -8369,7 +8318,6 @@
         "title": "Книги з персонажем",
         "total": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}"
       },
-      "counter": "Показано {shown} із {total, plural, one {# персонажа} few {# персонажів} many {# персонажів} other {# персонажа}}",
       "empty": {
         "description": "Персонажів додають на сторінці книги, у вкладці «Персонажі». Відкрий останню додану книгу або вибери іншу в бібліотеці.",
         "noBooksDescription": "Персонажі живуть у книгах. Додай першу книгу, і зможеш записати її героїв.",
@@ -8422,7 +8370,6 @@
       "loadMoreError": "Не вдалося завантажити ще персонажів",
       "metaTitle": "Персонажі",
       "noResults": {
-        "clear": "Очистити фільтри",
         "description": "Спробуй змінити запит або скинути фільтри.",
         "title": "Нічого не знайдено за поточним пошуком"
       },
@@ -8433,7 +8380,6 @@
         "withImpression": "З моїми враженнями"
       },
       "quickLabel": "Швидкі фільтри",
-      "searchClear": "Очистити пошук",
       "searchLabel": "Пошук персонажів",
       "searchPlaceholder": "Пошук за іменем…",
       "sidebar": {
@@ -8445,9 +8391,10 @@
         "recently_added": "За датою додавання: спочатку нові",
         "recently_updated": "За датою оновлення: спочатку нові"
       },
-      "sortLabel": "Сортування",
-      "states": {
-        "loading": "Завантаження персонажів"
+      "sortTrigger": {
+        "name": "Ім’я А–Я",
+        "recently_added": "Додано ↓",
+        "recently_updated": "Оновлено ↓"
       },
       "subtitle": "Усі персонажі з ваших книг",
       "summary": {
@@ -8462,12 +8409,7 @@
       "tags": {
         "more": "Ще {count, plural, one {# тег} few {# теги} many {# тегів} other {# тегу}}: {names}"
       },
-      "title": "Персонажі",
-      "view": {
-        "grid": "Сітка",
-        "list": "Список"
-      },
-      "viewLabel": "Вигляд"
+      "title": "Персонажі"
     },
     "creatableSelect": {
       "notSaved": "Не збережено",
@@ -8677,7 +8619,6 @@
       },
       "page": "стор. {page}",
       "search": {
-        "clear": "Очистити пошук",
         "label": "Пошук фактів",
         "placeholder": "Пошук за назвою або текстом…"
       },
@@ -8773,9 +8714,14 @@
       "title": "Додайте ще одного персонажа"
     },
     "noResults": {
-      "clear": "Скинути пошук і фільтри",
       "description": "Спробуйте змінити запит або фільтри.",
       "title": "Нічого не знайдено"
+    },
+    "results": {
+      "total": "{count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}",
+      "partial": "Показано {loaded, number} з {total, plural, one {# персонажа} few {# персонажів} many {# персонажів} other {# персонажа}}",
+      "found": "Знайдено {count, plural, one {# персонажа} few {# персонажі} many {# персонажів} other {# персонажа}}",
+      "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого персонажа} few {# знайдених персонажів} many {# знайдених персонажів} other {# знайденого персонажа}}"
     },
     "page": {
       "appearanceNotes": "Особливості зовнішності",
@@ -8944,9 +8890,7 @@
             "title": "Записи в цій книзі"
           },
           "filters": {
-            "clearSearch": "Очистити пошук",
             "closeSearch": "Згорнути пошук",
-            "found": "Знайдено {shown} із {total}",
             "impressions": {
               "all": "Усі",
               "label": "Фільтр за враженням",
@@ -8954,7 +8898,6 @@
               "without": "Без враження"
             },
             "openSearch": "Пошук за назвою книги",
-            "reset": "Скинути",
             "search": "Пошук книги за назвою",
             "searchPlaceholder": "Назва книги"
           },
@@ -8964,8 +8907,12 @@
           },
           "noResults": {
             "description": "Жодна книга персонажа не відповідає фільтрам.",
-            "reset": "Скинути фільтри",
             "title": "Нічого не знайдено"
+          },
+          "results": {
+            "partial": "Показано {loaded, number} з {total, plural, one {# книги} few {# книг} many {# книг} other {# книги}}",
+            "found": "Знайдено {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}",
+            "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої книги} few {# знайдених книг} many {# знайдених книг} other {# знайденої книги}}"
           },
           "profile": {
             "emptyHint": "Додайте роль, статус або інші особливості персонажа в цій книзі.",
@@ -9177,29 +9124,19 @@
     },
     "toolbar": {
       "add": "Додати персонажа",
+      "filtersDescription": "Звузьте список персонажів цієї книги.",
       "importance": "Важливість",
-      "importanceFilter": {
-        "empty": "Рівнів не знайдено",
-        "placeholder": "Оберіть важливість…",
-        "search": "Пошук рівня важливості"
-      },
       "quick": {
         "all": "Усі",
         "favorites": "Улюблені",
         "pov": "POV"
       },
       "quickLabel": "Швидкі фільтри",
-      "searchClear": "Очистити пошук",
       "searchLabel": "Пошук персонажів",
       "searchPlaceholder": "Пошук у цій книзі…",
-      "selectedCount": "Вибрано: {count}",
-      "sortLabel": "Сортування",
       "sortMobile": {
-        "close": "Закрити",
-        "description": "Виберіть порядок персонажів.",
-        "title": "Сортування",
         "trigger": {
-          "importance": "Важливість",
+          "importance": "Важливість ↓",
           "name": "Ім’я А–Я"
         }
       }
@@ -9862,12 +9799,22 @@
         "deadline_desc": "Найвіддаленіший дедлайн",
         "progress_desc": "Найбільший прогрес",
         "progress_asc": "Найменший прогрес",
-        "risk_desc": "Найвищий ризик"
+        "risk_desc": "Найвищий ризик",
+        "trigger": {
+          "created_desc": "Створено ↓",
+          "created_asc": "Створено ↑",
+          "deadline_asc": "Дедлайн ↑",
+          "deadline_desc": "Дедлайн ↓",
+          "progress_desc": "Прогрес ↓",
+          "progress_asc": "Прогрес ↑",
+          "risk_desc": "Ризик ↓"
+        }
       },
-      "view": {
-        "label": "Вигляд",
-        "grid": "Сітка",
-        "list": "Список"
+      "results": {
+        "total": "{count, plural, one {# ціль} few {# цілі} many {# цілей} other {# цілі}}",
+        "partial": "Показано {loaded, number} з {total, plural, one {# цілі} few {# цілей} many {# цілей} other {# цілі}}",
+        "found": "Знайдено {count, plural, one {# ціль} few {# цілі} many {# цілей} other {# цілі}}",
+        "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденої цілі} few {# знайдених цілей} many {# знайдених цілей} other {# знайденої цілі}}"
       },
       "card": {
         "sourceList": "Список:",
@@ -11148,25 +11095,18 @@
     },
     "groups": {
       "allCategories": "Усі",
-      "chips": {
-        "book": "Обрана книга",
-        "search": "Пошук: {query}"
-      },
       "halfSiblingRole": "{gender, select, female {Сестра по одному з батьків} male {Брат по одному з батьків} other {Брат чи сестра по одному з батьків}}",
       "heading": "Зв’язки персонажа",
       "noResults": {
         "filters": {
-          "clear": "Скинути фільтри",
           "description": "Спробуйте змінити або скинути фільтри.",
           "title": "За цими фільтрами зв’язків немає"
         },
         "search": {
-          "clear": "Очистити пошук",
           "description": "Спробуйте змінити пошуковий запит.",
           "title": "Нічого не знайдено"
         },
         "searchAndFilters": {
-          "clear": "Очистити пошук і фільтри",
           "description": "Спробуйте змінити пошук або фільтри.",
           "title": "Нічого не знайдено"
         }
@@ -11222,7 +11162,6 @@
       "loadMoreError": "Не вдалося завантажити ще зв’язки",
       "loading": "Завантаження зв’язків",
       "noResults": {
-        "clear": "Скинути фільтри",
         "description": "Спробуйте змінити пошук або фільтри.",
         "title": "Нічого не знайдено"
       }
@@ -11306,6 +11245,19 @@
       "removing": "Видалення…",
       "title": "Прибрати подробиці для книги?"
     },
+    "results": {
+      "characters": {
+        "found": "Знайдено {count, plural, one {# персонажа} few {# персонажі} many {# персонажів} other {# персонажа}}",
+        "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого персонажа} few {# знайдених персонажів} many {# знайдених персонажів} other {# знайденого персонажа}}",
+        "partial": "Показано {loaded, number} з {total, plural, one {# персонажа} few {# персонажів} many {# персонажів} other {# персонажа}}",
+        "total": "{count, plural, one {# персонаж} few {# персонажі} many {# персонажів} other {# персонажа}}"
+      },
+      "relationships": {
+        "found": "Знайдено {count, plural, one {# зв’язок} few {# зв’язки} many {# зв’язків} other {# зв’язку}}",
+        "foundPartial": "Показано {loaded, number} з {total, plural, one {# знайденого зв’язку} few {# знайдених зв’язків} many {# знайдених зв’язків} other {# знайденого зв’язку}}",
+        "partial": "Показано {loaded, number} з {total, plural, one {# зв’язку} few {# зв’язків} many {# зв’язків} other {# зв’язку}}"
+      }
+    },
     "reveal": {
       "cancel": "Скасувати",
       "confirm": "Показати",
@@ -11329,12 +11281,6 @@
     },
     "sideRole": "<strong>{name}</strong> — {role}",
     "sort": {
-      "label": "Сортування",
-      "mobile": {
-        "close": "Закрити",
-        "description": "Оберіть порядок показу зв’язків",
-        "title": "Сортування зв’язків"
-      },
       "options": {
         "name_asc": "За ім’ям (від А до Я)",
         "name_desc": "За ім’ям (від Я до А)",
@@ -11372,9 +11318,7 @@
     },
     "toolbar": {
       "categoriesLabel": "Категорії зв’язків",
-      "clearAll": "Скинути все",
       "create": "Додати зв’язок",
-      "searchClear": "Очистити пошук",
       "searchLabel": "Пошук зв’язків",
       "searchPlaceholder": "Пошук за ім’ям, типом або описом",
       "searchTooShort": "Введіть щонайменше {min} символи, щоб шукати"

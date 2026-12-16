@@ -76,4 +76,12 @@ describe("countActiveSeriesFilters", () => {
     ).toBe(1);
     expect(countActiveSeriesFilters(makeAdvancedFilters({ booksMax: 10 }))).toBe(1);
   });
+
+  it("counts the cycle status and the reading state as one group each", () => {
+    expect(
+      countActiveSeriesFilters(
+        makeAdvancedFilters({ reading: "in_progress", status: "completed" }),
+      ),
+    ).toBe(2);
+  });
 });

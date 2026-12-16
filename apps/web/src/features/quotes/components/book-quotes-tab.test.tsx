@@ -5,6 +5,7 @@ import type { UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
 import { QueryClient } from "@tanstack/react-query";
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +80,7 @@ const SPOILER_TEXT = "Пол стає імператором.";
 
 const COPY = {
   addQuote: "Додати цитату",
+  clearAll: messages.common.filters.clearAll,
   clearSearch: "Очистити пошук",
   emptyBook: "У цій книзі ще немає цитат",
   emptyFilters: "За цим фільтром цитат немає",
@@ -87,7 +89,7 @@ const COPY = {
   loading: "Завантаження цитат...",
   nextPageError: "Не вдалося завантажити ще цитати",
   quickFilters: "Швидкі фільтри цитат",
-  resetFilter: "Скинути фільтр",
+  results: messages.common.collection.results,
   retry: "Повторити",
   search: "Пошук у цитатах цієї книги",
   spoilerGate: "Ця цитата містить спойлер",
@@ -95,6 +97,8 @@ const COPY = {
 } as const;
 
 const PATHS = { facets: "/api/quotes/facets", list: "/api/quotes" } as const;
+
+const translateResults = createTranslator({ locale: "uk", messages, namespace: "quotes.results" });
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 const viewport = mockIntersectionObserver();
@@ -207,9 +211,7 @@ function requests(pathname: string): URL[] {
 }
 
 function resultsStatus(): HTMLElement {
-  const status = screen
-    .getAllByRole("status")
-    .find((element) => element.getAttribute("aria-live") === "polite" && element.tagName === "P");
+  const [status] = screen.getAllByRole("status");
   if (status === undefined) throw new Error("no results status");
   return status;
 }
@@ -358,16 +360,17 @@ describe("BookQuotesTab announcements", () => {
 
     await screen.findByText(QUOTE_TEXT);
 
-    expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toBeVisible();
+    expect(screen.getByRole("region", { name: COPY.tabHeading })).toBeInTheDocument();
   });
 
-  it("announces the server total of the current criteria", async () => {
+  it("announces the loaded quotes against the server total of the current criteria", async () => {
     respondToList = () => json(quotesPage([makeQuote({ text: QUOTE_TEXT })], { totalCount: 9 }));
 
     renderTab();
 
     await screen.findByText(QUOTE_TEXT);
-    expect(resultsStatus()).toHaveTextContent("Знайдено 9 цитат");
+    expect(resultsStatus()).toHaveTextContent(translateResults("partial", { loaded: 1, total: 9 }));
   });
 });
 
@@ -379,7 +382,8 @@ describe("BookQuotesTab states", () => {
 
     expect(screen.getByRole("group", { name: COPY.loading })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: COPY.emptyBook })).not.toBeInTheDocument();
-    expect(resultsStatus()).toHaveTextContent(COPY.loading);
+    expect(screen.queryByRole("textbox", { name: COPY.search })).not.toBeInTheDocument();
+    expect(resultsStatus()).toHaveTextContent(COPY.results.loading);
   });
 
   it("hides the toolbar and offers to add the first quote of this book", async () => {
@@ -389,7 +393,7 @@ describe("BookQuotesTab states", () => {
 
     const empty = await findEmptyState(COPY.emptyBook);
     expect(screen.queryByRole("textbox", { name: COPY.search })).not.toBeInTheDocument();
-    expect(resultsStatus()).toHaveTextContent(COPY.emptyBook);
+    expect(screen.getAllByRole("button", { name: COPY.addQuote })).toHaveLength(1);
 
     await userEvent.click(within(empty).getByRole("button", { name: COPY.addQuote }));
 
@@ -407,14 +411,14 @@ describe("BookQuotesTab states", () => {
     });
 
     const empty = await findEmptyState(COPY.emptySearch);
-    expect(resultsStatus()).toHaveTextContent(COPY.emptySearch);
+    expect(resultsStatus()).toHaveTextContent(COPY.results.empty);
     await userEvent.click(within(empty).getByRole("button", { name: COPY.clearSearch }));
 
     await waitFor(() => expect(lastUrl(events).get("quoteQ")).toBeNull());
     expect(lastUrl(events).get("quoteSort")).toBe("newest");
   });
 
-  it("resets only the filter when the filter matches nothing", async () => {
+  it("clears the filter with everything else but keeps the sort when the filter matches nothing", async () => {
     const events: UrlUpdateEvent[] = [];
     respondToList = () => json(quotesPage([]));
 
@@ -425,11 +429,62 @@ describe("BookQuotesTab states", () => {
 
     const empty = await findEmptyState(COPY.emptyFilters);
     expect(within(empty).queryByRole("button", { name: COPY.addQuote })).not.toBeInTheDocument();
-    expect(resultsStatus()).toHaveTextContent(COPY.emptyFilters);
-    await userEvent.click(within(empty).getByRole("button", { name: COPY.resetFilter }));
+    expect(resultsStatus()).toHaveTextContent(COPY.results.empty);
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
 
     await waitFor(() => expect(lastUrl(events).get("quoteFilter")).toBeNull());
     expect(lastUrl(events).get("quoteSort")).toBe("newest");
+  });
+
+  it("clears the search and the filter in one step but keeps the sort when both match nothing", async () => {
+    const events: UrlUpdateEvent[] = [];
+    respondToList = (url) =>
+      json(quotesPage(url.searchParams.has("q") ? [] : [makeQuote({ text: QUOTE_TEXT })]));
+
+    renderTab({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?quoteQ=дракон&quoteFilter=favorites&quoteSort=newest",
+    });
+
+    const empty = await findEmptyState(COPY.emptySearch);
+    expect(within(empty).queryByRole("button", { name: COPY.clearSearch })).not.toBeInTheDocument();
+    const updatesBefore = events.length;
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
+
+    await waitFor(() => expect(lastUrl(events).get("quoteQ")).toBeNull());
+    expect(events).toHaveLength(updatesBefore + 1);
+    expect(lastUrl(events).get("quoteFilter")).toBeNull();
+    expect(lastUrl(events).get("quoteSort")).toBe("newest");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: COPY.search })).toHaveValue(""));
+  });
+
+  it("offers to clear everything next to the results when a search meets a quick filter", async () => {
+    const events: UrlUpdateEvent[] = [];
+
+    renderTab({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?quoteQ=страх&quoteFilter=favorites&quoteSort=newest",
+    });
+
+    await screen.findByText(QUOTE_TEXT);
+    await userEvent.click(screen.getByRole("button", { name: COPY.clearAll }));
+
+    await waitFor(() => expect(lastUrl(events).get("quoteQ")).toBeNull());
+    expect(lastUrl(events).get("quoteFilter")).toBeNull();
+    expect(lastUrl(events).get("quoteSort")).toBe("newest");
+    const search = screen.getByRole("textbox", { name: COPY.search });
+    await waitFor(() => expect(search).toHaveValue(""));
+    expect(search).toHaveFocus();
+  });
+
+  it("keeps the search and the quick filters when the first page fails", async () => {
+    respondToList = () => json({ message: "boom" }, 500);
+
+    renderTab();
+
+    expect(await screen.findByText(COPY.error)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: COPY.search })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: COPY.quickFilters })).toBeInTheDocument();
   });
 
   it("retries the first page after it fails", async () => {
@@ -447,11 +502,12 @@ describe("BookQuotesTab states", () => {
 });
 
 describe("BookQuotesTab add quote", () => {
-  it("opens the add dialog from the toolbar with this book preselected", async () => {
+  it("opens the add dialog from the section header with this book preselected", async () => {
     renderTab();
 
     await screen.findByText(QUOTE_TEXT);
-    await userEvent.click(screen.getByRole("button", { name: COPY.addQuote }));
+    const section = within(screen.getByRole("region", { name: COPY.tabHeading }));
+    await userEvent.click(section.getByRole("button", { name: COPY.addQuote }));
 
     const dialog = await screen.findByRole("dialog", { name: COPY.addQuote });
     expect(within(dialog).getByRole("group", { name: "Книга" })).toHaveTextContent(BOOK.title);

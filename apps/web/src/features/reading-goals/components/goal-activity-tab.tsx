@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import {
@@ -83,34 +84,39 @@ export function GoalActivityTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="w-full sm:w-72">
-        <Select
-          onValueChange={(next) =>
-            onActivityTypeChange(
-              GOAL_DETAIL_QUERY.activityTypeOptions.find((type) => type === next) ?? null,
-            )
-          }
-          value={activityType ?? GOAL_ACTIVITY_TAB.allTypes}
-        >
-          <SelectTrigger
-            aria-label={t("filterLabel")}
-            className="h-10 w-full data-[size=default]:h-10"
-            clearLabel={tCommon("clear")}
-            isClearable={activityType !== null}
-            onClear={() => onActivityTypeChange(null)}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={GOAL_ACTIVITY_TAB.allTypes}>{t("allTypes")}</SelectItem>
-            {GOAL_DETAIL_QUERY.activityTypeOptions.map((type) => (
-              <SelectItem key={type} value={type}>
-                {tType(type)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <CollectionToolbar
+        filters={
+          <div className="w-full sm:w-72">
+            <Select
+              onValueChange={(next) =>
+                onActivityTypeChange(
+                  GOAL_DETAIL_QUERY.activityTypeOptions.find((type) => type === next) ?? null,
+                )
+              }
+              value={activityType ?? GOAL_ACTIVITY_TAB.allTypes}
+            >
+              <SelectTrigger
+                aria-label={t("filterLabel")}
+                className="w-full data-[size=default]:h-11 sm:data-[size=default]:h-10"
+                clearLabel={tCommon("clear")}
+                isClearable={activityType !== null}
+                onClear={() => onActivityTypeChange(null)}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={GOAL_ACTIVITY_TAB.allTypes}>{t("allTypes")}</SelectItem>
+                {GOAL_DETAIL_QUERY.activityTypeOptions.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {tType(type)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        }
+        variant="compact"
+      />
 
       <section
         aria-label={t("listLabel")}

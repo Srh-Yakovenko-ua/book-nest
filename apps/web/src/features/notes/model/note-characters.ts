@@ -52,18 +52,6 @@ export function linkedCharacterIds(note: NoteView): string[] {
   return note.characters.map(({ characterId }) => characterId);
 }
 
-export function noteBookTitlesOf({
-  bookIds,
-  context,
-}: {
-  bookIds: readonly string[];
-  context: NoteCharacterContext;
-}): string[] {
-  const { scope } = context;
-  const books = scope.kind === "book" ? [scope.book] : scope.books;
-  return books.filter(({ id }) => bookIds.includes(id)).map(({ title }) => title);
-}
-
 export function noteCharacterContextForBook({
   bookId,
   context,

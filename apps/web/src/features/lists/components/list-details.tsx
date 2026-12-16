@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { UiIcon } from "@/components/icons";
 import { Illustration } from "@/components/illustration";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
@@ -14,6 +15,7 @@ import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { focusOnMount } from "@/lib/focus-on-mount";
 
 import { useListDetail } from "../api/use-list-detail";
+import { LIST_QUICK_FILTER_KEYS } from "../model/list-quick-filters";
 import { useListDetailQuery } from "../model/use-list-detail-query";
 import { ListDetailsView } from "./list-details-view";
 
@@ -53,7 +55,16 @@ export function ListDetails({ id }: ListDetailsProps) {
           <Skeleton className="h-5 w-full max-w-xl rounded-md" />
           <Skeleton className="h-4 w-48 rounded-md" />
         </div>
-        <Skeleton className="h-10 w-full rounded-md" />
+        <CollectionToolbarSkeleton
+          actions={1}
+          filters
+          quickFilters={LIST_QUICK_FILTER_KEYS.length}
+          results
+          search
+          sort
+          variant="detail"
+          view
+        />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]">
           {Array.from({ length: 6 }).map((_, index) => (
             <Skeleton className="h-44 w-full rounded-xl" key={index} />

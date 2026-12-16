@@ -13,7 +13,6 @@ import type {
   LoansControllerListReminder,
 } from "@/shared/api/generated/model";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
@@ -26,6 +25,8 @@ import { bookCreateHref } from "@/features/books/model/book-create-href";
 import { useProfileTimeZone } from "@/features/settings";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
+import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { todayIsoDay } from "@/lib/iso-day";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
@@ -40,13 +41,11 @@ import { useLoansSummary } from "../api/use-loans-summary";
 import { LOAN_PAGES } from "../model/loan-pages";
 import { toLoansQuickCountsParams } from "../model/loans-quick-filters";
 import { useLoanContactDrawer } from "../model/use-loan-contact-drawer";
-import { useLoansFilterChips } from "../model/use-loans-filter-chips";
 import { useLoansQuery } from "../model/use-loans-query";
 import { LoanContactDrawer } from "./contact/loan-contact-drawer";
 import { EditLoanDialog } from "./edit-loan-dialog";
 import { LoanRow } from "./loan-row";
 import { LoansOverviewPanel } from "./loans-overview-panel";
-import { LoansQuickFilters } from "./loans-quick-filters";
 import { LoansSidebar } from "./loans-sidebar";
 import { LoansListSkeleton } from "./loans-skeleton";
 import { LoansSummaryCards, useLoansSummaryCards } from "./loans-summary-cards";
@@ -62,7 +61,8 @@ type LoansContentProps = {
   isRefreshing: boolean;
   items: LoanListItemView[];
   onAddBook: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onEdit: (loan: LoanListItemView) => void;
   onOpenContact: (loan: LoanListItemView) => void;
   onOpenLendDialog: () => void;
@@ -81,7 +81,6 @@ type LoansEmptySecondary = { action: EmptyStateAction; onSelect: () => void };
 export function LoansView({ type }: { type: LoanType }) {
   const page = LOAN_PAGES[type];
   const t = useTranslations("loans");
-  const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
   const router = useRouter();
   const query = useLoansQuery(type);
@@ -92,36 +91,49 @@ export function LoansView({ type }: { type: LoanType }) {
   const selectedContact = useLoanContact(query.contactId === "" ? null : query.contactId);
   const contactName =
     selectedContact.data?.name ?? (selectedContact.isError ? tUnavailable("contact") : null);
-  const filterChips = useLoansFilterChips({
-    contactName,
-    direction: page.direction,
-    onApplyAdvanced: query.applyAdvanced,
-    onClearSearch: query.clearSearch,
-    search: query.state.q,
-    state: query.advanced,
-  });
 
   const [editTarget, setEditTarget] = useState<LoanListItemView | null>(null);
   const [returnTarget, setReturnTarget] = useState<LoanListItemView | null>(null);
   const [lendDialogOpen, setLendDialogOpen] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const contactDrawer = useLoanContactDrawer();
   const resultsRegionRef = useRef<HTMLElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsRegionRef);
 
   const loadedPages = list.data?.pages ?? [];
   const items = loadedPages.flatMap((loadedPage) => loadedPage.items);
-  const totalCount = loadedPages[0]?.totalCount ?? items.length;
   const today = todayIsoDay(useProfileTimeZone());
 
   const summaryCards = useLoansSummaryCards(summary.data, type);
   const directionSummary = summary.data?.[page.direction];
 
-  const activeOfThisType = summary.data?.[page.direction].totalCount ?? 0;
+  const directionTotal = directionSummary?.totalCount;
+  const activeOfThisType = directionTotal ?? 0;
   const activeOfOtherType = summary.data?.[LOAN_PAGES[page.otherType].direction].totalCount ?? 0;
-  const hasAnyLoans = activeOfThisType + activeOfOtherType > 0 || items.length > 0;
+  const hasQuery = query.hasActiveFilters || query.hasActiveSearch;
+  const baseTotal =
+    directionTotal === undefined ? undefined : Math.max(directionTotal, items.length);
+  const chrome = collectionChrome({ baseTotal, hasQuery });
+  const showSidebar = chrome.showMetrics && !list.isLoadingError;
   const hasLibraryBooks = libraryPresence.kind === "ready" && libraryPresence.total > 0;
-  const showChrome = !list.isLoadingError && (list.isPending || hasAnyLoans);
   const showSummaryCards = summary.isPending || summary.isLoadingError || activeOfThisType > 0;
+
+  function clearAllCriteria() {
+    query.clearFilters();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllAndFocusSearch() {
+    clearAllCriteria();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchAndFocus() {
+    query.clearSearch();
+    setSearchResetKey((key) => key + 1);
+    searchInputRef.current?.focus();
+  }
 
   const attention: Nullable<LoansAttention> = summary.isLoadingError
     ? null
@@ -163,7 +175,8 @@ export function LoansView({ type }: { type: LoanType }) {
         isRefreshing={list.isPlaceholderData}
         items={items}
         onAddBook={() => router.push(bookCreateHref({ ownershipStatus: type }))}
-        onClearFilters={query.clearFilters}
+        onClearAll={clearAllAndFocusSearch}
+        onClearSearch={clearSearchAndFocus}
         onEdit={setEditTarget}
         onOpenContact={(loan) => contactDrawer.openContact(loan.loanContactId)}
         onOpenLendDialog={() => setLendDialogOpen(true)}
@@ -216,38 +229,42 @@ export function LoansView({ type }: { type: LoanType }) {
       </header>
 
       <div className="flex flex-col gap-6">
-        {showChrome ? (
-          <div className="flex flex-col gap-4">
-            <LoansToolbar
-              advanced={query.advanced}
-              advancedCount={query.advancedCount}
-              contactName={contactName}
-              direction={page.direction}
-              onApplyAdvanced={query.applyAdvanced}
-              onSearchChange={query.setSearch}
-              onSearchClear={query.clearSearch}
-              onSortChange={query.setSort}
-              search={query.state.q}
-              sort={query.sort}
-            />
-
-            <LoansQuickFilters
-              counts={quickCounts.data}
-              countsPending={quickCounts.isPending}
-              onSelect={query.setFilter}
-              value={query.filter}
-            />
-
-            <ActiveFilters chips={filterChips} onClearAll={query.clearFilters} />
-
-            <p className="text-sm text-muted-foreground" role="status">
-              {list.isPending
-                ? ""
-                : list.isPlaceholderData
-                  ? tCommon("updating")
-                  : t("shownCount", { shown: items.length, total: totalCount })}
-            </p>
-          </div>
+        {chrome.showTools ? (
+          <LoansToolbar
+            advanced={query.advanced}
+            advancedCount={query.advancedCount}
+            contactName={contactName}
+            direction={page.direction}
+            filter={query.filter}
+            onApplyAdvanced={query.applyAdvanced}
+            onClearAll={clearAllCriteria}
+            onClearSearch={query.clearSearch}
+            onFilterChange={query.setFilter}
+            onSearch={query.setSearch}
+            onSortChange={query.setSort}
+            quickCounts={{ counts: quickCounts.data, isPending: quickCounts.isPending }}
+            results={{
+              counts: list.isLoadingError
+                ? {}
+                : {
+                    baseTotal: directionTotal,
+                    filteredTotal: loadedPages[0]?.totalCount,
+                    loadedCount: list.data === undefined ? undefined : items.length,
+                  },
+              hasCriteria: hasQuery,
+              status: collectionResultsStatus({
+                isError: list.isError,
+                isFetching: list.isFetching,
+                isFetchingNextPage: list.isFetchingNextPage,
+                isPending: list.isPending,
+                isPlaceholderData: list.isPlaceholderData,
+              }),
+            }}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
+            searchValue={query.state.q}
+            sort={query.sort}
+          />
         ) : null}
 
         <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
@@ -268,7 +285,7 @@ export function LoansView({ type }: { type: LoanType }) {
             ) : null}
           </section>
 
-          {showChrome ? (
+          {showSidebar ? (
             <LoansSidebar
               attention={attention}
               direction={page.direction}
@@ -375,7 +392,8 @@ function LoansContent({
   isRefreshing,
   items,
   onAddBook,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onEdit,
   onOpenContact,
   onOpenLendDialog,
@@ -390,6 +408,7 @@ function LoansContent({
 }: LoansContentProps) {
   const t = useTranslations("loans.states");
   const tLoans = useTranslations("loans");
+  const tCommon = useTranslations("common");
 
   const errorState: EmptyStateEntry = {
     desc: t("error.description"),
@@ -413,12 +432,17 @@ function LoansContent({
       const noResults: EmptyStateEntry = {
         desc: t("noResults.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: t("noResults.clear") },
+        primary: {
+          icon: "x",
+          label: hasActiveFilters
+            ? tCommon("filters.clearAll")
+            : tCommon("collection.search.clear"),
+        },
         title: t("noResults.title"),
       };
       return (
         <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState onPrimary={onClearFilters} state={noResults} />
+          <EmptyState onPrimary={hasActiveFilters ? onClearAll : onClearSearch} state={noResults} />
         </RefreshingRegion>
       );
     }

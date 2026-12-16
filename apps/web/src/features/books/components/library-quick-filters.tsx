@@ -4,6 +4,7 @@ import type { LibraryQuickCounts } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
 import { ChipGroup } from "@/components/ui/chip-group";
 
 import type { LibraryScope } from "../model/library-query";
@@ -33,9 +34,8 @@ export function LibraryQuickFilters({
   const options = keys.map((key) => ({ count: counts?.[key], label: t(key), value: key }));
 
   return (
-    <div className="-mx-1 -my-1 no-scrollbar overflow-x-auto px-1 py-1">
+    <QuickFiltersRow>
       <ChipGroup
-        className="flex-nowrap"
         countsPending={countsPending}
         label={t("label")}
         mode="single"
@@ -47,6 +47,6 @@ export function LibraryQuickFilters({
         size="sm"
         value={value ?? ""}
       />
-    </div>
+    </QuickFiltersRow>
   );
 }

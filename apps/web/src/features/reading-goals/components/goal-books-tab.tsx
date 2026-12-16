@@ -8,6 +8,8 @@ import { useEffect, useRef } from "react";
 
 import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
 import { EmptyState } from "@/components/empty-state";
 import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
@@ -81,24 +83,28 @@ export function GoalBooksTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="-mx-1 -my-1 no-scrollbar min-w-0 overflow-x-auto px-1 py-1">
-        <ChipGroup
-          className="flex-nowrap"
-          label={t("scopeLabel")}
-          mode="single"
-          onValueChange={(next) => {
-            const nextScope = GOAL_BOOKS_TAB.scopes.find((option) => option === next);
-            if (nextScope !== undefined) onScopeChange(nextScope);
-          }}
-          options={GOAL_BOOKS_TAB.scopes.map((option) => ({
-            count: counts[option],
-            label: t(`scope.${option}`),
-            value: option,
-          }))}
-          size="sm"
-          value={scope}
-        />
-      </div>
+      <CollectionToolbar
+        quickFilters={
+          <QuickFiltersRow>
+            <ChipGroup
+              label={t("scopeLabel")}
+              mode="single"
+              onValueChange={(next) => {
+                const nextScope = GOAL_BOOKS_TAB.scopes.find((option) => option === next);
+                if (nextScope !== undefined) onScopeChange(nextScope);
+              }}
+              options={GOAL_BOOKS_TAB.scopes.map((option) => ({
+                count: counts[option],
+                label: t(`scope.${option}`),
+                value: option,
+              }))}
+              size="sm"
+              value={scope}
+            />
+          </QuickFiltersRow>
+        }
+        variant="detail"
+      />
 
       <GoalBooksSnapshotNote />
 

@@ -57,18 +57,14 @@ export const BOOK_NOTES_TAB_URL_KEYS = {
   sort: "noteSort",
 } as const satisfies Record<keyof typeof BOOK_NOTES_TAB_PARSERS, string>;
 
+type BookNotesListParams = Extract<NotesListParams, { scope: "books" }>;
+
 type BookNotesTabParsed = inferParserType<typeof BOOK_NOTES_TAB_PARSERS>;
 
 type BookNotesUrlPatch = Pick<
   NotesStatePatch,
   "category" | "character" | "customCategory" | "filter" | "q"
 >;
-
-export const BOOK_NOTES_TAB_RESET = {
-  filters: { category: null, character: null, customCategory: null, filter: null },
-} as const satisfies Record<string, BookNotesUrlPatch>;
-
-type BookNotesListParams = Extract<NotesListParams, { scope: "books" }>;
 
 export function bookNotesFixedScope(bookId: string): NotesDatasetParams {
   return { book: [bookId], contextBookId: bookId, searchIn: BOOK_NOTES_TAB.searchIn };
@@ -96,12 +92,6 @@ export function toBookNotesListParams(
     scope: "books",
     sort: state.sort,
   };
-}
-
-export function toBookNotesTabSort(value: string): BookNotesTabSort {
-  return (
-    BOOK_NOTES_TAB.sortOptions.find((option) => option === value) ?? BOOK_NOTES_TAB.sortDefault
-  );
 }
 
 export function toBookNotesUrlPatch(patch: NotesStatePatch): BookNotesUrlPatch {

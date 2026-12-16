@@ -21,13 +21,15 @@ const SKELETON_COUNT = 6;
 
 type BooksToBuyContentProps = {
   books: WishlistBookView[];
+  hasActiveFilters: boolean;
   hasAnyBooks: boolean;
   isError: boolean;
   isPending: boolean;
   isRefreshing: boolean;
   libraryPresence: LibraryPresence;
   onAddBook: () => void;
-  onClearFilters: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onOpenLibrary: () => void;
   onRetry: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
@@ -36,19 +38,23 @@ type BooksToBuyContentProps = {
 
 export function BooksToBuyContent({
   books,
+  hasActiveFilters,
   hasAnyBooks,
   isError,
   isPending,
   isRefreshing,
   libraryPresence,
   onAddBook,
-  onClearFilters,
+  onClearAll,
+  onClearSearch,
   onOpenLibrary,
   onRetry,
   retryButtonRef,
   view = "grid",
 }: BooksToBuyContentProps) {
   const t = useTranslations("booksToBuy");
+  const tFilters = useTranslations("common.filters");
+  const tSearch = useTranslations("common.collection.search");
   const tAgeCategory = useTranslations("books.classification.ageCategoryLabels");
   const tFormat = useTranslations("books.format.options");
   const tLibrary = useTranslations("books.library");
@@ -118,12 +124,17 @@ export function BooksToBuyContent({
     const noResultsState: EmptyStateEntry = {
       desc: t("noResults.description"),
       illu: "empty-search",
-      primary: { icon: "x", label: t("noResults.clear") },
+      primary: hasActiveFilters
+        ? { icon: "refresh", label: tFilters("clearAll") }
+        : { icon: "x", label: tSearch("clear") },
       title: t("noResults.title"),
     };
     return (
       <RefreshingRegion isRefreshing={isRefreshing}>
-        <EmptyState onPrimary={onClearFilters} state={noResultsState} />
+        <EmptyState
+          onPrimary={hasActiveFilters ? onClearAll : onClearSearch}
+          state={noResultsState}
+        />
       </RefreshingRegion>
     );
   }

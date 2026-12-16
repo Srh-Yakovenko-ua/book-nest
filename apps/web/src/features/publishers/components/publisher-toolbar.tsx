@@ -1,27 +1,32 @@
 "use client";
 
-import { LayoutGrid, List } from "lucide-react";
+import type { LibraryPublishersQuickCounts, Nullable } from "@app/shared";
+import type { RefObject } from "react";
+
 import { useTranslations } from "next-intl";
 
-import { DebouncedSearchInput } from "@/components/debounced-search-input";
-import { buildMobileSortGroups, MobileSortSheet } from "@/components/ui/mobile-sort-sheet";
-import { Segmented } from "@/components/ui/segmented";
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { CollectionSortOption } from "@/components/catalog/responsive-sort-control";
+import type { CollectionResultsStatusKind } from "@/lib/collection-results";
+
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  type ActiveFilterChip,
+  ActiveFilters,
+  ActiveFiltersClearAll,
+} from "@/components/catalog/active-filters";
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { CollectionViewSwitch } from "@/components/catalog/collection-view-switch";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
+import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 
-import type {
-  PublishersAdvancedFilters,
-  PublishersSort,
-  PublishersViewMode,
-} from "../model/publisher-query";
+import type { PublishersSort } from "../model/publisher-query";
+import type { UsePublisherQueryResult } from "../model/use-publisher-query";
 
-import { PUBLISHERS_SORTS } from "../model/publisher-query";
+import { PUBLISHERS_QUERY_DEFAULTS, PUBLISHERS_SORTS } from "../model/publisher-query";
 import { PublisherAdvancedFilters } from "./publisher-advanced-filters";
+import { PublisherQuickFilters } from "./publisher-quick-filters";
 
 type SortGroupKey = "books" | "name" | "rating" | "read" | "recent" | "to_buy";
 
@@ -40,106 +45,113 @@ const SORT_GROUP_BY_VALUE: Record<PublishersSort, SortGroupKey> = {
   to_buy_desc: "to_buy",
 };
 
+export type PublisherResults = {
+  counts: CollectionResultCounts;
+  status: CollectionResultsStatusKind;
+};
+
 type PublisherToolbarProps = {
-  advancedFilters: PublishersAdvancedFilters;
-  onAdvancedApply: (next: PublishersAdvancedFilters) => void;
-  onSearchChange: (value: string) => void;
-  onSearchClear: () => void;
-  onSortChange: (value: PublishersSort) => void;
-  onViewChange: (value: PublishersViewMode) => void;
-  search: string;
-  sort: PublishersSort;
-  view: PublishersViewMode;
+  filterChips: ActiveFilterChip[];
+  onClearAll: () => void;
+  query: UsePublisherQueryResult;
+  quickCounts: { data: LibraryPublishersQuickCounts | undefined; isPending: boolean };
+  results: PublisherResults;
+  searchInputRef: RefObject<Nullable<HTMLInputElement>>;
+  searchResetKey: number;
 };
 
 export function PublisherToolbar({
-  advancedFilters,
-  onAdvancedApply,
-  onSearchChange,
-  onSearchClear,
-  onSortChange,
-  onViewChange,
-  search,
-  sort,
-  view,
+  filterChips,
+  onClearAll,
+  query,
+  quickCounts,
+  results,
+  searchInputRef,
+  searchResetKey,
 }: PublisherToolbarProps) {
   const t = useTranslations("publishers.toolbar");
+  const tResults = useTranslations("publishers.results");
+  const tFilters = useTranslations("common.filters");
+  const { state } = query;
+  const hasUnchippedCriteria =
+    filterChips.length === 0 && query.hasActiveSearch && query.hasActiveFilters;
+
+  const sortOptions: CollectionSortOption<PublishersSort>[] = PUBLISHERS_SORTS.map((value) => {
+    const group = SORT_GROUP_BY_VALUE[value];
+    return {
+      groupKey: group,
+      groupLabel: t(`sortMobile.groups.${group}`),
+      label: t(`sort.${value}`),
+      value,
+    };
+  });
+
+  function clearAllFromResults() {
+    onClearAll();
+    searchInputRef.current?.focus();
+  }
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-      <div className="lg:flex-1">
+    <CollectionToolbar
+      activeFilters={<ActiveFilters chips={filterChips} onClearAll={onClearAll} />}
+      filters={
+        <PublisherAdvancedFilters
+          filters={query.advancedFilters}
+          onApply={query.applyAdvancedFilters}
+        />
+      }
+      quickFilters={
+        <QuickFiltersRow>
+          <PublisherQuickFilters
+            counts={quickCounts.data}
+            countsPending={quickCounts.isPending}
+            onChange={query.setQuickFilter}
+            value={state.filter}
+          />
+        </QuickFiltersRow>
+      }
+      results={
+        <CollectionResultsStatus
+          action={
+            hasUnchippedCriteria ? (
+              <ActiveFiltersClearAll onClick={clearAllFromResults}>
+                {tFilters("clearAll")}
+              </ActiveFiltersClearAll>
+            ) : undefined
+          }
+          counts={results.counts}
+          hasCriteria={query.hasActiveSearch || query.hasActiveFilters}
+          labels={{
+            found: (count) => tResults("found", { count }),
+            foundPartial: ({ loaded, total }) => tResults("foundPartial", { loaded, total }),
+            partial: ({ loaded, total }) => tResults("partial", { loaded, total }),
+            total: (count) => tResults("total", { count }),
+          }}
+          status={results.status}
+        />
+      }
+      search={
         <DebouncedSearchInput
-          clearLabel={t("searchClear")}
+          inputRef={searchInputRef}
           label={t("searchLabel")}
-          onClear={onSearchClear}
-          onSearch={onSearchChange}
+          onClear={query.clearSearch}
+          onSearch={query.setSearch}
           placeholder={t("searchPlaceholder")}
-          value={search}
+          resetKey={searchResetKey}
+          size="collection"
+          value={state.q}
         />
-      </div>
-
-      <div className="flex items-center gap-1.5 sm:gap-2.5">
-        <MobileSortSheet
-          className="max-sm:h-11 sm:hidden"
-          closeLabel={t("sortMobile.close")}
-          description={t("sortMobile.description")}
-          groups={buildMobileSortGroups({
-            groupKeyByValue: SORT_GROUP_BY_VALUE,
-            groupLabel: (key) => t(`sortMobile.groups.${key}`),
-            optionLabel: (value) => t(`sort.${value}`),
-            values: PUBLISHERS_SORTS,
-          })}
-          id="publishers-sort"
-          label={t("sortLabel")}
-          onChange={onSortChange}
-          title={t("sortMobile.title")}
-          triggerLabel={t(`sort.${sort}`)}
-          value={sort}
+      }
+      sort={
+        <ResponsiveSortControl
+          defaultValue={PUBLISHERS_QUERY_DEFAULTS.sort}
+          onChange={query.setSort}
+          options={sortOptions}
+          value={state.sort}
         />
-        <div className="hidden sm:block sm:w-60">
-          <Select
-            onValueChange={(next) => {
-              const match = PUBLISHERS_SORTS.find((value) => value === next);
-              if (match !== undefined) onSortChange(match);
-            }}
-            value={sort}
-          >
-            <SelectTrigger
-              aria-label={t("sortLabel")}
-              className="h-10 w-full data-[size=default]:h-10"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PUBLISHERS_SORTS.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t(`sort.${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <PublisherAdvancedFilters filters={advancedFilters} onApply={onAdvancedApply} />
-        <Segmented
-          className="ml-auto max-sm:h-11 sm:ml-0"
-          label={t("viewLabel")}
-          onValueChange={(next) => onViewChange(next === "list" ? "list" : "grid")}
-          options={[
-            {
-              icon: <LayoutGrid />,
-              label: <span className="max-sm:sr-only">{t("viewGrid")}</span>,
-              value: "grid",
-            },
-            {
-              icon: <List />,
-              label: <span className="max-sm:sr-only">{t("viewList")}</span>,
-              value: "list",
-            },
-          ]}
-          size="toolbar"
-          value={view}
-        />
-      </div>
-    </div>
+      }
+      variant="full"
+      view={<CollectionViewSwitch onChange={query.setView} value={state.view} />}
+    />
   );
 }

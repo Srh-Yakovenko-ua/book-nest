@@ -87,7 +87,7 @@ export function LibraryAdvancedFilters({
 
   return (
     <FilterSheet
-      activeCount={countLibraryAdvancedFilters(state)}
+      activeCount={countLibraryAdvancedFilters(state, scope)}
       canApply={filterDraft.canApply}
       canReset={filterDraft.canReset}
       description={t("description")}

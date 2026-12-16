@@ -174,16 +174,23 @@ describe("PublisherBooksCatalog", () => {
     expect(await screen.findByText("Ще немає книг цього видавництва")).toBeInTheDocument();
   });
 
-  it("offers to clear filters when filters leave no books", async () => {
+  it("offers one clear-all action when filters leave no books", async () => {
     mockApi({ books: [], total: 3 });
     renderCatalog("?status=finished");
 
     expect(await screen.findByText("Немає книг за вибраними фільтрами")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Очистити фільтри" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Очистити все" })).toBeInTheDocument();
-    const chips = screen.getByRole("group", { name: messages.common.filters.activeLabel });
     expect(
-      within(chips).getByRole("button", { name: messages.common.filters.clearAll }),
+      screen.getByRole("button", { name: messages.common.filters.clearAll }),
     ).toBeInTheDocument();
+  });
+
+  it("shows no active filter chips for a status the finished quick preset represents", async () => {
+    mockApi({ books: [], total: 3 });
+    renderCatalog("?status=finished");
+
+    expect(await screen.findByText("Немає книг за вибраними фільтрами")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: messages.common.filters.activeLabel }),
+    ).not.toBeInTheDocument();
   });
 });

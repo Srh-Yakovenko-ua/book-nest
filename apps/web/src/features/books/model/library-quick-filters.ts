@@ -132,6 +132,15 @@ export function quickFilterPatch(key: LibraryQuickFilterKey): LibraryQuickFilter
   }
 }
 
+export function scopedQuickFilter(
+  state: LibraryQueryState,
+  scope: LibraryScope,
+): LibraryQuickFilterKey | null {
+  const active = activeQuickFilter(state);
+  if (active === null || !quickFilterKeysForScope(scope).includes(active)) return null;
+  return active;
+}
+
 function sameValues(actual: readonly string[], expected: readonly string[]): boolean {
   if (actual.length !== expected.length) return false;
   const sortedActual = [...actual].sort();

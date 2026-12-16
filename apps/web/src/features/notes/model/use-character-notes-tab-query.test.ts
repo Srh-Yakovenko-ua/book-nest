@@ -87,16 +87,16 @@ describe("useCharacterNotesTabQuery", () => {
     });
   });
 
-  it.each<{ isActive: boolean; scope: CharacterNotesTabScope }>([
-    { isActive: false, scope: SCOPES.book },
-    { isActive: false, scope: SCOPES.global },
-    { isActive: true, scope: SCOPES.subset },
-  ])("counts a $scope.kind scope as an active filter: $isActive", ({ isActive, scope }) => {
-    const { result } = renderWithUrl(() => useCharacterNotesTabQuery(scope), "");
+  it.each<CharacterNotesTabScope>([SCOPES.book, SCOPES.global, SCOPES.subset])(
+    "does not count the $kind book context as a criterion",
+    (scope) => {
+      const { result } = renderWithUrl(() => useCharacterNotesTabQuery(scope), "");
 
-    expect(result.current.hasActiveFilters).toBe(isActive);
-    expect(result.current.hasFiltersBesidesSearch).toBe(isActive);
-  });
+      expect(result.current.hasActiveFilters).toBe(false);
+      expect(result.current.hasFiltersBesidesSearch).toBe(false);
+      expect(result.current.activeFilters).toEqual([]);
+    },
+  );
 
   it("lists the notes as a list and offers no view switch, even from an old grid link", () => {
     const { onUrlUpdate, result } = renderWithUrl(
@@ -158,5 +158,18 @@ describe("useCharacterNotesTabReset", () => {
 
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     expect(lastParams()).toEqual(KEPT_PARAMS);
+  });
+
+  it("keeps several chosen books as the local context", async () => {
+    const severalBooks = { ...KEPT_PARAMS, noteBook: `${BOOK_IDS.first},${BOOK_IDS.second}` };
+    const { lastParams, onUrlUpdate, result } = renderWithUrl(
+      useCharacterNotesTabReset,
+      `?${ALL_CRITERIA}&${new URLSearchParams(severalBooks).toString()}`,
+    );
+
+    act(() => result.current());
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(lastParams()).toEqual(severalBooks);
   });
 });

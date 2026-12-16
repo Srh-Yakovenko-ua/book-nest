@@ -6,6 +6,7 @@ import type { SummaryCard } from "@/components/catalog/summary-cards";
 
 import { ownershipStatuses, readingStatuses } from "@/lib/book-status";
 import { statusEntry } from "@/lib/book-status.fixtures";
+import messages from "@/messages/uk.json";
 
 import type { LibraryActions } from "../model/book-card-actions";
 import type { LibraryBook } from "../model/library-book";
@@ -102,13 +103,6 @@ const summaryCards: SummaryCard[] = [
   { icon: "heart", label: "Улюблених", value: 17 },
 ];
 
-const sortOptions = [
-  { label: "Нещодавно додані", value: "created_desc" as const },
-  { label: "Давно додані", value: "created_asc" as const },
-  { label: "Назва А–Я", value: "title_asc" as const },
-  { label: "Найвищий рейтинг", value: "rating_desc" as const },
-];
-
 const noopActions: LibraryActions = {
   onAddTags: async () => {},
   onAddToList: async () => {},
@@ -129,33 +123,14 @@ const emptyState = {
   title: "Твоя бібліотека поки порожня",
 } as const;
 
+const NO_SEARCH_RESULTS_TITLE = messages.books.library.noSearchResults.title;
+
 const errorState = {
   desc: "Спробуй оновити сторінку або повторити запит трохи пізніше.",
   illu: "error-generic",
   primary: { icon: "refresh", label: "Спробувати ще раз" },
   title: "Не вдалося завантажити бібліотеку",
 } as const;
-
-const noSearchResultsState = {
-  desc: "Спробуй змінити пошуковий запит або очистити пошук.",
-  illu: "empty-search",
-  primary: { icon: "x", label: "Очистити пошук" },
-  title: "Нічого не знайдено",
-} as const;
-
-const noFilteredResultsState = {
-  desc: "Спробуй змінити фільтри або очистити їх, щоб побачити більше книг.",
-  illu: "empty-search",
-  primary: { icon: "x", label: "Очистити фільтри" },
-  secondary: { icon: "refresh", label: "Очистити все" },
-  title: "Немає книг за вибраними фільтрами",
-} as const;
-
-const viewLabels = {
-  grid: "Сітка",
-  label: "Вигляд",
-  list: "Список",
-};
 
 const sidebar = (
   <LibrarySummarySidebar
@@ -183,10 +158,11 @@ const meta = {
     addBookLabel: "Додати книгу",
     allShownLabel: "Усі книги показано",
     books,
-    counterLabel: "Показано 3 з 3 книг",
     coverViewLabel: "Переглянути обкладинку у повному розмірі",
     emptyState,
     errorState,
+    filterChips: [],
+    filteredTotal: 3,
     hasActiveFilters: false,
     hasActiveSearch: false,
     hasNextPage: false,
@@ -197,30 +173,27 @@ const meta = {
     isPending: false,
     isRefreshing: false,
     libraryTotal: 128,
-    loadingLabel: "Завантаження книг…",
     loadMoreErrorLabel: "Не вдалося завантажити ще книги",
-    noFilteredResultsState,
-    noSearchResultsState,
     onAddBook: () => {},
     onClearAll: () => {},
-    onClearFilters: () => {},
     onClearSearch: () => {},
     onLoadMore: () => {},
     onRetry: () => {},
+    onSearch: () => {},
     onSortChange: () => {},
     onViewChange: () => {},
     refetchError: null,
+    resultsStatus: "ready",
+    search: "",
     sidebar,
     sort: "created_desc",
-    sortLabel: "Сортування",
-    sortOptions,
+    sortDefault: "created_desc",
     subtitle: "Усі твої книги в одному затишному просторі",
     summaryCards,
     summaryError: null,
     summaryLoading: false,
     title: "Моя бібліотека",
     view: "grid",
-    viewLabels,
   },
   component: BooksLibraryView,
   tags: ["ai-generated"],
@@ -237,7 +210,7 @@ export const Populated: Story = {
       expect(canvas.getByRole("heading", { name: "Моя бібліотека" })).toBeVisible(),
     );
     await waitFor(() => expect(canvas.getByText("Двір срібного полум'я")).toBeVisible());
-    await waitFor(() => expect(canvas.getByText("Показано 3 з 3 книг")).toBeVisible());
+    await waitFor(() => expect(canvas.getByText("3 книги")).toBeVisible());
     await expect(canvas.getByText("Усього книг")).toBeVisible();
   },
 };
@@ -279,9 +252,11 @@ export const BulkSelection: Story = {
 };
 
 export const WithLoadMore: Story = {
-  args: { counterLabel: "Показано 3 з 12 книг", hasNextPage: true, onLoadMore: fn() },
+  args: { filteredTotal: 12, hasNextPage: true, onLoadMore: fn() },
   play: async ({ args, canvas }) => {
-    const sentinel = await canvas.findByRole("status");
+    await expect(canvas.getByText("Показано 3 з 12 книг")).toBeVisible();
+    const sentinel = canvas.getAllByRole("status").find((status) => status.textContent === "");
+    if (sentinel === undefined) throw new Error("expected the load-more sentinel");
     sentinel.scrollIntoView();
 
     await waitFor(() => expect(args.onLoadMore).toHaveBeenCalled());
@@ -293,14 +268,14 @@ export const AllBooksShown: Story = {
   args: { hasNextPage: false, onLoadMore: fn() },
   play: async ({ args, canvas }) => {
     await expect(canvas.getByText("Усі книги показано")).toBeVisible();
-    await expect(canvas.queryByRole("status")).toBeNull();
+    await expect(canvas.getAllByRole("status")).toHaveLength(1);
     await expect(args.onLoadMore).not.toHaveBeenCalled();
   },
 };
 
 export const LoadMoreError: Story = {
   args: {
-    counterLabel: "Показано 3 з 12 книг",
+    filteredTotal: 12,
     hasNextPage: true,
     isLoadMoreError: true,
     onLoadMore: fn(),
@@ -318,7 +293,7 @@ export const LoadMoreError: Story = {
 };
 
 export const Loading: Story = {
-  args: { books: [], isPending: true, summaryLoading: true },
+  args: { books: [], isPending: true, resultsStatus: "loading", summaryLoading: true },
   play: async ({ canvasElement }) => {
     const skeletons = canvasElement.querySelectorAll('[data-slot="skeleton"]');
     await expect(skeletons.length).toBeGreaterThan(0);
@@ -326,7 +301,7 @@ export const Loading: Story = {
 };
 
 export const Empty: Story = {
-  args: { books: [], counterLabel: "Показано 0 з 0 книг", libraryTotal: 0 },
+  args: { books: [], filteredTotal: 0, libraryTotal: 0 },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Твоя бібліотека поки порожня" }),
@@ -335,31 +310,30 @@ export const Empty: Story = {
 };
 
 export const EmptyLibraryWithActiveSearch: Story = {
-  args: { books: [], counterLabel: "Показано 0 з 0 книг", hasActiveSearch: true, libraryTotal: 0 },
+  args: { books: [], filteredTotal: 0, hasActiveSearch: true, libraryTotal: 0 },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Твоя бібліотека поки порожня" }),
     ).toBeVisible();
-    await expect(canvas.queryByRole("heading", { name: "Нічого не знайдено" })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: NO_SEARCH_RESULTS_TITLE })).toBeNull();
   },
 };
 
 export const NoSearchResults: Story = {
-  args: { books: [], counterLabel: "Показано 0 з 0 книг", hasActiveSearch: true },
+  args: { books: [], filteredTotal: 0, hasActiveSearch: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("heading", { name: "Нічого не знайдено" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: NO_SEARCH_RESULTS_TITLE })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Очистити пошук" })).toBeVisible();
   },
 };
 
 export const NoFilteredResults: Story = {
-  args: { books: [], counterLabel: "Показано 0 з 0 книг", hasActiveFilters: true },
+  args: { books: [], filteredTotal: 0, hasActiveFilters: true },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Немає книг за вибраними фільтрами" }),
     ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Очистити фільтри" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Очистити все" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Скинути все" })).toBeVisible();
   },
 };
 

@@ -12,7 +12,13 @@ import {
   RELATIONSHIP_FIXTURE,
 } from "@/features/character-relationships/model/relationships.fixtures";
 import messages from "@/messages/uk.json";
-import { mockIntersectionObserver, renderWithProviders, screen, waitFor } from "@/test-utils";
+import {
+  mockIntersectionObserver,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+} from "@/test-utils";
 
 import { seriesKeys } from "../api/series-keys";
 import { SeriesCastList } from "./series-cast-list";
@@ -53,12 +59,16 @@ function castRequests(): URL[] {
     .filter((url) => url.pathname === CAST_PATH);
 }
 
-function renderCastList() {
+function renderCastList(searchParams = "") {
   return renderWithProviders(
-    <NuqsTestingAdapter>
+    <NuqsTestingAdapter hasMemory searchParams={searchParams}>
       <SeriesCastList contextBookId={CONTEXT_BOOK_ID} seriesId={SERIES_ID} />
     </NuqsTestingAdapter>,
   );
+}
+
+function searchedNames() {
+  return castRequests().map((url) => url.searchParams.get("q"));
 }
 
 beforeEach(() => {
@@ -125,5 +135,25 @@ describe("SeriesCastList empty cast", () => {
       "src",
       expect.stringContaining("empty-characters.png"),
     );
+  });
+});
+
+describe("SeriesCastList search", () => {
+  it("searches the cast as of the selected book once the typing pauses", async () => {
+    renderCastList();
+    await screen.findByRole("heading", { name: GERALT.name });
+
+    await userEvent.type(screen.getByRole("textbox", { name: castCopy.searchLabel }), "Гер");
+
+    await waitFor(() => expect(searchedNames()).toEqual([null, "Гер"]));
+    expect(castRequests().at(-1)?.searchParams.get("contextBookId")).toBe(CONTEXT_BOOK_ID);
+  });
+
+  it("keeps the search field when the search finds nobody", async () => {
+    castPage = makeCharacterPage([]);
+    renderCastList("?charactersSearch=Ноуман");
+
+    expect(await screen.findByText(castCopy.noResults.title)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: castCopy.searchLabel })).toHaveValue("Ноуман");
   });
 });

@@ -3,10 +3,12 @@
 import type { Nullable } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 
 import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { todayIsoDay } from "@/lib/iso-day";
 
 import type { DeliveryRevealTarget } from "../hooks/use-reveal-delivery-target";
@@ -34,7 +36,6 @@ import { DeliveryOverviewPanel } from "./delivery-overview-panel";
 import { DeliverySummaryCards } from "./delivery-summary-cards";
 
 export function DeliveryHistory() {
-  const t = useTranslations("delivery.history");
   const tLatestReceipt = useTranslations("delivery.history.latestReceipt");
   const tSidebar = useTranslations("delivery.history.sidebar");
   const tSummary = useTranslations("delivery.history.summary");
@@ -52,10 +53,11 @@ export function DeliveryHistory() {
   const outcomeQuery = useHistoryOutcome();
   const isCancelledTab = params.tab === "cancelled";
   const followUpQuery = useCancelledFollowUp({ enabled: isCancelledTab });
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const pages = listQuery.data?.pages ?? [];
-  const totalCount = pages[0]?.totalCount ?? 0;
-  const totalBooksCount = pages[0]?.totalBooksCount ?? 0;
+  const listTotal = pages[0]?.totalCount;
   const items: HistoryOrderCardModel[] = toHistoryOrderCards(
     pages.flatMap((page) => page.items),
     {
@@ -80,7 +82,11 @@ export function DeliveryHistory() {
       ? { kind: "loading" }
       : items.length === 0
         ? hasActiveQuery
-          ? { isRefreshing: listQuery.isPlaceholderData, kind: "filtered-empty" }
+          ? {
+              isRefreshing: listQuery.isPlaceholderData,
+              kind: "filtered-empty",
+              reset: params.hasActiveFilters ? "all" : "search",
+            }
           : { kind: "empty" }
         : { isRefreshing: listQuery.isPlaceholderData, items, kind: "ready" };
 
@@ -93,12 +99,8 @@ export function DeliveryHistory() {
         );
   const chrome = collectionChrome({ baseTotal: historyOrdersTotal, hasQuery: hasActiveQuery });
 
-  const showToolbar =
-    !listQuery.isLoadingError &&
-    (listQuery.isPending ||
-      items.length > 0 ||
-      hasActiveQuery ||
-      (historyOrdersTotal !== undefined && historyOrdersTotal > 0));
+  const isTrueEmpty = listTotal === 0 && !listQuery.isPlaceholderData && !hasActiveQuery;
+  const hasOtherHistory = historyOrdersTotal !== undefined && historyOrdersTotal > 0;
 
   const summaryCards = buildHistorySummaryCards({
     labels: {
@@ -181,9 +183,25 @@ export function DeliveryHistory() {
       receiptTarget.id,
     );
 
+  function clearAllCriteria() {
+    params.clearAll();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllAndFocusSearch() {
+    clearAllCriteria();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchAndFocus() {
+    params.clearSearch();
+    setSearchResetKey((key) => key + 1);
+    searchInputRef.current?.focus();
+  }
+
   function revealLatestReceipt() {
     if (receiptTarget === null) return;
-    if (receiptNeedsReset) params.clearAll();
+    if (receiptNeedsReset) clearAllCriteria();
     reveal.request(receiptTarget);
   }
 
@@ -226,10 +244,12 @@ export function DeliveryHistory() {
   return (
     <DeliveryHistoryView
       content={content}
+      onClearAll={clearAllAndFocusSearch}
+      onClearSearch={clearSearchAndFocus}
       onGoToInTransit={() => router.push("/delivery/in-transit")}
       onLoadMore={() => void listQuery.fetchNextPage()}
-      onResetFilters={params.clearAll}
       onRetry={() => void listQuery.refetch()}
+      onTabChange={params.setTab}
       pagination={{
         hasNextPage: listQuery.hasNextPage,
         isFetchingNextPage: listQuery.isFetchingNextPage,
@@ -241,7 +261,8 @@ export function DeliveryHistory() {
           : null
       }
       renderCard={renderCard}
-      showToolbar={showToolbar}
+      showTabs={!isTrueEmpty || hasOtherHistory}
+      showToolbar={!isTrueEmpty}
       sidebar={
         showsSidebar ? (
           <DeliveryHistorySidebar tab={params.tab}>{sidebarBlocks}</DeliveryHistorySidebar>
@@ -278,20 +299,28 @@ export function DeliveryHistory() {
           advanced={params.advanced}
           advancedCount={params.advancedCount}
           canSortByPrice={params.canSortByPrice}
-          counterLabel={t("counter", {
-            books: totalBooksCount,
-            shown: items.length,
-            total: totalCount,
-          })}
-          isPending={listQuery.isPending}
-          isRefreshing={listQuery.isPlaceholderData}
-          loadingLabel={t("states.loading")}
           onApplyAdvanced={params.applyAdvanced}
-          onClearAdvanced={params.clearAdvanced}
+          onClearAll={clearAllCriteria}
           onClearSearch={params.clearSearch}
           onSearch={params.setSearch}
           onSortChange={params.setSort}
-          onTabChange={params.setTab}
+          results={{
+            counts: {
+              filteredTotal: listTotal,
+              loadedCount: listQuery.data === undefined ? undefined : items.length,
+            },
+            hasCriteria: hasActiveQuery,
+            status: collectionResultsStatus({
+              isError: listQuery.isError,
+              isFetching: listQuery.isFetching,
+              isFetchingNextPage: listQuery.isFetchingNextPage,
+              isPending: listQuery.isPending,
+              isPlaceholderData: listQuery.isPlaceholderData,
+            }),
+            totalBooks: pages[0]?.totalBooksCount,
+          }}
+          searchInputRef={searchInputRef}
+          searchResetKey={searchResetKey}
           searchValue={params.state.q}
           sort={params.sort}
           tab={params.tab}

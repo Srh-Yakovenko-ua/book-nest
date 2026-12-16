@@ -2,59 +2,40 @@
 
 import type { CharacterOverviewView } from "@app/shared";
 
-import { LayoutGrid, List } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 
+import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
 import { SummaryCards } from "@/components/catalog/summary-cards";
-import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { SummaryError } from "@/components/summary-error";
 import { TitleLeaf } from "@/components/title-leaf";
-import { ChipGroup } from "@/components/ui/chip-group";
-import { Segmented } from "@/components/ui/segmented";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { formatNumber } from "@/lib/format";
+
+import type { CharactersCatalogPage } from "../api/use-characters-catalog";
 
 import { useCharactersCatalog } from "../api/use-characters-catalog";
 import { useCharactersOverview } from "../api/use-characters-overview";
-import {
-  CHARACTERS_CATALOG_SORTS,
-  CHARACTERS_CATALOG_VIEWS,
-} from "../model/characters-catalog-query";
 import { countShownCharacters } from "../model/characters-catalog-shown-count";
 import { useCatalogSpeciesNames } from "../model/use-catalog-species-names";
 import { useCharactersCatalogFilterChips } from "../model/use-characters-catalog-filter-chips";
 import { useCharactersCatalogQuery } from "../model/use-characters-catalog-query";
 import { CharactersCatalogContent, CharactersCatalogError } from "./characters-catalog-content";
-import { CharactersCatalogFilters } from "./characters-catalog-filters";
 import { CharactersCatalogSidebar } from "./characters-catalog-sidebar";
+import { CharactersCatalogToolbar } from "./characters-catalog-toolbar";
 
 export function CharactersCatalogView() {
   const t = useTranslations("characters.catalog");
-  const {
-    activeAdvancedCount,
-    applyAdvanced,
-    clearAll,
-    hasActiveFilters,
-    listParams,
-    patchAdvanced,
-    setFilter,
-    setSearch,
-    setSort,
-    setView,
-    state,
-  } = useCharactersCatalogQuery();
+  const query = useCharactersCatalogQuery();
+  const { activeAdvancedCount, clearAll, hasActiveFilters, listParams, patchAdvanced, state } =
+    query;
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const overview = useCharactersOverview();
   const catalog = useCharactersCatalog(listParams);
@@ -63,8 +44,6 @@ export function CharactersCatalogView() {
   const speciesNames = useCatalogSpeciesNames({ characters, speciesIds: state.speciesId });
   const filterChips = useCharactersCatalogFilterChips({
     onAdvancedChange: patchAdvanced,
-    onFilterChange: setFilter,
-    onSearch: setSearch,
     speciesNames,
     state,
   });
@@ -73,6 +52,8 @@ export function CharactersCatalogView() {
     baseTotal: overview.data?.totalCount,
     hasQuery: hasActiveFilters,
   });
+  const hasActiveSearch = state.q.trim() !== "";
+  const isSearchOnly = hasActiveSearch && state.filter === "all" && activeAdvancedCount === 0;
 
   const loadMoreState: InfiniteScrollState = catalog.isFetchNextPageError
     ? "error"
@@ -81,6 +62,20 @@ export function CharactersCatalogView() {
       : catalog.hasNextPage
         ? "idle"
         : "none";
+
+  function clearAllCriteria() {
+    setSearchResetKey((key) => key + 1);
+    clearAll();
+  }
+
+  function clearFromNoResults() {
+    if (isSearchOnly) {
+      query.setSearch("");
+    } else {
+      clearAllCriteria();
+    }
+    searchInputRef.current?.focus();
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -111,103 +106,23 @@ export function CharactersCatalogView() {
       ) : null}
 
       {chrome.showTools ? (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <div className="min-w-0 flex-1">
-              <DebouncedSearchInput
-                clearLabel={t("searchClear")}
-                label={t("searchLabel")}
-                onClear={() => setSearch("")}
-                onSearch={setSearch}
-                placeholder={t("searchPlaceholder")}
-                value={state.q}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="w-full sm:w-80">
-                <Select onValueChange={(next) => setSort(toSort(next))} value={state.sort}>
-                  <SelectTrigger
-                    aria-label={t("sortLabel")}
-                    className="w-full data-[size=default]:h-10"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CHARACTERS_CATALOG_SORTS.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {t(`sort.${option}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <CharactersCatalogFilters
-                activeCount={activeAdvancedCount}
-                onApply={applyAdvanced}
-                speciesNames={speciesNames}
-                state={state}
-              />
-
-              <Segmented
-                className="ml-auto sm:ml-0"
-                label={t("viewLabel")}
-                onValueChange={(next) => setView(toView(next))}
-                options={[
-                  {
-                    icon: <LayoutGrid />,
-                    label: <span className="max-sm:sr-only">{t("view.grid")}</span>,
-                    value: "grid",
-                  },
-                  {
-                    icon: <List />,
-                    label: <span className="max-sm:sr-only">{t("view.list")}</span>,
-                    value: "list",
-                  },
-                ]}
-                size="toolbar"
-                value={state.view}
-              />
-            </div>
-          </div>
-
-          <ChipGroup
-            countsPending={overview.isPending}
-            label={t("quickLabel")}
-            mode="single"
-            onValueChange={(next) => setFilter(toQuickFilter(next))}
-            options={[
-              { count: overview.data?.totalCount, label: t("quick.all"), value: "all" },
-              {
-                count: overview.data?.favoriteCount,
-                label: t("quick.favorites"),
-                value: "favorites",
-              },
-              {
-                count: overview.data?.multipleBooksCount,
-                label: t("quick.multipleBooks"),
-                value: "multiple_books",
-              },
-              {
-                count: overview.data?.withPersonalImpressionCount,
-                label: t("quick.withImpression"),
-                value: "with_impression",
-              },
-            ]}
-            value={state.filter}
-          />
-
-          <ActiveFilters chips={filterChips} onClearAll={clearAll} />
-
-          {catalog.isLoadingError ? null : (
-            <p aria-live="polite" className="text-sm text-muted-foreground">
-              {catalog.isPending || catalog.isPlaceholderData
-                ? t("states.loading")
-                : t("counter", countShownCharacters(pages))}
-            </p>
-          )}
-        </div>
+        <CharactersCatalogToolbar
+          filterChips={filterChips}
+          onClearAll={clearAllCriteria}
+          overview={overview}
+          query={query}
+          results={{
+            counts: catalogResultCounts({
+              baseTotal: overview.data?.totalCount,
+              isLoadingError: catalog.isLoadingError,
+              pages,
+            }),
+            status: collectionResultsStatus(catalog),
+          }}
+          searchInputRef={searchInputRef}
+          searchResetKey={searchResetKey}
+          speciesNames={speciesNames}
+        />
       ) : null}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
@@ -228,7 +143,10 @@ export function CharactersCatalogView() {
               isPending={catalog.isPending}
               isRefreshing={catalog.isPlaceholderData}
               loadMoreState={loadMoreState}
-              onClearFilters={clearAll}
+              noResultsReset={{
+                kind: isSearchOnly ? "search" : "all",
+                onReset: clearFromNoResults,
+              }}
               onLoadMore={() => void catalog.fetchNextPage()}
               view={state.view}
             />
@@ -241,19 +159,19 @@ export function CharactersCatalogView() {
   );
 }
 
-function toQuickFilter(value: string): "all" | "favorites" | "multiple_books" | "with_impression" {
-  if (value === "favorites" || value === "multiple_books" || value === "with_impression") {
-    return value;
-  }
-  return "all";
-}
-
-function toSort(value: string): (typeof CHARACTERS_CATALOG_SORTS)[number] {
-  return CHARACTERS_CATALOG_SORTS.find((option) => option === value) ?? "name";
-}
-
-function toView(value: string): (typeof CHARACTERS_CATALOG_VIEWS)[number] {
-  return CHARACTERS_CATALOG_VIEWS.find((option) => option === value) ?? "grid";
+function catalogResultCounts({
+  baseTotal,
+  isLoadingError,
+  pages,
+}: {
+  baseTotal: number | undefined;
+  isLoadingError: boolean;
+  pages: readonly CharactersCatalogPage[];
+}): CollectionResultCounts {
+  if (isLoadingError) return {};
+  if (pages.length === 0) return { baseTotal };
+  const { shown, total } = countShownCharacters(pages);
+  return { baseTotal, filteredTotal: total, loadedCount: shown };
 }
 
 function useCharactersSummaryCards(overview?: CharacterOverviewView): SummaryCard[] {

@@ -5,7 +5,6 @@ export type PublishersArchiveState =
       isRefreshing: boolean;
       items: LibraryPublisherListItem[];
       kind: "results";
-      totalCount: number;
     }
   | { kind: "empty" }
   | { kind: "error" }
@@ -19,7 +18,7 @@ export type PublishersEmptyEntry =
 type ResolvePublishersArchiveStateInput = {
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
-  list: Nullable<{ items: LibraryPublisherListItem[]; totalCount: number }>;
+  list: Nullable<{ items: LibraryPublisherListItem[] }>;
   listFailed: boolean;
   listIsPlaceholder: boolean;
   summaryPending: boolean;
@@ -48,7 +47,6 @@ export function resolvePublishersArchiveState({
       isRefreshing: listIsPlaceholder,
       items: list.items,
       kind: "results",
-      totalCount: list.totalCount,
     };
   }
   if (summaryPublishersCount === 0) return { kind: "empty" };

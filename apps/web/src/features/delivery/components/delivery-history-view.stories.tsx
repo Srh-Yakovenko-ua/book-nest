@@ -96,13 +96,16 @@ const sidebarNode = (
 const meta = {
   args: {
     content: { kind: "loading" },
+    onClearAll: () => {},
+    onClearSearch: () => {},
     onGoToInTransit: () => {},
     onLoadMore: () => {},
-    onResetFilters: () => {},
     onRetry: () => {},
+    onTabChange: () => {},
     pagination: { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false },
     refetchError: null,
     renderCard: (model) => <DeliveryHistoryCard key={model.id} model={model} search="" />,
+    showTabs: false,
     showToolbar: false,
     summary: summaryNode,
     tab: DELIVERY_HISTORY_TAB_DEFAULT,
@@ -153,7 +156,7 @@ export const EmptyCancelled: Story = {
 
 export const FilteredEmpty: Story = {
   args: {
-    content: { isRefreshing: false, kind: "filtered-empty" },
+    content: { isRefreshing: false, kind: "filtered-empty", reset: "all" },
     showToolbar: true,
     toolbar: <div />,
   },

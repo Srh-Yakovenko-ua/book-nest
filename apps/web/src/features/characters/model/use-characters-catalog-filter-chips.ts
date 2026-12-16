@@ -8,7 +8,6 @@ import { useBook, useSelectedTagsLookup } from "@/features/books";
 import { useSeriesDetails } from "@/features/series";
 
 import type {
-  CharactersCatalogQuickFilter,
   CharactersCatalogSpoilerFilter,
   CharactersCatalogState,
 } from "./characters-catalog-query";
@@ -17,38 +16,23 @@ import type { CharactersCatalogAdvancedPatch } from "./use-characters-catalog-qu
 
 import { useCharacterGroupOptions } from "../api/use-character-group-options";
 
-const CHIP_LABEL_KEY = {
-  quick: {
-    favorites: "favorites",
-    multiple_books: "multipleBooks",
-    with_impression: "withImpression",
-  },
-  spoilers: {
-    with: "withSpoilers",
-    without: "withoutSpoilers",
-  },
-} as const satisfies {
-  quick: Record<Exclude<CharactersCatalogQuickFilter, "all">, string>;
-  spoilers: Record<Exclude<CharactersCatalogSpoilerFilter, "all">, string>;
-};
+const SPOILER_CHIP_LABEL_KEY = {
+  with: "withSpoilers",
+  without: "withoutSpoilers",
+} as const satisfies Record<Exclude<CharactersCatalogSpoilerFilter, "all">, string>;
 
 type UseCharactersCatalogFilterChipsOptions = {
   onAdvancedChange: (patch: CharactersCatalogAdvancedPatch) => void;
-  onFilterChange: (value: CharactersCatalogQuickFilter) => void;
-  onSearch: (value: string) => void;
   speciesNames: CatalogSpeciesNames;
   state: CharactersCatalogState;
 };
 
 export function useCharactersCatalogFilterChips({
   onAdvancedChange,
-  onFilterChange,
-  onSearch,
   speciesNames,
   state,
 }: UseCharactersCatalogFilterChipsOptions): ActiveFilterChip[] {
   const t = useTranslations("characters.activeFilters");
-  const tQuick = useTranslations("characters.catalog.quick");
   const tAttitude = useTranslations("characters.attitude");
   const tGender = useTranslations("characters.gender");
   const tImportance = useTranslations("characters.importance");
@@ -71,23 +55,6 @@ export function useCharactersCatalogFilterChips({
   }
 
   const chips: ActiveFilterChip[] = [];
-
-  const search = state.q.trim();
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => onSearch(""),
-    });
-  }
-
-  if (state.filter !== "all") {
-    chips.push({
-      key: "filter",
-      label: tQuick(CHIP_LABEL_KEY.quick[state.filter]),
-      onRemove: () => onFilterChange("all"),
-    });
-  }
 
   if (state.seriesId !== null) {
     chips.push({
@@ -183,7 +150,7 @@ export function useCharactersCatalogFilterChips({
   if (state.spoilers !== "all") {
     chips.push({
       key: "spoilers",
-      label: t(CHIP_LABEL_KEY.spoilers[state.spoilers]),
+      label: t(SPOILER_CHIP_LABEL_KEY[state.spoilers]),
       onRemove: () => onAdvancedChange({ spoilers: "all" }),
     });
   }

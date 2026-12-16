@@ -24,7 +24,7 @@ export function TimelineToolbar({
 }: TimelineToolbarProps) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-      <div className="sm:max-w-80 sm:min-w-40 sm:flex-1">
+      <div className="sm:min-w-60 sm:grow-999 sm:basis-70">
         <TimelineSearch
           onChange={(search) => onFiltersChange({ ...filters, search })}
           value={filters.search}

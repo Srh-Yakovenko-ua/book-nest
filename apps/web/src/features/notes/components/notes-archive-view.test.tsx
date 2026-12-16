@@ -78,6 +78,8 @@ const ARCHIVE_NOTE_TEXT = {
 
 const FILTERS = messages.common.filters;
 
+const RESULTS = messages.common.collection.results;
+
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const OTHER_AUTHOR_NAME = "Урсула Ле Ґуїн";
@@ -866,23 +868,65 @@ describe("NotesArchiveView summary cards", () => {
   });
 });
 
-describe("NotesArchiveView counter", () => {
-  it("swaps the counter for the updating label while another quick filter loads", async () => {
+describe("NotesArchiveView results status", () => {
+  it("reads the notes with their noun in exactly one status", async () => {
+    const fiveNotes = Array.from({ length: 5 }, (_, index) =>
+      makeBookNote({ id: `note-${index + 1}`, text: `Нотатка архіву ${index + 1}` }),
+    );
+    mockArchive("books", { list: json(notesPage(fiveNotes)) });
+
+    renderArchive("books");
+
+    expect(await screen.findByText("5 нотаток")).toBeInTheDocument();
+    expect(screen.getAllByText("5 нотаток")).toHaveLength(1);
+    expect(statusesReading("5 нотаток")).toHaveLength(1);
+  });
+
+  it("swaps the count for the updating label while another quick filter loads", async () => {
     const loadedList = json(notesPage([archiveBookNote()]));
     mockArchive("books", {
       list: (url) =>
         url.includes("filter=pinned") ? new Promise<Response>(() => undefined) : loadedList(),
     });
     renderArchive("books");
-    expect(await screen.findByText("Показано 1 із 1")).toBeInTheDocument();
+    await waitFor(() => expect(statusesReading("1 нотатка")).toHaveLength(1));
 
     await userEvent.click(screen.getByRole("radio", { name: /^Закріплені/ }));
     await waitFor(() =>
       expect(requestsTo("/api/notes/books").at(-1)?.url).toContain("filter=pinned"),
     );
 
-    expect(await screen.findByText("Оновлюємо…")).toHaveAttribute("aria-live", "polite");
-    expect(screen.queryByText("Показано 1 із 1")).not.toBeInTheDocument();
+    await waitFor(() => expect(statusesReading(RESULTS.updating)).toHaveLength(1));
+    expect(statusesReading(RESULTS.updating)[0]).toHaveAttribute("aria-live", "polite");
+    expect(statusesReading("1 нотатка")).toEqual([]);
+  });
+});
+
+describe("NotesArchiveView page search", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("commits a single-digit page number 300 ms after it is typed", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    mockArchive("books");
+    const { events, onUrlUpdate } = trackUrl();
+    renderArchive("books", "", onUrlUpdate);
+
+    await user.type(await screen.findByLabelText(messages.notes.archive.books.searchLabel), "7");
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(events.some((event) => event.searchParams.has("q"))).toBe(false);
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await waitFor(() => expect(events.at(-1)?.searchParams.get("q")).toBe("7"));
+    await waitFor(() =>
+      expect(searchParamsOf(requestsTo("/api/notes/books").at(-1)).get("search")).toBe("7"),
+    );
   });
 });
 
@@ -923,7 +967,7 @@ describe("NotesArchiveView empty base", () => {
     expect(summaryCards()).toHaveLength(0);
     expect(screen.queryByLabelText(archive.books.searchLabel)).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Швидкі фільтри" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Показано 0 із 0/)).not.toBeInTheDocument();
+    expect(screen.queryByText("0 нотаток")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: archive.addNote })).not.toBeInTheDocument();
   });
 
@@ -1006,6 +1050,38 @@ describe("NotesArchiveView empty base", () => {
   });
 });
 
+describe("NotesArchiveView empty results", () => {
+  const archive = messages.notes.archive;
+
+  it("moves focus to the search input once clearing the search from the empty state brings notes back", async () => {
+    const loadedList = json(notesPage([archiveBookNote()]));
+    mockArchive("books", {
+      list: (url) => (url.includes("search=") ? json(notesPage([]))() : loadedList()),
+    });
+    renderArchive("books", "?q=дракон");
+
+    await screen.findByRole("heading", { name: archive.emptySearch.title });
+    await userEvent.click(lastButtonNamed(archive.toolbar.searchClear));
+
+    await screen.findByText(ARCHIVE_NOTE_TEXT.books);
+    await waitFor(() => expect(screen.getByLabelText(archive.books.searchLabel)).toHaveFocus());
+  });
+
+  it("moves focus to the search input once resetting every criterion from the empty state brings notes back", async () => {
+    const loadedList = json(notesPage([archiveBookNote()]));
+    mockArchive("books", {
+      list: (url) => (url.includes("category=") ? json(notesPage([]))() : loadedList()),
+    });
+    renderArchive("books", "?q=дракон&category=plot");
+
+    await screen.findByRole("heading", { name: archive.emptySearch.title });
+    await userEvent.click(lastButtonNamed(FILTERS.clearAll));
+
+    await screen.findByText(ARCHIVE_NOTE_TEXT.books);
+    await waitFor(() => expect(screen.getByLabelText(archive.books.searchLabel)).toHaveFocus());
+  });
+});
+
 function archiveBookNote(): NoteView {
   return makeBookNote({ id: "note-list", text: ARCHIVE_NOTE_TEXT.books });
 }
@@ -1046,6 +1122,12 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
     status,
   });
+}
+
+function lastButtonNamed(name: string): HTMLElement {
+  const button = screen.getAllByRole("button", { name }).at(-1);
+  if (button === undefined) throw new Error(`no button named ${name}`);
+  return button;
 }
 
 function libraryOverview(total: number) {
@@ -1101,6 +1183,7 @@ function mockArchive(scope: NotesArchiveScope, replies: ArchiveReplies = {}) {
       if (path === `/api/notes/${scope}/facets`) return facets();
       if (path === `/api/notes/${scope}`) return list(url);
       if (path === PATHS.presence[scope]) return presence();
+      if (path === "/api/genres") return json([])();
       if (path === "/api/books" || path === "/api/series") return json(notesPage([]))();
       return Promise.reject(new Error(`unexpected ${method} ${url}`));
     }),
@@ -1199,6 +1282,10 @@ function sidebarRegionNames(): string[] {
   return sidebar()
     .getAllByRole("heading", { level: 2 })
     .map((heading) => (heading.textContent ?? "").trim());
+}
+
+function statusesReading(text: string): HTMLElement[] {
+  return screen.queryAllByRole("status").filter((element) => element.textContent === text);
 }
 
 function stubViewport(initial: "narrow" | "wide") {

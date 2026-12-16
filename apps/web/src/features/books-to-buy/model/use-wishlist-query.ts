@@ -21,6 +21,7 @@ export type UseWishlistQueryResult = {
   activeFilterCount: number;
   clearAll: () => void;
   clearFilters: () => void;
+  clearSearch: () => void;
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   listParams: BooksControllerWishlistParams;
@@ -41,6 +42,7 @@ export function useWishlistQuery(): UseWishlistQueryResult {
     activeFilterCount,
     clearAll: () => void setState({ q: null, ...WISHLIST_FILTERS_RESET }),
     clearFilters: () => void setState(WISHLIST_FILTERS_RESET),
+    clearSearch: () => void setState({ q: null }),
     hasActiveFilters: activeFilterCount > 0,
     hasActiveSearch: hasActiveWishlistSearch(state),
     listParams: toWishlistParams(state),

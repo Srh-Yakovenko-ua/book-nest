@@ -5,7 +5,7 @@ import type { ActiveShipmentStatus, InTransitAttentionReason, Nullable } from "@
 import { IN_TRANSIT_ATTENTION_FILTER } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { CollectionPresence } from "@/lib/collection-presence";
@@ -19,6 +19,7 @@ import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 import { todayIsoDay } from "@/lib/iso-day";
 
 import type { DeliverySummaryLabels } from "../model/in-transit-summary-cards";
@@ -97,6 +98,8 @@ export function DeliveryInTransit() {
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [manageAction, setManageAction] = useState<Nullable<OrderShipmentAction>>(null);
   const [preparingOrderId, setPreparingOrderId] = useState<Nullable<string>>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const isCreateOrderOpen = createOrderOpen || createOrderRequest.isOpen;
 
@@ -127,7 +130,7 @@ export function DeliveryInTransit() {
   }
 
   const pages = listQuery.data?.pages ?? [];
-  const totalCount = pages[0]?.totalCount ?? 0;
+  const listTotal = pages[0]?.totalCount;
   const loadedItems = pages.flatMap((page) => page.items);
   const orders = toDeliveryOrderCards(loadedItems, {
     labels: {
@@ -191,13 +194,15 @@ export function DeliveryInTransit() {
       ? { kind: "loading" }
       : orders.length === 0
         ? hasActiveQuery
-          ? { isRefreshing: listQuery.isPlaceholderData, kind: "filtered-empty" }
+          ? {
+              isRefreshing: listQuery.isPlaceholderData,
+              kind: "filtered-empty",
+              reset: params.hasActiveFilters ? "all" : "search",
+            }
           : emptyContent(orderablePresence)
         : { isRefreshing: listQuery.isPlaceholderData, items: orders, kind: "ready" };
 
-  const showToolbar =
-    !listQuery.isLoadingError &&
-    (listQuery.isPending || orders.length > 0 || params.hasActiveSearch || params.hasActiveFilters);
+  const isTrueEmpty = listTotal === 0 && !listQuery.isPlaceholderData && !hasActiveQuery;
 
   const summaryData = summaryQuery.data;
   const activeOrdersTotal =
@@ -268,14 +273,31 @@ export function DeliveryInTransit() {
     (params.hasActiveSearch || params.hasActiveFilters) &&
     !loadedShipmentIds.includes(nextShipmentCard.shipmentId);
 
+  function clearAllCriteria() {
+    params.clearAll();
+    setSearchResetKey((key) => key + 1);
+  }
+
+  function clearAllAndFocusSearch() {
+    clearAllCriteria();
+    searchInputRef.current?.focus();
+  }
+
+  function clearSearchAndFocus() {
+    params.clearSearch();
+    setSearchResetKey((key) => key + 1);
+    searchInputRef.current?.focus();
+  }
+
   function revealNextShipment() {
     if (nextShipmentCard === null) return;
-    if (nextShipmentNeedsReset) params.clearAll();
+    if (nextShipmentNeedsReset) clearAllCriteria();
     reveal.request({ id: nextShipmentCard.shipmentId, kind: "shipment" });
   }
 
   function selectAttention(reason: InTransitAttentionReason) {
     params.setFilterAndClearSearch(IN_TRANSIT_ATTENTION_FILTER[reason]);
+    setSearchResetKey((key) => key + 1);
 
     const entry = attention.find((item) => item.reason === reason);
     if (entry?.reason !== "unassigned_books" || entry.revealOrderId === null) return;
@@ -334,9 +356,10 @@ export function DeliveryInTransit() {
           )
         }
         onAddToWishlist={addBookToWishlist}
+        onClearAll={clearAllAndFocusSearch}
+        onClearSearch={clearSearchAndFocus}
         onGoToBooksToBuy={() => router.push("/books-to-buy")}
         onLoadMore={() => void listQuery.fetchNextPage()}
-        onResetFilters={params.clearAll}
         onRetry={() => void listQuery.refetch()}
         pagination={{
           hasNextPage: listQuery.hasNextPage,
@@ -358,7 +381,7 @@ export function DeliveryInTransit() {
               }
             : undefined
         }
-        showToolbar={showToolbar}
+        showToolbar={!isTrueEmpty}
         sidebar={
           chrome.showMetrics ? (
             <DeliveryInTransitSidebar
@@ -397,23 +420,32 @@ export function DeliveryInTransit() {
           <DeliveryToolbar
             advanced={params.state}
             advancedCount={params.advancedCount}
-            counterLabel={t("counter", {
-              orders: orders.length,
-              shown: loadedItems.length,
-              total: totalCount,
-            })}
             filter={params.filter}
             filterCounts={quickCountsQuery.data}
             filterCountsPending={quickCountsQuery.isPending}
-            isPending={listQuery.isPending}
-            isRefreshing={listQuery.isPlaceholderData}
-            loadingLabel={t("states.loading")}
             onApplyAdvanced={params.applyAdvanced}
-            onClearAll={params.clearFilters}
+            onClearAll={clearAllCriteria}
             onClearSearch={params.clearSearch}
             onFilterChange={params.setFilter}
             onSearch={params.setSearch}
             onSortChange={params.setSort}
+            results={{
+              counts: {
+                filteredTotal: listTotal,
+                loadedCount: listQuery.data === undefined ? undefined : loadedItems.length,
+              },
+              hasCriteria: hasActiveQuery,
+              loadedOrders: orders.length,
+              status: collectionResultsStatus({
+                isError: listQuery.isError,
+                isFetching: listQuery.isFetching,
+                isFetchingNextPage: listQuery.isFetchingNextPage,
+                isPending: listQuery.isPending,
+                isPlaceholderData: listQuery.isPlaceholderData,
+              }),
+            }}
+            searchInputRef={searchInputRef}
+            searchResetKey={searchResetKey}
             searchValue={params.state.q}
             selection={
               selectableShipments.length === 0

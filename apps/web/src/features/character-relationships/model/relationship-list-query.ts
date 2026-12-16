@@ -74,15 +74,6 @@ export const RELATIONSHIP_LIST_RESET = {
     relStatus: [],
     relType: [],
   },
-  all: {
-    relBook: null,
-    relCanon: null,
-    relCat: null,
-    relQ: null,
-    relSort: null,
-    relStatus: null,
-    relType: null,
-  },
   criteria: {
     relBook: null,
     relCanon: null,
@@ -93,7 +84,6 @@ export const RELATIONSHIP_LIST_RESET = {
   },
 } satisfies {
   advanced: RelationshipAdvancedFilters;
-  all: RelationshipListResetPatch;
   criteria: Omit<RelationshipListResetPatch, "relSort">;
 };
 
@@ -130,18 +120,21 @@ export function hasActiveRelationshipCriteria(state: RelationshipListQueryState)
   );
 }
 
-export function hasRelationshipListState(state: RelationshipListQueryState): boolean {
-  return (
-    state.relQ !== "" ||
-    state.relSort !== RELATIONSHIP_LIST_QUERY.sortDefault ||
-    state.relCat.length > 0 ||
-    countRelationshipAdvancedFilters(state) > 0
-  );
-}
-
 export function isRelationshipSearchTooShort(query: string): boolean {
   const search = normalizeSearch(query) ?? "";
   return search.length > 0 && search.length < CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMin;
+}
+
+export function needsRelationshipResultsReset({
+  categoriesHaveAllChip,
+  state,
+}: {
+  categoriesHaveAllChip: boolean;
+  state: RelationshipListQueryState;
+}): boolean {
+  if (countRelationshipAdvancedFilters(state) > 0) return false;
+  if (toRelationshipSearch(state.relQ) !== "") return state.relCat.length > 0;
+  return !categoriesHaveAllChip && state.relCat.length > 1;
 }
 
 export function toRelationshipAdvancedFilters(
@@ -169,13 +162,6 @@ export function toRelationshipListCriteria(
     ...(state.relCanon === null ? {} : { isCanonical: state.relCanon }),
     ...(state.relBook === null ? {} : { bookId: state.relBook }),
   };
-}
-
-export function toRelationshipListSort(value: string): RelationshipListSort {
-  return (
-    RELATIONSHIP_LIST_QUERY.sortOptions.find((option) => option === value) ??
-    RELATIONSHIP_LIST_QUERY.sortDefault
-  );
 }
 
 export function toRelationshipNoResultsReason(

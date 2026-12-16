@@ -4,10 +4,15 @@ import { useTranslations } from "next-intl";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 
-import { ListDetailsControllerDetailOwnerItem } from "@/shared/api/generated/model";
+import {
+  ListDetailsControllerDetailOwnerItem,
+  ListDetailsControllerDetailTab,
+} from "@/shared/api/generated/model";
 
 import type { ListDetailQueryState } from "./list-detail-query";
 import type { UseListDetailQueryResult } from "./use-list-detail-query";
+
+import { activeListQuickFilter } from "./list-quick-filters";
 
 type UseListDetailChipsOptions = {
   authorName: (id: string) => string;
@@ -24,22 +29,24 @@ export function useListDetailChips({
 }: UseListDetailChipsOptions): ActiveFilterChip[] {
   const t = useTranslations("books.library.activeFilters");
   const tFilters = useTranslations("lists.details.filters");
+  const tQuick = useTranslations("lists.details.quickFilters");
   const tStatus = useTranslations("books.readingStatus.options");
   const tOwner = useTranslations("books.ownershipStatus.options");
   const tFormat = useTranslations("books.format.options");
 
   const chips: ActiveFilterChip[] = [];
+  const isPresetActive = activeListQuickFilter(state) !== null;
+  const unrepresented = isPresetActive ? withoutQuickPresetFields(state) : state;
 
-  const search = state.q.trim();
-  if (search !== "") {
+  if (unrepresented.tab !== ListDetailsControllerDetailTab.all) {
     chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => void setState({ q: null }),
+      key: `tab:${unrepresented.tab}`,
+      label: tQuick(unrepresented.tab),
+      onRemove: () => void setState({ tab: null }),
     });
   }
 
-  for (const value of state.status) {
+  for (const value of unrepresented.status) {
     chips.push({
       key: `status:${value}`,
       label: tStatus(value),
@@ -82,31 +89,42 @@ export function useListDetailChips({
     });
   }
 
-  if (state.bookType !== null) {
+  if (unrepresented.bookType !== null) {
     chips.push({
       key: "bookType",
-      label: tFilters(`bookType.${state.bookType}`),
+      label: tFilters(`bookType.${unrepresented.bookType}`),
       onRemove: () => void setState({ bookType: null }),
     });
   }
 
-  if (state.inQueue !== null) {
+  if (unrepresented.inQueue !== null) {
     chips.push({
       key: "inQueue",
-      label: state.inQueue ? tFilters("queue.in") : tFilters("queue.notIn"),
+      label: unrepresented.inQueue ? tFilters("queue.in") : tFilters("queue.notIn"),
       onRemove: () => void setState({ inQueue: null }),
     });
   }
 
-  if (state.isFavorite !== null) {
+  if (unrepresented.isFavorite !== null) {
     chips.push({
       key: "isFavorite",
-      label: state.isFavorite ? t("favorite") : tFilters("favorite.without"),
+      label: unrepresented.isFavorite ? t("favorite") : tFilters("favorite.without"),
       onRemove: () => void setState({ isFavorite: null }),
     });
   }
 
   return chips;
+}
+
+function withoutQuickPresetFields(state: ListDetailQueryState): ListDetailQueryState {
+  return {
+    ...state,
+    bookType: null,
+    inQueue: null,
+    isFavorite: null,
+    status: [],
+    tab: ListDetailsControllerDetailTab.all,
+  };
 }
 
 function withoutValue<TValue>(values: TValue[], removed: TValue): null | TValue[] {

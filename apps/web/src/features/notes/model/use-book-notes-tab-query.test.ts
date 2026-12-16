@@ -162,22 +162,11 @@ describe("useBookNotesTabQuery", () => {
     });
   });
 
-  it("removes only the search through its active filter", async () => {
-    const { onUrlUpdate, result } = renderTabQuery(ACTIVE_URL);
-    const search = activeFilter(result.current.activeFilters, (entry) => entry.kind === "search");
+  it("leaves the search out of the active filters because the search field shows it", () => {
+    const { result } = renderTabQuery("?tab=notes&noteQ=dune");
 
-    act(() => result.current.removeFilter(search));
-
-    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-    expect(Object.fromEntries(lastUrl(onUrlUpdate))).toEqual({
-      characterSearch: "paul",
-      noteCategory: "plot",
-      noteCharacter: `${CHARACTER_IDS.paul},${CHARACTER_IDS.jessica}`,
-      noteCustomCategory: "Lore",
-      noteFilter: "pinned",
-      noteSort: "oldest",
-      tab: "notes",
-    });
+    expect(result.current.hasActiveSearch).toBe(true);
+    expect(result.current.activeFilters).toEqual([]);
   });
 
   it("drops only the quick filter when it goes back to all", async () => {
@@ -210,20 +199,6 @@ describe("useBookNotesTabQuery", () => {
       noteCustomCategory: "Lore",
       noteFilter: "pinned",
       noteQ: "dune",
-      tab: "notes",
-    });
-  });
-
-  it("resets the filters but keeps the search", async () => {
-    const { onUrlUpdate, result } = renderTabQuery(ACTIVE_URL);
-
-    act(() => result.current.clearFilters());
-
-    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-    expect(Object.fromEntries(lastUrl(onUrlUpdate))).toEqual({
-      characterSearch: "paul",
-      noteQ: "dune",
-      noteSort: "oldest",
       tab: "notes",
     });
   });

@@ -18,6 +18,8 @@ import {
   EMPTY_SERIES_ADVANCED_FILTERS,
   isSeriesAdvancedFilterValid,
   SERIES_COMPLETENESS_VALUES,
+  SERIES_READING_FILTERS,
+  SERIES_STATUS_FILTERS,
 } from "../model/series-derive";
 
 type SeriesAdvancedFiltersProps = {
@@ -40,6 +42,8 @@ export function SeriesAdvancedFilters({
 }: SeriesAdvancedFiltersProps) {
   const t = useTranslations("series.filters");
   const tCompleteness = useTranslations("series.filters.completeness");
+  const tStatus = useTranslations("series.statusFilter");
+  const tReading = useTranslations("series.readingFilter");
   const filterDraft = useFilterDraft({
     committed: filters,
     defaults: EMPTY_SERIES_ADVANCED_FILTERS,
@@ -67,6 +71,32 @@ export function SeriesAdvancedFilters({
       onReset={filterDraft.resetDraft}
       open={filterDraft.open}
     >
+      <FilterSection title={t("sections.status")}>
+        <ChipGroup
+          mode="single"
+          onValueChange={(next) => {
+            const status = SERIES_STATUS_FILTERS.find((value) => value === next);
+            if (status !== undefined) patchDraft({ status: status === "all" ? null : status });
+          }}
+          options={SERIES_STATUS_FILTERS.map((value) => ({ label: tStatus(value), value }))}
+          size="sm"
+          value={draft.status ?? "all"}
+        />
+      </FilterSection>
+
+      <FilterSection title={t("sections.reading")}>
+        <ChipGroup
+          mode="single"
+          onValueChange={(next) => {
+            const reading = SERIES_READING_FILTERS.find((value) => value === next);
+            if (reading !== undefined) patchDraft({ reading: reading === "all" ? null : reading });
+          }}
+          options={SERIES_READING_FILTERS.map((value) => ({ label: tReading(value), value }))}
+          size="sm"
+          value={draft.reading ?? "all"}
+        />
+      </FilterSection>
+
       <GenreFilterField
         label={t("sections.genre")}
         onChange={(genres) => patchDraft({ genres })}

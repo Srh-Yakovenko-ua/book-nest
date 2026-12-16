@@ -1,22 +1,31 @@
 "use client";
 
 import type { Nullable, RelationshipCategory, RelationshipCategoryCounts } from "@app/shared";
-import type { ReactNode } from "react";
+import type { RefObject } from "react";
 
 import { CHARACTER_RELATIONSHIP_LIST_LIMITS, RelationshipCategorySchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 
+import { ActiveFilters, ActiveFiltersClearAll } from "@/components/catalog/active-filters";
+import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
+import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
+import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
-import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
 
+import type { RelationshipBookOption } from "../model/relationship-adapter";
 import type { UseRelationshipListQueryResult } from "../model/use-relationship-list-query";
+import type { RelationshipListResults } from "./relationship-list-results";
 
-import { toRelationshipAdvancedFilters } from "../model/relationship-list-query";
+import {
+  needsRelationshipResultsReset,
+  RELATIONSHIP_LIST_QUERY,
+  toRelationshipAdvancedFilters,
+} from "../model/relationship-list-query";
+import { useRelationshipFilterChips } from "../model/use-relationship-filter-chips";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { RelationshipFilters } from "./relationship-filters";
-import { RelationshipSort } from "./relationship-sort";
+import { RelationshipListResultsStatus } from "./relationship-list-results";
 
 const RELATIONSHIP_CATEGORY_ALL = "all";
 
@@ -27,22 +36,53 @@ type RelationshipCategoryChips = {
 };
 
 type RelationshipListToolbarProps = {
+  bookOptions: Nullable<readonly RelationshipBookOption[]>;
   categoryChips?: RelationshipCategoryChips;
-  footer?: ReactNode;
-  onCreate?: () => void;
+  onClearCriteria: () => void;
   query: UseRelationshipListQueryResult;
+  results: RelationshipListResults;
+  searchInputRef: RefObject<Nullable<HTMLInputElement>>;
+  searchResetKey: number;
 };
 
 export function RelationshipListToolbar({
+  bookOptions,
   categoryChips,
-  footer,
-  onCreate,
+  onClearCriteria,
   query,
+  results,
+  searchInputRef,
+  searchResetKey,
 }: RelationshipListToolbarProps) {
   const t = useTranslations("relationships.toolbar");
+  const tSort = useTranslations("relationships.sort");
+  const tFilters = useTranslations("common.filters");
   const labels = useRelationshipLabels();
+  const filterChips = useRelationshipFilterChips({ bookOptions, query });
   const { state } = query;
   const isAllCategoriesSelected = categoryChips !== undefined && state.relCat.length === 0;
+  const needsResultsReset = needsRelationshipResultsReset({
+    categoriesHaveAllChip: categoryChips !== undefined,
+    state,
+  });
+  const categoryOptions =
+    categoryChips === undefined
+      ? RelationshipCategorySchema.options.map((category) => ({
+          label: labels.category(category),
+          value: category,
+        }))
+      : [
+          {
+            count: categoryChips.counts?.all,
+            label: categoryChips.allLabel,
+            value: RELATIONSHIP_CATEGORY_ALL,
+          },
+          ...categoryChips.visibleCategories.map((category) => ({
+            count: categoryChips.counts?.byCategory[category],
+            label: labels.category(category),
+            value: category,
+          })),
+        ];
 
   function selectCategories(next: string[]) {
     if (next.includes(RELATIONSHIP_CATEGORY_ALL) && !isAllCategoriesSelected) {
@@ -54,107 +94,81 @@ export function RelationshipListToolbar({
     );
   }
 
+  function clearCriteriaFromResults() {
+    onClearCriteria();
+    searchInputRef.current?.focus();
+  }
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="min-w-0 sm:flex-1">
-          <DebouncedSearchInput
-            clearLabel={t("searchClear")}
-            isCommittable={alwaysCommittable}
-            label={t("searchLabel")}
-            maxLength={CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMax}
-            onClear={() => query.setSearch("")}
-            onSearch={query.setSearch}
-            placeholder={t("searchPlaceholder")}
-            value={state.relQ}
-          />
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <RelationshipFilters
-            onApply={query.setAdvancedFilters}
-            values={toRelationshipAdvancedFilters(state)}
-          />
-          <RelationshipSort onChange={query.setSort} value={state.relSort} />
-          {onCreate === undefined ? null : (
-            <Button className="h-10 shrink-0" onClick={onCreate} type="button">
-              <UiIcon name="plus" size={16} />
-              <span className="max-sm:sr-only">{t("create")}</span>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {query.isSearchTooShort ? (
-        <p aria-live="polite" className="text-xs text-muted-foreground">
-          {t("searchTooShort", { min: CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMin })}
-        </p>
-      ) : null}
-
-      {categoryChips === undefined ? (
-        <div className="-mx-1 -my-1 no-scrollbar overflow-x-auto px-1 py-1">
+    <CollectionToolbar
+      activeFilters={<ActiveFilters chips={filterChips} onClearAll={onClearCriteria} />}
+      filters={
+        <RelationshipFilters
+          onApply={query.setAdvancedFilters}
+          values={toRelationshipAdvancedFilters(state)}
+        />
+      }
+      quickFilters={
+        <QuickFiltersRow>
           <ChipGroup
-            className="flex-nowrap"
+            countsPending={categoryChips !== undefined && categoryChips.counts === null}
             label={t("categoriesLabel")}
             mode="multi"
             onValueChange={selectCategories}
-            options={RelationshipCategorySchema.options.map((category) => ({
-              label: labels.category(category),
-              value: category,
-            }))}
+            options={categoryOptions}
             size="sm"
-            value={state.relCat}
+            value={isAllCategoriesSelected ? [RELATIONSHIP_CATEGORY_ALL] : state.relCat}
           />
-        </div>
-      ) : (
-        <ChipGroup
-          countsPending={categoryChips.counts === null}
-          label={t("categoriesLabel")}
-          mode="multi"
-          onValueChange={selectCategories}
-          options={[
-            {
-              count: categoryChips.counts?.all,
-              label: categoryChips.allLabel,
-              value: RELATIONSHIP_CATEGORY_ALL,
-            },
-            ...categoryChips.visibleCategories.map((category) => ({
-              count: categoryChips.counts?.byCategory[category],
-              label: labels.category(category),
-              value: category,
-            })),
-          ]}
-          size="sm"
-          value={isAllCategoriesSelected ? [RELATIONSHIP_CATEGORY_ALL] : state.relCat}
+        </QuickFiltersRow>
+      }
+      results={
+        <RelationshipListResultsStatus
+          action={
+            needsResultsReset ? (
+              <ActiveFiltersClearAll onClick={clearCriteriaFromResults}>
+                {tFilters("clearAll")}
+              </ActiveFiltersClearAll>
+            ) : undefined
+          }
+          hasCriteria={query.hasActiveCriteria}
+          results={results}
+          searchHint={
+            query.isSearchTooShort
+              ? t("searchTooShort", { min: CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMin })
+              : null
+          }
         />
-      )}
-
-      {footer === undefined ? (
-        <RelationshipListClearAll label={t("clearAll")} query={query} />
-      ) : (
-        footer
-      )}
-    </div>
+      }
+      search={
+        <DebouncedSearchInput
+          inputRef={searchInputRef}
+          isCommittable={alwaysCommittable}
+          label={t("searchLabel")}
+          maxLength={CHARACTER_RELATIONSHIP_LIST_LIMITS.searchMax}
+          onClear={() => query.setSearch("")}
+          onSearch={query.setSearch}
+          placeholder={t("searchPlaceholder")}
+          resetKey={searchResetKey}
+          size="collection"
+          value={state.relQ}
+        />
+      }
+      sort={
+        <ResponsiveSortControl
+          defaultValue={RELATIONSHIP_LIST_QUERY.sortDefault}
+          onChange={query.setSort}
+          options={RELATIONSHIP_LIST_QUERY.sortOptions.map((value) => ({
+            label: tSort(`options.${value}`),
+            value,
+          }))}
+          value={state.relSort}
+        />
+      }
+      variant="detail"
+    />
   );
 }
 
 function alwaysCommittable(): boolean {
   return true;
-}
-
-function RelationshipListClearAll({
-  label,
-  query,
-}: {
-  label: string;
-  query: UseRelationshipListQueryResult;
-}) {
-  if (!query.hasListState) return null;
-
-  return (
-    <div>
-      <Button className="h-auto p-0" onClick={query.clearAll} size="sm" variant="link">
-        {label}
-      </Button>
-    </div>
-  );
 }

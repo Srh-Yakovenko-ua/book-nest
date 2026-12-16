@@ -24,6 +24,7 @@ vi.mock("sonner", () => ({
 
 const COPY = {
   addQuote: "Додати цитату",
+  clearAll: messages.common.filters.clearAll,
   clearSearch: "Очистити пошук",
   emptyBook: "У цій книзі ще немає цитат",
   emptyFilters: "За цим фільтром цитат немає",
@@ -31,7 +32,6 @@ const COPY = {
   error: "Не вдалося завантажити цитати",
   loading: "Завантаження цитат...",
   openBooks: "Перейти до книг",
-  resetFilter: "Скинути фільтр",
   retry: "Повторити",
 } as const;
 
@@ -53,7 +53,7 @@ async function findEmptyState(title: string): Promise<HTMLElement> {
 function renderList(state: BookQuotesListState) {
   const actions = {
     onAddQuote: vi.fn(),
-    onClearFilters: vi.fn(),
+    onClearAll: vi.fn(),
     onClearSearch: vi.fn(),
     onLoadMore: vi.fn(),
     onRetry: vi.fn(),
@@ -129,18 +129,29 @@ describe("BookQuotesList states", () => {
     await userEvent.click(within(empty).getByRole("button", { name: COPY.clearSearch }));
 
     expect(view.onClearSearch).toHaveBeenCalledOnce();
-    expect(view.onClearFilters).not.toHaveBeenCalled();
+    expect(view.onClearAll).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: COPY.openBooks })).not.toBeInTheDocument();
   });
 
-  it("resets the filter when the filter matches nothing", async () => {
+  it("clears the search and the filter together when both together match nothing", async () => {
+    const view = renderList({ kind: "empty", reason: "mixed" });
+
+    const empty = await findEmptyState(messages.quotes.noResults.title);
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
+
+    expect(view.onClearAll).toHaveBeenCalledOnce();
+    expect(view.onClearSearch).not.toHaveBeenCalled();
+    expect(within(empty).queryByRole("button", { name: COPY.clearSearch })).not.toBeInTheDocument();
+  });
+
+  it("clears everything when the filter matches nothing", async () => {
     const view = renderList({ kind: "empty", reason: "filters" });
 
     const empty = await findEmptyState(COPY.emptyFilters);
     expect(within(empty).queryByRole("button", { name: COPY.addQuote })).not.toBeInTheDocument();
-    await userEvent.click(within(empty).getByRole("button", { name: COPY.resetFilter }));
+    await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
 
-    expect(view.onClearFilters).toHaveBeenCalledOnce();
+    expect(view.onClearAll).toHaveBeenCalledOnce();
     expect(view.onClearSearch).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: COPY.openBooks })).not.toBeInTheDocument();
   });

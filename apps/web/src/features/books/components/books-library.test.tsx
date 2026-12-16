@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -27,6 +28,8 @@ const QUICK_AXES = ["status", "owner", "bookType", "isFavorite"] as const;
 
 const library = messages.books.library;
 const filterCopy = messages.common.filters;
+const ownerOptions = messages.books.ownershipStatus.options;
+const collectionResults = messages.common.collection.results;
 const translateLibrary = createTranslator({ locale: "uk", messages, namespace: "books.library" });
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 const FILTER_TRIGGER = new RegExp(`^${filterCopy.trigger}`);
@@ -218,6 +221,10 @@ function regionBusyState(element: HTMLElement) {
   return element.closest("[aria-busy]")?.getAttribute("aria-busy");
 }
 
+function removeFilterName(label: string): string {
+  return filterCopy.removeFilter.replace("{label}", label);
+}
+
 function renderLibrary(scope: "all" | "my", searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
@@ -346,7 +353,7 @@ describe("BooksLibrary inverted range", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Скинути діапазон" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText("40").length).toBeGreaterThan(0));
-    expect(screen.queryByText(library.loading)).not.toBeInTheDocument();
+    expect(screen.queryByText(collectionResults.loading)).not.toBeInTheDocument();
     expect(listRequests()).toHaveLength(0);
   });
 
@@ -448,8 +455,8 @@ describe("BooksLibrary advanced filters", () => {
 });
 
 describe("BooksLibrary refreshing results", () => {
-  it("dims only the previous books and swaps the counter for the loading label while a search loads", async () => {
-    const settledCounter = translateLibrary("counter", { shown: 1, total: 1 });
+  it("dims only the previous books and swaps the count for the updating status while a search loads", async () => {
+    const settledCounter = translateLibrary("results.total", { count: 1 });
     const previousTitle = makeBookView().title;
     mockHeldSearch();
     renderLibrary("all");
@@ -461,7 +468,7 @@ describe("BooksLibrary refreshing results", () => {
     await waitFor(() =>
       expect(regionBusyState(screen.getByRole("heading", { name: previousTitle }))).toBe("true"),
     );
-    const status = screen.getByText(library.loading);
+    const status = screen.getByText(collectionResults.updating);
     expect(status.closest('[aria-busy="true"]')).toBeNull();
     expect(screen.queryByText(settledCounter)).not.toBeInTheDocument();
     const search = screen.getByRole("textbox", { name: library.search.label });
@@ -639,5 +646,62 @@ describe("BooksLibrary empty base", () => {
     expect(
       await screen.findByRole("heading", { name: library.noSearchResults.title }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("BooksLibrary my-library owner scope", () => {
+  it("shows no chip and no filter count for a wishlist owner the scope ignores", async () => {
+    mockApi();
+    renderLibrary("my", "?owner=want_to_buy");
+
+    expect(await screen.findByRole("button", { name: filterCopy.trigger })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: filterCopy.activeLabel })).not.toBeInTheDocument();
+  });
+
+  it("chips only the owner values the scope allows", async () => {
+    mockApi();
+    renderLibrary("my", "?owner=want_to_buy,lent_to_someone");
+
+    const chips = await screen.findByRole("group", { name: filterCopy.activeLabel });
+    const lentChip = removeFilterName(ownerOptions.lent_to_someone);
+    const wishlistChip = removeFilterName(ownerOptions.want_to_buy);
+
+    expect(within(chips).getByRole("button", { name: lentChip })).toBeInTheDocument();
+    expect(within(chips).queryByRole("button", { name: wishlistChip })).not.toBeInTheDocument();
+  });
+
+  it("asks the list only for the owner values the scope allows", async () => {
+    mockApi();
+    renderLibrary("my", "?owner=want_to_buy,lent_to_someone");
+
+    await waitFor(() => expect(listRequests()).not.toHaveLength(0));
+    expect(listRequests().at(-1)?.searchParams.getAll("owner")).toEqual(["lent_to_someone"]);
+  });
+});
+
+describe("BooksLibrary clear all", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("drops a pending search draft and never commits it once everything is cleared", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    mockApi();
+    renderLibrary("all", "?format=paper");
+    const search = await screen.findByRole("textbox", { name: library.search.label });
+    const chips = await screen.findByRole("group", { name: filterCopy.activeLabel });
+
+    await user.type(search, "дюна");
+    await user.click(within(chips).getByRole("button", { name: filterCopy.clearAll }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    await waitFor(() => expect(listRequests().at(-1)?.searchParams.getAll("format")).toEqual([]));
+    expect(search).toHaveValue("");
+    expect(listRequests().filter((url) => url.searchParams.has("q"))).toEqual([]);
   });
 });

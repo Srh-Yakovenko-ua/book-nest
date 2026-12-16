@@ -5,6 +5,7 @@ import type { UrlUpdateEvent } from "nuqs/adapters/testing";
 
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -19,6 +20,7 @@ import {
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { BOOK_NOTES_TAB } from "../model/book-notes-tab-query";
+import { notesResults } from "../model/notes-results";
 import { useBookNotesTabQuery } from "../model/use-book-notes-tab-query";
 import { BookNotesToolbar } from "./book-notes-toolbar";
 
@@ -54,6 +56,7 @@ const COPY = {
   category: messages.notes.categories,
   characterHint: messages.notes.archive.advancedFilters.fields.character.hint,
   characters: messages.notes.archive.advancedFilters.sections.character,
+  clearAll: messages.common.filters.clearAll,
   clearDraft: messages.common.filters.reset,
   filters: messages.common.filters.trigger,
   filtersDescription: messages.notes.bookTab.filtersDescription,
@@ -63,8 +66,8 @@ const COPY = {
   searchClear: messages.notes.archive.toolbar.searchClear,
   searchPlaceholder: messages.notes.bookTab.searchPlaceholder,
   sort: messages.notes.archive.sort,
-  sortLabel: messages.notes.archive.toolbar.sortLabel,
-  view: messages.notes.archive.view.label,
+  sortLabel: messages.common.collection.sort.label,
+  view: messages.common.collection.view.label,
 } as const;
 
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
@@ -75,8 +78,16 @@ let respondToFacets: () => Promise<Response>;
 
 function BookToolbar() {
   const query = useBookNotesTabQuery(BOOK_ID);
-  useNotesArchiveList(query.listParams);
-  return <BookNotesToolbar bookId={BOOK_ID} query={query} />;
+  const notes = useNotesArchiveList(query.listParams);
+  return (
+    <BookNotesToolbar
+      bookId={BOOK_ID}
+      onClearAll={query.clearAll}
+      query={query}
+      results={notesResults({ baseTotal: null, hasCriteria: query.hasActiveFilters, list: notes })}
+      searchResetKey={0}
+    />
+  );
 }
 
 function facetRequestCategories(): string[][] {
@@ -153,7 +164,7 @@ afterEach(() => {
 });
 
 describe("BookNotesToolbar", () => {
-  it("keeps one compact row of search, sort and filters without a title, view switch or add button", () => {
+  it("shows search, sort and filters without a title, view switch or add button", () => {
     renderToolbar();
 
     expect(screen.getByRole("textbox", { name: COPY.search })).toHaveAttribute(
@@ -225,6 +236,47 @@ describe("BookNotesToolbar", () => {
     expect(
       screen.getByRole("button", { name: translateFilters("triggerCount", { count: 2 }) }),
     ).toBeInTheDocument();
+  });
+
+  it("counts only the applied advanced groups on the filters button, not the search or the quick filter", () => {
+    renderToolbar("?noteQ=дракон&noteFilter=pinned&noteSort=newest&noteCategory=plot");
+
+    expect(
+      screen.getByRole("button", { name: translateFilters("triggerCount", { count: 1 }) }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers clear all beside the results when a search and a quick filter have no chips", async () => {
+    const { events } = renderToolbar("?noteQ=дракон&noteFilter=pinned&noteSort=newest");
+    expect(screen.queryByRole("group", { name: COPY.activeFilters })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: COPY.clearAll }));
+
+    await waitFor(() => expect(lastUrl(events).get("noteQ")).toBeNull());
+    expect(lastUrl(events).get("noteFilter")).toBeNull();
+    expect(lastUrl(events).get("noteSort")).toBe("newest");
+    expect(screen.getByRole("textbox", { name: COPY.search })).toHaveFocus();
+  });
+
+  it("offers no clear all for a search alone because the search field clears it", () => {
+    renderToolbar("?noteQ=дракон");
+
+    expect(screen.getByRole("button", { name: COPY.searchClear })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.clearAll })).not.toBeInTheDocument();
+  });
+
+  it("offers no clear all for a quick filter alone because the all chip resets it", () => {
+    renderToolbar("?noteFilter=pinned");
+
+    expect(screen.queryByRole("button", { name: COPY.clearAll })).not.toBeInTheDocument();
+  });
+
+  it("keeps clear all inside the chips row when advanced filters are applied", () => {
+    renderToolbar("?noteQ=дракон&noteFilter=pinned&noteCategory=plot");
+
+    const active = within(screen.getByRole("group", { name: COPY.activeFilters }));
+    expect(active.getByRole("button", { name: COPY.clearAll })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: COPY.clearAll })).toHaveLength(1);
   });
 
   it("opens the book filters with a category and a character section", async () => {
@@ -435,5 +487,33 @@ describe("BookNotesToolbar", () => {
         .filter((url) => url.searchParams.get("search") === "дракон")
         .map((url) => url.searchParams.getAll("category")),
     ).toEqual([[]]);
+  });
+});
+
+describe("BookNotesToolbar page search", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("commits a single-digit page number 300 ms after it is typed", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { events } = renderToolbar("?tab=notes");
+
+    await user.type(screen.getByRole("textbox", { name: COPY.search }), "7");
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(events.some((event) => event.searchParams.has("noteQ"))).toBe(false);
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await waitFor(() => expect(lastUrl(events).get("noteQ")).toBe("7"));
+    await waitFor(() =>
+      expect(requestsTo("/api/notes/books").map((url) => url.searchParams.get("search"))).toContain(
+        "7",
+      ),
+    );
   });
 });

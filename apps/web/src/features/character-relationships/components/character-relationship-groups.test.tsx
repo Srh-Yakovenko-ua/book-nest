@@ -11,6 +11,7 @@ import type {
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ComponentProps } from "react";
 
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,7 +64,10 @@ type SymmetricItem = {
 
 const copy = messages.relationships;
 const activeFilters = messages.common.filters;
+const collectionCopy = messages.common.collection;
 const openGraphLabel = messages.characters.viewModes.openGraph;
+
+const translate = createTranslator({ locale: "uk", messages, namespace: "relationships" });
 
 const BOOKS = {
   context: RELATIONSHIP_FIXTURE.book,
@@ -181,6 +185,12 @@ function lastUrl(events: UrlUpdateEvent[]): URLSearchParams {
   return event.searchParams;
 }
 
+function noResultsAction(name: string): HTMLElement {
+  const action = screen.getAllByRole("button", { name }).at(-1);
+  if (action === undefined) throw new Error(`no no-results action named ${name}`);
+  return action;
+}
+
 function removeChipLabel(label: string): string {
   return activeFilters.removeFilter.replace("{label}", label);
 }
@@ -288,7 +298,7 @@ describe("CharacterRelationshipGroups cards", () => {
     expect(card.getAllByText(copy.types.rival_of)).toHaveLength(1);
   });
 
-  it("summarizes the characters and relationships of the whole result, not of the loaded groups", async () => {
+  it("counts the characters and relationships of the whole result, not of the loaded groups", async () => {
     respondToGroups = () =>
       json(
         makeRelationshipGroupsPage([GROUPS.ciri, GROUPS.yennefer], {
@@ -300,10 +310,37 @@ describe("CharacterRelationshipGroups cards", () => {
 
     renderGroups();
 
-    expect(await screen.findByText("5 персонажів · 12 зв’язків")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translate("results.characters.partial", { loaded: 2, total: 5 })),
+    ).toBeInTheDocument();
+    expect(screen.getByText(translate("list.count", { count: 12 }))).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: copy.groups.heading }),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    { characters: 1, groups: [GROUPS.yennefer] },
+    { characters: 2, groups: [GROUPS.ciri, GROUPS.yennefer] },
+  ])("uses the plural form for $characters loaded characters", async ({ characters, groups }) => {
+    respondToGroups = () => json(makeRelationshipGroupsPage(groups));
+
+    renderGroups();
+
+    expect(
+      await screen.findByText(translate("results.characters.total", { count: characters })),
+    ).toBeInTheDocument();
+  });
+
+  it("names the found characters and their relationships for a search", async () => {
+    respondToGroups = () => json(makeRelationshipGroupsPage([GROUPS.ciri, GROUPS.yennefer]));
+
+    renderGroups({ search: "?relQ=Цірі" });
+
+    expect(
+      await screen.findByText(translate("results.characters.found", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(screen.getByText(translate("list.count", { count: 3 }))).toBeInTheDocument();
   });
 });
 
@@ -395,7 +432,7 @@ describe("CharacterRelationshipGroups header", () => {
     {
       name: "while the groups load",
       reply: () => new Promise<Response>(() => {}),
-      settled: () => screen.findByText(copy.list.loading),
+      settled: () => screen.findByText(collectionCopy.results.loading),
     },
     {
       name: "when the groups fail to load",
@@ -475,7 +512,7 @@ describe("CharacterRelationshipGroups empty scope", () => {
 
     renderGroups({ scope: SCOPES.inBook, search: "?relQ=Цірі", unfilteredTotal: 0 });
 
-    await screen.findByText(copy.list.loading);
+    await screen.findByText(collectionCopy.results.loading);
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
   });
 
@@ -484,40 +521,51 @@ describe("CharacterRelationshipGroups empty scope", () => {
 
     renderGroups({ onCreate: vi.fn<() => void>(), scope: SCOPES.inBook, unfilteredTotal: 4 });
 
-    await screen.findByText(copy.list.loading);
+    await screen.findByText(collectionCopy.results.loading);
     expect(screen.getByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
     expect(screen.getByRole("toolbar", { name: copy.toolbar.categoriesLabel })).toBeInTheDocument();
   });
 });
 
 describe("CharacterRelationshipGroups announcements without results", () => {
-  it.each<{ name: string; scope?: RelationshipScope; search?: string; title: string }>([
+  it.each<{
+    announcement: string;
+    name: string;
+    scope?: RelationshipScope;
+    search?: string;
+    title: string;
+  }>([
     {
-      name: "a book without relationships",
+      announcement: copy.list.empty.character.bookTitle,
+      name: "the shown title of a book without relationships",
       scope: SCOPES.inBook,
       title: copy.list.empty.character.bookTitle,
     },
     {
-      name: "a character without relationships",
+      announcement: copy.list.empty.character.title,
+      name: "the shown title of a character without relationships",
       title: copy.list.empty.character.title,
     },
     {
-      name: "filters that match nothing",
+      announcement: collectionCopy.results.empty,
+      name: "the empty results of filters that match nothing",
       search: "?relCat=conflict",
       title: copy.groups.noResults.filters.title,
     },
     {
-      name: "a search that matches nothing",
+      announcement: collectionCopy.results.empty,
+      name: "the empty results of a search that matches nothing",
       search: "?relQ=дракон",
       title: copy.groups.noResults.search.title,
     },
-  ])("announces the shown title of $name", async ({ scope, search, title }) => {
+  ])("announces $name", async ({ announcement, scope, search, title }) => {
     respondToGroups = () => json(makeRelationshipGroupsPage([]));
 
     renderGroups({ scope, search });
 
     expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
-    expect(screen.getByText(title, { selector: "[role='status']" })).toBeInTheDocument();
+    const announced = screen.getAllByRole("status").map((region) => region.textContent ?? "");
+    expect(announced.join(" ")).toContain(announcement);
   });
 });
 
@@ -534,28 +582,48 @@ describe("CharacterRelationshipGroups no results", () => {
     expect(categoryChip(copy.categories.conflict, 0)).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("removes a chosen category that matches nothing through its own chip", async () => {
+    const events: UrlUpdateEvent[] = [];
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+    renderGroups({
+      onUrlUpdate: (event) => events.push(event),
+      search: "?relCat=conflict&relSort=name_desc",
+    });
+    await screen.findByRole("heading", { name: copy.groups.noResults.filters.title });
+
+    await userEvent.click(categoryChip(copy.categories.conflict, 0));
+
+    await waitFor(() =>
+      expect(Object.fromEntries(lastUrl(events))).toEqual({ relSort: "name_desc" }),
+    );
+  });
+
   it.each([
     {
+      action: collectionCopy.search.clear,
       criteria: "relQ=дракон",
       name: "only the search",
-      reason: copy.groups.noResults.search,
+      title: copy.groups.noResults.search.title,
     },
     {
+      action: activeFilters.clearAll,
       criteria: "relCat=conflict&relCanon=true",
       name: "every filter",
-      reason: copy.groups.noResults.filters,
+      title: copy.groups.noResults.filters.title,
     },
     {
+      action: activeFilters.clearAll,
       criteria: `relBook=${BOOKS.other.id}`,
       name: "a book filter left over in the URL",
-      reason: copy.groups.noResults.filters,
+      title: copy.groups.noResults.filters.title,
     },
     {
+      action: activeFilters.clearAll,
       criteria: `relQ=дракон&relStatus=ended&relBook=${BOOKS.other.id}`,
       name: "the search together with every filter",
-      reason: copy.groups.noResults.searchAndFilters,
+      title: copy.groups.noResults.searchAndFilters.title,
     },
-  ])("clears $name and keeps the chosen book and the sort", async ({ criteria, reason }) => {
+  ])("clears $name and keeps the chosen book and the sort", async ({ action, criteria, title }) => {
     const events: UrlUpdateEvent[] = [];
     respondToGroups = () => json(makeRelationshipGroupsPage([]));
     renderGroups({
@@ -563,9 +631,9 @@ describe("CharacterRelationshipGroups no results", () => {
       scope: SCOPES.inBook,
       search: `?relContext=${BOOKS.context.id}&relSort=name_desc&${criteria}`,
     });
-    await screen.findByRole("heading", { name: reason.title });
+    await screen.findByRole("heading", { name: title });
 
-    await userEvent.click(screen.getByText(reason.clear, { selector: "button" }));
+    await userEvent.click(noResultsAction(action));
 
     await waitFor(() =>
       expect(Object.fromEntries(lastUrl(events))).toEqual({
@@ -616,6 +684,17 @@ describe("CharacterRelationshipGroups active filter chips", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: activeFilters.clearAll })).not.toBeInTheDocument();
   });
+
+  it("shows a sheet filter as a chip but neither the search nor a chosen category", async () => {
+    renderGroups({ search: "?relQ=Цірі&relCat=conflict&relCanon=true" });
+    await findCard(PEOPLE.ciri.name);
+
+    const chips = within(screen.getByRole("group", { name: activeFilters.activeLabel }));
+    expect(chips.getAllByRole("button")).toEqual([
+      chips.getByRole("button", { name: removeChipLabel(copy.filters.canonical.canonical) }),
+      chips.getByRole("button", { name: activeFilters.clearAll }),
+    ]);
+  });
 });
 
 describe("CharacterRelationshipGroups all categories chip", () => {
@@ -640,6 +719,20 @@ describe("CharacterRelationshipGroups all categories chip", () => {
     await waitFor(() => expect(lastUrl(events).has("relCat")).toBe(false));
     expect(lastUrl(events).get("relType")).toBe("enemy_of");
     expect(lastUrl(events).get("relSort")).toBe("name_desc");
+  });
+
+  it("keeps several chosen categories together under the one relCat key", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderGroups({ onUrlUpdate: (event) => events.push(event) });
+    await findCard(PEOPLE.ciri.name);
+
+    await userEvent.click(categoryChip(copy.categories.social, 1));
+    await userEvent.click(categoryChip(copy.categories.conflict, 2));
+
+    await waitFor(() => expect(lastUrl(events).get("relCat")).toBe("social,conflict"));
+    expect(categoryChip(copy.categories.social, 1)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryChip(copy.categories.conflict, 2)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryChip(copy.groups.allCategories, 3)).toHaveAttribute("aria-pressed", "false");
   });
 });
 

@@ -90,13 +90,8 @@ function lastUrl(events: UrlUpdateEvent[]): Record<string, string> {
   return Object.fromEntries(event.searchParams);
 }
 
-function searchChip(query: string): string {
-  return copy.groups.chips.search.replace("{query}", query);
-}
-
 describe("useRelationshipFilterChips labels", () => {
   it.each([
-    { label: copy.categories.family, name: "category", search: "relCat=family" },
     { label: copy.types.ally_of, name: "type", search: "relType=ally_of" },
     { label: copy.statuses.ended, name: "status", search: "relStatus=ended" },
     { label: copy.filters.canonical.canonical, name: "canonical", search: "relCanon=true" },
@@ -110,17 +105,6 @@ describe("useRelationshipFilterChips labels", () => {
       label: messages.common.filters.unavailable.book,
       name: "unknown book",
       search: `relBook=${RELATIONSHIP_FIXTURE.secondBook.id}`,
-    },
-    {
-      label: searchChip("Цірі Ґеральт"),
-      name: "search with extra spaces",
-      search: new URLSearchParams({ relQ: "  Цірі   Ґеральт  " }).toString(),
-    },
-    { label: searchChip("Ге"), name: "two-character search", search: "relQ=Ге" },
-    {
-      label: searchChip("ц".repeat(100)),
-      name: "100-character search",
-      search: `relQ=${"ц".repeat(100)}`,
     },
   ])("shows a single $name chip", ({ label, search }) => {
     expect(labelsFrom({ search })).toEqual([label]);
@@ -142,14 +126,12 @@ describe("useRelationshipFilterChips labels", () => {
     ).toEqual([RELATIONSHIP_FIXTURE.secondBook.title]);
   });
 
-  it("shows one chip for every category, type and status value", () => {
+  it("shows one chip for every type and status value and none for the categories", () => {
     expect(
       labelsFrom({
         search: "relCat=family,romantic&relType=ally_of,friend_of&relStatus=active,ended",
       }),
     ).toEqual([
-      copy.categories.family,
-      copy.categories.romantic,
       copy.types.ally_of,
       copy.types.friend_of,
       copy.statuses.active,
@@ -160,11 +142,16 @@ describe("useRelationshipFilterChips labels", () => {
 
 describe("useRelationshipFilterChips without a chip", () => {
   it.each([
-    { name: "one character", relQ: "Ц" },
-    { name: "one character between spaces", relQ: "  Ц  " },
-    { name: "101 characters", relQ: "ц".repeat(101) },
-  ])("shows no search chip for a query of $name", ({ relQ }) => {
-    expect(labelsFrom({ search: new URLSearchParams({ relQ }).toString() })).toEqual([]);
+    { name: "a two-character search", search: "relQ=Ге" },
+    {
+      name: "a search with extra spaces",
+      search: new URLSearchParams({ relQ: "  Цірі   Ґеральт  " }).toString(),
+    },
+    { name: "a 100-character search", search: `relQ=${"ц".repeat(100)}` },
+    { name: "a single category", search: "relCat=family" },
+    { name: "a search with two categories", search: "relQ=Цірі&relCat=family,romantic" },
+  ])("shows no chip for $name, which its own control already shows", ({ search }) => {
+    expect(labelsFrom({ search })).toEqual([]);
   });
 
   it("shows no chip when only the sort is chosen", () => {
@@ -203,22 +190,6 @@ describe("useRelationshipFilterChips removal", () => {
     });
 
     await waitFor(() => expect(lastUrl(events)).toEqual(remaining));
-  });
-
-  it("removes the search and keeps the filters", async () => {
-    const { events, result } = chipsFrom({ search: `relQ=Цірі&${REMOVAL_SEARCH}` });
-
-    act(() => {
-      chipLabelled(result.current, searchChip("Цірі")).onRemove();
-    });
-
-    await waitFor(() =>
-      expect(lastUrl(events)).toEqual({
-        relCanon: "false",
-        relStatus: "ended",
-        relType: "ally_of,friend_of",
-      }),
-    );
   });
 
   it("removes the book and keeps the other filters", async () => {

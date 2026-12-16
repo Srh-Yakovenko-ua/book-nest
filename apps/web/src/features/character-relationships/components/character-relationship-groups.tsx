@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Fragment, useRef } from "react";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
+import { collectionResultsStatus } from "@/lib/collection-results";
 
 import type { RelationshipActions, RelationshipBookOption } from "../model/relationship-adapter";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
@@ -17,9 +17,9 @@ import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useAddButtonFocusReturn } from "../model/use-add-button-focus-return";
 import { useRelationshipCategoryCounts } from "../model/use-relationship-category-counts";
-import { useRelationshipFilterChips } from "../model/use-relationship-filter-chips";
 import { useRelationshipGroupsEmptyTitles } from "../model/use-relationship-groups-empty-titles";
 import { useRelationshipListQuery } from "../model/use-relationship-list-query";
+import { useRelationshipListReset } from "../model/use-relationship-list-reset";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
 import { CharacterRelationshipGroupsContent } from "./character-relationship-groups-content";
 import { CharacterRelationshipGroupsHeader } from "./character-relationship-groups-header";
@@ -50,8 +50,8 @@ export function CharacterRelationshipGroups({
   const resultsStartRef = useRef<HTMLElement>(null);
   const { addButtonRef, awaitReturnedFocus } = useAddButtonFocusReturn(resultsStartRef);
   const query = useRelationshipListQuery(scope);
+  const { searchInputRef, ...reset } = useRelationshipListReset(query);
   const groupsQuery = useRelationshipGroups({ criteria: query.criteria, scope });
-  const chips = useRelationshipFilterChips({ bookOptions, query });
   const emptyTitles = useRelationshipGroupsEmptyTitles({ scope, state: query.state });
   const scopeKey = toRelationshipScopeKey(scope);
   const categoryCounts = useRelationshipCategoryCounts({
@@ -60,7 +60,8 @@ export function CharacterRelationshipGroups({
     scopeKey,
   });
 
-  const groups = groupsQuery.data?.groups ?? [];
+  const groupsResult = groupsQuery.data;
+  const groups = groupsResult?.groups ?? [];
   const view = toRelationshipListView({
     hasActiveCriteria: query.hasActiveCriteria && unfilteredTotal !== 0,
     list: {
@@ -94,14 +95,13 @@ export function CharacterRelationshipGroups({
         addButtonRef={addButtonRef}
         emptyTitles={emptyTitles}
         onCreate={onCreate}
-        relationshipCount={groupsQuery.data?.relationshipCount ?? 0}
-        totalCount={groupsQuery.data?.totalCount ?? groups.length}
         view={view}
       />
       {contextControl}
       <Fragment key={scope.contextBookId ?? "global"}>
         {view === "emptyScope" ? null : (
           <RelationshipListToolbar
+            bookOptions={bookOptions}
             categoryChips={{
               allLabel: t("allCategories"),
               counts: categoryCounts.counts,
@@ -110,8 +110,19 @@ export function CharacterRelationshipGroups({
                 visibilityBasis: categoryCounts.visibilityBasis,
               }),
             }}
-            footer={<ActiveFilters chips={chips} onClearAll={query.clearCriteria} />}
+            onClearCriteria={reset.clearCriteria}
             query={query}
+            results={{
+              counts: {
+                filteredTotal: groupsResult?.totalCount,
+                loadedCount: groupsResult === undefined ? undefined : groups.length,
+              },
+              relationshipCount: groupsResult?.relationshipCount,
+              status: collectionResultsStatus(groupsQuery),
+              unit: "characters",
+            }}
+            searchInputRef={searchInputRef}
+            searchResetKey={reset.searchResetKey}
           />
         )}
         <CharacterRelationshipGroupsContent
@@ -120,6 +131,7 @@ export function CharacterRelationshipGroups({
           emptyTitles={emptyTitles}
           groups={groups}
           groupsQuery={groupsQuery}
+          noResultsReset={reset.noResultsReset}
           onCreate={onCreate === undefined ? undefined : createFirst}
           onOpen={openDetails}
           query={query}

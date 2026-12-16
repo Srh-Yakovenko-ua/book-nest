@@ -23,15 +23,6 @@ export function useLoanContactsFilterChips({
 
   const chips: ActiveFilterChip[] = [];
 
-  const search = state.q.trim();
-  if (search !== "") {
-    chips.push({
-      key: "q",
-      label: t("search", { query: search }),
-      onRemove: () => void setState({ q: null }),
-    });
-  }
-
   if (state.status !== LOAN_CONTACTS_STATUS_DEFAULT) {
     const statusLabel = tFilters(`statusOptions.${state.status}`);
     chips.push({

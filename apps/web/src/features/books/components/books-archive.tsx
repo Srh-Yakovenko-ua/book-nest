@@ -7,9 +7,9 @@ import { useState } from "react";
 
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
 import { useGenres } from "@/features/genres";
 import { Link } from "@/i18n/navigation";
+import { collectionResultsStatus } from "@/lib/collection-results";
 
 import type { LibraryPresence } from "../api/use-library-presence";
 import type { LibraryBook } from "../model/library-book";
@@ -23,7 +23,6 @@ import { useSelectedTagsLookup } from "../api/use-tags-search";
 import { useLibraryActions } from "../hooks/use-library-actions";
 import { useLibraryBookLabels } from "../hooks/use-library-book-labels";
 import { toLibraryBook } from "../model/library-book";
-import { LIBRARY_SORT_ORDER } from "../model/library-query";
 import {
   activeQuickFilter,
   quickFilterPatch,
@@ -34,7 +33,6 @@ import { useLibraryQuery } from "../model/use-library-query";
 import { LibraryAdvancedFilters } from "./library-advanced-filters";
 import { LibraryArchiveView } from "./library-archive-view";
 import { LibraryQuickFilters } from "./library-quick-filters";
-import { LibrarySearchInput } from "./library-search-input";
 
 type BooksArchiveProps = {
   emptyState: EmptyStateEntry;
@@ -61,9 +59,9 @@ export function BooksArchive({
 }: BooksArchiveProps) {
   const t = useTranslations("books.library");
   const tCover = useTranslations("books.cover");
-  const tSortOptions = useTranslations("books.library.sort.options");
 
   const library = useLibraryQuery(scope, publisherContext);
+  const booksQuery = useLibraryBooks(library.listParams);
   const {
     data,
     fetchNextPage,
@@ -76,7 +74,7 @@ export function BooksArchive({
     isRefetchError,
     isRefetching,
     refetch,
-  } = useLibraryBooks(library.listParams);
+  } = booksQuery;
   const quickCounts = useLibraryQuickCounts(toLibraryQuickCountsParams(library.listParams, scope));
   const overview = useLibraryOverview(scope, publisherContext);
   const genres = useGenres();
@@ -112,37 +110,20 @@ export function BooksArchive({
       resolveEntityName,
       resolveTag: (id) => selectedTags.tags.get(id),
     },
+    scope,
     setState: library.setState,
     state: library.state,
   });
 
   const pages = data?.pages ?? [];
-  const totalCount = pages[0]?.totalCount ?? 0;
   const books: LibraryBook[] = pages
     .flatMap((page) => page.items)
     .map((book) => toLibraryBook(book, labels));
   const summary = overview.data?.summary;
 
-  const noSearchResultsState: EmptyStateEntry = {
-    desc: t("noSearchResults.description"),
-    illu: "empty-search",
-    illuSize: "sm",
-    primary: { icon: "x", label: t("noSearchResults.clearSearch") },
-    title: t("noSearchResults.title"),
-  };
-
-  const noFilteredResultsState: EmptyStateEntry = {
-    desc: t("noFilteredResults.description"),
-    illu: "empty-search",
-    primary: { icon: "x", label: t("noFilteredResults.clearFilters") },
-    secondary: { icon: "refresh", label: t("noFilteredResults.clearAll") },
-    title: t("noFilteredResults.title"),
-  };
-
   return (
     <LibraryArchiveView
       actions={actions}
-      activeFilters={<ActiveFilters chips={filterChips} onClearAll={library.clearAll} />}
       advancedFilters={
         <LibraryAdvancedFilters
           onRememberEntity={rememberEntity}
@@ -155,11 +136,12 @@ export function BooksArchive({
       }
       allShownLabel={t("allShown")}
       books={books}
-      counterLabel={t("counter", { shown: books.length, total: totalCount })}
       coverViewLabel={tCover("viewer.open")}
       emptyState={emptyState}
       emptyStatePrecondition={emptyStatePrecondition}
       errorState={errorState}
+      filterChips={filterChips}
+      filteredTotal={pages[0]?.totalCount}
       hasActiveFilters={library.hasActiveFilters}
       hasActiveSearch={library.hasActiveSearch}
       hasNextPage={hasNextPage}
@@ -173,17 +155,14 @@ export function BooksArchive({
       libraryTotal={summary?.total ?? 0}
       libraryTotalLoading={overview.isPending || overview.isLoadingError}
       linkComponent={Link}
-      loadingLabel={t("loading")}
       loadMoreErrorLabel={t("loadMoreError")}
-      noFilteredResultsState={noFilteredResultsState}
-      noSearchResultsState={noSearchResultsState}
       onAddBook={onAddBook}
       onClearAll={library.clearAll}
-      onClearFilters={library.clearFilters}
       onClearSearch={library.clearSearch}
       onEmptySecondary={onEmptySecondary}
       onLoadMore={() => void fetchNextPage()}
       onRetry={() => void refetch()}
+      onSearch={library.setSearch}
       onSortChange={library.setSort}
       onViewChange={library.setView}
       quickFilters={
@@ -198,20 +177,13 @@ export function BooksArchive({
       refetchError={
         isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
       }
-      searchControl={
-        <LibrarySearchInput
-          onClear={library.clearSearch}
-          onSearch={library.setSearch}
-          value={library.state.q}
-        />
-      }
+      resultsStatus={collectionResultsStatus(booksQuery)}
+      search={library.state.q}
       showPublisher={publisherContext === undefined}
       sidebar={sidebar}
       sort={library.sort}
-      sortLabel={t("sort.label")}
-      sortOptions={LIBRARY_SORT_ORDER.map((value) => ({ label: tSortOptions(value), value }))}
+      sortDefault={library.sortDefault}
       view={library.view}
-      viewLabels={{ grid: t("view.grid"), label: t("view.label"), list: t("view.list") }}
     />
   );
 }

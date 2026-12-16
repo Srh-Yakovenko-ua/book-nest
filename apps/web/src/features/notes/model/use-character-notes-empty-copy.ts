@@ -20,7 +20,7 @@ type CharacterNotesEmptyCopyInput = {
 const EMPTY_SCOPE_TITLE_KEYS = {
   book: "bookTitle",
   global: "title",
-  subset: "title",
+  subset: "subsetTitle",
 } as const satisfies Record<CharacterNotesTabScope["kind"], string>;
 
 export function useCharacterNotesEmptyCopy({
@@ -28,6 +28,7 @@ export function useCharacterNotesEmptyCopy({
   scopeKind,
 }: CharacterNotesEmptyCopyInput): CharacterNotesEmptyCopy {
   const t = useTranslations("notes");
+  const tFilters = useTranslations("common.filters");
 
   return {
     library: {
@@ -43,9 +44,7 @@ export function useCharacterNotesEmptyCopy({
       illu: "empty-search",
       primary: {
         icon: "x",
-        label: hasFiltersBesidesSearch
-          ? t("characterTab.emptySearch.clearAll")
-          : t("archive.toolbar.searchClear"),
+        label: hasFiltersBesidesSearch ? tFilters("clearAll") : t("archive.toolbar.searchClear"),
       },
       title: t("characterTab.emptySearch.title"),
     },

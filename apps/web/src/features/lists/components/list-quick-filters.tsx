@@ -25,19 +25,16 @@ export function ListQuickFilters({ counts, onSelect, value }: ListQuickFiltersPr
   }));
 
   return (
-    <div className="-mx-1 -my-1 no-scrollbar overflow-x-auto px-1 py-1">
-      <ChipGroup
-        className="flex-nowrap"
-        label={t("label")}
-        mode="single"
-        onValueChange={(next) => {
-          const match = LIST_QUICK_FILTER_KEYS.find((key) => key === next);
-          if (match !== undefined) onSelect(match);
-        }}
-        options={options}
-        size="sm"
-        value={value ?? ""}
-      />
-    </div>
+    <ChipGroup
+      label={t("label")}
+      mode="single"
+      onValueChange={(next) => {
+        const match = LIST_QUICK_FILTER_KEYS.find((key) => key === next);
+        if (match !== undefined) onSelect(match);
+      }}
+      options={options}
+      size="sm"
+      value={value ?? ""}
+    />
   );
 }

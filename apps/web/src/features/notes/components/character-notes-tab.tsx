@@ -6,8 +6,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Fragment, useRef, useState } from "react";
 
-import type { ActiveFilterChip } from "@/components/catalog/active-filters";
-
+import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -15,10 +14,7 @@ import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { assertNever } from "@/lib/assert-never";
 
-import type {
-  CharacterNotesToolbar,
-  CharacterNotesToolbarCounter,
-} from "../model/character-notes-chrome";
+import type { CharacterNotesToolbar } from "../model/character-notes-chrome";
 import type { NoteCharacterContext } from "../model/note-characters";
 import type { NotesArchiveListState } from "../model/notes-archive-list-state";
 import type { CharacterNotesTabScope } from "../model/use-character-notes-tab-query";
@@ -27,19 +23,18 @@ import type { NoteFormTarget } from "./note-form-dialog";
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
 import { characterNotesChrome } from "../model/character-notes-chrome";
-import { noteBookTitlesOf } from "../model/note-characters";
 import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
+import { NOTES_ARCHIVE } from "../model/notes-archive-query";
+import { notesResults } from "../model/notes-results";
 import { useCharacterNotesEmptyCopy } from "../model/use-character-notes-empty-copy";
 import { useCharacterNotesTabQuery } from "../model/use-character-notes-tab-query";
-import { CharacterNotesResultsStatus } from "./character-notes-results-status";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
-import { NotesArchiveToolbar, NotesArchiveToolbarSkeleton } from "./notes-archive-toolbar";
+import { NotesArchiveToolbar } from "./notes-archive-toolbar";
 
 type CharacterNotesTabProps = {
   context: NoteCharacterContext;
   contextControl: ReactNode;
-  onClearBookSubset: () => void;
   scope: CharacterNotesTabScope;
   unfilteredTotal: Nullable<number>;
 };
@@ -71,18 +66,17 @@ export function characterNoteCreateTarget(context: NoteCharacterContext): NoteFo
 export function CharacterNotesTab({
   context,
   contextControl,
-  onClearBookSubset,
   scope,
   unfilteredTotal,
 }: CharacterNotesTabProps) {
   const t = useTranslations("notes.characterTab");
   const tArchive = useTranslations("notes.archive");
-  const tCommon = useTranslations("common");
   const headingRef = useRef<Nullable<HTMLHeadingElement>>(null);
   const addButtonRef = useRef<Nullable<HTMLButtonElement>>(null);
   const scopeKey = scopeKeyOf(scope);
   const [renderedScopeKey, setRenderedScopeKey] = useState(scopeKey);
   const [isCreateOpen, setCreateOpen] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const query = useCharacterNotesTabQuery(scope);
   const emptyCopy = useCharacterNotesEmptyCopy({
     hasFiltersBesidesSearch: query.hasFiltersBesidesSearch,
@@ -114,70 +108,49 @@ export function CharacterNotesTab({
     hasKnownContent: unfilteredTotal !== null && unfilteredTotal > 0,
     isPending: notes.isPending,
     listState,
-    totalCount,
   });
 
   function focusHeading() {
     headingRef.current?.focus({ preventScroll: true });
   }
 
-  function clearCriteria() {
+  function clearAll() {
     query.clearAll();
-    if (scope.kind === "subset") onClearBookSubset();
+    setSearchResetKey((key) => key + 1);
   }
 
-  function clearSearchCriteria() {
-    if (query.hasFiltersBesidesSearch) clearCriteria();
-    else query.setSearch("");
-  }
-
-  function bookSubsetChips(): ActiveFilterChip[] {
-    if (scope.kind !== "subset") return [];
-    const count = scope.bookIds.length;
-    const titles = noteBookTitlesOf({ bookIds: scope.bookIds, context });
-    return [
-      {
-        key: "bookSubset",
-        label:
-          titles.length === 0
-            ? t("selectedBooks.label", { count })
-            : t("selectedBooks.withTitles", { count, titles: titles.join(", ") }),
-        onRemove: onClearBookSubset,
-      },
-    ];
-  }
-
-  function counterLabel(counter: CharacterNotesToolbarCounter): Nullable<string> {
-    switch (counter.kind) {
-      case "none":
-        return null;
-      case "results":
-        return tArchive("counter", { shown: counter.shown, total: counter.total });
-      case "updating":
-        return tCommon("updating");
-      default:
-        return assertNever(counter);
-    }
+  function clearSearch() {
+    query.setSearch("");
+    setSearchResetKey((key) => key + 1);
   }
 
   function renderToolbar(toolbar: CharacterNotesToolbar) {
-    switch (toolbar.kind) {
-      case "hidden":
-        return null;
+    switch (toolbar) {
       case "shown":
         return (
           <RefocusRegion onFocusLost={focusHeading}>
             <NotesArchiveToolbar
-              counter={counterLabel(toolbar.counter)}
               draftScopeKey={filterDraftScopeKeyOf(scope)}
-              externalChips={bookSubsetChips()}
               facets={facets}
+              onClearAll={clearAll}
               query={query}
+              results={notesResults({ baseTotal: unfilteredTotal, hasCriteria, list: notes })}
+              searchResetKey={searchResetKey}
+              variant="detail"
             />
           </RefocusRegion>
         );
       case "skeleton":
-        return <NotesArchiveToolbarSkeleton hasViewSwitch={query.config.hasViewSwitch} />;
+        return (
+          <CollectionToolbarSkeleton
+            filters
+            quickFilters={NOTES_ARCHIVE.quickFilters.length}
+            results
+            search
+            sort
+            variant="detail"
+          />
+        );
       default:
         return assertNever(toolbar);
     }
@@ -193,8 +166,8 @@ export function CharacterNotesTab({
       }}
       emptyCopy={emptyCopy}
       onAddNote={() => setCreateOpen(true)}
-      onClearFilters={clearCriteria}
-      onClearSearch={clearSearchCriteria}
+      onClearFilters={clearAll}
+      onClearSearch={query.hasFiltersBesidesSearch ? clearAll : clearSearch}
       onLoadMore={() => void notes.fetchNextPage()}
       onRetry={withRetryFocus(() => void notes.refetch())}
       retryButtonRef={retryButtonRef}
@@ -214,23 +187,12 @@ export function CharacterNotesTab({
             </Button>
           ) : null
         }
-        description={
-          chrome.kind === "tools" && chrome.count !== null
-            ? t("count", { count: chrome.count })
-            : null
-        }
         id="character-notes-heading"
         ref={headingRef}
         title={t("title")}
       />
 
       {contextControl}
-
-      <CharacterNotesResultsStatus
-        emptyCopy={emptyCopy}
-        state={listState}
-        totalCount={totalCount}
-      />
 
       <Fragment key={scopeKey}>
         {chrome.kind === "tools" ? renderToolbar(chrome.toolbar) : null}

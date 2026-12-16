@@ -1,4 +1,4 @@
-import type { SeriesStatus, SeriesView } from "@app/shared";
+import type { Nullable, SeriesStatus, SeriesView } from "@app/shared";
 
 import type { FilterDimension } from "@/lib/filters/count-active-dimensions";
 
@@ -16,6 +16,8 @@ export type SeriesAdvancedFilters = {
   genres: string[];
   progressMax: null | number;
   progressMin: null | number;
+  reading: Nullable<SeriesReadingState>;
+  status: Nullable<SeriesStatus>;
 };
 
 export type SeriesAttentionFilter = "any" | SeriesAttentionReason;
@@ -102,11 +104,15 @@ export const EMPTY_SERIES_ADVANCED_FILTERS: SeriesAdvancedFilters = {
   genres: [],
   progressMax: null,
   progressMin: null,
+  reading: null,
+  status: null,
 };
 
 const seriesFieldsDimension = filterFieldsDimension<SeriesAdvancedFilters>;
 
 const SERIES_ADVANCED_FILTER_DIMENSIONS: readonly FilterDimension<SeriesAdvancedFilters>[] = [
+  seriesFieldsDimension({ id: "status", keys: ["status"] }),
+  seriesFieldsDimension({ id: "reading", keys: ["reading"] }),
   seriesFieldsDimension({ id: "progress", keys: ["progressMin", "progressMax"] }),
   seriesFieldsDimension({ id: "books", keys: ["booksMin", "booksMax"] }),
   seriesFieldsDimension({ id: "completeness", keys: ["completeness"] }),

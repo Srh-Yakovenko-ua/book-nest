@@ -36,6 +36,8 @@ let libraryTotal: number;
 let respondToOverview: () => Response;
 
 const library = messages.books.library;
+const collection = messages.common.collection;
+const filterCopy = messages.common.filters;
 
 const QUICK_COUNTS: LibraryQuickCounts = {
   all: 6,
@@ -111,6 +113,12 @@ function libraryOverview(total: number) {
   };
 }
 
+function listRequests(): URL[] {
+  return fetchMock.mock.calls
+    .map(([input]) => new URL(String(input), "http://localhost"))
+    .filter((url) => url.pathname === "/api/books");
+}
+
 function mockApi(favoritesSummary: () => Response = () => jsonResponse(FAVORITES_SUMMARY)) {
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "PATCH") return Promise.resolve(respondToBookUpdate());
@@ -154,6 +162,10 @@ function quickCountRequests(): URL[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
     .filter((url) => url.pathname === "/api/books/quick-counts");
+}
+
+function removeFilterName(label: string): string {
+  return filterCopy.removeFilter.replace("{label}", label);
 }
 
 function renderFavorites(searchParams = "") {
@@ -233,7 +245,77 @@ describe("FavoritesView inverted range", () => {
       screen.getByText(invalidRange.description.replace("{ranges}", invalidRange.ranges.year)),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Скинути діапазон" })).toBeInTheDocument();
-    expect(screen.queryByText(library.loading)).not.toBeInTheDocument();
+    expect(screen.queryByText(collection.results.loading)).not.toBeInTheDocument();
+  });
+});
+
+describe("FavoritesView sort", () => {
+  it("offers no sort reset while the favorites default order is selected", async () => {
+    mockApi();
+    renderFavorites();
+
+    const sort = await screen.findByRole("combobox", { name: collection.sort.label });
+    expect(sort).toHaveTextContent(library.sort.options.favorite_added_desc);
+    expect(screen.queryByRole("button", { name: collection.sort.reset })).not.toBeInTheDocument();
+  });
+
+  it("restores the favorites default order from the sort reset", async () => {
+    mockApi();
+    renderFavorites();
+    await userEvent.click(await screen.findByRole("combobox", { name: collection.sort.label }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: library.sort.options.title_asc }),
+    );
+    await waitFor(() => expect(listRequests().at(-1)?.searchParams.get("sort")).toBe("title_asc"));
+
+    await userEvent.click(screen.getByRole("button", { name: collection.sort.reset }));
+
+    await waitFor(() =>
+      expect(listRequests().at(-1)?.searchParams.get("sort")).toBe("favorite_added_desc"),
+    );
+    expect(screen.getByRole("combobox", { name: collection.sort.label })).toHaveTextContent(
+      library.sort.options.favorite_added_desc,
+    );
+    expect(screen.queryByRole("button", { name: collection.sort.reset })).not.toBeInTheDocument();
+  });
+
+  it("marks the favorites default order as picked in the mobile sort sheet", async () => {
+    mockApi();
+    renderFavorites();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: new RegExp(`^${collection.sort.label}: `) }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: collection.sort.sheetTitle });
+
+    expect(
+      within(sheet).getByRole("radio", { name: library.sort.mobile.options.favorite_added_desc }),
+    ).toBeChecked();
+  });
+});
+
+describe("FavoritesView forced scope", () => {
+  it("shows no favorite chip for a redundant isFavorite in the url", async () => {
+    mockApi();
+    renderFavorites("?isFavorite=true&format=paper");
+
+    const chips = await screen.findByRole("group", { name: filterCopy.activeLabel });
+    const paperChip = removeFilterName(messages.books.format.options.paper);
+    const favoriteChip = removeFilterName(library.activeFilters.favorite);
+
+    expect(within(chips).getByRole("button", { name: paperChip })).toBeInTheDocument();
+    expect(within(chips).queryByRole("button", { name: favoriteChip })).not.toBeInTheDocument();
+  });
+
+  it("commits a one-digit ISBN search and keeps the favorites scope on the request", async () => {
+    mockApi();
+    renderFavorites();
+
+    const search = await screen.findByRole("textbox", { name: library.search.label });
+    await userEvent.type(search, "9");
+
+    await waitFor(() => expect(listRequests().at(-1)?.searchParams.get("q")).toBe("9"));
+    expect(listRequests().at(-1)?.searchParams.get("isFavorite")).toBe("true");
   });
 });
 

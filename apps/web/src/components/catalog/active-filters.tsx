@@ -1,7 +1,7 @@
 "use client";
 
 import type { Nullable, TagColor } from "@app/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
@@ -31,6 +31,7 @@ type ActiveFiltersClearAllProps = {
 
 type ActiveFiltersProps = {
   chips: ActiveFilterChip[];
+  focusFallbackRef?: RefObject<Nullable<HTMLElement>>;
   onClearAll: () => void;
 };
 
@@ -61,7 +62,7 @@ export function ActiveFilterPill({ label, onRemove, removeLabel }: ActiveFilterP
   );
 }
 
-export function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps) {
+export function ActiveFilters({ chips, focusFallbackRef, onClearAll }: ActiveFiltersProps) {
   const t = useTranslations("common.filters");
   const containerRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<Nullable<FocusRestore>>(null);
@@ -74,10 +75,10 @@ export function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps) {
     const removeButtons = Array.from(
       containerRef.current?.querySelectorAll<HTMLElement>(ACTIVE_FILTERS_FOCUS.removeButton) ?? [],
     );
-    const target =
-      removeButtons.at(Math.min(restore.index, removeButtons.length - 1)) ?? restore.fallback;
+    const fallback = focusFallbackRef === undefined ? restore.fallback : focusFallbackRef.current;
+    const target = removeButtons.at(Math.min(restore.index, removeButtons.length - 1)) ?? fallback;
     target?.focus();
-  }, [chipKeys]);
+  }, [chipKeys, focusFallbackRef]);
 
   if (chips.length === 0) return null;
 
@@ -88,7 +89,10 @@ export function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps) {
   function rememberFocus(index: number) {
     const container = containerRef.current;
     pendingFocus.current = {
-      fallback: container === null ? null : nearestFilterTrigger(container),
+      fallback:
+        focusFallbackRef !== undefined || container === null
+          ? null
+          : nearestFilterTrigger(container),
       index,
     };
   }

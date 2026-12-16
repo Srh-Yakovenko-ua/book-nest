@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
-import { ActiveFilters } from "@/components/catalog/active-filters";
 import { topGenreIconSlot } from "@/components/icons";
 import { useGenres } from "@/features/genres";
 import { Link, useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { collectionResultsStatus } from "@/lib/collection-results";
 
 import type { LibraryActions } from "../model/book-card-actions";
 import type { LibraryBook } from "../model/library-book";
@@ -34,9 +34,9 @@ import { useLibraryPresence } from "../api/use-library-presence";
 import { useLibraryQuickCounts } from "../api/use-library-quick-counts";
 import { useRemoveFromQueue } from "../api/use-reading-queue";
 import { useSelectedTagsLookup } from "../api/use-tags-search";
+import { useLibraryBookLabels } from "../hooks/use-library-book-labels";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { toLibraryBook } from "../model/library-book";
-import { LIBRARY_SORT_ORDER } from "../model/library-query";
 import {
   activeQuickFilter,
   quickFilterPatch,
@@ -49,7 +49,6 @@ import { FavoritesOverviewPanel } from "./favorites-overview-panel";
 import { FavoritesSidebar } from "./favorites-sidebar";
 import { LibraryAdvancedFilters } from "./library-advanced-filters";
 import { LibraryQuickFilters } from "./library-quick-filters";
-import { LibrarySearchInput } from "./library-search-input";
 
 const FAVORITES_SCOPE: LibraryScope = "favorites";
 const FAVORITES_MOBILE_TILE_COUNT = 4;
@@ -63,14 +62,10 @@ export function FavoritesView() {
   const tBooks = useTranslations("books");
   const tFav = useTranslations("favorites");
   const tCover = useTranslations("books.cover");
-  const tFormat = useTranslations("books.format.options");
-  const tStatus = useTranslations("books.readingStatus.options");
-  const tOwnership = useTranslations("books.ownershipStatus.options");
-  const tSortOptions = useTranslations("books.library.sort.options");
-  const tAgeCategory = useTranslations("books.classification.ageCategoryLabels");
   const router = useRouter();
 
   const library = useLibraryQuery(FAVORITES_SCOPE);
+  const booksQuery = useLibraryBooks(library.listParams);
   const {
     data,
     fetchNextPage,
@@ -83,7 +78,7 @@ export function FavoritesView() {
     isRefetchError,
     isRefetching,
     refetch,
-  } = useLibraryBooks(library.listParams);
+  } = booksQuery;
   const quickCounts = useLibraryQuickCounts(
     toLibraryQuickCountsParams(library.listParams, FAVORITES_SCOPE),
   );
@@ -94,6 +89,7 @@ export function FavoritesView() {
   const selectedTags = useSelectedTagsLookup(library.state.tag);
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
   const resultsRegionRef = useRef<HTMLDivElement>(null);
+  const bookLabels = useLibraryBookLabels();
 
   const toggleFavorite = useToggleFavorite();
   const setFavorite = useBulkSetFavorite();
@@ -130,30 +126,15 @@ export function FavoritesView() {
       resolveEntityName,
       resolveTag: (id) => selectedTags.tags.get(id),
     },
+    scope: FAVORITES_SCOPE,
     setState: library.setState,
     state: library.state,
   });
 
   const pages = data?.pages ?? [];
-  const totalCount = pages[0]?.totalCount ?? 0;
   const books: LibraryBook[] = pages
     .flatMap((page) => page.items)
-    .map((book) =>
-      toLibraryBook(book, {
-        ageBadge18Plus: tAgeCategory("18_plus"),
-        borrowedFrom: (name) => t("card.borrowedFrom", { name }),
-        formatLabel: (value) => tFormat(value),
-        genreName: (key) => genreNameByKey.get(key) ?? key,
-        lentTo: (name) => t("card.lentTo", { name }),
-        ownershipLabel: (value) => tOwnership(value),
-        pagesText: (value) => t("meta.pages", { value }),
-        progressAriaLabel: (current, total) => t("progress.ariaLabel", { current, total }),
-        progressUnit: t("progress.unit"),
-        ratingLabel: (value) => t("rating.ariaLabel", { value }),
-        seriesPosition: (position, total) => t("card.seriesPosition", { position, total }),
-        statusLabel: (value) => tStatus(value),
-      }),
-    );
+    .map((book) => toLibraryBook(book, bookLabels));
 
   const visibleBookIdsKey = books.map((book) => book.id).join("\n");
   const previousVisibleBookIdsKey = useRef(visibleBookIdsKey);
@@ -356,8 +337,6 @@ export function FavoritesView() {
   });
   const hasLibraryBooks = presence.kind === "ready" && presence.total > 0;
 
-  const sortOptions = LIBRARY_SORT_ORDER.map((value) => ({ label: tSortOptions(value), value }));
-
   async function runWithToast<TResult>(
     action: () => Promise<TResult>,
     successMessage: ((result: TResult) => string) | string,
@@ -442,26 +421,10 @@ export function FavoritesView() {
     title: t("error.title"),
   };
 
-  const noSearchResultsState: EmptyStateEntry = {
-    desc: t("noSearchResults.description"),
-    illu: "empty-search",
-    primary: { icon: "x", label: t("noSearchResults.clearSearch") },
-    title: t("noSearchResults.title"),
-  };
-
-  const noFilteredResultsState: EmptyStateEntry = {
-    desc: t("noFilteredResults.description"),
-    illu: "empty-search",
-    primary: { icon: "x", label: t("noFilteredResults.clearFilters") },
-    secondary: { icon: "refresh", label: t("noFilteredResults.clearAll") },
-    title: t("noFilteredResults.title"),
-  };
-
   return (
     <div className="focus:outline-none" ref={resultsRegionRef} tabIndex={-1}>
       <BooksLibraryView
         actions={actions}
-        activeFilters={<ActiveFilters chips={filterChips} onClearAll={library.clearAll} />}
         advancedFilters={
           <LibraryAdvancedFilters
             onRememberEntity={rememberEntity}
@@ -473,11 +436,12 @@ export function FavoritesView() {
         }
         allShownLabel={t("allShown")}
         books={books}
-        counterLabel={t("counter", { shown: books.length, total: totalCount })}
         coverViewLabel={tCover("viewer.open")}
         emptyState={emptyState}
         emptyStatePrecondition={presence}
         errorState={errorState}
+        filterChips={filterChips}
+        filteredTotal={pages[0]?.totalCount}
         hasActiveFilters={library.hasActiveFilters}
         hasActiveSearch={library.hasActiveSearch}
         hasNextPage={hasNextPage}
@@ -489,20 +453,17 @@ export function FavoritesView() {
         isRefreshing={isPlaceholderData}
         libraryTotal={total}
         linkComponent={Link}
-        loadingLabel={t("loading")}
         loadMoreErrorLabel={t("loadMoreError")}
-        noFilteredResultsState={noFilteredResultsState}
-        noSearchResultsState={noSearchResultsState}
         onAddBook={() =>
           router.push(
             hasLibraryBooks ? FAVORITES_EMPTY_HREF.openLibrary : FAVORITES_EMPTY_HREF.addFirstBook,
           )
         }
         onClearAll={library.clearAll}
-        onClearFilters={library.clearFilters}
         onClearSearch={library.clearSearch}
         onLoadMore={() => void fetchNextPage()}
         onRetry={() => void refetch()}
+        onSearch={library.setSearch}
         onSortChange={library.setSort}
         onViewChange={library.setView}
         quickFilters={
@@ -517,17 +478,11 @@ export function FavoritesView() {
         refetchError={
           isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
         }
-        searchControl={
-          <LibrarySearchInput
-            onClear={library.clearSearch}
-            onSearch={library.setSearch}
-            value={library.state.q}
-          />
-        }
+        resultsStatus={collectionResultsStatus(booksQuery)}
+        search={library.state.q}
         sidebar={<FavoritesSidebar unrated={unrated} />}
         sort={library.sort}
-        sortLabel={t("sort.label")}
-        sortOptions={sortOptions}
+        sortDefault={library.sortDefault}
         subtitle={tFav("subtitle")}
         summaryCards={favoritesChrome.showMetrics ? summaryCards : null}
         summaryError={summary.isLoadingError ? { onRetry: () => void summary.refetch() } : null}
@@ -543,7 +498,6 @@ export function FavoritesView() {
         summaryMobileLayout="compact"
         title={tFav("title")}
         view={library.view}
-        viewLabels={{ grid: t("view.grid"), label: t("view.label"), list: t("view.list") }}
       />
     </div>
   );

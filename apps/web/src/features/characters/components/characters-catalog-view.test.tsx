@@ -14,6 +14,7 @@ import {
 } from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
 import {
+  fireEvent,
   mockIntersectionObserver,
   renderWithProviders,
   screen,
@@ -48,6 +49,8 @@ const activeFiltersCopy = {
   remove: filterCopy.removeFilter,
 };
 const characterChipsCopy = messages.characters.activeFilters;
+const catalogCopy = messages.characters.catalog;
+const collectionCopy = messages.common.collection;
 const sheetCopy = messages.characters.catalog.filters;
 const booksCopy = messages.characters.catalog.books;
 const cardCopy = messages.characters.card;
@@ -58,6 +61,12 @@ const translateCatalog = createTranslator({
   messages,
   namespace: "characters.catalog",
 });
+const translateResults = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "characters.results",
+});
+const oneCharacterLine = translateResults("total", { count: 1 });
 
 const CARD_CHARACTER_ID = "2b7e4c1a-9d3f-4e6b-8a5c-7f0e1d2c3b4a";
 
@@ -162,6 +171,11 @@ function favoriteRequests(): { body: RequestInit["body"]; path: string }[] {
       body: init?.body,
       path: new URL(String(input), "http://localhost").pathname,
     }));
+}
+
+async function finishSheetClose(sheet: HTMLElement) {
+  await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
+  fireEvent.animationEnd(sheet);
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -365,6 +379,59 @@ describe("CharactersCatalogView quick filters", () => {
       expect(catalogRequestUrls().some((url) => url.includes("multipleBooks=true"))).toBe(true),
     );
   });
+
+  it("keeps the overview counts on the chips while a search narrows the catalog", async () => {
+    renderCatalog("q=Ґер");
+
+    await screen.findByText(translateResults("found", { count: 1 }));
+
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Усі/ })).toHaveTextContent("12"));
+    expect(screen.getByRole("radio", { name: /Улюблені/ })).toHaveTextContent("4");
+    expect(screen.getByRole("radio", { name: /У кількох книгах/ })).toHaveTextContent("3");
+    expect(requestUrls("/api/characters/overview").some((url) => url.includes("q="))).toBe(false);
+  });
+});
+
+describe("CharactersCatalogView sort", () => {
+  it("picks the order from the phone sheet and asks the backend for it", async () => {
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderCatalog("", (event) => urlUpdates.push(event));
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: `${collectionCopy.sort.label}: ${catalogCopy.sortTrigger.name}`,
+      }),
+    );
+    const sheet = within(
+      await screen.findByRole("dialog", { name: collectionCopy.sort.sheetTitle }),
+    );
+    expect(sheet.getByRole("radio", { name: catalogCopy.sort.name })).toBeChecked();
+    await userEvent.click(sheet.getByRole("radio", { name: catalogCopy.sort.recently_added }));
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.get("sort")).toBe("recently_added"));
+    await waitFor(() => expect(lastCatalogRequest().get("sort")).toBe("recently_added"));
+  });
+
+  it("names the order picked in the phone sheet on its trigger", async () => {
+    renderCatalog();
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${collectionCopy.sort.label}: `) }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: collectionCopy.sort.sheetTitle });
+    await userEvent.click(
+      within(sheet).getByRole("radio", { name: catalogCopy.sort.recently_added }),
+    );
+    await finishSheetClose(sheet);
+
+    expect(
+      await screen.findByRole("button", {
+        name: `${collectionCopy.sort.label}: ${catalogCopy.sortTrigger.recently_added}`,
+      }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("CharactersCatalogView catalog", () => {
@@ -421,6 +488,49 @@ describe("CharactersCatalogView catalog", () => {
   });
 });
 
+describe("CharactersCatalogView no results", () => {
+  function emptyResultClearAll(activeFilters: HTMLElement): HTMLElement {
+    const rowClearAll = within(activeFilters).getByRole("button", {
+      name: activeFiltersCopy.clearAll,
+    });
+    const buttons = screen.getAllByRole("button", { name: activeFiltersCopy.clearAll });
+    const button = buttons.find((candidate) => candidate !== rowClearAll);
+    if (button === undefined) throw new Error("the empty result offers no clear all");
+    return button;
+  }
+
+  beforeEach(() => {
+    respondToList = () => jsonResponse(page([]));
+  });
+
+  it("offers to clear only the search when a search alone finds nothing", async () => {
+    renderCatalog("q=zzz");
+
+    await screen.findByRole("heading", { name: catalogCopy.noResults.title });
+
+    expect(
+      screen.queryByRole("button", { name: activeFiltersCopy.clearAll }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: collectionCopy.search.clear })).toHaveLength(2);
+  });
+
+  it("clears the search and the filters from an empty result and keeps sort and view", async () => {
+    const urlUpdates: UrlUpdateEvent[] = [];
+    const search = "q=zzz&attitude=like&sort=recently_added&view=list";
+    renderCatalog(search, (event) => urlUpdates.push(event));
+    const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
+    await screen.findByRole("heading", { name: catalogCopy.noResults.title });
+
+    await userEvent.click(emptyResultClearAll(activeFilters));
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.has("q")).toBe(false));
+    const params = urlUpdates.at(-1)?.searchParams;
+    expect(params?.has("attitude")).toBe(false);
+    expect(params?.get("sort")).toBe("recently_added");
+    expect(params?.get("view")).toBe("list");
+  });
+});
+
 describe("CharactersCatalogView refetch failure", () => {
   it("keeps the loaded characters and shows the refresh banner when a refetch fails", async () => {
     const { queryClient } = renderCatalog();
@@ -439,7 +549,7 @@ describe("CharactersCatalogView view toggle", () => {
   it("offers a grid and a list with the grid chosen by default", async () => {
     renderCatalog();
 
-    const viewToggle = await screen.findByRole("radiogroup", { name: "Вигляд" });
+    const viewToggle = await screen.findByRole("radiogroup", { name: collectionCopy.view.label });
 
     expect(within(viewToggle).getAllByRole("radio")).toHaveLength(2);
     expect(within(viewToggle).getByRole("radio", { name: "Сітка" })).toBeChecked();
@@ -451,7 +561,7 @@ describe("CharactersCatalogView view toggle", () => {
     const urlUpdates: UrlUpdateEvent[] = [];
     renderCatalog("", (event) => urlUpdates.push(event));
 
-    const viewToggle = await screen.findByRole("radiogroup", { name: "Вигляд" });
+    const viewToggle = await screen.findByRole("radiogroup", { name: collectionCopy.view.label });
     await userEvent.click(within(viewToggle).getByRole("radio", { name: "Список" }));
 
     await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.get("view")).toBe("list"));
@@ -462,7 +572,7 @@ describe("CharactersCatalogView view toggle", () => {
   it("opens on the list when the url already asks for it", async () => {
     renderCatalog("view=list");
 
-    const viewToggle = await screen.findByRole("radiogroup", { name: "Вигляд" });
+    const viewToggle = await screen.findByRole("radiogroup", { name: collectionCopy.view.label });
 
     expect(within(viewToggle).getByRole("radio", { name: "Список" })).toBeChecked();
     expect(within(viewToggle).getByRole("radio", { name: "Сітка" })).not.toBeChecked();
@@ -555,7 +665,9 @@ describe("CharactersCatalogView results counter", () => {
 
     renderCatalog();
 
-    expect(await screen.findByText("Показано 2 із 5 персонажів")).toBeInTheDocument();
+    expect(
+      await screen.findByText(translateResults("partial", { loaded: 2, total: 5 })),
+    ).toBeInTheDocument();
   });
 
   it("uses the singular form for a total of one", async () => {
@@ -563,7 +675,7 @@ describe("CharactersCatalogView results counter", () => {
 
     renderCatalog();
 
-    expect(await screen.findByText("Показано 1 із 1 персонажа")).toBeInTheDocument();
+    expect(await screen.findByText(oneCharacterLine)).toBeInTheDocument();
   });
 
   it("counts the favorites response once that chip is chosen", async () => {
@@ -589,11 +701,15 @@ describe("CharactersCatalogView results counter", () => {
 
     renderCatalog();
 
-    await screen.findByText("Показано 2 із 5 персонажів");
+    await screen.findByText(translateResults("partial", { loaded: 2, total: 5 }));
     await userEvent.click(screen.getByRole("radio", { name: /Улюблені/ }));
 
-    expect(await screen.findByText("Показано 1 із 4 персонажів")).toBeInTheDocument();
-    expect(screen.queryByText("Показано 2 із 5 персонажів")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(translateResults("foundPartial", { loaded: 1, total: 4 })),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(translateResults("partial", { loaded: 2, total: 5 })),
+    ).not.toBeInTheDocument();
   });
 
   it("grows the shown count when the next page arrives", async () => {
@@ -601,10 +717,10 @@ describe("CharactersCatalogView results counter", () => {
 
     renderCatalog();
 
-    await screen.findByText("Показано 1 із 2 персонажів");
+    await screen.findByText(translateResults("partial", { loaded: 1, total: 2 }));
     viewport.enterViewport();
 
-    expect(await screen.findByText("Показано 2 із 2 персонажів")).toBeInTheDocument();
+    expect(await screen.findByText(translateResults("total", { count: 2 }))).toBeInTheDocument();
   });
 
   it("drops the line when the catalog fails to load", async () => {
@@ -621,48 +737,63 @@ describe("CharactersCatalogView active filters", () => {
   it("shows no active filters row while nothing narrows the catalog", async () => {
     renderCatalog();
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     expect(screen.queryByRole("group", { name: activeFiltersCopy.label })).not.toBeInTheDocument();
   });
 
   it("ignores a stale favorite attitude from an old link", async () => {
     renderCatalog("attitude=favorite");
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     expect(lastCatalogRequest().has("attitude")).toBe(false);
     expect(screen.queryByRole("group", { name: activeFiltersCopy.label })).not.toBeInTheDocument();
   });
 
-  it("lists a chosen quick filter as a chip next to a clear all action", async () => {
+  it("keeps a chosen quick filter out of the active filters row", async () => {
     renderCatalog();
 
     await userEvent.click(await screen.findByRole("radio", { name: /Улюблені/ }));
 
-    const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
-    expect(within(activeFilters).getByText("Улюблені")).toBeInTheDocument();
-    expect(
-      within(activeFilters).getByRole("button", { name: removeFilterLabel("Улюблені") }),
-    ).toBeInTheDocument();
-    expect(
-      within(activeFilters).getByRole("button", { name: activeFiltersCopy.clearAll }),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(lastCatalogRequest().get("favorite")).toBe("true"));
+    expect(screen.getByRole("radio", { name: /Улюблені/ })).toBeChecked();
+    expect(screen.queryByRole("group", { name: activeFiltersCopy.label })).not.toBeInTheDocument();
   });
 
-  it("returns to all characters when the quick filter chip is removed", async () => {
+  it("returns to all characters from the all chip and drops the quick filter from the url", async () => {
     const urlUpdates: UrlUpdateEvent[] = [];
-    renderCatalog("", (event) => urlUpdates.push(event));
+    renderCatalog("filter=favorites", (event) => urlUpdates.push(event));
 
-    await userEvent.click(await screen.findByRole("radio", { name: /Улюблені/ }));
-    await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.get("filter")).toBe("favorites"));
-
-    const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
-    await userEvent.click(
-      within(activeFilters).getByRole("button", { name: removeFilterLabel("Улюблені") }),
-    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Усі/ }));
 
     await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.has("filter")).toBe(false));
     expect(screen.getByRole("radio", { name: /Усі/ })).toBeChecked();
+    await waitFor(() => expect(lastCatalogRequest().has("favorite")).toBe(false));
+  });
+
+  it("offers clear all next to the results when a search and a quick filter show no chip", async () => {
+    renderCatalog("q=Ґер&filter=favorites");
+
+    await screen.findByText(translateResults("found", { count: 1 }));
+
     expect(screen.queryByRole("group", { name: activeFiltersCopy.label })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: activeFiltersCopy.clearAll })).toBeInTheDocument();
+  });
+
+  it("clears the search and the quick filter from next to the results and keeps sort and view", async () => {
+    const urlUpdates: UrlUpdateEvent[] = [];
+    const search = "q=Ґер&filter=favorites&sort=recently_added&view=list";
+    renderCatalog(search, (event) => urlUpdates.push(event));
+    await screen.findByText(translateResults("found", { count: 1 }));
+
+    await userEvent.click(screen.getByRole("button", { name: activeFiltersCopy.clearAll }));
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.has("q")).toBe(false));
+    const params = urlUpdates.at(-1)?.searchParams;
+    expect(params?.has("filter")).toBe(false);
+    expect(params?.get("sort")).toBe("recently_added");
+    expect(params?.get("view")).toBe("list");
+    expect(screen.getByRole("textbox", { name: catalogCopy.searchLabel })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: catalogCopy.searchLabel })).toHaveFocus();
   });
 
   it("shows one chip per value from a deep link", async () => {
@@ -738,8 +869,11 @@ describe("CharactersCatalogView active filters", () => {
     const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
     const search = screen.getByRole("textbox", { name: messages.characters.catalog.searchLabel });
     expect(search).toHaveValue("Ґер");
-    expect(within(activeFilters).getByText("Пошук: Ґер")).toBeInTheDocument();
-    expect(within(activeFilters).getByText("Улюблені")).toBeInTheDocument();
+    expect(
+      within(activeFilters).getAllByRole("button", {
+        name: new RegExp(`^${removeFilterLabel("")}`),
+      }),
+    ).toHaveLength(1);
     expect(within(activeFilters).getByText("Моє ставлення: Подобається")).toBeInTheDocument();
 
     await userEvent.click(
@@ -852,14 +986,14 @@ describe("CharactersCatalogView malformed deep links", () => {
   it("asks the backend without a series id that is not a uuid", async () => {
     renderCatalog("seriesId=not-a-uuid");
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     expect(lastCatalogRequest().has("seriesId")).toBe(false);
   });
 
   it("shows no series chip for a series id that is not a uuid", async () => {
     renderCatalog("seriesId=not-a-uuid");
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     expect(screen.queryByRole("group", { name: activeFiltersCopy.label })).not.toBeInTheDocument();
   });
 });
@@ -871,7 +1005,7 @@ describe("CharactersCatalogView loading", () => {
     renderCatalog();
 
     expect((await screen.findAllByText("12")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(messages.characters.catalog.states.loading)).toHaveLength(1);
+    expect(screen.getAllByText(collectionCopy.results.loading)).toHaveLength(1);
   });
 });
 
@@ -961,7 +1095,7 @@ describe("CharactersCatalogView species chip", () => {
   it("asks for no species while the url has no species filter", async () => {
     renderCatalog();
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     expect(requestUrls("/api/species")).toHaveLength(0);
   });
 
@@ -988,7 +1122,7 @@ describe("CharactersCatalogView facet counts", () => {
   it("asks for facet counts only once the filters sheet opens", async () => {
     renderCatalog();
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     expect(requestUrls("/api/characters/facets")).toHaveLength(0);
 
     await userEvent.click(screen.getByRole("button", { name: filterCopy.trigger }));
@@ -1003,7 +1137,7 @@ describe("CharactersCatalogView filters sheet", () => {
     const urlUpdates: UrlUpdateEvent[] = [];
     renderCatalog("", (event) => urlUpdates.push(event));
 
-    await screen.findByText("Показано 1 із 1 персонажа");
+    await screen.findByText(oneCharacterLine);
     await userEvent.click(screen.getByRole("button", { name: filterCopy.trigger }));
     const sheet = within(await screen.findByRole("dialog", { name: filterCopy.title }));
     await userEvent.click(
@@ -1179,8 +1313,6 @@ describe("CharactersCatalogView cards", () => {
 });
 
 describe("CharactersCatalogView empty base", () => {
-  const catalogCopy = messages.characters.catalog;
-
   beforeEach(() => {
     respondToOverview = () =>
       jsonResponse({
@@ -1207,9 +1339,14 @@ describe("CharactersCatalogView empty base", () => {
     expect(
       screen.queryByRole("textbox", { name: catalogCopy.searchLabel }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: catalogCopy.sortLabel })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("radiogroup", { name: catalogCopy.viewLabel }),
+      screen.queryByRole("combobox", { name: collectionCopy.sort.label }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${collectionCopy.sort.label}: `) }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("radiogroup", { name: collectionCopy.view.label }),
     ).not.toBeInTheDocument();
   });
 
@@ -1226,7 +1363,7 @@ describe("CharactersCatalogView empty base", () => {
     renderCatalog();
     await screen.findByRole("heading", { name: catalogCopy.empty.title });
 
-    expect(screen.queryByText("Показано 0 із 0 персонажів")).not.toBeInTheDocument();
+    expect(screen.queryByText(translateResults("total", { count: 0 }))).not.toBeInTheDocument();
   });
 
   it("hides the roadmap panel while there are no characters", async () => {
