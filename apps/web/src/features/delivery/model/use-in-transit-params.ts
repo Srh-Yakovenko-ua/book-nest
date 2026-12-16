@@ -9,6 +9,7 @@ import type {
   DeliveryReadControllerInTransitListSort,
 } from "@/shared/api/generated/model";
 
+import { normalizeCurrencyPrice } from "@/lib/filters/currency-price";
 import { validRangeOrAny } from "@/lib/filters/range-validation";
 
 import type {
@@ -71,7 +72,8 @@ function emptyToNull(value: Nullable<string>): Nullable<string> {
 }
 
 function toAdvancedPatch(draft: DeliveryAdvancedState) {
-  const price = validRangeOrAny({ from: draft.priceMin, to: draft.priceMax });
+  const { priceMax, priceMin } = normalizeCurrencyPrice(draft);
+  const price = validRangeOrAny({ from: priceMin, to: priceMax });
   return {
     ageBucket: draft.ageBucket,
     booksMax: draft.booksMax,

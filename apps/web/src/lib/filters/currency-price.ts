@@ -6,6 +6,13 @@ type CurrencyPriceSelection<TCurrency extends string> = {
   priceMin: Nullable<number>;
 };
 
+export function normalizeCurrencyPrice<TValues extends CurrencyPriceSelection<string>>(
+  values: TValues,
+): TValues {
+  if (values.currency.length === 1) return values;
+  return { ...values, priceMax: null, priceMin: null };
+}
+
 export function withCurrencySelection<TCurrency extends string>(
   current: CurrencyPriceSelection<TCurrency>,
   currency: TCurrency[],

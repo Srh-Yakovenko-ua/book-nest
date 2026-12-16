@@ -239,7 +239,7 @@ export function WishlistAdvancedFilters({
       />
 
       <Collapsible onOpenChange={setMoreOpen} open={isMoreOpen}>
-        <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5 text-[0.8125rem] font-semibold text-ink transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50">
+        <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5 text-[0.8125rem] font-semibold text-ink transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11">
           <span className="flex items-center gap-2">
             {t("more")}
             {moreCount > 0 ? <Badge variant="secondary">{moreCount}</Badge> : null}

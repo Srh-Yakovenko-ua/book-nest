@@ -1,9 +1,11 @@
+import { normalizeCurrencyPrice } from "@/lib/filters/currency-price";
 import { validRangeOrAny } from "@/lib/filters/range-validation";
 
 import type { WishlistFilterValues, WishlistQueryState } from "./wishlist-query";
 
 export function toWishlistFilterPatch(values: WishlistFilterValues) {
-  const price = validRangeOrAny({ from: values.priceMin, to: values.priceMax });
+  const { priceMax, priceMin } = normalizeCurrencyPrice(values);
+  const price = validRangeOrAny({ from: priceMin, to: priceMax });
   return {
     age: values.age.length === 0 ? null : values.age,
     author: values.author.length === 0 ? null : values.author,
@@ -29,7 +31,7 @@ export function toWishlistFilterPatch(values: WishlistFilterValues) {
 }
 
 export function wishlistFilterValuesOf(state: WishlistQueryState): WishlistFilterValues {
-  return {
+  return normalizeCurrencyPrice({
     age: state.age,
     author: state.author,
     bookType: state.bookType,
@@ -50,5 +52,5 @@ export function wishlistFilterValuesOf(state: WishlistQueryState): WishlistFilte
     tag: state.tag,
     yearMax: state.yearMax,
     yearMin: state.yearMin,
-  };
+  });
 }
