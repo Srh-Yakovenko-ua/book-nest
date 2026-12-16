@@ -584,10 +584,34 @@ describe("GoalsCatalog empty archive", () => {
     expect(await screen.findByRole("heading", { name: archivedTitle })).toBeInTheDocument();
     expect(screen.getByText(noGoalsFiltered.description)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: filteredEmpty.showAll })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: catalogCopy.create })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: catalogCopy.create })).toHaveLength(1);
     expect(screen.getByRole("radio", { name: filters.archived })).toBeChecked();
     expect(screen.getByRole("combobox", { name: sort.label })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: kpi.label })).not.toBeInTheDocument();
+  });
+
+  it("opens the list picker from the header create button over an empty archive", async () => {
+    renderCatalog("status=archived");
+    await screen.findByText(noGoalsFiltered.description);
+
+    await userEvent.click(screen.getByRole("button", { name: catalogCopy.create }));
+
+    expect(
+      await screen.findByRole("dialog", { name: messages.goals.picker.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("returns focus to the header create button when the picker over an empty archive closes", async () => {
+    renderCatalog("status=archived");
+    await screen.findByText(noGoalsFiltered.description);
+    await userEvent.click(screen.getByRole("button", { name: catalogCopy.create }));
+    await screen.findByRole("dialog", { name: messages.goals.picker.title });
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: catalogCopy.create })).toHaveFocus(),
+    );
   });
 
   it("shows the first-goal art for an empty archive in an account without goals", async () => {

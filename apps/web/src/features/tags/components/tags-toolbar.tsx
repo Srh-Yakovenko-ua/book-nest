@@ -31,6 +31,7 @@ export type TagsResults = {
 };
 
 type TagsToolbarProps = {
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onClearAll: () => void;
   query: UseTagQueryResult;
   quickCounts: { data: TagQuickCounts | undefined; isPending: boolean };
@@ -40,6 +41,7 @@ type TagsToolbarProps = {
 };
 
 export function TagsToolbar({
+  focusFallbackRef,
   onClearAll,
   query,
   quickCounts,
@@ -74,6 +76,7 @@ export function TagsToolbar({
           value={{ color: state.color, type: state.type }}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       quickFilters={
         <QuickFiltersRow>
           <ChipGroup

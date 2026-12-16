@@ -48,7 +48,7 @@ export function ListDetails({ id }: ListDetailsProps) {
 
   if (isPending) {
     return (
-      <output aria-busy="true" aria-label={t("loading")} className="flex flex-col gap-6 lg:gap-8">
+      <div aria-busy className="flex flex-col gap-6 lg:gap-8">
         <Skeleton className="h-6 w-40 rounded-md" />
         <div className="flex flex-col gap-3">
           <Skeleton className="h-9 w-64 rounded-lg" />
@@ -70,7 +70,7 @@ export function ListDetails({ id }: ListDetailsProps) {
             <Skeleton className="h-44 w-full rounded-xl" key={index} />
           ))}
         </div>
-      </output>
+      </div>
     );
   }
 

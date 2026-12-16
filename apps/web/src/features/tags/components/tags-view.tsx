@@ -212,6 +212,7 @@ export function TagsView() {
     if (state.kind === "first-use" && !hasQuery) return null;
     return (
       <TagsToolbar
+        focusFallbackRef={catalogHeadingRef}
         onClearAll={clearAll}
         query={query}
         quickCounts={{ data: facets.data?.quickCounts, isPending: facets.isPending }}

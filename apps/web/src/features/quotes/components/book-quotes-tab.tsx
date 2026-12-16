@@ -3,7 +3,7 @@
 import type { BookView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import type { BookTabScrollMemory } from "@/hooks/use-book-tab-scroll-anchor";
 
@@ -31,8 +31,6 @@ type BookQuotesTabProps = {
   scrollMemory: BookTabScrollMemory;
 };
 
-const BOOK_QUOTES_HEADING_ID = "book-quotes-heading";
-
 export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
   const t = useTranslations("quotes");
   const query = useBookQuotesTabQuery(book.id);
@@ -42,8 +40,8 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
   const [searchResetKey, setSearchResetKey] = useState(0);
   const resultsStartRef = useRef<HTMLElement>(null);
   const headingRef = useRef<Nullable<HTMLHeadingElement>>(null);
-  const addButtonRef = useRef<Nullable<HTMLButtonElement>>(null);
   const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
+  const headingId = useId();
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
 
   const listState = bookQuotesListState({
@@ -83,20 +81,20 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
 
   return (
     <section
-      aria-labelledby={BOOK_QUOTES_HEADING_ID}
+      aria-labelledby={headingId}
       className="flex scroll-mt-[calc(var(--shell-header-height)+1rem)] flex-col gap-5"
       ref={resultsStartRef}
     >
       <DetailSectionHeader
         actions={
           showTools ? (
-            <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
+            <Button onClick={() => setCreateOpen(true)}>
               <UiIcon name="plus" size={16} />
               {t("actions.add")}
             </Button>
           ) : null
         }
-        id={BOOK_QUOTES_HEADING_ID}
+        id={headingId}
         ref={headingRef}
         title={t("bookTab.tab")}
       />

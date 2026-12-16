@@ -35,6 +35,7 @@ export type GenresResults = {
 type GenresToolbarProps = {
   facets: { data: GenreFacetsView | undefined; isPending: boolean };
   filterChips: ActiveFilterChip[];
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onClearAll: () => void;
   query: UseGenresQueryResult;
   results: GenresResults;
@@ -45,6 +46,7 @@ type GenresToolbarProps = {
 export function GenresToolbar({
   facets,
   filterChips,
+  focusFallbackRef,
   onClearAll,
   query,
   results,
@@ -79,6 +81,7 @@ export function GenresToolbar({
           value={query.advancedFilters}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       quickFilters={
         <QuickFiltersRow>
           <ChipGroup

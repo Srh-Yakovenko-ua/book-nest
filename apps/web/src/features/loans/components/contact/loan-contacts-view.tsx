@@ -230,16 +230,11 @@ function LoanContactsContent({
 
   if (isPending) {
     return (
-      <>
-        <span className="sr-only" role="status">
-          {t("loading")}
-        </span>
-        <div className="flex flex-col gap-3">
-          {Array.from({ length: 5 }, (_, index) => (
-            <Skeleton className="h-[4.25rem] w-full rounded-xl" key={index} />
-          ))}
-        </div>
-      </>
+      <div aria-busy className="flex flex-col gap-3">
+        {Array.from({ length: 5 }, (_, index) => (
+          <Skeleton className="h-17 w-full rounded-xl" key={index} />
+        ))}
+      </div>
     );
   }
 

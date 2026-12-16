@@ -109,6 +109,8 @@ export function AllPublishers() {
         },
     status: collectionResultsStatus(list),
   };
+  const toolbarAnnouncesLoad =
+    showControls && (results.status === "loading" || results.status === "updating");
 
   function clearAll() {
     setSearchResetKey((key) => key + 1);
@@ -147,6 +149,7 @@ export function AllPublishers() {
           <PublishersContent
             emptyEntry={emptyEntry}
             hasSidebar={showInsights}
+            loadingAnnouncer={toolbarAnnouncesLoad ? "toolbar" : "content"}
             loadMore={{
               hasNextPage: list.hasNextPage && !list.isPlaceholderData,
               isError: list.isFetchNextPageError,
@@ -169,6 +172,7 @@ export function AllPublishers() {
         showControls ? (
           <PublisherToolbar
             filterChips={chips}
+            focusFallbackRef={resultsHeadingRef}
             onClearAll={clearAll}
             query={query}
             quickCounts={{ data: quickCounts.data, isPending: quickCounts.isPending }}

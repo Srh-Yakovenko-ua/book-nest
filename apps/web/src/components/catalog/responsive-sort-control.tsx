@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useIsTextClamped } from "@/hooks/use-is-text-clamped";
 import { cn } from "@/lib/utils";
 
 import { COLLECTION_CONTROL_SIZE, type CollectionSortWidth } from "./collection-control-size";
@@ -48,9 +49,21 @@ export function ResponsiveSortControl<T extends string>({
 }: ResponsiveSortControlProps<T>) {
   const t = useTranslations("common.collection.sort");
   const id = useId();
+  const desktopUnavailableHintId = useId();
   const accessibleLabel = label ?? t("label");
   const current = options.find((option) => option.value === value);
+  const fullLabel = current?.label ?? "";
+  const compactLabel = current?.triggerLabel ?? fullLabel;
+  const { isClamped: isFullLabelClamped, ref: fullLabelMeasureRef } =
+    useIsTextClamped<HTMLSpanElement>(fullLabel);
   const widthClass = COLLECTION_CONTROL_SIZE.sortWidth[width];
+  const unavailableSentences = options.flatMap((option) =>
+    option.disabledHint === undefined
+      ? []
+      : [t("unavailable", { hint: option.disabledHint, label: option.label })],
+  );
+  const unavailableHint =
+    unavailableSentences.length === 0 ? undefined : unavailableSentences.join(" ");
 
   function selectValue(next: string) {
     const option = options.find((candidate) => candidate.value === next);
@@ -78,21 +91,49 @@ export function ResponsiveSortControl<T extends string>({
           label={accessibleLabel}
           onChange={selectValue}
           title={t("sheetTitle")}
-          triggerLabel={current?.triggerLabel ?? current?.label ?? ""}
+          triggerLabel={compactLabel}
+          unavailableHint={unavailableHint}
           value={value}
         />
       </div>
       <div className={cn("hidden sm:block", widthClass, className)}>
         <Select onValueChange={selectValue} value={value}>
           <SelectTrigger
+            aria-describedby={unavailableHint === undefined ? undefined : desktopUnavailableHintId}
             aria-label={accessibleLabel}
-            className={cn("w-full data-[size=default]:h-10", COLLECTION_CONTROL_SIZE.sortTrigger)}
+            className={cn(
+              "w-full data-[size=default]:h-10 *:data-[slot=select-value]:relative *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:flex-1",
+              COLLECTION_CONTROL_SIZE.sortTrigger,
+            )}
             clearLabel={t("reset")}
             isClearable={value !== defaultValue}
             onClear={() => onChange(defaultValue)}
           >
-            <SelectValue />
+            <SelectValue>
+              <span
+                aria-hidden
+                className="invisible absolute inset-x-0 truncate"
+                ref={fullLabelMeasureRef}
+              >
+                {fullLabel}
+              </span>
+              {isFullLabelClamped ? (
+                <>
+                  <span aria-hidden className="truncate">
+                    {compactLabel}
+                  </span>
+                  <span className="sr-only">{fullLabel}</span>
+                </>
+              ) : (
+                fullLabel
+              )}
+            </SelectValue>
           </SelectTrigger>
+          {unavailableHint === undefined ? null : (
+            <span hidden id={desktopUnavailableHintId}>
+              {unavailableHint}
+            </span>
+          )}
           <SelectContent>
             {options.map((option) => (
               <SelectItem

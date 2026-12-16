@@ -6,6 +6,7 @@ import type { Ref } from "react";
 import { useTranslations } from "next-intl";
 
 import type { LibraryPresence } from "@/features/books/api/use-library-presence";
+import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -34,6 +35,7 @@ type QuotesContentProps = {
   isRefreshing: boolean;
   libraryPresence: LibraryPresence;
   listIdentity: string;
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   onAddFirstBook: () => void;
   onAddQuote: () => void;
   onClearAll: () => void;
@@ -57,6 +59,7 @@ export function QuotesContent({
   isRefreshing,
   libraryPresence,
   listIdentity,
+  loadingAnnouncer,
   onAddFirstBook,
   onAddQuote,
   onClearAll,
@@ -89,7 +92,7 @@ export function QuotesContent({
   }
 
   if (isPending) {
-    return <QuotesSkeleton view={view} />;
+    return <QuotesSkeleton loadingAnnouncer={loadingAnnouncer} view={view} />;
   }
 
   if (quotes.length === 0 && !hasActiveFilters) {
@@ -105,7 +108,7 @@ export function QuotesContent({
           </div>
         );
       case "pending":
-        return <QuotesSkeleton view={view} />;
+        return <QuotesSkeleton loadingAnnouncer="content" view={view} />;
       case "ready": {
         if (libraryPresence.total === 0) {
           const noBooksState: EmptyStateEntry = {
@@ -179,16 +182,23 @@ export function QuotesContent({
   );
 }
 
-function QuotesSkeleton({ view }: { view: QuotesViewMode }) {
+function QuotesSkeleton({
+  loadingAnnouncer,
+  view,
+}: {
+  loadingAnnouncer: CollectionLoadingAnnouncer;
+  view: QuotesViewMode;
+}) {
   const t = useTranslations("quotes");
+  const announcesLoading = loadingAnnouncer === "content";
 
   return (
     <div
       aria-busy
       className={cn("grid grid-cols-1 items-start gap-4", view === "grid" && "md:grid-cols-2")}
-      role="status"
+      role={announcesLoading ? "status" : undefined}
     >
-      <span className="sr-only">{t("loading")}</span>
+      {announcesLoading ? <span className="sr-only">{t("loading")}</span> : null}
       {Array.from({ length: SKELETON_COUNT }, (_, index) => (
         <div className={cn(QUOTE_CARD_SHELL.base, QUOTE_CARD_SHELL.fixedHeight)} key={index}>
           <div className="flex items-center gap-3">

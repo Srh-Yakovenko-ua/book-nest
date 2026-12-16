@@ -231,7 +231,6 @@ function HeaderCreateAction({
   children: ReactNode;
   content: GoalsCatalogContent;
 }) {
-  if (content.kind === "no-goals-filtered") return null;
   if (content.kind === "empty") {
     return <ShowUntilFirstStepResolved>{children}</ShowUntilFirstStepResolved>;
   }

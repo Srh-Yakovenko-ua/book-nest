@@ -70,6 +70,10 @@ function resultsStatus(props: Partial<ComponentProps<typeof CollectionResultsSta
   );
 }
 
+function statusSpinner() {
+  return screen.getByRole("status").querySelector("svg");
+}
+
 describe("CollectionResultsStatus counts", () => {
   it.each([
     {
@@ -150,6 +154,46 @@ describe("CollectionResultsStatus states", () => {
 
     expect(announced()).toBe("усього 12");
   });
+
+  it("spins a hidden spinner beside the kept count while the same criteria refresh", () => {
+    renderWithProviders(
+      resultsStatus({
+        counts: { baseTotal: 12, loadedCount: 12 },
+        status: "refreshing",
+      }),
+    );
+
+    expect(announced()).toBe("усього 12");
+    expect(statusSpinner()).toHaveClass("animate-spin");
+    expect(statusSpinner()).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("marks its one status region busy while the same criteria refresh", () => {
+    renderWithProviders(
+      resultsStatus({
+        counts: { baseTotal: 12, loadedCount: 12 },
+        status: "refreshing",
+      }),
+    );
+
+    const statuses = screen.getAllByRole("status");
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toHaveAttribute("aria-busy", "true");
+  });
+
+  it.each(["ready", "updating", "loading", "error"] as const)(
+    "shows no spinner while %s",
+    (status) => {
+      renderWithProviders(
+        resultsStatus({
+          counts: { baseTotal: 12, loadedCount: 12 },
+          status,
+        }),
+      );
+
+      expect(statusSpinner()).not.toBeInTheDocument();
+    },
+  );
 
   it("shows no number at all, not even zero, for an error with no known count", () => {
     renderWithProviders(resultsStatus({ hasCriteria: true, status: "error" }));

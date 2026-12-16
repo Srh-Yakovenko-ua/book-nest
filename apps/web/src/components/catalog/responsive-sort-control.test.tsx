@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { stubTextMetrics } from "@/features/quotes/model/quotes.fixtures";
 import messages from "@/messages/uk.json";
 import { fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -11,10 +12,24 @@ type BookSort = "created_desc" | "price_asc" | "title_asc";
 
 const SORT_COPY = messages.common.collection.sort;
 const PRICE_HINT = "Лише для однієї валюти";
+const PRICE_UNAVAILABLE = "Сортування «Ціна від дешевших» недоступне. Лише для однієї валюти.";
+const TITLE_HINT = "Лише для книг із назвою";
+const TITLE_UNAVAILABLE = "Сортування «Назва від А до Я» недоступне. Лише для книг із назвою.";
+const OVERFLOWING_LABEL = { clientWidth: 120, scrollWidth: 320 } as const;
+
+const TRIGGER_TEXT = {
+  shown: { ignore: ".invisible, .sr-only" },
+  spoken: { ignore: "[aria-hidden='true']" },
+} as const;
 
 const SORT_OPTIONS: readonly CollectionSortOption<BookSort>[] = [
   { label: "Назва від А до Я", mobileLabel: "Назва: А–Я", value: "title_asc" },
-  { label: "Спершу нові", mobileLabel: "Додано: нові", value: "created_desc" },
+  {
+    label: "Спершу нові",
+    mobileLabel: "Додано: нові",
+    triggerLabel: "Нові",
+    value: "created_desc",
+  },
   {
     disabledHint: PRICE_HINT,
     label: "Ціна від дешевших",
@@ -22,6 +37,16 @@ const SORT_OPTIONS: readonly CollectionSortOption<BookSort>[] = [
     value: "price_asc",
   },
 ];
+
+const AVAILABLE_SORT_OPTIONS = SORT_OPTIONS.filter((option) => option.disabledHint === undefined);
+
+const TWO_UNAVAILABLE_SORT_OPTIONS = SORT_OPTIONS.map((option) =>
+  option.value === "title_asc" ? { ...option, disabledHint: TITLE_HINT } : option,
+);
+
+function desktopTrigger() {
+  return screen.getByRole("combobox", { name: SORT_COPY.label });
+}
 
 async function finishSheetClose(sheet: HTMLElement) {
   await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
@@ -45,10 +70,12 @@ async function openMobileSheet(trigger: HTMLElement) {
 function sortControl({
   label,
   onChange = vi.fn(),
+  options = SORT_OPTIONS,
   value = "created_desc",
 }: {
   label?: string;
   onChange?: (value: BookSort) => void;
+  options?: readonly CollectionSortOption<BookSort>[];
   value?: BookSort;
 } = {}) {
   return (
@@ -56,7 +83,7 @@ function sortControl({
       defaultValue="created_desc"
       label={label}
       onChange={onChange}
-      options={SORT_OPTIONS}
+      options={options}
       value={value}
     />
   );
@@ -119,6 +146,57 @@ describe("ResponsiveSortControl desktop select", () => {
   });
 });
 
+describe("ResponsiveSortControl desktop trigger label", () => {
+  let restoreMetrics: () => void = () => undefined;
+
+  afterEach(() => {
+    restoreMetrics();
+    restoreMetrics = () => undefined;
+  });
+
+  it("shows the short label and keeps the full one for screen readers when it overflows", () => {
+    restoreMetrics = stubTextMetrics(OVERFLOWING_LABEL);
+    renderWithProviders(sortControl());
+
+    const trigger = within(desktopTrigger());
+    expect(trigger.getByText("Нові", TRIGGER_TEXT.shown)).toHaveAttribute("aria-hidden", "true");
+    expect(trigger.getByText("Спершу нові", TRIGGER_TEXT.spoken)).toHaveClass("sr-only");
+    expect(trigger.queryByText("Спершу нові", TRIGGER_TEXT.shown)).not.toBeInTheDocument();
+  });
+
+  it("shows only the full label when it fits", () => {
+    renderWithProviders(sortControl());
+
+    const trigger = within(desktopTrigger());
+    const shown = trigger.getByText("Спершу нові", TRIGGER_TEXT.shown);
+    expect(shown).toBe(trigger.getByText("Спершу нові", TRIGGER_TEXT.spoken));
+    expect(trigger.queryByText("Нові")).not.toBeInTheDocument();
+  });
+
+  it("shows the full label when it overflows and the option has no short label", () => {
+    restoreMetrics = stubTextMetrics(OVERFLOWING_LABEL);
+    renderWithProviders(sortControl({ value: "title_asc" }));
+
+    const trigger = within(desktopTrigger());
+    expect(trigger.getByText("Назва від А до Я", TRIGGER_TEXT.shown)).toBeInTheDocument();
+    expect(trigger.getByText("Назва від А до Я", TRIGGER_TEXT.spoken)).toHaveClass("sr-only");
+  });
+
+  it("still lists the full labels while the trigger shows a short one", async () => {
+    restoreMetrics = stubTextMetrics(OVERFLOWING_LABEL);
+    renderWithProviders(sortControl());
+    expect(within(desktopTrigger()).getByText("Нові", TRIGGER_TEXT.shown)).toBeInTheDocument();
+
+    const options = await openDesktopSelect();
+
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Назва від А до Я",
+      "Спершу нові",
+      `Ціна від дешевших${PRICE_HINT}`,
+    ]);
+  });
+});
+
 describe("ResponsiveSortControl mobile sheet", () => {
   it("lists the shared options in order with short labels, the current one checked", async () => {
     renderWithProviders(sortControl());
@@ -132,6 +210,16 @@ describe("ResponsiveSortControl mobile sheet", () => {
     ]);
     expect(sheet.getByRole("radio", { name: "Назва: А–Я" })).not.toBeChecked();
     expect(sheet.getByRole("radio", { name: "Додано: нові" })).toBeChecked();
+  });
+
+  it("moves keyboard focus into the sheet when it opens", async () => {
+    renderWithProviders(sortControl());
+    mobileTrigger().focus();
+
+    await userEvent.keyboard("{Enter}");
+    const sheet = await screen.findByRole("dialog", { name: SORT_COPY.sheetTitle });
+
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
   });
 
   it("shows the disabled option with its hint and keeps it out of reach", async () => {
@@ -209,5 +297,70 @@ describe("ResponsiveSortControl mobile sheet", () => {
     const seriesIds = seriesSheet.getAllByRole("radio").map((radio) => radio.id);
 
     expect(seriesIds.filter((id) => bookIds.includes(id))).toEqual([]);
+  });
+});
+
+describe("ResponsiveSortControl unavailable sorts", () => {
+  it("describes the desktop trigger with why a sort is unavailable", () => {
+    renderWithProviders(sortControl());
+
+    expect(desktopTrigger()).toHaveAccessibleDescription(PRICE_UNAVAILABLE);
+  });
+
+  it("describes the mobile trigger with why a sort is unavailable", () => {
+    renderWithProviders(sortControl());
+
+    expect(mobileTrigger()).toHaveAccessibleDescription(PRICE_UNAVAILABLE);
+  });
+
+  it("adds why a sort is unavailable to the sheet description", async () => {
+    renderWithProviders(sortControl());
+
+    const sheet = await openMobileSheet(mobileTrigger());
+
+    const description = `${SORT_COPY.sheetDescription} ${PRICE_UNAVAILABLE}`;
+    expect(sheet).toHaveAccessibleDescription(description);
+  });
+
+  it("names the disabled sheet option by its label alone and describes it with its hint", async () => {
+    renderWithProviders(sortControl());
+
+    const sheet = within(await openMobileSheet(mobileTrigger()));
+
+    expect(sheet.getByRole("radio", { name: "Ціна: дешевші" })).toHaveAccessibleDescription(
+      PRICE_HINT,
+    );
+  });
+
+  it("gives the available sheet options no description", async () => {
+    renderWithProviders(sortControl());
+
+    const sheet = within(await openMobileSheet(mobileTrigger()));
+
+    expect(sheet.getByRole("radio", { name: "Назва: А–Я" })).not.toHaveAccessibleDescription();
+    expect(sheet.getByRole("radio", { name: "Додано: нові" })).not.toHaveAccessibleDescription();
+  });
+
+  it("describes neither trigger when every sort is available", () => {
+    renderWithProviders(sortControl({ options: AVAILABLE_SORT_OPTIONS }));
+
+    expect(desktopTrigger()).not.toHaveAttribute("aria-describedby");
+    expect(mobileTrigger()).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("keeps the plain sheet description when every sort is available", async () => {
+    renderWithProviders(sortControl({ options: AVAILABLE_SORT_OPTIONS }));
+
+    const sheet = await openMobileSheet(mobileTrigger());
+
+    expect(sheet).toHaveAccessibleDescription(SORT_COPY.sheetDescription);
+  });
+
+  it("describes every unavailable sort in option order", () => {
+    renderWithProviders(sortControl({ options: TWO_UNAVAILABLE_SORT_OPTIONS }));
+
+    const description = `${TITLE_UNAVAILABLE} ${PRICE_UNAVAILABLE}`;
+    expect(desktopTrigger()).toHaveAccessibleDescription(description);
+    expect(mobileTrigger()).toHaveAccessibleDescription(description);
   });
 });

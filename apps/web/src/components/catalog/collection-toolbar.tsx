@@ -1,5 +1,9 @@
-import type { ReactNode } from "react";
+"use client";
 
+import type { Nullable } from "@app/shared";
+import type { ReactNode, RefObject } from "react";
+
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { cn } from "@/lib/utils";
 
 export type CollectionToolbarVariant = "compact" | "detail" | "full";
@@ -9,6 +13,7 @@ type CollectionToolbarProps = {
   activeFilters?: ReactNode;
   className?: string;
   filters?: ReactNode;
+  focusFallbackRef?: RefObject<Nullable<HTMLElement>>;
   quickFilters?: ReactNode;
   results?: ReactNode;
   search?: ReactNode;
@@ -34,6 +39,7 @@ export function CollectionToolbar({
   activeFilters,
   className,
   filters,
+  focusFallbackRef,
   quickFilters,
   results,
   search,
@@ -41,6 +47,7 @@ export function CollectionToolbar({
   variant,
   view,
 }: CollectionToolbarProps) {
+  const rootRef = useRefocusWhenRemoved<HTMLDivElement>(() => focusFallbackRef?.current?.focus());
   const hasControls =
     sort !== undefined || filters !== undefined || actions !== undefined || view !== undefined;
 
@@ -49,6 +56,7 @@ export function CollectionToolbar({
       className={cn(COLLECTION_TOOLBAR_CLASS.root, className)}
       data-slot="collection-toolbar"
       data-variant={variant}
+      ref={rootRef}
     >
       {search !== undefined || hasControls ? (
         <div className={COLLECTION_TOOLBAR_CLASS.primary} data-slot="collection-toolbar-primary">

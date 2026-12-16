@@ -50,12 +50,14 @@ const viewport = mockIntersectionObserver();
 
 type QuotesMockOptions = {
   facetsFor?: (url: string) => QuotesFacetsView;
+  libraryHeldUntil?: () => Promise<void>;
   libraryStatus?: number;
   libraryTotal?: number;
   listHeldUntil?: (url: string) => Promise<void>;
   listStatus?: number;
   overview?: QuotesOverviewView;
   summary?: QuotesSummaryView;
+  summaryHeldUntil?: () => Promise<void>;
   summaryStatus?: number;
 };
 
@@ -732,6 +734,33 @@ describe("QuotesView empty base", () => {
       await screen.findByRole("heading", { name: copy.empty.noBooks.title }),
     ).toBeInTheDocument();
   });
+
+  it("announces the library check once, from the content skeleton, after the list comes back empty", async () => {
+    let releaseSummary: () => void = () => undefined;
+    const summaryHeld = new Promise<void>((resolve) => {
+      releaseSummary = resolve;
+    });
+    mockEmptyBase({
+      libraryHeldUntil: () => new Promise<void>(() => undefined),
+      summaryHeldUntil: () => summaryHeld,
+    });
+    renderQuotes();
+
+    await screen.findByRole("textbox", { name: copy.toolbar.searchLabel });
+    releaseSummary();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+      ).not.toBeInTheDocument(),
+    );
+
+    expect(
+      screen
+        .getAllByRole("status")
+        .filter((status) => within(status).queryByText(copy.loading) !== null),
+    ).toHaveLength(1);
+    expect(screen.queryByText(COLLECTION.results.loading)).not.toBeInTheDocument();
+  });
 });
 
 function filterChipTexts(): string[] {
@@ -790,12 +819,14 @@ function mockEmptyBase(options: QuotesMockOptions = {}) {
 function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
   const {
     facetsFor = () => FACETS,
+    libraryHeldUntil = () => Promise.resolve(),
     libraryStatus = 200,
     libraryTotal = 5,
     listHeldUntil = () => Promise.resolve(),
     listStatus = 200,
     overview = EMPTY_OVERVIEW,
     summary = SUMMARY,
+    summaryHeldUntil = () => Promise.resolve(),
     summaryStatus = 200,
   } = options;
 
@@ -805,7 +836,9 @@ function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
       const url = String(input);
       requestedUrls.push(url);
       if (url.includes("/api/quotes/summary")) {
-        return Promise.resolve(jsonResponse(summaryStatus === 200 ? summary : {}, summaryStatus));
+        return summaryHeldUntil().then(() =>
+          jsonResponse(summaryStatus === 200 ? summary : {}, summaryStatus),
+        );
       }
       if (url.includes("/api/quotes/overview")) return Promise.resolve(jsonResponse(overview));
       if (url.includes("/api/quotes/facets")) return Promise.resolve(jsonResponse(facetsFor(url)));
@@ -815,7 +848,7 @@ function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
         );
       }
       if (pathnameOf(url) === "/api/books/overview") {
-        return Promise.resolve(
+        return libraryHeldUntil().then(() =>
           jsonResponse(libraryStatus === 200 ? libraryOverview(libraryTotal) : {}, libraryStatus),
         );
       }

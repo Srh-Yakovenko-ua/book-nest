@@ -195,10 +195,8 @@ function TagsList({
 }
 
 function TagsListSkeleton({ view }: { view: TagsViewMode }) {
-  const t = useTranslations("tags.catalog");
-
   return (
-    <div aria-busy aria-label={t("loading")} className={CATALOG_LAYOUT[view]} role="status">
+    <div aria-busy className={CATALOG_LAYOUT[view]}>
       {Array.from({ length: CATALOG_LAYOUT.skeletonCount }, (_, index) =>
         view === "grid" ? <TagCardSkeleton key={index} /> : <TagRowSkeleton key={index} />,
       )}

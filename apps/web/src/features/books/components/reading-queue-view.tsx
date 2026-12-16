@@ -492,17 +492,11 @@ function QueueEmptyCollection({
 }
 
 function QueueSkeleton() {
-  const t = useTranslations("books.library");
   return (
     <>
       <QueueSummaryCardsSkeleton />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div
-          aria-busy
-          aria-label={t("loading")}
-          className="flex min-w-0 flex-col gap-4"
-          role="status"
-        >
+        <div aria-busy className="flex min-w-0 flex-col gap-4">
           <QueueVolumeSkeleton className="max-sm:hidden lg:hidden" />
           <CollectionToolbarSkeleton filters results search variant="full" />
           <div className="flex flex-col gap-2.5">

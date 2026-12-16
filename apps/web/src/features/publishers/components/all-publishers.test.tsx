@@ -41,7 +41,7 @@ const viewport = mockIntersectionObserver();
 
 let respondToList: (params: URLSearchParams) => Promise<Response> | Response;
 let respondToQuickCounts: (params: URLSearchParams) => Promise<Response>;
-let respondToSummary: () => Response;
+let respondToSummary: () => Promise<Response> | Response;
 
 const QUICK_COUNTS_PATH = "/api/publishers/library/quick-counts";
 
@@ -50,6 +50,8 @@ const COPY = {
   filters: messages.common.filters,
   loading: messages.publishers.results.loading,
   noResults: messages.common.collection.results.empty,
+  resultsHeading: messages.publishers.page.resultsTitle,
+  resultsLoading: messages.common.collection.results.loading,
   searchLabel: messages.publishers.toolbar.searchLabel,
   sortReset: messages.common.collection.sort.reset,
   updating: messages.common.collection.results.updating,
@@ -754,6 +756,20 @@ describe("AllPublishers states", () => {
     expect(await screen.findByRole("link", { name: "Vivat" })).toBeInTheDocument();
     expect(await screen.findByText("Не вдалося завантажити зведення")).toBeInTheDocument();
   });
+
+  it("announces a pending first load once, from the toolbar", async () => {
+    respondToList = () => new Promise<Response>(() => undefined);
+
+    renderList();
+
+    await waitFor(() => expect(statCard("Видавництв")).toHaveTextContent("12"));
+    expect(screen.queryByRole("status", { name: COPY.loading })).not.toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("status")
+        .filter((status) => within(status).queryByText(COPY.resultsLoading) !== null),
+    ).toHaveLength(1);
+  });
 });
 
 describe("AllPublishers insights", () => {
@@ -885,5 +901,52 @@ describe("AllPublishers empty base", () => {
     renderList("?q=x");
 
     expect(await screen.findByRole("textbox", { name: COPY.searchLabel })).toHaveValue("x");
+  });
+
+  it("moves focus to the results heading when Clear all of the chips hides the toolbar", async () => {
+    mockEmptyBase({ booksWithoutPublisher: 0 });
+    renderList("?geography=foreign");
+    await screen.findByText(emptyCopy.title);
+
+    const chips = screen.getByRole("group", { name: COPY.filters.activeLabel });
+    await userEvent.click(within(chips).getByRole("button", { name: COPY.filters.clearAll }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: COPY.resultsHeading })).toHaveFocus(),
+    );
+    expect(screen.queryByRole("textbox", { name: COPY.searchLabel })).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the results heading when Clear all beside the results hides the toolbar", async () => {
+    mockEmptyBase({ booksWithoutPublisher: 0 });
+    renderList("?q=vi&filter=read");
+    await screen.findByText(emptyCopy.title);
+
+    await userEvent.click(screen.getByRole("button", { name: COPY.filters.clearAll }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: COPY.resultsHeading })).toHaveFocus(),
+    );
+    expect(screen.queryByRole("textbox", { name: COPY.searchLabel })).not.toBeInTheDocument();
+  });
+
+  it("lets the skeleton announce the first load once the empty base hides the toolbar", async () => {
+    mockEmptyBase({ booksWithoutPublisher: 0 });
+    respondToList = () => new Promise<Response>(() => undefined);
+
+    renderList();
+
+    expect(await screen.findAllByRole("status", { name: COPY.loading })).toHaveLength(1);
+    expect(screen.queryByText(COPY.resultsLoading)).not.toBeInTheDocument();
+  });
+
+  it("announces the library check once, from the skeleton, when a search comes back empty before the summary", async () => {
+    respondToList = () => jsonResponse(makePublishersPage([]));
+    respondToSummary = () => new Promise<Response>(() => undefined);
+
+    renderList("?q=vi");
+
+    expect(await screen.findAllByRole("status", { name: COPY.loading })).toHaveLength(1);
+    expect(screen.queryByText(COPY.resultsLoading)).not.toBeInTheDocument();
   });
 });
