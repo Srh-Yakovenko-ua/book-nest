@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 
 import { rangeLabel } from "@/lib/filter-chips";
+import { withCurrencySelection } from "@/lib/filters/currency-price";
 
 import type { UseWishlistQueryResult } from "./use-wishlist-query";
 import type { WishlistQueryState } from "./wishlist-query";
@@ -103,7 +104,13 @@ export function useWishlistFilterChips({
       accessibleLabel: t("groupValue", { group: tWishlist("currencyLabel"), value }),
       key: `currency:${value}`,
       label: value,
-      onRemove: () => void setState({ currency: state.currency.filter((item) => item !== value) }),
+      onRemove: () =>
+        void setState(
+          withCurrencySelection(
+            state,
+            state.currency.filter((item) => item !== value),
+          ),
+        ),
     });
   }
 

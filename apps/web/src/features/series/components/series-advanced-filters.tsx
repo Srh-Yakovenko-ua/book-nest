@@ -96,6 +96,7 @@ export function SeriesAdvancedFilters({
               : t("progressRange", { max: progressHigh, min: progressLow })}
           </p>
           <Slider
+            className="max-sm:py-5"
             max={progress.max}
             min={progress.min}
             onValueChange={([low = progress.min, high = progress.max]) =>

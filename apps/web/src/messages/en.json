@@ -1,6 +1,6 @@
 {
   "common": {
-    "loading": "Loading...",
+    "loading": "Loading…",
     "loadingMore": "Loading more...",
     "updating": "Updating…",
     "retry": "Retry",
@@ -855,7 +855,10 @@
       "monthLabel": "Month",
       "yearLabel": "Year",
       "dayToday": "Today, {day}",
-      "daySelected": "{day}, selected"
+      "daySelected": "{day}, selected",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "navigation": "Calendar navigation"
     },
     "errors": {
       "required": "This field is required",
@@ -2489,7 +2492,7 @@
     },
     "toolbar": {
       "searchLabel": "Search the wishlist",
-      "searchPlaceholder": "Search the list...",
+      "searchPlaceholder": "Search the list…",
       "searchClear": "Clear search",
       "sortLabel": "Sorting"
     },
@@ -6449,32 +6452,32 @@
         },
         "fields": {
           "book": {
-            "placeholder": "Choose books...",
+            "placeholder": "Choose books…",
             "search": "Search books",
             "empty": "No books with notes found"
           },
           "series": {
-            "placeholder": "Choose series...",
+            "placeholder": "Choose series…",
             "search": "Search series",
             "empty": "No series with notes found"
           },
           "author": {
-            "placeholder": "Choose authors...",
+            "placeholder": "Choose authors…",
             "search": "Search authors",
             "empty": "No authors found"
           },
           "genre": {
-            "placeholder": "Choose genres...",
+            "placeholder": "Choose genres…",
             "search": "Search genres",
             "empty": "No genres found"
           },
           "category": {
-            "placeholder": "Choose categories...",
+            "placeholder": "Choose categories…",
             "search": "Search categories",
             "empty": "No categories found"
           },
           "character": {
-            "placeholder": "Choose characters...",
+            "placeholder": "Choose characters…",
             "search": "Search characters",
             "empty": "No characters found in notes",
             "hint": "The character filter shows only notes without spoilers.",
@@ -7534,13 +7537,13 @@
         "created": "Date added"
       },
       "books": {
-        "placeholder": "Pick books...",
+        "placeholder": "Pick books…",
         "search": "Search a book",
         "empty": "No books with quotes found",
         "selected": "Books selected: {count}"
       },
       "authors": {
-        "placeholder": "Pick authors...",
+        "placeholder": "Pick authors…",
         "search": "Search an author",
         "empty": "No authors with quotes found",
         "selected": "Authors selected: {count}"
@@ -8432,7 +8435,7 @@
       "quickLabel": "Quick filters",
       "searchClear": "Clear search",
       "searchLabel": "Search characters",
-      "searchPlaceholder": "Search by name...",
+      "searchPlaceholder": "Search by name…",
       "sidebar": {
         "description": "More tools for working with characters are coming here soon.",
         "title": "New features are on the way"
@@ -9177,7 +9180,7 @@
       "importance": "Importance",
       "importanceFilter": {
         "empty": "No levels found",
-        "placeholder": "Choose importance...",
+        "placeholder": "Choose importance…",
         "search": "Search importance"
       },
       "quick": {
@@ -9188,7 +9191,7 @@
       "quickLabel": "Quick filters",
       "searchClear": "Clear search",
       "searchLabel": "Search characters",
-      "searchPlaceholder": "Search in this book...",
+      "searchPlaceholder": "Search in this book…",
       "selectedCount": "Selected: {count}",
       "sortLabel": "Sort",
       "sortMobile": {

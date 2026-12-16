@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 
 import { closedRangeLabel, isStorableOrderId, rangeLabel, storableDay } from "@/lib/filter-chips";
+import { withCurrencySelection } from "@/lib/filters/currency-price";
 import { formatDate } from "@/lib/format";
 
 import type { DeliveryHistoryAdvancedState, DeliveryHistoryTab } from "./history-params";
@@ -123,7 +124,13 @@ export function useHistoryFilterChips({
       key: `currency:${value}`,
       label: value,
       onRemove: () =>
-        onApplyAdvanced({ ...state, currency: state.currency.filter((item) => item !== value) }),
+        onApplyAdvanced({
+          ...state,
+          ...withCurrencySelection(
+            state,
+            state.currency.filter((item) => item !== value),
+          ),
+        }),
     });
   }
 

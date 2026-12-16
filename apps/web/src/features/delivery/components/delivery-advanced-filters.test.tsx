@@ -190,6 +190,37 @@ describe("DeliveryAdvancedFilters", () => {
     expect(within(panel).getByRole("button", { name: filterCopy.apply })).toBeEnabled();
   });
 
+  it("forgets the old order total once the draft leaves its single currency", async () => {
+    const { onApply } = renderFilters({
+      ...DELIVERY_ADVANCED_EMPTY,
+      currency: ["UAH"],
+      priceMax: 500,
+      priceMin: 100,
+    });
+    const panel = await openPanel();
+    const total = within(section(panel, advancedCopy.sections.orderTotal));
+
+    await userEvent.click(within(panel).getByRole("button", { name: "EUR" }));
+
+    expect(total.getByLabelText(advancedCopy.orderTotal.min)).toBeDisabled();
+    expect(total.getByLabelText(advancedCopy.orderTotal.max)).toBeDisabled();
+    expect(total.getByLabelText(advancedCopy.orderTotal.min)).toHaveValue("");
+    expect(total.getByLabelText(advancedCopy.orderTotal.max)).toHaveValue("");
+
+    await userEvent.click(within(panel).getByRole("button", { name: "EUR" }));
+
+    expect(total.getByLabelText(advancedCopy.orderTotal.min)).toBeEnabled();
+    expect(total.getByLabelText(advancedCopy.orderTotal.max)).toBeEnabled();
+    expect(total.getByLabelText(advancedCopy.orderTotal.min)).toHaveValue("");
+    expect(total.getByLabelText(advancedCopy.orderTotal.max)).toHaveValue("");
+
+    await userEvent.click(within(panel).getByRole("button", { name: filterCopy.apply }));
+
+    expect(onApply).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: ["UAH"], priceMax: null, priceMin: null }),
+    );
+  });
+
   it("offers the stores and services the deliveries actually run through", async () => {
     renderFilters();
     const panel = await openPanel();

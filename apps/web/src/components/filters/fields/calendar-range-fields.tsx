@@ -66,7 +66,7 @@ export function DateRangeField({
         <DateField
           allowFuture={allowFuture}
           ariaLabel={minLabel ?? t("rangeFrom")}
-          className="h-9 text-sm"
+          className="h-9 text-sm max-sm:h-11"
           describedBy={fromAria.describedBy}
           id={`${baseId}-from`}
           invalid={fromAria.invalid}
@@ -78,7 +78,7 @@ export function DateRangeField({
         <DateField
           allowFuture={allowFuture}
           ariaLabel={maxLabel ?? t("rangeTo")}
-          className="h-9 text-sm"
+          className="h-9 text-sm max-sm:h-11"
           describedBy={toAria.describedBy}
           id={`${baseId}-to`}
           invalid={toAria.invalid}
@@ -115,6 +115,7 @@ export function YearRangeField({
       <div className="grid grid-cols-2 gap-2.5">
         <YearPicker
           ariaLabel={minLabel ?? t("rangeFrom")}
+          className="max-sm:h-11"
           clearLabel={pickerLabels.clear}
           describedBy={fromAria.describedBy}
           id={`${baseId}-from`}
@@ -129,6 +130,7 @@ export function YearRangeField({
         />
         <YearPicker
           ariaLabel={maxLabel ?? t("rangeTo")}
+          className="max-sm:h-11"
           clearLabel={pickerLabels.clear}
           describedBy={toAria.describedBy}
           id={`${baseId}-to`}

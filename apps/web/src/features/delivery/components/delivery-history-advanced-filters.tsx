@@ -8,6 +8,7 @@ import { DateRangeField } from "@/components/filters/fields/calendar-range-field
 import { FilterSection } from "@/components/filters/filter-section";
 import { FilterSheet } from "@/components/filters/filter-sheet";
 import { useFilterDraft } from "@/hooks/use-filter-draft";
+import { withCurrencySelection } from "@/lib/filters/currency-price";
 import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
@@ -114,7 +115,7 @@ export function DeliveryHistoryAdvancedFilters({
         value={{ from: draft.booksMin, to: draft.booksMax }}
       />
       <CurrencyFilterField
-        onChange={(currency) => patchDraft({ currency })}
+        onChange={(currency) => patchDraft(withCurrencySelection(draft, currency))}
         options={DELIVERY_HISTORY_CURRENCY_VALUES}
         value={draft.currency}
       />

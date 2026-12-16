@@ -85,7 +85,7 @@ export function LibraryTagFilter({
             <div className="relative flex items-center" ref={anchorRef}>
               <CommandPrimitive.Input
                 autoComplete="off"
-                className="h-10 w-full rounded-md border border-input bg-field px-3 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
+                className="h-10 w-full rounded-md border border-input bg-field px-3 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:h-11 md:text-sm"
                 id={id}
                 onClick={() => setOpen(true)}
                 onFocus={() => setOpen(true)}

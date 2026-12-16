@@ -15,6 +15,9 @@ const NAMES = {
   dayBeforeToday: "вівторок, 19-е березня 2024 р.",
   defaultTrigger: "Оберіть дату народження",
   defaultTriggerWithValue: "Оберіть дату народження, 5 березня 2024",
+  monthNavigation: "Навігація календаря",
+  nextMonth: "Наступний місяць",
+  previousMonth: "Попередній місяць",
   selectedDay: "вівторок, 5-е березня 2024 р., обрано",
   today: "Сьогодні, середа, 20-е березня 2024 р.",
   trigger: "Початок періоду",
@@ -144,6 +147,23 @@ describe("DatePicker", () => {
     await openPicker();
 
     expect(screen.getByRole("button", { name: NAMES.today })).toBeInTheDocument();
+  });
+
+  it("names the month navigation in Ukrainian", async () => {
+    renderPicker();
+
+    await openPicker();
+
+    const navigation = screen.getByRole("navigation", {
+      hidden: true,
+      name: NAMES.monthNavigation,
+    });
+    expect(
+      within(navigation).getByRole("button", { hidden: true, name: NAMES.previousMonth }),
+    ).toBeInTheDocument();
+    expect(
+      within(navigation).getByRole("button", { hidden: true, name: NAMES.nextMonth }),
+    ).toBeInTheDocument();
   });
 
   describe("without a given today", () => {

@@ -93,7 +93,7 @@ export function LoanHistoryPersonPicker({
               aria-label={t("label")}
               autoComplete="off"
               className={cn(
-                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm",
+                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:h-11 md:text-sm",
                 showClear ? "pr-10" : "pr-3",
               )}
               id={id}

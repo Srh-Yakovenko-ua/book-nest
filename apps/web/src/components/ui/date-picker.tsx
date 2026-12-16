@@ -140,6 +140,9 @@ export function DatePicker({
               return modifiers.selected ? t("daySelected", { day: dayWithToday }) : dayWithToday;
             },
             labelMonthDropdown: () => t("monthLabel"),
+            labelNav: () => t("navigation"),
+            labelNext: () => t("nextMonth"),
+            labelPrevious: () => t("previousMonth"),
             labelYearDropdown: () => t("yearLabel"),
           }}
           locale={dfLocale}
