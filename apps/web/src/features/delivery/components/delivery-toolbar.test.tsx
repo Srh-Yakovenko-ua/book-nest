@@ -382,7 +382,7 @@ describe("DeliveryToolbar order-total sort gate", () => {
     expect(within(sheet).getByRole("radio", { name: priceName })).toBeDisabled();
   });
 
-  it("titles the drawer with the shared sort heading and description", async () => {
+  it("titles the drawer with the shared sort heading and explains the held-back sort", async () => {
     renderToolbar();
 
     await userEvent.click(
@@ -390,7 +390,10 @@ describe("DeliveryToolbar order-total sort gate", () => {
     );
 
     const sheet = await screen.findByRole("dialog", { name: collection.sort.sheetTitle });
-    expect(sheet).toHaveAccessibleDescription(collection.sort.sheetDescription);
+    const unavailable = collection.sort.unavailable
+      .replace("{label}", sortCopy.options.price)
+      .replace("{hint}", sortCopy.pickOneCurrency);
+    expect(sheet).toHaveAccessibleDescription(`${collection.sort.sheetDescription} ${unavailable}`);
   });
 });
 
