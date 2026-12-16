@@ -5,6 +5,7 @@ import type { Ref } from "react";
 import { useTranslations } from "next-intl";
 
 import type { LibraryPresence } from "@/features/books";
+import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -64,7 +65,7 @@ export function GenresContent({
     case "error":
       return <GenresError onRetry={onRetry} retryButtonRef={retryButtonRef} />;
     case "loading":
-      return <GenresGridSkeleton />;
+      return <GenresGridSkeleton loadingAnnouncer="toolbar" />;
     case "ready":
       return <GenresGrid onLoadMore={onLoadMore} state={state} />;
     default:
@@ -161,11 +162,21 @@ function GenresGrid({
   );
 }
 
-function GenresGridSkeleton() {
+function GenresGridSkeleton({
+  loadingAnnouncer,
+}: {
+  loadingAnnouncer: CollectionLoadingAnnouncer;
+}) {
   const t = useTranslations("genres.list");
+  const announcesLoading = loadingAnnouncer === "content";
 
   return (
-    <div aria-busy aria-label={t("loading")} className={GENRES_GRID.className} role="status">
+    <div
+      aria-busy
+      aria-label={announcesLoading ? t("loading") : undefined}
+      className={GENRES_GRID.className}
+      role={announcesLoading ? "status" : undefined}
+    >
       {Array.from({ length: GENRES_GRID.skeletonCount }, (_, index) => (
         <div
           className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card"
@@ -212,7 +223,7 @@ function GenresLibraryEmpty({
     case "error":
       return <GenresError onRetry={presence.retry} retryButtonRef={retryButtonRef} />;
     case "pending":
-      return <GenresGridSkeleton />;
+      return <GenresGridSkeleton loadingAnnouncer="content" />;
     case "ready": {
       if (presence.total === 0) {
         const entry: EmptyStateEntry = {

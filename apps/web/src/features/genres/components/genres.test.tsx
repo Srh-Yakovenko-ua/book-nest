@@ -145,9 +145,17 @@ describe("Genres page", () => {
 
     renderGenres();
 
-    const loading = screen.getByRole("status", { name: "Завантажуємо жанри" });
-    expect(loading).toHaveAttribute("aria-busy", "true");
+    const loading = screen.getByRole("generic", { busy: true });
     expect(loading.querySelectorAll('[data-slot="genre-card-skeleton"]')).toHaveLength(6);
+  });
+
+  it("announces the first load once, from the toolbar skeleton", () => {
+    mockGenresApi({ stats: () => new Promise<Response>(() => undefined) });
+
+    renderGenres();
+
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent(RESULTS_COPY.loading);
   });
 
   it("asks the backend for the first page of 24 genres in the default order", async () => {
@@ -404,7 +412,8 @@ describe("Genres list states", () => {
 
     const refreshing = await screen.findByRole("generic", { busy: true });
     expect(within(refreshing).getByRole("link", { name: "Фентезі" })).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: "Завантажуємо жанри" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("generic", { busy: true })).toHaveLength(1);
+    expect(screen.queryByText(RESULTS_COPY.loading)).not.toBeInTheDocument();
 
     viewport.enterViewport();
     expect(
@@ -565,6 +574,40 @@ describe("Genres list states", () => {
 
     expect(await screen.findByText(statesCopy.empty.description)).toBeInTheDocument();
     expect(screen.getAllByText(statesCopy.empty.title)).toHaveLength(1);
+  });
+
+  it("announces the library check once, from the content skeleton, when the list comes back empty", async () => {
+    mockGenresApi({
+      stats: () => json(page([])),
+      summary: () => new Promise<Response>(() => undefined),
+    });
+
+    renderGenres();
+
+    expect(
+      await screen.findByRole("status", { name: messages.genres.list.loading }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByLabelText("Пошук жанру")).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the results heading when Clear all hides the toolbar of a library without genres", async () => {
+    mockGenresApi({
+      stats: () => json(page([])),
+      summary: () => json(emptyGenreSummary({ libraryBooksCount: 5 })),
+    });
+
+    renderGenres("?group=fiction");
+
+    const chips = await screen.findByRole("group", { name: FILTER_COPY.activeLabel });
+    await userEvent.click(within(chips).getByRole("button", { name: FILTER_COPY.clearAll }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 2, name: messages.genres.page.resultsTitle }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByLabelText("Пошук жанру")).not.toBeInTheDocument();
   });
 
   it("still announces a search that finds nothing", async () => {

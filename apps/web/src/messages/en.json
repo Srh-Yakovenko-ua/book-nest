@@ -75,7 +75,8 @@
         "reset": "Reset sort",
         "sheetTitle": "Sorting",
         "sheetDescription": "Choose the order of items.",
-        "close": "Close"
+        "close": "Close",
+        "unavailable": "The “{label}” sort is unavailable. {hint}."
       },
       "view": {
         "label": "View mode",
@@ -5011,7 +5012,6 @@
         }
       },
       "states": {
-        "loading": "Loading list…",
         "notFoundTitle": "List not found",
         "notFoundDescription": "It may have been deleted or belongs to another user.",
         "errorTitle": "Could not load the list",
@@ -5486,7 +5486,6 @@
         "loanCount": "{count, plural, one {# loan} other {# loans}}"
       },
       "states": {
-        "loading": "Loading contacts…",
         "empty": {
           "title": "You have no contacts yet",
           "description": "Add the first person, and you can pick them when you add a loan.",
@@ -6089,7 +6088,6 @@
         "editNote": "Edit the note"
       },
       "states": {
-        "loading": "Loading your loan history...",
         "empty": {
           "title": "You have no loan history yet",
           "description": "Completed loans show up here once a book is marked as returned.",
@@ -7128,7 +7126,6 @@
     },
     "catalog": {
       "title": "Tag catalog",
-      "loading": "Loading tags",
       "loadMoreError": "Could not load more tags.",
       "retry": "Try again"
     },
@@ -7933,6 +7930,20 @@
           "rating": "Rating",
           "recent": "Latest addition",
           "name": "Name"
+        },
+        "trigger": {
+          "books_desc": "Books ↓",
+          "books_asc": "Books ↑",
+          "read_desc": "Read ↓",
+          "read_asc": "Read ↑",
+          "to_buy_desc": "Wishlist ↓",
+          "to_buy_asc": "Wishlist ↑",
+          "rating_desc": "Rating ↓",
+          "rating_asc": "Rating ↑",
+          "recent_desc": "Last added ↓",
+          "recent_asc": "Last added ↑",
+          "name_asc": "Name A–Z",
+          "name_desc": "Name Z–A"
         }
       }
     },

@@ -137,7 +137,7 @@ function PanelContent({ content, list, onRetry, relationships }: PanelContentPro
     case "list":
       return list;
     case "pending":
-      return <CharactersRosterSkeleton />;
+      return <CharactersRosterSkeleton loadingAnnouncer="content" />;
     case "relationships":
       return relationships;
     default:

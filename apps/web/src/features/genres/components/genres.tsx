@@ -187,6 +187,7 @@ export function Genres() {
       <GenresToolbar
         facets={{ data: facets.data, isPending: facets.isPending }}
         filterChips={filterChips}
+        focusFallbackRef={resultsHeadingRef}
         onClearAll={clearAll}
         query={query}
         results={results}

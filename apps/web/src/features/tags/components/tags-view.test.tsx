@@ -100,6 +100,8 @@ const PREVIEW: TagDeletionPreviewView = { bookLinksCount: 3, characterLinksCount
 
 const translateResults = createTranslator({ locale: "uk", messages, namespace: "tags.results" });
 
+const RESULTS_COPY = messages.common.collection.results;
+
 const VIEW_COPY = messages.common.collection.view;
 
 const requests: RecordedRequest[] = [];
@@ -740,12 +742,12 @@ describe("TagsView grid and list views", () => {
     mockTagsApi({ "GET /api/tags/catalog": () => new Promise<Response>(() => undefined) });
     const { unmount } = renderTags();
 
-    expect(await screen.findByRole("status", { name: "Завантажуємо теги" })).toHaveClass("grid");
+    expect(await within(catalogRegion()).findByRole("generic", { busy: true })).toHaveClass("grid");
     unmount();
 
     renderTags("?view=list");
 
-    expect(await screen.findByRole("status", { name: "Завантажуємо теги" })).toHaveClass(
+    expect(await within(catalogRegion()).findByRole("generic", { busy: true })).toHaveClass(
       "flex-col",
     );
   });
@@ -1225,10 +1227,20 @@ describe("TagsView loading and failure states", () => {
 
     renderTags();
 
-    expect(await screen.findByRole("status", { name: "Завантажуємо теги" })).toBeInTheDocument();
+    expect(await within(catalogRegion()).findByRole("generic", { busy: true })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Теги" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Додати тег" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Пошук тегу")).not.toBeInTheDocument();
+  });
+
+  it("announces the first load once, from the toolbar skeleton", async () => {
+    mockTagsApi({ "GET /api/tags/catalog": () => new Promise<Response>(() => undefined) });
+
+    renderTags();
+
+    await within(catalogRegion()).findByRole("generic", { busy: true });
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent(RESULTS_COPY.loading);
   });
 
   it("keeps the catalog usable while the summary is still loading", async () => {
@@ -1330,7 +1342,8 @@ describe("TagsView loading and failure states", () => {
     expect(
       within(refreshing).getByRole("heading", { level: 3, name: "slow burn" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: "Завантажуємо теги" })).not.toBeInTheDocument();
+    expect(within(catalogRegion()).getAllByRole("generic", { busy: true })).toHaveLength(1);
+    expect(screen.queryByText(RESULTS_COPY.loading)).not.toBeInTheDocument();
 
     unusedPage.resolve(await json(page([COZY])));
 
@@ -1391,6 +1404,24 @@ describe("TagsView empty states", () => {
     expect(
       screen.getAllByRole("button", { name: messages.tags.states.firstUse.action }),
     ).toHaveLength(1);
+  });
+
+  it("moves focus to the catalog heading when Clear all hides the toolbar before the first tag", async () => {
+    mockFirstUse();
+    renderTags("?type=trope");
+    await screen.findByText(messages.tags.states.firstUse.title);
+
+    const chips = screen.getByRole("group", { name: messages.common.filters.activeLabel });
+    await userEvent.click(
+      within(chips).getByRole("button", { name: messages.common.filters.clearAll }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 2, name: messages.tags.catalog.title }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByLabelText("Пошук тегу")).not.toBeInTheDocument();
   });
 
   it("shows a contextual empty state whose Clear all resets filters but keeps sort", async () => {

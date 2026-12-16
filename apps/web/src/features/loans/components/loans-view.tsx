@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
 import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 import type {
   LoansControllerListFilter,
@@ -60,6 +61,7 @@ type LoansContentProps = {
   isPending: boolean;
   isRefreshing: boolean;
   items: LoanListItemView[];
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   onAddBook: () => void;
   onClearAll: () => void;
   onClearSearch: () => void;
@@ -174,6 +176,7 @@ export function LoansView({ type }: { type: LoanType }) {
         isPending={list.isPending}
         isRefreshing={list.isPlaceholderData}
         items={items}
+        loadingAnnouncer={chrome.showTools ? "toolbar" : "content"}
         onAddBook={() => router.push(bookCreateHref({ ownershipStatus: type }))}
         onClearAll={clearAllAndFocusSearch}
         onClearSearch={clearSearchAndFocus}
@@ -360,7 +363,7 @@ function LendBookEmptyState({
   const t = useTranslations("loans.states");
   const candidates = useLoanCandidatesPresence("lent");
 
-  if (candidates.kind === "pending") return <LoansLoading />;
+  if (candidates.kind === "pending") return <LoansLoading loadingAnnouncer="content" />;
 
   if (candidates.kind === "error") {
     return (
@@ -391,6 +394,7 @@ function LoansContent({
   isPending,
   isRefreshing,
   items,
+  loadingAnnouncer,
   onAddBook,
   onClearAll,
   onClearSearch,
@@ -425,7 +429,7 @@ function LoansContent({
     );
   }
 
-  if (isPending) return <LoansLoading />;
+  if (isPending) return <LoansLoading loadingAnnouncer={loadingAnnouncer} />;
 
   if (items.length === 0) {
     if (hasActiveFilters || hasActiveSearch) {
@@ -514,8 +518,10 @@ function LoansContent({
   );
 }
 
-function LoansLoading() {
+function LoansLoading({ loadingAnnouncer }: { loadingAnnouncer: CollectionLoadingAnnouncer }) {
   const t = useTranslations("loans.states");
+
+  if (loadingAnnouncer === "toolbar") return <LoansListSkeleton />;
 
   return (
     <>

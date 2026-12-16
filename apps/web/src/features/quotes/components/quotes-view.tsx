@@ -201,6 +201,7 @@ export function QuotesView() {
             isRefreshing={quotes.isPlaceholderData}
             libraryPresence={libraryPresence}
             listIdentity={quotesListIdentity(query.listParams)}
+            loadingAnnouncer={chrome.showTools ? "toolbar" : "content"}
             onAddFirstBook={() => router.push(QUOTES_ROUTES.addFirstBook)}
             onAddQuote={() => setAddOpen(true)}
             onClearAll={clearAllFromNoResults}

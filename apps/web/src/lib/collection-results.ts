@@ -1,3 +1,5 @@
+export type CollectionLoadingAnnouncer = "content" | "toolbar";
+
 export type CollectionResultsStatusKind = "error" | "loading" | "ready" | "refreshing" | "updating";
 
 type CollectionQueryFlags = {

@@ -218,7 +218,12 @@ describe("LoanHistoryView states", () => {
 
     renderHistory();
 
-    expect(await screen.findByText(copy.states.loading)).toBeInTheDocument();
+    expect(await screen.findByText(collection.results.loading)).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("status")
+        .filter((status) => status.textContent === collection.results.loading),
+    ).toHaveLength(1);
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 
@@ -1033,7 +1038,7 @@ describe("LoanHistoryView result count", () => {
 
     renderHistory();
 
-    await screen.findByText(copy.states.loading);
+    await screen.findByText(collection.results.loading);
     expect(screen.queryByText(/Показано/)).not.toBeInTheDocument();
   });
 });

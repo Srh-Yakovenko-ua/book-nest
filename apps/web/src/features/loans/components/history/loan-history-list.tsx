@@ -67,16 +67,7 @@ export function LoanHistoryList({
     );
   }
 
-  if (isPending) {
-    return (
-      <>
-        <span className="sr-only" role="status">
-          {t("loading")}
-        </span>
-        <LoansListSkeleton />
-      </>
-    );
-  }
+  if (isPending) return <LoansListSkeleton />;
 
   if (items.length === 0) {
     if (hasActiveFilters || hasActiveSearch) {

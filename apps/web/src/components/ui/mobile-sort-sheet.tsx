@@ -43,6 +43,7 @@ type MobileSortSheetProps<TValue extends string> = {
   onChange: (value: TValue) => void;
   title: string;
   triggerLabel: string;
+  unavailableHint?: string;
   value: TValue;
 };
 
@@ -77,9 +78,11 @@ export function MobileSortSheet<TValue extends string>({
   onChange,
   title,
   triggerLabel,
+  unavailableHint,
   value,
 }: MobileSortSheetProps<TValue>) {
   const [open, setOpen] = useState(false);
+  const unavailableHintId = `${id}-unavailable`;
 
   function handleSelect(next: string) {
     const option = groups
@@ -91,9 +94,10 @@ export function MobileSortSheet<TValue extends string>({
   }
 
   return (
-    <Drawer onOpenChange={setOpen} open={open}>
+    <Drawer autoFocus onOpenChange={setOpen} open={open}>
       <DrawerTrigger asChild>
         <Button
+          aria-describedby={unavailableHint === undefined ? undefined : unavailableHintId}
           aria-label={`${label}: ${triggerLabel}`}
           className={cn("h-10 min-w-0 flex-1 px-3", className)}
           type="button"
@@ -103,13 +107,20 @@ export function MobileSortSheet<TValue extends string>({
           <span className="truncate">{triggerLabel}</span>
         </Button>
       </DrawerTrigger>
+      {unavailableHint === undefined ? null : (
+        <span hidden id={unavailableHintId}>
+          {unavailableHint}
+        </span>
+      )}
       <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[88dvh] [&>:first-child]:w-9 [&>:first-child]:bg-border">
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-5">
           <ArrowUpDown aria-hidden className="size-5 shrink-0 text-primary" />
           <DrawerTitle className="flex-1 text-left font-heading text-lg font-semibold text-ink">
             {title}
           </DrawerTitle>
-          <DrawerDescription className="sr-only">{description}</DrawerDescription>
+          <DrawerDescription className="sr-only">
+            {unavailableHint === undefined ? description : `${description} ${unavailableHint}`}
+          </DrawerDescription>
           <DrawerClose asChild>
             <Button
               aria-label={closeLabel}
@@ -155,6 +166,9 @@ export function MobileSortSheet<TValue extends string>({
                     key={option.value}
                   >
                     <RadioGroupItem
+                      aria-describedby={
+                        option.disabledHint === undefined ? undefined : `${id}-${option.value}-hint`
+                      }
                       className="size-5 shrink-0"
                       disabled={option.disabledHint !== undefined}
                       id={`${id}-${option.value}`}
@@ -163,7 +177,13 @@ export function MobileSortSheet<TValue extends string>({
                     <span className="flex flex-col gap-0.5">
                       {option.label}
                       {option.disabledHint === undefined ? null : (
-                        <span className="text-xs text-muted-foreground">{option.disabledHint}</span>
+                        <span
+                          aria-hidden
+                          className="text-xs text-muted-foreground"
+                          id={`${id}-${option.value}-hint`}
+                        >
+                          {option.disabledHint}
+                        </span>
                       )}
                     </span>
                   </Label>

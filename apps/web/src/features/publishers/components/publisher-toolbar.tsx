@@ -52,6 +52,7 @@ export type PublisherResults = {
 
 type PublisherToolbarProps = {
   filterChips: ActiveFilterChip[];
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onClearAll: () => void;
   query: UsePublisherQueryResult;
   quickCounts: { data: LibraryPublishersQuickCounts | undefined; isPending: boolean };
@@ -62,6 +63,7 @@ type PublisherToolbarProps = {
 
 export function PublisherToolbar({
   filterChips,
+  focusFallbackRef,
   onClearAll,
   query,
   quickCounts,
@@ -82,6 +84,7 @@ export function PublisherToolbar({
       groupKey: group,
       groupLabel: t(`sortMobile.groups.${group}`),
       label: t(`sort.${value}`),
+      triggerLabel: t(`sortMobile.trigger.${value}`),
       value,
     };
   });
@@ -100,6 +103,7 @@ export function PublisherToolbar({
           onApply={query.applyAdvancedFilters}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       quickFilters={
         <QuickFiltersRow>
           <PublisherQuickFilters

@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import type { CollectionResultsStatusKind } from "@/lib/collection-results";
 
+import { Spinner } from "@/components/spinner";
 import { assertNever } from "@/lib/assert-never";
 
 export type CollectionResultCounts = {
@@ -78,6 +79,7 @@ export function CollectionResultsStatus({
       >
         {text === null ? null : <span>{text}</span>}
         {secondaryStatus}
+        {status === "refreshing" ? <Spinner size="sm" /> : null}
       </div>
       {action}
     </div>

@@ -184,14 +184,43 @@ afterEach(() => {
 });
 
 describe("BookCharactersTab roster", () => {
-  it("shows loading skeletons while the roster is pending, then the character cards", async () => {
+  it("lets the toolbar announce the pending roster once, then shows the character cards", async () => {
     renderTab();
 
-    const skeletons = screen
-      .getAllByRole("status")
-      .filter((status) => within(status).queryByText(messages.characters.states.loading) !== null);
-    expect(skeletons).toHaveLength(1);
+    const announcements = screen.getAllByRole("status").map((status) => status.textContent ?? "");
+    expect(
+      announcements.filter((text) => text === messages.common.collection.results.loading),
+    ).toHaveLength(1);
+    expect(
+      announcements.filter((text) => text.includes(messages.characters.states.loading)),
+    ).toHaveLength(0);
     expect(await screen.findByRole("heading", { name: "Ґеральт" })).toBeInTheDocument();
+  });
+
+  it("announces the pending roster itself while a book without characters hides the toolbar", async () => {
+    holdRoster = true;
+    const answer = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/character-summary")
+        ? Promise.resolve(
+            jsonResponse(
+              makeBookCharacterSummary({
+                byImportance: { central: 0, episodic: 0, major: 0, mentioned: 0, supporting: 0 },
+                totalVisibleCharacters: 0,
+              }),
+            ),
+          )
+        : answer?.(input, init),
+    );
+
+    renderTab();
+
+    await screen.findByText(messages.characters.states.loading);
+    const announcements = screen.getAllByRole("status").map((status) => status.textContent ?? "");
+    expect(
+      announcements.filter((text) => text.includes(messages.characters.states.loading)),
+    ).toHaveLength(1);
+    expect(announcements).not.toContain(messages.common.collection.results.loading);
   });
 
   it("shows the empty state with an add affordance when there are no characters", async () => {

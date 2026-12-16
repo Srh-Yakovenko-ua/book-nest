@@ -5,6 +5,8 @@ import type { LibraryPublisherListItem, Nullable } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { type Ref, type RefObject, useEffect, useRef } from "react";
 
+import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
+
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefreshingRegion } from "@/components/refreshing-region";
@@ -39,6 +41,7 @@ export type PublishersLoadMore = {
 type PublishersContentProps = {
   emptyEntry: PublishersEmptyEntry;
   hasSidebar: boolean;
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   loadMore: PublishersLoadMore;
   onAddBook: () => void;
   onClearAll: () => void;
@@ -54,6 +57,7 @@ type PublishersContentProps = {
 export function PublishersContent({
   emptyEntry,
   hasSidebar,
+  loadingAnnouncer,
   loadMore,
   onAddBook,
   onClearAll,
@@ -127,14 +131,22 @@ export function PublishersContent({
             />
           );
         case "pending":
-          return <PublishersSkeleton gridColumns={gridColumns} view={view} />;
+          return (
+            <PublishersSkeleton gridColumns={gridColumns} loadingAnnouncer="content" view={view} />
+          );
         default:
           return assertNever(emptyEntry);
       }
     case "error":
       return errorState;
     case "loading":
-      return <PublishersSkeleton gridColumns={gridColumns} view={view} />;
+      return (
+        <PublishersSkeleton
+          gridColumns={gridColumns}
+          loadingAnnouncer={loadingAnnouncer}
+          view={view}
+        />
+      );
     case "noFilteredResults":
       return (
         <EmptyState
@@ -274,16 +286,21 @@ function PublishersResultsSection({
 
 function PublishersSkeleton({
   gridColumns,
+  loadingAnnouncer,
   view,
 }: {
   gridColumns: string;
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   view: PublishersViewMode;
 }) {
   const t = useTranslations("publishers.results");
+  const announcesLoading = loadingAnnouncer === "content";
+  const statusLabel = announcesLoading ? t("loading") : undefined;
+  const statusRole = announcesLoading ? "status" : undefined;
 
   if (view === "list") {
     return (
-      <div aria-busy aria-label={t("loading")} className="flex flex-col gap-3" role="status">
+      <div aria-busy aria-label={statusLabel} className="flex flex-col gap-3" role={statusRole}>
         {Array.from({ length: SKELETON_COUNT }, (_, index) => (
           <div
             className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 shadow-card"
@@ -304,9 +321,9 @@ function PublishersSkeleton({
   return (
     <div
       aria-busy
-      aria-label={t("loading")}
+      aria-label={statusLabel}
       className={cn("grid gap-5", gridColumns)}
-      role="status"
+      role={statusRole}
     >
       {Array.from({ length: SKELETON_COUNT }, (_, index) => (
         <div

@@ -1,15 +1,50 @@
+import type { Nullable } from "@app/shared";
+
+import { useRef } from "react";
 import { describe, expect, it } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { CollectionToolbar } from "./collection-toolbar";
 import { CollectionToolbarSkeleton } from "./collection-toolbar-skeleton";
 
 const LOADING = messages.common.collection.results.loading;
 
+const PAGE_HEADING = "Книги";
+
 function EmptyControl() {
   return null;
+}
+
+function nextFrame(): Promise<number> {
+  return new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
+function PageWithToolbar({
+  hasFallback = true,
+  showsToolbar,
+}: {
+  hasFallback?: boolean;
+  showsToolbar: boolean;
+}) {
+  const headingRef = useRef<Nullable<HTMLHeadingElement>>(null);
+
+  return (
+    <>
+      <h2 ref={headingRef} tabIndex={-1}>
+        {PAGE_HEADING}
+      </h2>
+      <button type="button">outside</button>
+      {showsToolbar ? (
+        <CollectionToolbar
+          focusFallbackRef={hasFallback ? headingRef : undefined}
+          search={<button type="button">search</button>}
+          variant="full"
+        />
+      ) : null}
+    </>
+  );
 }
 
 function toolbarSlot(name: string) {
@@ -74,6 +109,38 @@ describe("CollectionToolbar", () => {
     const sortSlot = toolbarSlot("sort");
     expect(sortSlot).toBeEmptyDOMElement();
     expect(sortSlot).toHaveClass("empty:hidden");
+  });
+});
+
+describe("CollectionToolbar focus on removal", () => {
+  it("hands focus to the fallback when it disappears while holding focus", async () => {
+    const view = renderWithProviders(<PageWithToolbar showsToolbar />);
+
+    await userEvent.click(screen.getByRole("button", { name: "search" }));
+    view.rerender(<PageWithToolbar showsToolbar={false} />);
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: PAGE_HEADING })).toHaveFocus());
+  });
+
+  it("leaves focus that sits outside it where it was", async () => {
+    const view = renderWithProviders(<PageWithToolbar showsToolbar />);
+    const outside = screen.getByRole("button", { name: "outside" });
+
+    await userEvent.click(outside);
+    view.rerender(<PageWithToolbar showsToolbar={false} />);
+    await nextFrame();
+
+    expect(outside).toHaveFocus();
+  });
+
+  it("leaves focus on the page when it disappears while holding focus with no fallback", async () => {
+    const view = renderWithProviders(<PageWithToolbar hasFallback={false} showsToolbar />);
+
+    await userEvent.click(screen.getByRole("button", { name: "search" }));
+    view.rerender(<PageWithToolbar hasFallback={false} showsToolbar={false} />);
+    await nextFrame();
+
+    expect(document.body).toHaveFocus();
   });
 });
 

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
 
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { DetailSectionHeader } from "@/components/detail-section-header";
@@ -57,6 +58,7 @@ type RosterListProps = {
   hasActiveCriteria: boolean;
   hasError: boolean;
   items: BookCharacterRosterItem[];
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   noResultsReset: NoResultsReset;
   onAdd: () => void;
   onRetry: () => void;
@@ -246,6 +248,7 @@ export function BookCharactersTab({
         hasActiveCriteria={roster.hasActiveCriteria}
         hasError={hasRosterError}
         items={rosterItems}
+        loadingAnnouncer={toolbar === "hidden" ? "content" : "toolbar"}
         noResultsReset={{
           kind: roster.hasActiveFilters ? "all" : "search",
           onReset: resetFromNoResults,
@@ -286,6 +289,7 @@ function RosterList({
   hasActiveCriteria,
   hasError,
   items,
+  loadingAnnouncer,
   noResultsReset,
   onAdd,
   onRetry,
@@ -302,7 +306,7 @@ function RosterList({
   }
 
   if (characters.isPending || characters.isPlaceholderData) {
-    return <CharactersRosterSkeleton />;
+    return <CharactersRosterSkeleton loadingAnnouncer={loadingAnnouncer} />;
   }
 
   if (items.length === 0 && !hasActiveCriteria) {

@@ -364,6 +364,33 @@ describe("BookQuotesTab announcements", () => {
     expect(screen.getByRole("region", { name: COPY.tabHeading })).toBeInTheDocument();
   });
 
+  it("labels each of two quotes sections on one page by its own heading", async () => {
+    respondToList = (url) =>
+      json(
+        quotesPage([
+          makeQuote({ bookId: url.searchParams.get("book") ?? BOOK.id, text: QUOTE_TEXT }),
+        ]),
+      );
+
+    renderWithProviders(
+      <>
+        {tab()}
+        {tab({ book: OTHER_BOOK })}
+      </>,
+    );
+
+    await waitFor(() => expect(screen.getAllByText(QUOTE_TEXT)).toHaveLength(2));
+    const headingIds = screen
+      .getAllByRole("heading", { level: 2, name: COPY.tabHeading })
+      .map((heading) => heading.id);
+    const labelledBy = screen
+      .getAllByRole("region", { name: COPY.tabHeading })
+      .map((region) => region.getAttribute("aria-labelledby"));
+
+    expect(new Set(headingIds).size).toBe(2);
+    expect(labelledBy).toEqual(headingIds);
+  });
+
   it("announces the loaded quotes against the server total of the current criteria", async () => {
     respondToList = () => json(quotesPage([makeQuote({ text: QUOTE_TEXT })], { totalCount: 9 }));
 
