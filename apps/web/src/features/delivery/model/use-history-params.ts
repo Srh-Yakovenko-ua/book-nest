@@ -8,6 +8,7 @@ import { useEffect } from "react";
 
 import type { DeliveryReadControllerHistoryListSort } from "@/shared/api/generated/model";
 
+import { normalizeCurrencyPrice } from "@/lib/filters/currency-price";
 import { validRangeOrAny } from "@/lib/filters/range-validation";
 
 import type {
@@ -108,7 +109,8 @@ function emptyToNull(value: Nullable<string>): Nullable<string> {
 }
 
 function toAdvancedPatch(draft: DeliveryHistoryAdvancedState) {
-  const price = validRangeOrAny({ from: draft.priceMin, to: draft.priceMax });
+  const { priceMax, priceMin } = normalizeCurrencyPrice(draft);
+  const price = validRangeOrAny({ from: priceMin, to: priceMax });
   return {
     booksMax: draft.booksMax,
     booksMin: draft.booksMin,

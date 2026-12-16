@@ -31,6 +31,7 @@ import {
   countActiveDimensions,
   filterFieldsDimension,
 } from "@/lib/filters/count-active-dimensions";
+import { normalizeCurrencyPrice } from "@/lib/filters/currency-price";
 import { isInvertedRange, isRangeValid, parseRangeDay } from "@/lib/filters/range-validation";
 import {
   DeliveryReadControllerInTransitListCurrencyItem,
@@ -208,7 +209,7 @@ export function countDeliveryFilters(state: DeliveryAdvancedState): number {
 }
 
 export function deliveryFilterValuesOf(state: DeliveryAdvancedState): DeliveryFilterValues {
-  return {
+  return normalizeCurrencyPrice({
     ageBucket: state.ageBucket,
     booksMax: state.booksMax,
     booksMin: state.booksMin,
@@ -222,7 +223,7 @@ export function deliveryFilterValuesOf(state: DeliveryAdvancedState): DeliveryFi
     service: state.service,
     store: state.store,
     structure: state.structure,
-  };
+  });
 }
 
 export function deliveryRangeFlags(state: DeliveryAdvancedState): DeliveryRangeFlags {

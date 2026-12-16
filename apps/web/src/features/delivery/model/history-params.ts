@@ -25,6 +25,7 @@ import {
   countActiveDimensions,
   filterFieldsDimension,
 } from "@/lib/filters/count-active-dimensions";
+import { normalizeCurrencyPrice } from "@/lib/filters/currency-price";
 import { isInvertedRange, isRangeValid, parseRangeDay } from "@/lib/filters/range-validation";
 import {
   DeliveryReadControllerHistoryListCurrencyItem,
@@ -260,7 +261,7 @@ export function historyFilterValuesOf({
   const terminal = historyTerminalRange({ state, tab });
   const isCancelledTab = tab === DeliveryReadControllerHistoryListTab.cancelled;
 
-  return {
+  return normalizeCurrencyPrice({
     booksMax: state.booksMax,
     booksMin: state.booksMin,
     cancelledFrom: isCancelledTab ? terminal.from : null,
@@ -274,7 +275,7 @@ export function historyFilterValuesOf({
     service: state.service,
     store: state.store,
     to: storableDay(state.to),
-  };
+  });
 }
 
 export function historyRangeFlags(state: DeliveryHistoryAdvancedState): DeliveryHistoryRangeFlags {
