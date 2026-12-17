@@ -44,6 +44,17 @@ const TWO_UNAVAILABLE_SORT_OPTIONS = SORT_OPTIONS.map((option) =>
   option.value === "title_asc" ? { ...option, disabledHint: TITLE_HINT } : option,
 );
 
+const PRICE_BETWEEN_SORT_OPTIONS: readonly CollectionSortOption<BookSort>[] = [
+  { label: "Назва від А до Я", mobileLabel: "Назва: А–Я", value: "title_asc" },
+  {
+    disabledHint: PRICE_HINT,
+    label: "Ціна від дешевших",
+    mobileLabel: "Ціна: дешевші",
+    value: "price_asc",
+  },
+  { label: "Спершу нові", mobileLabel: "Додано: нові", value: "created_desc" },
+];
+
 function desktopTrigger() {
   return screen.getByRole("combobox", { name: SORT_COPY.label });
 }
@@ -51,6 +62,16 @@ function desktopTrigger() {
 async function finishSheetClose(sheet: HTMLElement) {
   await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
   fireEvent.animationEnd(sheet);
+}
+
+async function holdArrowUntilFocused(
+  user: ReturnType<typeof userEvent.setup>,
+  key: "ArrowDown" | "ArrowUp",
+  optionName: string,
+) {
+  await user.keyboard(`{${key}>}`);
+  await waitFor(() => expect(screen.getByRole("radio", { name: optionName })).toHaveFocus());
+  await user.keyboard(`{/${key}}`);
 }
 
 function mobileTrigger(label = SORT_COPY.label) {
@@ -203,10 +224,10 @@ describe("ResponsiveSortControl mobile sheet", () => {
 
     const sheet = within(await openMobileSheet(mobileTrigger()));
 
-    expect(sheet.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual([
-      "title_asc",
-      "created_desc",
-      "price_asc",
+    expect(sheet.getAllByRole("radio")).toEqual([
+      sheet.getByRole("radio", { name: "Назва: А–Я" }),
+      sheet.getByRole("radio", { name: "Додано: нові" }),
+      sheet.getByRole("radio", { name: "Ціна: дешевші" }),
     ]);
     expect(sheet.getByRole("radio", { name: "Назва: А–Я" })).not.toBeChecked();
     expect(sheet.getByRole("radio", { name: "Додано: нові" })).toBeChecked();
@@ -297,6 +318,88 @@ describe("ResponsiveSortControl mobile sheet", () => {
     const seriesIds = seriesSheet.getAllByRole("radio").map((radio) => radio.id);
 
     expect(seriesIds.filter((id) => bookIds.includes(id))).toEqual([]);
+  });
+
+  it("moves focus with the arrow keys past an unavailable option without choosing or closing", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      sortControl({ onChange, options: PRICE_BETWEEN_SORT_OPTIONS, value: "title_asc" }),
+    );
+    const sheet = await openMobileSheet(mobileTrigger());
+    within(sheet).getByRole("radio", { name: "Назва: А–Я" }).focus();
+
+    await holdArrowUntilFocused(user, "ArrowDown", "Додано: нові");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(sheet).toHaveAttribute("data-state", "open");
+  });
+
+  it("chooses the option reached with the arrow keys on Enter, closes and returns focus to its trigger", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(sortControl({ onChange }));
+    const trigger = mobileTrigger();
+    const sheet = await openMobileSheet(trigger);
+    within(sheet).getByRole("radio", { name: "Додано: нові" }).focus();
+    await holdArrowUntilFocused(user, "ArrowUp", "Назва: А–Я");
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    await finishSheetClose(sheet);
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(onChange.mock.calls).toEqual([["title_asc"]]);
+    expect(screen.queryByRole("dialog", { name: SORT_COPY.sheetTitle })).not.toBeInTheDocument();
+  });
+
+  it("chooses the option reached with the arrow keys on Space, closes and returns focus to its trigger", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(sortControl({ onChange }));
+    const trigger = mobileTrigger();
+    const sheet = await openMobileSheet(trigger);
+    within(sheet).getByRole("radio", { name: "Додано: нові" }).focus();
+    await holdArrowUntilFocused(user, "ArrowUp", "Назва: А–Я");
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.keyboard("[Space]");
+    await finishSheetClose(sheet);
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(onChange.mock.calls).toEqual([["title_asc"]]);
+    expect(screen.queryByRole("dialog", { name: SORT_COPY.sheetTitle })).not.toBeInTheDocument();
+  });
+
+  it("closes on Escape after arrow navigation without choosing and returns focus to its trigger", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(sortControl({ onChange }));
+    const trigger = mobileTrigger();
+    const sheet = await openMobileSheet(trigger);
+    within(sheet).getByRole("radio", { name: "Додано: нові" }).focus();
+    await holdArrowUntilFocused(user, "ArrowUp", "Назва: А–Я");
+
+    await user.keyboard("{Escape}");
+    await finishSheetClose(sheet);
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: SORT_COPY.sheetTitle })).not.toBeInTheDocument();
+  });
+
+  it("closes without choosing when the current option is picked again", async () => {
+    const onChange = vi.fn();
+    renderWithProviders(sortControl({ onChange }));
+    const trigger = mobileTrigger();
+
+    const sheet = await openMobileSheet(trigger);
+    await userEvent.click(within(sheet).getByRole("radio", { name: "Додано: нові" }));
+    await finishSheetClose(sheet);
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("dialog", { name: SORT_COPY.sheetTitle })).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

@@ -1623,6 +1623,22 @@ describe("LoanHistoryView focus", () => {
     });
     expect(screen.getByRole("dialog", { name: copy.detail.title })).toBeInTheDocument();
   });
+
+  it("moves focus to the history list when Clear all hides the toolbar of an empty history", async () => {
+    mockHistory([]);
+
+    renderHistory("?type=lent_to_someone");
+
+    const chips = await screen.findByRole("group", { name: filters.activeLabel });
+    await userEvent.click(within(chips).getByRole("button", { name: filters.clearAll }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: listHeading })).toHaveFocus();
+    });
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("LoanHistoryView analytics sidebar", () => {

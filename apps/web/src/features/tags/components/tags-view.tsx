@@ -47,6 +47,7 @@ export function TagsView() {
   const t = useTranslations("tags");
   const query = useTagQuery();
   const catalog = useTagsCatalog(query.catalogParams);
+  const [hasCatalogSettled, setHasCatalogSettled] = useState(false);
   const facets = useTagsFacets(query.facetsParams);
   const summary = useTagsSummary();
   const summaryCards = useTagsSummaryCards(summary.data);
@@ -57,6 +58,8 @@ export function TagsView() {
   const { createButtonRef, focusCreateButtonOnClose } = useCreateButtonFocus();
   const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
   const [searchResetKey, setSearchResetKey] = useState(0);
+
+  if (!hasCatalogSettled && !catalog.isPending) setHasCatalogSettled(true);
 
   const listState = tagsListState({
     catalog,
@@ -196,7 +199,7 @@ export function TagsView() {
   );
 
   function toolbarSlot(state: TagsListState): ReactNode {
-    if (state.kind === "loading" && catalog.data === undefined) {
+    if (!hasCatalogSettled && state.kind === "loading" && catalog.data === undefined) {
       return (
         <CollectionToolbarSkeleton
           filters

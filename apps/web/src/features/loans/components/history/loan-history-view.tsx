@@ -166,6 +166,7 @@ export function LoanHistoryView() {
           <LoanHistoryToolbar
             advanced={query.advanced}
             advancedCount={query.advancedCount}
+            focusFallbackRef={resultsRegionRef}
             onApplyAdvanced={query.applyAdvanced}
             onClearAll={clearAllCriteria}
             onClearSearch={query.clearSearch}

@@ -158,6 +158,7 @@ export function QuotesView() {
               pending: facets.isPending,
               status: facetsStatus,
             }}
+            focusFallbackRef={resultsRegionRef}
             onClearAll={clearAll}
             query={query}
             results={{

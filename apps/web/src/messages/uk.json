@@ -4932,8 +4932,8 @@
               "title_desc": "Назва Я–А",
               "author_asc": "Автор А–Я",
               "author_desc": "Автор Я–А",
-              "status_unread_first": "Спершу непрочитані",
-              "status_read_first": "Спершу прочитані",
+              "status_unread_first": "Непрочитані",
+              "status_read_first": "Прочитані",
               "rating_desc": "Рейтинг ↓",
               "rating_asc": "Рейтинг ↑",
               "pages_desc": "Сторінок ↓",
@@ -7425,8 +7425,8 @@
           "book_author": "Автор А–Я",
           "page": "Сторінка ↑",
           "favorites_first": "Спершу улюблені",
-          "no_spoiler_first": "Спершу без спойлерів",
-          "with_spoiler_first": "Спершу зі спойлерами"
+          "no_spoiler_first": "Спойлери в кінці",
+          "with_spoiler_first": "Спершу спойлери"
         }
       }
     },

@@ -47,6 +47,7 @@ type LoanHistoryResults = {
 type LoanHistoryToolbarProps = {
   advanced: LoanHistoryAdvancedState;
   advancedCount: number;
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onApplyAdvanced: (draft: LoanHistoryAdvancedState) => void;
   onClearAll: () => void;
   onClearSearch: () => void;
@@ -74,6 +75,7 @@ const LOAN_HISTORY_SORT_GROUP = {
 export function LoanHistoryToolbar({
   advanced,
   advancedCount,
+  focusFallbackRef,
   onApplyAdvanced,
   onClearAll,
   onClearSearch,
@@ -133,6 +135,7 @@ export function LoanHistoryToolbar({
           state={advanced}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       quickFilters={
         <QuickFiltersRow>
           <ChipGroup

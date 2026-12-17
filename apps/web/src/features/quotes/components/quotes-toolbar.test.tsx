@@ -86,6 +86,7 @@ function renderToolbar(searchParams = "") {
 
 function ToolbarWithUrlState() {
   const query = useQuotesQuery();
+  const focusFallbackRef = useRef<Nullable<HTMLElement>>(null);
   const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
 
   return (
@@ -99,6 +100,7 @@ function ToolbarWithUrlState() {
         pending: false,
         status: "success",
       }}
+      focusFallbackRef={focusFallbackRef}
       onClearAll={vi.fn()}
       query={query}
       results={READY_RESULTS}

@@ -46,6 +46,7 @@ type QuotesToolbarProps = {
     pending: boolean;
     status: FacetOptionsStatus;
   };
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onClearAll: () => void;
   query: UseQuotesQueryResult;
   results: QuotesResults;
@@ -56,6 +57,7 @@ type QuotesToolbarProps = {
 export function QuotesToolbar({
   chips,
   facets,
+  focusFallbackRef,
   onClearAll,
   query,
   results,
@@ -87,6 +89,7 @@ export function QuotesToolbar({
           state={state}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       quickFilters={
         <QuickFiltersRow>
           <QuotesQuickFilters

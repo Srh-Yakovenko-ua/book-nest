@@ -761,6 +761,20 @@ describe("QuotesView empty base", () => {
     ).toHaveLength(1);
     expect(screen.queryByText(COLLECTION.results.loading)).not.toBeInTheDocument();
   });
+
+  it("moves focus to the quotes list when Clear all hides the toolbar of a library without quotes", async () => {
+    mockEmptyBase();
+    renderQuotes("?createdFrom=2026-01-01&createdTo=2026-08-31");
+
+    await waitForEmptyBaseChrome();
+    const chips = await screen.findByRole("group", { name: FILTERS.activeLabel });
+    await userEvent.click(within(chips).getByRole("button", { name: FILTERS.clearAll }));
+
+    await waitFor(() => expect(screen.getByRole("region", { name: copy.listLabel })).toHaveFocus());
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 function filterChipTexts(): string[] {

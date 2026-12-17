@@ -26,6 +26,7 @@ type LoanContactsResults = {
 type LoanContactsToolbarProps = {
   counts?: LoanContactCounts;
   countsPending?: boolean;
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onClearAll: () => void;
   query: UseLoanContactsQueryResult;
   results: LoanContactsResults;
@@ -36,6 +37,7 @@ type LoanContactsToolbarProps = {
 export function LoanContactsToolbar({
   counts,
   countsPending,
+  focusFallbackRef,
   onClearAll,
   query,
   results,
@@ -58,6 +60,7 @@ export function LoanContactsToolbar({
           status={query.status}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       results={
         <CollectionResultsStatus
           counts={results.counts}

@@ -1543,6 +1543,31 @@ describe("LoansView first actions on an empty page", () => {
   });
 });
 
+describe("LoansView Clear all on an empty page", () => {
+  it.each([
+    { direction: "borrowed", type: "borrowed_from_someone" },
+    { direction: "lent", type: "lent_to_someone" },
+  ] as const)(
+    "moves focus to the $type list when Clear all hides the toolbar of a page without loans",
+    async ({ direction, type }) => {
+      mockLoans([]);
+      renderLoans(type, "?reminder=off");
+
+      const chips = await screen.findByRole("group", { name: filters.activeLabel });
+      await userEvent.click(within(chips).getByRole("button", { name: filters.clearAll }));
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole("region", { name: copy.pages[direction].listHeading }),
+        ).toHaveFocus(),
+      );
+      expect(
+        screen.queryByRole("textbox", { name: copy.toolbar.searchLabel[direction] }),
+      ).not.toBeInTheDocument();
+    },
+  );
+});
+
 function chip(label: string): HTMLElement {
   return screen.getByRole("radio", { name: chipName(label) });
 }

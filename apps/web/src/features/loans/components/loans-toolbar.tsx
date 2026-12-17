@@ -47,6 +47,7 @@ type LoansToolbarProps = {
   contactName: Nullable<string>;
   direction: LoanDirection;
   filter: LoansControllerListFilter;
+  focusFallbackRef: RefObject<Nullable<HTMLElement>>;
   onApplyAdvanced: (draft: LoansAdvancedState) => void;
   onClearAll: () => void;
   onClearSearch: () => void;
@@ -76,6 +77,7 @@ export function LoansToolbar({
   contactName,
   direction,
   filter,
+  focusFallbackRef,
   onApplyAdvanced,
   onClearAll,
   onClearSearch,
@@ -139,6 +141,7 @@ export function LoansToolbar({
           state={advanced}
         />
       }
+      focusFallbackRef={focusFallbackRef}
       quickFilters={
         <QuickFiltersRow>
           <ChipGroup

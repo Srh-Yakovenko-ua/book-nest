@@ -108,6 +108,7 @@ export function LoanContactsView() {
         <LoanContactsToolbar
           counts={counts ?? undefined}
           countsPending={list.isPending}
+          focusFallbackRef={resultsRegionRef}
           onClearAll={clearAllCriteria}
           query={query}
           results={{

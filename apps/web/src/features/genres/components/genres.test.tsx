@@ -628,6 +628,32 @@ describe("Genres list states", () => {
     expect(screen.getByLabelText("Пошук жанру")).toBeInTheDocument();
     expect(await screen.findByRole("complementary", { name: "Для вас" })).toBeInTheDocument();
   });
+
+  it("keeps the same focused search box through a search and a retry after the first page fails", async () => {
+    mockGenresApi({ stats: failure(500) });
+
+    renderGenres();
+
+    expect(await screen.findByRole("button", { name: statesCopy.error.retry })).toBeInTheDocument();
+    const search = screen.getByLabelText("Пошук жанру");
+    await userEvent.click(search);
+    await userEvent.type(search, "фе");
+
+    await waitFor(() => expect(lastRequest(PATHS.stats).searchParams.get("q")).toBe("фе"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(statesCopy.error.title);
+    expect(screen.getByLabelText("Пошук жанру")).toBe(search);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("фе");
+
+    mockGenresApi({ stats: () => json(page([FANTASY])) });
+    await userEvent.click(screen.getByRole("button", { name: statesCopy.error.retry }));
+
+    expect(await screen.findByRole("link", { name: "Фентезі" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Пошук жанру")).toHaveValue("фе");
+    const announcing = screen.getAllByRole("status").filter((status) => status.textContent !== "");
+    expect(announcing).toHaveLength(1);
+    expect(announcing[0]).toHaveTextContent(translateResults("found", { count: 1 }));
+  });
 });
 
 describe("Genres summary", () => {
