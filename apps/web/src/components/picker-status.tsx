@@ -62,7 +62,7 @@ export function PickerStatus({
   return (
     <p
       className={cn(
-        "flex items-center justify-center gap-2 text-center text-sm",
+        "flex items-center justify-center gap-2 text-center text-sm wrap-anywhere",
         shown !== null && "px-3 py-3",
         shown?.tone === "error" ? "text-error" : "text-muted-foreground",
       )}
@@ -70,9 +70,9 @@ export function PickerStatus({
     >
       {shown?.tone === "progress" ? <Spinner size="sm" /> : null}
       {shown?.hint === undefined ? (
-        <span className="min-w-0 break-words">{shown?.text}</span>
+        shown?.text
       ) : (
-        <span className="flex min-w-0 flex-col break-words">
+        <span className="flex min-w-0 flex-col">
           <span>{shown.text}</span>
           <span>{shown.hint}</span>
         </span>

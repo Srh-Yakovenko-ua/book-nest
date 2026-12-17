@@ -144,6 +144,19 @@ function renderSection(
   return { onSubmit };
 }
 
+function respondWithContacts() {
+  fetchMock.mockImplementation((input: RequestInfo | URL) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(
+          String(input).includes("/api/loans/contacts") ? contactsPage() : { items: [] },
+        ),
+        { headers: { "Content-Type": "application/json" }, status: 200 },
+      ),
+    ),
+  );
+}
+
 describe("OwnershipStatusSection create delivery quick flow", () => {
   it("starts without shipment fields", () => {
     renderSection(inTransitCreateValues(), null, "create");
@@ -425,6 +438,8 @@ describe("OwnershipStatusSection purchase note removal", () => {
 });
 
 describe("OwnershipStatusSection contact creation", () => {
+  beforeEach(respondWithContacts);
+
   it("opens the contact dialog on a page where nothing else is modal", async () => {
     const borrowed = bookViewToFormState(borrowedBook());
     renderSection(borrowed.values, borrowed.loanContactSelection);
@@ -480,18 +495,7 @@ function LoanContactHarness() {
 }
 
 describe("OwnershipStatusSection loan person error", () => {
-  beforeEach(() => {
-    fetchMock.mockImplementation((input: RequestInfo | URL) =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify(
-            String(input).includes("/api/loans/contacts") ? contactsPage() : { items: [] },
-          ),
-          { headers: { "Content-Type": "application/json" }, status: 200 },
-        ),
-      ),
-    );
-  });
+  beforeEach(respondWithContacts);
 
   it("asks for the person in the reader's language, not the schema's", async () => {
     renderWithProviders(<LoanContactHarness />);
