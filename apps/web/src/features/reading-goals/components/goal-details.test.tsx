@@ -317,6 +317,24 @@ describe("GoalDetails", () => {
     expect(await screen.findByRole("button", { name: messages.common.retry })).toHaveFocus();
   });
 
+  it("moves focus to the not-found title once a retried first load finds the goal deleted", async () => {
+    respondToDetail = () => jsonResponse({ message: "boom" }, 500);
+    renderDetails();
+    await screen.findByRole("heading", { level: 1, name: detail.errorTitle });
+    expect(screen.getByRole("link", { name: detail.backToGoals })).toHaveAttribute(
+      "href",
+      "/goals",
+    );
+
+    respondToDetail = () => jsonResponse({ message: "not found" }, 404);
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: detail.notFoundTitle }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows the not-found art when the goal is not found", async () => {
     respondToDetail = () => jsonResponse({ message: "not found" }, 404);
 

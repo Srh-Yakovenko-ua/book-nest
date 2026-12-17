@@ -31,7 +31,7 @@ export function PublisherDetails({ id }: PublisherDetailsProps) {
     refetch,
   } = usePublisherDetails(id);
 
-  if (entityAvailabilityOf(error) !== "available") {
+  if (entityAvailabilityOf({ error, id }) !== "available") {
     return (
       <EntityUnavailableState
         description={t("notFoundDescription")}

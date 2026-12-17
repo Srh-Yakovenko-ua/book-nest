@@ -290,6 +290,14 @@ export function DeliveryHistory() {
               summaryCards={summaryCards}
             />
           }
+          refetchError={
+            summaryQuery.isRefetchError
+              ? {
+                  isRetrying: summaryQuery.isRefetching,
+                  onRetry: () => void summaryQuery.refetch(),
+                }
+              : null
+          }
         />
       </SummaryError>
     ) : null;

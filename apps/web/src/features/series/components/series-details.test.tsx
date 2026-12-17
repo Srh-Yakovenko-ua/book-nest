@@ -20,6 +20,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 const SERIES_ID = "series-1";
 const SERIES_NAME = "Емпіреї";
+const OUTSIDE_ACTION = "Пошук у шапці";
 
 const common = messages.common;
 const states = messages.series.details.states;
@@ -32,6 +33,20 @@ const ILLUSTRATION = {
 const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
 
 let detailStatus: number;
+
+function deferredDetail(status: number) {
+  let answer: () => void = () => undefined;
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  fetchMock.mockImplementation((input) => {
+    const { pathname } = new URL(String(input), "http://localhost");
+    if (pathname !== `/api/series/${SERIES_ID}`) return reply(input);
+    detailStatus = status;
+    return answered.then(() => reply(input));
+  });
+  return { answer };
+}
 
 function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(
@@ -95,6 +110,65 @@ describe("SeriesDetails", () => {
     await userEvent.click(screen.getByRole("button", { name: common.retry }));
 
     expect(await screen.findByRole("heading", { level: 1, name: SERIES_NAME })).toHaveFocus();
+  });
+
+  it("moves focus to the not-found title once a retried first load returns 404 and announces it once", async () => {
+    detailStatus = 500;
+    renderSeriesDetails();
+    await screen.findByRole("heading", { name: states.errorTitle });
+    expect(screen.getByRole("link", { name: states.back })).toHaveAttribute("href", "/series");
+
+    detailStatus = 404;
+    await userEvent.click(screen.getByRole("button", { name: common.retry }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { outcome: "not found", status: 404, title: states.notFoundTitle },
+    { outcome: "loaded", status: 200, title: SERIES_NAME },
+  ])(
+    "leaves focus where the reader moved it while a retried first load turned $outcome",
+    async ({ status, title }) => {
+      detailStatus = 500;
+      renderWithProviders(
+        <NuqsTestingAdapter>
+          <button type="button">{OUTSIDE_ACTION}</button>
+          <SeriesDetails id={SERIES_ID} />
+        </NuqsTestingAdapter>,
+      );
+      await screen.findByRole("heading", { name: states.errorTitle });
+      const retry = deferredDetail(status);
+
+      await userEvent.click(screen.getByRole("button", { name: common.retry }));
+      const outside = screen.getByRole("button", { name: OUTSIDE_ACTION });
+      await userEvent.click(outside);
+      await act(async () => retry.answer());
+
+      expect(await screen.findByRole("heading", { level: 1, name: title })).not.toHaveFocus();
+      expect(outside).toHaveFocus();
+    },
+  );
+
+  it("announces the not-found state when the reader keeps focus elsewhere", async () => {
+    detailStatus = 500;
+    renderWithProviders(
+      <NuqsTestingAdapter>
+        <button type="button">{OUTSIDE_ACTION}</button>
+        <SeriesDetails id={SERIES_ID} />
+      </NuqsTestingAdapter>,
+    );
+    await screen.findByRole("heading", { name: states.errorTitle });
+    const retry = deferredDetail(404);
+
+    await userEvent.click(screen.getByRole("button", { name: common.retry }));
+    await userEvent.click(screen.getByRole("button", { name: OUTSIDE_ACTION }));
+    await act(async () => retry.answer());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(states.notFoundTitle);
   });
 
   it("replaces the loaded series with the not-found state when a refetch returns 404", async () => {

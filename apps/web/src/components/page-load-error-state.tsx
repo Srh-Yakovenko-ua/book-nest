@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { UiIcon } from "@/components/icons";
 import { Illustration } from "@/components/illustration";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 
 type PageLoadErrorStateProps = {
   description: string;
@@ -29,7 +29,6 @@ export function PageLoadErrorState({
   title,
 }: PageLoadErrorStateProps) {
   const t = useTranslations("common");
-  const router = useRouter();
 
   return (
     <div
@@ -46,9 +45,11 @@ export function PageLoadErrorState({
           <UiIcon name="refresh" size={16} />
           {t("retry")}
         </Button>
-        <Button onClick={() => router.push(recoveryHref)} variant="secondary">
-          <UiIcon name="arrow-left" size={16} />
-          {recoveryLabel}
+        <Button asChild variant="secondary">
+          <Link href={recoveryHref}>
+            <UiIcon name="arrow-left" size={16} />
+            {recoveryLabel}
+          </Link>
         </Button>
       </div>
     </div>

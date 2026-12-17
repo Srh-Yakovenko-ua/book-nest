@@ -6738,6 +6738,7 @@
     },
     "overview": {
       "label": "Notes overview",
+      "error": "Couldn’t load your reminders",
       "panel": {
         "trigger": "Notes overview",
         "title": "Notes overview",

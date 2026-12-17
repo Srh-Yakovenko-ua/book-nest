@@ -104,7 +104,7 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
     return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
   }
 
-  const availability = entityAvailabilityOf(details.error);
+  const availability = entityAvailabilityOf({ error: details.error, id: characterId });
 
   if (availability !== "available") {
     return <CharacterUnavailableState availability={availability} headingLevel={2} />;

@@ -988,3 +988,42 @@ describe("DeliveryInTransit summary failure", () => {
     expect(summaryRequests()).toHaveLength(summaryRequestsBefore + 1);
   });
 });
+
+describe("DeliveryInTransit summary refetch failure", () => {
+  beforeEach(() => {
+    respondToSummary = () =>
+      Promise.resolve(
+        jsonResponse(makeDeliveryInTransitSummary({ activeBooksCount: 9, orderedCount: 7 })),
+      );
+  });
+
+  it("keeps the last metrics with one refresh notice and retries only the summary", async () => {
+    const { queryClient } = renderPage();
+    expect((await screen.findAllByText(/7 очікують відправлення/)).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Таємна історія")).toBeInTheDocument();
+
+    respondToSummary = () => Promise.resolve(jsonResponse({}, 500));
+    await act(() => queryClient.invalidateQueries({ queryKey: deliveryKeys.inTransit.summary }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(screen.getAllByText(/7 очікують відправлення/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.states.error.title)).not.toBeInTheDocument();
+
+    const listRequestsBefore = listRequests().length;
+    const summaryRequestsBefore = summaryRequests().length;
+    respondToSummary = () =>
+      Promise.resolve(
+        jsonResponse(makeDeliveryInTransitSummary({ activeBooksCount: 9, orderedCount: 5 })),
+      );
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect((await screen.findAllByText(/5 очікують відправлення/)).length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument(),
+    );
+    expect(summaryRequests()).toHaveLength(summaryRequestsBefore + 1);
+    expect(listRequests()).toHaveLength(listRequestsBefore);
+  });
+});

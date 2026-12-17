@@ -526,7 +526,10 @@ describe("NotesArchiveView series overview", () => {
 });
 
 describe("NotesArchiveView overview failure", () => {
-  it("keeps the books archive and its toolbar on screen when the overview fails", async () => {
+  const overviewError = messages.notes.overview.error;
+  const summaryError = messages.common.summaryError;
+
+  it("keeps the books archive and its toolbar and says in the column that the overview failed", async () => {
     mockArchive("books", { overview: failure(500) });
 
     renderArchive("books");
@@ -534,7 +537,104 @@ describe("NotesArchiveView overview failure", () => {
     expect(await screen.findByText(ARCHIVE_NOTE_TEXT.books)).toBeInTheDocument();
     await waitFor(() => expect(overviewRequests("books")).toHaveLength(1));
     expect(await screen.findByRole("radiogroup", { name: "Швидкі фільтри" })).toBeInTheDocument();
+    const column = await screen.findByRole("complementary", { name: "Огляд нотаток" });
+    expect(within(column).getByRole("alert")).toHaveTextContent(overviewError);
+    expect(within(column).getByRole("button", { name: summaryError.retry })).toBeInTheDocument();
+    expect(screen.getAllByText(overviewError)).toHaveLength(1);
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+  });
+
+  it("asks only for the overview again from its retry and then shows its blocks", async () => {
+    let overviewFails = true;
+    mockArchive("books", {
+      overview: () =>
+        overviewFails ? failure(500)() : json({ memoryNote: BOOK_MEMORY, postFinish: null })(),
+    });
+    renderArchive("books");
+    const retry = await (await findSidebar()).findByRole("button", { name: summaryError.retry });
+    const listRequestsBefore = requestsTo("/api/notes/books").length;
+    const summaryRequestsBefore = requestsTo("/api/notes/books/summary").length;
+
+    overviewFails = false;
+    await userEvent.click(retry);
+
+    expect(
+      await (await findSidebar()).findByRole("region", { name: "Згадати нотатку" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(overviewError)).not.toBeInTheDocument();
+    expect(overviewRequests("books")).toHaveLength(2);
+    expect(requestsTo("/api/notes/books")).toHaveLength(listRequestsBefore);
+    expect(requestsTo("/api/notes/books/summary")).toHaveLength(summaryRequestsBefore);
+  });
+
+  it("shows the overview error inside the phone drawer and recovers there", async () => {
+    stubViewport("narrow");
+    let overviewFails = true;
+    mockArchive("books", {
+      overview: () =>
+        overviewFails ? failure(500)() : json({ memoryNote: BOOK_MEMORY, postFinish: null })(),
+    });
+    renderArchive("books");
+    await waitFor(() => expect(overviewRequests("books")).toHaveLength(1));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Огляд нотаток" }));
+    const drawer = await screen.findByRole("dialog", { name: "Огляд нотаток" });
+    expect(await within(drawer).findByText(overviewError)).toBeInTheDocument();
+
+    overviewFails = false;
+    await userEvent.click(within(drawer).getByRole("button", { name: summaryError.retry }));
+
+    expect(await within(drawer).findByRole("region", { name: "Згадати нотатку" })).toBeVisible();
+    expect(within(drawer).queryByText(overviewError)).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Огляд нотаток" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the phone drawer open while the overview retries after the summary failed too", async () => {
+    stubViewport("narrow");
+    let answerRetry: () => void = () => undefined;
+    const retryAnswered = new Promise<void>((resolve) => {
+      answerRetry = resolve;
+    });
+    mockArchive("books", {
+      overview: () =>
+        overviewRequests("books").length > 1
+          ? retryAnswered.then(() => failure(500)())
+          : failure(500)(),
+      summary: failure(500),
+    });
+    renderArchive("books");
+    expect(await screen.findByText(summaryError.title)).toBeInTheDocument();
+    await waitFor(() => expect(overviewRequests("books")).toHaveLength(1));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Огляд нотаток" }));
+    const drawer = await screen.findByRole("dialog", { name: "Огляд нотаток" });
+    await userEvent.click(await within(drawer).findByRole("button", { name: summaryError.retry }));
+
+    expect(screen.getByRole("dialog", { name: "Огляд нотаток" })).toBe(drawer);
+    await act(async () => answerRetry());
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent(overviewError);
+  });
+
+  it("keeps the overview with one refresh notice in the phone drawer when its refetch fails", async () => {
+    stubViewport("narrow");
+    let overviewFails = false;
+    mockArchive("books", {
+      overview: () =>
+        overviewFails ? failure(500)() : json({ memoryNote: BOOK_MEMORY, postFinish: null })(),
+    });
+    const { queryClient } = renderArchive("books");
+    await waitFor(() => expect(overviewRequests("books")).toHaveLength(1));
+
+    overviewFails = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: notesKeys.bookOverview() }));
+    await waitFor(() => expect(overviewRequests("books")).toHaveLength(2));
+    await userEvent.click(await screen.findByRole("button", { name: "Огляд нотаток" }));
+    const drawer = await screen.findByRole("dialog", { name: "Огляд нотаток" });
+
+    expect(await within(drawer).findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(within(drawer).getByRole("region", { name: "Згадати нотатку" })).toBeVisible();
+    expect(within(drawer).queryByText(overviewError)).not.toBeInTheDocument();
   });
 
   it("still opens the create dialog when the overview fails", async () => {
@@ -548,14 +648,14 @@ describe("NotesArchiveView overview failure", () => {
     expect(await screen.findByRole("dialog", { name: "Додати нотатку" })).toBeInTheDocument();
   });
 
-  it("keeps the series archive on screen when the overview fails", async () => {
+  it("keeps the series archive on screen and the overview error in the column when the overview fails", async () => {
     mockArchive("series", { overview: failure(500) });
 
     renderArchive("series");
 
     expect(await screen.findByText(ARCHIVE_NOTE_TEXT.series)).toBeInTheDocument();
     await waitFor(() => expect(overviewRequests("series")).toHaveLength(1));
-    expect(screen.queryByRole("complementary", { name: "Огляд нотаток" })).not.toBeInTheDocument();
+    expect((await findSidebar()).getByRole("alert")).toHaveTextContent(overviewError);
   });
 });
 

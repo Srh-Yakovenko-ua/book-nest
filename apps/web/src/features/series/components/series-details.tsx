@@ -8,7 +8,7 @@ import { PageLoadErrorState } from "@/components/page-load-error-state";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entityAvailabilityOf } from "@/lib/content-state";
-import { focusOnMount } from "@/lib/focus-on-mount";
+import { focusWhenNothingFocused } from "@/lib/focus-on-mount";
 
 import { useSeriesDetails } from "../api/use-series-details";
 import { SeriesDetailsView } from "./series-details-view";
@@ -53,7 +53,7 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
     );
   }
 
-  if (entityAvailabilityOf(error) !== "available") {
+  if (entityAvailabilityOf({ error, id }) !== "available") {
     return (
       <EntityUnavailableState
         description={t("notFoundDescription")}
@@ -75,7 +75,7 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
         }}
         recoveryHref="/series"
         recoveryLabel={t("back")}
-        retryButtonRef={retriedFirstLoad ? focusOnMount : undefined}
+        retryButtonRef={retriedFirstLoad ? focusWhenNothingFocused : undefined}
         title={t("errorTitle")}
       />
     );
@@ -86,7 +86,10 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
       <RefetchErrorBanner
         state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
       />
-      <SeriesDetailsView details={details} titleRef={retriedFirstLoad ? focusOnMount : undefined} />
+      <SeriesDetailsView
+        details={details}
+        titleRef={retriedFirstLoad ? focusWhenNothingFocused : undefined}
+      />
     </div>
   );
 }

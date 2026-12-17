@@ -25,7 +25,7 @@ export function BookGraphWorkspace({ bookId }: { bookId: string }) {
     );
   }
 
-  if (entityAvailabilityOf(book.error) !== "available") {
+  if (entityAvailabilityOf({ error: book.error, id: bookId }) !== "available") {
     return (
       <EntityUnavailableState
         description={tBook("states.notFoundDescription")}

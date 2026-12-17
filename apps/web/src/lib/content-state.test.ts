@@ -724,19 +724,72 @@ describe("availabilityOf", () => {
 });
 
 describe("entityAvailabilityOf", () => {
-  it.each<{ error: unknown; expected: ReturnType<typeof entityAvailabilityOf>; note: string }>([
-    { error: new ApiError(404, "Not found"), expected: "not-found", note: "a 404 API error" },
+  const VALID_ID = "0b6f1c2e-4d3a-4f5b-9c8d-7e6f5a4b3c2d";
+  const MALFORMED_ID = "not-a-uuid";
+
+  it.each<{
+    error: unknown;
+    expected: ReturnType<typeof entityAvailabilityOf>;
+    id: string;
+    note: string;
+  }>([
+    {
+      error: new ApiError(404, "Not found"),
+      expected: "not-found",
+      id: VALID_ID,
+      note: "a 404 API error",
+    },
+    {
+      error: new ApiError(404, "Not found"),
+      expected: "not-found",
+      id: MALFORMED_ID,
+      note: "a 404 for a malformed id",
+    },
+    {
+      error: new ApiError(403, "Forbidden"),
+      expected: "forbidden",
+      id: VALID_ID,
+      note: "a 403 API error",
+    },
     {
       error: new ApiError(400, "Validation failed (uuid is expected)"),
       expected: "not-found",
+      id: MALFORMED_ID,
       note: "a 400 for a malformed id",
     },
-    { error: new ApiError(403, "Forbidden"), expected: "forbidden", note: "a 403 API error" },
-    { error: new ApiError(500, "Server error"), expected: "available", note: "a 500 API error" },
-    { error: new Error("Network down"), expected: "available", note: "a network failure" },
-    { error: null, expected: "available", note: "no error" },
-  ])("reads $note as $expected", ({ error, expected }) => {
-    expect(entityAvailabilityOf(error)).toBe(expected);
+    {
+      error: new ApiError(400, "Validation failed (uuid is expected)"),
+      expected: "not-found",
+      id: "0B6F1C2E-4D3A-4F5B-9C8D-7E6F5A4B3C2",
+      note: "a 400 for an id one digit short",
+    },
+    {
+      error: new ApiError(400, "contextBookId must be a UUID"),
+      expected: "available",
+      id: VALID_ID,
+      note: "a 400 for a well-formed id",
+    },
+    {
+      error: new ApiError(400, "Bad request"),
+      expected: "available",
+      id: "0B6F1C2E-4D3A-4F5B-9C8D-7E6F5A4B3C2D",
+      note: "a 400 for an upper-case well-formed id",
+    },
+    {
+      error: new ApiError(500, "Server error"),
+      expected: "available",
+      id: VALID_ID,
+      note: "a 500 API error",
+    },
+    {
+      error: new Error("Network down"),
+      expected: "available",
+      id: MALFORMED_ID,
+      note: "a network failure for a malformed id",
+    },
+    { error: null, expected: "available", id: MALFORMED_ID, note: "no error" },
+  ])("reads $note as $expected", ({ error, expected, id }) => {
+    expect(entityAvailabilityOf({ error, id })).toBe(expected);
   });
 
   it("keeps a 400 available for the collection-level availabilityOf", () => {

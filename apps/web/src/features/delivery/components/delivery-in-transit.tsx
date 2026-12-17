@@ -446,6 +446,14 @@ export function DeliveryInTransit() {
                     summaryCards={summaryCards}
                   />
                 }
+                refetchError={
+                  summaryQuery.isRefetchError
+                    ? {
+                        isRetrying: summaryQuery.isRefetching,
+                        onRetry: () => void summaryQuery.refetch(),
+                      }
+                    : null
+                }
               />
             </SummaryError>
           ) : null

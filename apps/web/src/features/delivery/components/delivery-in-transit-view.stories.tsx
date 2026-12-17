@@ -18,6 +18,7 @@ const summaryNode = (
       { icon: "wallet", label: "Вартість замовлень", value: "1 555 UAH" },
     ]}
     isLoading={false}
+    refetchError={null}
   />
 );
 
