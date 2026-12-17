@@ -4,7 +4,6 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 
 import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
@@ -15,11 +14,9 @@ import { HOME_LIBRARY_LINKS, homeBookHref } from "../model/home-library-links";
 import { HomeBookCover } from "./home-book-cover";
 import { HomeCard } from "./home-card";
 
-export type HomeRecentBooksState = Exclude<HomeRecentShelf, { kind: "hidden" }>;
+export type HomeRecentBooksState = Exclude<HomeRecentShelf, { kind: "error" | "hidden" }>;
 
 type HomeRecentBooksProps = {
-  isRetrying: boolean;
-  onRetry: () => void;
   state: HomeRecentBooksState;
 };
 
@@ -31,7 +28,7 @@ const RECENT_ILLUSTRATION = {
 
 const RECENT_SKELETON_KEYS = ["first", "second", "third"] as const;
 
-export function HomeRecentBooks({ isRetrying, onRetry, state }: HomeRecentBooksProps) {
+export function HomeRecentBooks({ state }: HomeRecentBooksProps) {
   const t = useTranslations("home.recent");
 
   return (
@@ -48,7 +45,7 @@ export function HomeRecentBooks({ isRetrying, onRetry, state }: HomeRecentBooksP
       icon="library-big"
       title={t("title")}
     >
-      <RecentShelfBody isRetrying={isRetrying} onRetry={onRetry} state={state} />
+      <RecentShelfBody state={state} />
     </HomeCard>
   );
 }
@@ -90,10 +87,7 @@ function RecentBookItem({ item }: { item: HomeRecentBook }) {
   );
 }
 
-function RecentShelfBody({ isRetrying, onRetry, state }: HomeRecentBooksProps) {
-  const t = useTranslations("home.recent");
-  const tCommon = useTranslations("common");
-
+function RecentShelfBody({ state }: HomeRecentBooksProps) {
   switch (state.kind) {
     case "books":
       return (
@@ -115,30 +109,9 @@ function RecentShelfBody({ isRetrying, onRetry, state }: HomeRecentBooksProps) {
           />
         </div>
       );
-    case "error":
-      return (
-        <div className="flex flex-col items-start gap-2" role="alert">
-          <p className="flex items-start gap-2 text-sm text-foreground">
-            <UiIcon
-              aria-hidden
-              className="mt-0.5 shrink-0 text-warning"
-              name="alert-circle"
-              size={16}
-            />
-            {t("error.title")}
-          </p>
-          <Button loading={isRetrying} onClick={onRetry} size="sm" variant="secondary">
-            <UiIcon aria-hidden name="refresh" size={14} />
-            {t("error.retry")}
-          </Button>
-        </div>
-      );
     case "loading":
       return (
         <div aria-busy className="@container/recent flex min-w-0 gap-3">
-          <span className="sr-only" role="status">
-            {tCommon("loading")}
-          </span>
           {RECENT_SKELETON_KEYS.map((key) => (
             <div className="flex w-24 min-w-0 flex-col gap-1.5 @sm/recent:w-28" key={key}>
               <Skeleton className="aspect-2/3 w-full" />

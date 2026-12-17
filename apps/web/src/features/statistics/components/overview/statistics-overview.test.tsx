@@ -942,6 +942,32 @@ describe("StatisticsOverview without reading", () => {
     expect(screen.queryByText(text.states.noReading.withBooks.title)).not.toBeInTheDocument();
   });
 
+  it("shows an error with a retry instead of an empty period when the all-time check fails", async () => {
+    const user = userEvent.setup();
+    let isAllTimeDown = true;
+    overviewResponse = (url) => {
+      if (!url.includes(ALL_TIME_QUERY)) return jsonResponse(noReading());
+      if (isAllTimeDown) return jsonResponse({ message: "boom" }, 500);
+      return jsonResponse(allTimeOf(overviewFixture()));
+    };
+    renderStatistics();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(text.states.error.title);
+    expect(screen.queryByText(text.states.periodEmpty.title)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: text.states.periodEmpty.action }),
+    ).not.toBeInTheDocument();
+
+    isAllTimeDown = false;
+    await user.click(within(alert).getByRole("button", { name: text.states.error.retry }));
+
+    expect(
+      await screen.findByRole("button", { name: text.states.periodEmpty.action }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(text.states.error.title)).not.toBeInTheDocument();
+  });
+
   it("explains a reading-free account once on the activity tab and keeps the calendar link", async () => {
     const overview = allTimeOf(noReading());
     overviewResponse = () =>

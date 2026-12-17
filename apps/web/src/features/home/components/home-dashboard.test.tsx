@@ -49,8 +49,8 @@ const GOAL_NAME = "Зимове читання";
 
 type HomeFixtures = {
   activeBooks: HomeActiveBooksPage;
-  attention: () => Response;
-  library: LibraryOverviewView;
+  attention: () => Promise<Response> | Response;
+  library: () => Response;
   nextRead: HomeNextReadView;
   quotes: QuotesOverviewView;
   reading: () => Response;
@@ -164,6 +164,10 @@ function noGoal(): HomeGoalSection {
   return { activeGoalsCount: 0, primaryGoal: null, recentCompletion: null };
 }
 
+function pendingForever(): Promise<Response> {
+  return new Promise<Response>(() => undefined);
+}
+
 function readingView({
   activeBooks = activeBooksPage(),
   goal = activeGoal(),
@@ -234,7 +238,7 @@ function busyHome(): HomeFixtures {
   return {
     activeBooks: activeBooksPage(),
     attention: () => jsonResponse(attentionView([pickupGroup])),
-    library: libraryOverview(12),
+    library: () => jsonResponse(libraryOverview(12)),
     nextRead: nextReadView(),
     quotes: { memoryQuote: makeQuote(), postFinish: null },
     reading: () => jsonResponse(readingView()),
@@ -245,7 +249,7 @@ function emptyHome(reading: HomeReadingView): HomeFixtures {
   return {
     activeBooks: emptyActiveBooksPage(),
     attention: () => jsonResponse(attentionView([])),
-    library: libraryOverview(0),
+    library: () => jsonResponse(libraryOverview(0)),
     nextRead: { candidates: [], unavailableSources: [] },
     quotes: { memoryQuote: null, postFinish: null },
     reading: () => jsonResponse(reading),
@@ -285,7 +289,7 @@ beforeEach(() => {
     if (method !== "GET") return Promise.reject(new Error(`unexpected ${method} ${url}`));
     if (url.includes("/api/profile/settings"))
       return Promise.resolve(jsonResponse(defaultUserProfileSettings));
-    if (url.includes("/api/books/overview")) return Promise.resolve(jsonResponse(fixtures.library));
+    if (url.includes("/api/books/overview")) return Promise.resolve(fixtures.library());
     if (url.includes("/api/quotes/overview")) return Promise.resolve(jsonResponse(fixtures.quotes));
     if (url.includes("/api/notes/books/overview"))
       return Promise.resolve(jsonResponse({ memoryNote: null, postFinish: null }));
@@ -303,6 +307,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("HomeDashboard loading", () => {
+  it("announces the first load once and clears it when every section settled", async () => {
+    renderWithProviders(<HomeDashboard />);
+
+    expect(screen.getAllByText(messages.common.loading)).toHaveLength(1);
+    expect(region(home.reading.title)).toBeInTheDocument();
+    expect(region(home.week.title)).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(screen.queryByText(messages.common.loading)).not.toBeInTheDocument(),
+    );
+    expect(await findLinkIn(home.reading.title, ACTIVE_BOOK_TITLE)).toBeInTheDocument();
+  });
 });
 
 describe("HomeDashboard zones", () => {
@@ -398,6 +417,51 @@ describe("HomeDashboard onboarding", () => {
     );
   });
 
+  it("does not show onboarding while a presence source is still unknown", async () => {
+    fixtures = {
+      ...emptyHome(
+        readingView({
+          activeBooks: emptyActiveBooksPage(),
+          goal: noGoal(),
+          hasReadingHistory: false,
+        }),
+      ),
+      attention: pendingForever,
+    };
+
+    renderWithProviders(<HomeDashboard />);
+
+    await screen.findByText(home.subtitle.emptyLibrary);
+    await screen.findByText(home.goal.empty.description);
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: home.memory.title })).not.toBeInTheDocument(),
+    );
+    expect(region(home.attention.title)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: home.onboarding.title })).not.toBeInTheDocument();
+  });
+
+  it("does not show onboarding when a presence source failed", async () => {
+    fixtures = {
+      ...emptyHome(
+        readingView({
+          activeBooks: emptyActiveBooksPage(),
+          goal: noGoal(),
+          hasReadingHistory: false,
+        }),
+      ),
+      attention: serverError,
+    };
+
+    renderWithProviders(<HomeDashboard />);
+
+    expect(
+      await waitFor(() => within(region(home.attention.title)).getByRole("alert")),
+    ).toHaveTextContent(home.attention.error.title);
+    await screen.findByText(home.goal.empty.description);
+    expect(screen.queryByRole("region", { name: home.onboarding.title })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: home.actions.addBook })).toBeInTheDocument();
+  });
+
   it("keeps the goal instead of onboarding when an empty library has an active goal", async () => {
     fixtures = emptyHome(
       readingView({
@@ -425,6 +489,40 @@ describe("HomeDashboard onboarding", () => {
     await waitUntilSettled();
     expect(region(home.week.title)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: home.onboarding.title })).not.toBeInTheDocument();
+  });
+});
+
+describe("HomeDashboard section failures", () => {
+  it("keeps the other sections when one Home section fails and shows its local retry", async () => {
+    fixtures = { ...busyHome(), reading: serverError };
+
+    renderWithProviders(<HomeDashboard />);
+
+    expect(
+      await waitFor(() => within(region(home.reading.title)).getByRole("alert")),
+    ).toHaveTextContent(home.reading.error.title);
+    expect(await findLinkIn(home.nextRead.title, CANDIDATE_TITLE)).toBeInTheDocument();
+    expect(await findLinkIn(home.attention.title, /Можна забирати: 2 посилки/)).toBeInTheDocument();
+    expect(within(region(home.goal.title)).getByText(home.goal.error.title)).toBeInTheDocument();
+    expect(within(region(home.week.title)).getByText(home.week.error.title)).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(region(home.goal.title)).queryByRole("button")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(region(home.reading.title)).getByRole("button", { name: home.reading.error.retry }),
+    );
+
+    await waitFor(() => expect(requestsTo("/api/home/reading")).toHaveLength(2));
+  });
+
+  it("reports a failed library overview once, in the summary only", async () => {
+    fixtures = { ...busyHome(), library: serverError };
+
+    renderWithProviders(<HomeDashboard />);
+
+    expect(await screen.findByText(home.summary.error)).toBeInTheDocument();
+    expect(await findLinkIn(home.reading.title, ACTIVE_BOOK_TITLE)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: home.recent.title })).not.toBeInTheDocument();
   });
 });
 
@@ -519,6 +617,10 @@ describe("HomeDashboard currently reading", () => {
     ).toBeInTheDocument();
     expect(
       within(region(home.reading.title)).getByRole("link", { name: ACTIVE_BOOK_TITLE }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(home.stale.message)).toHaveLength(1);
+    expect(
+      within(region(home.goal.title)).getByRole("link", { name: GOAL_NAME }),
     ).toBeInTheDocument();
   });
 });

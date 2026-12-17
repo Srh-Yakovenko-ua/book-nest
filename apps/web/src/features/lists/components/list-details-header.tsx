@@ -52,7 +52,6 @@ export function ListDetailsHeader({
   const locale = useLocale();
   const library = useLibraryPresence();
   const hasNoLibraryBooks = library.kind === "ready" && library.total === 0;
-  const emptyStateOffersFirstBook = isListEmpty && hasNoLibraryBooks;
   const covers = previewCovers.slice(0, HERO_COVERS_LIMIT);
 
   return (
@@ -94,7 +93,7 @@ export function ListDetailsHeader({
           </div>
 
           <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
-            {emptyStateOffersFirstBook ? null : (
+            {isListEmpty ? null : (
               <ListHeaderPrimaryAction
                 hasNoLibraryBooks={hasNoLibraryBooks}
                 onAddBooks={onAddBooks}

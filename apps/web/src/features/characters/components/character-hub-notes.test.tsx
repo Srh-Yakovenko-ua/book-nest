@@ -212,6 +212,23 @@ describe("CharacterHubNotes in a linked book without notes", () => {
     expect(screen.getAllByRole("button", { name: addNote })).toHaveLength(1);
   });
 
+  it("switches only the notes scope to every book when the character has notes elsewhere", async () => {
+    const lastUrl = showPage(`tab=notes&noteBook=${SECOND_BOOK.id}`);
+    const panel = within(await findNotesPanel());
+    await panel.findByRole("heading", { name: copy.empty.bookTitle });
+
+    await userEvent.click(
+      await panel.findByRole("button", { name: hub.contextRecovery.showAllBooks }),
+    );
+
+    expect(await panel.findByText(firstBookNote.text)).toBeInTheDocument();
+    expect(panel.getByRole("combobox", { name: hub.bookContext.label })).toHaveTextContent(
+      hub.bookContext.all,
+    );
+    expect(panel.getByRole("heading", { name: copy.title })).toHaveFocus();
+    await waitFor(() => expect(lastUrl()).toEqual({ tab: "notes" }));
+  });
+
   it("asks for the notes of the character in that book", async () => {
     await openBookWithoutNotes();
 

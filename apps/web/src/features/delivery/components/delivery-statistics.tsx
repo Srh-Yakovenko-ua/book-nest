@@ -89,6 +89,7 @@ type StatisticsBodyProps = {
   noOrdersEmpty: ReactNode;
   onMetricChange: (metric: DynamicsMetric) => void;
   onRetry: () => void;
+  onRetryEmptyEvidence: () => void;
   onShowAllTime: () => void;
   params: UseStatisticsParamsResult;
   period: StatisticsScopeState<BookOrderStatisticsView>;
@@ -105,7 +106,8 @@ export function DeliveryStatistics() {
   const { retryButtonRef, withRetryFocus } = useRetryFocus(statisticsBodyRef);
 
   const statistics = useStatistics(params.queryParams);
-  const view = statistics.data;
+  const period = toStatisticsScopeState({ hasContent: hasAnyOrders, query: statistics });
+  const view = period.data;
   const comparisonPeriod = view?.meta.comparisonPeriod ?? null;
   const undatedOrders = useStatisticsUndatedOrders({
     enabled: view !== undefined && !hasAnyOrders(view) && !params.hasActiveFilters,
@@ -121,10 +123,11 @@ export function DeliveryStatistics() {
   const budgets = useBookBudgets();
   const historySummary = useHistorySummary();
 
-  const period = toStatisticsScopeState(statistics);
-  const activeAge = toStatisticsScopeState(activeAgeQuery);
-  const budgetScope = toStatisticsScopeState(budgets);
-  const completedOrders = toStatisticsCompletedOrders(toStatisticsScopeState(historySummary));
+  const activeAge = toStatisticsScopeState({ query: activeAgeQuery });
+  const budgetScope = toStatisticsScopeState({ query: budgets });
+  const completedOrders = toStatisticsCompletedOrders(
+    toStatisticsScopeState({ query: historySummary }),
+  );
 
   const currencies = view === undefined ? [] : statisticsCurrencies(view);
   const storeNames = (view?.byStore ?? []).map((entry) => entry.store);
@@ -140,10 +143,10 @@ export function DeliveryStatistics() {
     orderState: params.state.orderState,
     store: params.state.store.trim() === "" ? null : params.state.store.trim(),
   };
-  const drilldown: StatisticsDrilldownContext = { ...filters, isStale: period.isRefreshing };
+  const drilldown: StatisticsDrilldownContext = { ...filters, isStale: period.isUpdating };
   const currentDrilldown: StatisticsDrilldownContext = {
     ...filters,
-    isStale: activeAge.isRefreshing,
+    isStale: activeAge.isUpdating,
   };
 
   const currentLabel = formatPeriodRange({
@@ -160,6 +163,11 @@ export function DeliveryStatistics() {
   const showAllTime = () => {
     statisticsBodyRef.current?.focus();
     params.setPeriod("all_time");
+  };
+
+  const retryEmptyEvidence = () => {
+    if (completedOrders.status === "error") completedOrders.retry();
+    if (undatedOrders.status === "error") undatedOrders.retry();
   };
 
   return (
@@ -183,7 +191,9 @@ export function DeliveryStatistics() {
         value={displayCurrency}
       />
 
-      {period.isRefreshing ? <StatisticsRefreshingNote /> : null}
+      {period.isUpdating || (period.isRefreshing && !period.isRefetchError) ? (
+        <StatisticsRefreshingNote />
+      ) : null}
 
       <RefetchErrorBanner
         state={
@@ -227,6 +237,7 @@ export function DeliveryStatistics() {
           }
           onMetricChange={setMetric}
           onRetry={withRetryFocus(period.retry)}
+          onRetryEmptyEvidence={withRetryFocus(retryEmptyEvidence)}
           onShowAllTime={showAllTime}
           params={params}
           period={period}
@@ -250,6 +261,7 @@ function StatisticsBody({
   noOrdersEmpty,
   onMetricChange: setMetric,
   onRetry,
+  onRetryEmptyEvidence,
   onShowAllTime,
   params,
   period,
@@ -292,6 +304,16 @@ function StatisticsBody({
         <div className="flex flex-col gap-6">
           {noOrdersEmpty}
           {budgetCard}
+        </div>
+      );
+    }
+
+    if (emptyKind === "error") {
+      return (
+        <div className="flex flex-col gap-6">
+          <StatisticsError onRetry={onRetryEmptyEvidence} retryButtonRef={retryButtonRef} />
+          {budgetCard}
+          {activeAge}
         </div>
       );
     }
@@ -340,9 +362,10 @@ function StatisticsBody({
 
   return (
     <RefreshingRegion
-      aria-busy={period.isRefreshing}
       className="flex flex-col gap-6"
-      isRefreshing={period.isPlaceholderData}
+      dimmed={period.isUpdating}
+      interactionBlocked={period.isUpdating}
+      isRefreshing={period.isRefreshing || period.isUpdating}
     >
       <StatisticsKpi currency={displayCurrency} snapshot={view.snapshot} view={view} />
 

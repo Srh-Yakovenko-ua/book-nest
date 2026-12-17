@@ -45,6 +45,10 @@ const BOOKS_LIBRARY_LINKS = {
   }),
 };
 
+const BOOKS_LIBRARY_SUMMARY = {
+  unknownValue: "—",
+} as const;
+
 const BOOKS_LIBRARY_EMPTY_COPY = {
   all: { cta: "firstBook.cta", description: "library.empty.all.description" },
   firstOwnedBook: {
@@ -79,12 +83,12 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
 
   const summary = overview.data?.summary;
   const activeReading = overview.data?.activeReading;
-  const total = summary?.total ?? 0;
-  const reading = summary?.reading ?? 0;
-  const finished = summary?.finished ?? 0;
-  const favorites = summary?.favorites ?? 0;
 
   const bookUnit = (count: number) => t("summary.unitBook", { count });
+  const bookCount = (count: number | undefined): Pick<SummaryCard, "unit" | "value"> =>
+    count === undefined
+      ? { value: BOOKS_LIBRARY_SUMMARY.unknownValue }
+      : { unit: bookUnit(count), value: count };
 
   const totalMicrofact = ((): ReactNode => {
     const seriesCount = summary?.seriesCount;
@@ -101,7 +105,8 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
   })();
 
   const readingMicrofact = ((): ReactNode => {
-    if (activeReading === undefined) return undefined;
+    if (summary === undefined || activeReading === undefined) return undefined;
+    const { reading } = summary;
     if (reading === 0)
       return (
         <span className="block truncate max-sm:whitespace-normal">{t("summary.readingNone")}</span>
@@ -123,7 +128,8 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
   })();
 
   const finishedMicrofact = ((): ReactNode => {
-    const physicallyAvailable = summary?.physicallyAvailable;
+    if (summary === undefined) return undefined;
+    const { finished, physicallyAvailable } = summary;
     if (physicallyAvailable === undefined || physicallyAvailable === 0) return undefined;
     const percent = Math.round((finished / physicallyAvailable) * 100);
     return (
@@ -134,8 +140,8 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
   })();
 
   const favoritesMicrofact = ((): ReactNode => {
-    if (total === 0) return undefined;
-    const percent = Math.round((favorites / total) * 100);
+    if (summary === undefined || summary.total === 0) return undefined;
+    const percent = Math.round((summary.favorites / summary.total) * 100);
     return (
       <span className="block truncate max-sm:whitespace-normal">
         {t("summary.favoritesPercent", { percent })}
@@ -155,8 +161,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
       label: t("summary.total"),
       microfact: totalMicrofact,
       mobileLabels: mobileLabels("total"),
-      unit: bookUnit(total),
-      value: total,
+      ...bookCount(summary?.total),
     },
     {
       icon: "book",
@@ -164,8 +169,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
       label: t("summary.reading"),
       microfact: readingMicrofact,
       mobileLabels: mobileLabels("reading"),
-      unit: bookUnit(reading),
-      value: reading,
+      ...bookCount(summary?.reading),
     },
     {
       icon: "check-circle",
@@ -173,8 +177,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
       label: t("summary.finished"),
       microfact: finishedMicrofact,
       mobileLabels: mobileLabels("finished"),
-      unit: bookUnit(finished),
-      value: finished,
+      ...bookCount(summary?.finished),
     },
     {
       icon: "heart",
@@ -182,8 +185,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
       label: t("summary.favorites"),
       microfact: favoritesMicrofact,
       mobileLabels: mobileLabels("favorites"),
-      unit: bookUnit(favorites),
-      value: favorites,
+      ...bookCount(summary?.favorites),
     },
   ];
 
@@ -192,7 +194,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
     desc: tBooks(emptyCopy.description),
     illu: scope === "all" ? "empty-all-books" : "empty-library",
     illuSize: "lg",
-    primary: { icon: "plus", label: tBooks(emptyCopy.cta) },
+    primary: showHeaderAddBook ? undefined : { icon: "plus", label: tBooks(emptyCopy.cta) },
     secondary: offersNotOwnedBooks ? { icon: "book", label: t("empty.my.secondary") } : undefined,
     title: t(`empty.${scope}.title`),
   };
@@ -238,13 +240,21 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
       emptyState={emptyState}
       emptyStatePrecondition={scope === "my" ? presence : undefined}
       errorState={errorState}
-      header={
+      onAddBook={onAddBook}
+      onEmptySecondary={
+        offersNotOwnedBooks ? () => router.push(BOOKS_LIBRARY_LINKS.notOwnedBooks) : undefined
+      }
+      renderHeader={(summaryOwner) => (
         <LibraryPageHeader
           addBookLabel={t("addBook")}
           onAddBook={showHeaderAddBook ? onAddBook : undefined}
           subtitle={t(`${scope}.subtitle`)}
-          summaryCards={libraryChrome.showMetrics ? summaryCards : null}
-          summaryError={overview.isLoadingError ? { onRetry: () => void overview.refetch() } : null}
+          summaryCards={
+            libraryChrome.showMetrics && summaryOwner !== "collection" ? summaryCards : null
+          }
+          summaryError={
+            summaryOwner === "summary" ? { onRetry: () => void overview.refetch() } : null
+          }
           summaryLoading={overview.isPending}
           summaryMobileAction={
             <LibraryOverviewPanel
@@ -256,13 +266,14 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
             />
           }
           summaryMobileLayout="compact"
+          summaryRefetchError={
+            overview.isRefetchError
+              ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+              : null
+          }
           title={t(`${scope}.title`)}
         />
-      }
-      onAddBook={onAddBook}
-      onEmptySecondary={
-        offersNotOwnedBooks ? () => router.push(BOOKS_LIBRARY_LINKS.notOwnedBooks) : undefined
-      }
+      )}
       scope={scope}
       sidebar={overview.isLoadingError ? undefined : sidebar}
     />

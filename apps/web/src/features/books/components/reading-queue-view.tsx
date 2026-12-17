@@ -1,13 +1,14 @@
 "use client";
 
 import type { ReadingQueueItemView } from "@app/shared";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
+import type { EmptyReason } from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
@@ -26,7 +27,14 @@ import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -84,20 +92,10 @@ export function ReadingQueueView() {
   const tStatus = useTranslations("books.readingStatus.options");
   const tOwnership = useTranslations("books.ownershipStatus.options");
   const tAgeCategory = useTranslations("books.classification.ageCategoryLabels");
-  const tFilters = useTranslations("common.filters");
-  const tSearch = useTranslations("common.collection.search");
 
   const queue = useReadingQueueQuery();
   const queueQuery = useReadingQueue(queue.listParams);
-  const {
-    data,
-    isLoadingError,
-    isPending,
-    isPlaceholderData,
-    isRefetchError,
-    isRefetching,
-    refetch,
-  } = queueQuery;
+  const { data, refetch } = queueQuery;
   const summary = useReadingQueueSummary();
   const presence = useLibraryPresence();
   const seriesOrderIssues = useSeriesOrderIssues({ limit: SERIES_ORDER_SIDEBAR_LIMIT });
@@ -116,10 +114,20 @@ export function ReadingQueueView() {
   const serverItems = data?.items ?? [];
   const unfilteredQueueTotal = data?.totalCount;
   const isQueueEmpty = unfilteredQueueTotal === 0;
+  const listState = resolveContentState({
+    base: countEvidence(unfilteredQueueTotal),
+    criteria: { hasFilters: queue.hasActiveFilters, hasSearch: queue.hasActiveSearch },
+    loadedCount: data === undefined ? undefined : data.items.length,
+    request: toContentRequest(queueQuery),
+  });
+  const listFailed = listState.base.kind === "error";
+  const summaryOwner = summaryErrorOwner({ listFailed, summaryFailed: summary.isLoadingError });
+  const isUpdatingCriteria = listState.activity.update === "updating-criteria";
   const showHeaderAddBook = !isQueueEmpty || presence.kind !== "ready";
   const queueChrome = collectionChrome({
     baseTotal: unfilteredQueueTotal,
     hasQuery: queue.isFiltered,
+    initialError: listFailed,
   });
 
   const serverOrderKey = serverItems.map((item) => item.book.id).join("\n");
@@ -191,8 +199,7 @@ export function ReadingQueueView() {
   const filterCount = queue.activeFilterCount;
   const displayItems = localItems;
   const isFiltered = queue.isFiltered;
-  const draggable = !isFiltered && !reorder.isPending && !isPlaceholderData;
-  const canMove = !isFiltered && !reorder.isPending && !isPlaceholderData;
+  const canReorder = !isFiltered && !reorder.isPending && !isUpdatingCriteria;
   const filters: QueueFilterState = toQueueFilterState(queue.state);
   const filterChips = useReadingQueueFilterChips({
     filters,
@@ -237,8 +244,27 @@ export function ReadingQueueView() {
   }
 
   function handleMove(items: ReadingQueueItemView[]) {
+    if (!canReorder) return;
     setLocalOrder(items.map((item) => item.book.id));
     commitOrder(items);
+  }
+
+  function commitDraggedOrder() {
+    if (!canReorder) return;
+    commitOrder(localItems);
+  }
+
+  function reorderLocally(items: ReadingQueueItemView[]) {
+    if (!canReorder) return;
+    setLocalOrder(items.map((item) => item.book.id));
+  }
+
+  function retryQueue() {
+    if (summaryOwner === "collection") {
+      retryFailedQueries([queueQuery, summary]);
+      return;
+    }
+    void refetch();
   }
 
   const errorState: EmptyStateEntry = {
@@ -248,17 +274,7 @@ export function ReadingQueueView() {
     title: t("error.title"),
   };
 
-  const noResultsState: EmptyStateEntry = {
-    desc: t("noSearchResults.description"),
-    illu: "empty-search",
-    primary: queue.hasActiveFilters
-      ? { icon: "refresh", label: tFilters("clearAll") }
-      : { icon: "x", label: tSearch("clear") },
-    title: t("noSearchResults.title"),
-  };
-
-  const dragHint =
-    isQueueEmpty || isLoadingError ? "hidden" : isFiltered ? "filtered" : "available";
+  const dragHint = isQueueEmpty || listFailed ? "hidden" : isFiltered ? "filtered" : "available";
   const toolbar = (
     <ReadingQueueToolbar
       dragHint={dragHint}
@@ -278,13 +294,135 @@ export function ReadingQueueView() {
       results={{
         counts: resultCounts,
         hasCriteria: isFiltered,
-        status: collectionResultsStatus(queueQuery),
+        status: contentResultsStatus(listState),
       }}
       search={queue.state.q}
       searchInputRef={searchInputRef}
       searchResetKey={searchResetKey}
     />
   );
+
+  const summaryRegion =
+    summaryOwner === "collection" ? null : (
+      <>
+        <RefetchErrorBanner
+          className="py-1.5"
+          state={
+            summary.isRefetchError
+              ? { isRetrying: summary.isRefetching, onRetry: () => void summary.refetch() }
+              : null
+          }
+        />
+        <SummaryError
+          state={summaryOwner === "summary" ? { onRetry: () => void summary.refetch() } : null}
+        >
+          <QueueSummaryCards
+            isLoading={summary.isPending}
+            mobileAction={
+              data === undefined ? undefined : (
+                <ReadingQueueOverviewPanel
+                  isLoading={summary.isPending}
+                  items={serverItems}
+                  seriesWithIssuesCount={seriesWithIssuesCount}
+                  summaryCards={summaryCards}
+                />
+              )
+            }
+            seriesWithIssuesCount={seriesWithIssuesCount}
+            summary={summary.data ?? null}
+          />
+        </SummaryError>
+      </>
+    );
+
+  function renderCollection(results: ReactNode) {
+    return (
+      <>
+        {summaryRegion}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <div className="flex min-w-0 flex-col gap-4">
+            <h2 className="sr-only" ref={listHeadingRef} tabIndex={-1}>
+              {t("listHeading")}
+            </h2>
+            <QueueVolumeBlock className="max-sm:hidden lg:hidden" items={serverItems} />
+            {toolbar}
+            {results}
+          </div>
+
+          <aside className="hidden flex-col gap-4 lg:flex">
+            <QueueVolumeBlock items={serverItems} />
+            <SeriesOrderCheckBlock />
+          </aside>
+        </div>
+      </>
+    );
+  }
+
+  function renderQueueBody(): ReactNode {
+    switch (listState.base.kind) {
+      case "empty":
+        if (listState.base.reason === "initial") {
+          return (
+            <>
+              {queueChrome.showTools ? toolbar : null}
+              <QueueEmptyCollection
+                onOpenPicker={() => setAddOpen(true)}
+                openPickerButtonRef={createButtonRef}
+                presence={withPresenceRetry({ presence, wrapRetry: withRetryFocus })}
+                retryButtonRef={retryButtonRef}
+              />
+            </>
+          );
+        }
+        return renderCollection(
+          <QueueNoResults
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
+            reason={listState.base.reason}
+          />,
+        );
+      case "error":
+      case "restricted":
+      case "unavailable":
+        return (
+          <>
+            {summaryRegion}
+            {queueChrome.showTools ? toolbar : null}
+            <div aria-live="assertive" role="alert">
+              <EmptyState
+                onPrimary={withRetryFocus(retryQueue)}
+                primaryRef={retryButtonRef}
+                state={errorState}
+              />
+            </div>
+          </>
+        );
+      case "loading":
+        if (listState.base.reason === "initial") return <QueueSkeleton />;
+        return renderCollection(<QueueListSkeleton />);
+      case "ready":
+        return renderCollection(
+          <RefreshingRegion isRefreshing={isUpdatingCriteria}>
+            <ReadingQueueList
+              canMove={canReorder}
+              draggable={canReorder}
+              filtered={isFiltered}
+              items={displayItems}
+              labels={labels}
+              onDragCommit={commitDraggedOrder}
+              onMove={handleMove}
+              onRemove={(item) => removeFromQueue.remove(item.book.id, item.position)}
+              onReorderLocal={reorderLocally}
+              onStartReading={(item) =>
+                setStartTarget({ id: item.book.id, title: item.book.title })
+              }
+            />
+          </RefreshingRegion>,
+        );
+      default:
+        return assertNever(listState.base);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -311,7 +449,14 @@ export function ReadingQueueView() {
       </header>
 
       <RefetchErrorBanner
-        state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
+        state={
+          listState.activity.refetchFailed
+            ? {
+                isRetrying: listState.activity.update === "refreshing",
+                onRetry: () => void refetch(),
+              }
+            : null
+        }
       />
 
       <section
@@ -320,92 +465,7 @@ export function ReadingQueueView() {
         ref={resultsRegionRef}
         tabIndex={-1}
       >
-        {isLoadingError ? (
-          <>
-            {toolbar}
-            <div aria-live="assertive" role="alert">
-              <EmptyState
-                onPrimary={withRetryFocus(() => void refetch())}
-                primaryRef={retryButtonRef}
-                state={errorState}
-              />
-            </div>
-          </>
-        ) : isPending ? (
-          <QueueSkeleton />
-        ) : isQueueEmpty ? (
-          <>
-            {queueChrome.showTools ? toolbar : null}
-            <QueueEmptyCollection
-              onOpenPicker={() => setAddOpen(true)}
-              openPickerButtonRef={createButtonRef}
-              presence={withPresenceRetry({ presence, wrapRetry: withRetryFocus })}
-              retryButtonRef={retryButtonRef}
-            />
-          </>
-        ) : (
-          <>
-            <SummaryError
-              state={summary.isLoadingError ? { onRetry: () => void summary.refetch() } : null}
-            >
-              <QueueSummaryCards
-                isLoading={summary.isPending}
-                mobileAction={
-                  <ReadingQueueOverviewPanel
-                    isLoading={summary.isPending}
-                    items={serverItems}
-                    seriesWithIssuesCount={seriesWithIssuesCount}
-                    summaryCards={summaryCards}
-                  />
-                }
-                seriesWithIssuesCount={seriesWithIssuesCount}
-                summary={summary.data ?? null}
-              />
-            </SummaryError>
-
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-              <div className="flex min-w-0 flex-col gap-4">
-                <h2 className="sr-only" ref={listHeadingRef} tabIndex={-1}>
-                  {t("listHeading")}
-                </h2>
-                <QueueVolumeBlock className="max-sm:hidden lg:hidden" items={serverItems} />
-                {toolbar}
-                {isFiltered && displayItems.length === 0 ? (
-                  <RefreshingRegion isRefreshing={isPlaceholderData}>
-                    <EmptyState
-                      onPrimary={
-                        queue.hasActiveFilters ? clearAllFromNoResults : clearSearchFromNoResults
-                      }
-                      state={noResultsState}
-                    />
-                  </RefreshingRegion>
-                ) : (
-                  <RefreshingRegion isRefreshing={isPlaceholderData}>
-                    <ReadingQueueList
-                      canMove={canMove}
-                      draggable={draggable}
-                      filtered={isFiltered}
-                      items={displayItems}
-                      labels={labels}
-                      onDragCommit={() => commitOrder(localItems)}
-                      onMove={handleMove}
-                      onRemove={(item) => removeFromQueue.remove(item.book.id, item.position)}
-                      onReorderLocal={(items) => setLocalOrder(items.map((item) => item.book.id))}
-                      onStartReading={(item) =>
-                        setStartTarget({ id: item.book.id, title: item.book.title })
-                      }
-                    />
-                  </RefreshingRegion>
-                )}
-              </div>
-
-              <aside className="hidden flex-col gap-4 lg:flex">
-                <QueueVolumeBlock items={serverItems} />
-                <SeriesOrderCheckBlock />
-              </aside>
-            </div>
-          </>
-        )}
+        {renderQueueBody()}
       </section>
 
       <AddBookToQueueDialog
@@ -454,7 +514,7 @@ function QueueEmptyCollection({
       );
     }
     case "pending":
-      return <QueueSkeleton />;
+      return <QueueListSkeleton />;
     case "ready": {
       if (presence.total === 0) {
         const noBooksState: EmptyStateEntry = {
@@ -491,19 +551,93 @@ function QueueEmptyCollection({
   }
 }
 
+function QueueListSkeleton() {
+  return (
+    <div aria-busy className="flex flex-col gap-2.5">
+      {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+        <Skeleton className="h-[9.5rem] w-full rounded-xl" key={index} />
+      ))}
+    </div>
+  );
+}
+
+function QueueNoResults({
+  onClearAll,
+  onClearSearch,
+  reason,
+}: {
+  onClearAll: () => void;
+  onClearSearch: () => void;
+  reason: Exclude<EmptyReason, "initial">;
+}) {
+  const t = useTranslations("readingQueue");
+  const tContent = useTranslations("common.contentState");
+  const tSearch = useTranslations("common.collection.search");
+
+  switch (reason) {
+    case "combined":
+      return (
+        <EmptyState
+          onPrimary={onClearAll}
+          state={{
+            desc: t("noSearchResults.description"),
+            illu: "empty-search",
+            primary: { icon: "refresh", label: tContent("clearAllCriteria") },
+            title: t("noSearchResults.title"),
+          }}
+        />
+      );
+    case "contextual":
+    case "neutral":
+      return (
+        <EmptyState
+          state={{
+            desc: "",
+            illu: "empty-search",
+            illuSize: "sm",
+            title: tContent("neutral.title"),
+          }}
+        />
+      );
+    case "filters":
+      return (
+        <EmptyState
+          onPrimary={onClearAll}
+          state={{
+            desc: tContent("filters.description"),
+            illu: "empty-search",
+            primary: { icon: "refresh", label: tContent("resetFilters") },
+            title: tContent("filters.title"),
+          }}
+        />
+      );
+    case "search":
+      return (
+        <EmptyState
+          onPrimary={onClearSearch}
+          state={{
+            desc: tContent("search.description"),
+            illu: "empty-search",
+            illuSize: "sm",
+            primary: { icon: "x", label: tSearch("clear") },
+            title: tContent("search.title"),
+          }}
+        />
+      );
+    default:
+      return assertNever(reason);
+  }
+}
+
 function QueueSkeleton() {
   return (
     <>
       <QueueSummaryCardsSkeleton />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div aria-busy className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <QueueVolumeSkeleton className="max-sm:hidden lg:hidden" />
           <CollectionToolbarSkeleton filters results search variant="full" />
-          <div className="flex flex-col gap-2.5">
-            {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-              <Skeleton className="h-[9.5rem] w-full rounded-xl" key={index} />
-            ))}
-          </div>
+          <QueueListSkeleton />
         </div>
         <div className="hidden flex-col gap-4 lg:flex">
           <QueueVolumeSkeleton />

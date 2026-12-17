@@ -28,7 +28,7 @@ type DeliveryOverviewPanelProps = {
   detailsTitle: string;
   isLoading: boolean;
   sidebar?: DeliveryOverviewSidebar;
-  summaryCards: SummaryCard[];
+  summaryCards: Nullable<SummaryCard[]>;
 };
 
 type DeliveryOverviewSidebar = {
@@ -47,11 +47,15 @@ export function DeliveryOverviewPanel({
   const panel = useMobilePageOverviewPanel();
 
   const tabs: MobilePageOverviewTab[] = [
-    {
-      content: <SummaryDetails cards={summaryCards} title={detailsTitle} />,
-      id: "overview",
-      label: t("tabs.overview"),
-    },
+    ...(summaryCards === null
+      ? []
+      : [
+          {
+            content: <SummaryDetails cards={summaryCards} title={detailsTitle} />,
+            id: "overview",
+            label: t("tabs.overview"),
+          },
+        ]),
     ...(attention === undefined
       ? []
       : [

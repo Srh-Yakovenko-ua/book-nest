@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { makeChangelogEntry } from "@/features/changelog/components/changelog.fixtures";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import { notificationKeys } from "../api/notification-keys";
 import { makeNotification, makeNotificationsPage } from "../model/notification.fixtures";
 import { NotificationBell } from "./notification-bell";
 
@@ -126,10 +127,26 @@ describe("NotificationBell badge", () => {
     renderWithProviders(<NotificationBell />);
 
     const trigger = await screen.findByRole("button", { name: "Сповіщення" });
-    await waitFor(() => expect(calls.changelogList).toBe(1));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Усе прочитано"));
     expect(trigger.textContent).toBe("");
     expect(screen.queryByTestId(UPDATES_DOT)).not.toBeInTheDocument();
-    expect(screen.getByRole("status").textContent).toBe("Усе прочитано");
+  });
+
+  it("hides the count and claims nothing read while the unread count is unknown", async () => {
+    respondToUnreadCount = () => jsonResponse({ message: "boom" }, 500);
+    respondToChangelog = () => jsonResponse(makeChangelogPage(0));
+
+    const { queryClient } = renderWithProviders(<NotificationBell />);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(notificationKeys.unreadCount)?.status).toBe("error"),
+    );
+    await waitFor(() => expect(calls.changelogList).toBe(1));
+
+    const trigger = screen.getByRole("button", { name: "Сповіщення" });
+    expect(trigger.textContent).toBe("");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Усе прочитано");
+    expect(screen.getByRole("status")).not.toHaveTextContent(/непрочитан/);
   });
 
   it("counts only the unread reminders in the number badge", async () => {

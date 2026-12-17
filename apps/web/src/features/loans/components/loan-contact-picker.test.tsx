@@ -17,16 +17,25 @@ const CONTACT_IDS = {
   marta: "22222222-2222-4222-8222-222222222222",
 } as const;
 
+type ContactsPageOptions = { page?: number; pagesCount?: number };
+
 const fetchMock = vi.fn();
 
 let searchResults: LoanContactListItemView[] = [];
 
-function contactsPage(items: LoanContactListItemView[]) {
+function contactRequests(): URL[] {
+  return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://localhost"));
+}
+
+function contactsPage(
+  items: LoanContactListItemView[],
+  { page = 1, pagesCount = items.length === 0 ? 0 : 1 }: ContactsPageOptions = {},
+) {
   return {
     counts: { active: items.length, all: items.length, archived: 0 },
     items,
-    page: 1,
-    pagesCount: items.length === 0 ? 0 : 1,
+    page,
+    pagesCount,
     pageSize: 20,
     totalCount: items.length,
   };
@@ -184,6 +193,70 @@ describe("LoanContactPicker", () => {
 
     expect(await screen.findByText("Ігор")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Створити «ІГОР»")).not.toBeInTheDocument());
+  });
+
+  it("offers a retry instead of a new contact when the contacts fail to load", async () => {
+    let isBroken = true;
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        isBroken
+          ? jsonResponse({ message: "boom" }, 500)
+          : jsonResponse(contactsPage([contactView()])),
+      ),
+    );
+    const { input } = renderPicker();
+
+    await userEvent.click(input);
+    await userEvent.type(input, "Марта");
+
+    await waitFor(() =>
+      expect(contactRequests().map((url) => url.searchParams.get("search"))).toContain("Марта"),
+    );
+    const retry = await screen.findByRole("option", { name: "Повторити" });
+    expect(screen.getByText("Не вдалося завантажити контакти")).toBeInTheDocument();
+    expect(screen.queryByText("Створити «Марта»")).not.toBeInTheDocument();
+    expect(screen.queryByText("Контактів не знайдено.")).not.toBeInTheDocument();
+
+    isBroken = false;
+    await userEvent.click(retry);
+
+    expect(await screen.findByText("Ігор")).toBeInTheDocument();
+  });
+
+  it("keeps the loaded contacts and retries only the next page when it fails", async () => {
+    let isNextPageBroken = true;
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.searchParams.get("pageNumber") !== "2") {
+        return Promise.resolve(jsonResponse(contactsPage([contactView()], { pagesCount: 2 })));
+      }
+      if (isNextPageBroken) return Promise.resolve(jsonResponse({ message: "boom" }, 500));
+      return Promise.resolve(
+        jsonResponse(
+          contactsPage([contactView({ id: CONTACT_IDS.marta, name: "Марта" })], {
+            page: 2,
+            pagesCount: 2,
+          }),
+        ),
+      );
+    });
+    const { input } = renderPicker();
+
+    await userEvent.click(input);
+
+    expect(
+      await screen.findByText("Не вдалося завантажити наступну сторінку."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ігор")).toBeInTheDocument();
+
+    isNextPageBroken = false;
+    await userEvent.click(screen.getByRole("option", { name: "Повторити" }));
+
+    expect(await screen.findByText("Марта")).toBeInTheDocument();
+    expect(screen.getByText("Ігор")).toBeInTheDocument();
+    expect(
+      contactRequests().filter((url) => url.searchParams.get("pageNumber") === "1"),
+    ).toHaveLength(1);
   });
 
   it("hands the typed name to the host instead of opening a second dialog", async () => {

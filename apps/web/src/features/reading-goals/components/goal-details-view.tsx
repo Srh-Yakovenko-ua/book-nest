@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable, ReadingGoalDetail } from "@app/shared";
+import type { Ref } from "react";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -33,6 +34,7 @@ type GoalDetailSectionContentProps = {
 
 type GoalDetailsViewProps = {
   goal: ReadingGoalDetail;
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
 type GoalListFocusRequest = {
@@ -40,7 +42,7 @@ type GoalListFocusRequest = {
   tab: GoalDetailTab;
 };
 
-export function GoalDetailsView({ goal }: GoalDetailsViewProps) {
+export function GoalDetailsView({ goal, titleRef }: GoalDetailsViewProps) {
   const t = useTranslations("goals.detail.tabs");
   const query = useGoalDetailQuery();
   const [listFocus, setListFocus] = useState<Nullable<GoalListFocusRequest>>(null);
@@ -61,7 +63,11 @@ export function GoalDetailsView({ goal }: GoalDetailsViewProps) {
 
   return (
     <div className="flex flex-col gap-4 motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:gap-6">
-      <GoalDetailHeader actions={<GoalDetailActions goal={goal} />} goal={goal} />
+      <GoalDetailHeader
+        actions={<GoalDetailActions goal={goal} />}
+        goal={goal}
+        titleRef={titleRef}
+      />
       <GoalProgressHero goal={goal} onShowRemainingBooks={showRemainingBooks} />
 
       <PageTabs

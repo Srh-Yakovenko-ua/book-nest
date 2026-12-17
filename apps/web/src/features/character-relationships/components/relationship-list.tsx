@@ -7,29 +7,29 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
+import type { ContentVisibility } from "@/lib/content-state";
 
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { collectionChrome } from "@/lib/collection-chrome";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
 import type { BookOrSeriesRelationshipScope, RelationshipScope } from "../model/relationship-scope";
 import type { RelationshipEmptyScope } from "./relationship-list-content";
 
 import { useRelationshipList } from "../api/use-relationship-list";
+import { toRelationshipNoResultsReason } from "../model/relationship-list-query";
 import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useRelationshipListQuery } from "../model/use-relationship-list-query";
 import { useRelationshipListReset } from "../model/use-relationship-list-reset";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
 import { CharacterRelationshipGroups } from "./character-relationship-groups";
-import {
-  RelationshipListContent,
-  toEmptyScopeView,
-  toRelationshipListView,
-} from "./relationship-list-content";
+import { RelationshipListContent } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
 import { RelationshipResultsSection } from "./relationship-results-section";
 
@@ -51,6 +51,7 @@ type RelationshipListProps = {
   onOpen: RelationshipAction;
   scope: RelationshipScope;
   unfilteredTotal?: Nullable<number>;
+  visibility?: ContentVisibility;
 };
 
 export function RelationshipList({
@@ -64,6 +65,7 @@ export function RelationshipList({
   onOpen,
   scope,
   unfilteredTotal = null,
+  visibility,
 }: RelationshipListProps) {
   const listProps = { onCreate, onDelete, onEdit, onOpen };
 
@@ -79,7 +81,13 @@ export function RelationshipList({
     );
   }
   return (
-    <FlatRelationshipList {...listProps} banner={banner} emptyScope={emptyScope} scope={scope} />
+    <FlatRelationshipList
+      {...listProps}
+      banner={banner}
+      emptyScope={emptyScope}
+      scope={scope}
+      visibility={visibility}
+    />
   );
 }
 
@@ -91,6 +99,7 @@ function FlatRelationshipList({
   onEdit,
   onOpen,
   scope,
+  visibility = "visible",
 }: FlatRelationshipListProps) {
   const t = useTranslations("relationships");
   const resultsStartRef = useRef<HTMLElement>(null);
@@ -100,21 +109,38 @@ function FlatRelationshipList({
 
   const listResult = list.data;
   const items = listResult?.items ?? [];
-  const listView = toRelationshipListView({
-    hasActiveCriteria: query.hasActiveCriteria,
-    list,
-    resultCount: items.length,
+  const noResultsReason = toRelationshipNoResultsReason(query.state);
+  const state = resolveContentState({
+    base: "unknown",
+    criteria: {
+      hasFilters: query.hasActiveCriteria && noResultsReason !== "search",
+      hasSearch: noResultsReason !== "filters",
+    },
+    loadedCount: listResult === undefined ? undefined : items.length,
+    pageCount: listResult?.pageCount,
+    request: toContentRequest(list),
+    visibility,
   });
-  const isEmptyScope = listView === "emptyScope";
-  const view = isEmptyScope ? toEmptyScopeView(emptyScope) : listView;
-  const isBannerShown = view === "results" || view === "noResults";
-  const isToolbarShown = !isEmptyScope || view === "loading";
+  const isScopeEmpty = state.base.kind === "empty" && !query.hasActiveCriteria;
+  const isDecidingScope = isScopeEmpty && emptyScope?.kind === "loading";
+  const chrome = collectionChrome({
+    baseTotal: isScopeEmpty && !isDecidingScope ? 0 : undefined,
+    hasQuery: query.hasActiveCriteria,
+    initialError: state.base.kind === "error",
+  });
+  const isBannerShown =
+    state.base.kind === "ready" || (state.base.kind === "empty" && !isScopeEmpty);
+  const isCurrentResults =
+    state.base.kind === "ready" && state.activity.update !== "updating-criteria";
   const actions = { onDelete, onEdit };
+  const listRefetchError: Nullable<RefetchErrorState> = state.activity.refetchFailed
+    ? { isRetrying: state.activity.update === "refreshing", onRetry: () => void list.refetch() }
+    : null;
 
   const captureScrollPosition = useRelationshipScrollRestoration({
     containerRef: resultsStartRef,
     isFetching: list.isFetching,
-    isResultsRendered: view === "results",
+    isResultsRendered: isCurrentResults,
     renderedCount: items.length,
     scrollScope: toRelationshipScrollScope({
       criteria: query.criteria,
@@ -127,19 +153,15 @@ function FlatRelationshipList({
     onOpen(relationshipId);
   }
 
-  function retry() {
-    if (isEmptyScope && emptyScope?.kind === "error") {
-      emptyScope.onRetry();
-      return;
-    }
-    void list.refetch();
+  function loadMore() {
+    if (state.activity.canLoadMore) void list.fetchNextPage();
   }
 
   return (
     <RelationshipResultsSection ref={resultsStartRef}>
       <DetailSectionHeader
         actions={
-          view === "emptyScope" || onCreate === undefined ? null : (
+          isScopeEmpty || onCreate === undefined ? null : (
             <Button onClick={onCreate} type="button">
               <UiIcon name="plus" size={16} />
               {t("toolbar.create")}
@@ -151,7 +173,7 @@ function FlatRelationshipList({
       {banner === undefined ? null : (
         <RefetchErrorBanner message={banner.message} state={isBannerShown ? banner.state : null} />
       )}
-      {isToolbarShown ? (
+      {chrome.showTools ? (
         <RelationshipListToolbar
           bookOptions={null}
           onClearCriteria={reset.clearCriteria}
@@ -161,24 +183,26 @@ function FlatRelationshipList({
               filteredTotal: listResult?.totalCount,
               loadedCount: listResult === undefined ? undefined : items.length,
             },
-            status: view === "loading" ? "loading" : collectionResultsStatus(list),
+            status: isDecidingScope ? "loading" : contentResultsStatus(state),
             unit: "relationships",
           }}
           searchInputRef={searchInputRef}
           searchResetKey={reset.searchResetKey}
         />
       ) : null}
+      <RefetchErrorBanner state={listRefetchError} />
       <RelationshipListContent
         actions={actions}
         emptyScope={emptyScope}
+        hasActiveCriteria={query.hasActiveCriteria}
         items={items}
-        list={list}
         noResultsReset={reset.noResultsReset}
         onCreate={onCreate}
+        onLoadMore={loadMore}
         onOpen={openDetails}
-        onRetry={retry}
+        onRetry={() => void list.refetch()}
         scope={scope}
-        view={view}
+        state={state}
       />
     </RelationshipResultsSection>
   );

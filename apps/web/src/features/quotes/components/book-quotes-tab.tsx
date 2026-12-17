@@ -10,15 +10,16 @@ import type { BookTabScrollMemory } from "@/hooks/use-book-tab-scroll-anchor";
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { toBookSelectOption } from "@/features/books/model/book-select-option";
 import { useBookTabScrollAnchor } from "@/hooks/use-book-tab-scroll-anchor";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
 
 import { useBookQuotesList } from "../api/use-book-quotes-list";
 import { useQuotesFacets } from "../api/use-quotes-facets";
-import { bookQuotesListState } from "../model/book-quotes-list-state";
+import { bookQuotesContentState } from "../model/book-quotes-list-state";
 import { resolveQuoteFilterOptions } from "../model/quote-options";
 import { QUOTES_FILTER_DEFAULT } from "../model/quotes-query";
 import { useBookQuotesTabQuery } from "../model/use-book-quotes-tab-query";
@@ -44,23 +45,24 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
   const headingId = useId();
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
 
-  const listState = bookQuotesListState({
-    hasActiveFilters: query.hasActiveFilters,
-    hasActiveSearch: query.hasActiveSearch,
+  const { content, state: listState } = bookQuotesContentState({
+    criteria: { hasFilters: query.hasActiveFilters, hasSearch: query.hasActiveSearch },
     list: quotes,
   });
-  const isEmptyBook = listState.kind === "empty" && listState.reason === "book";
+  const { activity, base } = content;
   const hasCriteria = query.hasActiveSearch || query.hasActiveFilters;
-  const isInitialLoad = quotes.isPending && !hasCriteria;
-  const showTools = !isEmptyBook && !isInitialLoad;
-  const loadedCount = (quotes.data?.pages ?? []).flatMap((page) => page.items).length;
+  const isEmptyBook = listState.kind === "empty" && listState.reason === "book";
+  const isInitialLoad = !hasCriteria && base.kind === "loading" && base.reason === "initial";
+  const showCreate = !isEmptyBook && !isInitialLoad;
+  const showToolbar = showCreate && (hasCriteria || base.kind !== "error");
+  const loadedCount = quotes.data?.pages.reduce((count, page) => count + page.items.length, 0);
 
   useBookTabScrollAnchor({
     bookId: book.id,
     cardAttribute: "data-quote-id",
     containerRef: resultsStartRef,
     criteriaKey: JSON.stringify(query.listParams),
-    isListRendered: listState.kind === "ready",
+    isListRendered: base.kind === "ready" && activity.update !== "updating-criteria",
     memory: scrollMemory,
   });
 
@@ -79,6 +81,10 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
     searchInputRef.current?.focus();
   }
 
+  function loadMoreQuotes() {
+    if (activity.canLoadMore) void quotes.fetchNextPage();
+  }
+
   return (
     <section
       aria-labelledby={headingId}
@@ -87,7 +93,7 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
     >
       <DetailSectionHeader
         actions={
-          showTools ? (
+          showCreate ? (
             <Button onClick={() => setCreateOpen(true)}>
               <UiIcon name="plus" size={16} />
               {t("actions.add")}
@@ -109,31 +115,40 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
         />
       ) : null}
 
-      {showTools ? (
+      {showToolbar ? (
         <BookQuotesToolbar
           facets={facets.data}
           facetsPending={facets.isPending}
           onClearAll={clearAll}
           query={query}
           results={{
-            counts: quotes.isLoadingError
-              ? {}
-              : {
-                  filteredTotal: quotes.data?.pages[0]?.totalCount,
-                  loadedCount,
-                },
-            status: collectionResultsStatus(quotes),
+            counts:
+              base.kind === "error"
+                ? {}
+                : { filteredTotal: quotes.data?.pages[0]?.totalCount, loadedCount },
+            status: contentResultsStatus(content),
           }}
           searchInputRef={searchInputRef}
           searchResetKey={searchResetKey}
         />
       ) : null}
 
+      <RefetchErrorBanner
+        state={
+          activity.refetchFailed
+            ? {
+                isRetrying: activity.update === "refreshing",
+                onRetry: () => void quotes.refetch(),
+              }
+            : null
+        }
+      />
+
       <BookQuotesList
         onAddQuote={() => setCreateOpen(true)}
         onClearAll={clearAllFromEmpty}
         onClearSearch={clearSearchFromEmpty}
-        onLoadMore={() => void quotes.fetchNextPage()}
+        onLoadMore={loadMoreQuotes}
         onRetry={withRetryFocus(() => void quotes.refetch())}
         retryButtonRef={retryButtonRef}
         state={listState}

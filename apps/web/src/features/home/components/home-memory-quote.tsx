@@ -1,6 +1,7 @@
 "use client";
 
 import type { QuoteView } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -16,7 +17,7 @@ import { HomeMemoryFavoriteToggle } from "./home-memory-favorite-toggle";
 import { HomeMemoryFrame } from "./home-memory-frame";
 import { HomeMemorySpoiler } from "./home-memory-spoiler";
 
-export function HomeMemoryQuote({ quote }: { quote: QuoteView }) {
+export function HomeMemoryQuote({ notice, quote }: { notice: ReactNode; quote: QuoteView }) {
   const tFavorite = useTranslations("quotes.favorite");
   const [isRevealed, setRevealed] = useState(false);
   const updateQuote = useUpdateQuote();
@@ -48,6 +49,7 @@ export function HomeMemoryQuote({ quote }: { quote: QuoteView }) {
         )
       }
     >
+      {notice}
       {isHidden ? (
         <HomeMemorySpoiler onReveal={() => setRevealed(true)} />
       ) : (

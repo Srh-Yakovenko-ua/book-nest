@@ -24,7 +24,7 @@ export function CharacterContextRecovery({
       <DetailSectionHeader id={headingId} title={heading} />
       <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card/60 px-6 py-10 text-center">
         <span className="grid size-12 place-items-center rounded-full bg-accent text-icon">
-          <UiIcon name="lock" size={20} />
+          <UiIcon name="book-x" size={20} />
         </span>
         <h3 className="font-heading text-lg font-semibold text-ink">{t("title")}</h3>
         <Button onClick={onShowAllBooks} size="sm" variant="secondary">

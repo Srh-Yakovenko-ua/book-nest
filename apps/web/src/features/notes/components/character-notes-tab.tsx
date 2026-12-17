@@ -9,23 +9,27 @@ import { Fragment, useRef, useState } from "react";
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { assertNever } from "@/lib/assert-never";
+import { countEvidence } from "@/lib/content-state";
 
 import type { CharacterNotesToolbar } from "../model/character-notes-chrome";
 import type { NoteCharacterContext } from "../model/note-characters";
-import type { NotesArchiveListState } from "../model/notes-archive-list-state";
 import type { CharacterNotesTabScope } from "../model/use-character-notes-tab-query";
 import type { NoteFormTarget } from "./note-form-dialog";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
 import { characterNotesChrome } from "../model/character-notes-chrome";
-import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
+import {
+  hidesSpoilersByCharacter,
+  notesArchiveContentState,
+} from "../model/notes-archive-list-state";
 import { NOTES_ARCHIVE } from "../model/notes-archive-query";
-import { notesResults } from "../model/notes-results";
+import { notesArchiveResults } from "../model/notes-results";
 import { useCharacterNotesEmptyCopy } from "../model/use-character-notes-empty-copy";
 import { useCharacterNotesTabQuery } from "../model/use-character-notes-tab-query";
 import { NoteFormDialog } from "./note-form-dialog";
@@ -33,8 +37,10 @@ import { NotesArchiveContent } from "./notes-archive-content";
 import { NotesArchiveToolbar } from "./notes-archive-toolbar";
 
 type CharacterNotesTabProps = {
+  characterTotal: Nullable<number>;
   context: NoteCharacterContext;
   contextControl: ReactNode;
+  onShowAllBooks: Nullable<() => void>;
   scope: CharacterNotesTabScope;
   unfilteredTotal: Nullable<number>;
 };
@@ -64,8 +70,10 @@ export function characterNoteCreateTarget(context: NoteCharacterContext): NoteFo
 }
 
 export function CharacterNotesTab({
+  characterTotal,
   context,
   contextControl,
+  onShowAllBooks,
   scope,
   unfilteredTotal,
 }: CharacterNotesTabProps) {
@@ -78,10 +86,6 @@ export function CharacterNotesTab({
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const query = useCharacterNotesTabQuery(scope);
-  const emptyCopy = useCharacterNotesEmptyCopy({
-    hasFiltersBesidesSearch: query.hasFiltersBesidesSearch,
-    scopeKind: scope.kind,
-  });
   const notes = useNotesArchiveList(query.listParams);
   const facets = useNotesFacets("books", query.datasetParams);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
@@ -91,27 +95,42 @@ export function CharacterNotesTab({
     setCreateOpen(false);
   }
 
-  const totalCount = notes.data?.pages[0]?.totalCount ?? 0;
-  const isScopeEmpty = unfilteredTotal === 0 && totalCount === 0;
-  const hasCriteria = query.hasActiveFilters && !isScopeEmpty;
-  const listState: NotesArchiveListState =
-    isScopeEmpty && notes.isPending
-      ? { kind: "empty", reason: "library" }
-      : notesArchiveListState({
-          hasActiveFilters: hasCriteria,
-          hasActiveSearch: hasCriteria && query.hasActiveSearch,
-          hidesSpoilersByCharacter: hasCriteria && hidesSpoilersByCharacter(query.listParams),
-          list: notes,
-        });
+  const hasCriteria = query.hasActiveFilters;
+  const isGlobalScope = scope.kind === "global";
+  const scopeEvidence = countEvidence(unfilteredTotal ?? undefined);
+  const otherBooksEvidence = countEvidence(characterTotal ?? undefined);
+  const listContent = notesArchiveContentState({
+    base: isGlobalScope ? scopeEvidence : otherBooksEvidence,
+    context: isGlobalScope ? undefined : scopeEvidence,
+    criteria: { hasFilters: query.hasFiltersBesidesSearch, hasSearch: query.hasActiveSearch },
+    hidesSpoilersByCharacter: hidesSpoilersByCharacter(query.listParams),
+    list: notes,
+  });
+  const { activity, base } = listContent.content;
+  const showsAllBooks =
+    base.kind === "empty" &&
+    base.reason === "contextual" &&
+    otherBooksEvidence === "present" &&
+    onShowAllBooks !== null;
+  const emptyCopy = useCharacterNotesEmptyCopy({ scopeKind: scope.kind, showsAllBooks });
   const chrome = characterNotesChrome({
     hasCriteria,
     hasKnownContent: unfilteredTotal !== null && unfilteredTotal > 0,
     isPending: notes.isPending,
-    listState,
+    listState: listContent.state,
   });
 
   function focusHeading() {
     headingRef.current?.focus({ preventScroll: true });
+  }
+
+  function showAllBooks() {
+    focusHeading();
+    onShowAllBooks?.();
+  }
+
+  function loadMoreNotes() {
+    if (activity.canLoadMore) void notes.fetchNextPage();
   }
 
   function clearAll() {
@@ -134,7 +153,12 @@ export function CharacterNotesTab({
               facets={facets}
               onClearAll={clearAll}
               query={query}
-              results={notesResults({ baseTotal: unfilteredTotal, hasCriteria, list: notes })}
+              results={notesArchiveResults({
+                baseTotal: unfilteredTotal,
+                content: listContent.content,
+                hasCriteria,
+                list: notes,
+              })}
               searchResetKey={searchResetKey}
               variant="detail"
             />
@@ -158,20 +182,20 @@ export function CharacterNotesTab({
 
   const archive = (
     <NotesArchiveContent
-      addButtonRef={addButtonRef}
+      autoLoad={activity.canLoadMore}
       characterContext={{
         characterId: context.character.id,
         onLeave: focusHeading,
         showsBook: scope.kind !== "book",
       }}
       emptyCopy={emptyCopy}
-      onAddNote={() => setCreateOpen(true)}
+      onAddNote={showAllBooks}
       onClearFilters={clearAll}
-      onClearSearch={query.hasFiltersBesidesSearch ? clearAll : clearSearch}
-      onLoadMore={() => void notes.fetchNextPage()}
+      onClearSearch={clearSearch}
+      onLoadMore={loadMoreNotes}
       onRetry={withRetryFocus(() => void notes.refetch())}
       retryButtonRef={retryButtonRef}
-      state={listState}
+      state={listContent.state}
       view={query.state.view}
     />
   );
@@ -180,12 +204,10 @@ export function CharacterNotesTab({
     <section aria-labelledby="character-notes-heading" className="flex flex-col gap-4">
       <DetailSectionHeader
         actions={
-          chrome.kind === "tools" ? (
-            <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
-              <UiIcon name="plus" size={16} />
-              {tArchive("addNote")}
-            </Button>
-          ) : null
+          <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
+            <UiIcon name="plus" size={16} />
+            {tArchive("addNote")}
+          </Button>
         }
         id="character-notes-heading"
         ref={headingRef}
@@ -196,6 +218,17 @@ export function CharacterNotesTab({
 
       <Fragment key={scopeKey}>
         {chrome.kind === "tools" ? renderToolbar(chrome.toolbar) : null}
+
+        <RefetchErrorBanner
+          state={
+            activity.refetchFailed
+              ? {
+                  isRetrying: activity.update === "refreshing",
+                  onRetry: () => void notes.refetch(),
+                }
+              : null
+          }
+        />
 
         {chrome.kind === "headingOnly" ? (
           <RefocusRegion onFocusLost={focusHeading}>{archive}</RefocusRegion>

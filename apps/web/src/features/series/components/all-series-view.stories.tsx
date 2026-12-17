@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
+import type { ContentBase, ResolvedContentState } from "@/lib/content-state";
 
 import { EMPTY_SERIES_ADVANCED_FILTERS, SERIES_SORT_DEFAULT } from "../model/series-derive";
 import { makeSeriesOverview, makeSeriesView } from "../model/series.fixtures";
@@ -41,6 +42,20 @@ const series: SeriesView[] = [
     totalBooks: 3,
   }),
 ];
+
+function listStateOf(base: ContentBase): ResolvedContentState {
+  return {
+    activity: {
+      allShown: false,
+      canLoadMore: false,
+      pagination: "none",
+      paused: false,
+      refetchFailed: false,
+      update: "idle",
+    },
+    base,
+  };
+}
 
 const summaryCards: SummaryCard[] = [
   { icon: "layers", label: "Усього серій", value: 8 },
@@ -96,11 +111,8 @@ const sidebar = (
       next_unavailable: 1,
       unknown_status: 1,
     }}
-    attentionLoading={false}
-    isError={false}
     isLoading={false}
     onAttentionSelect={fn()}
-    onRetry={fn()}
     overview={makeSeriesOverview()}
   />
 );
@@ -108,26 +120,25 @@ const sidebar = (
 const meta = {
   args: {
     createButtonRef: null,
-    hasActiveFilters: false,
-    hasActiveQuery: false,
-    hasAnySeries: true,
-    isError: false,
-    isPending: false,
-    isRefreshing: false,
+    listState: listStateOf({ kind: "ready" }),
     onAddBook: fn(),
     onClearAll: fn(),
     onClearSearch: fn(),
     onCreateSeries: fn(),
+    onLoadMore: fn(),
     onOverviewRetry: fn(),
     onRetry: fn(),
     onShowAll: fn(),
     onTabChange: fn(),
     refetchError: null,
     series,
+    showTabs: true,
+    showToolbar: true,
     sidebar,
     summaryCards,
     summaryError: false,
     summaryLoading: false,
+    summaryRefetchError: null,
     tab: "all",
     toolbar,
     unfinishedCount: 5,
@@ -161,7 +172,11 @@ export const ListView: Story = {
 };
 
 export const Loading: Story = {
-  args: { isPending: true, series: [], summaryLoading: true },
+  args: {
+    listState: listStateOf({ kind: "loading", paused: false, reason: "initial" }),
+    series: [],
+    summaryLoading: true,
+  },
   play: async ({ canvasElement }) => {
     const skeletons = canvasElement.querySelectorAll('[data-slot="skeleton"]');
     await expect(skeletons.length).toBeGreaterThan(0);
@@ -169,25 +184,36 @@ export const Loading: Story = {
 };
 
 export const Empty: Story = {
-  args: { hasAnySeries: false, series: [], unfinishedCount: 0 },
+  args: {
+    listState: listStateOf({ kind: "empty", reason: "initial" }),
+    series: [],
+    showTabs: false,
+    showToolbar: false,
+    sidebar: null,
+    summaryCards: null,
+    unfinishedCount: 0,
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "У тебе ще немає серій" })).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: "Створити серію" })).toHaveLength(1);
   },
 };
 
 export const UnfinishedEmpty: Story = {
-  args: { series: [], tab: "unfinished" },
+  args: {
+    listState: listStateOf({ kind: "empty", reason: "contextual" }),
+    series: [],
+    tab: "unfinished",
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Немає недочитаних серій" })).toBeVisible();
   },
 };
 
 export const NoResults: Story = {
-  args: { hasActiveQuery: true, series: [] },
+  args: { listState: listStateOf({ kind: "empty", reason: "search" }), series: [] },
   play: async ({ args, canvas }) => {
-    await expect(
-      canvas.getByRole("heading", { name: "Нічого не знайдено за поточним пошуком чи фільтрами" }),
-    ).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Нічого не знайдено" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Очистити пошук" }));
     await expect(args.onClearSearch).toHaveBeenCalledOnce();
     await expect(args.onClearAll).not.toHaveBeenCalled();
@@ -195,16 +221,19 @@ export const NoResults: Story = {
 };
 
 export const NoResultsWithFilters: Story = {
-  args: { hasActiveFilters: true, hasActiveQuery: true, series: [] },
+  args: { listState: listStateOf({ kind: "empty", reason: "filters" }), series: [] },
   play: async ({ args, canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Скинути все" }));
+    await expect(
+      canvas.getByRole("heading", { name: "Немає результатів за вибраними фільтрами" }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Скинути фільтри" }));
     await expect(args.onClearAll).toHaveBeenCalledOnce();
     await expect(args.onClearSearch).not.toHaveBeenCalled();
   },
 };
 
 export const ErrorState: Story = {
-  args: { isError: true, series: [] },
+  args: { listState: listStateOf({ kind: "error" }), series: [] },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Не вдалося завантажити серії" }),

@@ -1,4 +1,4 @@
-import type { BookOrderHistorySummaryView, Nullable } from "@app/shared";
+import type { BookOrderHistorySummaryView } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
@@ -58,11 +58,11 @@ const EMPTY: BookOrderHistorySummaryView = {
   receivedStandaloneBooksCount: 0,
 };
 
-function buildCards(summary: Nullable<BookOrderHistorySummaryView>): SummaryCard[] {
+function buildCards(summary: BookOrderHistorySummaryView): SummaryCard[] {
   return buildHistorySummaryCards({ labels, locale, summary });
 }
 
-function cardAt(summary: Nullable<BookOrderHistorySummaryView>, index: number): SummaryCard {
+function cardAt(summary: BookOrderHistorySummaryView, index: number): SummaryCard {
   const card = buildCards(summary)[index];
   if (card === undefined) throw new Error(`no summary card at index ${index}`);
   return card;
@@ -87,8 +87,8 @@ describe("buildHistorySummaryCards", () => {
     ]);
   });
 
-  it("shows zeros while the summary is still loading", () => {
-    expect(cardAt(null, RECEIVED)).toMatchObject({
+  it("shows zeros only for a summary that reports nothing received", () => {
+    expect(cardAt(EMPTY, RECEIVED)).toMatchObject({
       microfact: "received.empty",
       unit: "units.books:0",
       value: "0",

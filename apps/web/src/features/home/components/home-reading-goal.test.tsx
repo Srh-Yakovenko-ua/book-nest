@@ -216,12 +216,30 @@ describe("HomeReadingGoal error", () => {
   it("offers a retry when the goal fails to load", async () => {
     const onRetry = vi.fn();
     renderWithProviders(
-      <HomeReadingGoal isRetrying={false} onRetry={onRetry} widget={{ kind: "error" }} />,
+      <HomeReadingGoal
+        isRetrying={false}
+        onRetry={onRetry}
+        widget={{ kind: "error", retry: "here" }}
+      />,
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(goal.error.title);
     await userEvent.click(screen.getByRole("button", { name: goal.error.retry }));
 
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the failure without a second alert or retry when another card owns the retry", () => {
+    renderWithProviders(
+      <HomeReadingGoal
+        isRetrying={false}
+        onRetry={vi.fn()}
+        widget={{ kind: "error", retry: "elsewhere" }}
+      />,
+    );
+
+    expect(screen.getByText(goal.error.title)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: goal.error.retry })).not.toBeInTheDocument();
   });
 });

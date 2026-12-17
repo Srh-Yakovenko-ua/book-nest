@@ -3,12 +3,9 @@ import { useTranslations } from "next-intl";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
-type HomeStaleNoticeProps = {
-  isRetrying: boolean;
-  onRetry: () => void;
-};
+import type { HomeSectionRetry } from "./home-section-error";
 
-export function HomeStaleNotice({ isRetrying, onRetry }: HomeStaleNoticeProps) {
+export function HomeStaleNotice({ buttonRef, isRetrying, onRetry }: HomeSectionRetry) {
   const t = useTranslations("home.stale");
 
   return (
@@ -22,6 +19,7 @@ export function HomeStaleNotice({ isRetrying, onRetry }: HomeStaleNoticeProps) {
         className="h-auto px-1 py-0.5 text-xs"
         loading={isRetrying}
         onClick={onRetry}
+        ref={buttonRef}
         size="sm"
         variant="link"
       >

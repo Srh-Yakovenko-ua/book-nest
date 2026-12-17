@@ -6,7 +6,9 @@ import type { SummaryCard } from "@/components/catalog/summary-cards";
 
 import { SummaryCards } from "@/components/catalog/summary-cards";
 
-export const DELIVERY_MOBILE_TILE_COUNT = 4;
+const DELIVERY_SUMMARY_LAYOUT = {
+  cardCount: 4,
+} as const;
 
 type DeliverySummaryCardsProps = {
   cards: SummaryCard[];
@@ -24,8 +26,9 @@ export function DeliverySummaryCards({
       cards={cards}
       isLoading={isLoading}
       mobileAction={mobileAction}
-      mobileCards={cards.slice(0, DELIVERY_MOBILE_TILE_COUNT)}
+      mobileCards={cards.slice(0, DELIVERY_SUMMARY_LAYOUT.cardCount)}
       mobileLayout="compact"
+      skeletonCount={DELIVERY_SUMMARY_LAYOUT.cardCount}
     />
   );
 }

@@ -1,15 +1,19 @@
 "use client";
 
-import type { BookView, ReadingActivityRange, ReadingHistorySort } from "@app/shared";
+import type { BookView, Nullable, ReadingActivityRange, ReadingHistorySort } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
+
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 
 import { useReadingHistory } from "../../api/use-reading-history";
 import { ReadingActivitySection } from "../reading-progress/reading-activity-section";
 import { ReadingProgressEmpty } from "../reading-progress/reading-progress-empty";
 import { ReadingHistoryError } from "../reading/reading-history-error";
-import { hasReadingProgress } from "../reading/reading-progress-guard";
+import { resolveReadingHistoryState } from "../reading/reading-history-state";
 import { ReadingHistoryEmptyState } from "./reading-history-empty-state";
 import { ReadingHistoryHeader } from "./reading-history-header";
 import { ReadingHistoryList } from "./reading-history-list";
@@ -62,31 +66,36 @@ export function ReadingHistoryTab({ book, isActive }: ReadingHistoryTabProps) {
     });
   }
 
-  if (query.isPending) return <ReadingHistorySkeleton />;
+  const state = resolveReadingHistoryState(query);
+
+  if (state.base.kind === "loading") return <ReadingHistorySkeleton />;
 
   if (query.data === undefined) {
     return <ReadingHistoryError onRetry={() => void query.refetch()} />;
   }
 
-  const { activity, history, summary } = query.data;
+  const refetchError: Nullable<RefetchErrorState> = state.activity.refetchFailed
+    ? { isRetrying: state.activity.update === "refreshing", onRetry: () => void query.refetch() }
+    : null;
 
-  if (!hasReadingProgress(summary)) {
+  if (state.base.kind === "empty") {
     return (
       <div className="flex flex-col gap-6">
         <ReadingHistoryHeader />
+        <RefetchErrorBanner state={refetchError} />
         <ReadingHistoryEmptyState />
       </div>
     );
   }
 
+  const { activity, history, summary } = query.data;
   const isLegacy = summary.updatesCount === 0;
-  const isRefetching = query.isFetching && query.isPlaceholderData;
+  const isUpdatingCriteria = state.activity.update === "updating-criteria";
 
   return (
     <div className="flex flex-col gap-6">
-      {query.isError ? <ReadingHistoryError onRetry={() => void query.refetch()} /> : null}
-
       <ReadingHistoryHeader />
+      <RefetchErrorBanner state={refetchError} />
       <ReadingHistoryOverview summary={summary} />
 
       {isLegacy ? (
@@ -96,7 +105,7 @@ export function ReadingHistoryTab({ book, isActive }: ReadingHistoryTabProps) {
           <ReadingActivitySection
             activity={activity}
             chartClassName="h-56 sm:h-64"
-            isRefetching={isRefetching}
+            isRefetching={isUpdatingCriteria}
             onRangeChange={setActivityRange}
             range={activityRange}
           />
@@ -104,7 +113,7 @@ export function ReadingHistoryTab({ book, isActive }: ReadingHistoryTabProps) {
             days={history.days}
             expandedDates={expandedDates}
             headingRef={headingRef}
-            isRefetching={isRefetching}
+            isRefetching={isUpdatingCriteria}
             onPageChange={handlePageChange}
             onSortChange={handleSortChange}
             onToggleDay={handleToggleDay}

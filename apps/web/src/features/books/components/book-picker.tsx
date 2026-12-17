@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { BookThumb } from "@/components/book-thumb";
 import { UiIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { readingStatuses } from "@/lib/book-status";
@@ -29,6 +30,29 @@ type BookPickerSelectedProps = {
   onRemove: (book: BookView) => void;
   removeLabel: string;
 };
+
+export function BookPickerLoadError({
+  message,
+  onRetry,
+  retryLabel,
+}: {
+  message: string;
+  onRetry: () => void;
+  retryLabel: string;
+}) {
+  return (
+    <div
+      className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center"
+      role="alert"
+    >
+      <p className="text-sm break-words text-error">{message}</p>
+      <Button onClick={onRetry} size="sm" type="button" variant="secondary">
+        <UiIcon name="refresh" size={14} />
+        {retryLabel}
+      </Button>
+    </div>
+  );
+}
 
 export function BookPickerResults({
   emptyLabel,

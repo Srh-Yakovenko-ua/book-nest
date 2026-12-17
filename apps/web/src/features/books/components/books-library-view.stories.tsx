@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
+import type { ContentActivity, ContentBase, ResolvedContentState } from "@/lib/content-state";
 
 import { ownershipStatuses, readingStatuses } from "@/lib/book-status";
 import { statusEntry } from "@/lib/book-status.fixtures";
@@ -125,6 +126,22 @@ const emptyState = {
 
 const NO_SEARCH_RESULTS_TITLE = messages.books.library.noSearchResults.title;
 
+const IDLE_ACTIVITY: ContentActivity = {
+  allShown: false,
+  canLoadMore: false,
+  pagination: "none",
+  paused: false,
+  refetchFailed: false,
+  update: "idle",
+};
+
+function contentState(
+  base: ContentBase,
+  activity: Partial<ContentActivity> = {},
+): ResolvedContentState {
+  return { activity: { ...IDLE_ACTIVITY, ...activity }, base };
+}
+
 const errorState = {
   desc: "Спробуй оновити сторінку або повторити запит трохи пізніше.",
   illu: "error-generic",
@@ -157,7 +174,9 @@ const meta = {
     actions: noopActions,
     addBookLabel: "Додати книгу",
     allShownLabel: "Усі книги показано",
+    baseTotal: 128,
     books,
+    contentState: contentState({ kind: "ready" }),
     coverViewLabel: "Переглянути обкладинку у повному розмірі",
     emptyState,
     errorState,
@@ -165,25 +184,17 @@ const meta = {
     filteredTotal: 3,
     hasActiveFilters: false,
     hasActiveSearch: false,
-    hasNextPage: false,
     invalidRange: null,
-    isError: false,
-    isFetchingNextPage: false,
-    isLoadMoreError: false,
-    isPending: false,
-    isRefreshing: false,
-    libraryTotal: 128,
     loadMoreErrorLabel: "Не вдалося завантажити ще книги",
     onAddBook: () => {},
     onClearAll: () => {},
     onClearSearch: () => {},
     onLoadMore: () => {},
     onRetry: () => {},
+    onRetryRefetch: () => {},
     onSearch: () => {},
     onSortChange: () => {},
     onViewChange: () => {},
-    refetchError: null,
-    resultsStatus: "ready",
     search: "",
     sidebar,
     sort: "created_desc",
@@ -252,7 +263,11 @@ export const BulkSelection: Story = {
 };
 
 export const WithLoadMore: Story = {
-  args: { filteredTotal: 12, hasNextPage: true, onLoadMore: fn() },
+  args: {
+    contentState: contentState({ kind: "ready" }, { canLoadMore: true, pagination: "idle" }),
+    filteredTotal: 12,
+    onLoadMore: fn(),
+  },
   play: async ({ args, canvas }) => {
     await expect(canvas.getByText("Показано 3 з 12 книг")).toBeVisible();
     const sentinel = canvas.getAllByRole("status").find((status) => status.textContent === "");
@@ -265,7 +280,7 @@ export const WithLoadMore: Story = {
 };
 
 export const AllBooksShown: Story = {
-  args: { hasNextPage: false, onLoadMore: fn() },
+  args: { contentState: contentState({ kind: "ready" }, { allShown: true }), onLoadMore: fn() },
   play: async ({ args, canvas }) => {
     await expect(canvas.getByText("Усі книги показано")).toBeVisible();
     await expect(canvas.getAllByRole("status")).toHaveLength(1);
@@ -275,9 +290,8 @@ export const AllBooksShown: Story = {
 
 export const LoadMoreError: Story = {
   args: {
+    contentState: contentState({ kind: "ready" }, { canLoadMore: true, pagination: "error" }),
     filteredTotal: 12,
-    hasNextPage: true,
-    isLoadMoreError: true,
     onLoadMore: fn(),
   },
   play: async ({ args, canvas }) => {
@@ -293,7 +307,11 @@ export const LoadMoreError: Story = {
 };
 
 export const Loading: Story = {
-  args: { books: [], isPending: true, resultsStatus: "loading", summaryLoading: true },
+  args: {
+    books: [],
+    contentState: contentState({ kind: "loading", paused: false, reason: "initial" }),
+    summaryLoading: true,
+  },
   play: async ({ canvasElement }) => {
     const skeletons = canvasElement.querySelectorAll('[data-slot="skeleton"]');
     await expect(skeletons.length).toBeGreaterThan(0);
@@ -301,7 +319,12 @@ export const Loading: Story = {
 };
 
 export const Empty: Story = {
-  args: { books: [], filteredTotal: 0, libraryTotal: 0 },
+  args: {
+    baseTotal: 0,
+    books: [],
+    contentState: contentState({ kind: "empty", reason: "initial" }),
+    filteredTotal: 0,
+  },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Твоя бібліотека поки порожня" }),
@@ -310,7 +333,13 @@ export const Empty: Story = {
 };
 
 export const EmptyLibraryWithActiveSearch: Story = {
-  args: { books: [], filteredTotal: 0, hasActiveSearch: true, libraryTotal: 0 },
+  args: {
+    baseTotal: 0,
+    books: [],
+    contentState: contentState({ kind: "empty", reason: "initial" }),
+    filteredTotal: 0,
+    hasActiveSearch: true,
+  },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Твоя бібліотека поки порожня" }),
@@ -320,7 +349,12 @@ export const EmptyLibraryWithActiveSearch: Story = {
 };
 
 export const NoSearchResults: Story = {
-  args: { books: [], filteredTotal: 0, hasActiveSearch: true },
+  args: {
+    books: [],
+    contentState: contentState({ kind: "empty", reason: "search" }),
+    filteredTotal: 0,
+    hasActiveSearch: true,
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: NO_SEARCH_RESULTS_TITLE })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Очистити пошук" })).toBeVisible();
@@ -328,17 +362,24 @@ export const NoSearchResults: Story = {
 };
 
 export const NoFilteredResults: Story = {
-  args: { books: [], filteredTotal: 0, hasActiveFilters: true },
+  args: {
+    books: [],
+    contentState: contentState({ kind: "empty", reason: "filters" }),
+    filteredTotal: 0,
+    hasActiveFilters: true,
+  },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Немає книг за вибраними фільтрами" }),
     ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Скинути все" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: messages.common.contentState.resetFilters }),
+    ).toBeVisible();
   },
 };
 
 export const ErrorState: Story = {
-  args: { books: [], isError: true },
+  args: { books: [], contentState: contentState({ kind: "error" }) },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "Не вдалося завантажити бібліотеку" }),

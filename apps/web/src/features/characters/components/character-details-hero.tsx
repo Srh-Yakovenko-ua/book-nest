@@ -1,7 +1,7 @@
 "use client";
 
 import type { CharacterDetailsView, MediaView, Nullable } from "@app/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
@@ -21,6 +21,7 @@ type CharacterDetailsHeroProps = {
   character: CharacterDetailsView;
   editHref: string;
   stats: ReactNode;
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
 const HERO_LAYOUT = {
@@ -32,7 +33,12 @@ const HERO_LAYOUT = {
     "[grid-template-areas:'portrait_headline''actions_actions''stats_stats'] @xl:grid-rows-[auto_1fr] @xl:[grid-template-areas:'portrait_headline_actions''portrait_stats_stats']",
 } as const;
 
-export function CharacterDetailsHero({ character, editHref, stats }: CharacterDetailsHeroProps) {
+export function CharacterDetailsHero({
+  character,
+  editHref,
+  stats,
+  titleRef,
+}: CharacterDetailsHeroProps) {
   const tCard = useTranslations("characters.card");
   const tToast = useTranslations("characters.toast");
   const updateCharacter = useUpdateCharacter();
@@ -63,7 +69,11 @@ export function CharacterDetailsHero({ character, editHref, stats }: CharacterDe
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 [grid-area:headline]">
-          <h1 className="min-w-0 self-start font-heading text-2xl leading-tight font-semibold tracking-tight break-words text-ink sm:text-3xl">
+          <h1
+            className="min-w-0 self-start rounded-md font-heading text-2xl leading-tight font-semibold tracking-tight break-words text-ink outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-3xl"
+            ref={titleRef}
+            tabIndex={-1}
+          >
             {character.name}
           </h1>
         </div>

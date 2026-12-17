@@ -6,8 +6,8 @@ import type { Ref } from "react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
+import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 import type {
   LoansControllerListFilter,
@@ -26,8 +26,16 @@ import { bookCreateHref } from "@/features/books/model/book-create-href";
 import { useProfileTimeZone } from "@/features/settings";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { todayIsoDay } from "@/lib/iso-day";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
@@ -46,6 +54,7 @@ import { useLoansQuery } from "../model/use-loans-query";
 import { LoanContactDrawer } from "./contact/loan-contact-drawer";
 import { EditLoanDialog } from "./edit-loan-dialog";
 import { LoanRow } from "./loan-row";
+import { LoansNoResults } from "./loans-no-results";
 import { LoansOverviewPanel } from "./loans-overview-panel";
 import { LoansSidebar } from "./loans-sidebar";
 import { LoansListSkeleton } from "./loans-skeleton";
@@ -55,11 +64,7 @@ import { ReturnLoanDialog } from "./return-loan-dialog";
 
 type LoansContentProps = {
   direction: LoanDirection;
-  hasActiveFilters: boolean;
-  hasActiveSearch: boolean;
-  isError: boolean;
-  isPending: boolean;
-  isRefreshing: boolean;
+  hasOtherTypeLoans: boolean;
   items: LoanListItemView[];
   loadingAnnouncer: CollectionLoadingAnnouncer;
   onAddBook: () => void;
@@ -72,13 +77,32 @@ type LoansContentProps = {
   onOpenOtherPage: () => void;
   onRetry: () => void;
   onReturn: (loan: LoanListItemView) => void;
-  otherTypeCount: number;
   retryButtonRef: Ref<HTMLButtonElement>;
+  state: ResolvedContentState;
   today: string;
   withRetryFocus: (onRetry: () => void) => () => void;
 };
 
+type LoansEmptyProps = Pick<
+  LoansContentProps,
+  | "direction"
+  | "hasOtherTypeLoans"
+  | "onAddBook"
+  | "onClearAll"
+  | "onClearSearch"
+  | "onOpenLendDialog"
+  | "onOpenLibrary"
+  | "onOpenOtherPage"
+  | "retryButtonRef"
+  | "withRetryFocus"
+> & {
+  errorState: EmptyStateEntry;
+  reason: EmptyReason;
+};
+
 type LoansEmptySecondary = { action: EmptyStateAction; onSelect: () => void };
+
+type LoansTypeEmptyProps = Omit<LoansEmptyProps, "onClearAll" | "onClearSearch" | "reason">;
 
 export function LoansView({ type }: { type: LoanType }) {
   const page = LOAN_PAGES[type];
@@ -109,17 +133,39 @@ export function LoansView({ type }: { type: LoanType }) {
 
   const summaryCards = useLoansSummaryCards(summary.data, type);
   const directionSummary = summary.data?.[page.direction];
+  const otherDirectionTotal = summary.data?.[LOAN_PAGES[page.otherType].direction].totalCount;
 
-  const directionTotal = directionSummary?.totalCount;
-  const activeOfThisType = directionTotal ?? 0;
-  const activeOfOtherType = summary.data?.[LOAN_PAGES[page.otherType].direction].totalCount ?? 0;
   const hasQuery = query.hasActiveFilters || query.hasActiveSearch;
+  const currentFirstPage = list.isPlaceholderData ? undefined : loadedPages[0];
   const baseTotal =
-    directionTotal === undefined ? undefined : Math.max(directionTotal, items.length);
-  const chrome = collectionChrome({ baseTotal, hasQuery });
-  const showSidebar = chrome.showMetrics && !list.isLoadingError;
+    hasQuery || currentFirstPage === undefined
+      ? directionSummary?.totalCount
+      : currentFirstPage.totalCount;
+  const listState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: query.hasActiveFilters, hasSearch: query.hasActiveSearch },
+    loadedCount: list.data === undefined ? undefined : items.length,
+    pageCount: list.data?.pages.length,
+    request: toContentRequest(list),
+  });
+  const listFailed = listState.base.kind === "error";
+  const chrome = collectionChrome({ baseTotal, hasQuery, initialError: listFailed });
+  const summaryOwner = summaryErrorOwner({ listFailed, summaryFailed: summary.isLoadingError });
+  const showSummary = chrome.showMetrics && summaryOwner !== "collection";
+  const showSidebar = showSummary && !summary.isLoadingError;
   const hasLibraryBooks = libraryPresence.kind === "ready" && libraryPresence.total > 0;
-  const showSummaryCards = summary.isPending || summary.isLoadingError || activeOfThisType > 0;
+
+  function retryLoans() {
+    if (summaryOwner === "collection") {
+      retryFailedQueries([list, summary]);
+      return;
+    }
+    void list.refetch();
+  }
+
+  function loadMoreLoans() {
+    if (listState.activity.canLoadMore) void list.fetchNextPage();
+  }
 
   function clearAllCriteria() {
     query.clearFilters();
@@ -163,18 +209,17 @@ export function LoansView({ type }: { type: LoanType }) {
     <>
       <RefetchErrorBanner
         state={
-          list.isRefetchError
-            ? { isRetrying: list.isRefetching, onRetry: () => void list.refetch() }
+          listState.activity.refetchFailed
+            ? {
+                isRetrying: listState.activity.update === "refreshing",
+                onRetry: () => void list.refetch(),
+              }
             : null
         }
       />
       <LoansContent
         direction={page.direction}
-        hasActiveFilters={query.hasActiveFilters}
-        hasActiveSearch={query.hasActiveSearch}
-        isError={list.isLoadingError}
-        isPending={list.isPending}
-        isRefreshing={list.isPlaceholderData}
+        hasOtherTypeLoans={otherDirectionTotal !== undefined && otherDirectionTotal > 0}
         items={items}
         loadingAnnouncer={chrome.showTools ? "toolbar" : "content"}
         onAddBook={() => router.push(bookCreateHref({ ownershipStatus: type }))}
@@ -185,10 +230,10 @@ export function LoansView({ type }: { type: LoanType }) {
         onOpenLendDialog={() => setLendDialogOpen(true)}
         onOpenLibrary={hasLibraryBooks ? () => router.push("/books") : null}
         onOpenOtherPage={() => router.push(LOAN_PAGES[page.otherType].href)}
-        onRetry={withRetryFocus(() => void list.refetch())}
+        onRetry={withRetryFocus(retryLoans)}
         onReturn={setReturnTarget}
-        otherTypeCount={activeOfOtherType}
         retryButtonRef={retryButtonRef}
+        state={listState}
         today={today}
         withRetryFocus={withRetryFocus}
       />
@@ -210,7 +255,7 @@ export function LoansView({ type }: { type: LoanType }) {
           </p>
         </div>
 
-        {showSummaryCards ? (
+        {showSummary ? (
           <LoansSummaryCards
             cards={summaryCards}
             isError={summary.isLoadingError}
@@ -227,6 +272,11 @@ export function LoansView({ type }: { type: LoanType }) {
               />
             }
             onRetry={() => void summary.refetch()}
+            refetchError={
+              summary.isRefetchError
+                ? { isRetrying: summary.isRefetching, onRetry: () => void summary.refetch() }
+                : null
+            }
           />
         ) : null}
       </header>
@@ -248,21 +298,15 @@ export function LoansView({ type }: { type: LoanType }) {
             onSortChange={query.setSort}
             quickCounts={{ counts: quickCounts.data, isPending: quickCounts.isPending }}
             results={{
-              counts: list.isLoadingError
+              counts: listFailed
                 ? {}
                 : {
-                    baseTotal: directionTotal,
+                    baseTotal,
                     filteredTotal: loadedPages[0]?.totalCount,
                     loadedCount: list.data === undefined ? undefined : items.length,
                   },
               hasCriteria: hasQuery,
-              status: collectionResultsStatus({
-                isError: list.isError,
-                isFetching: list.isFetching,
-                isFetchingNextPage: list.isFetchingNextPage,
-                isPending: list.isPending,
-                isPlaceholderData: list.isPlaceholderData,
-              }),
+              status: contentResultsStatus(listState),
             }}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
@@ -280,11 +324,12 @@ export function LoansView({ type }: { type: LoanType }) {
           >
             {loansContent}
 
-            {items.length > 0 ? (
+            {listState.base.kind === "ready" ? (
               <InfiniteScrollFooter
+                autoLoad={listState.activity.canLoadMore}
                 errorLabel={t("loadMoreError")}
-                onLoadMore={() => void list.fetchNextPage()}
-                state={nextPageState(list)}
+                onLoadMore={loadMoreLoans}
+                state={listState.activity.pagination}
               />
             ) : null}
           </section>
@@ -389,11 +434,7 @@ function LendBookEmptyState({
 
 function LoansContent({
   direction,
-  hasActiveFilters,
-  hasActiveSearch,
-  isError,
-  isPending,
-  isRefreshing,
+  hasOtherTypeLoans,
   items,
   loadingAnnouncer,
   onAddBook,
@@ -406,14 +447,13 @@ function LoansContent({
   onOpenOtherPage,
   onRetry,
   onReturn,
-  otherTypeCount,
   retryButtonRef,
+  state,
   today,
   withRetryFocus,
 }: LoansContentProps) {
   const t = useTranslations("loans.states");
   const tLoans = useTranslations("loans");
-  const tCommon = useTranslations("common");
 
   const errorState: EmptyStateEntry = {
     desc: t("error.description"),
@@ -422,101 +462,107 @@ function LoansContent({
     title: t("error.title"),
   };
 
-  if (isError) {
-    return (
-      <div aria-live="assertive" role="alert">
-        <EmptyState onPrimary={onRetry} primaryRef={retryButtonRef} state={errorState} />
-      </div>
-    );
-  }
-
-  if (isPending) return <LoansLoading loadingAnnouncer={loadingAnnouncer} />;
-
-  if (items.length === 0) {
-    if (hasActiveFilters || hasActiveSearch) {
-      const noResults: EmptyStateEntry = {
-        desc: t("noResults.description"),
-        illu: "empty-search",
-        primary: {
-          icon: "x",
-          label: hasActiveFilters
-            ? tCommon("filters.clearAll")
-            : tCommon("collection.search.clear"),
-        },
-        title: t("noResults.title"),
-      };
+  switch (state.base.kind) {
+    case "empty":
       return (
-        <RefreshingRegion isRefreshing={isRefreshing}>
-          <EmptyState onPrimary={hasActiveFilters ? onClearAll : onClearSearch} state={noResults} />
-        </RefreshingRegion>
-      );
-    }
-
-    const typeEmpty: EmptyStateEntry = {
-      desc: t(`typeEmpty.${direction}.description`),
-      illu: "empty-borrowed",
-      title: t(`typeEmpty.${direction}.title`),
-    };
-
-    const librarySecondary: Nullable<LoansEmptySecondary> =
-      onOpenLibrary === null
-        ? null
-        : { action: { icon: "book", label: t("empty.secondary") }, onSelect: onOpenLibrary };
-    const emptySecondary: Nullable<LoansEmptySecondary> =
-      otherTypeCount === 0
-        ? librarySecondary
-        : {
-            action: { icon: "swap", label: t(`typeEmpty.${direction}.openOther`) },
-            onSelect: onOpenOtherPage,
-          };
-
-    if (direction === "lent") {
-      return (
-        <LendBookEmptyState
+        <LoansEmpty
+          direction={direction}
           errorState={errorState}
+          hasOtherTypeLoans={hasOtherTypeLoans}
           onAddBook={onAddBook}
+          onClearAll={onClearAll}
+          onClearSearch={onClearSearch}
           onOpenLendDialog={onOpenLendDialog}
-          onSecondary={emptySecondary?.onSelect}
+          onOpenLibrary={onOpenLibrary}
+          onOpenOtherPage={onOpenOtherPage}
+          reason={state.base.reason}
           retryButtonRef={retryButtonRef}
-          state={{ ...typeEmpty, secondary: emptySecondary?.action }}
           withRetryFocus={withRetryFocus}
         />
       );
-    }
-
-    return (
-      <EmptyState
-        onPrimary={onAddBook}
-        onSecondary={emptySecondary?.onSelect}
-        state={{
-          ...typeEmpty,
-          primary: { icon: "plus", label: t("typeEmpty.borrowed.cta") },
-          secondary: emptySecondary?.action,
-        }}
-      />
-    );
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return (
+        <div aria-live="assertive" role="alert">
+          <EmptyState onPrimary={onRetry} primaryRef={retryButtonRef} state={errorState} />
+        </div>
+      );
+    case "loading":
+      return <LoansLoading loadingAnnouncer={loadingAnnouncer} />;
+    case "ready":
+      return (
+        <>
+          <h2 className="sr-only">{tLoans(`pages.${direction}.listHeading`)}</h2>
+          <RefreshingRegion isRefreshing={state.activity.update === "updating-criteria"}>
+            <ul className="flex flex-col gap-3">
+              {items.map((loan) => (
+                <li key={loan.id}>
+                  <LoanRow
+                    loan={loan}
+                    onEdit={() => onEdit(loan)}
+                    onOpenContact={() => onOpenContact(loan)}
+                    onReturn={() => onReturn(loan)}
+                    today={today}
+                  />
+                </li>
+              ))}
+            </ul>
+          </RefreshingRegion>
+        </>
+      );
+    default:
+      return assertNever(state.base);
   }
+}
 
-  return (
-    <>
-      <h2 className="sr-only">{tLoans(`pages.${direction}.listHeading`)}</h2>
-      <RefreshingRegion isRefreshing={isRefreshing}>
-        <ul className="flex flex-col gap-3">
-          {items.map((loan) => (
-            <li key={loan.id}>
-              <LoanRow
-                loan={loan}
-                onEdit={() => onEdit(loan)}
-                onOpenContact={() => onOpenContact(loan)}
-                onReturn={() => onReturn(loan)}
-                today={today}
-              />
-            </li>
-          ))}
-        </ul>
-      </RefreshingRegion>
-    </>
-  );
+function LoansEmpty({
+  direction,
+  errorState,
+  hasOtherTypeLoans,
+  onAddBook,
+  onClearAll,
+  onClearSearch,
+  onOpenLendDialog,
+  onOpenLibrary,
+  onOpenOtherPage,
+  reason,
+  retryButtonRef,
+  withRetryFocus,
+}: LoansEmptyProps) {
+  const t = useTranslations("loans.states");
+
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return (
+        <LoansNoResults
+          copy={{ description: t("noResults.description"), title: t("noResults.title") }}
+          onClearAll={onClearAll}
+          onClearSearch={onClearSearch}
+          reason={reason}
+        />
+      );
+    case "contextual":
+    case "initial":
+    case "neutral":
+      return (
+        <LoansTypeEmpty
+          direction={direction}
+          errorState={errorState}
+          hasOtherTypeLoans={hasOtherTypeLoans}
+          onAddBook={onAddBook}
+          onOpenLendDialog={onOpenLendDialog}
+          onOpenLibrary={onOpenLibrary}
+          onOpenOtherPage={onOpenOtherPage}
+          retryButtonRef={retryButtonRef}
+          withRetryFocus={withRetryFocus}
+        />
+      );
+    default:
+      return assertNever(reason);
+  }
 }
 
 function LoansLoading({ loadingAnnouncer }: { loadingAnnouncer: CollectionLoadingAnnouncer }) {
@@ -534,17 +580,59 @@ function LoansLoading({ loadingAnnouncer }: { loadingAnnouncer: CollectionLoadin
   );
 }
 
-function nextPageState({
-  hasNextPage,
-  isFetchingNextPage,
-  isFetchNextPageError,
-}: {
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-}): InfiniteScrollState {
-  if (isFetchNextPageError) return "error";
-  if (isFetchingNextPage) return "loading";
-  if (hasNextPage) return "idle";
-  return "none";
+function LoansTypeEmpty({
+  direction,
+  errorState,
+  hasOtherTypeLoans,
+  onAddBook,
+  onOpenLendDialog,
+  onOpenLibrary,
+  onOpenOtherPage,
+  retryButtonRef,
+  withRetryFocus,
+}: LoansTypeEmptyProps) {
+  const t = useTranslations("loans.states");
+
+  const typeEmpty: EmptyStateEntry = {
+    desc: t(`typeEmpty.${direction}.description`),
+    illu: "empty-borrowed",
+    title: t(`typeEmpty.${direction}.title`),
+  };
+
+  const librarySecondary: Nullable<LoansEmptySecondary> =
+    onOpenLibrary === null
+      ? null
+      : { action: { icon: "book", label: t("empty.secondary") }, onSelect: onOpenLibrary };
+  const emptySecondary: Nullable<LoansEmptySecondary> = hasOtherTypeLoans
+    ? {
+        action: { icon: "swap", label: t(`typeEmpty.${direction}.openOther`) },
+        onSelect: onOpenOtherPage,
+      }
+    : librarySecondary;
+
+  if (direction === "lent") {
+    return (
+      <LendBookEmptyState
+        errorState={errorState}
+        onAddBook={onAddBook}
+        onOpenLendDialog={onOpenLendDialog}
+        onSecondary={emptySecondary?.onSelect}
+        retryButtonRef={retryButtonRef}
+        state={{ ...typeEmpty, secondary: emptySecondary?.action }}
+        withRetryFocus={withRetryFocus}
+      />
+    );
+  }
+
+  return (
+    <EmptyState
+      onPrimary={onAddBook}
+      onSecondary={emptySecondary?.onSelect}
+      state={{
+        ...typeEmpty,
+        primary: { icon: "plus", label: t("typeEmpty.borrowed.cta") },
+        secondary: emptySecondary?.action,
+      }}
+    />
+  );
 }

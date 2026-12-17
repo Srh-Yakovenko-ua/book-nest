@@ -8,13 +8,13 @@ import type { NotesArchiveEmptyReason } from "./notes-archive-list-state";
 import type { CharacterNotesTabScope } from "./use-character-notes-tab-query";
 
 export type CharacterNotesEmptyCopy = Record<
-  Extract<NotesArchiveEmptyReason, "library" | "search">,
+  Extract<NotesArchiveEmptyReason, "combined" | "library" | "search">,
   EmptyStateEntry
 >;
 
 type CharacterNotesEmptyCopyInput = {
-  hasFiltersBesidesSearch: boolean;
   scopeKind: CharacterNotesTabScope["kind"];
+  showsAllBooks: boolean;
 };
 
 const EMPTY_SCOPE_TITLE_KEYS = {
@@ -24,28 +24,30 @@ const EMPTY_SCOPE_TITLE_KEYS = {
 } as const satisfies Record<CharacterNotesTabScope["kind"], string>;
 
 export function useCharacterNotesEmptyCopy({
-  hasFiltersBesidesSearch,
   scopeKind,
+  showsAllBooks,
 }: CharacterNotesEmptyCopyInput): CharacterNotesEmptyCopy {
   const t = useTranslations("notes");
   const tFilters = useTranslations("common.filters");
+  const tRecovery = useTranslations("characters.page.hub.contextRecovery");
 
   return {
+    combined: {
+      desc: t("archive.emptySearch.description"),
+      illu: "empty-search",
+      primary: { icon: "x", label: tFilters("clearAll") },
+      title: t("characterTab.emptySearch.title"),
+    },
     library: {
       desc: t("characterTab.empty.description"),
       illu: "empty-notes",
-      primary: { icon: "plus", label: t("archive.addNote") },
+      primary: showsAllBooks ? { icon: "globe", label: tRecovery("showAllBooks") } : undefined,
       title: t(`characterTab.empty.${EMPTY_SCOPE_TITLE_KEYS[scopeKind]}`),
     },
     search: {
-      desc: hasFiltersBesidesSearch
-        ? t("archive.emptySearch.description")
-        : t("characterTab.emptySearch.description"),
+      desc: t("characterTab.emptySearch.description"),
       illu: "empty-search",
-      primary: {
-        icon: "x",
-        label: hasFiltersBesidesSearch ? tFilters("clearAll") : t("archive.toolbar.searchClear"),
-      },
+      primary: { icon: "x", label: t("archive.toolbar.searchClear") },
       title: t("characterTab.emptySearch.title"),
     },
   };

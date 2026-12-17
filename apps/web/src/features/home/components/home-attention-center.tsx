@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -13,56 +14,68 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { assertNever } from "@/lib/assert-never";
 
 import type { HomeAttentionCardState, HomeAttentionList } from "../model/home-attention";
+import type { HomeSectionRetry } from "./home-section-error";
 
 import { HomeAttentionRow } from "./home-attention-row";
 import { HomeCard } from "./home-card";
 import { HomeSectionError } from "./home-section-error";
+import { HomeStaleNotice } from "./home-stale-notice";
 
 export type HomeAttentionCenterState = Exclude<HomeAttentionCardState, { kind: "hidden" }>;
 
+type AttentionBodyProps = {
+  isStale: boolean;
+  retry: HomeSectionRetry;
+  state: HomeAttentionCenterState;
+};
+
 type HomeAttentionCenterProps = {
   isRetrying: boolean;
+  isStale: boolean;
   onRetry: () => void;
   state: HomeAttentionCenterState;
 };
 
 const ATTENTION_SKELETON_KEYS = ["first", "second", "third"] as const;
 
-export function HomeAttentionCenter({ isRetrying, onRetry, state }: HomeAttentionCenterProps) {
+export function HomeAttentionCenter({
+  isRetrying,
+  isStale,
+  onRetry,
+  state,
+}: HomeAttentionCenterProps) {
   const t = useTranslations("home.attention");
+  const regionRef = useRef<HTMLElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
 
   return (
-    <HomeCard className="h-full" icon="bell" title={t("title")}>
-      <AttentionBody isRetrying={isRetrying} onRetry={onRetry} state={state} />
+    <HomeCard className="h-full" icon="bell" ref={regionRef} title={t("title")}>
+      <AttentionBody
+        isStale={isStale}
+        retry={{ buttonRef: retryButtonRef, isRetrying, onRetry: withRetryFocus(onRetry) }}
+        state={state}
+      />
     </HomeCard>
   );
 }
 
-function AttentionBody({ isRetrying, onRetry, state }: HomeAttentionCenterProps) {
+function AttentionBody({ isStale, retry, state }: AttentionBodyProps) {
   const t = useTranslations("home.attention");
-  const tCommon = useTranslations("common");
 
   switch (state.kind) {
     case "error":
       return (
-        <HomeSectionError
-          isRetrying={isRetrying}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
-          title={t("error.title")}
-        />
+        <HomeSectionError retry={{ ...retry, label: t("error.retry") }} title={t("error.title")} />
       );
     case "list":
-      return <AttentionList isRetrying={isRetrying} list={state.list} onRetry={onRetry} />;
+      return <AttentionList isStale={isStale} list={state.list} retry={retry} />;
     case "loading":
       return (
         <div aria-busy className="flex flex-col gap-2">
-          <span className="sr-only" role="status">
-            {tCommon("loading")}
-          </span>
           {ATTENTION_SKELETON_KEYS.map((key) => (
             <div className="flex items-start gap-3 px-2 py-2" key={key}>
               <Skeleton className="size-4 shrink-0 rounded-full" />
@@ -80,18 +93,19 @@ function AttentionBody({ isRetrying, onRetry, state }: HomeAttentionCenterProps)
 }
 
 function AttentionList({
-  isRetrying,
+  isStale,
   list,
-  onRetry,
+  retry: { buttonRef: retryButtonRef, ...retry },
 }: {
-  isRetrying: boolean;
+  isStale: boolean;
   list: HomeAttentionList;
-  onRetry: () => void;
+  retry: HomeSectionRetry;
 }) {
   const t = useTranslations("home.attention");
 
   return (
     <div className="flex flex-col gap-2">
+      {isStale ? <HomeStaleNotice {...retry} buttonRef={retryButtonRef} /> : null}
       {list.visible.length === 0 ? null : (
         <ul className="-mx-2 flex flex-col gap-0.5">
           {list.visible.map((group) => (
@@ -121,7 +135,7 @@ function AttentionList({
           </DialogContent>
         </Dialog>
       )}
-      {list.isIncomplete ? (
+      {list.isIncomplete && !isStale ? (
         <p
           className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
           role="status"
@@ -130,8 +144,9 @@ function AttentionList({
           <span>{t("incomplete")}</span>
           <Button
             className="h-auto px-1 py-0.5 text-xs"
-            loading={isRetrying}
-            onClick={onRetry}
+            loading={retry.isRetrying}
+            onClick={retry.onRetry}
+            ref={retryButtonRef}
             size="sm"
             variant="link"
           >

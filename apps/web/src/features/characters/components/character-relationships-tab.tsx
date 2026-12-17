@@ -9,7 +9,7 @@ import type {
   RelationshipListAuthoringActions,
 } from "@/features/character-relationships";
 
-import { RelationshipList } from "@/features/character-relationships";
+import { CharacterRelationshipGroups } from "@/features/character-relationships";
 
 import type { CharacterBookContext } from "../model/character-book-context";
 
@@ -20,6 +20,7 @@ import { CharacterContextRecovery } from "./character-context-recovery";
 type CharacterRelationshipsTabProps = {
   actions: RelationshipListAuthoringActions;
   bookOptions: readonly { id: string; title: string }[];
+  characterTotal: Nullable<number>;
   context: CharacterBookContext;
   onRecover: () => void;
   onSelectBook: (bookId: Nullable<string>) => void;
@@ -30,6 +31,7 @@ type CharacterRelationshipsTabProps = {
 export function CharacterRelationshipsTab({
   actions,
   bookOptions,
+  characterTotal,
   context,
   onRecover,
   onSelectBook,
@@ -43,8 +45,9 @@ export function CharacterRelationshipsTab({
   }
 
   return (
-    <RelationshipList
+    <CharacterRelationshipGroups
       bookOptions={bookOptions}
+      characterTotal={characterTotal}
       contextControl={
         <CharacterBookContextSelect
           allowsGlobal
@@ -53,6 +56,7 @@ export function CharacterRelationshipsTab({
           selectedBookId={contextBookIdOf(context)}
         />
       }
+      onShowAllBooks={() => onSelectBook(null)}
       scope={scope}
       unfilteredTotal={unfilteredTotal}
       {...actions}

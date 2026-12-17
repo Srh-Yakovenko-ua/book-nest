@@ -70,9 +70,9 @@ export function PickerStatus({
     >
       {shown?.tone === "progress" ? <Spinner size="sm" /> : null}
       {shown?.hint === undefined ? (
-        shown?.text
+        <span className="min-w-0 break-words">{shown?.text}</span>
       ) : (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 flex-col break-words">
           <span>{shown.text}</span>
           <span>{shown.hint}</span>
         </span>

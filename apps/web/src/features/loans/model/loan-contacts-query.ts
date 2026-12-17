@@ -30,7 +30,11 @@ export function activeLoanContactFilterCount(state: LoanContactsQueryState): num
 }
 
 export function hasActiveLoanContactsQuery(state: LoanContactsQueryState): boolean {
-  return state.q.trim() !== "" || activeLoanContactFilterCount(state) > 0;
+  return hasActiveLoanContactsSearch(state) || activeLoanContactFilterCount(state) > 0;
+}
+
+export function hasActiveLoanContactsSearch(state: LoanContactsQueryState): boolean {
+  return state.q.trim() !== "";
 }
 
 export function toLoanContactsListParams(state: LoanContactsQueryState): LoanContactsListParams {

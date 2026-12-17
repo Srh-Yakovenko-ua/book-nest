@@ -45,6 +45,7 @@ type ResultsTextInput = {
 type StatusLabels = {
   empty: string;
   loading: string;
+  paused: string;
   updating: string;
 };
 
@@ -57,12 +58,18 @@ export function CollectionResultsStatus({
   status,
 }: CollectionResultsStatusProps) {
   const t = useTranslations("common.collection.results");
+  const tContentState = useTranslations("common.contentState");
   const text = resultsText({
     counts,
     hasCriteria,
     labels,
     status,
-    statusLabels: { empty: t("empty"), loading: t("loading"), updating: t("updating") },
+    statusLabels: {
+      empty: t("empty"),
+      loading: t("loading"),
+      paused: tContentState("paused"),
+      updating: t("updating"),
+    },
   });
 
   return (
@@ -121,6 +128,8 @@ function resultsText({
         : totalText({ counts, labels });
     case "loading":
       return statusLabels.loading;
+    case "paused":
+      return statusLabels.paused;
     case "updating":
       return statusLabels.updating;
     default:

@@ -4,17 +4,20 @@ import type { HomeGoalRecentCompletion, HomeGoalSection } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GOAL_SIGNAL_TONE, goalDisplayPercent, useGoalTitle } from "@/features/reading-goals";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { formatDateShort } from "@/lib/format";
 
 import type { HomeReadingWidget } from "../model/home-reading";
+import type { HomeSectionRetry } from "./home-section-error";
 
 import { HOME_CONTEXT_LINKS, homeGoalHref } from "../model/home-context-links";
 import { HomeCard } from "./home-card";
@@ -39,6 +42,8 @@ const GOAL_EMPTY_ILLUSTRATION = {
 
 export function HomeReadingGoal({ isRetrying, onRetry, widget }: HomeReadingGoalProps) {
   const t = useTranslations("home.goal");
+  const regionRef = useRef<HTMLElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
   const activeGoalsCount =
     widget.kind === "fresh" || widget.kind === "stale" ? widget.data.activeGoalsCount : 0;
 
@@ -53,9 +58,13 @@ export function HomeReadingGoal({ isRetrying, onRetry, widget }: HomeReadingGoal
       }
       className="h-full"
       icon="target"
+      ref={regionRef}
       title={t("title")}
     >
-      <ReadingGoalBody isRetrying={isRetrying} onRetry={onRetry} widget={widget} />
+      <ReadingGoalBody
+        retry={{ buttonRef: retryButtonRef, isRetrying, onRetry: withRetryFocus(onRetry) }}
+        widget={widget}
+      />
     </HomeCard>
   );
 }
@@ -155,17 +164,20 @@ function PrimaryGoalProgress({ goal }: { goal: PrimaryGoal }) {
   );
 }
 
-function ReadingGoalBody({ isRetrying, onRetry, widget }: HomeReadingGoalProps) {
+function ReadingGoalBody({
+  retry,
+  widget,
+}: {
+  retry: HomeSectionRetry;
+  widget: HomeReadingGoalProps["widget"];
+}) {
   const t = useTranslations("home.goal");
-  const tCommon = useTranslations("common");
 
   switch (widget.kind) {
     case "error":
       return (
         <HomeSectionError
-          isRetrying={isRetrying}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
+          retry={widget.retry === "here" ? { ...retry, label: t("error.retry") } : null}
           title={t("error.title")}
         />
       );
@@ -173,9 +185,7 @@ function ReadingGoalBody({ isRetrying, onRetry, widget }: HomeReadingGoalProps) 
     case "stale":
       return (
         <div className="flex flex-1 flex-col gap-3">
-          {widget.kind === "stale" ? (
-            <HomeStaleNotice isRetrying={isRetrying} onRetry={onRetry} />
-          ) : null}
+          {widget.kind === "stale" ? <HomeStaleNotice {...retry} /> : null}
           {widget.data.primaryGoal === null ? (
             <GoalEmpty recentCompletion={widget.data.recentCompletion} />
           ) : (
@@ -189,9 +199,6 @@ function ReadingGoalBody({ isRetrying, onRetry, widget }: HomeReadingGoalProps) 
     case "loading":
       return (
         <div aria-busy className="flex flex-col gap-3">
-          <span className="sr-only" role="status">
-            {tCommon("loading")}
-          </span>
           <Skeleton className="h-5 w-3/4" />
           <Skeleton className="h-8 w-28" />
           <Skeleton className="h-2 w-full" />

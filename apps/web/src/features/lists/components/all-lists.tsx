@@ -8,10 +8,19 @@ import { toast } from "sonner";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { useLibraryPresence } from "@/features/books";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRouter } from "@/i18n/navigation";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { collectionChrome } from "@/lib/collection-chrome";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 
 import { useDeleteList } from "../api/use-delete-list";
 import { useLists } from "../api/use-lists";
@@ -22,7 +31,7 @@ import { CreateListDialog } from "./create-list-dialog";
 import { DeleteListDialog } from "./delete-list-dialog";
 import { EditListDialog } from "./edit-list-dialog";
 import { ListsOverviewPanel } from "./lists-overview-panel";
-import { ListsSidebar } from "./lists-sidebar";
+import { ListsAttentionBlock, ListsSidebar } from "./lists-sidebar";
 import { ListsSummaryCards, useListsSummaryCards } from "./lists-summary-cards";
 import { ListsToolbar } from "./lists-toolbar";
 
@@ -32,19 +41,7 @@ export function AllLists() {
   const router = useRouter();
   const lists = useListsQuery();
   const listsQuery = useLists(lists.listParams);
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isLoadingError,
-    isPending,
-    isPlaceholderData,
-    isRefetchError,
-    isRefetching,
-    refetch,
-  } = listsQuery;
+  const { data, fetchNextPage, refetch } = listsQuery;
   const summary = useListsSummary();
   const libraryPresence = useLibraryPresence();
   const hasLibraryBooks = libraryPresence.kind === "ready" && libraryPresence.total > 0;
@@ -58,20 +55,40 @@ export function AllLists() {
 
   const deleteList = useDeleteList(deleting?.id ?? "");
 
+  const summaryData = summary.data;
   const pages = data?.pages ?? [];
   const visibleLists = pages.flatMap((page) => page.items);
   const filteredTotal = pages[0]?.totalCount;
-  const attentionCounts = {
-    empty: summary.data?.emptyListCount ?? 0,
-    no_description: summary.data?.noDescriptionListCount ?? 0,
-    stale: summary.data?.staleListCount ?? 0,
-  };
-  const hasAnyLists = (filteredTotal ?? 0) > 0 || lists.hasActiveCriteria || isPlaceholderData;
-  const summaryCards = useListsSummaryCards(summary.data);
-  const resultCounts: CollectionResultCounts = isLoadingError
+  const attentionCounts =
+    summaryData === undefined
+      ? undefined
+      : {
+          empty: summaryData.emptyListCount,
+          no_description: summaryData.noDescriptionListCount,
+          stale: summaryData.staleListCount,
+        };
+  const listState = resolveContentState({
+    base: countEvidence(summaryData?.totalListCount),
+    criteria: { hasFilters: lists.hasActiveFilters, hasSearch: lists.hasActiveSearch },
+    loadedCount: data === undefined ? undefined : visibleLists.length,
+    pageCount: data?.pages.length,
+    request: toContentRequest(listsQuery),
+  });
+  const listFailed = listState.base.kind === "error";
+  const summaryOwner = summaryErrorOwner({
+    listFailed,
+    summaryFailed: summary.isLoadingError,
+  });
+  const listsChrome = collectionChrome({
+    baseTotal: summaryData?.totalListCount,
+    hasQuery: lists.hasActiveCriteria,
+    initialError: listFailed,
+  });
+  const summaryCards = useListsSummaryCards(summaryData);
+  const resultCounts: CollectionResultCounts = listFailed
     ? {}
     : {
-        baseTotal: summary.data?.totalListCount,
+        baseTotal: summaryData?.totalListCount,
         filteredTotal,
         loadedCount: visibleLists.length,
       };
@@ -106,58 +123,73 @@ export function AllLists() {
       <AllListsView
         allShownLabel={tCatalog("allShown")}
         createButtonRef={createButtonRef}
-        hasActiveFilters={lists.hasActiveFilters}
-        hasActiveSearch={lists.hasActiveSearch}
-        hasAnyLists={hasAnyLists}
-        hasNextPage={hasNextPage}
-        isError={isLoadingError}
-        isFetchingNextPage={isFetchingNextPage}
-        isLoadMoreError={isFetchNextPageError}
-        isPending={isPending}
-        isRefreshing={isPlaceholderData}
         lists={visibleLists}
+        listState={listState}
         loadMoreErrorLabel={tCatalog("loadMoreError")}
         onClearAll={clearAllFromNoResults}
         onClearSearch={clearSearchFromNoResults}
         onCreateList={() => setCreateOpen(true)}
         onDeleteList={setDeleting}
         onEditList={setEditing}
-        onLoadMore={() => void fetchNextPage()}
+        onLoadMore={() => {
+          if (listState.activity.canLoadMore) void fetchNextPage();
+        }}
         onOpenLibrary={hasLibraryBooks ? () => router.push("/books") : null}
-        onRetry={() => void refetch()}
+        onRetry={() => retryFailedQueries([listsQuery, summary])}
         refetchError={
-          isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
+          listState.activity.refetchFailed
+            ? {
+                isRetrying: listState.activity.update === "refreshing",
+                onRetry: () => void refetch(),
+              }
+            : null
         }
+        showMetrics={listsChrome.showMetrics}
+        showTools={listsChrome.showTools}
         sidebar={
-          <ListsSidebar
-            activeAttention={lists.state.attention}
-            attentionCounts={attentionCounts}
-            isLoading={summary.isPending}
-            onAttentionSelect={lists.toggleAttention}
-          />
-        }
-        summary={
-          <ListsSummaryCards
-            cards={summaryCards}
-            isError={summary.isLoadingError}
-            isLoading={summary.isPending}
-            mobileAction={
-              <ListsOverviewPanel
+          <ListsSidebar>
+            {summaryOwner === "none" ? (
+              <ListsAttentionBlock
                 activeAttention={lists.state.attention}
                 attentionCounts={attentionCounts}
-                isLoading={summary.isPending}
                 onAttentionSelect={lists.toggleAttention}
-                summaryCards={summaryCards}
               />
-            }
-            onRetry={() => void summary.refetch()}
-          />
+            ) : null}
+          </ListsSidebar>
+        }
+        summary={
+          summaryOwner === "collection" ? null : (
+            <div className="flex flex-col gap-3">
+              <RefetchErrorBanner
+                className="py-1.5"
+                state={
+                  summary.isRefetchError
+                    ? { isRetrying: summary.isFetching, onRetry: () => void summary.refetch() }
+                    : null
+                }
+              />
+              <ListsSummaryCards
+                cards={summaryCards}
+                isError={summaryOwner === "summary"}
+                isLoading={summary.isPending}
+                mobileAction={
+                  <ListsOverviewPanel
+                    activeAttention={lists.state.attention}
+                    attentionCounts={attentionCounts}
+                    onAttentionSelect={lists.toggleAttention}
+                    summaryCards={summaryCards}
+                  />
+                }
+                onRetry={() => void summary.refetch()}
+              />
+            </div>
+          )
         }
         toolbar={
           <ListsToolbar
             onClearAll={clearAll}
             query={lists}
-            results={{ counts: resultCounts, status: collectionResultsStatus(listsQuery) }}
+            results={{ counts: resultCounts, status: contentResultsStatus(listState) }}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
           />

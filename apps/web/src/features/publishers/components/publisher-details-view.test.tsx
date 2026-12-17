@@ -318,15 +318,16 @@ describe("PublisherDetailsView", () => {
 
       expect(await screen.findByText("Ще немає книг цього видавництва")).toBeInTheDocument();
       expect(
-        screen.getByText("Додайте першу книгу цього видавництва до своєї бібліотеки."),
+        screen.getByText("Додай першу книгу цього видавництва до своєї бібліотеки."),
       ).toBeInTheDocument();
       expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
       expect(screen.queryByText(/Останню додано/)).not.toBeInTheDocument();
       expect(screen.queryByText(/від усіх книг/)).not.toBeInTheDocument();
 
-      const [, emptyStateAddBook] = screen.getAllByRole("button", { name: "Додати книгу" });
-      expect(emptyStateAddBook).toBeDefined();
-      if (emptyStateAddBook !== undefined) await userEvent.click(emptyStateAddBook);
+      const addBookButtons = screen.getAllByRole("button", { name: "Додати книгу" });
+      expect(addBookButtons).toHaveLength(1);
+      const [heroAddBook] = addBookButtons;
+      if (heroAddBook !== undefined) await userEvent.click(heroAddBook);
 
       expect(pushMock).toHaveBeenCalledWith("/books/new?publisherId=publisher-7");
       expect(overviewRequests()).toEqual([]);

@@ -37,6 +37,7 @@ import {
   makeRelationshipParticipant,
   RELATIONSHIP_FIXTURE,
 } from "../model/relationships.fixtures";
+import { CharacterRelationshipGroups } from "./character-relationship-groups";
 import { RelationshipList } from "./relationship-list";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -63,6 +64,7 @@ type SymmetricItem = {
 };
 
 const copy = messages.relationships;
+const hubCopy = messages.characters.page.hub;
 const activeFilters = messages.common.filters;
 const collectionCopy = messages.common.collection;
 const openGraphLabel = messages.characters.viewModes.openGraph;
@@ -442,7 +444,7 @@ describe("CharacterRelationshipGroups header", () => {
     {
       name: "when the character has no relationships",
       reply: () => json(makeRelationshipGroupsPage([])),
-      settled: () => screen.findByRole("heading", { name: copy.list.empty.character.title }),
+      settled: () => screen.findByRole("heading", { name: copy.list.empty.readingScope.title }),
     },
   ])("keeps the book choice $name", async ({ reply, settled }) => {
     respondToGroups = reply;
@@ -455,20 +457,13 @@ describe("CharacterRelationshipGroups header", () => {
 });
 
 describe("CharacterRelationshipGroups empty scope", () => {
-  it.each([
-    { name: "no criteria are set", search: "", unfilteredTotal: null },
-    {
-      name: "the URL still carries criteria",
-      search: "?relQ=Цірі&relCat=conflict",
-      unfilteredTotal: 0,
-    },
-  ])("offers one create button and no toolbar when $name", async ({ search, unfilteredTotal }) => {
+  it("offers one create button in the heading and no toolbar when no criteria are set", async () => {
     const onCreate = vi.fn<() => void>();
     respondToGroups = () => json(makeRelationshipGroupsPage([]));
 
-    renderGroups({ onCreate, search, unfilteredTotal });
+    renderGroups({ onCreate });
 
-    await screen.findByRole("heading", { name: copy.list.empty.character.title });
+    await screen.findByRole("heading", { name: copy.list.empty.readingScope.title });
     await userEvent.click(screen.getByRole("button", { name: copy.list.empty.create }));
 
     expect(onCreate).toHaveBeenCalledOnce();
@@ -480,24 +475,37 @@ describe("CharacterRelationshipGroups empty scope", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("names the book scope when the chosen book has no relationships", async () => {
+  it("keeps the toolbar of criteria left in the URL when the character is known to show none", async () => {
+    const onCreate = vi.fn<() => void>();
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+
+    renderGroups({ onCreate, search: "?relQ=Цірі&relCat=conflict", unfilteredTotal: 0 });
+
+    await screen.findByRole("heading", { name: copy.list.empty.readingScope.title });
+
+    expect(screen.getAllByRole("button", { name: copy.list.empty.create })).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+  });
+
+  it("names no hidden relationships when the chosen book shows none within the reading progress", async () => {
     respondToGroups = () => json(makeRelationshipGroupsPage([]));
 
     renderGroups({ scope: SCOPES.inBook });
 
     expect(
-      await screen.findByRole("heading", { name: copy.list.empty.character.bookTitle }),
+      await screen.findByRole("heading", { name: copy.list.empty.readingScope.title }),
     ).toBeInTheDocument();
   });
 
-  it("shows the empty book at once while its relationships load when the book is known to have none", async () => {
+  it("shows placeholders without the toolbar while a book known to show none loads", async () => {
     respondToGroups = () => new Promise<Response>(() => undefined);
 
     renderGroups({ onCreate: vi.fn<() => void>(), scope: SCOPES.inBook, unfilteredTotal: 0 });
 
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(
-      await screen.findByRole("heading", { name: copy.list.empty.character.bookTitle }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: copy.list.empty.readingScope.title }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: copy.list.empty.create })).toHaveLength(1);
     expect(
       screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
@@ -527,6 +535,66 @@ describe("CharacterRelationshipGroups empty scope", () => {
   });
 });
 
+describe("CharacterRelationshipGroups in a book without visible relationships", () => {
+  function renderInBook({
+    characterTotal,
+    onShowAllBooks,
+  }: {
+    characterTotal: Nullable<number>;
+    onShowAllBooks: () => void;
+  }) {
+    respondToGroups = () => json(makeRelationshipGroupsPage([]));
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory>
+        <CharacterRelationshipGroups
+          bookOptions={[BOOKS.context, BOOKS.other]}
+          characterTotal={characterTotal}
+          contextControl={<p>{CONTEXT_CONTROL}</p>}
+          onCreate={vi.fn<() => void>()}
+          onOpen={openDetails}
+          onShowAllBooks={onShowAllBooks}
+          scope={SCOPES.inBook}
+          unfilteredTotal={0}
+        />
+      </NuqsTestingAdapter>,
+    );
+  }
+
+  it.each([
+    {
+      characterTotal: 3,
+      name: "offers every book when the character shows relationships elsewhere",
+      offered: 1,
+    },
+    {
+      characterTotal: null,
+      name: "offers no way to every book while the other relationships are unknown",
+      offered: 0,
+    },
+  ])("$name", async ({ characterTotal, offered }) => {
+    renderInBook({ characterTotal, onShowAllBooks: vi.fn<() => void>() });
+
+    await screen.findByRole("heading", { name: copy.list.empty.readingScope.title });
+
+    expect(
+      screen.queryAllByRole("button", { name: hubCopy.contextRecovery.showAllBooks }),
+    ).toHaveLength(offered);
+    expect(screen.getAllByRole("button", { name: copy.list.empty.create })).toHaveLength(1);
+  });
+
+  it("changes only the book scope of the tab and moves focus to the heading", async () => {
+    const onShowAllBooks = vi.fn<() => void>();
+    renderInBook({ characterTotal: 3, onShowAllBooks });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: hubCopy.contextRecovery.showAllBooks }),
+    );
+
+    expect(onShowAllBooks).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: copy.groups.heading })).toHaveFocus();
+  });
+});
+
 describe("CharacterRelationshipGroups announcements without results", () => {
   it.each<{
     announcement: string;
@@ -536,15 +604,15 @@ describe("CharacterRelationshipGroups announcements without results", () => {
     title: string;
   }>([
     {
-      announcement: copy.list.empty.character.bookTitle,
-      name: "the shown title of a book without relationships",
+      announcement: copy.list.empty.readingScope.title,
+      name: "the shown title of a book without visible relationships",
       scope: SCOPES.inBook,
-      title: copy.list.empty.character.bookTitle,
+      title: copy.list.empty.readingScope.title,
     },
     {
-      announcement: copy.list.empty.character.title,
-      name: "the shown title of a character without relationships",
-      title: copy.list.empty.character.title,
+      announcement: copy.list.empty.readingScope.title,
+      name: "the shown title of a character without visible relationships",
+      title: copy.list.empty.readingScope.title,
     },
     {
       announcement: collectionCopy.results.empty,

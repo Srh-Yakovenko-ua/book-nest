@@ -1,6 +1,7 @@
 export { useBookHasRelationships } from "./api/use-book-has-relationships";
 export { useCharacterRelationshipSummary } from "./api/use-character-relationship-summary";
 export type { CharacterRelationshipSummaryQuery } from "./api/use-character-relationship-summary";
+export { CharacterRelationshipGroups } from "./components/character-relationship-groups";
 export { CharacterRelationshipSummary } from "./components/character-relationship-summary";
 export type {
   CharacterRelationshipSummaryEmptyLayout,

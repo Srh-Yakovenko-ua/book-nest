@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { LIST_STALE_MONTHS } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -14,10 +15,9 @@ import type { ListAttentionReason } from "../model/lists-query";
 
 import { LIST_ATTENTION_REASONS } from "../model/lists-query";
 
-type ListsSidebarProps = {
+type ListsAttentionBlockProps = {
   activeAttention: Nullable<ListAttentionReason>;
-  attentionCounts: Record<ListAttentionReason, number>;
-  isLoading: boolean;
+  attentionCounts: Record<ListAttentionReason, number> | undefined;
   onAttentionSelect: (reason: ListAttentionReason) => void;
 };
 
@@ -30,29 +30,29 @@ const ATTENTION_ROW_META: Record<ListAttentionReason, { icon: UiIconName; toneCl
 export function ListsAttentionBlock({
   activeAttention,
   attentionCounts,
-  isLoading,
   onAttentionSelect,
-}: ListsSidebarProps) {
+}: ListsAttentionBlockProps) {
   const tAttention = useTranslations("lists.catalog.attention");
 
-  const items = LIST_ATTENTION_REASONS.filter((reason) => attentionCounts[reason] > 0).map(
-    (reason) => ({
-      ...ATTENTION_ROW_META[reason],
-      caption: tAttention(`${reason}.caption`),
-      detail: tAttention(`${reason}.detail`, {
-        count: attentionCounts[reason],
-        months: LIST_STALE_MONTHS,
-      }),
-      id: reason,
-      label: tAttention(`${reason}.title`),
-    }),
-  );
+  const items =
+    attentionCounts === undefined
+      ? []
+      : LIST_ATTENTION_REASONS.filter((reason) => attentionCounts[reason] > 0).map((reason) => ({
+          ...ATTENTION_ROW_META[reason],
+          caption: tAttention(`${reason}.caption`),
+          detail: tAttention(`${reason}.detail`, {
+            count: attentionCounts[reason],
+            months: LIST_STALE_MONTHS,
+          }),
+          id: reason,
+          label: tAttention(`${reason}.title`),
+        }));
 
   return (
     <AttentionBlock
       activeId={activeAttention}
       allClearLabel={tAttention("allClear")}
-      isLoading={isLoading}
+      isLoading={attentionCounts === undefined}
       items={items}
       onSelect={onAttentionSelect}
       title={tAttention("title")}
@@ -60,7 +60,7 @@ export function ListsAttentionBlock({
   );
 }
 
-export function ListsSidebar(props: ListsSidebarProps) {
+export function ListsSidebar({ children }: { children?: ReactNode }) {
   const tAttention = useTranslations("lists.catalog.attention");
 
   return (
@@ -69,7 +69,7 @@ export function ListsSidebar(props: ListsSidebarProps) {
       className="flex flex-col gap-4 max-sm:hidden xl:sticky xl:top-6 xl:w-[19rem] xl:shrink-0"
     >
       <ListsTipBlock />
-      <ListsAttentionBlock {...props} />
+      {children}
     </aside>
   );
 }

@@ -7,7 +7,7 @@ import { LibraryArchiveView } from "./library-archive-view";
 import { LibraryPageHeader } from "./library-page-header";
 
 type BooksLibraryViewProps = LibraryPageHeaderProps &
-  Omit<LibraryArchiveViewProps, "header" | "libraryTotalLoading" | "showPublisher">;
+  Omit<LibraryArchiveViewProps, "header" | "showPublisher">;
 
 export function BooksLibraryView(props: BooksLibraryViewProps) {
   return (
@@ -24,10 +24,10 @@ export function BooksLibraryView(props: BooksLibraryViewProps) {
           summaryMobileAction={props.summaryMobileAction}
           summaryMobileCards={props.summaryMobileCards}
           summaryMobileLayout={props.summaryMobileLayout}
+          summaryRefetchError={props.summaryRefetchError}
           title={props.title}
         />
       }
-      libraryTotalLoading={props.summaryLoading || props.summaryError !== null}
     />
   );
 }

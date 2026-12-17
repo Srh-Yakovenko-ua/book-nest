@@ -10,36 +10,48 @@ const ROMANCE = makeGenreStats({ key: "romance", label: "Романтика" });
 
 const NO_CRITERIA = { filters: false, search: false };
 
-function resolve(list: GenresListSnapshot, flags = NO_CRITERIA) {
+const USED_GENRES = 7;
+
+function resolve(
+  list: GenresListSnapshot,
+  flags = NO_CRITERIA,
+  usedGenresCount: number | undefined = USED_GENRES,
+) {
   return genresListState({
     hasActiveFilters: flags.filters,
     hasActiveSearch: flags.search,
     list,
+    usedGenresCount,
   });
 }
 
 function snapshot(overrides: Partial<GenresListSnapshot> = {}): GenresListSnapshot {
   return {
     data: { pages: [{ items: [FANTASY, ROMANCE] }] },
+    fetchStatus: "idle",
     hasNextPage: false,
     isFetchingNextPage: false,
     isFetchNextPageError: false,
-    isPending: false,
     isPlaceholderData: false,
+    status: "success",
     ...overrides,
   };
 }
 
 describe("genresListState", () => {
   it("is loading before the first page arrives", () => {
-    expect(resolve(snapshot({ data: undefined, isPending: true }))).toEqual({ kind: "loading" });
+    expect(
+      resolve(snapshot({ data: undefined, fetchStatus: "fetching", status: "pending" })).base,
+    ).toEqual({ kind: "loading", paused: false, reason: "initial" });
   });
 
   it("is an error when the first page fails", () => {
-    expect(resolve(snapshot({ data: undefined }))).toEqual({ kind: "error" });
+    expect(resolve(snapshot({ data: undefined, status: "error" })).base).toEqual({
+      kind: "error",
+    });
   });
 
-  it("flattens every loaded page in server order", () => {
+  it("flattens every loaded page in server order and allows the next page", () => {
     const state = resolve(
       snapshot({
         data: { pages: [{ items: [FANTASY] }, { items: [ROMANCE] }] },
@@ -47,72 +59,100 @@ describe("genresListState", () => {
       }),
     );
 
-    expect(state).toEqual({
-      genres: [FANTASY, ROMANCE],
-      isRefreshing: false,
-      kind: "ready",
-      nextPage: "idle",
-    });
+    expect(state.genres).toEqual([FANTASY, ROMANCE]);
+    expect(state.base).toEqual({ kind: "ready" });
+    expect(state.activity).toMatchObject({ canLoadMore: true, pagination: "idle", update: "idle" });
   });
 
-  it("keeps previous cards while new criteria load, without a usable Show more", () => {
-    expect(resolve(snapshot({ hasNextPage: true, isPlaceholderData: true }))).toMatchObject({
-      isRefreshing: true,
-      kind: "ready",
-      nextPage: "none",
+  it("keeps previous cards while new criteria load, without a usable next page", () => {
+    const state = resolve(
+      snapshot({ fetchStatus: "fetching", hasNextPage: true, isPlaceholderData: true }),
+    );
+
+    expect(state.base).toEqual({ kind: "ready" });
+    expect(state.activity).toMatchObject({
+      canLoadMore: false,
+      pagination: "none",
+      update: "updating-criteria",
     });
   });
 
   it("treats empty placeholder data as loading rather than a stale empty state", () => {
     expect(
-      resolve(snapshot({ data: { pages: [{ items: [] }] }, isPlaceholderData: true }), {
-        filters: true,
-        search: false,
-      }),
-    ).toEqual({ kind: "loading" });
+      resolve(
+        snapshot({
+          data: { pages: [{ items: [] }] },
+          fetchStatus: "fetching",
+          isPlaceholderData: true,
+        }),
+        { filters: true, search: false },
+      ).base,
+    ).toEqual({ kind: "loading", paused: false, reason: "criteria" });
   });
 
   it("reports the next page as loading, then as failed, while keeping the cards", () => {
-    expect(resolve(snapshot({ hasNextPage: true, isFetchingNextPage: true }))).toMatchObject({
-      genres: [FANTASY, ROMANCE],
-      nextPage: "loading",
-    });
-    expect(resolve(snapshot({ hasNextPage: true, isFetchNextPageError: true }))).toMatchObject({
-      genres: [FANTASY, ROMANCE],
-      nextPage: "error",
-    });
+    const loading = resolve(
+      snapshot({ fetchStatus: "fetching", hasNextPage: true, isFetchingNextPage: true }),
+    );
+    const failed = resolve(
+      snapshot({ hasNextPage: true, isFetchNextPageError: true, status: "error" }),
+    );
+
+    expect(loading.genres).toEqual([FANTASY, ROMANCE]);
+    expect(loading.activity).toMatchObject({ canLoadMore: false, pagination: "loading" });
+    expect(failed.base).toEqual({ kind: "ready" });
+    expect(failed.activity).toMatchObject({ pagination: "error", refetchFailed: false });
   });
 
-  it("offers no pagination footer on the last page", () => {
-    expect(resolve(snapshot())).toMatchObject({ nextPage: "none" });
+  it("shows the end of the list only after more than one page", () => {
+    expect(resolve(snapshot()).activity).toMatchObject({ allShown: false, pagination: "none" });
+    expect(
+      resolve(snapshot({ data: { pages: [{ items: [FANTASY] }, { items: [ROMANCE] }] } })).activity
+        .allShown,
+    ).toBe(true);
+  });
+
+  it("keeps cached cards and flags a failed same-key refetch", () => {
+    const state = resolve(snapshot({ status: "error" }));
+
+    expect(state.base).toEqual({ kind: "ready" });
+    expect(state.activity.refetchFailed).toBe(true);
+  });
+
+  it("keeps a cached empty result and flags a failed same-key refetch", () => {
+    const state = resolve(snapshot({ data: { pages: [{ items: [] }] }, status: "error" }), {
+      filters: false,
+      search: true,
+    });
+
+    expect(state.base).toEqual({ kind: "empty", reason: "search" });
+    expect(state.activity.refetchFailed).toBe(true);
   });
 
   describe("empty reason", () => {
     const empty = snapshot({ data: { pages: [{ items: [] }] } });
 
-    it("is the library when nothing narrows the list", () => {
-      expect(resolve(empty)).toEqual({ kind: "empty", reason: "library" });
-    });
-
-    it("is the search when only a committed search finds nothing", () => {
-      expect(resolve(empty, { filters: false, search: true })).toEqual({
+    it("is the first use when nothing narrows the list, even before the summary", () => {
+      expect(resolve(empty).base).toEqual({ kind: "empty", reason: "initial" });
+      expect(resolve(empty, NO_CRITERIA, undefined).base).toEqual({
         kind: "empty",
-        reason: "search",
+        reason: "initial",
       });
     });
 
-    it("is the filters when a search finds nothing with filters on", () => {
-      expect(resolve(empty, { filters: true, search: true })).toEqual({
+    it("stays the first use with criteria applied when no book carries a genre", () => {
+      expect(resolve(empty, { filters: true, search: true }, 0).base).toEqual({
         kind: "empty",
-        reason: "filters",
+        reason: "initial",
       });
     });
 
-    it("is the filters when only filters are active", () => {
-      expect(resolve(empty, { filters: true, search: false })).toEqual({
-        kind: "empty",
-        reason: "filters",
-      });
+    it.each([
+      [{ filters: false, search: true }, "search"],
+      [{ filters: true, search: false }, "filters"],
+      [{ filters: true, search: true }, "combined"],
+    ] as const)("classifies a narrowed zero with %o as %s", (flags, reason) => {
+      expect(resolve(empty, flags).base).toEqual({ kind: "empty", reason });
     });
   });
 });

@@ -89,7 +89,7 @@ function quickCounts(total: number) {
 function renderCatalog(searchParams = "") {
   return renderWithProviders(
     <NuqsTestingAdapter searchParams={searchParams}>
-      <PublisherBooksCatalog onAddBook={vi.fn()} publisherId={PUBLISHER_ID} />
+      <PublisherBooksCatalog publisherId={PUBLISHER_ID} />
     </NuqsTestingAdapter>,
   );
 }
@@ -172,16 +172,20 @@ describe("PublisherBooksCatalog", () => {
     renderCatalog();
 
     expect(await screen.findByText("Ще немає книг цього видавництва")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Додати книгу" })).not.toBeInTheDocument();
   });
 
-  it("offers one clear-all action when filters leave no books", async () => {
+  it("offers one reset-filters action when filters leave no books", async () => {
     mockApi({ books: [], total: 3 });
     renderCatalog("?status=finished");
 
     expect(await screen.findByText("Немає книг за вибраними фільтрами")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: messages.common.filters.clearAll }),
-    ).toBeInTheDocument();
+      screen.getAllByRole("button", { name: messages.common.contentState.resetFilters }),
+    ).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: messages.common.filters.clearAll }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows no active filter chips for a status the finished quick preset represents", async () => {

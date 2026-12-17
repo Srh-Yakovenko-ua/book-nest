@@ -1,14 +1,16 @@
 "use client";
 
-import type { LoanDirectionSummary, LoansSummaryView, LoanType } from "@app/shared";
+import type { LoanDirectionSummary, LoansSummaryView, LoanType, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { LOAN_STATS_WINDOWS } from "@app/shared";
 import { useTranslations } from "next-intl";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
 
 import { SummaryCards } from "@/components/catalog/summary-cards";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { SummaryError } from "@/components/summary-error";
 import { useProfileTimeZone } from "@/features/settings";
 import { todayIsoDay } from "@/lib/iso-day";
@@ -24,6 +26,7 @@ type LoansSummaryCardsProps = {
   isLoading: boolean;
   mobileAction?: ReactNode;
   onRetry: () => void;
+  refetchError: Nullable<RefetchErrorState>;
 };
 
 type StatsCardKey =
@@ -44,16 +47,20 @@ export function LoansSummaryCards({
   isLoading,
   mobileAction,
   onRetry,
+  refetchError,
 }: LoansSummaryCardsProps) {
   return (
-    <SummaryError state={isError ? { onRetry } : null}>
-      <SummaryCards
-        cards={cards}
-        isLoading={isLoading}
-        mobileAction={mobileAction}
-        mobileLayout="compact"
-      />
-    </SummaryError>
+    <div className="flex flex-col gap-2.5">
+      <SummaryError state={isError ? { onRetry } : null}>
+        <SummaryCards
+          cards={cards}
+          isLoading={isLoading}
+          mobileAction={mobileAction}
+          mobileLayout="compact"
+        />
+      </SummaryError>
+      <RefetchErrorBanner className="py-1.5 text-xs" state={refetchError} />
+    </div>
   );
 }
 

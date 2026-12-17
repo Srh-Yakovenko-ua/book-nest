@@ -157,6 +157,22 @@ describe("GoalActivityTab requests", () => {
       "cursor-2",
     ]);
   });
+
+  it("counts the loaded events as shown until the last page and then states the exact number", async () => {
+    respondToActivity = (url) =>
+      url.searchParams.get("cursor") === "cursor-2"
+        ? jsonResponse(activityPage(numberedEvents(21, 5)))
+        : jsonResponse(activityPage(numberedEvents(1, 20), "cursor-2"));
+
+    renderActivityTab();
+
+    expect(await screen.findByText("Показано 20")).toBeInTheDocument();
+
+    viewport.enterViewport();
+
+    expect(await screen.findByText("25 подій")).toBeInTheDocument();
+    expect(screen.queryByText(/^Показано/)).not.toBeInTheDocument();
+  });
 });
 
 describe("GoalActivityTab events", () => {

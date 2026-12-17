@@ -1,5 +1,5 @@
 import { PaginatedOrderHistoryGroupsSchema } from "@app/shared";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { deliveryReadControllerHistoryList } from "@/shared/api/generated/endpoints/delivery-read/delivery-read";
@@ -15,7 +15,8 @@ export function useHistoryList(params: DeliveryHistoryListParams) {
     getNextPageParam: (lastPage: HistoryPage) =>
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2].tab === params.tab ? previousData : undefined,
     queryFn: async ({ pageParam }): Promise<HistoryPage> => {
       const response = await deliveryReadControllerHistoryList({
         ...params,

@@ -2,14 +2,17 @@
 
 import { useTranslations } from "next-intl";
 
+import { EntityUnavailableState } from "@/components/entity-unavailable-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBook } from "@/features/books/api/use-book";
+import { entityAvailabilityOf } from "@/lib/content-state";
 
 import { GraphWorkspaceMessage } from "./graph-workspace-message";
 import { GraphWorkspaceShell } from "./graph-workspace-shell";
 
 export function BookGraphWorkspace({ bookId }: { bookId: string }) {
   const t = useTranslations("relationships.workspace.states");
+  const tBook = useTranslations("books.details");
   const book = useBook(bookId);
 
   if (book.isPending) {
@@ -22,7 +25,19 @@ export function BookGraphWorkspace({ bookId }: { bookId: string }) {
     );
   }
 
-  if (book.isError) {
+  if (entityAvailabilityOf(book.error) !== "available") {
+    return (
+      <EntityUnavailableState
+        description={tBook("states.notFoundDescription")}
+        headingLevel={1}
+        recoveryHref="/books"
+        recoveryLabel={tBook("backToLibrary")}
+        title={tBook("states.notFoundTitle")}
+      />
+    );
+  }
+
+  if (book.isLoadingError) {
     return (
       <GraphWorkspaceMessage
         action={{ label: t("error.retry"), onClick: () => void book.refetch() }}
@@ -32,5 +47,5 @@ export function BookGraphWorkspace({ bookId }: { bookId: string }) {
     );
   }
 
-  return <GraphWorkspaceShell book={book.data} />;
+  return <GraphWorkspaceShell book={book.data} bookRefresh={book} />;
 }

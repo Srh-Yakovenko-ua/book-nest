@@ -1,27 +1,30 @@
 import type { CustomListCard } from "@app/shared";
 
 import type { ListsListParams } from "@/features/lists";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { ContentRequest } from "@/lib/content-state";
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
 import { LIST_SORT_DEFAULT, LISTS_PAGE_SIZE } from "@/features/lists";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState } from "@/lib/content-state";
 import { ListsControllerSearchFillItem } from "@/shared/api/generated/model";
 
-import { resolveGoalCursorContent } from "./goal-cursor-content";
-
 export type GoalListPickerContent =
-  | { footer: InfiniteScrollState; kind: "lists"; lists: CustomListCard[] }
+  | {
+      canLoadMore: boolean;
+      footer: InfiniteScrollState;
+      kind: "lists";
+      lists: CustomListCard[];
+    }
   | { kind: "error" }
   | { kind: "loading" }
   | { kind: "no-lists" }
   | { kind: "no-matches" };
 
 type GoalListPickerSnapshot = {
-  hasNextPage: boolean;
-  isError: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
-  lists: CustomListCard[];
+  lists: CustomListCard[] | undefined;
+  pageCount: number | undefined;
+  request: ContentRequest;
   search: string;
 };
 
@@ -36,16 +39,37 @@ export function goalListPickerParams(search: string): ListsListParams {
 
 export function resolveGoalListPickerContent({
   lists,
+  pageCount,
+  request,
   search,
-  ...cursor
 }: GoalListPickerSnapshot): GoalListPickerContent {
-  const content = resolveGoalCursorContent({ ...cursor, items: lists });
+  const { activity, base } = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch: search !== "" },
+    loadedCount: lists?.length,
+    pageCount,
+    request,
+  });
 
-  if (content.kind === "items") {
-    return { footer: content.footer, kind: "lists", lists: content.items };
+  switch (base.kind) {
+    case "empty":
+      if (activity.refetchFailed) return { kind: "error" };
+      return base.reason === "initial" ? { kind: "no-lists" } : { kind: "no-matches" };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      if (lists === undefined) return { kind: "loading" };
+      return {
+        canLoadMore: activity.canLoadMore,
+        footer: activity.pagination,
+        kind: "lists",
+        lists,
+      };
+    default:
+      return assertNever(base);
   }
-  if (content.kind === "empty") {
-    return search === "" ? { kind: "no-lists" } : { kind: "no-matches" };
-  }
-  return content;
 }

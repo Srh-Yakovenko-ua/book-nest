@@ -74,6 +74,7 @@ function showNextRead(view: HomeNextReadView) {
   return renderWithProviders(
     <HomeNextRead
       isRetrying={false}
+      isStale={false}
       onRetry={vi.fn()}
       state={homeNextReadState({ data: view, isError: false })}
     />,
@@ -214,6 +215,28 @@ describe("HomeNextRead completeness", () => {
       "href",
       "/books",
     );
+  });
+
+  it("keeps the suggestion under a stale notice with a retry when a refetch fails", async () => {
+    const onRetry = vi.fn();
+    renderWithProviders(
+      <HomeNextRead
+        isRetrying={false}
+        isStale
+        onRetry={onRetry}
+        state={homeNextReadState({
+          data: { candidates: [candidate()], unavailableSources: [] },
+          isError: true,
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: FIRST_BOOK.title })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(messages.home.stale.message);
+    await userEvent.click(screen.getByRole("button", { name: messages.home.stale.retry }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("region", { name: nextRead.title })).toHaveFocus();
   });
 
   it("does not claim an empty library when a source failed and nothing came back", () => {

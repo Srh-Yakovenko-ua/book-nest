@@ -6,11 +6,13 @@ import type { ReactNode } from "react";
 import { defaultUserProfileSettings } from "@app/shared";
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { goalKeys } from "../api/goal-keys";
 import {
   makeReadingGoalActivity,
   makeReadingGoalBook,
@@ -49,7 +51,7 @@ vi.mock("sonner", () => ({
 
 const fetchMock = vi.fn();
 
-let respondToDetail: () => Response;
+let respondToDetail: () => Promise<Response> | Response;
 
 function deleteCall() {
   return fetchMock.mock.calls.find(
@@ -199,10 +201,76 @@ describe("GoalDetails", () => {
 
     renderDetails();
 
-    expect(await screen.findByText("Ціль не знайдено")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: detail.notFoundTitle }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Повторити" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "До цілей" }));
-    expect(pushMock).toHaveBeenCalledWith("/goals");
+    expect(screen.getByRole("link", { name: detail.backToGoals })).toHaveAttribute(
+      "href",
+      "/goals",
+    );
+  });
+
+  it("sends the not-found state back to the catalog state the goal was opened from", async () => {
+    respondToDetail = () => jsonResponse({ message: "not found" }, 404);
+
+    renderDetails("?catalog=status%3Dcompleted%26view%3Dlist");
+
+    expect(await screen.findByRole("link", { name: detail.backToGoals })).toHaveAttribute(
+      "href",
+      "/goals?status=completed&view=list",
+    );
+  });
+
+  it.each([400, 403])(
+    "treats a goal the API answers with %i as unavailable, with no retry",
+    async (status) => {
+      respondToDetail = () => jsonResponse({ message: "unavailable" }, status);
+
+      renderDetails();
+
+      expect(
+        await screen.findByRole("heading", { level: 1, name: detail.notFoundTitle }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Повторити" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: detail.errorTitle })).not.toBeInTheDocument();
+    },
+  );
+
+  it("replaces a loaded goal with the not-found state when a refetch returns 404", async () => {
+    const { queryClient } = renderDetails();
+    await screen.findByRole("progressbar");
+
+    respondToDetail = () => jsonResponse({ message: "not found" }, 404);
+    await act(() =>
+      queryClient.invalidateQueries({ exact: true, queryKey: goalKeys.detail(GOAL_ID) }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: detail.notFoundTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Повторити" })).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: detail.backToGoals })).toHaveAttribute(
+      "href",
+      "/goals",
+    );
+  });
+
+  it("keeps the loaded goal and shows the refresh banner when a refetch fails", async () => {
+    const { queryClient } = renderDetails();
+    await screen.findByRole("progressbar");
+
+    respondToDetail = () => jsonResponse({ message: "boom" }, 500);
+    await act(() =>
+      queryClient.invalidateQueries({ exact: true, queryKey: goalKeys.detail(GOAL_ID) }),
+    );
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: detail.errorTitle })).not.toBeInTheDocument();
   });
 
   it("lets the reader retry a goal that failed to load", async () => {
@@ -216,6 +284,37 @@ describe("GoalDetails", () => {
     await userEvent.click(screen.getByRole("button", { name: "Повторити" }));
 
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("focuses the goal title once a retried first load succeeds", async () => {
+    respondToDetail = () => jsonResponse({ message: "boom" }, 500);
+    renderDetails();
+    await screen.findByRole("heading", { level: 1, name: detail.errorTitle });
+
+    respondWith({ name: "Осінній марафон" });
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Осінній марафон" })).toHaveFocus();
+  });
+
+  it("keeps the focus on the retry when a retried first load fails again", async () => {
+    respondToDetail = () => jsonResponse({ message: "boom" }, 500);
+    renderDetails();
+    await screen.findByRole("heading", { level: 1, name: detail.errorTitle });
+
+    let answerRetry: () => void = () => undefined;
+    const retryAnswered = new Promise<void>((resolve) => {
+      answerRetry = resolve;
+    });
+    respondToDetail = () => retryAnswered.then(() => jsonResponse({ message: "boom" }, 500));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: messages.common.retry })).not.toBeInTheDocument(),
+    );
+
+    await act(async () => answerRetry());
+
+    expect(await screen.findByRole("button", { name: messages.common.retry })).toHaveFocus();
   });
 
   it("shows the not-found art when the goal is not found", async () => {

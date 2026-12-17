@@ -25,6 +25,7 @@ import { BOOK_CREATE_PATH, useLibraryPresence } from "@/features/books";
 import { useLists } from "@/features/lists";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
+import { toContentRequest } from "@/lib/content-state";
 import { cn } from "@/lib/utils";
 
 import type { GoalListChoice } from "../model/goal-list-choice";
@@ -198,17 +199,14 @@ function PickerBody({
   const lists = useLists(goalListPickerParams(search));
 
   const content = resolveGoalListPickerContent({
-    hasNextPage: lists.hasNextPage,
-    isError: lists.isError,
-    isFetchingNextPage: lists.isFetchingNextPage,
-    isFetchNextPageError: lists.isFetchNextPageError,
-    isPending: lists.isPending,
-    lists: lists.data?.pages.flatMap((page) => page.items) ?? [],
+    lists: lists.data?.pages.flatMap((page) => page.items),
+    pageCount: lists.data?.pages.length,
+    request: toContentRequest(lists),
     search,
   });
 
   function loadNextPage() {
-    if (!lists.hasNextPage || lists.isFetchingNextPage) return;
+    if (content.kind !== "lists" || !content.canLoadMore) return;
     void lists.fetchNextPage();
   }
 
@@ -324,6 +322,7 @@ function PickerResults({
             ))}
           </ul>
           <InfiniteScrollFooter
+            autoLoad={content.canLoadMore}
             errorLabel={t("loadMoreError")}
             onLoadMore={onLoadMore}
             state={content.footer}

@@ -18,6 +18,8 @@ export type TimelineEventsFilterState = {
   withoutChapter: boolean;
 };
 
+type TimelineEventCriteria = { hasFilters: boolean; hasSearch: boolean };
+
 export function createFilterState(timelineId: Nullable<string>): TimelineEventsFilterState {
   return {
     eventType: [],
@@ -50,15 +52,20 @@ export const LINE_SORT_OPTIONS: readonly TimelineEventSort[] = [
   "oldest",
 ];
 
+export function eventCriteriaOf(state: TimelineEventsFilterState): TimelineEventCriteria {
+  return {
+    hasFilters: hasEventFacets(state) || state.withoutChapter || state.recap,
+    hasSearch: state.search.trim().length > 0,
+  };
+}
+
 export function hasActiveEventFilters(state: TimelineEventsFilterState): boolean {
-  return (
-    state.search.trim().length > 0 ||
-    state.eventType.length > 0 ||
-    state.importance.length > 0 ||
-    state.unresolved ||
-    state.withoutChapter ||
-    state.recap
-  );
+  const { hasFilters, hasSearch } = eventCriteriaOf(state);
+  return hasFilters || hasSearch;
+}
+
+export function hasEventFacets(state: TimelineEventsFilterState): boolean {
+  return state.eventType.length > 0 || state.importance.length > 0 || state.unresolved;
 }
 
 export function normalizeSortForMode(

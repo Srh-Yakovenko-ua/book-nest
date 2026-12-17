@@ -1,38 +1,56 @@
-import type { Nullable } from "@app/shared";
+import type { ContentQuerySource } from "@/lib/content-state";
 
-export type StatisticsQueryLike<TData> = {
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
+
+export type StatisticsQueryLike<TData> = ContentQuerySource & {
   data: TData | undefined;
-  error: Nullable<unknown>;
-  isError: boolean;
-  isFetching: boolean;
-  isPlaceholderData: boolean;
   refetch: () => unknown;
 };
 
 export type StatisticsScopeState<TData> = {
   data: TData | undefined;
-  hasUsableData: boolean;
   isInitialError: boolean;
-  isInitialLoading: boolean;
-  isPlaceholderData: boolean;
+  isLoading: boolean;
   isRefetchError: boolean;
   isRefreshing: boolean;
+  isUpdating: boolean;
   retry: () => void;
 };
 
-export function toStatisticsScopeState<TData>(
-  query: StatisticsQueryLike<TData>,
-): StatisticsScopeState<TData> {
-  const hasUsableData = query.data !== undefined;
+export function toStatisticsScopeState<TData>({
+  hasContent = () => true,
+  query,
+}: {
+  hasContent?: (data: TData) => boolean;
+  query: StatisticsQueryLike<TData>;
+}): StatisticsScopeState<TData> {
+  const { activity, base } = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch: false },
+    loadedCount: shownCountOf({ data: query.data, hasContent }),
+    prerequisite: "pending",
+    request: toContentRequest(query),
+  });
+  const isLoading = base.kind === "loading";
 
   return {
-    data: query.data,
-    hasUsableData,
-    isInitialError: query.isError && !hasUsableData,
-    isInitialLoading: !hasUsableData && !query.isError,
-    isPlaceholderData: query.isPlaceholderData,
-    isRefetchError: query.isError && hasUsableData,
-    isRefreshing: query.isFetching && hasUsableData,
+    data: isLoading ? undefined : query.data,
+    isInitialError: base.kind === "error",
+    isLoading,
+    isRefetchError: activity.refetchFailed,
+    isRefreshing: activity.update === "refreshing",
+    isUpdating: activity.update === "updating-criteria",
     retry: () => void query.refetch(),
   };
+}
+
+function shownCountOf<TData>({
+  data,
+  hasContent,
+}: {
+  data: TData | undefined;
+  hasContent: (data: TData) => boolean;
+}): number | undefined {
+  if (data === undefined) return undefined;
+  return hasContent(data) ? 1 : 0;
 }

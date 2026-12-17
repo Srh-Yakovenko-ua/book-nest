@@ -24,7 +24,7 @@ import {
   within,
 } from "@/test-utils";
 
-import { matchesDeliveryKey } from "../api/delivery-keys";
+import { deliveryKeys, matchesDeliveryKey } from "../api/delivery-keys";
 import { bookOrderQueryOptions } from "../api/use-book-order";
 import { useDeliverySelectionStore } from "../model/delivery-selection-store";
 import { DeliveryInTransit } from "./delivery-in-transit";
@@ -74,6 +74,7 @@ let respondToList: (url: string) => Promise<Response> | Response;
 let respondToOrder: (url: string) => Promise<Response>;
 let respondToQuickCounts: (url: string) => Promise<Response>;
 let respondToStatusChange: (url: string) => Promise<Response>;
+let respondToSummary: () => Promise<Response>;
 
 const QUICK_COUNTS: InTransitQuickCounts = {
   all: 4,
@@ -214,6 +215,16 @@ function statusChangeRequests(): string[] {
   return fetchMock.mock.calls.map(([url]) => String(url)).filter(isStatusChange);
 }
 
+function summaryRequests(): string[] {
+  return fetchMock.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => url.includes("/in-transit/summary"));
+}
+
+function summaryWithActiveOrders(): Promise<Response> {
+  return Promise.resolve(jsonResponse(makeDeliveryInTransitSummary({ activeOrdersCount: 2 })));
+}
+
 beforeEach(() => {
   useDeliverySelectionStore.getState().exitSelection();
 
@@ -232,13 +243,12 @@ beforeEach(() => {
   respondToOrder = (url) => Promise.reject(new Error(`unexpected ${url}`));
   respondToQuickCounts = () => Promise.resolve(jsonResponse(QUICK_COUNTS));
   respondToStatusChange = (url) => Promise.reject(new Error(`unexpected ${url}`));
+  respondToSummary = () => Promise.resolve(jsonResponse(makeDeliveryInTransitSummary()));
 
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes("/in-transit/summary")) {
-      return Promise.resolve(jsonResponse(makeDeliveryInTransitSummary()));
-    }
+    if (url.includes("/in-transit/summary")) return respondToSummary();
     if (url.includes("/in-transit/quick-counts")) return respondToQuickCounts(url);
     if (url.includes("/in-transit/impact")) return Promise.resolve(jsonResponse({ items: [] }));
     if (url.includes("/shipments/receive")) {
@@ -849,29 +859,37 @@ describe("DeliveryInTransit shipment next step", () => {
 });
 
 describe("DeliveryInTransit criteria reset", () => {
-  it("keeps the search on screen when the first load fails", async () => {
+  beforeEach(() => {
+    respondToSummary = summaryWithActiveOrders;
+  });
+
+  it("keeps the search on screen when the first load under a search fails", async () => {
     respondToList = () => jsonResponse({}, 500);
-    renderPage();
+    renderPage("?q=Амадока");
 
     expect(await screen.findByText(messages.delivery.states.error.title)).toBeInTheDocument();
     const search = screen.getByRole("textbox", { name: messages.delivery.search.label });
     expect(search).toBeInTheDocument();
   });
 
+  it("leaves the toolbar out when the first load without criteria fails", async () => {
+    respondToList = () => jsonResponse({}, 500);
+    renderPage();
+
+    expect(await screen.findByText(messages.delivery.states.error.title)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: messages.delivery.search.label }),
+    ).not.toBeInTheDocument();
+  });
+
   it.each([
-    { action: "toolbar", index: 0 },
-    { action: "no-results state", index: 1 },
-  ])("clears search and quick filter from the $action, keeping the sort", async ({ index }) => {
-    const clearAllLabel = messages.common.filters.clearAll;
+    { action: "toolbar", label: messages.common.filters.clearAll },
+    { action: "no-results state", label: messages.common.contentState.clearAllCriteria },
+  ])("clears search and quick filter from the $action, keeping the sort", async ({ label }) => {
     respondToList = () => jsonResponse(makeDeliveryInTransitPage([]));
     renderPage("?q=Амадока&filter=delayed&sort=newest_orders");
 
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: clearAllLabel })).toHaveLength(2),
-    );
-    const action = screen.getAllByRole("button", { name: clearAllLabel }).at(index);
-    if (action === undefined) throw new Error(`no clear-all action ${index}`);
-    await userEvent.click(action);
+    await userEvent.click(await screen.findByRole("button", { name: label }));
 
     await waitFor(() => expect(listParams().get("filter")).toBe("all"));
     expect(listParams().has("search")).toBe(false);
@@ -886,8 +904,87 @@ describe("DeliveryInTransit criteria reset", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: clearSearchLabel })).toHaveLength(2),
     );
+    expect(screen.getByText(messages.common.contentState.search.description)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: messages.common.filters.clearAll }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.common.contentState.clearAllCriteria }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the first-use empty state under a search once the summary confirms none", async () => {
+    respondToSummary = () => Promise.resolve(jsonResponse(makeDeliveryInTransitSummary()));
+    respondToList = () => jsonResponse(makeDeliveryInTransitPage([]));
+    renderPage("?q=Амадока");
+
+    expect(await screen.findByText(messages.delivery.states.empty.title)).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: messages.delivery.search.label }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("DeliveryInTransit summary failure", () => {
+  beforeEach(() => {
+    respondToSummary = () => Promise.resolve(jsonResponse({}, 500));
+  });
+
+  it("shows one summary error instead of zero cards while the list keeps working", async () => {
+    renderPage();
+
+    expect(await screen.findByText(messages.common.summaryError.title)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.summaryError.title)).toHaveLength(1);
+    expect(await screen.findByText("Таємна історія")).toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.summary.activeOrders)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.summary.ordersTotal)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.summary.expectedThisWeek)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.attention.allClear.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.attention.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.nextShipment.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.states.error.title)).not.toBeInTheDocument();
+  });
+
+  it("retries only the summary from the summary error", async () => {
+    renderPage();
+
+    const retry = await screen.findByRole("button", { name: messages.common.summaryError.retry });
+    expect(await screen.findByText("Таємна історія")).toBeInTheDocument();
+    const listRequestsBefore = listRequests().length;
+    respondToSummary = summaryWithActiveOrders;
+    await userEvent.click(retry);
+
+    expect(
+      (await screen.findAllByText(messages.delivery.summary.activeOrders)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+    expect(listRequests()).toHaveLength(listRequestsBefore);
+  });
+
+  it("puts one retry on a failed list and summary that refetches both", async () => {
+    respondToList = () => jsonResponse({}, 500);
+    const { queryClient } = renderPage();
+
+    expect(await screen.findByText(messages.delivery.states.error.title)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(deliveryKeys.inTransit.summary)?.status).toBe("error"),
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: messages.delivery.states.error.retry });
+    const listRequestsBefore = listRequests().length;
+    const summaryRequestsBefore = summaryRequests().length;
+
+    respondToList = () =>
+      jsonResponse(
+        makeDeliveryInTransitPage([itemRow("item-1", "Таємна історія", travellingParcel)]),
+      );
+    await userEvent.click(retry);
+
+    expect(await screen.findByText("Таємна історія")).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.summaryError.title)).toBeInTheDocument();
+    expect(screen.queryByText(messages.delivery.states.error.title)).not.toBeInTheDocument();
+    expect(listRequests()).toHaveLength(listRequestsBefore + 1);
+    expect(summaryRequests()).toHaveLength(summaryRequestsBefore + 1);
   });
 });

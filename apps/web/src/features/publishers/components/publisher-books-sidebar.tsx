@@ -5,6 +5,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useTranslations } from "next-intl";
 
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+
 import { hasPublisherOverviewBlocks, PublisherOverviewBlocks } from "./publisher-overview-blocks";
 import { PublisherOverviewError } from "./publisher-overview-error";
 import { PublisherOverviewSkeleton } from "./publisher-overview-skeleton";
@@ -30,7 +32,21 @@ export function PublisherBooksSidebar({ overview }: PublisherBooksSidebarProps) 
 }
 
 function PublisherBooksSidebarBody({ overview }: PublisherBooksSidebarProps) {
-  if (overview.data !== undefined) return <PublisherOverviewBlocks overview={overview.data} />;
+  if (overview.data !== undefined) {
+    return (
+      <>
+        <RefetchErrorBanner
+          className="py-1.5"
+          state={
+            overview.isRefetchError
+              ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+              : null
+          }
+        />
+        <PublisherOverviewBlocks overview={overview.data} />
+      </>
+    );
+  }
   if (overview.isError) {
     return (
       <div role="alert">

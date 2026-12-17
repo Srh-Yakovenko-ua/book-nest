@@ -9,10 +9,11 @@ import { useRef } from "react";
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 import type { PageTabsItem } from "@/components/page-tabs";
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
-import type { EmptyStateEntry } from "@/lib/empty-states";
+import type { ContentActivity, ContentBase, ResolvedContentState } from "@/lib/content-state";
 
 import { EmptyState } from "@/components/empty-state";
 import { UiIcon } from "@/components/icons";
+import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { PageTabs, pageTabsTriggerId } from "@/components/page-tabs";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { RefreshingRegion } from "@/components/refreshing-region";
@@ -21,12 +22,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
+import { assertNever } from "@/lib/assert-never";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { SeriesListLayout, SeriesTab } from "../model/series-derive";
 
 import { SeriesCard } from "./series-card";
+import { SeriesEmptyState } from "./series-empty-state";
 import { SeriesRow } from "./series-row";
 import { SeriesSummaryCards } from "./series-summary-cards";
 
@@ -35,72 +38,88 @@ const SERIES_RESULTS_PANEL_ID = "series-results";
 
 type AllSeriesViewProps = {
   createButtonRef: Ref<HTMLButtonElement>;
-  hasActiveFilters: boolean;
-  hasActiveQuery: boolean;
-  hasAnySeries: boolean;
-  isError: boolean;
-  isPending: boolean;
-  isRefreshing: boolean;
+  listState: ResolvedContentState;
   onAddBook: () => void;
   onClearAll: () => void;
   onClearSearch: () => void;
   onCreateSeries: () => void;
+  onLoadMore: () => void;
   onOverviewRetry: () => void;
   onRetry: () => void;
   onShowAll: () => void;
   onTabChange: (tab: SeriesTab) => void;
   refetchError: Nullable<RefetchErrorState>;
   series: SeriesView[];
+  showTabs: boolean;
+  showToolbar: boolean;
   sidebar: ReactNode;
   summaryCards: Nullable<SummaryCard[]>;
   summaryError: boolean;
   summaryLoading: boolean;
   summaryMobileAction?: ReactNode;
+  summaryRefetchError: Nullable<RefetchErrorState>;
   tab: SeriesTab;
   toolbar: ReactNode;
-  unfinishedCount: number;
+  unfinishedCount: number | undefined;
+  view: SeriesListLayout;
+};
+
+type SeriesContentProps = {
+  activity: ContentActivity;
+  base: ContentBase;
+  firstSeriesButtonRef: Ref<HTMLButtonElement>;
+  onAddBook: () => void;
+  onClearAll: () => void;
+  onClearSearch: () => void;
+  onCreateSeries: () => void;
+  onLoadMore: () => void;
+  onRetry: () => void;
+  onShowAll: () => void;
+  retryButtonRef: Ref<HTMLButtonElement>;
+  series: SeriesView[];
   view: SeriesListLayout;
 };
 
 export function AllSeriesView({
   createButtonRef,
-  hasActiveFilters,
-  hasActiveQuery,
-  hasAnySeries,
-  isError,
-  isPending,
-  isRefreshing,
+  listState,
   onAddBook,
   onClearAll,
   onClearSearch,
   onCreateSeries,
+  onLoadMore,
   onOverviewRetry,
   onRetry,
   onShowAll,
   onTabChange,
   refetchError,
   series,
+  showTabs,
+  showToolbar,
   sidebar,
   summaryCards,
   summaryError,
   summaryLoading,
   summaryMobileAction,
+  summaryRefetchError,
   tab,
   toolbar,
   unfinishedCount,
   view,
 }: AllSeriesViewProps) {
   const t = useTranslations("series");
-  const showsFirstSeriesState = !isError && !isPending && !hasAnySeries;
-  const showToolbar = !showsFirstSeriesState || hasActiveQuery;
-  const showHeaderCreate = !showsFirstSeriesState || hasActiveQuery;
+  const { base } = listState;
+  const showsFirstSeriesState = base.kind === "empty" && base.reason === "initial";
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
 
   const tabItems: PageTabsItem[] = [
     { label: t("tabs.all"), value: "all" },
     {
-      badge: <Badge variant="secondary">{unfinishedCount}</Badge>,
+      badge:
+        unfinishedCount === undefined ? undefined : (
+          <Badge variant="secondary">{unfinishedCount}</Badge>
+        ),
       label: t("tabs.unfinished"),
       value: "unfinished",
     },
@@ -119,7 +138,7 @@ export function AllSeriesView({
             </div>
             <p className="text-sm text-muted-foreground">{t("page.subtitle")}</p>
           </div>
-          {showHeaderCreate ? (
+          {showsFirstSeriesState ? null : (
             <Button
               className="self-start sm:self-auto"
               onClick={onCreateSeries}
@@ -128,21 +147,24 @@ export function AllSeriesView({
               <UiIcon name="plus" size={16} />
               {t("page.create")}
             </Button>
-          ) : null}
+          )}
         </div>
 
         {summaryCards === null ? null : (
-          <SeriesSummaryCards
-            cards={summaryCards}
-            isError={summaryError}
-            isLoading={summaryLoading}
-            mobileAction={summaryMobileAction}
-            onRetry={onOverviewRetry}
-          />
+          <div className="flex flex-col gap-3">
+            <RefetchErrorBanner className="py-1.5" state={summaryRefetchError} />
+            <SeriesSummaryCards
+              cards={summaryCards}
+              isError={summaryError}
+              isLoading={summaryLoading}
+              mobileAction={summaryMobileAction}
+              onRetry={onOverviewRetry}
+            />
+          </div>
         )}
       </header>
 
-      {showToolbar ? (
+      {showTabs ? (
         <div className="flex flex-col gap-4">
           <PageTabs
             items={tabItems}
@@ -150,14 +172,14 @@ export function AllSeriesView({
             panelId={SERIES_RESULTS_PANEL_ID}
             value={tab}
           />
-          {toolbar}
+          {showToolbar ? toolbar : null}
         </div>
       ) : null}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <div
           className={cn("flex min-w-0 flex-1 flex-col gap-6", RETRY_FOCUS_RING.aroundHiddenHeading)}
-          {...(showToolbar
+          {...(showTabs
             ? {
                 "aria-labelledby": pageTabsTriggerId(SERIES_RESULTS_PANEL_ID, tab),
                 id: SERIES_RESULTS_PANEL_ID,
@@ -170,26 +192,22 @@ export function AllSeriesView({
           </h2>
           <RefetchErrorBanner state={refetchError} />
           <SeriesContent
-            firstSeriesButtonRef={showHeaderCreate ? null : createButtonRef}
-            hasActiveFilters={hasActiveFilters}
-            hasActiveQuery={hasActiveQuery}
-            hasAnySeries={hasAnySeries}
-            isError={isError}
-            isPending={isPending}
-            isRefreshing={isRefreshing}
+            activity={listState.activity}
+            base={base}
+            firstSeriesButtonRef={showsFirstSeriesState ? createButtonRef : null}
             onAddBook={onAddBook}
             onClearAll={onClearAll}
             onClearSearch={onClearSearch}
             onCreateSeries={onCreateSeries}
+            onLoadMore={onLoadMore}
             onRetry={withRetryFocus(onRetry)}
             onShowAll={onShowAll}
             retryButtonRef={retryButtonRef}
             series={series}
-            tab={tab}
             view={view}
           />
         </div>
-        {showToolbar ? sidebar : null}
+        {sidebar}
       </div>
     </div>
   );
@@ -222,136 +240,86 @@ function SeriesCardSkeleton() {
 }
 
 function SeriesContent({
+  activity,
+  base,
   firstSeriesButtonRef,
-  hasActiveFilters,
-  hasActiveQuery,
-  hasAnySeries,
-  isError,
-  isPending,
-  isRefreshing,
   onAddBook,
   onClearAll,
   onClearSearch,
   onCreateSeries,
+  onLoadMore,
   onRetry,
   onShowAll,
   retryButtonRef,
   series,
-  tab,
   view,
-}: {
-  firstSeriesButtonRef: Ref<HTMLButtonElement>;
-  hasActiveFilters: boolean;
-  hasActiveQuery: boolean;
-  hasAnySeries: boolean;
-  isError: boolean;
-  isPending: boolean;
-  isRefreshing: boolean;
-  onAddBook: () => void;
-  onClearAll: () => void;
-  onClearSearch: () => void;
-  onCreateSeries: () => void;
-  onRetry: () => void;
-  onShowAll: () => void;
-  retryButtonRef: Ref<HTMLButtonElement>;
-  series: SeriesView[];
-  tab: SeriesTab;
-  view: SeriesListLayout;
-}) {
+}: SeriesContentProps) {
   const t = useTranslations("series.states");
-  const tFilters = useTranslations("common.filters");
-  const tSearch = useTranslations("common.collection.search");
+  const tContent = useTranslations("common.contentState");
 
-  const emptyState: EmptyStateEntry = {
-    desc: t("empty.description"),
-    illu: "empty-series",
-    primary: { icon: "plus", label: t("empty.create") },
-    secondary: { icon: "book", label: t("empty.addBook") },
-    title: t("empty.title"),
-  };
-
-  if (isError) {
-    return (
-      <div aria-live="assertive" role="alert">
-        <EmptyState
-          onPrimary={onRetry}
-          primaryRef={retryButtonRef}
-          state={{
-            desc: t("error.description"),
-            illu: "error-generic",
-            primary: { icon: "refresh", label: t("error.retry") },
-            title: t("error.title"),
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (isPending) {
-    return view === "list" ? <SeriesListSkeleton /> : <SeriesGridSkeleton />;
-  }
-
-  if (series.length === 0) {
-    if (!hasAnySeries) {
+  switch (base.kind) {
+    case "empty":
       return (
-        <EmptyState
-          onPrimary={onCreateSeries}
-          onSecondary={onAddBook}
-          primaryRef={firstSeriesButtonRef}
-          state={emptyState}
+        <SeriesEmptyState
+          firstSeriesButtonRef={firstSeriesButtonRef}
+          onAddBook={onAddBook}
+          onClearAll={onClearAll}
+          onClearSearch={onClearSearch}
+          onCreateSeries={onCreateSeries}
+          onShowAll={onShowAll}
+          reason={base.reason}
         />
       );
-    }
-    if (tab === "unfinished" && !hasActiveQuery) {
+    case "error":
+    case "restricted":
+    case "unavailable":
       return (
-        <EmptyState
-          onPrimary={onShowAll}
-          state={{
-            desc: t("emptyUnfinished.description"),
-            illu: "empty-queue",
-            primary: { icon: "layers", label: t("emptyUnfinished.showAll") },
-            title: t("emptyUnfinished.title"),
-          }}
-        />
+        <div aria-live="assertive" role="alert">
+          <EmptyState
+            onPrimary={onRetry}
+            primaryRef={retryButtonRef}
+            state={{
+              desc: t("error.description"),
+              illu: "error-generic",
+              primary: { icon: "refresh", label: t("error.retry") },
+              title: t("error.title"),
+            }}
+          />
+        </div>
       );
-    }
-    return (
-      <RefreshingRegion isRefreshing={isRefreshing}>
-        <EmptyState
-          onPrimary={hasActiveFilters ? onClearAll : onClearSearch}
-          state={{
-            desc: t("noResults.description"),
-            illu: "empty-search",
-            primary: hasActiveFilters
-              ? { icon: "refresh", label: tFilters("clearAll") }
-              : { icon: "x", label: tSearch("clear") },
-            title: t("noResults.title"),
-          }}
-        />
-      </RefreshingRegion>
-    );
+    case "loading":
+      return view === "list" ? <SeriesListSkeleton /> : <SeriesGridSkeleton />;
+    case "ready":
+      return (
+        <>
+          <RefreshingRegion
+            className={
+              view === "list"
+                ? "flex flex-col gap-4"
+                : "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
+            }
+            isRefreshing={activity.update === "updating-criteria"}
+          >
+            {series.map((item) =>
+              view === "list" ? (
+                <SeriesRow key={item.id} series={item} />
+              ) : (
+                <SeriesCard key={item.id} series={item} />
+              ),
+            )}
+          </RefreshingRegion>
+          <InfiniteScrollFooter
+            autoLoad={false}
+            errorFocus="none"
+            errorLabel={tContent("loadMoreError")}
+            onLoadMore={onLoadMore}
+            state={activity.pagination}
+          />
+        </>
+      );
+    default:
+      return assertNever(base);
   }
-
-  if (view === "list") {
-    return (
-      <RefreshingRegion className="flex flex-col gap-4" isRefreshing={isRefreshing}>
-        {series.map((item) => (
-          <SeriesRow key={item.id} series={item} />
-        ))}
-      </RefreshingRegion>
-    );
-  }
-
-  return (
-    <RefreshingRegion
-      className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
-      isRefreshing={isRefreshing}
-    >
-      {series.map((item) => (
-        <SeriesCard key={item.id} series={item} />
-      ))}
-    </RefreshingRegion>
-  );
 }
 
 function SeriesGridSkeleton() {

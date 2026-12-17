@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, within } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type { StatisticsDrilldownContext } from "../../model/statistics-drilldown";
 import type { StatisticsScopeState } from "../../model/statistics-scope-state";
@@ -94,12 +95,11 @@ function scopeOf(
 ): StatisticsScopeState<ActiveMoneyAgeResponse> {
   return {
     data,
-    hasUsableData: data !== undefined,
     isInitialError: false,
-    isInitialLoading: false,
-    isPlaceholderData: false,
+    isLoading: false,
     isRefetchError: false,
     isRefreshing: false,
+    isUpdating: false,
     retry: vi.fn(),
   };
 }
@@ -257,6 +257,19 @@ describe("StatisticsActiveAge", () => {
     expect(screen.getByText("Не вдалося завантажити активні замовлення.")).toBeInTheDocument();
     expect(screen.queryByText("0% активних замовлень")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Повторити" })).toBeInTheDocument();
+  });
+
+  it("keeps the last snapshot under one local notice when a refetch fails", async () => {
+    const retry = vi.fn();
+    renderCard(RESPONSE, { isRefetchError: true, retry });
+
+    expect(screen.getByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText("0–7 днів").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Не вдалося завантажити активні замовлення.")).toBe(null);
+
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(retry).toHaveBeenCalledOnce();
   });
 
   it("explains the money and the missing date through focusable hints", () => {

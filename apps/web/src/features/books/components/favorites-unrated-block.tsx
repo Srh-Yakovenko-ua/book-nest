@@ -18,7 +18,7 @@ import { ChangeReadingStatusDialog } from "./change-reading-status-dialog";
 const VIEW_ALL_HREF = "/favorites?status=finished&hasRating=false";
 
 type FavoritesUnratedBlockProps = {
-  unrated: number;
+  unrated: number | undefined;
 };
 
 export function FavoritesUnratedBlock({ unrated }: FavoritesUnratedBlockProps) {
@@ -30,7 +30,7 @@ export function FavoritesUnratedBlock({ unrated }: FavoritesUnratedBlockProps) {
 
   return (
     <>
-      {unrated > 0 ? (
+      {unrated !== undefined && unrated > 0 ? (
         <section className="sidebar-card-leaf flex flex-col gap-4 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card">
           <header className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2.5">

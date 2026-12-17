@@ -232,6 +232,34 @@ describe("CharacterBookAppearance details", () => {
 
     expect(await screen.findByRole("heading", { name: books.profile.title })).toBeInTheDocument();
   });
+
+  it("keeps the book profile and shows the refresh banner when refreshing it fails", async () => {
+    const { queryClient } = showAppearance();
+    await screen.findByRole("heading", { name: books.profile.title });
+
+    respondToDetails = () => Promise.resolve(detailsResponse(500));
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope("char-1") }),
+    );
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: books.profile.title })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Спробувати ще раз" })).not.toBeInTheDocument();
+  });
+
+  it("replaces the book profile with the recovery when refreshing it answers 404", async () => {
+    const { queryClient } = showAppearance();
+    await screen.findByRole("heading", { name: books.profile.title });
+
+    respondToDetails = () => Promise.resolve(detailsResponse(404));
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope("char-1") }),
+    );
+
+    expect(await screen.findByRole("heading", { name: page.unavailableTitle })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: books.profile.title })).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+  });
 });
 
 describe("CharacterBookAppearance book content", () => {

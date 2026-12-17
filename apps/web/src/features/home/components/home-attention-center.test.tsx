@@ -91,7 +91,7 @@ function showAttention(view: HomeAttentionView, onRetry = vi.fn()) {
   const state = homeAttentionCardState({ data: view, isError: false });
   if (state.kind === "hidden") throw new Error("the attention card is hidden for this view");
   return renderWithProviders(
-    <HomeAttentionCenter isRetrying={false} onRetry={onRetry} state={state} />,
+    <HomeAttentionCenter isRetrying={false} isStale={false} onRetry={onRetry} state={state} />,
   );
 }
 
@@ -236,6 +236,25 @@ describe("HomeAttentionCenter completeness", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(attention.incomplete);
     await userEvent.click(screen.getByRole("button", { name: attention.error.retry }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rows under one stale notice after a failed refetch", async () => {
+    const onRetry = vi.fn();
+    const state = homeAttentionCardState({
+      data: { groups: [pickupGroup], unavailableSources: ["loans"] },
+      isError: true,
+    });
+    if (state.kind === "hidden") throw new Error("the attention card is hidden for this view");
+    renderWithProviders(
+      <HomeAttentionCenter isRetrying={false} isStale onRetry={onRetry} state={state} />,
+    );
+
+    expect(screen.getByRole("link", { name: /Можна забирати: 2 посилки/ })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(messages.home.stale.message);
+    expect(screen.queryByText(attention.incomplete)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: messages.home.stale.retry }));
 
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

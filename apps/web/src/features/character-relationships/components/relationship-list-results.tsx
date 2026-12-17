@@ -34,7 +34,8 @@ export function RelationshipListResultsStatus({
   const t = useTranslations("relationships.results");
   const tList = useTranslations("relationships.list");
   const relationshipCount = results.unit === "characters" ? results.relationshipCount : undefined;
-  const isCountSettled = results.status !== "loading" && results.status !== "updating";
+  const isCountSettled =
+    results.status !== "loading" && results.status !== "paused" && results.status !== "updating";
   const relationshipCountText =
     relationshipCount === undefined || relationshipCount === 0 || !isCountSettled
       ? null

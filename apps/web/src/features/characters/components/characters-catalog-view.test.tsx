@@ -51,6 +51,8 @@ const activeFiltersCopy = {
 const characterChipsCopy = messages.characters.activeFilters;
 const catalogCopy = messages.characters.catalog;
 const collectionCopy = messages.common.collection;
+const contentStateCopy = messages.common.contentState;
+const statesCopy = messages.characters.states;
 const sheetCopy = messages.characters.catalog.filters;
 const booksCopy = messages.characters.catalog.books;
 const cardCopy = messages.characters.card;
@@ -473,7 +475,7 @@ describe("CharactersCatalogView catalog", () => {
 
     renderCatalog("q=zzz");
     expect(
-      await screen.findByText(messages.characters.catalog.noResults.title),
+      await screen.findByRole("heading", { name: contentStateCopy.search.title }),
     ).toBeInTheDocument();
     expect(decorativeImageSources()).toContainEqual(expect.stringContaining("empty-search.png"));
   });
@@ -489,16 +491,6 @@ describe("CharactersCatalogView catalog", () => {
 });
 
 describe("CharactersCatalogView no results", () => {
-  function emptyResultClearAll(activeFilters: HTMLElement): HTMLElement {
-    const rowClearAll = within(activeFilters).getByRole("button", {
-      name: activeFiltersCopy.clearAll,
-    });
-    const buttons = screen.getAllByRole("button", { name: activeFiltersCopy.clearAll });
-    const button = buttons.find((candidate) => candidate !== rowClearAll);
-    if (button === undefined) throw new Error("the empty result offers no clear all");
-    return button;
-  }
-
   beforeEach(() => {
     respondToList = () => jsonResponse(page([]));
   });
@@ -506,22 +498,38 @@ describe("CharactersCatalogView no results", () => {
   it("offers to clear only the search when a search alone finds nothing", async () => {
     renderCatalog("q=zzz");
 
-    await screen.findByRole("heading", { name: catalogCopy.noResults.title });
+    await screen.findByRole("heading", { name: contentStateCopy.search.title });
 
     expect(
       screen.queryByRole("button", { name: activeFiltersCopy.clearAll }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: contentStateCopy.clearAllCriteria }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: collectionCopy.search.clear })).toHaveLength(2);
+  });
+
+  it("offers to reset the filters when the filters alone leave nothing", async () => {
+    const urlUpdates: UrlUpdateEvent[] = [];
+    renderCatalog("attitude=like&sort=recently_added", (event) => urlUpdates.push(event));
+
+    await screen.findByRole("heading", { name: contentStateCopy.filters.title });
+    await userEvent.click(screen.getByRole("button", { name: contentStateCopy.resetFilters }));
+
+    await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.has("attitude")).toBe(false));
+    expect(urlUpdates.at(-1)?.searchParams.get("sort")).toBe("recently_added");
   });
 
   it("clears the search and the filters from an empty result and keeps sort and view", async () => {
     const urlUpdates: UrlUpdateEvent[] = [];
     const search = "q=zzz&attitude=like&sort=recently_added&view=list";
     renderCatalog(search, (event) => urlUpdates.push(event));
-    const activeFilters = await screen.findByRole("group", { name: activeFiltersCopy.label });
     await screen.findByRole("heading", { name: catalogCopy.noResults.title });
 
-    await userEvent.click(emptyResultClearAll(activeFilters));
+    expect(
+      screen.queryByRole("heading", { name: contentStateCopy.search.title }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: contentStateCopy.clearAllCriteria }));
 
     await waitFor(() => expect(urlUpdates.at(-1)?.searchParams.has("q")).toBe(false));
     const params = urlUpdates.at(-1)?.searchParams;
@@ -728,8 +736,64 @@ describe("CharactersCatalogView results counter", () => {
 
     renderCatalog();
 
-    await screen.findAllByRole("alert");
+    await screen.findByRole("alert");
     expect(screen.queryByText(/Показано/)).not.toBeInTheDocument();
+  });
+});
+
+describe("CharactersCatalogView load failure", () => {
+  it("announces a catalog that fails to load in exactly one alert and keeps the summary", async () => {
+    respondToList = () => jsonResponse({ message: "boom" }, 500);
+
+    renderCatalog();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(statesCopy.errorTitle);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(alert).getByRole("button", { name: statesCopy.retry })).toBeInTheDocument();
+    expect((await screen.findAllByText(summaryCopy.total)).length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("textbox", { name: catalogCopy.searchLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows one error for a failed catalog and overview and asks for both again", async () => {
+    respondToList = () => jsonResponse({ message: "boom" }, 500);
+    respondToOverview = () => jsonResponse({ message: "boom" }, 500);
+
+    const { queryClient } = renderCatalog();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(characterKeys.overview())?.status).toBe("error"),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(statesCopy.errorTitle);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(summaryErrorCopy.title)).not.toBeInTheDocument();
+    expect(requestUrls("/api/characters/overview")).toHaveLength(1);
+
+    respondToList = () =>
+      jsonResponse(page([makeCharacterCatalogItem({ appearanceCount: 7, name: "Ґеральт" })]));
+    respondToOverview = () => jsonResponse(overview);
+    await userEvent.click(within(alert).getByRole("button", { name: statesCopy.retry }));
+
+    expect(await screen.findByRole("heading", { name: "Ґеральт" })).toBeInTheDocument();
+    expect((await screen.findAllByText(summaryCopy.total)).length).toBeGreaterThan(0);
+    expect(requestUrls("/api/characters/overview")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the overview cards and shows one notice when refreshing the overview fails", async () => {
+    const { queryClient } = renderCatalog();
+    expect((await screen.findAllByText("12")).length).toBeGreaterThan(0);
+
+    respondToOverview = () => jsonResponse({ message: "boom" }, 500);
+    await act(() => queryClient.invalidateQueries({ queryKey: characterKeys.overview() }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(screen.getAllByText("12").length).toBeGreaterThan(0);
+    expect(screen.queryByText(summaryErrorCopy.title)).not.toBeInTheDocument();
   });
 });
 

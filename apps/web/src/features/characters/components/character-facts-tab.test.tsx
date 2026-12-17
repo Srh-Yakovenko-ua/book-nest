@@ -45,6 +45,7 @@ type FactBook = { id: string; title: string };
 
 type FactsHarnessProps = {
   appearances: BookCharacterView[];
+  characterTotal: Nullable<number>;
   onOpenBooks: () => void;
   unfilteredTotal: Nullable<number>;
 };
@@ -120,12 +121,18 @@ function factsPage(
   return jsonResponse({ items, page, pagesCount, pageSize: 20, totalCount });
 }
 
-function FactsTabHarness({ appearances, onOpenBooks, unfilteredTotal }: FactsHarnessProps) {
+function FactsTabHarness({
+  appearances,
+  characterTotal,
+  onOpenBooks,
+  unfilteredTotal,
+}: FactsHarnessProps) {
   const navigation = useCharacterHubNavigation(appearances);
   return (
     <CharacterFactsTab
       appearances={appearances}
       characterId="char-1"
+      characterTotal={characterTotal}
       context={resolveCharacterBookContext({
         appearances,
         bookId: navigation.location.factBookId,
@@ -157,11 +164,13 @@ async function pickContextBook(title: string) {
 
 function renderTab({
   appearances = [appearanceIn(FIRST_BOOK), appearanceIn(SECOND_BOOK)],
+  characterTotal = null,
   onUrlUpdate,
   search = "",
   unfilteredTotal = null,
 }: {
   appearances?: BookCharacterView[];
+  characterTotal?: Nullable<number>;
   onUrlUpdate?: OnUrlUpdateFunction;
   search?: string;
   unfilteredTotal?: Nullable<number>;
@@ -171,6 +180,7 @@ function renderTab({
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
       <FactsTabHarness
         appearances={appearances}
+        characterTotal={characterTotal}
         onOpenBooks={onOpenBooks}
         unfilteredTotal={unfilteredTotal}
       />
@@ -444,6 +454,41 @@ describe("CharacterFactsTab with a book the character no longer belongs to", () 
   });
 });
 
+describe("CharacterFactsTab in a book without facts", () => {
+  it("offers every book only when the character is known to have facts elsewhere", async () => {
+    storedFacts = [silverSword];
+    renderTab({ characterTotal: null, search: `factBookId=${SECOND_BOOK.id}` });
+
+    await screen.findByRole("heading", { name: copy.empty.bookTitle });
+
+    expect(
+      screen.queryByRole("button", { name: hubCopy.contextRecovery.showAllBooks }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.add })).toHaveLength(1);
+  });
+
+  it("switches only the facts scope to every book and moves focus to the heading", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    storedFacts = [silverSword];
+    renderTab({ characterTotal: 1, onUrlUpdate, search: `factBookId=${SECOND_BOOK.id}` });
+    await screen.findByRole("heading", { name: copy.empty.bookTitle });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: hubCopy.contextRecovery.showAllBooks }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "Срібний меч" }),
+    ).toBeInTheDocument();
+    expect(aggregateRequests.at(-1)).toEqual({ pageNumber: "1", pageSize: "20" });
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.has("factBookId")).toBe(false);
+    expect(screen.getByRole("heading", { level: 2, name: hubCopy.factsHeading })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: hubCopy.bookContext.label })).toHaveTextContent(
+      hubCopy.bookContext.all,
+    );
+  });
+});
+
 describe("CharacterFactsTab editing and creating", () => {
   it("saves an edit through the book the fact belongs to", async () => {
     renderTab();
@@ -613,14 +658,14 @@ describe("CharacterFactsTab list states", () => {
     expect(screen.queryAllByRole("article")).toHaveLength(0);
   });
 
-  it("shows the empty book at once while its facts load when the book is known to have none", async () => {
+  it("shows placeholders without the search while a book known to have none loads", async () => {
     respondToAggregate = () => new Promise<Response>(() => undefined);
     renderTab({ search: `factBookId=${SECOND_BOOK.id}`, unfilteredTotal: 0 });
 
-    expect(await screen.findByRole("heading", { name: copy.empty.bookTitle })).toBeInTheDocument();
+    expect(await screen.findByText(copy.loading)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: copy.add })).toHaveLength(1);
     expect(screen.queryByRole("textbox", { name: copy.search.label })).not.toBeInTheDocument();
-    expect(screen.queryByText(copy.loading)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.empty.bookTitle })).not.toBeInTheDocument();
   });
 
   it("keeps the search while a search in a book known to be empty loads", async () => {
@@ -690,14 +735,17 @@ describe("CharacterFactsTab list states", () => {
     expect(screen.queryByRole("textbox", { name: copy.search.label })).not.toBeInTheDocument();
   });
 
-  it("offers only adding a fact when the scope is known to be empty despite a search in the URL", async () => {
+  it("names the empty scope but keeps the applied search when the scope is known to be empty", async () => {
     storedFacts = [];
     renderTab({ search: "q=дракон", unfilteredTotal: 0 });
 
     await screen.findByRole("heading", { name: copy.empty.title });
 
     expect(screen.getAllByRole("button", { name: copy.add })).toHaveLength(1);
-    expect(screen.queryByRole("textbox", { name: copy.search.label })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.search.label })).toHaveValue("дракон");
+    expect(
+      screen.queryByText(copy.emptySearch.clear, { selector: "button" }),
+    ).not.toBeInTheDocument();
   });
 
   it("blames the search for an empty list while the size of the scope is unknown", async () => {
@@ -785,6 +833,7 @@ describe("CharacterFactsTab list states", () => {
     await act(() => queryClient.refetchQueries());
 
     expect(aggregateRequests).toHaveLength(2);
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Срібний меч" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

@@ -4,14 +4,14 @@ import type { CharacterRelationshipListItemView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
-import { infiniteScrollStateOf } from "@/hooks/use-infinite-scroll-sentinel";
+import { RefreshingRegion } from "@/components/refreshing-region";
 import { assertNever } from "@/lib/assert-never";
 
-import type { useRelationshipList } from "../api/use-relationship-list";
 import type { RelationshipActions } from "../model/relationship-adapter";
 import type { BookOrSeriesRelationshipScope } from "../model/relationship-scope";
 import type { RelationshipNoResultsReset } from "../model/use-relationship-list-reset";
@@ -31,79 +31,43 @@ export type RelationshipEmptyScope =
   | { kind: "error"; onRetry: () => void }
   | { kind: "loading" };
 
-export type RelationshipListView = "emptyScope" | "error" | "loading" | "noResults" | "results";
-
 type RelationshipListContentProps = {
   actions: RelationshipActions;
   emptyScope?: RelationshipEmptyScope;
+  hasActiveCriteria: boolean;
   items: CharacterRelationshipListItemView[];
-  list: RelationshipListQuery;
   noResultsReset: RelationshipNoResultsReset;
   onCreate?: () => void;
+  onLoadMore: () => void;
   onOpen: (relationshipId: string) => void;
   onRetry: () => void;
   scope: BookOrSeriesRelationshipScope;
-  view: RelationshipListView;
+  state: ResolvedContentState;
 };
 
-type RelationshipListLoadState = {
-  isLoadingError: boolean;
-  isPending: boolean;
+type ScopeEmptyProps = Pick<RelationshipListContentProps, "emptyScope" | "onCreate" | "scope"> & {
+  reason: EmptyReason;
 };
-
-type RelationshipListQuery = ReturnType<typeof useRelationshipList>;
 
 export function RelationshipListContent({
   actions,
   emptyScope,
+  hasActiveCriteria,
   items,
-  list,
   noResultsReset,
   onCreate,
+  onLoadMore,
   onOpen,
   onRetry,
   scope,
-  view,
+  state,
 }: RelationshipListContentProps) {
   const t = useTranslations("relationships.list");
   const noResultsAction = useRelationshipNoResultsAction(noResultsReset.kind);
-  const createAction: EmptyStateAction | undefined =
-    onCreate === undefined ? undefined : { icon: "plus", label: t("empty.create") };
-  const emptyState =
-    emptyScope?.kind === "custom"
-      ? emptyScope
-      : {
-          onPrimary: onCreate,
-          state: {
-            desc: t(`empty.${scope.kind}.description`),
-            illu: "character-relationships/person-guided-start",
-            primary: createAction,
-            title: t(`empty.${scope.kind}.title`),
-          } satisfies EmptyStateEntry,
-        };
 
-  switch (view) {
-    case "emptyScope":
-      return <EmptyState onPrimary={emptyState.onPrimary} state={emptyState.state} />;
-    case "error":
-      return (
-        <RelationshipsErrorState
-          description={t("error.description")}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
-          title={t("error.title")}
-        />
-      );
-    case "loading":
-      return (
-        <div className={RELATIONSHIP_LIST_GRID.className}>
-          {Array.from({ length: RELATIONSHIP_LIST_GRID.skeletonCount }, (_, index) => (
-            <RelationshipCardSkeleton key={index} />
-          ))}
-        </div>
-      );
-    case "noResults":
-      return (
+  switch (state.base.kind) {
+    case "empty":
+      return hasActiveCriteria ? (
         <EmptyState
           onPrimary={noResultsReset.onReset}
           state={{
@@ -113,62 +77,102 @@ export function RelationshipListContent({
             title: t("noResults.title"),
           }}
         />
+      ) : (
+        <ScopeEmpty
+          emptyScope={emptyScope}
+          onCreate={onCreate}
+          reason={state.base.reason}
+          scope={scope}
+        />
       );
-    case "results":
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return <RelationshipListError onRetry={onRetry} />;
+    case "loading":
+      return <RelationshipListSkeleton />;
+    case "ready":
       return (
         <div className="flex flex-col gap-4">
-          <ul className={RELATIONSHIP_LIST_GRID.className}>
-            {items.map((item) => (
-              <li className="flex min-w-0" key={item.relationship.id}>
-                <RelationshipCard
-                  actions={actions}
-                  focusCharacterId={null}
-                  item={item}
-                  onOpen={onOpen}
-                />
-              </li>
-            ))}
-          </ul>
+          <RefreshingRegion isRefreshing={state.activity.update === "updating-criteria"}>
+            <ul className={RELATIONSHIP_LIST_GRID.className}>
+              {items.map((item) => (
+                <li className="flex min-w-0" key={item.relationship.id}>
+                  <RelationshipCard
+                    actions={actions}
+                    focusCharacterId={null}
+                    item={item}
+                    onOpen={onOpen}
+                  />
+                </li>
+              ))}
+            </ul>
+          </RefreshingRegion>
           <InfiniteScrollFooter
-            allShownLabel={t("allShown")}
+            allShownLabel={state.activity.allShown ? t("allShown") : undefined}
+            autoLoad={state.activity.canLoadMore}
             errorLabel={t("loadMoreError")}
-            onLoadMore={() => void list.fetchNextPage()}
-            state={infiniteScrollStateOf(list)}
+            onLoadMore={onLoadMore}
+            state={state.activity.pagination}
           />
         </div>
       );
     default:
-      return assertNever(view);
+      return assertNever(state.base);
   }
 }
 
-export function toEmptyScopeView(
-  emptyScope: RelationshipEmptyScope | undefined,
-): Extract<RelationshipListView, "emptyScope" | "error" | "loading"> {
-  if (emptyScope === undefined) return "emptyScope";
+function RelationshipListError({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("relationships.list.error");
+
+  return (
+    <RelationshipsErrorState
+      description={t("description")}
+      onRetry={onRetry}
+      retryLabel={t("retry")}
+      title={t("title")}
+    />
+  );
+}
+
+function RelationshipListSkeleton() {
+  return (
+    <div className={RELATIONSHIP_LIST_GRID.className}>
+      {Array.from({ length: RELATIONSHIP_LIST_GRID.skeletonCount }, (_, index) => (
+        <RelationshipCardSkeleton key={index} />
+      ))}
+    </div>
+  );
+}
+
+function ScopeEmpty({ emptyScope, onCreate, reason, scope }: ScopeEmptyProps) {
+  const t = useTranslations("relationships.list.empty");
+  const createAction: EmptyStateAction | undefined =
+    onCreate === undefined ? undefined : { icon: "plus", label: t("create") };
+  const copyKey = reason === "initial" ? scope.kind : "readingScope";
+
+  if (emptyScope === undefined) {
+    return (
+      <EmptyState
+        onPrimary={onCreate}
+        state={{
+          desc: t(`${copyKey}.description`),
+          illu: "character-relationships/person-guided-start",
+          primary: createAction,
+          title: t(`${copyKey}.title`),
+        }}
+      />
+    );
+  }
+
   switch (emptyScope.kind) {
     case "custom":
-      return "emptyScope";
+      return <EmptyState onPrimary={emptyScope.onPrimary} state={emptyScope.state} />;
     case "error":
-      return "error";
+      return <RelationshipListError onRetry={emptyScope.onRetry} />;
     case "loading":
-      return "loading";
+      return <RelationshipListSkeleton />;
     default:
       return assertNever(emptyScope);
   }
-}
-
-export function toRelationshipListView({
-  hasActiveCriteria,
-  list,
-  resultCount,
-}: {
-  hasActiveCriteria: boolean;
-  list: RelationshipListLoadState;
-  resultCount: number;
-}): RelationshipListView {
-  if (list.isLoadingError) return "error";
-  if (list.isPending) return "loading";
-  if (resultCount > 0) return "results";
-  return hasActiveCriteria ? "noResults" : "emptyScope";
 }

@@ -8,9 +8,11 @@ import { useRef, useState } from "react";
 
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
 import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import {
   Select,
   SelectContent,
@@ -20,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { assertNever } from "@/lib/assert-never";
+import { contentResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +30,7 @@ import type { GoalCursorContent } from "../model/goal-cursor-content";
 import type { GoalActivityType } from "../model/goal-detail-query";
 
 import { useGoalActivity } from "../api/use-goal-activity";
-import { resolveGoalCursorContent } from "../model/goal-cursor-content";
+import { goalCursorCounts, resolveGoalCursorContent } from "../model/goal-cursor-content";
 import { GOAL_DETAIL_QUERY } from "../model/goal-detail-query";
 import { GoalActivityTimeline, GoalActivityTimelineSkeleton } from "./goal-activity-timeline";
 
@@ -39,6 +42,7 @@ type GoalActivityContentProps = {
   content: GoalCursorContent<ReadingGoalActivityView>;
   isFiltered: boolean;
   onLoadMore: () => void;
+  onRefetch: () => void;
   onResetType: () => void;
   onRetry: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
@@ -68,18 +72,17 @@ export function GoalActivityTab({
     if (focusListOnMount) element?.focus();
   });
 
-  const content = resolveGoalCursorContent({
-    hasNextPage: activity.hasNextPage,
-    isError: activity.isError,
-    isFetchingNextPage: activity.isFetchingNextPage,
-    isFetchNextPageError: activity.isFetchNextPageError,
-    isPending: activity.isPending,
-    items: activity.data?.pages.flatMap((page) => page.items) ?? [],
-  });
+  const content = resolveGoalCursorContent({ hasFilters: activityType !== null, query: activity });
+  const { shown } = content;
+
+  function countLabel(count: number) {
+    return shown.kind === "complete"
+      ? t("results.total", { count })
+      : tCommon("contentState.shown", { count });
+  }
 
   function loadNextPage() {
-    if (!activity.hasNextPage || activity.isFetchingNextPage) return;
-    void activity.fetchNextPage();
+    if (content.state.activity.canLoadMore) void activity.fetchNextPage();
   }
 
   return (
@@ -115,6 +118,19 @@ export function GoalActivityTab({
             </Select>
           </div>
         }
+        results={
+          <CollectionResultsStatus
+            counts={goalCursorCounts(shown)}
+            hasCriteria={activityType !== null}
+            labels={{
+              found: countLabel,
+              foundPartial: ({ loaded }) => countLabel(loaded),
+              partial: ({ loaded }) => countLabel(loaded),
+              total: countLabel,
+            }}
+            status={contentResultsStatus(content.state)}
+          />
+        }
         variant="compact"
       />
 
@@ -128,6 +144,7 @@ export function GoalActivityTab({
           content={content}
           isFiltered={activityType !== null}
           onLoadMore={loadNextPage}
+          onRefetch={() => void activity.refetch()}
           onResetType={() => onActivityTypeChange(null)}
           onRetry={withRetryFocus(() => void activity.refetch())}
           retryButtonRef={retryButtonRef}
@@ -141,13 +158,24 @@ function GoalActivityContent({
   content,
   isFiltered,
   onLoadMore,
+  onRefetch,
   onResetType,
   onRetry,
   retryButtonRef,
 }: GoalActivityContentProps) {
   const t = useTranslations("goals.detail.activity");
+  const { activity, base } = content.state;
+  const refetchError = (
+    <RefetchErrorBanner
+      state={
+        activity.refetchFailed
+          ? { isRetrying: activity.update === "refreshing", onRetry: onRefetch }
+          : null
+      }
+    />
+  );
 
-  switch (content.kind) {
+  switch (base.kind) {
     case "empty": {
       if (isFiltered) {
         const filteredState: EmptyStateEntry = {
@@ -157,7 +185,12 @@ function GoalActivityContent({
           primary: { icon: "x", label: t("filteredEmpty.showAll") },
           title: t("filteredEmpty.title"),
         };
-        return <EmptyState onPrimary={onResetType} state={filteredState} />;
+        return (
+          <>
+            {refetchError}
+            <EmptyState onPrimary={onResetType} state={filteredState} />
+          </>
+        );
       }
       const emptyState: EmptyStateEntry = {
         desc: t("empty.description"),
@@ -165,9 +198,16 @@ function GoalActivityContent({
         illuSize: "sm",
         title: t("empty.title"),
       };
-      return <EmptyState state={emptyState} />;
+      return (
+        <>
+          {refetchError}
+          <EmptyState state={emptyState} />
+        </>
+      );
     }
-    case "error": {
+    case "error":
+    case "restricted":
+    case "unavailable": {
       const errorState: EmptyStateEntry = {
         desc: t("error.description"),
         illu: "error-generic",
@@ -181,20 +221,22 @@ function GoalActivityContent({
         </div>
       );
     }
-    case "items":
+    case "loading":
+      return <GoalActivityTimelineSkeleton />;
+    case "ready":
       return (
         <>
+          {refetchError}
           <GoalActivityTimeline items={content.items} />
           <InfiniteScrollFooter
+            autoLoad={activity.canLoadMore}
             errorLabel={t("loadMoreError")}
             onLoadMore={onLoadMore}
-            state={content.footer}
+            state={activity.pagination}
           />
         </>
       );
-    case "loading":
-      return <GoalActivityTimelineSkeleton />;
     default:
-      return assertNever(content);
+      return assertNever(base);
   }
 }

@@ -21,6 +21,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const common = messages.common;
+const loadMoreError = common.contentState.loadMoreError;
 const seriesStates = messages.series.states;
 const resultsTitle = messages.series.page.resultsTitle;
 const searchLabel = messages.series.toolbar.searchLabel;
@@ -37,10 +38,14 @@ type SeriesPageRequest = { attempt: number; pageNumber: number };
 const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
 const requestedPages: number[] = [];
 
+let overviewRequests = 0;
+let replyToOverview: (attempt: number) => Promise<Response>;
 let replyToSeriesPage: (request: SeriesPageRequest) => Promise<Response>;
 
 beforeEach(() => {
   requestedPages.length = 0;
+  overviewRequests = 0;
+  replyToOverview = () => json(makeSeriesOverview());
   replyToSeriesPage = seriesPage;
   fetchMock.mockReset();
   fetchMock.mockImplementation(reply);
@@ -64,13 +69,15 @@ describe("AllSeries auto paging", () => {
 });
 
 describe("AllSeries next page failure", () => {
-  it("keeps the first page and shows the refresh banner instead of the error card", async () => {
+  it("keeps the first page and shows the retry in the list footer, not the refresh banner", async () => {
     replyToSeriesPage = failSecondPage;
     renderAllSeries();
 
-    expect(await screen.findByText(common.refetchError)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: common.retry })).toBeInTheDocument();
+    const footer = await screen.findByRole("alert");
+    expect(footer).toHaveTextContent(loadMoreError);
+    expect(within(footer).getByRole("button", { name: common.retry })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: seriesName(1) })).toBeInTheDocument();
+    expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: seriesStates.error.title }),
     ).not.toBeInTheDocument();
@@ -79,7 +86,7 @@ describe("AllSeries next page failure", () => {
   it("asks for the failed page only once", async () => {
     replyToSeriesPage = failSecondPage;
     renderAllSeries();
-    await screen.findByText(common.refetchError);
+    await screen.findByText(loadMoreError);
 
     await act(
       () =>
@@ -91,7 +98,7 @@ describe("AllSeries next page failure", () => {
     expect(pageRequests(2)).toBe(1);
   });
 
-  it("loads the remaining pages and hides the banner when its retry succeeds", async () => {
+  it("loads the remaining pages and clears the footer error when its retry succeeds", async () => {
     replyToSeriesPage = (request) =>
       request.pageNumber === 2 && request.attempt === 1 ? serverError() : seriesPage(request);
     renderAllSeries();
@@ -103,7 +110,7 @@ describe("AllSeries next page failure", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: seriesName(2) })).toBeInTheDocument();
     expect(pageRequests(2)).toBe(2);
-    expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
+    expect(screen.queryByText(loadMoreError)).not.toBeInTheDocument();
   });
 });
 
@@ -138,13 +145,22 @@ describe("AllSeries first load failure", () => {
     expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
   });
 
-  it("keeps the search field so the reader can change the query", async () => {
+  it("hides the search when no query is applied", async () => {
     replyToSeriesPage = serverError;
     renderAllSeries();
 
     await screen.findByRole("heading", { name: seriesStates.error.title });
 
-    expect(screen.getByRole("textbox", { name: searchLabel })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: searchLabel })).not.toBeInTheDocument();
+  });
+
+  it("keeps the search field for an applied query so the reader can change it", async () => {
+    replyToSeriesPage = serverError;
+    renderAllSeries("?q=abc");
+
+    await screen.findByRole("heading", { name: seriesStates.error.title });
+
+    expect(screen.getByRole("textbox", { name: searchLabel })).toHaveValue("abc");
   });
 
   it("moves focus to the new retry button when the retried first load fails again", async () => {
@@ -167,6 +183,43 @@ describe("AllSeries first load failure", () => {
 
     expect(await screen.findByRole("button", { name: seriesStates.error.retry })).toHaveFocus();
     expect(pageRequests(1)).toBe(2);
+  });
+});
+
+describe("AllSeries summary failure", () => {
+  it("shows one summary error and no zero metrics when only the summary fails", async () => {
+    replyToOverview = serverError;
+    renderAllSeries();
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: seriesName(1) }),
+    ).toBeInTheDocument();
+    expect(await screen.findAllByText(common.summaryError.title)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: common.summaryError.retry })).toHaveLength(1);
+    expect(screen.queryByText(messages.series.summary.total)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.series.attention.allClear)).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: messages.series.tabs.unfinished })).toBeInTheDocument();
+  });
+
+  it("shows one collection error that retries both the list and the summary", async () => {
+    replyToOverview = (attempt) => (attempt === 1 ? serverError() : json(makeSeriesOverview()));
+    replyToSeriesPage = (request) =>
+      request.pageNumber === 1 && request.attempt === 1 ? serverError() : seriesPage(request);
+    renderAllSeries();
+
+    await screen.findByRole("heading", { name: seriesStates.error.title });
+    await waitFor(() => expect(document.querySelector('[data-slot="skeleton"]')).toBeNull());
+    expect(screen.queryByText(common.summaryError.title)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: seriesStates.error.retry }));
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: seriesName(1) }),
+    ).toBeInTheDocument();
+    expect(overviewRequests).toBe(2);
+    expect(pageRequests(1)).toBe(2);
+    expect(screen.queryByText(common.summaryError.title)).not.toBeInTheDocument();
   });
 });
 
@@ -196,6 +249,7 @@ describe("AllSeries empty base", () => {
     await screen.findByRole("heading", { name: seriesStates.empty.title });
 
     expect(screen.getByLabelText(messages.series.toolbar.searchLabel)).toHaveValue("abc");
+    expect(screen.getAllByRole("button", { name: messages.series.page.create })).toHaveLength(1);
   });
 });
 
@@ -359,7 +413,10 @@ function reply(input: RequestInfo | URL): Promise<Response> {
     requestedPages.push(pageNumber);
     return replyToSeriesPage({ attempt: pageRequests(pageNumber), pageNumber });
   }
-  if (url.pathname === "/api/series/overview") return json(makeSeriesOverview());
+  if (url.pathname === "/api/series/overview") {
+    overviewRequests += 1;
+    return replyToOverview(overviewRequests);
+  }
   if (url.pathname === "/api/genres") return json([]);
   if (url.pathname === "/api/books/facets") return json({ authors: [], genres: [] });
   return Promise.reject(new Error(`unexpected fetch: ${url.pathname}`));

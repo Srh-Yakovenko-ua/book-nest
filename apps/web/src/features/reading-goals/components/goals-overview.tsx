@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReadingGoalsOverview } from "@app/shared";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useTranslations } from "next-intl";
 
@@ -8,20 +9,21 @@ import type { SummaryCard } from "@/components/catalog/summary-cards";
 
 import { SummaryCards } from "@/components/catalog/summary-cards";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 
-import { useGoalsOverview } from "../api/use-goals-overview";
 import { GoalsOverviewHighlights } from "./goals-overview-highlights";
 
 const GOALS_KPI_COUNT = 4;
 
-export function GoalsOverview() {
+export function GoalsOverview({ overview }: { overview: UseQueryResult<ReadingGoalsOverview> }) {
   const t = useTranslations("goals.catalog.kpi");
   const tCommon = useTranslations("common");
-  const { data, isError, isFetching, isPending, refetch } = useGoalsOverview();
+  const { data, isFetching, isLoadingError, isPending, isRefetchError, isRefetching, refetch } =
+    overview;
   const cards = useGoalsKpiCards(data);
 
-  if (isError && data === undefined) {
+  if (isLoadingError) {
     return (
       <div
         className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-card"
@@ -40,6 +42,12 @@ export function GoalsOverview() {
     <section className="flex flex-col gap-6">
       <h2 className="sr-only">{t("label")}</h2>
       <div className="flex flex-col gap-3">
+        <RefetchErrorBanner
+          className="py-1.5"
+          state={
+            isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
+          }
+        />
         <SummaryCards cards={cards} isLoading={isPending} skeletonCount={GOALS_KPI_COUNT} />
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
           <span className="font-medium text-foreground">{t("successRateNoteLabel")}</span>{" "}

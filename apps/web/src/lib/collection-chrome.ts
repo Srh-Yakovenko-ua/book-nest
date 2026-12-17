@@ -6,13 +6,18 @@ type CollectionChrome = {
 type CollectionChromeInput = {
   baseTotal: number | undefined;
   hasQuery: boolean;
+  initialError?: boolean;
 };
 
-export function collectionChrome({ baseTotal, hasQuery }: CollectionChromeInput): CollectionChrome {
+export function collectionChrome({
+  baseTotal,
+  hasQuery,
+  initialError = false,
+}: CollectionChromeInput): CollectionChrome {
   const isBaseEmpty = baseTotal === 0;
 
   return {
     showMetrics: !isBaseEmpty,
-    showTools: !isBaseEmpty || hasQuery,
+    showTools: hasQuery || (!isBaseEmpty && !initialError),
   };
 }

@@ -7,14 +7,20 @@ import { useRef, useState } from "react";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { SummaryCard } from "@/components/catalog/summary-cards";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
 import { SummaryCards } from "@/components/catalog/summary-cards";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { SummaryError } from "@/components/summary-error";
 import { TitleLeaf } from "@/components/title-leaf";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { formatNumber } from "@/lib/format";
 
 import type { CharactersCatalogPage } from "../api/use-characters-catalog";
@@ -25,9 +31,11 @@ import { countShownCharacters } from "../model/characters-catalog-shown-count";
 import { useCatalogSpeciesNames } from "../model/use-catalog-species-names";
 import { useCharactersCatalogFilterChips } from "../model/use-characters-catalog-filter-chips";
 import { useCharactersCatalogQuery } from "../model/use-characters-catalog-query";
-import { CharactersCatalogContent, CharactersCatalogError } from "./characters-catalog-content";
+import { CharactersCatalogContent } from "./characters-catalog-content";
 import { CharactersCatalogSidebar } from "./characters-catalog-sidebar";
 import { CharactersCatalogToolbar } from "./characters-catalog-toolbar";
+
+const SUMMARY_CARD_COUNT = 4;
 
 export function CharactersCatalogView() {
   const t = useTranslations("characters.catalog");
@@ -48,33 +56,51 @@ export function CharactersCatalogView() {
     state,
   });
   const summaryCards = useCharactersSummaryCards(overview.data);
-  const chrome = collectionChrome({
-    baseTotal: overview.data?.totalCount,
-    hasQuery: hasActiveFilters,
+  const baseTotal = overview.data?.totalCount;
+  const listState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: {
+      hasFilters: state.filter !== "all" || activeAdvancedCount > 0,
+      hasSearch: state.q.trim() !== "",
+    },
+    loadedCount: catalog.data === undefined ? undefined : characters.length,
+    pageCount: catalog.data?.pages.length,
+    request: toContentRequest(catalog),
   });
-  const hasActiveSearch = state.q.trim() !== "";
-  const isSearchOnly = hasActiveSearch && state.filter === "all" && activeAdvancedCount === 0;
-
-  const loadMoreState: InfiniteScrollState = catalog.isFetchNextPageError
-    ? "error"
-    : catalog.isFetchingNextPage
-      ? "loading"
-      : catalog.hasNextPage
-        ? "idle"
-        : "none";
+  const listFailed = listState.base.kind === "error";
+  const chrome = collectionChrome({
+    baseTotal,
+    hasQuery: hasActiveFilters,
+    initialError: listFailed,
+  });
+  const summaryOwner = summaryErrorOwner({ listFailed, summaryFailed: overview.isLoadingError });
+  const showSummary = chrome.showMetrics && summaryOwner !== "collection";
 
   function clearAllCriteria() {
     setSearchResetKey((key) => key + 1);
     clearAll();
   }
 
-  function clearFromNoResults() {
-    if (isSearchOnly) {
-      query.setSearch("");
-    } else {
-      clearAllCriteria();
-    }
+  function clearAllFromNoResults() {
+    clearAllCriteria();
     searchInputRef.current?.focus();
+  }
+
+  function clearSearchFromNoResults() {
+    query.setSearch("");
+    searchInputRef.current?.focus();
+  }
+
+  function loadMoreCharacters() {
+    if (listState.activity.canLoadMore) void catalog.fetchNextPage();
+  }
+
+  function retryCatalog() {
+    if (summaryOwner === "collection") {
+      retryFailedQueries([catalog, overview]);
+      return;
+    }
+    void catalog.refetch();
   }
 
   return (
@@ -93,16 +119,27 @@ export function CharactersCatalogView() {
         </div>
       </header>
 
-      {chrome.showMetrics ? (
-        <SummaryError
-          state={overview.isLoadingError ? { onRetry: () => void overview.refetch() } : null}
-        >
-          <SummaryCards
-            cards={summaryCards}
-            isLoading={overview.isPending}
-            mobileLayout="compact"
+      {showSummary ? (
+        <div className="flex flex-col gap-3">
+          <RefetchErrorBanner
+            className="py-1.5"
+            state={
+              overview.isRefetchError
+                ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+                : null
+            }
           />
-        </SummaryError>
+          <SummaryError
+            state={overview.isLoadingError ? { onRetry: () => void overview.refetch() } : null}
+          >
+            <SummaryCards
+              cards={summaryCards}
+              isLoading={overview.isPending}
+              mobileLayout="compact"
+              skeletonCount={SUMMARY_CARD_COUNT}
+            />
+          </SummaryError>
+        </div>
       ) : null}
 
       {chrome.showTools ? (
@@ -112,12 +149,8 @@ export function CharactersCatalogView() {
           overview={overview}
           query={query}
           results={{
-            counts: catalogResultCounts({
-              baseTotal: overview.data?.totalCount,
-              isLoadingError: catalog.isLoadingError,
-              pages,
-            }),
-            status: collectionResultsStatus(catalog),
+            counts: listFailed ? {} : catalogResultCounts({ baseTotal, pages }),
+            status: contentResultsStatus(listState),
           }}
           searchInputRef={searchInputRef}
           searchResetKey={searchResetKey}
@@ -129,28 +162,23 @@ export function CharactersCatalogView() {
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           <RefetchErrorBanner
             state={
-              catalog.isRefetchError
-                ? { isRetrying: catalog.isRefetching, onRetry: () => void catalog.refetch() }
+              listState.activity.refetchFailed
+                ? {
+                    isRetrying: listState.activity.update === "refreshing",
+                    onRetry: () => void catalog.refetch(),
+                  }
                 : null
             }
           />
-          {catalog.isLoadingError ? (
-            <CharactersCatalogError onRetry={() => void catalog.refetch()} />
-          ) : (
-            <CharactersCatalogContent
-              characters={characters}
-              hasActiveFilters={hasActiveFilters}
-              isPending={catalog.isPending}
-              isRefreshing={catalog.isPlaceholderData}
-              loadMoreState={loadMoreState}
-              noResultsReset={{
-                kind: isSearchOnly ? "search" : "all",
-                onReset: clearFromNoResults,
-              }}
-              onLoadMore={() => void catalog.fetchNextPage()}
-              view={state.view}
-            />
-          )}
+          <CharactersCatalogContent
+            characters={characters}
+            onClearAll={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
+            onLoadMore={loadMoreCharacters}
+            onRetry={retryCatalog}
+            state={listState}
+            view={state.view}
+          />
         </div>
 
         {chrome.showMetrics ? <CharactersCatalogSidebar /> : null}
@@ -161,24 +189,23 @@ export function CharactersCatalogView() {
 
 function catalogResultCounts({
   baseTotal,
-  isLoadingError,
   pages,
 }: {
   baseTotal: number | undefined;
-  isLoadingError: boolean;
   pages: readonly CharactersCatalogPage[];
 }): CollectionResultCounts {
-  if (isLoadingError) return {};
   if (pages.length === 0) return { baseTotal };
   const { shown, total } = countShownCharacters(pages);
   return { baseTotal, filteredTotal: total, loadedCount: shown };
 }
 
-function useCharactersSummaryCards(overview?: CharacterOverviewView): SummaryCard[] {
+function useCharactersSummaryCards(overview: CharacterOverviewView | undefined): SummaryCard[] {
   const t = useTranslations("characters.catalog.summary");
   const locale = useLocale();
 
-  const mostFrequent = overview?.mostFrequent ?? null;
+  if (overview === undefined) return [];
+
+  const { mostFrequent } = overview;
   const leaderValue =
     mostFrequent === null
       ? t("noLeader")
@@ -190,12 +217,12 @@ function useCharactersSummaryCards(overview?: CharacterOverviewView): SummaryCar
     {
       icon: "user",
       label: t("total"),
-      value: formatNumber(overview?.totalCount ?? 0, locale),
+      value: formatNumber(overview.totalCount, locale),
     },
     {
       icon: "book",
       label: t("multipleBooks"),
-      value: formatNumber(overview?.multipleBooksCount ?? 0, locale),
+      value: formatNumber(overview.multipleBooksCount, locale),
     },
     {
       caption:
@@ -210,7 +237,7 @@ function useCharactersSummaryCards(overview?: CharacterOverviewView): SummaryCar
     {
       icon: "note",
       label: t("withImpression"),
-      value: formatNumber(overview?.withPersonalImpressionCount ?? 0, locale),
+      value: formatNumber(overview.withPersonalImpressionCount, locale),
     },
   ];
 }

@@ -8,6 +8,7 @@ import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
+import { RefreshingRegion } from "@/components/refreshing-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@/lib/assert-never";
 
@@ -44,8 +45,8 @@ export function BookQuotesList({
   const emptyCopy = useBookQuotesEmptyCopy();
   const emptyActions = {
     book: onAddQuote,
+    combined: onClearAll,
     filters: onClearAll,
-    mixed: onClearAll,
     search: onClearSearch,
   } satisfies Record<BookQuotesEmptyReason, () => void>;
 
@@ -97,16 +98,19 @@ function BookQuotesReady({
 
   return (
     <div className="flex flex-col gap-6">
-      <ul className={BOOK_QUOTES_LIST.column}>
-        {state.quotes.map((quote) => (
-          <li className="flex min-w-0" data-quote-id={quote.id} key={quote.id}>
-            <QuoteArchiveCard layout="embedded" quote={quote} />
-          </li>
-        ))}
-      </ul>
+      <RefreshingRegion isRefreshing={state.isRefreshing}>
+        <ul className={BOOK_QUOTES_LIST.column}>
+          {state.quotes.map((quote) => (
+            <li className="flex min-w-0" data-quote-id={quote.id} key={quote.id}>
+              <QuoteArchiveCard layout="embedded" quote={quote} />
+            </li>
+          ))}
+        </ul>
+      </RefreshingRegion>
 
       <InfiniteScrollFooter
-        allShownLabel={t("allShown")}
+        allShownLabel={state.allShown ? t("allShown") : undefined}
+        autoLoad={state.canLoadMore}
         className="pt-2 text-center"
         errorFocus="none"
         errorLabel={t("loadMoreError")}

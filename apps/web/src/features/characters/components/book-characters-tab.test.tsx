@@ -242,6 +242,7 @@ describe("BookCharactersTab roster", () => {
 
     expect(await screen.findByText("Помилка завантаження")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Спробувати ще раз/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   it("refetches the roster when the retry button is used", async () => {
@@ -333,14 +334,25 @@ describe("BookCharactersTab section header", () => {
     expect(add.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("keeps the search and the add action when the first roster load fails", async () => {
+  it("keeps the add action but no search when the first roster load fails", async () => {
     respondToRoster = () => jsonResponse({ message: "boom" }, 500);
 
     renderTab();
 
     await screen.findByText(messages.characters.states.errorTitle);
-    expect(screen.getByRole("textbox", { name: toolbarCopy.searchLabel })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: toolbarCopy.searchLabel }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: toolbarCopy.add })).toBeInTheDocument();
+  });
+
+  it("keeps the search next to the failed roster when a search is applied", async () => {
+    respondToRoster = () => jsonResponse({ message: "boom" }, 500);
+
+    renderTab("characterSearch=Ге");
+
+    await screen.findByText(messages.characters.states.errorTitle);
+    expect(screen.getByRole("textbox", { name: toolbarCopy.searchLabel })).toBeInTheDocument();
   });
 
   it("keeps the add action out of the header while neither the roster nor its count has arrived", async () => {

@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { expect, waitFor } from "storybook/test";
 
+import type { ContentActivity } from "@/lib/content-state";
+
 import { DeliveryInTransitView } from "./delivery-in-transit-view";
 import { DeliveryOrderCard } from "./delivery-order-card";
 import { DeliverySummaryCards } from "./delivery-summary-cards";
@@ -10,18 +12,27 @@ import { deliveryOrderCardModels } from "./delivery.fixtures";
 const summaryNode = (
   <DeliverySummaryCards
     cards={[
-      { icon: "truck", label: "Усього в дорозі", value: "5" },
+      { icon: "truck", label: "У дорозі", value: "5" },
+      { icon: "shopping-bag", label: "Активні замовлення", value: "3" },
       { icon: "clock", label: "Очікуються цього тижня", value: "2" },
-      { icon: "alert-triangle", label: "Затримуються", value: "1" },
-      { icon: "wallet", label: "Загальна сума", value: "1 555 UAH" },
-      { icon: "store", label: "Магазини", value: "3" },
+      { icon: "wallet", label: "Вартість замовлень", value: "1 555 UAH" },
     ]}
     isLoading={false}
   />
 );
 
+const IDLE_ACTIVITY: ContentActivity = {
+  allShown: false,
+  canLoadMore: false,
+  pagination: "none",
+  paused: false,
+  refetchFailed: false,
+  update: "idle",
+};
+
 const meta = {
   args: {
+    activity: IDLE_ACTIVITY,
     content: { kind: "loading" },
     onAddToWishlist: () => {},
     onClearAll: () => {},
@@ -29,7 +40,6 @@ const meta = {
     onGoToBooksToBuy: () => {},
     onLoadMore: () => {},
     onRetry: () => {},
-    pagination: { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false },
     refetchError: null,
     renderCard: (model) => (
       <DeliveryOrderCard
@@ -79,26 +89,29 @@ export const ErrorState: Story = {
 export const Empty: Story = {
   args: { content: { kind: "empty" } },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByText("Відстежуй книжкові замовлення")).toBeVisible());
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", { name: "У тебе ще немає книг у дорозі" })).toBeVisible(),
+    );
     await expect(canvas.getByRole("button", { name: "Перейти до списку бажань" })).toBeVisible();
+    await expect(canvas.getAllByText("У дорозі").length).toBeGreaterThan(0);
   },
 };
 
 export const FilteredEmpty: Story = {
   args: {
-    content: { isRefreshing: false, kind: "filtered-empty", reset: "all" },
+    content: { kind: "no-results", reason: "combined" },
     showToolbar: true,
     toolbar: <div />,
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByText("Нічого не знайдено")).toBeVisible());
-    await expect(canvas.getByRole("button", { name: "Скинути все" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Скинути всі умови" })).toBeVisible();
   },
 };
 
 export const Ready: Story = {
   args: {
-    content: { isRefreshing: false, items: deliveryOrderCardModels, kind: "ready" },
+    content: { items: deliveryOrderCardModels, kind: "ready" },
     selectAll: { checked: false, count: 0, onToggle: () => {} },
     showToolbar: true,
     toolbar: <div />,

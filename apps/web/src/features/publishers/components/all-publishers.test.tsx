@@ -46,10 +46,12 @@ let respondToSummary: () => Promise<Response> | Response;
 const QUICK_COUNTS_PATH = "/api/publishers/library/quick-counts";
 
 const COPY = {
+  clearAllCriteria: messages.common.contentState.clearAllCriteria,
   clearSearch: messages.common.collection.search.clear,
   filters: messages.common.filters,
   loading: messages.publishers.results.loading,
   noResults: messages.common.collection.results.empty,
+  resetFilters: messages.common.contentState.resetFilters,
   resultsHeading: messages.publishers.page.resultsTitle,
   resultsLoading: messages.common.collection.results.loading,
   searchLabel: messages.publishers.toolbar.searchLabel,
@@ -472,7 +474,7 @@ describe("AllPublishers results", () => {
     const refreshing = await screen.findByRole("generic", { busy: true });
     expect(within(refreshing).getByRole("link", { name: "publisher 0" })).toBeInTheDocument();
     expect(within(refreshing).getByRole("link", { name: "publisher 1" })).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: COPY.loading })).not.toBeInTheDocument();
+    expect(screen.queryByText(COPY.loading)).not.toBeInTheDocument();
     expect(screen.getByText(COPY.updating)).toBeInTheDocument();
     expect(within(refreshing).queryByText(COPY.updating)).not.toBeInTheDocument();
     expect(screen.queryByText(translateResults("total", { count: 2 }))).not.toBeInTheDocument();
@@ -729,15 +731,16 @@ describe("AllPublishers states", () => {
     expect(screen.queryByText(/^Показано/)).not.toBeInTheDocument();
   });
 
-  it("clears the search and every filter in one update from a filtered zero, keeping sort and view", async () => {
+  it("clears the search and every filter in one update from a combined zero, keeping sort and view", async () => {
     const url = trackUrl();
     respondToList = () => jsonResponse(makePublishersPage([]));
 
     renderList("?q=vi&filter=series&hasQueue=true&sort=name_asc&view=list", url.onUrlUpdate);
 
     expect(await screen.findByText("Немає видавництв за цими умовами")).toBeInTheDocument();
+    expect(screen.getByText(messages.common.contentState.combined.description)).toBeInTheDocument();
     const updatesBefore = url.events.length;
-    await userEvent.click(noResultsAction(COPY.filters.clearAll));
+    await userEvent.click(screen.getByRole("button", { name: COPY.clearAllCriteria }));
 
     await waitFor(() => expect(url.events.length).toBeGreaterThan(updatesBefore));
     const cleared = url.events.at(updatesBefore)?.searchParams;
@@ -746,6 +749,22 @@ describe("AllPublishers states", () => {
     expect(cleared?.has("hasQueue")).toBe(false);
     expect(cleared?.get("sort")).toBe("name_asc");
     expect(cleared?.get("view")).toBe("list");
+  });
+
+  it("resets the filters from a filters-only zero", async () => {
+    const url = trackUrl();
+    respondToList = () => jsonResponse(makePublishersPage([]));
+
+    renderList("?geography=foreign&sort=name_asc", url.onUrlUpdate);
+
+    expect(
+      await screen.findByText(messages.publishers.states.noFilteredResults.description),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: COPY.clearAllCriteria })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: COPY.resetFilters }));
+
+    await waitFor(() => expect(url.lastParams()?.has("geography")).toBe(false));
+    expect(url.lastParams()?.get("sort")).toBe("name_asc");
   });
 
   it("keeps a healthy list when the summary fails", async () => {
@@ -763,7 +782,7 @@ describe("AllPublishers states", () => {
     renderList();
 
     await waitFor(() => expect(statCard("Видавництв")).toHaveTextContent("12"));
-    expect(screen.queryByRole("status", { name: COPY.loading })).not.toBeInTheDocument();
+    expect(screen.queryByText(COPY.loading)).not.toBeInTheDocument();
     expect(
       screen
         .getAllByRole("status")
@@ -779,7 +798,7 @@ describe("AllPublishers insights", () => {
     renderList();
 
     const sidebar = await screen.findByRole("complementary", { name: "Інсайти видавництв" });
-    expect(within(sidebar).getByText("3 книги без видавництва")).toBeInTheDocument();
+    expect(await within(sidebar).findByText("3 книги без видавництва")).toBeInTheDocument();
     expect(within(sidebar).getByRole("link", { name: "Переглянути книги" })).toHaveAttribute(
       "href",
       "/books?publisherPresence=missing",
@@ -801,11 +820,12 @@ describe("AllPublishers insights", () => {
     renderList();
 
     const sidebar = await screen.findByRole("complementary", { name: "Інсайти видавництв" });
-    expect(
-      within(sidebar)
-        .getAllByRole("heading")
-        .map((heading) => heading.textContent),
-    ).toEqual(["Потребують уваги", "Ще не прочитано", "Найкраще оцінено"]);
+    const headings = await within(sidebar).findAllByRole("heading");
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "Потребують уваги",
+      "Ще не прочитано",
+      "Найкраще оцінено",
+    ]);
     expect(within(sidebar).getByRole("link", { name: /Ранок/ })).toHaveAttribute(
       "href",
       "/publishers/ranok",
@@ -825,7 +845,16 @@ describe("AllPublishers insights", () => {
     renderList();
 
     await screen.findByRole("link", { name: "Vivat" });
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("complementary")).not.toBeInTheDocument());
+  });
+
+  it("reserves the insights column with a skeleton while the summary loads", async () => {
+    respondToSummary = () => new Promise<Response>(() => undefined);
+
+    renderList();
+
+    await screen.findByRole("link", { name: "Vivat" });
+    expect(screen.getByRole("complementary", { name: "Інсайти видавництв" })).toBeInTheDocument();
   });
 });
 
@@ -936,17 +965,61 @@ describe("AllPublishers empty base", () => {
 
     renderList();
 
-    expect(await screen.findAllByRole("status", { name: COPY.loading })).toHaveLength(1);
+    expect(await screen.findByText(COPY.loading)).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("status")
+        .filter((status) => within(status).queryByText(COPY.loading) !== null),
+    ).toHaveLength(1);
     expect(screen.queryByText(COPY.resultsLoading)).not.toBeInTheDocument();
   });
 
-  it("announces the library check once, from the skeleton, when a search comes back empty before the summary", async () => {
+  it("shows the search zero right away while the summary is still loading", async () => {
     respondToList = () => jsonResponse(makePublishersPage([]));
     respondToSummary = () => new Promise<Response>(() => undefined);
 
     renderList("?q=vi");
 
-    expect(await screen.findAllByRole("status", { name: COPY.loading })).toHaveLength(1);
-    expect(screen.queryByText(COPY.resultsLoading)).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(messages.publishers.states.noSearchResults.title),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(COPY.loading)).not.toBeInTheDocument();
+  });
+
+  it("offers adding a book once, from the empty state, when every book already has a publisher", async () => {
+    respondToList = () => jsonResponse(makePublishersPage([]));
+    respondToSummary = () =>
+      jsonResponse(
+        makePublishersSummary({
+          booksWithoutPublisherCount: 0,
+          booksWithPublisherCount: 5,
+          publishersCount: 0,
+        }),
+      );
+    renderList();
+
+    expect(await screen.findByText(emptyCopy.description)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: emptyCopy.addBook })).toHaveLength(1);
+  });
+
+  it("owns a failed summary in one alert when the first-use empty needs it, and retries the summary", async () => {
+    respondToList = () => jsonResponse(makePublishersPage([]));
+    respondToSummary = () => jsonResponse({ message: "boom" }, 500);
+    renderList();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(messages.publishers.states.error.title);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+
+    mockEmptyBase({ booksWithoutPublisher: 4 });
+    await userEvent.click(
+      within(alert).getByRole("button", { name: messages.publishers.states.error.retry }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: emptyCopy.openBooksWithoutPublisher }),
+    ).toBeInTheDocument();
+    expect(requestsTo("/api/publishers/library/summary")).toHaveLength(2);
   });
 });

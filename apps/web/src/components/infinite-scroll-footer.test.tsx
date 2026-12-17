@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
 import { mockIntersectionObserver, renderWithProviders, screen, userEvent } from "@/test-utils";
 
@@ -126,5 +126,75 @@ describe("InfiniteScrollFooter", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(LABELS.error);
     expect(screen.getByRole("button")).not.toHaveFocus();
+  });
+
+  it("keeps the idle footer when auto-load is off", () => {
+    renderWithProviders(
+      <InfiniteScrollFooter
+        autoLoad={false}
+        errorLabel={LABELS.error}
+        onLoadMore={vi.fn()}
+        state="idle"
+      />,
+    );
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("does not load more when the sentinel enters the viewport while auto-load is off", () => {
+    const onLoadMore = vi.fn();
+    renderWithProviders(
+      <InfiniteScrollFooter
+        autoLoad={false}
+        errorLabel={LABELS.error}
+        onLoadMore={onLoadMore}
+        state="idle"
+      />,
+    );
+
+    viewport.enterViewport();
+
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
+  it("loads more once auto-load turns back on while the sentinel stays visible", () => {
+    const onLoadMore = vi.fn();
+    const { rerender } = renderWithProviders(
+      <InfiniteScrollFooter
+        autoLoad={false}
+        errorLabel={LABELS.error}
+        onLoadMore={onLoadMore}
+        state="idle"
+      />,
+    );
+
+    viewport.enterViewport();
+    rerender(
+      <InfiniteScrollFooter
+        autoLoad
+        errorLabel={LABELS.error}
+        onLoadMore={onLoadMore}
+        state="idle"
+      />,
+    );
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("still retries from the error state while auto-load is off", async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+    renderWithProviders(
+      <InfiniteScrollFooter
+        autoLoad={false}
+        errorLabel={LABELS.error}
+        onLoadMore={onLoadMore}
+        state="error"
+      />,
+    );
+
+    await user.click(screen.getByRole("button"));
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 });

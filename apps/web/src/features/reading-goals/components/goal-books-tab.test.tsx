@@ -145,6 +145,23 @@ describe("GoalBooksTab pagination", () => {
     ]);
   });
 
+  it("counts the loaded books as shown until the last page and then states the exact number", async () => {
+    respondToBooks = (url) =>
+      url.searchParams.get("cursor") === "cursor-2"
+        ? jsonResponse(booksPage([numberedBook(2)]))
+        : jsonResponse(booksPage([numberedBook(1)], "cursor-2"));
+
+    renderBooksTab();
+    await screen.findByText("Книга 1");
+
+    expect(screen.getByText("Показано 1")).toBeInTheDocument();
+
+    viewport.enterViewport();
+
+    expect(await screen.findByText("2 книги")).toBeInTheDocument();
+    expect(screen.queryByText(/^Показано/)).not.toBeInTheDocument();
+  });
+
   it("loads every book past a hundred through the cursor instead of a capped preview", async () => {
     const pageCount = 6;
     respondToBooks = (url) => {

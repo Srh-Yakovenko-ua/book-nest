@@ -32,6 +32,7 @@ const COVER_ALT = messages.books.details.coverAlt.replace("{title}", BOOK_TITLE)
 
 const common = messages.common;
 const states = messages.books.details.states;
+const backToLibrary = messages.books.details.backToLibrary;
 
 const ILLUSTRATION = {
   error: "error-generic.png",
@@ -214,6 +215,19 @@ describe("BookDetails load and refresh errors", () => {
     expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
   });
 
+  it("treats a malformed id the API rejects with 400 as not found, with no retry", async () => {
+    detailStatus = 400;
+    renderBookDetails();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(states.notFoundDescription);
+    expect(screen.getByRole("link", { name: backToLibrary })).toHaveAttribute("href", "/books");
+    expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: states.errorTitle })).not.toBeInTheDocument();
+  });
+
   it("keeps the loaded book and shows the refresh banner when a refetch fails", async () => {
     const { queryClient } = renderBookDetails();
     await screen.findByRole("heading", { level: 1, name: BOOK_TITLE });
@@ -247,6 +261,10 @@ describe("BookDetails load and refresh errors", () => {
 
     expect(await screen.findByRole("heading", { name: states.notFoundTitle })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: BOOK_TITLE })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: backToLibrary })).toHaveAttribute("href", "/books");
+    expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
     expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
   });
 });

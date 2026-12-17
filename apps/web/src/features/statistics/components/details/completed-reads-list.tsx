@@ -4,6 +4,8 @@ import type { CompletedReadRef } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
 
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
+
 import { RatingScore } from "@/components/ui/rating-score";
 
 import { useAppendedPageFocus } from "../../hooks/use-appended-page-focus";
@@ -18,16 +20,14 @@ type CompletedReadsListPage = { items: readonly CompletedReadRef[]; totalCount: 
 
 export function CompletedReadsList({
   emptyTitle,
-  hasMore,
-  isLoadingMore,
   onLoadMore,
   pages,
+  pagination,
 }: {
   emptyTitle: string;
-  hasMore: boolean;
-  isLoadingMore: boolean;
   onLoadMore: () => void;
   pages: readonly CompletedReadsListPage[];
+  pagination: InfiniteScrollState;
 }) {
   const locale = useLocale();
   const t = useTranslations("statistics.details.bucket");
@@ -79,7 +79,7 @@ export function CompletedReadsList({
           </li>
         ))}
       </ul>
-      <LoadMore hasMore={hasMore} isLoading={isLoadingMore} onLoadMore={loadMore} />
+      <LoadMore onLoadMore={loadMore} state={pagination} />
     </div>
   );
 }

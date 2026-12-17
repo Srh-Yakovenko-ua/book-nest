@@ -3,6 +3,7 @@
 import type { BookView, Nullable } from "@app/shared";
 
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
+import type { ContentVisibility } from "@/lib/content-state";
 
 import { useBookHasRelationships } from "@/features/character-relationships";
 import { assertNever } from "@/lib/assert-never";
@@ -12,14 +13,15 @@ import type { CharactersViewMode } from "./characters-view-mode";
 
 import { useBookCharacterSummary } from "../api/use-book-character-summary";
 import {
-  RELATIONSHIP_PARTICIPANTS_MIN,
   resolveBookCharactersAvailability,
   toConfirmedCount,
+  toRelationshipVisibility,
 } from "./book-characters-availability";
-import { toCharacterBookContext } from "./characters-roster-query";
+import { toCharacterBookContext, toRosterVisibility } from "./characters-roster-query";
 
 type UseBookCharactersAvailabilityResult = BookCharactersAvailability & {
   countError: Nullable<RefetchErrorState>;
+  relationshipVisibility: ContentVisibility;
   retry: () => void;
   shouldResetMode: boolean;
 };
@@ -39,19 +41,6 @@ export function useBookCharactersAvailability({
     value: visible.data?.totalVisibleCharacters,
   });
 
-  const needsUngatedCount =
-    mode === "relationships" &&
-    bookContext.contextBookId !== undefined &&
-    visibleCount.kind === "ready" &&
-    visibleCount.value < RELATIONSHIP_PARTICIPANTS_MIN;
-  const ungated = useBookCharacterSummary(book.id, {}, { enabled: needsUngatedCount });
-  const ungatedCount = toLoadable({
-    errorUpdateCount: ungated.errorUpdateCount,
-    isLoadingError: ungated.isLoadingError,
-    value: ungated.data?.totalVisibleCharacters,
-  });
-  const authoringCount = needsUngatedCount ? ungatedCount : visibleCount;
-
   const needsRelationshipCheck = visibleCount.kind === "ready" && visibleCount.value === 0;
   const relationships = useBookHasRelationships({
     bookId: book.id,
@@ -66,7 +55,6 @@ export function useBookCharactersAvailability({
     : { kind: "pending" };
 
   const availability = resolveBookCharactersAvailability({
-    authoringCount,
     confirmedCount: toConfirmedCount({
       count: visibleCount,
       isPlaceholderData: visible.isPlaceholderData,
@@ -74,32 +62,33 @@ export function useBookCharactersAvailability({
     }),
     hasRelationships,
     mode,
+    rosterVisibility: toRosterVisibility(bookContext),
     visibleCount,
   });
   const isDeciding = visible.isFetching || relationships.isFetching;
 
   function retry() {
     if (visible.isError) void visible.refetch();
-    if (ungated.isLoadingError) void ungated.refetch();
     if (relationships.isLoadingError) void relationships.refetch();
   }
 
   return {
     ...availability,
-    countError: toCountError({ authoringCount, onRetry: retry }),
+    countError: toCountError({ count: visibleCount, onRetry: retry }),
+    relationshipVisibility: toRelationshipVisibility(book),
     retry,
     shouldResetMode: availability.content === "list" && mode !== "list" && !isDeciding,
   };
 }
 
 function toCountError({
-  authoringCount,
+  count,
   onRetry,
 }: {
-  authoringCount: Loadable<number>;
+  count: Loadable<number>;
   onRetry: () => void;
 }): Nullable<RefetchErrorState> {
-  switch (authoringCount.kind) {
+  switch (count.kind) {
     case "error":
       return { isRetrying: false, onRetry };
     case "pending":
@@ -108,7 +97,7 @@ function toCountError({
     case "retrying":
       return { isRetrying: true, onRetry };
     default:
-      return assertNever(authoringCount);
+      return assertNever(count);
   }
 }
 

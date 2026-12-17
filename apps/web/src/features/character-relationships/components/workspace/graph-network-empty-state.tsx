@@ -23,8 +23,11 @@ const GRAPH_NETWORK_EMPTY = {
     noCharacters: "empty-characters",
     noGroups: "empty-characters",
     noLinks: "character-relationships/connection",
+    readingScope: "empty-characters",
   },
 } as const satisfies { illustration: Record<string, EmptyStateIllustration> };
+
+type BookEmptyKind = "noCharacters" | "noLinks" | "readingScope";
 
 type GraphNetworkEmptyStateProps = {
   book: BookView;
@@ -107,38 +110,50 @@ export function GraphNetworkFocusUnconfirmedState({
 
 function BookEmptyState({ book }: { book: BookView }) {
   const t = useTranslations("relationships.workspace.network.states");
+  const tScope = useTranslations("relationships.workspace.states.readingScope");
   const router = useRouter();
-  const summary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
+  const bookContext = toCharacterBookContext(book);
+  const summary = useBookCharacterSummary(book.id, bookContext);
   const openCharacters = () => router.push(getBookCharactersListPath(book.id));
 
-  if (summary.isError) {
-    return (
+  if (summary.data === undefined) {
+    return summary.isError ? (
       <EmptyFrame announcement={`${t("error.title")} ${t("error.description")}`}>
         <NetworkErrorBody onRetry={() => void summary.refetch()} />
       </EmptyFrame>
-    );
-  }
-
-  if (summary.data === undefined) {
-    return (
+    ) : (
       <EmptyFrame announcement={null}>
         <Skeleton aria-hidden className="flex-1 self-stretch rounded-2xl" />
       </EmptyFrame>
     );
   }
 
-  const state = summary.data.totalVisibleCharacters === 0 ? "noCharacters" : "noLinks";
-  const illustration = GRAPH_NETWORK_EMPTY.illustration[state];
+  const state = toBookEmptyKind({
+    isReadingScoped: bookContext.contextBookId !== undefined,
+    visibleCharacters: summary.data.totalVisibleCharacters,
+  });
+  const copy =
+    state === "readingScope"
+      ? {
+          action: t("noCharacters.action"),
+          description: tScope("description"),
+          title: tScope("title"),
+        }
+      : {
+          action: t(`${state}.action`),
+          description: t(`${state}.description`),
+          title: t(`${state}.title`),
+        };
 
   return (
-    <EmptyFrame announcement={`${t(`${state}.title`)} ${t(`${state}.description`)}`}>
+    <EmptyFrame announcement={`${copy.title} ${copy.description}`}>
       <EmptyState
         onPrimary={openCharacters}
         state={{
-          desc: t(`${state}.description`),
-          illu: illustration,
-          primary: { icon: "arrow-left", label: t(`${state}.action`) },
-          title: t(`${state}.title`),
+          desc: copy.description,
+          illu: GRAPH_NETWORK_EMPTY.illustration[state],
+          primary: { icon: "arrow-left", label: copy.action },
+          title: copy.title,
         }}
       />
     </EmptyFrame>
@@ -195,4 +210,15 @@ function NoGroupsState({ bookId }: { bookId: string }) {
       />
     </EmptyFrame>
   );
+}
+
+function toBookEmptyKind({
+  isReadingScoped,
+  visibleCharacters,
+}: {
+  isReadingScoped: boolean;
+  visibleCharacters: number;
+}): BookEmptyKind {
+  if (visibleCharacters > 0) return "noLinks";
+  return isReadingScoped ? "readingScope" : "noCharacters";
 }

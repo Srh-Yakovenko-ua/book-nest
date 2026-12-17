@@ -6,7 +6,8 @@ import type { Ref } from "react";
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { UiIconName } from "@/components/icons";
+import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -21,23 +22,38 @@ import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { CharactersCatalogState } from "../model/characters-catalog-query";
-import type { NoResultsReset } from "../model/use-no-results-reset-action";
 
 import { getBookCharactersPath } from "../model/character-routes";
-import { useNoResultsResetAction } from "../model/use-no-results-reset-action";
 import { CatalogCharacterCard } from "./catalog-character-card";
 import { CharacterCardSkeleton } from "./character-card-skeleton";
-import { CharactersErrorState } from "./characters-error-state";
+
+type CatalogErrorAlertProps = {
+  onRetry: () => void;
+  retryButtonRef: Ref<HTMLButtonElement>;
+};
+
+type CatalogNoResultsReason = Extract<EmptyReason, "combined" | "filters" | "search">;
+
+type CatalogView = CharactersCatalogState["view"];
 
 type CharactersCatalogContentProps = {
   characters: CharacterCatalogItemView[];
-  hasActiveFilters: boolean;
-  isPending: boolean;
-  isRefreshing: boolean;
-  loadMoreState: InfiniteScrollState;
-  noResultsReset: NoResultsReset;
+  onClearAll: () => void;
+  onClearSearch: () => void;
   onLoadMore: () => void;
-  view: CharactersCatalogState["view"];
+  onRetry: () => void;
+  state: ResolvedContentState;
+  view: CatalogView;
+};
+
+type EmptyCatalogBodyProps = {
+  retryButtonRef: Ref<HTMLButtonElement>;
+  view: CatalogView;
+  withRetryFocus: (onRetry: () => void) => () => void;
+};
+
+type NoResultsProps = Pick<CharactersCatalogContentProps, "onClearAll" | "onClearSearch"> & {
+  reason: CatalogNoResultsReason;
 };
 
 const SKELETON_COUNT = 8;
@@ -47,73 +63,122 @@ const CHARACTERS_ENTRY_HREFS = {
   library: "/books",
 } as const;
 
-type EmptyCatalogBodyProps = {
-  retryButtonRef: Ref<HTMLButtonElement>;
-  view: CharactersCatalogState["view"];
-  withRetryFocus: (onRetry: () => void) => () => void;
-};
+const NO_RESULTS_RECOVERY = {
+  combined: { clears: "all", icon: "refresh", labelKey: "contentState.clearAllCriteria" },
+  filters: { clears: "all", icon: "refresh", labelKey: "contentState.resetFilters" },
+  search: { clears: "search", icon: "x", labelKey: "collection.search.clear" },
+} as const satisfies Record<
+  CatalogNoResultsReason,
+  { clears: "all" | "search"; icon: UiIconName; labelKey: string }
+>;
 
 export function CharactersCatalogContent({
   characters,
-  hasActiveFilters,
-  isPending,
-  isRefreshing,
-  loadMoreState,
-  noResultsReset,
+  onClearAll,
+  onClearSearch,
   onLoadMore,
+  onRetry,
+  state,
   view,
 }: CharactersCatalogContentProps) {
   const t = useTranslations("characters.catalog");
 
-  if (isPending) {
-    return <CatalogSkeleton view={view} />;
+  switch (state.base.kind) {
+    case "empty":
+      return (
+        <CatalogEmpty
+          onClearAll={onClearAll}
+          onClearSearch={onClearSearch}
+          reason={state.base.reason}
+          view={view}
+        />
+      );
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return <CatalogLoadError onRetry={onRetry} />;
+    case "loading":
+      return <CatalogSkeleton view={view} />;
+    case "ready":
+      return (
+        <div className="flex flex-col gap-6">
+          <RefreshingRegion isRefreshing={state.activity.update === "updating-criteria"}>
+            <ul className={catalogListClassName(view)}>
+              {characters.map((character) => (
+                <li className="min-w-0" key={character.id}>
+                  <CatalogCharacterCard character={character} view={view} />
+                </li>
+              ))}
+            </ul>
+          </RefreshingRegion>
+
+          <InfiniteScrollFooter
+            autoLoad={state.activity.canLoadMore}
+            errorLabel={t("loadMoreError")}
+            onLoadMore={onLoadMore}
+            state={state.activity.pagination}
+          />
+        </div>
+      );
+    default:
+      return assertNever(state.base);
   }
-
-  if (characters.length === 0) {
-    if (!hasActiveFilters) {
-      return <EmptyCatalog view={view} />;
-    }
-    return (
-      <RefreshingRegion isRefreshing={isRefreshing}>
-        <NoResults reset={noResultsReset} />
-      </RefreshingRegion>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <RefreshingRegion isRefreshing={isRefreshing}>
-        <ul className={catalogListClassName(view)}>
-          {characters.map((character) => (
-            <li className="min-w-0" key={character.id}>
-              <CatalogCharacterCard character={character} view={view} />
-            </li>
-          ))}
-        </ul>
-      </RefreshingRegion>
-
-      <InfiniteScrollFooter
-        errorLabel={t("loadMoreError")}
-        onLoadMore={onLoadMore}
-        state={loadMoreState}
-      />
-    </div>
-  );
 }
 
-export function CharactersCatalogError({ onRetry }: { onRetry: () => void }) {
+function CatalogEmpty({
+  onClearAll,
+  onClearSearch,
+  reason,
+  view,
+}: Pick<CharactersCatalogContentProps, "onClearAll" | "onClearSearch" | "view"> & {
+  reason: EmptyReason;
+}) {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return <NoResults onClearAll={onClearAll} onClearSearch={onClearSearch} reason={reason} />;
+    case "contextual":
+    case "initial":
+    case "neutral":
+      return <EmptyCatalog view={view} />;
+    default:
+      return assertNever(reason);
+  }
+}
+
+function CatalogErrorAlert({ onRetry, retryButtonRef }: CatalogErrorAlertProps) {
+  const t = useTranslations("characters.states");
+  const errorState: EmptyStateEntry = {
+    desc: t("errorDescription"),
+    illu: "error-generic",
+    primary: { icon: "refresh", label: t("retry") },
+    title: t("errorTitle"),
+  };
+
   return (
     <div aria-live="assertive" role="alert">
-      <CharactersErrorState onRetry={onRetry} />
+      <EmptyState onPrimary={onRetry} primaryRef={retryButtonRef} state={errorState} />
     </div>
   );
 }
 
-function catalogListClassName(view: CharactersCatalogState["view"]) {
+function catalogListClassName(view: CatalogView) {
   return cn("grid grid-cols-1 gap-4", view === "grid" && "lg:grid-cols-2");
 }
 
-function CatalogSkeleton({ view }: { view: CharactersCatalogState["view"] }) {
+function CatalogLoadError({ onRetry }: { onRetry: () => void }) {
+  const regionRef = useRef<HTMLDivElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
+
+  return (
+    <div className={RETRY_FOCUS_RING.onTarget} ref={regionRef} tabIndex={-1}>
+      <CatalogErrorAlert onRetry={withRetryFocus(onRetry)} retryButtonRef={retryButtonRef} />
+    </div>
+  );
+}
+
+function CatalogSkeleton({ view }: { view: CatalogView }) {
   return (
     <div aria-busy className={catalogListClassName(view)}>
       {Array.from({ length: SKELETON_COUNT }, (_unused, index) => (
@@ -123,7 +188,7 @@ function CatalogSkeleton({ view }: { view: CharactersCatalogState["view"] }) {
   );
 }
 
-function EmptyCatalog({ view }: { view: CharactersCatalogState["view"] }) {
+function EmptyCatalog({ view }: { view: CatalogView }) {
   const regionRef = useRef<HTMLDivElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
 
@@ -141,29 +206,18 @@ function EmptyCatalog({ view }: { view: CharactersCatalogState["view"] }) {
 function EmptyCatalogBody({ retryButtonRef, view, withRetryFocus }: EmptyCatalogBodyProps) {
   const t = useTranslations("characters.catalog.empty");
   const tBooks = useTranslations("books");
-  const tStates = useTranslations("characters.states");
   const router = useRouter();
   const presence = useLibraryPresence();
   const latestBook = useLibraryOverview("all").data?.recentlyAdded[0];
 
   switch (presence.kind) {
-    case "error": {
-      const errorState: EmptyStateEntry = {
-        desc: tStates("errorDescription"),
-        illu: "error-generic",
-        primary: { icon: "refresh", label: tStates("retry") },
-        title: tStates("errorTitle"),
-      };
+    case "error":
       return (
-        <div aria-live="assertive" role="alert">
-          <EmptyState
-            onPrimary={withRetryFocus(presence.retry)}
-            primaryRef={retryButtonRef}
-            state={errorState}
-          />
-        </div>
+        <CatalogErrorAlert
+          onRetry={withRetryFocus(presence.retry)}
+          retryButtonRef={retryButtonRef}
+        />
       );
-    }
     case "pending":
       return <CatalogSkeleton view={view} />;
     case "ready": {
@@ -215,16 +269,26 @@ function EmptyCatalogBody({ retryButtonRef, view, withRetryFocus }: EmptyCatalog
   }
 }
 
-function NoResults({ reset }: { reset: NoResultsReset }) {
+function NoResults({ onClearAll, onClearSearch, reason }: NoResultsProps) {
   const t = useTranslations("characters.catalog.noResults");
-  const primary = useNoResultsResetAction(reset.kind);
+  const tCommon = useTranslations("common");
+  const recovery = NO_RESULTS_RECOVERY[reason];
+  const copy =
+    reason === "combined"
+      ? { desc: t("description"), title: t("title") }
+      : {
+          desc: tCommon(`contentState.${reason}.description`),
+          title: tCommon(`contentState.${reason}.title`),
+        };
 
-  const state: EmptyStateEntry = {
-    desc: t("description"),
-    illu: "empty-search",
-    primary,
-    title: t("title"),
-  };
-
-  return <EmptyState onPrimary={reset.onReset} state={state} />;
+  return (
+    <EmptyState
+      onPrimary={recovery.clears === "search" ? onClearSearch : onClearAll}
+      state={{
+        ...copy,
+        illu: "empty-search",
+        primary: { icon: recovery.icon, label: tCommon(recovery.labelKey) },
+      }}
+    />
+  );
 }

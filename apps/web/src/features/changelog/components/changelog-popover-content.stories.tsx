@@ -54,10 +54,9 @@ export const Ready: Story = {
   args: {
     state: {
       entries: changelogEntries,
-      hasNextPage: false,
-      isFetchingNextPage: false,
       kind: "ready",
-      onEndReached: () => {},
+      onLoadMore: () => {},
+      pagination: "none",
     },
   },
   play: async ({ canvas }) => {
@@ -73,10 +72,9 @@ export const FetchingNextPage: Story = {
   args: {
     state: {
       entries: changelogEntries.slice(0, 3),
-      hasNextPage: true,
-      isFetchingNextPage: true,
       kind: "ready",
-      onEndReached: () => {},
+      onLoadMore: () => {},
+      pagination: "loading",
     },
   },
   play: async ({ canvas, canvasElement }) => {

@@ -1,25 +1,34 @@
 "use client";
 
-import type { GenresOverviewView } from "@app/shared";
+import type { GenresOverviewView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { SummaryError } from "@/components/summary-error";
 import {
   MobilePageOverviewPanel,
   MobilePageOverviewTrigger,
   useMobilePageOverviewPanel,
 } from "@/components/ui/mobile-page-overview-panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { assertNever } from "@/lib/assert-never";
 
 import { GenreInsightBlocks } from "./genre-insight-blocks";
 
+export type GenresInsightsContent =
+  | { kind: "error"; onRetry: () => void }
+  | { kind: "ready"; overview: GenresOverviewView; refetchError: Nullable<RefetchErrorState> };
+
 type GenresInsightsProps = {
-  overview: GenresOverviewView;
+  content: GenresInsightsContent;
 };
 
 const INSIGHTS_SKELETON_BLOCKS = ["dormant", "newForYou", "unrated"] as const;
 
-export function GenresInsightsPanel({ overview }: GenresInsightsProps) {
+export function GenresInsightsPanel({ content }: GenresInsightsProps) {
   const t = useTranslations("genres.insights");
   const panel = useMobilePageOverviewPanel();
 
@@ -32,19 +41,28 @@ export function GenresInsightsPanel({ overview }: GenresInsightsProps) {
       />
       <MobilePageOverviewPanel
         closeLabel={t("close")}
+        error={
+          content.kind === "error" ? (
+            <SummaryError
+              state={{ onRetry: content.onRetry }}
+              title={t("error")}
+              variant="embedded"
+            >
+              {null}
+            </SummaryError>
+          ) : undefined
+        }
         panel={panel}
         subtitle={t("subtitle")}
         title={t("title")}
       >
-        <div className="flex flex-col gap-4">
-          <GenreInsightBlocks overview={overview} />
-        </div>
+        <GenresInsightsBody content={content} />
       </MobilePageOverviewPanel>
     </>
   );
 }
 
-export function GenresInsightsSidebar({ overview }: GenresInsightsProps) {
+export function GenresInsightsSidebar({ content }: GenresInsightsProps) {
   const t = useTranslations("genres.insights");
 
   return (
@@ -52,7 +70,13 @@ export function GenresInsightsSidebar({ overview }: GenresInsightsProps) {
       aria-label={t("title")}
       className="hidden min-w-0 xl:sticky xl:top-6 xl:flex xl:w-[19rem] xl:shrink-0 xl:flex-col xl:gap-4"
     >
-      <GenreInsightBlocks overview={overview} />
+      {content.kind === "error" ? (
+        <SummaryError state={{ onRetry: content.onRetry }} title={t("error")}>
+          {null}
+        </SummaryError>
+      ) : (
+        <GenresInsightsBody content={content} />
+      )}
     </aside>
   );
 }
@@ -83,4 +107,20 @@ export function GenresInsightsSidebarSkeleton() {
       ))}
     </div>
   );
+}
+
+function GenresInsightsBody({ content }: GenresInsightsProps) {
+  switch (content.kind) {
+    case "error":
+      return null;
+    case "ready":
+      return (
+        <div className="flex flex-col gap-4">
+          <RefetchErrorBanner className="py-1.5" state={content.refetchError} />
+          <GenreInsightBlocks overview={content.overview} />
+        </div>
+      );
+    default:
+      return assertNever(content);
+  }
 }

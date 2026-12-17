@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import type { LibraryPresence } from "@/features/books";
 import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
+import type { ContentActivity, EmptyReason } from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -14,7 +15,7 @@ import { RefreshingRegion } from "@/components/refreshing-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@/lib/assert-never";
 
-import type { GenresEmptyReason, GenresListState } from "../model/genres-list-state";
+import type { GenresListState } from "../model/genres-list-state";
 
 import { GenreCard } from "./genre-card";
 
@@ -26,6 +27,7 @@ const GENRES_GRID = {
 
 type GenresContentProps = {
   libraryPresence: LibraryPresence;
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   onAddFirstBook: () => void;
   onClearAll: () => void;
   onClearSearch: () => void;
@@ -38,6 +40,7 @@ type GenresContentProps = {
 
 export function GenresContent({
   libraryPresence,
+  loadingAnnouncer,
   onAddFirstBook,
   onClearAll,
   onClearSearch,
@@ -47,9 +50,11 @@ export function GenresContent({
   retryButtonRef,
   state,
 }: GenresContentProps) {
-  switch (state.kind) {
+  const { base } = state;
+
+  switch (base.kind) {
     case "empty":
-      if (state.reason === "library") {
+      if (base.reason === "initial") {
         return (
           <GenresLibraryEmpty
             onAddFirstBook={onAddFirstBook}
@@ -60,16 +65,18 @@ export function GenresContent({
         );
       }
       return (
-        <GenresEmpty onClearAll={onClearAll} onClearSearch={onClearSearch} reason={state.reason} />
+        <GenresEmpty onClearAll={onClearAll} onClearSearch={onClearSearch} reason={base.reason} />
       );
     case "error":
+    case "restricted":
+    case "unavailable":
       return <GenresError onRetry={onRetry} retryButtonRef={retryButtonRef} />;
     case "loading":
-      return <GenresGridSkeleton loadingAnnouncer="toolbar" />;
+      return <GenresGridSkeleton loadingAnnouncer={loadingAnnouncer} />;
     case "ready":
-      return <GenresGrid onLoadMore={onLoadMore} state={state} />;
+      return <GenresGrid activity={state.activity} genres={state.genres} onLoadMore={onLoadMore} />;
     default:
-      return assertNever(state);
+      return assertNever(base);
   }
 }
 
@@ -80,17 +87,38 @@ function GenresEmpty({
 }: {
   onClearAll: () => void;
   onClearSearch: () => void;
-  reason: Exclude<GenresEmptyReason, "library">;
+  reason: Exclude<EmptyReason, "initial">;
 }) {
   const t = useTranslations("genres.states");
-  const tFilters = useTranslations("common.filters");
+  const tContent = useTranslations("common.contentState");
 
   switch (reason) {
+    case "combined": {
+      const entry: EmptyStateEntry = {
+        desc: tContent("combined.description"),
+        illu: "empty-search",
+        primary: { icon: "refresh", label: tContent("clearAllCriteria") },
+        title: t("emptyFilters.title"),
+      };
+      return <EmptyState onPrimary={onClearAll} state={entry} />;
+    }
+    case "contextual":
+    case "neutral":
+      return (
+        <EmptyState
+          state={{
+            desc: "",
+            illu: "empty-search",
+            illuSize: "sm",
+            title: tContent("neutral.title"),
+          }}
+        />
+      );
     case "filters": {
       const entry: EmptyStateEntry = {
         desc: t("emptyFilters.description"),
         illu: "empty-search",
-        primary: { icon: "x", label: tFilters("clearAll") },
+        primary: { icon: "refresh", label: tContent("resetFilters") },
         title: t("emptyFilters.title"),
       };
       return <EmptyState onPrimary={onClearAll} state={entry} />;
@@ -132,19 +160,21 @@ function GenresError({
 }
 
 function GenresGrid({
+  activity,
+  genres,
   onLoadMore,
-  state,
 }: {
+  activity: ContentActivity;
+  genres: GenresListState["genres"];
   onLoadMore: () => void;
-  state: Extract<GenresListState, { kind: "ready" }>;
 }) {
   const t = useTranslations("genres.list");
 
   return (
     <div className="flex flex-col gap-6">
-      <RefreshingRegion isRefreshing={state.isRefreshing}>
+      <RefreshingRegion isRefreshing={activity.update === "updating-criteria"}>
         <ul className={GENRES_GRID.className}>
-          {state.genres.map((genre) => (
+          {genres.map((genre) => (
             <li className="flex min-w-0 flex-col" key={genre.key}>
               <GenreCard genre={genre} />
             </li>
@@ -153,10 +183,11 @@ function GenresGrid({
       </RefreshingRegion>
 
       <InfiniteScrollFooter
+        autoLoad={activity.canLoadMore}
         errorLabel={t("loadMoreError")}
         onLoadMore={onLoadMore}
         retryLabel={t("retry")}
-        state={state.nextPage}
+        state={activity.pagination}
       />
     </div>
   );
@@ -171,37 +202,39 @@ function GenresGridSkeleton({
   const announcesLoading = loadingAnnouncer === "content";
 
   return (
-    <div
-      aria-busy
-      aria-label={announcesLoading ? t("loading") : undefined}
-      className={GENRES_GRID.className}
-      role={announcesLoading ? "status" : undefined}
-    >
-      {Array.from({ length: GENRES_GRID.skeletonCount }, (_, index) => (
-        <div
-          className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card"
-          data-slot="genre-card-skeleton"
-          key={index}
-        >
-          <div className="flex items-start gap-3">
-            <Skeleton className="size-10 shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-3/5" />
-              <Skeleton className="h-3 w-1/3" />
+    <>
+      {announcesLoading ? (
+        <span className="sr-only" role="status">
+          {t("loading")}
+        </span>
+      ) : null}
+      <div aria-busy className={GENRES_GRID.className}>
+        {Array.from({ length: GENRES_GRID.skeletonCount }, (_, index) => (
+          <div
+            className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card"
+            data-slot="genre-card-skeleton"
+            key={index}
+          >
+            <div className="flex items-start gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-full" />
+              <div className="flex flex-1 flex-col gap-2">
+                <Skeleton className="h-4 w-3/5" />
+                <Skeleton className="h-3 w-1/3" />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-3 w-2/5" />
+              <Skeleton className="h-1.5 w-full rounded-full" />
+            </div>
+            <div className="flex gap-1.5">
+              {Array.from({ length: GENRES_GRID.skeletonCovers }, (_, cover) => (
+                <Skeleton className="aspect-[3/4] w-9 rounded-sm" key={cover} />
+              ))}
             </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="h-1.5 w-full rounded-full" />
-          </div>
-          <div className="flex gap-1.5">
-            {Array.from({ length: GENRES_GRID.skeletonCovers }, (_, cover) => (
-              <Skeleton className="aspect-[3/4] w-9 rounded-sm" key={cover} />
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   );
 }
 

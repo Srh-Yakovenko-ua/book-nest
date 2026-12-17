@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBookPagesCount } from "@/features/books/api/use-book";
@@ -23,6 +24,7 @@ import { type LinkDestination, useLinkLeaveGuard } from "@/hooks/use-link-leave-
 import { useRouter } from "@/i18n/navigation";
 import { applyFieldErrors } from "@/lib/api-errors";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
+import { entityAvailabilityOf } from "@/lib/content-state";
 
 import type {
   CharacterEditMessages,
@@ -63,6 +65,7 @@ import {
 import { CharacterPortraitPanel } from "./character-portrait-panel";
 import { CharacterScopeBadge } from "./character-scope-badge";
 import { CharacterUnavailableContext } from "./character-unavailable-context";
+import { CharacterUnavailableState } from "./character-unavailable-state";
 import { CharactersErrorState } from "./characters-error-state";
 
 type CharacterEditPageProps = {
@@ -92,19 +95,27 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
   if (legacyHref !== null) return <EditSkeleton />;
 
   if (request.kind === "invalid-book") {
-    return <CharacterUnavailableContext characterId={characterId} />;
+    return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
   }
 
   if (details.isPending) return <EditSkeleton />;
 
-  if (details.isError) {
-    if (request.kind === "book" && isUnavailableContextError(details.error)) {
-      return <CharacterUnavailableContext characterId={characterId} />;
-    }
+  if (request.kind === "book" && isUnavailableContextError(details.error)) {
+    return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
+  }
+
+  const availability = entityAvailabilityOf(details.error);
+
+  if (availability !== "available") {
+    return <CharacterUnavailableState availability={availability} headingLevel={2} />;
+  }
+
+  if (details.isLoadingError) {
     return (
-      <div role="alert">
-        <CharactersErrorState onRetry={() => void details.refetch()} />
-      </div>
+      <CharactersErrorState
+        isRetrying={details.isFetching}
+        onRetry={() => void details.refetch()}
+      />
     );
   }
 
@@ -114,18 +125,27 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
       : undefined;
 
   if (request.kind === "book" && appearance === undefined) {
-    return <CharacterUnavailableContext characterId={characterId} />;
+    return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
   }
 
   const target: CharacterEditTarget =
     appearance === undefined ? { kind: "global" } : { appearance, kind: "book" };
 
   return (
-    <CharacterEditForm
-      character={details.data}
-      key={`${characterId}:${appearance?.bookId ?? "global"}`}
-      target={target}
-    />
+    <div className="flex flex-col gap-6">
+      <RefetchErrorBanner
+        state={
+          details.isRefetchError
+            ? { isRetrying: details.isRefetching, onRetry: () => void details.refetch() }
+            : null
+        }
+      />
+      <CharacterEditForm
+        character={details.data}
+        key={`${characterId}:${appearance?.bookId ?? "global"}`}
+        target={target}
+      />
+    </div>
   );
 }
 

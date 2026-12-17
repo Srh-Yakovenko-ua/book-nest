@@ -91,7 +91,7 @@ function settle(): Promise<void> {
 
 function showMemory(selection: HomeBookMemoryState) {
   return renderWithProviders(
-    <HomeBookMemory isRetrying={false} onRetry={vi.fn()} selection={selection} />,
+    <HomeBookMemory isRetrying={false} isStale={false} onRetry={vi.fn()} selection={selection} />,
   );
 }
 

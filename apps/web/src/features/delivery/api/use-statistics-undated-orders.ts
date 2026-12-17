@@ -17,5 +17,5 @@ export function useStatisticsUndatedOrders({
 }): StatisticsUndatedOrders {
   const allTimeParams = toDeliveryStatisticsParams({ ...state, period: "all_time" }, today);
   const probe = useStatistics(allTimeParams, { enabled });
-  return toStatisticsUndatedOrders(toStatisticsScopeState(probe));
+  return toStatisticsUndatedOrders(toStatisticsScopeState({ query: probe }));
 }

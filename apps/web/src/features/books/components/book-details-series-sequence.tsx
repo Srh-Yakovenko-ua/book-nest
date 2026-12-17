@@ -10,6 +10,8 @@ import type { SeriesSlot } from "@/features/series";
 
 import { BookCoverFallback } from "@/components/book-cover-fallback";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { SummaryError } from "@/components/summary-error";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -339,7 +341,9 @@ function SeriesReadingProgress({ finished, total }: { finished: number; total: n
 
 function SeriesSequence({ book, series }: { book: BookView; series: SeriesView }) {
   const t = useTranslations("books.details.seriesSequence");
-  const { data, isPending } = useSeriesDetails(series.id);
+  const tContentState = useTranslations("common.contentState");
+  const seriesDetails = useSeriesDetails(series.id);
+  const { data } = seriesDetails;
   const scrollRef = useRef<HTMLOListElement>(null);
 
   const books = data?.books ?? [];
@@ -389,9 +393,27 @@ function SeriesSequence({ book, series }: { book: BookView; series: SeriesView }
       }
     >
       <SeriesSummaryHeader series={series} />
-      {isPending ? <RibbonSkeleton /> : null}
-      {isPending || data === undefined ? null : (
+      {data === undefined ? (
+        <SummaryError
+          description={tContentState("errorDescription")}
+          state={seriesDetails.isError ? { onRetry: () => void seriesDetails.refetch() } : null}
+          title={t("loadError")}
+        >
+          <RibbonSkeleton />
+        </SummaryError>
+      ) : (
         <>
+          <RefetchErrorBanner
+            className="py-1.5"
+            state={
+              seriesDetails.isRefetchError
+                ? {
+                    isRetrying: seriesDetails.isRefetching,
+                    onRetry: () => void seriesDetails.refetch(),
+                  }
+                : null
+            }
+          />
           <ol
             aria-label={t("ribbonLabel")}
             className="relative flex gap-4 overflow-x-auto px-4 pt-5 pb-4"

@@ -71,6 +71,7 @@ function Harness({
       isLoading={isLoading}
       mobileAction={mobileAction}
       onRetry={onRetry}
+      refetchError={null}
     />
   );
 }

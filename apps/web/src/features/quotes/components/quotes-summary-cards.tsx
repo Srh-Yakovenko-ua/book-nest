@@ -1,17 +1,21 @@
 "use client";
 
-import type { QuotesSummaryView } from "@app/shared";
+import type { Nullable, QuotesSummaryView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useLocale, useTranslations } from "next-intl";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
 
 import { SummaryCards } from "@/components/catalog/summary-cards";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { SummaryError } from "@/components/summary-error";
 import { formatNumber } from "@/lib/format";
 
-type QuotesSummaryCardKey = "averagePerBook" | "quotedBooks" | "topAuthor" | "topBook";
+const SUMMARY_CARD_KEYS = ["quotedBooks", "averagePerBook", "topBook", "topAuthor"] as const;
+
+type QuotesSummaryCardKey = (typeof SUMMARY_CARD_KEYS)[number];
 
 type QuotesSummaryCardsProps = {
   cards: SummaryCard[];
@@ -19,23 +23,12 @@ type QuotesSummaryCardsProps = {
   isLoading: boolean;
   mobileAction?: ReactNode;
   onRetry: () => void;
+  refetchError: Nullable<RefetchErrorState>;
 };
 
 const AVERAGE = {
   maximumFractionDigits: 1,
 } as const;
-
-const EMPTY_SUMMARY: QuotesSummaryView = {
-  averageQuotesPerQuotedBook: null,
-  favoritesCount: 0,
-  quotedBooksCount: 0,
-  spoilerCount: 0,
-  topAuthor: null,
-  topBook: null,
-  totalCount: 0,
-  withCommentCount: 0,
-  withoutSpoilerCount: 0,
-};
 
 export function QuotesSummaryCards({
   cards,
@@ -43,6 +36,7 @@ export function QuotesSummaryCards({
   isLoading,
   mobileAction,
   onRetry,
+  refetchError,
 }: QuotesSummaryCardsProps) {
   return (
     <div className="flex flex-col gap-2.5">
@@ -52,9 +46,11 @@ export function QuotesSummaryCards({
           isLoading={isLoading}
           mobileAction={mobileAction}
           mobileLayout="compact"
+          skeletonCount={SUMMARY_CARD_KEYS.length}
         />
       </SummaryError>
       {isError ? <div className="empty:hidden sm:hidden">{mobileAction}</div> : null}
+      <RefetchErrorBanner className="py-1.5 text-xs" state={refetchError} />
     </div>
   );
 }
@@ -63,8 +59,9 @@ export function useQuotesSummaryCards(summary?: QuotesSummaryView): SummaryCard[
   const t = useTranslations("quotes.summary");
   const locale = useLocale();
 
-  const stats = summary ?? EMPTY_SUMMARY;
-  const { averageQuotesPerQuotedBook, topAuthor, topBook } = stats;
+  if (summary === undefined) return [];
+
+  const { averageQuotesPerQuotedBook, topAuthor, topBook } = summary;
 
   const average =
     averageQuotesPerQuotedBook === null ? null : roundToShownPrecision(averageQuotesPerQuotedBook);
@@ -77,14 +74,14 @@ export function useQuotesSummaryCards(summary?: QuotesSummaryView): SummaryCard[
   const topBookMicrofact = () => {
     if (topBook === null) return t("noQuotesYet");
     if (topBook.title !== null) return topBook.title;
-    if (topBook.quotesCount === 1 && topBook.leadersCount === stats.quotedBooksCount) {
+    if (topBook.quotesCount === 1 && topBook.leadersCount === summary.quotedBooksCount) {
       return t("allBooksSingleQuote");
     }
     return t("topBookLeaders", { count: topBook.leadersCount });
   };
 
   const topAuthorMicrofact = () => {
-    if (topAuthor === null) return stats.totalCount === 0 ? t("noQuotesYet") : t("noAuthorData");
+    if (topAuthor === null) return summary.totalCount === 0 ? t("noQuotesYet") : t("noAuthorData");
     if (topAuthor.name !== null) return topAuthor.name;
     return t("topAuthorLeaders", { count: topAuthor.leadersCount });
   };
@@ -95,12 +92,14 @@ export function useQuotesSummaryCards(summary?: QuotesSummaryView): SummaryCard[
     label: t("quotedBooks"),
     microfact: (
       <ClampedMicrofact>
-        {stats.totalCount === 0 ? t("noQuotesYet") : t("quotesTotal", { count: stats.totalCount })}
+        {summary.totalCount === 0
+          ? t("noQuotesYet")
+          : t("quotesTotal", { count: summary.totalCount })}
       </ClampedMicrofact>
     ),
     mobileLabels: mobileLabels("quotedBooks"),
-    unit: t("booksUnit", { count: stats.quotedBooksCount }),
-    value: stats.quotedBooksCount,
+    unit: t("booksUnit", { count: summary.quotedBooksCount }),
+    value: summary.quotedBooksCount,
   };
 
   const averageCard: SummaryCard = {
@@ -109,7 +108,7 @@ export function useQuotesSummaryCards(summary?: QuotesSummaryView): SummaryCard[
     label: t("averagePerBook"),
     microfact: (
       <ClampedMicrofact>
-        {average === null ? t("noDataYet") : t("amongBooks", { count: stats.quotedBooksCount })}
+        {average === null ? t("noDataYet") : t("amongBooks", { count: summary.quotedBooksCount })}
       </ClampedMicrofact>
     ),
     mobileLabels: mobileLabels("averagePerBook"),

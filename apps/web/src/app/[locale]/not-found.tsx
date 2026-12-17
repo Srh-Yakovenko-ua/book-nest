@@ -2,6 +2,7 @@ import { BookCopy, Home, Library, ListOrdered } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import Image from "next/image";
 
+import { RouteHeading } from "@/components/route-heading";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 
@@ -24,9 +25,9 @@ export default async function NotFound() {
         404<span className="text-primary">.</span>
       </p>
 
-      <h1 className="mt-8 animate-in font-display text-2xl font-normal text-foreground delay-100 duration-700 fill-mode-both fade-in slide-in-from-bottom-3 sm:text-3xl">
+      <RouteHeading className="mt-8 animate-in font-display text-2xl font-normal text-foreground delay-100 duration-700 fill-mode-both fade-in slide-in-from-bottom-3 sm:text-3xl">
         {t("title")}
-      </h1>
+      </RouteHeading>
 
       <p className="mt-3 max-w-md animate-in text-base leading-relaxed text-muted-foreground delay-150 duration-700 fill-mode-both fade-in slide-in-from-bottom-3">
         {t("description")}
@@ -45,7 +46,10 @@ export default async function NotFound() {
         {t("quickLinks")}
       </h2>
 
-      <nav className="mt-4 grid w-full max-w-md animate-in grid-cols-2 gap-3 delay-300 duration-700 fill-mode-both fade-in slide-in-from-bottom-3 sm:flex sm:max-w-none sm:flex-wrap sm:justify-center">
+      <nav
+        aria-label={t("quickLinks")}
+        className="mt-4 grid w-full max-w-md animate-in grid-cols-2 gap-3 delay-300 duration-700 fill-mode-both fade-in slide-in-from-bottom-3 sm:flex sm:max-w-none sm:flex-wrap sm:justify-center"
+      >
         {QUICK_LINKS.map(({ href, icon: Icon, key }) => (
           <Button asChild key={key} variant="outline">
             <Link href={href}>

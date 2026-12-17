@@ -27,6 +27,7 @@ type CharacterHubNotesProps = {
   bookContext: CharacterNotesBookContext;
   bookOptions: readonly { id: string; title: string }[];
   characterId: string;
+  characterTotal: Nullable<number>;
   noteContext: Nullable<NoteCharacterContext>;
   onOpenBooks: () => void;
   onRecover: () => void;
@@ -38,6 +39,7 @@ export function CharacterHubNotes({
   bookContext,
   bookOptions,
   characterId,
+  characterTotal,
   noteContext,
   onOpenBooks,
   onRecover,
@@ -45,6 +47,7 @@ export function CharacterHubNotes({
   unfilteredTotal,
 }: CharacterHubNotesProps) {
   const t = useTranslations("notes.characterTab");
+  const allowsGlobal = bookOptions.length > 1;
 
   if (bookContext.kind === "unavailable") {
     return <CharacterContextRecovery heading={t("title")} onShowAllBooks={onRecover} />;
@@ -55,13 +58,14 @@ export function CharacterHubNotes({
 
   return (
     <CharacterNotesTab
+      characterTotal={characterTotal}
       context={noteCharacterContextForBook({
         bookId: contextBookIdOf(bookContext),
         context: noteContext,
       })}
       contextControl={
         <CharacterBookContextSelect
-          allowsGlobal={bookOptions.length > 1}
+          allowsGlobal={allowsGlobal}
           books={bookOptions}
           onChange={onSelectBook}
           selectedBookId={contextBookIdOf(bookContext)}
@@ -72,6 +76,7 @@ export function CharacterHubNotes({
           }
         />
       }
+      onShowAllBooks={allowsGlobal ? () => onSelectBook(null) : null}
       scope={notesTabScopeOf({ bookContext, characterId })}
       unfilteredTotal={bookContext.kind === "subset" ? null : unfilteredTotal}
     />

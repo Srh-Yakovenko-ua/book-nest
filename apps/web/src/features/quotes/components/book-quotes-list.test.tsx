@@ -27,8 +27,9 @@ const COPY = {
   clearAll: messages.common.filters.clearAll,
   clearSearch: "Очистити пошук",
   emptyBook: "У цій книзі ще немає цитат",
+  emptyCombined: messages.quotes.noResults.title,
   emptyFilters: "За цим фільтром цитат немає",
-  emptySearch: messages.quotes.noResults.title,
+  emptySearch: messages.common.contentState.search.title,
   error: "Не вдалося завантажити цитати",
   loading: "Завантаження цитат...",
   openBooks: "Перейти до книг",
@@ -50,6 +51,20 @@ async function findEmptyState(title: string): Promise<HTMLElement> {
   return container;
 }
 
+function readyState(
+  overrides: Partial<Extract<BookQuotesListState, { kind: "ready" }>> = {},
+): BookQuotesListState {
+  return {
+    allShown: false,
+    canLoadMore: false,
+    isRefreshing: false,
+    kind: "ready",
+    nextPage: "none",
+    quotes: QUOTES,
+    ...overrides,
+  };
+}
+
 function renderList(state: BookQuotesListState) {
   const actions = {
     onAddQuote: vi.fn(),
@@ -65,7 +80,7 @@ function renderList(state: BookQuotesListState) {
 
 describe("BookQuotesList ready", () => {
   it("lays the quotes out in one column, each item tagged with its quote id", () => {
-    renderList({ kind: "ready", nextPage: "none", quotes: QUOTES });
+    renderList(readyState());
 
     const list = screen.getByRole("list");
     const items = within(list).getAllByRole("listitem");
@@ -75,7 +90,7 @@ describe("BookQuotesList ready", () => {
   });
 
   it("renders the embedded card without the book title, author or cover", () => {
-    renderList({ kind: "ready", nextPage: "none", quotes: QUOTES });
+    renderList(readyState());
 
     expect(screen.getByText("Страх — убивця розуму.")).toBeInTheDocument();
     expect(screen.queryByText("Дюна")).not.toBeInTheDocument();
@@ -84,14 +99,38 @@ describe("BookQuotesList ready", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("says when every quote is shown", () => {
-    renderList({ kind: "ready", nextPage: "none", quotes: QUOTES });
+  it("says when every quote of a list longer than one page is shown", () => {
+    renderList(readyState({ allShown: true }));
 
     expect(screen.getByText("Усі цитати показано")).toBeInTheDocument();
   });
 
+  it("says nothing about the end when the quotes fit one page", () => {
+    renderList(readyState());
+
+    expect(screen.queryByText("Усі цитати показано")).not.toBeInTheDocument();
+  });
+
+  it("dims the previous quotes and keeps them out of reach while new criteria load", () => {
+    renderList(readyState({ isRefreshing: true }));
+
+    const region = screen.getByRole("list").parentElement;
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(region).toHaveClass("opacity-60");
+    expect(region).toHaveAttribute("inert");
+  });
+
+  it("leaves the quotes bright and reachable when nothing is loading", () => {
+    renderList(readyState());
+
+    const region = screen.getByRole("list").parentElement;
+    expect(region).toHaveAttribute("aria-busy", "false");
+    expect(region).not.toHaveClass("opacity-60");
+    expect(region).not.toHaveAttribute("inert");
+  });
+
   it("keeps the loaded cards and retries only the next page after it fails", async () => {
-    const { onLoadMore } = renderList({ kind: "ready", nextPage: "error", quotes: QUOTES });
+    const { onLoadMore } = renderList(readyState({ nextPage: "error" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Не вдалося завантажити ще цитати");
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
@@ -134,9 +173,9 @@ describe("BookQuotesList states", () => {
   });
 
   it("clears the search and the filter together when both together match nothing", async () => {
-    const view = renderList({ kind: "empty", reason: "mixed" });
+    const view = renderList({ kind: "empty", reason: "combined" });
 
-    const empty = await findEmptyState(messages.quotes.noResults.title);
+    const empty = await findEmptyState(COPY.emptyCombined);
     await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
 
     expect(view.onClearAll).toHaveBeenCalledOnce();

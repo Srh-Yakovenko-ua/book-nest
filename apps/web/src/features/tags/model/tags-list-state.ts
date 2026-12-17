@@ -2,42 +2,44 @@ import type { TagCatalogListItem, TagQuickFilter } from "@app/shared";
 
 import { TAG_QUICK_FILTER_DEFAULT } from "@app/shared";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type {
+  ContentActivity,
+  ContentQuerySource,
+  EmptyReason,
+  ResolvedContentState,
+} from "@/lib/content-state";
 
-import { infiniteScrollStateOf } from "@/hooks/use-infinite-scroll-sentinel";
+import { assertNever } from "@/lib/assert-never";
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
-export type TagsCatalogSnapshot = {
+export type TagsCatalogSnapshot = ContentQuerySource & {
   data: undefined | { pages: { items: TagCatalogListItem[]; totalCount: number }[] };
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
-  isPlaceholderData: boolean;
 };
+
+export type TagsCatalogView =
+  | { activity: ContentActivity; items: TagCatalogListItem[]; kind: "list" }
+  | { kind: "empty"; variant: TagsEmptyVariant }
+  | { kind: "error" }
+  | { kind: "loading" };
 
 export type TagsCriteria = {
   filter: TagQuickFilter;
   hasAdvancedFilters: boolean;
-  hasContextualCriteria: boolean;
+  hasSearch: boolean;
 };
+
+export type TagsEmptyVariant =
+  "all-used" | "combined" | "filters" | "first-use" | "neutral" | "search";
 
 export type TagsGlobalCounts = {
   totalTagsCount: number;
   unusedCount: number;
 };
 
-export type TagsListState =
-  | { hasFilters: boolean; kind: "contextual-empty" }
-  | {
-      isRefreshing: boolean;
-      items: TagCatalogListItem[];
-      kind: "list";
-      nextPage: InfiniteScrollState;
-    }
-  | { kind: "all-used" }
-  | { kind: "error" }
-  | { kind: "first-use" }
-  | { kind: "loading" };
+export type TagsListState = {
+  catalog: TagsCatalogView;
+  content: ResolvedContentState;
+};
 
 type TagsListStateInput = {
   catalog: TagsCatalogSnapshot;
@@ -50,44 +52,74 @@ export function tagsListState({
   criteria,
   globalCounts,
 }: TagsListStateInput): TagsListState {
-  if (catalog.data === undefined) {
-    return catalog.isPending ? { kind: "loading" } : { kind: "error" };
-  }
+  const items = catalog.data?.pages.flatMap((page) => page.items) ?? [];
+  const content = resolveContentState({
+    base: countEvidence(globalCounts?.totalTagsCount),
+    criteria: {
+      hasFilters: criteria.hasAdvancedFilters || criteria.filter !== TAG_QUICK_FILTER_DEFAULT,
+      hasSearch: criteria.hasSearch,
+    },
+    loadedCount: catalog.data === undefined ? undefined : items.length,
+    pageCount: catalog.data?.pages.length,
+    request: toContentRequest(catalog),
+  });
 
-  const items = catalog.data.pages.flatMap((page) => page.items);
-
-  if (items.length === 0) {
-    if (catalog.isPlaceholderData) return { kind: "loading" };
-    return emptyState(criteria, globalCounts);
-  }
-
-  return {
-    isRefreshing: catalog.isPlaceholderData,
-    items,
-    kind: "list",
-    nextPage: catalog.isPlaceholderData ? "none" : infiniteScrollStateOf(catalog),
-  };
+  return { catalog: catalogView({ content, criteria, globalCounts, items }), content };
 }
 
-function emptyState(
-  criteria: TagsCriteria,
-  globalCounts: TagsGlobalCounts | undefined,
-): TagsListState {
-  const hasAnyCriteria =
-    criteria.hasContextualCriteria || criteria.filter !== TAG_QUICK_FILTER_DEFAULT;
+function catalogView({
+  content,
+  criteria,
+  globalCounts,
+  items,
+}: Omit<TagsListStateInput, "catalog"> & {
+  content: ResolvedContentState;
+  items: TagCatalogListItem[];
+}): TagsCatalogView {
+  const { activity, base } = content;
 
-  if (!hasAnyCriteria || globalCounts?.totalTagsCount === 0) return { kind: "first-use" };
-
-  if (
-    criteria.filter === "unused" &&
-    !criteria.hasContextualCriteria &&
-    globalCounts?.unusedCount === 0
-  ) {
-    return { kind: "all-used" };
+  switch (base.kind) {
+    case "empty":
+      return {
+        kind: "empty",
+        variant: emptyVariant({ criteria, globalCounts, reason: base.reason }),
+      };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      return { activity, items, kind: "list" };
+    default:
+      return assertNever(base);
   }
+}
 
-  return {
-    hasFilters: criteria.hasAdvancedFilters || criteria.filter !== TAG_QUICK_FILTER_DEFAULT,
-    kind: "contextual-empty",
-  };
+function emptyVariant({
+  criteria,
+  globalCounts,
+  reason,
+}: Omit<TagsListStateInput, "catalog"> & { reason: EmptyReason }): TagsEmptyVariant {
+  switch (reason) {
+    case "combined":
+    case "neutral":
+    case "search":
+      return reason;
+    case "contextual":
+      return "neutral";
+    case "filters":
+      return isAllUsed({ criteria, globalCounts }) ? "all-used" : "filters";
+    case "initial":
+      return "first-use";
+    default:
+      return assertNever(reason);
+  }
+}
+
+function isAllUsed({ criteria, globalCounts }: Omit<TagsListStateInput, "catalog">): boolean {
+  return (
+    criteria.filter === "unused" && !criteria.hasAdvancedFilters && globalCounts?.unusedCount === 0
+  );
 }

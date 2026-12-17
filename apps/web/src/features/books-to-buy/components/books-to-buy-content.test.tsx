@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import type { ContentActivity, EmptyReason, ResolvedContentState } from "@/lib/content-state";
+
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
@@ -18,19 +20,37 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const emptyTitle = messages.booksToBuy.empty.title;
-const clearAllLabel = messages.common.filters.clearAll;
+const contentState = messages.common.contentState;
 const clearSearchLabel = messages.common.collection.search.clear;
 
+const IDLE_ACTIVITY: ContentActivity = {
+  allShown: false,
+  canLoadMore: false,
+  pagination: "none",
+  paused: false,
+  refetchFailed: false,
+  update: "idle",
+};
+
+const STATES = {
+  error: { activity: IDLE_ACTIVITY, base: { kind: "error" } },
+  loading: { activity: IDLE_ACTIVITY, base: { kind: "loading", paused: false, reason: "initial" } },
+  ready: { activity: IDLE_ACTIVITY, base: { kind: "ready" } },
+  updatingCriteria: {
+    activity: { ...IDLE_ACTIVITY, update: "updating-criteria" },
+    base: { kind: "ready" },
+  },
+} as const satisfies Record<string, ResolvedContentState>;
+
 type ContentProps = Parameters<typeof BooksToBuyContent>[0];
+
+function emptyBecause(reason: EmptyReason): ResolvedContentState {
+  return { activity: IDLE_ACTIVITY, base: { kind: "empty", reason } };
+}
 
 function renderContent(overrides: Partial<ContentProps> = {}) {
   const props: ContentProps = {
     books: [makeWishlistBook()],
-    hasActiveFilters: false,
-    hasAnyBooks: true,
-    isError: false,
-    isPending: false,
-    isRefreshing: false,
     libraryPresence: { kind: "ready", total: 3 },
     onAddBook: vi.fn(),
     onClearAll: vi.fn(),
@@ -38,6 +58,7 @@ function renderContent(overrides: Partial<ContentProps> = {}) {
     onOpenLibrary: vi.fn(),
     onRetry: vi.fn(),
     retryButtonRef: null,
+    state: STATES.ready,
     ...overrides,
   };
   return renderWithProviders(<BooksToBuyContent {...props} />);
@@ -64,8 +85,18 @@ describe("BooksToBuyContent", () => {
     expect(screen.getByText("Клуб Сімейного Дозвілля")).toBeInTheDocument();
   });
 
+  it("marks the previous rows busy while new criteria load", () => {
+    renderContent({
+      books: [makeWishlistBook({ id: "alpha", title: "Альфа" })],
+      state: STATES.updatingCriteria,
+    });
+
+    const refreshing = screen.getByRole("generic", { busy: true });
+    expect(within(refreshing).getByRole("heading", { name: "Альфа" })).toBeInTheDocument();
+  });
+
   it("shows a busy skeleton while the wishlist is loading", () => {
-    renderContent({ books: [], isPending: true });
+    renderContent({ books: [], state: STATES.loading });
 
     expect(document.querySelector("[aria-busy]")).toBeInTheDocument();
     expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
@@ -73,12 +104,14 @@ describe("BooksToBuyContent", () => {
 
   it("announces an error and retries on demand", async () => {
     const onRetry = vi.fn();
-    renderContent({ books: [], isError: true, onRetry });
+    renderContent({ books: [], onRetry, state: STATES.error });
 
     const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("Не вдалося завантажити")).toBeInTheDocument();
+    expect(within(alert).getByText(messages.booksToBuy.error.title)).toBeInTheDocument();
 
-    await userEvent.click(within(alert).getByRole("button", { name: "Спробувати ще раз" }));
+    await userEvent.click(
+      within(alert).getByRole("button", { name: messages.booksToBuy.error.retry }),
+    );
 
     expect(onRetry).toHaveBeenCalledOnce();
   });
@@ -87,14 +120,14 @@ describe("BooksToBuyContent", () => {
     const onAddBook = vi.fn();
     renderContent({
       books: [],
-      hasAnyBooks: false,
       libraryPresence: { kind: "ready", total: 0 },
       onAddBook,
+      state: emptyBecause("initial"),
     });
 
     expect(screen.getByText(emptyTitle)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Додати книгу" }));
+    await userEvent.click(screen.getByRole("button", { name: messages.booksToBuy.empty.cta }));
 
     expect(onAddBook).toHaveBeenCalledOnce();
   });
@@ -103,61 +136,86 @@ describe("BooksToBuyContent", () => {
     const onOpenLibrary = vi.fn();
     renderContent({
       books: [],
-      hasAnyBooks: false,
       libraryPresence: { kind: "ready", total: 3 },
       onOpenLibrary,
+      state: emptyBecause("initial"),
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Перейти до всіх книг" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.booksToBuy.empty.secondary }),
+    );
 
     expect(onOpenLibrary).toHaveBeenCalledOnce();
   });
 
   it("drops the library path from the empty wishlist when the account has no books", () => {
-    renderContent({ books: [], hasAnyBooks: false, libraryPresence: { kind: "ready", total: 0 } });
+    renderContent({
+      books: [],
+      libraryPresence: { kind: "ready", total: 0 },
+      state: emptyBecause("initial"),
+    });
 
     expect(screen.getByText(emptyTitle)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Перейти до всіх книг" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.booksToBuy.empty.secondary }),
+    ).not.toBeInTheDocument();
   });
 
   it("holds the empty wishlist invitation until the library check answers", () => {
-    renderContent({ books: [], hasAnyBooks: false, libraryPresence: { kind: "pending" } });
+    renderContent({
+      books: [],
+      libraryPresence: { kind: "pending" },
+      state: emptyBecause("initial"),
+    });
 
     expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Додати книгу" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.booksToBuy.empty.cta }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.querySelector("[aria-busy]")).toBeInTheDocument();
   });
 
   it("retries the library check from the empty wishlist when it fails", async () => {
     const retry = vi.fn();
-    renderContent({ books: [], hasAnyBooks: false, libraryPresence: { kind: "error", retry } });
+    renderContent({
+      books: [],
+      libraryPresence: { kind: "error", retry },
+      state: emptyBecause("initial"),
+    });
 
     const alert = screen.getByRole("alert");
-    await userEvent.click(within(alert).getByRole("button", { name: "Спробувати ще раз" }));
+    await userEvent.click(
+      within(alert).getByRole("button", { name: messages.booksToBuy.error.retry }),
+    );
 
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
   });
 
-  it("distinguishes filtered-out results from an empty wishlist", () => {
-    renderContent({ books: [], hasAnyBooks: true });
-
-    expect(screen.getByText("Нічого не знайдено")).toBeInTheDocument();
-    expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
-  });
-
-  it("clears the search and the filters together when nothing matches the filters", async () => {
+  it("names the filters and resets them when nothing matches the filters", async () => {
     const onClearAll = vi.fn();
     const onClearSearch = vi.fn();
-    renderContent({
-      books: [],
-      hasActiveFilters: true,
-      hasAnyBooks: true,
-      onClearAll,
-      onClearSearch,
-    });
+    renderContent({ books: [], onClearAll, onClearSearch, state: emptyBecause("filters") });
 
-    await userEvent.click(screen.getByRole("button", { name: clearAllLabel }));
+    expect(screen.getByText(contentState.filters.title)).toBeInTheDocument();
+    expect(screen.queryByText(emptyTitle)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: contentState.resetFilters }));
+
+    expect(onClearAll).toHaveBeenCalledOnce();
+    expect(onClearSearch).not.toHaveBeenCalled();
+  });
+
+  it("clears every criterion from a search combined with filters that matches nothing", async () => {
+    const onClearAll = vi.fn();
+    const onClearSearch = vi.fn();
+    renderContent({ books: [], onClearAll, onClearSearch, state: emptyBecause("combined") });
+
+    expect(screen.getByText(messages.booksToBuy.noResults.title)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: clearSearchLabel })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: contentState.clearAllCriteria }));
 
     expect(onClearAll).toHaveBeenCalledOnce();
     expect(onClearSearch).not.toHaveBeenCalled();
@@ -166,13 +224,9 @@ describe("BooksToBuyContent", () => {
   it("clears only the search when a search alone matches nothing", async () => {
     const onClearAll = vi.fn();
     const onClearSearch = vi.fn();
-    renderContent({
-      books: [],
-      hasActiveFilters: false,
-      hasAnyBooks: true,
-      onClearAll,
-      onClearSearch,
-    });
+    renderContent({ books: [], onClearAll, onClearSearch, state: emptyBecause("search") });
+
+    expect(screen.getByText(contentState.search.title)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: clearSearchLabel }));
 

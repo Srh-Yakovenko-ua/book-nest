@@ -9,19 +9,21 @@ import { toast } from "sonner";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
+import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { RefreshingRegion } from "@/components/refreshing-region";
 import { Button } from "@/components/ui/button";
 import { focusedElement } from "@/features/character-relationships";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { RosterToolbar } from "../model/characters-roster-toolbar";
 import type { NoResultsReset } from "../model/use-no-results-reset-action";
@@ -33,6 +35,7 @@ import { getCharacterDetailsPath } from "../model/character-routes";
 import {
   CHARACTERS_ROSTER_FILTERS,
   toCharacterBookContext,
+  toRosterVisibility,
 } from "../model/characters-roster-query";
 import { rosterToolbarOf } from "../model/characters-roster-toolbar";
 import { useCharactersRosterQuery } from "../model/use-characters-roster-query";
@@ -51,18 +54,25 @@ type BookCharactersTabProps = {
   onAdd: () => void;
 };
 
+type RosterEmptyProps = Pick<
+  RosterListProps,
+  "addButtonRef" | "hasActiveCriteria" | "noResultsReset" | "onAdd"
+> & {
+  reason: EmptyReason;
+};
+
 type RosterListProps = {
   addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
   bookId: string;
-  characters: ReturnType<typeof useBookCharactersInfinite>;
   hasActiveCriteria: boolean;
-  hasError: boolean;
   items: BookCharacterRosterItem[];
   loadingAnnouncer: CollectionLoadingAnnouncer;
   noResultsReset: NoResultsReset;
   onAdd: () => void;
+  onLoadMore: () => void;
   onRetry: () => void;
   onUnlink: (characterId: string, trigger: Nullable<HTMLElement>) => void;
+  state: ResolvedContentState;
 };
 
 type UnlinkTarget = {
@@ -102,17 +112,28 @@ export function BookCharactersTab({
 
   const rosterItems = (characters.data?.pages ?? []).flatMap((page) => page.items);
   const hasLoadedRoster = characters.data !== undefined;
-  const hasRosterError = characters.isError && !hasLoadedRoster;
-  const isRosterSettled = hasLoadedRoster && !characters.isPlaceholderData;
-  const isEmptyBook = isRosterSettled && rosterItems.length === 0 && !roster.hasActiveCriteria;
   const baseTotal = summary.data?.totalVisibleCharacters;
+  const state = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: roster.hasActiveFilters, hasSearch: roster.hasActiveSearch },
+    loadedCount: hasLoadedRoster ? rosterItems.length : undefined,
+    pageCount: characters.data?.pages.length,
+    request: toContentRequest(characters),
+    visibility: toRosterVisibility(bookContext),
+  });
+  const hasRosterError = state.base.kind === "error";
+  const isRosterSettled =
+    (state.base.kind === "empty" || state.base.kind === "ready") &&
+    state.activity.update !== "updating-criteria";
+  const isEmptyBook = state.base.kind === "empty" && !roster.hasActiveCriteria;
+  const isAddInEmptyState =
+    state.base.kind === "empty" && (state.base.reason === "initial" || !roster.hasActiveCriteria);
   const toolbar = rosterToolbarOf({
     baseTotal,
     hasActiveCriteria: roster.hasActiveCriteria,
-    hasLoadedRoster,
-    hasRosterError,
-    isEmptyBook,
+    state,
   });
+  const showsHeaderAdd = hasRosterError || (toolbar === "ready" && !isAddInEmptyState);
   const resultCounts: CollectionResultCounts = hasRosterError
     ? {}
     : {
@@ -120,6 +141,12 @@ export function BookCharactersTab({
         filteredTotal: characters.data?.pages[0]?.totalCount,
         loadedCount: hasLoadedRoster ? rosterItems.length : undefined,
       };
+  const rosterRefetchError: Nullable<RefetchErrorState> = state.activity.refetchFailed
+    ? {
+        isRetrying: state.activity.update === "refreshing",
+        onRetry: () => void characters.refetch(),
+      }
+    : null;
 
   useEffect(() => {
     if (!isRosterSettled) return;
@@ -173,6 +200,10 @@ export function BookCharactersTab({
     if (summary.isLoadingError) void summary.refetch();
   }
 
+  function loadMoreRoster() {
+    if (state.activity.canLoadMore) void characters.fetchNextPage();
+  }
+
   function requestUnlink(characterId: string, trigger: Nullable<HTMLElement>) {
     unlinkTriggerRef.current = trigger;
     setUnlinkTarget({ characterId, open: true });
@@ -213,7 +244,7 @@ export function BookCharactersTab({
     >
       <DetailSectionHeader
         actions={
-          toolbar === "ready" ? (
+          showsHeaderAdd ? (
             <Button onClick={onAdd} ref={addButtonRef}>
               <UiIcon name="plus" size={16} />
               {tToolbar("add")}
@@ -230,7 +261,7 @@ export function BookCharactersTab({
         toolbar={
           <CharactersToolbar
             onClearAll={clearAllCriteria}
-            results={{ counts: resultCounts, status: collectionResultsStatus(characters) }}
+            results={{ counts: resultCounts, status: contentResultsStatus(state) }}
             roster={roster}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
@@ -241,12 +272,12 @@ export function BookCharactersTab({
         value={toolbar}
       />
 
+      <RefetchErrorBanner state={rosterRefetchError} />
+
       <RosterList
         addButtonRef={addButtonRef}
         bookId={bookId}
-        characters={characters}
         hasActiveCriteria={roster.hasActiveCriteria}
-        hasError={hasRosterError}
         items={rosterItems}
         loadingAnnouncer={toolbar === "hidden" ? "content" : "toolbar"}
         noResultsReset={{
@@ -254,8 +285,10 @@ export function BookCharactersTab({
           onReset: resetFromNoResults,
         }}
         onAdd={onAdd}
+        onLoadMore={loadMoreRoster}
         onRetry={retryRoster}
         onUnlink={requestUnlink}
+        state={state}
       />
 
       {unlinkTarget === null ? null : (
@@ -282,62 +315,92 @@ export function BookCharactersTab({
   );
 }
 
+function RosterEmpty({
+  addButtonRef,
+  hasActiveCriteria,
+  noResultsReset,
+  onAdd,
+  reason,
+}: RosterEmptyProps) {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return <CharactersNoResults reset={noResultsReset} />;
+    case "contextual":
+    case "neutral":
+      return hasActiveCriteria ? (
+        <CharactersNoResults reset={noResultsReset} />
+      ) : (
+        <CharactersEmptyState addRef={addButtonRef} onAdd={onAdd} reach="readingScope" />
+      );
+    case "initial":
+      return <CharactersEmptyState addRef={addButtonRef} onAdd={onAdd} reach="book" />;
+    default:
+      return assertNever(reason);
+  }
+}
+
 function RosterList({
   addButtonRef,
   bookId,
-  characters,
   hasActiveCriteria,
-  hasError,
   items,
   loadingAnnouncer,
   noResultsReset,
   onAdd,
+  onLoadMore,
   onRetry,
   onUnlink,
+  state,
 }: RosterListProps) {
   const t = useTranslations("characters.states");
 
-  if (hasError) {
-    return (
-      <div aria-live="assertive" role="alert">
-        <CharactersErrorState onRetry={onRetry} />
-      </div>
-    );
+  switch (state.base.kind) {
+    case "empty":
+      return (
+        <RosterEmpty
+          addButtonRef={addButtonRef}
+          hasActiveCriteria={hasActiveCriteria}
+          noResultsReset={noResultsReset}
+          onAdd={onAdd}
+          reason={state.base.reason}
+        />
+      );
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return <CharactersErrorState onRetry={onRetry} />;
+    case "loading":
+      return <CharactersRosterSkeleton loadingAnnouncer={loadingAnnouncer} />;
+    case "ready":
+      return (
+        <div className="flex flex-col gap-6">
+          <RefreshingRegion isRefreshing={state.activity.update === "updating-criteria"}>
+            <ul className={CHARACTERS_ROSTER_GRID}>
+              {items.map((character) => (
+                <li className="flex" key={character.id}>
+                  <CharacterCard
+                    bookId={bookId}
+                    character={character}
+                    onUnlink={(trigger) => onUnlink(character.characterId, trigger)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </RefreshingRegion>
+
+          <InfiniteScrollFooter
+            autoLoad={state.activity.canLoadMore}
+            errorLabel={t("loadMoreError")}
+            onLoadMore={onLoadMore}
+            state={state.activity.pagination}
+          />
+        </div>
+      );
+    default:
+      return assertNever(state.base);
   }
-
-  if (characters.isPending || characters.isPlaceholderData) {
-    return <CharactersRosterSkeleton loadingAnnouncer={loadingAnnouncer} />;
-  }
-
-  if (items.length === 0 && !hasActiveCriteria) {
-    return <CharactersEmptyState addRef={addButtonRef} onAdd={onAdd} />;
-  }
-
-  if (items.length === 0) {
-    return <CharactersNoResults reset={noResultsReset} />;
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <ul className={CHARACTERS_ROSTER_GRID}>
-        {items.map((character) => (
-          <li className="flex" key={character.id}>
-            <CharacterCard
-              bookId={bookId}
-              character={character}
-              onUnlink={(trigger) => onUnlink(character.characterId, trigger)}
-            />
-          </li>
-        ))}
-      </ul>
-
-      <InfiniteScrollFooter
-        errorLabel={t("loadMoreError")}
-        onLoadMore={() => void characters.fetchNextPage()}
-        state={toLoadMoreState(characters)}
-      />
-    </div>
-  );
 }
 
 function RosterToolbarSlot({ toolbar, value }: { toolbar: ReactNode; value: RosterToolbar }) {
@@ -360,10 +423,4 @@ function RosterToolbarSlot({ toolbar, value }: { toolbar: ReactNode; value: Rost
     default:
       return assertNever(value);
   }
-}
-
-function toLoadMoreState(characters: RosterListProps["characters"]): InfiniteScrollState {
-  if (characters.isFetchNextPageError) return "error";
-  if (!characters.hasNextPage) return "none";
-  return characters.isFetching ? "loading" : "idle";
 }

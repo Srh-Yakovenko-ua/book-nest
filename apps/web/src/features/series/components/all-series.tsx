@@ -12,7 +12,14 @@ import { useGenres } from "@/features/genres";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { formatNumber } from "@/lib/format";
 
 import { useSeriesList } from "../api/use-series-list";
@@ -22,7 +29,11 @@ import {
   SERIES_LIST_LAYOUTS,
   type SeriesAttentionReason,
 } from "../model/series-derive";
-import { toSeriesAdvancedFilters, toSeriesFilterPatch } from "../model/series-query";
+import {
+  hasActiveSeriesSearch,
+  toSeriesAdvancedFilters,
+  toSeriesFilterPatch,
+} from "../model/series-query";
 import { useSeriesFilterChips } from "../model/use-series-filter-chips";
 import { useSeriesQuery } from "../model/use-series-query";
 import { AllSeriesView } from "./all-series-view";
@@ -53,23 +64,7 @@ export function AllSeries() {
 
   const seriesQuery = useSeriesQuery();
   const seriesList = useSeriesList(seriesQuery.listParams);
-  const {
-    data,
-    fetchNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isLoadingError,
-    isPending,
-    isPlaceholderData,
-    isRefetchError,
-    isRefetching,
-    refetch,
-  } = seriesList;
-  const listFetchError = isFetchNextPageError
-    ? { isRetrying: isFetchingNextPage, onRetry: () => void fetchNextPage() }
-    : isRefetchError
-      ? { isRetrying: isRefetching, onRetry: () => void refetch() }
-      : null;
+  const { data, fetchNextPage, isPending, refetch } = seriesList;
   const overview = useSeriesOverview();
   const genres = useGenres();
 
@@ -92,20 +87,39 @@ export function AllSeries() {
     void seriesQuery.setState({ attention: value });
   const setTab = (value: (typeof state)["tab"]) => void seriesQuery.setState({ tab: value });
 
+  const overviewData = overview.data;
   const visibleSeries = (data?.pages ?? []).flatMap((page) => page.items);
   const items = visibleSeries;
-  const totalSeries = overview.data?.totalSeries ?? 0;
-  const attentionCounts = overview.data?.attentionCounts ?? EMPTY_ATTENTION_COUNTS;
-  const unfinishedCount = overview.data?.unfinishedSeries ?? 0;
-  const almostReadSeries = overview.data?.almostRead ?? [];
-  const hasAnySeries = totalSeries > 0 || items.length > 0;
+  const attentionCounts = overviewData?.attentionCounts ?? EMPTY_ATTENTION_COUNTS;
+  const almostReadSeries = overviewData?.almostRead ?? [];
   const hasActiveQuery = seriesQuery.hasActiveQuery;
+  const listState = resolveContentState({
+    base: countEvidence(overviewData?.totalSeries),
+    context: tab === "unfinished" ? countEvidence(overviewData?.unfinishedSeries) : undefined,
+    criteria: {
+      hasFilters: seriesQuery.activeFilterCount > 0,
+      hasSearch: hasActiveSeriesSearch(state),
+    },
+    loadedCount: data === undefined ? undefined : visibleSeries.length,
+    pageCount: data?.pages.length,
+    request: toContentRequest(seriesList),
+  });
+  const listFailed = listState.base.kind === "error";
+  const summaryOwner = summaryErrorOwner({
+    listFailed,
+    summaryFailed: overview.isLoadingError,
+  });
   const seriesChrome = collectionChrome({
-    baseTotal: overview.data?.totalSeries,
+    baseTotal: overviewData?.totalSeries,
     hasQuery: hasActiveQuery,
   });
+  const toolbarChrome = collectionChrome({
+    baseTotal: overviewData?.totalSeries,
+    hasQuery: hasActiveQuery,
+    initialError: listFailed,
+  });
   const tabBaseTotal =
-    tab === "unfinished" ? overview.data?.unfinishedSeries : overview.data?.totalSeries;
+    tab === "unfinished" ? overviewData?.unfinishedSeries : overviewData?.totalSeries;
 
   const authorNameById = new Map<string, string>();
   for (const series of items) {
@@ -138,8 +152,6 @@ export function AllSeries() {
     setState: seriesQuery.setState,
   });
 
-  const overviewData = overview.data;
-
   const totalBreakdownMicrofact = ((): ReactNode => {
     if (overviewData === undefined || overviewData.totalSeries === 0) return undefined;
     return (
@@ -165,8 +177,10 @@ export function AllSeries() {
   })();
 
   const booksReadOfTotalMicrofact = ((): ReactNode => {
-    if (overviewData === undefined || overviewData.booksInSeries === 0) return undefined;
-    const finished = overviewData.finishedBooksInSeries ?? 0;
+    const finished = overviewData?.finishedBooksInSeries;
+    if (overviewData === undefined || overviewData.booksInSeries === 0 || finished === undefined) {
+      return undefined;
+    }
     return (
       <span className="block truncate">
         {t("booksReadOfTotal", {
@@ -182,40 +196,43 @@ export function AllSeries() {
     detailed: t(`mobile.detailed.${key}`),
   });
 
-  const summaryCards: SummaryCard[] = [
-    {
-      icon: "layers",
-      iconTone: "primary",
-      label: t("total"),
-      microfact: totalBreakdownMicrofact,
-      mobileLabels: mobileLabels("total"),
-      value: overview.data?.totalSeries ?? 0,
-    },
-    {
-      icon: "check-circle",
-      iconTone: "success",
-      label: t("fullyRead"),
-      microfact: fullyReadPercentMicrofact,
-      mobileLabels: mobileLabels("fullyRead"),
-      value: overview.data?.fullyReadSeries ?? 0,
-    },
-    {
-      icon: "book",
-      iconTone: "info",
-      label: t("unfinished"),
-      microfact: booksLeftMicrofact,
-      mobileLabels: mobileLabels("unfinished"),
-      value: overview.data?.unfinishedSeries ?? 0,
-    },
-    {
-      icon: "library",
-      iconTone: "primary",
-      label: t("booksInSeries"),
-      microfact: booksReadOfTotalMicrofact,
-      mobileLabels: mobileLabels("booksInSeries"),
-      value: overview.data?.booksInSeries ?? 0,
-    },
-  ];
+  const summaryCards: SummaryCard[] =
+    overviewData === undefined
+      ? []
+      : [
+          {
+            icon: "layers",
+            iconTone: "primary",
+            label: t("total"),
+            microfact: totalBreakdownMicrofact,
+            mobileLabels: mobileLabels("total"),
+            value: overviewData.totalSeries,
+          },
+          {
+            icon: "check-circle",
+            iconTone: "success",
+            label: t("fullyRead"),
+            microfact: fullyReadPercentMicrofact,
+            mobileLabels: mobileLabels("fullyRead"),
+            value: overviewData.fullyReadSeries,
+          },
+          {
+            icon: "book",
+            iconTone: "info",
+            label: t("unfinished"),
+            microfact: booksLeftMicrofact,
+            mobileLabels: mobileLabels("unfinished"),
+            value: overviewData.unfinishedSeries,
+          },
+          {
+            icon: "library",
+            iconTone: "primary",
+            label: t("booksInSeries"),
+            microfact: booksReadOfTotalMicrofact,
+            mobileLabels: mobileLabels("booksInSeries"),
+            value: overviewData.booksInSeries,
+          },
+        ];
 
   function clearAll() {
     setSearchResetKey((key) => key + 1);
@@ -233,7 +250,7 @@ export function AllSeries() {
   }
 
   const seriesResults: SeriesResults = {
-    counts: isLoadingError
+    counts: listFailed
       ? {}
       : {
           baseTotal: tabBaseTotal,
@@ -241,58 +258,70 @@ export function AllSeries() {
           loadedCount: visibleSeries.length,
         },
     hasCriteria: hasActiveQuery,
-    status: collectionResultsStatus(seriesList),
+    status: contentResultsStatus(listState),
   };
+
+  const sidebarVisible = seriesChrome.showTools && summaryOwner === "none";
 
   return (
     <>
       <AllSeriesView
         createButtonRef={createButtonRef}
-        hasActiveFilters={seriesQuery.activeFilterCount > 0}
-        hasActiveQuery={hasActiveQuery}
-        hasAnySeries={hasAnySeries}
-        isError={isLoadingError}
-        isPending={isPending}
-        isRefreshing={isPlaceholderData}
+        listState={listState}
         onAddBook={() => router.push("/books/new")}
         onClearAll={clearAllFromNoResults}
         onClearSearch={clearSearchFromNoResults}
         onCreateSeries={() => setDialogOpen(true)}
+        onLoadMore={() => {
+          if (listState.activity.canLoadMore) void fetchNextPage();
+        }}
         onOverviewRetry={() => void overview.refetch()}
-        onRetry={() => void refetch()}
+        onRetry={() => retryFailedQueries([seriesList, overview])}
         onShowAll={() => setTab("all")}
         onTabChange={setTab}
-        refetchError={listFetchError}
-        series={visibleSeries}
-        sidebar={
-          <SeriesSidebar
-            activeAttention={attentionFilter}
-            almostReadSeries={almostReadSeries}
-            attentionCounts={attentionCounts}
-            attentionLoading={isPending}
-            isError={overview.isLoadingError}
-            isLoading={overview.isPending}
-            onAttentionSelect={setAttentionFilter}
-            onRetry={() => void overview.refetch()}
-            overview={overview.data}
-          />
+        refetchError={
+          listState.activity.refetchFailed
+            ? {
+                isRetrying: listState.activity.update === "refreshing",
+                onRetry: () => void refetch(),
+              }
+            : null
         }
-        summaryCards={seriesChrome.showMetrics ? summaryCards : null}
-        summaryError={overview.isLoadingError}
+        series={visibleSeries}
+        showTabs={seriesChrome.showTools}
+        showToolbar={toolbarChrome.showTools}
+        sidebar={
+          sidebarVisible ? (
+            <SeriesSidebar
+              activeAttention={attentionFilter}
+              almostReadSeries={almostReadSeries}
+              attentionCounts={attentionCounts}
+              isLoading={overview.isPending}
+              onAttentionSelect={setAttentionFilter}
+              overview={overviewData}
+            />
+          ) : null
+        }
+        summaryCards={
+          seriesChrome.showMetrics && summaryOwner !== "collection" ? summaryCards : null
+        }
+        summaryError={summaryOwner === "summary"}
         summaryLoading={overview.isPending}
         summaryMobileAction={
           <SeriesOverviewPanel
             activeAttention={attentionFilter}
             almostReadSeries={almostReadSeries}
             attentionCounts={attentionCounts}
-            attentionLoading={isPending}
-            isError={overview.isLoadingError}
             isLoading={overview.isPending}
             onAttentionSelect={setAttentionFilter}
-            onRetry={() => void overview.refetch()}
-            overview={overview.data}
+            overview={overviewData}
             summaryCards={summaryCards}
           />
+        }
+        summaryRefetchError={
+          overview.isRefetchError
+            ? { isRetrying: overview.isFetching, onRetry: () => void overview.refetch() }
+            : null
         }
         tab={tab}
         toolbar={
@@ -315,7 +344,7 @@ export function AllSeries() {
             view={view}
           />
         }
-        unfinishedCount={unfinishedCount}
+        unfinishedCount={overviewData?.unfinishedSeries}
         view={view}
       />
       <CreateSeriesDialog

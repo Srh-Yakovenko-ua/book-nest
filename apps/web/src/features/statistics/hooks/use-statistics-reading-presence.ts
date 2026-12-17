@@ -9,6 +9,7 @@ import type {
   StatisticsPresenceSignal,
   StatisticsReadingPresence,
 } from "../model/statistics-reading-presence";
+import type { StatisticsScopeState } from "../model/statistics-scope-state";
 
 import { useReadingStatisticsOverview } from "../api/use-reading-statistics-overview";
 import {
@@ -16,6 +17,7 @@ import {
   resolveStatisticsReadingPresence,
   STATISTICS_ALL_TIME_OVERVIEW_PARAMS,
 } from "../model/statistics-reading-presence";
+import { toStatisticsScopeState } from "../model/statistics-scope-state";
 
 export function useStatisticsReadingPresence({
   selected,
@@ -30,18 +32,17 @@ export function useStatisticsReadingPresence({
   const library = useLibraryPresence();
 
   return resolveStatisticsReadingPresence({
-    allTime: toAllTimeOverview(allTimeQuery),
+    allTime: toAllTimeOverview(toStatisticsScopeState({ query: allTimeQuery })),
     library,
     selected,
     signal,
   });
 }
 
-function toAllTimeOverview(query: {
-  data: ReadingStatisticsOverview | undefined;
-  isError: boolean;
-}): StatisticsAllTimeOverview {
-  if (query.data !== undefined) return { kind: "ready", overview: query.data };
-  if (query.isError) return { kind: "error" };
+function toAllTimeOverview(
+  scope: StatisticsScopeState<ReadingStatisticsOverview>,
+): StatisticsAllTimeOverview {
+  if (scope.data !== undefined) return { kind: "ready", overview: scope.data };
+  if (scope.isInitialError) return { kind: "error", retry: scope.retry };
   return { kind: "pending" };
 }

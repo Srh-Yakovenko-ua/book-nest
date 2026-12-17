@@ -2,12 +2,14 @@
 
 import { useTranslations } from "next-intl";
 
+import { EntityUnavailableState } from "@/components/entity-unavailable-state";
 import { UiIcon } from "@/components/icons";
 import { Illustration } from "@/components/illustration";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { entityAvailabilityOf } from "@/lib/content-state";
 
 import { usePublisherDetails } from "../api/use-publisher-details";
 import { PublisherDetailsView } from "./publisher-details-view";
@@ -20,36 +22,58 @@ const STAT_SKELETON_KEYS = ["books", "read", "wishlist", "rating"] as const;
 
 export function PublisherDetails({ id }: PublisherDetailsProps) {
   const t = useTranslations("publishers.details.states");
-  const { data: details, error, isFetching, refetch } = usePublisherDetails(id);
+  const {
+    data: details,
+    error,
+    isFetching,
+    isRefetchError,
+    isRefetching,
+    refetch,
+  } = usePublisherDetails(id);
 
-  if (details !== undefined) return <PublisherDetailsView details={details} />;
+  if (entityAvailabilityOf(error) !== "available") {
+    return (
+      <EntityUnavailableState
+        description={t("notFoundDescription")}
+        headingLevel={1}
+        recoveryHref="/publishers"
+        recoveryLabel={t("back")}
+        title={t("notFoundTitle")}
+      />
+    );
+  }
+
+  if (details !== undefined) {
+    return (
+      <div className="flex flex-col gap-6">
+        <RefetchErrorBanner
+          state={
+            isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
+          }
+        />
+        <PublisherDetailsView details={details} />
+      </div>
+    );
+  }
 
   if (error === null) return <PublisherDetailsSkeleton label={t("loading")} />;
-
-  const isNotFound = isApiErrorStatus(error, HTTP_STATUS.notFound);
 
   return (
     <div
       className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-16 text-center motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
       role="alert"
     >
-      <Illustration name={isNotFound ? "error-not-found" : "error-generic"} size="sm" />
+      <Illustration name="error-generic" size="sm" />
       <div className="flex flex-col gap-2">
-        <h1 className="font-heading text-xl font-medium text-ink">
-          {isNotFound ? t("notFoundTitle") : t("errorTitle")}
-        </h1>
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {isNotFound ? t("notFoundDescription") : t("errorDescription")}
-        </p>
+        <h1 className="font-heading text-xl font-medium text-ink">{t("errorTitle")}</h1>
+        <p className="text-sm leading-relaxed text-muted-foreground">{t("errorDescription")}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {isNotFound ? null : (
-          <Button disabled={isFetching} onClick={() => void refetch()}>
-            <UiIcon name="refresh" size={16} />
-            {t("retry")}
-          </Button>
-        )}
-        <Button asChild variant={isNotFound ? "default" : "secondary"}>
+        <Button disabled={isFetching} onClick={() => void refetch()}>
+          <UiIcon name="refresh" size={16} />
+          {t("retry")}
+        </Button>
+        <Button asChild variant="secondary">
           <Link href="/publishers">
             <UiIcon name="arrow-left" size={16} />
             {t("back")}

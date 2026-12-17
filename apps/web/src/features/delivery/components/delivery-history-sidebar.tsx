@@ -19,6 +19,11 @@ import { DeliveryLatestReceiptCard } from "./delivery-latest-receipt-card";
 import { DeliverySeriesOutcomeBlock } from "./delivery-series-outcome-block";
 import { DeliveryUnreadReceivedBlock } from "./delivery-unread-received-block";
 
+export type DeliveryLatestReceiptState =
+  | { kind: "loading" }
+  | { kind: "ready"; model: Nullable<DeliveryLatestReceiptCardModel> }
+  | { kind: "unavailable" };
+
 type DeliveryHistoryCancelledBlocksProps = {
   followUp: Nullable<CancelledFollowUpView>;
   isError: boolean;
@@ -28,8 +33,7 @@ type DeliveryHistoryCancelledBlocksProps = {
 
 type DeliveryHistoryReceivedBlocksProps = {
   isOutcomeLoading: boolean;
-  isReceiptLoading: boolean;
-  latestReceipt: Nullable<DeliveryLatestReceiptCardModel>;
+  latestReceipt: DeliveryLatestReceiptState;
   onRevealLatestReceipt: () => void;
   outcome: Nullable<BookOrderHistoryOutcomeView>;
   revealResetsFilters: boolean;
@@ -59,7 +63,6 @@ export function DeliveryHistoryCancelledBlocks({
 
 export function DeliveryHistoryReceivedBlocks({
   isOutcomeLoading,
-  isReceiptLoading,
   latestReceipt,
   onRevealLatestReceipt,
   outcome,
@@ -67,12 +70,14 @@ export function DeliveryHistoryReceivedBlocks({
 }: DeliveryHistoryReceivedBlocksProps) {
   return (
     <>
-      <DeliveryLatestReceiptCard
-        isLoading={isReceiptLoading}
-        model={latestReceipt}
-        onReveal={onRevealLatestReceipt}
-        resetsFilters={revealResetsFilters}
-      />
+      {latestReceipt.kind === "unavailable" ? null : (
+        <DeliveryLatestReceiptCard
+          isLoading={latestReceipt.kind === "loading"}
+          model={latestReceipt.kind === "ready" ? latestReceipt.model : null}
+          onReveal={onRevealLatestReceipt}
+          resetsFilters={revealResetsFilters}
+        />
+      )}
       <DeliveryUnreadReceivedBlock
         isLoading={isOutcomeLoading}
         unreadReceived={outcome?.unreadReceived ?? null}

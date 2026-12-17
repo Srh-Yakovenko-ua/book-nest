@@ -4,12 +4,14 @@ import type { BookView, FavoritesSummaryView, LibraryQuickCounts } from "@app/sh
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { bookKeys } from "../api/book-keys";
 import { makeBookView } from "./book-details.fixtures";
 import { FavoritesView } from "./favorites-view";
 
@@ -231,6 +233,23 @@ describe("FavoritesView summary error", () => {
     expect(alert).toHaveTextContent(summaryError.title);
     expect(within(alert).getByRole("button", { name: summaryError.retry })).toBeInTheDocument();
     expect(screen.queryByText(messages.favorites.summary.total)).not.toBeInTheDocument();
+  });
+
+  it("keeps the last summary values with one refresh notice when the summary refetch fails", async () => {
+    let summaryFails = false;
+    mockApi(() =>
+      summaryFails ? jsonResponse({ message: "boom" }, 500) : jsonResponse(FAVORITES_SUMMARY),
+    );
+    const { queryClient } = renderFavorites();
+    await waitFor(() => expect(screen.getAllByText("47").length).toBeGreaterThan(0));
+
+    summaryFails = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: bookKeys.favoritesSummary }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(screen.getAllByText("47").length).toBeGreaterThan(0);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
   });
 });
 

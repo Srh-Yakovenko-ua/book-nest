@@ -27,6 +27,7 @@ const viewport = mockIntersectionObserver();
 
 const archive = messages.notes.archive;
 const clearAll = messages.common.filters.clearAll;
+const contentState = messages.common.contentState;
 
 const LOADED_NOTE = makeBookNote({ id: "note-1", text: "Завантажена нотатка." });
 const NEXT_PAGE_NOTE = makeBookNote({ id: "note-2", text: "Нотатка з наступної сторінки." });
@@ -131,6 +132,20 @@ describe("NotesArchiveContent", () => {
     expect(onClearFilters).toHaveBeenCalledOnce();
   });
 
+  it("offers to clear every criterion when the search and the filters together leave nothing", async () => {
+    const { onClearFilters, onClearSearch } = renderContent({ kind: "empty", reason: "combined" });
+
+    expect(screen.getByText(contentState.combined.title)).toBeInTheDocument();
+    expect(screen.getByText(contentState.combined.description)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: archive.toolbar.searchClear }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: contentState.clearAllCriteria }));
+
+    expect(onClearFilters).toHaveBeenCalledOnce();
+    expect(onClearSearch).not.toHaveBeenCalled();
+  });
+
   it("explains why the character filter leaves no spoiler notes", async () => {
     const { onClearFilters } = renderContent({ kind: "empty", reason: "spoilerCharacters" });
 
@@ -171,6 +186,28 @@ describe("NotesArchiveContent", () => {
     viewport.enterViewport();
 
     expect(onLoadMore).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the next page alone at the sentinel while auto loading is held", () => {
+    const handlers = {
+      onAddNote: vi.fn(),
+      onClearFilters: vi.fn(),
+      onClearSearch: vi.fn(),
+      onLoadMore: vi.fn(),
+      onRetry: vi.fn(),
+    };
+    renderWithProviders(
+      <NotesArchiveContent
+        {...handlers}
+        autoLoad={false}
+        state={readyState({ nextPage: "idle" })}
+        view="grid"
+      />,
+    );
+
+    viewport.enterViewport();
+
+    expect(handlers.onLoadMore).not.toHaveBeenCalled();
   });
 
   it("announces the next page instead of asking for it again while it loads", () => {
@@ -248,12 +285,7 @@ describe("NotesArchiveContent", () => {
 
 describe("NotesArchiveContent in the book notes tab", () => {
   function BookNotesContent(props: Omit<ComponentProps<typeof NotesArchiveContent>, "emptyCopy">) {
-    return (
-      <NotesArchiveContent
-        {...props}
-        emptyCopy={useBookNotesEmptyCopy({ hasFiltersBesidesSearch: false })}
-      />
-    );
+    return <NotesArchiveContent {...props} emptyCopy={useBookNotesEmptyCopy()} />;
   }
 
   function bookHandlers() {
@@ -376,11 +408,10 @@ describe("NotesArchiveContent in the book notes tab", () => {
     expect(firstNewItem?.contains(document.activeElement)).toBe(true);
   });
 
-  it("invites the first note for this book", async () => {
-    const handlers = bookHandlers();
+  it("tells a book without notes it has none and leaves the add action to the tab header", () => {
     renderWithProviders(
       <BookNotesContent
-        {...handlers}
+        {...bookHandlers()}
         state={{ kind: "empty", reason: "library" }}
         view="embedded"
       />,
@@ -388,9 +419,7 @@ describe("NotesArchiveContent in the book notes tab", () => {
 
     expect(screen.getByText("У цієї книги ще немає нотаток.")).toBeInTheDocument();
     expect(screen.queryByText(archive.empty.title)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Додати нотатку" }));
-
-    expect(handlers.onAddNote).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Додати нотатку" })).not.toBeInTheDocument();
   });
 
   it("clears only the search when the search finds nothing", async () => {
@@ -421,6 +450,24 @@ describe("NotesArchiveContent in the book notes tab", () => {
     );
 
     expect(screen.getByText(messages.notes.bookTab.emptyFilters.title)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: clearAll }));
+
+    expect(handlers.onClearFilters).toHaveBeenCalledOnce();
+    expect(handlers.onClearSearch).not.toHaveBeenCalled();
+  });
+
+  it("resets every criterion when the search and the filters together leave nothing", async () => {
+    const handlers = bookHandlers();
+    renderWithProviders(
+      <BookNotesContent
+        {...handlers}
+        state={{ kind: "empty", reason: "combined" }}
+        view="embedded"
+      />,
+    );
+
+    expect(screen.getByText(messages.notes.bookTab.emptyCriteria.title)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Очистити пошук" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: clearAll }));
 
     expect(handlers.onClearFilters).toHaveBeenCalledOnce();

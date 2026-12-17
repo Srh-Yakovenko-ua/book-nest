@@ -27,6 +27,7 @@ import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
 
+import { notesKeys } from "../api/notes-keys";
 import { makeBookNote, makeSeriesNote } from "../model/notes.fixtures";
 import { NotesArchiveView } from "./notes-archive-view";
 
@@ -75,6 +76,8 @@ const ARCHIVE_NOTE_TEXT = {
   books: "Нотатка з архіву книг.",
   series: "Нотатка з архіву серій.",
 } as const;
+
+const CONTENT_STATE = messages.common.contentState;
 
 const FILTERS = messages.common.filters;
 
@@ -738,6 +741,25 @@ describe("NotesArchiveView contextual column", () => {
     await waitFor(() => expect(overviewRequests("books")).toHaveLength(1));
     await waitFor(() => expect(contextualPlaceholder()).toBeNull());
   });
+
+  it("keeps the overview with one refresh notice in the column when its refetch fails", async () => {
+    let overviewFails = false;
+    mockArchive("books", {
+      overview: () =>
+        overviewFails ? failure(500)() : json({ memoryNote: BOOK_MEMORY, postFinish: null })(),
+    });
+    const { queryClient } = renderArchive("books");
+    expect(
+      await (await findSidebar()).findByRole("region", { name: "Згадати нотатку" }),
+    ).toBeInTheDocument();
+
+    overviewFails = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: notesKeys.bookOverview() }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(sidebar().getByRole("region", { name: "Згадати нотатку" })).toBeInTheDocument();
+  });
 });
 
 describe("NotesArchiveView rediscovery retry", () => {
@@ -987,16 +1009,20 @@ describe("NotesArchiveView empty base", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the toolbar so a search that found nothing can be changed", async () => {
+  it("keeps the toolbar and one create action when a search runs over an archive without notes", async () => {
     mockEmptyArchive("books");
     renderArchive("books", "?q=дракон");
 
     expect(
-      await screen.findByRole("heading", { name: archive.emptySearch.title }),
+      await screen.findByRole("heading", { name: archive.books.empty.title }),
     ).toBeInTheDocument();
     await waitForEmptyBaseChrome("books");
 
     expect(screen.getByLabelText(archive.books.searchLabel)).toHaveValue("дракон");
+    expect(
+      screen.queryByRole("heading", { name: archive.emptySearch.title }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: archive.addNote })).toHaveLength(1);
   });
 
   it("shows the error state when the library check fails and retries that check", async () => {
@@ -1050,6 +1076,57 @@ describe("NotesArchiveView empty base", () => {
   });
 });
 
+describe("NotesArchiveView load failures", () => {
+  const archive = messages.notes.archive;
+
+  it("keeps a cached empty archive with the refresh banner when a refetch fails", async () => {
+    let listAttempts = 0;
+    mockArchive("books", {
+      list: () => {
+        listAttempts += 1;
+        return listAttempts === 1 ? json(notesPage([]))() : failure(500)();
+      },
+    });
+    const { queryClient } = renderArchive("books");
+
+    expect(
+      await screen.findByRole("heading", { name: archive.books.empty.title }),
+    ).toBeInTheDocument();
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: notesKeys.archivePart("books", "list") }),
+    );
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: archive.books.empty.title })).toBeInTheDocument();
+    expect(screen.queryByText(messages.notes.states.errorTitle)).not.toBeInTheDocument();
+  });
+
+  it("shows one error when the notes and the summary both fail and asks for both again", async () => {
+    let failing = true;
+    mockArchive("books", {
+      list: () => (failing ? failure(500)() : json(notesPage([archiveBookNote()]))()),
+      summary: () => (failing ? failure(500)() : json(BOOK_SUMMARY)()),
+    });
+    const { queryClient } = renderArchive("books");
+    await waitFor(() =>
+      expect(queryClient.getQueryState(notesKeys.archiveSummary("books"))?.status).toBe("error"),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(messages.notes.states.errorTitle);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+
+    failing = false;
+    await userEvent.click(within(alert).getByRole("button", { name: messages.notes.states.retry }));
+
+    expect(await screen.findByText(ARCHIVE_NOTE_TEXT.books)).toBeInTheDocument();
+    await waitFor(() => expect(summaryCards().length).toBeGreaterThan(0));
+    expect(requestsTo("/api/notes/books/summary")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("NotesArchiveView empty results", () => {
   const archive = messages.notes.archive;
 
@@ -1074,8 +1151,11 @@ describe("NotesArchiveView empty results", () => {
     });
     renderArchive("books", "?q=дракон&category=plot");
 
-    await screen.findByRole("heading", { name: archive.emptySearch.title });
-    await userEvent.click(lastButtonNamed(FILTERS.clearAll));
+    await screen.findByRole("heading", { name: CONTENT_STATE.combined.title });
+    expect(
+      screen.queryByRole("heading", { name: archive.emptySearch.title }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(lastButtonNamed(CONTENT_STATE.clearAllCriteria));
 
     await screen.findByText(ARCHIVE_NOTE_TEXT.books);
     await waitFor(() => expect(screen.getByLabelText(archive.books.searchLabel)).toHaveFocus());

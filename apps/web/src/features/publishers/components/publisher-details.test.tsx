@@ -165,8 +165,36 @@ describe("PublisherDetails", () => {
 
     await queryClient.refetchQueries({ queryKey: publisherKeys.detail("publisher-1") });
 
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Vivat" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("replaces the loaded publisher with the not-found panel when a refetch returns 404", async () => {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(
+      publisherKeys.detail("publisher-1"),
+      makePublisherDetail({ name: "Vivat" }),
+    );
+    respondToDetail = () => Promise.resolve(jsonResponse({ message: "not found" }, 404));
+
+    renderWithProviders(
+      <NuqsTestingAdapter>
+        <PublisherDetails id="publisher-1" />
+      </NuqsTestingAdapter>,
+      { queryClient },
+    );
+
+    await queryClient.refetchQueries({ queryKey: publisherKeys.detail("publisher-1") });
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Vivat" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Додати книгу" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: states.back })).toHaveAttribute("href", "/publishers");
+    expect(screen.queryByRole("button", { name: states.retry })).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
   });
 });
 

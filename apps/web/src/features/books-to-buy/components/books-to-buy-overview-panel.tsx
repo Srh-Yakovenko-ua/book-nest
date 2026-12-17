@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
@@ -17,9 +19,9 @@ import type { WishlistBestOffer } from "../model/books-to-buy-derive";
 import { WishlistBestOffersBlock, WishlistUnsetOwnershipBlock } from "./books-to-buy-sidebar";
 
 type BooksToBuyOverviewPanelProps = {
-  bestOffers: WishlistBestOffer[];
+  bestOffers: Nullable<WishlistBestOffer[]>;
   isLoading: boolean;
-  summaryCards: SummaryCard[];
+  summaryCards: Nullable<SummaryCard[]>;
 };
 
 export function BooksToBuyOverviewPanel({
@@ -31,24 +33,29 @@ export function BooksToBuyOverviewPanel({
   const tDetails = useTranslations("booksToBuy.summary.mobile");
   const panel = useMobilePageOverviewPanel();
 
-  const tabs: MobilePageOverviewTab[] = [
-    {
-      content: <SummaryDetails cards={summaryCards} title={tDetails("title")} />,
-      id: "overview",
-      label: t("tabs.overview"),
-    },
-    {
-      badge: bestOffers.length,
-      content: <WishlistBestOffersBlock bestOffers={bestOffers} isLoading={isLoading} />,
-      id: "offers",
-      label: t("tabs.offers"),
-    },
-    {
-      content: <WishlistUnsetOwnershipBlock />,
-      id: "attention",
-      label: t("tabs.attention"),
-    },
-  ];
+  const summaryTab: Nullable<MobilePageOverviewTab> =
+    summaryCards === null
+      ? null
+      : {
+          content: <SummaryDetails cards={summaryCards} title={tDetails("title")} />,
+          id: "overview",
+          label: t("tabs.overview"),
+        };
+  const offersTab: Nullable<MobilePageOverviewTab> =
+    bestOffers === null
+      ? null
+      : {
+          badge: bestOffers.length,
+          content: <WishlistBestOffersBlock bestOffers={bestOffers} isLoading={isLoading} />,
+          id: "offers",
+          label: t("tabs.offers"),
+        };
+  const attentionTab: MobilePageOverviewTab = {
+    content: <WishlistUnsetOwnershipBlock />,
+    id: "attention",
+    label: t("tabs.attention"),
+  };
+  const tabs = [summaryTab, offersTab, attentionTab].filter((tab) => tab !== null);
 
   return (
     <>

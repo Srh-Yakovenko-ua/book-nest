@@ -40,29 +40,32 @@ type GraphGuidedStartView = "person" | "tree";
 
 export function GraphGuidedStart({ book, onChoose, pickerFocus, view }: GraphGuidedStartProps) {
   const t = useTranslations("relationships.workspace.guided");
-  const summary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
+  const tScope = useTranslations("relationships.workspace.states.readingScope");
+  const bookContext = toCharacterBookContext(book);
+  const summary = useBookCharacterSummary(book.id, bookContext);
 
-  if (summary.isError) {
-    return (
+  if (summary.data === undefined) {
+    return summary.isError ? (
       <GraphWorkspaceMessage
         action={{ label: t("retry"), onClick: () => void summary.refetch() }}
         description={t("errorDescription")}
         title={t("errorTitle")}
       />
+    ) : (
+      <GuidedStartLoading />
     );
   }
 
-  if (summary.data?.totalVisibleCharacters === 0) {
+  if (summary.data.totalVisibleCharacters === 0) {
+    const isReadingScoped = bookContext.contextBookId !== undefined;
     return (
       <GraphWorkspaceMessage
-        description={t("noCharactersDescription")}
+        description={isReadingScoped ? tScope("description") : t("noCharactersDescription")}
         link={{ href: getBookCharactersListPath(book.id), label: t("toCharacters") }}
-        title={t("noCharactersTitle")}
+        title={isReadingScoped ? tScope("title") : t("noCharactersTitle")}
       />
     );
   }
-
-  if (summary.data === undefined) return <GuidedStartLoading />;
 
   return (
     <GuidedStartCard bookId={book.id} onChoose={onChoose} pickerFocus={pickerFocus} view={view} />

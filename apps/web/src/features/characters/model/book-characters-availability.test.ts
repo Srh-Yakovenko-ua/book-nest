@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { makeBookView } from "@/features/books/components/book-details.fixtures";
+
 import {
   resolveBookCharactersAvailability,
   toConfirmedCount,
+  toRelationshipVisibility,
 } from "./book-characters-availability";
 
 type AvailabilityInput = Parameters<typeof resolveBookCharactersAvailability>[0];
@@ -12,11 +15,23 @@ const PENDING = { kind: "pending" } as const;
 const RETRYING = { kind: "retrying" } as const;
 
 const POPULATED_BOOK: AvailabilityInput = {
-  authoringCount: ready(2),
   confirmedCount: ready(2),
   hasRelationships: ready(true),
   mode: "list",
+  rosterVisibility: "visible",
   visibleCount: ready(2),
+};
+
+const READING_PROGRESS = {
+  abandonedAt: null,
+  currentPage: 120,
+  finishedAt: null,
+  impression: null,
+  lastProgressUpdateAt: null,
+  note: null,
+  pausedAt: null,
+  rating: null,
+  startedAt: null,
 };
 
 function ready<Value>(value: Value) {
@@ -49,7 +64,6 @@ describe("resolveBookCharactersAvailability", () => {
 
   it("keeps two characters as the threshold of a relationship when one is enough for the map", () => {
     const { canOpenMap, creation } = resolve({
-      authoringCount: ready(1),
       confirmedCount: ready(1),
       visibleCount: ready(1),
     });
@@ -76,17 +90,32 @@ describe("resolveBookCharactersAvailability", () => {
   );
 
   it.each([
-    { authoringCount: PENDING, creation: "pending" },
-    { authoringCount: ERROR, creation: "error" },
-    { authoringCount: RETRYING, creation: "pending" },
-    { authoringCount: ready(0), creation: "insufficient" },
-    { authoringCount: ready(1), creation: "insufficient" },
-    { authoringCount: ready(2), creation: "available" },
+    { creation: "pending", visibleCount: PENDING },
+    { creation: "error", visibleCount: ERROR },
+    { creation: "pending", visibleCount: RETRYING },
+    { creation: "insufficient", visibleCount: ready(0) },
+    { creation: "insufficient", visibleCount: ready(1) },
+    { creation: "available", visibleCount: ready(2) },
   ])(
-    "answers creation $creation for authoring $authoringCount whatever the reader sees",
-    ({ authoringCount, creation }) => {
-      expect(resolve({ authoringCount, visibleCount: ready(1) }).creation).toBe(creation);
-      expect(resolve({ authoringCount, visibleCount: ready(2) }).creation).toBe(creation);
+    "answers creation $creation for $visibleCount in a fully visible roster",
+    ({ creation, visibleCount }) => {
+      expect(resolve({ rosterVisibility: "visible", visibleCount }).creation).toBe(creation);
+    },
+  );
+
+  it.each([
+    { creation: "pending", visibleCount: PENDING },
+    { creation: "error", visibleCount: ERROR },
+    { creation: "pending", visibleCount: RETRYING },
+    { creation: "available", visibleCount: ready(0) },
+    { creation: "available", visibleCount: ready(1) },
+    { creation: "available", visibleCount: ready(2) },
+  ])(
+    "answers creation $creation for $visibleCount within the reading scope without claiming a missing character",
+    ({ creation, visibleCount }) => {
+      expect(resolve({ rosterVisibility: "partially-hidden", visibleCount }).creation).toBe(
+        creation,
+      );
     },
   );
 
@@ -126,6 +155,25 @@ describe("resolveBookCharactersAvailability", () => {
       );
     },
   );
+});
+
+describe("toRelationshipVisibility", () => {
+  it("treats the relationships of a book not yet finished as partially hidden", () => {
+    expect(toRelationshipVisibility(makeBookView({ readingProgress: READING_PROGRESS }))).toBe(
+      "partially-hidden",
+    );
+    expect(toRelationshipVisibility(makeBookView({ readingProgress: null }))).toBe(
+      "partially-hidden",
+    );
+  });
+
+  it("shows every relationship of a finished book", () => {
+    const finished = makeBookView({
+      readingProgress: { ...READING_PROGRESS, finishedAt: "2026-02-10" },
+    });
+
+    expect(toRelationshipVisibility(finished)).toBe("visible");
+  });
 });
 
 describe("toConfirmedCount", () => {

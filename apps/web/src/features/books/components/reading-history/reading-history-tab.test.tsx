@@ -2,10 +2,13 @@ import "@testing-library/jest-dom/vitest";
 
 import type { BookView } from "@app/shared";
 
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { bookKeys } from "../../api/book-keys";
 import { makeBookView } from "../book-details.fixtures";
 import {
   makeReadingDay,
@@ -32,6 +35,26 @@ function lastHistoryParams(): URLSearchParams {
   const last = historyRequests().at(-1);
   if (last === undefined) throw new Error("no reading-history request captured");
   return new URL(String(last[0]), "http://localhost").searchParams;
+}
+
+function noProgressView() {
+  return makeReadingHistoryView({
+    days: [],
+    pagination: { totalDays: 0, totalPages: 0 },
+    summary: makeReadingSummary({
+      activeDaysCount: 0,
+      bestDay: null,
+      currentPage: 0,
+      finishedAt: null,
+      lastProgressUpdateAt: null,
+      pagesRemaining: null,
+      progressPercent: null,
+      readingPeriod: { calendarDays: null, endDate: null, startDate: null },
+      startedAt: null,
+      status: "not_started",
+      updatesCount: 0,
+    }),
+  });
 }
 
 function paginatedView(params: URLSearchParams, totalPages: number) {
@@ -287,25 +310,7 @@ describe("ReadingHistoryTab", () => {
   });
 
   it("renders the empty state without looping when the history is empty and totalPages is zero", async () => {
-    respondWith(
-      makeReadingHistoryView({
-        days: [],
-        pagination: { totalDays: 0, totalPages: 0 },
-        summary: makeReadingSummary({
-          activeDaysCount: 0,
-          bestDay: null,
-          currentPage: 0,
-          finishedAt: null,
-          lastProgressUpdateAt: null,
-          pagesRemaining: null,
-          progressPercent: null,
-          readingPeriod: { calendarDays: null, endDate: null, startDate: null },
-          startedAt: null,
-          status: "not_started",
-          updatesCount: 0,
-        }),
-      }),
-    );
+    respondWith(noProgressView());
 
     renderTab();
 
@@ -344,6 +349,49 @@ describe("ReadingHistoryTab", () => {
     expect(
       screen.queryByRole("heading", { name: "Усі оновлення прогресу" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the cached empty state and shows the refresh banner above it when a refetch fails", async () => {
+    respondWith(noProgressView());
+
+    const { queryClient } = renderTab();
+    expect(await screen.findByText("Історія читання поки порожня")).toBeInTheDocument();
+
+    respondWith({ message: "boom" }, 500);
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: bookKeys.readingHistoryScope(book.id) }),
+    );
+
+    const banner = await screen.findByText(messages.common.refetchError);
+    const emptyTitle = screen.getByText("Історія читання поки порожня");
+    expect(banner.compareDocumentPosition(emptyTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never shows the previous book's rows while the next book loads", async () => {
+    const otherBook = makeBookView({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      readingStatus: "reading",
+    });
+    fetchMock.mockImplementation((input) => {
+      if (String(input).includes(otherBook.id)) return new Promise<Response>(() => {});
+      return Promise.resolve(
+        jsonResponse(makeReadingHistoryView({ days: [makeReadingDay({ date: "2026-03-12" })] })),
+      );
+    });
+
+    const { rerender } = renderWithProviders(<ReadingHistoryTab book={book} isActive />);
+    expect(await screen.findByRole("button", { name: /12 бер\. 2026/ })).toBeInTheDocument();
+
+    rerender(<ReadingHistoryTab book={otherBook} isActive />);
+
+    await waitFor(() =>
+      expect(historyRequests().some(([input]) => String(input).includes(otherBook.id))).toBe(true),
+    );
+    expect(screen.queryByRole("button", { name: /12 бер\. 2026/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy");
   });
 
   it("resets the page and closes accordions when the book changes", async () => {

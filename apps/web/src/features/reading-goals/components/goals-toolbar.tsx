@@ -42,6 +42,8 @@ export function GoalsToolbar({
   state,
 }: GoalsToolbarProps) {
   const t = useTranslations("goals.catalog");
+  const tContentState = useTranslations("common.contentState");
+  const isTotalKnown = results.counts.filteredTotal !== undefined;
 
   const statusOptions = [
     { label: t("filters.all"), value: ALL_STATUSES_CHIP },
@@ -81,7 +83,8 @@ export function GoalsToolbar({
             found: (count) => t("results.found", { count }),
             foundPartial: ({ loaded, total }) => t("results.foundPartial", { loaded, total }),
             partial: ({ loaded, total }) => t("results.partial", { loaded, total }),
-            total: (count) => t("results.total", { count }),
+            total: (count) =>
+              isTotalKnown ? t("results.total", { count }) : tContentState("shown", { count }),
           }}
           status={results.status}
         />

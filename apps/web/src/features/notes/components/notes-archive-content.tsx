@@ -38,6 +38,7 @@ const NOTES_ARCHIVE_GRID = {
 
 type NotesArchiveContentProps = {
   addButtonRef?: Ref<HTMLButtonElement>;
+  autoLoad?: boolean;
   characterContext?: NoteCardCharacterContext;
   emptyCopy?: NotesArchiveEmptyCopy;
   loadMoreFocus?: NotesArchiveLoadMoreFocus;
@@ -57,6 +58,7 @@ type NotesArchiveLoadMoreFocus = "first-new-note" | "none";
 
 export function NotesArchiveContent({
   addButtonRef,
+  autoLoad = true,
   characterContext,
   emptyCopy,
   loadMoreFocus = "first-new-note",
@@ -70,6 +72,7 @@ export function NotesArchiveContent({
   view,
 }: NotesArchiveContentProps) {
   const emptyActions = {
+    combined: onClearFilters,
     filters: onClearFilters,
     library: onAddNote,
     search: onClearSearch,
@@ -93,6 +96,7 @@ export function NotesArchiveContent({
     case "ready":
       return (
         <NotesArchiveList
+          autoLoad={autoLoad}
           characterContext={characterContext}
           loadMoreFocus={loadMoreFocus}
           onLoadMore={onLoadMore}
@@ -117,9 +121,16 @@ function NotesArchiveEmpty({
   reason: NotesArchiveEmptyReason;
 }) {
   const t = useTranslations("notes.archive");
+  const tCommon = useTranslations("common");
   const tFilters = useTranslations("common.filters");
 
   const archiveCopy: Record<NotesArchiveEmptyReason, EmptyStateEntry> = {
+    combined: {
+      desc: tCommon("contentState.combined.description"),
+      illu: "empty-search",
+      primary: { icon: "refresh", label: tCommon("contentState.clearAllCriteria") },
+      title: tCommon("contentState.combined.title"),
+    },
     filters: {
       desc: t("emptyFilters.description"),
       illu: "empty-search",
@@ -156,12 +167,14 @@ function NotesArchiveEmpty({
 }
 
 function NotesArchiveList({
+  autoLoad,
   characterContext,
   loadMoreFocus,
   onLoadMore,
   state,
   view,
 }: {
+  autoLoad: boolean;
   characterContext: NoteCardCharacterContext | undefined;
   loadMoreFocus: NotesArchiveLoadMoreFocus;
   onLoadMore: () => void;
@@ -205,6 +218,7 @@ function NotesArchiveList({
       </RefreshingRegion>
 
       <InfiniteScrollFooter
+        autoLoad={autoLoad}
         errorFocus={loadMoreFocus === "none" ? "none" : "retry"}
         errorLabel={t("loadMoreError")}
         onLoadMore={loadMore}

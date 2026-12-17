@@ -40,6 +40,11 @@ const FIRST_GOAL = makeReadingGoalListItem({ id: "goal-1", name: "Осінній
 const SECOND_GOAL = makeReadingGoalListItem({ id: "goal-2", name: "Зимові детективи" });
 
 const translateGoals = createTranslator({ locale: "uk", messages, namespace: "goals" });
+const translateContentState = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.contentState",
+});
 
 const catalogCopy = messages.goals.catalog;
 
@@ -214,6 +219,44 @@ describe("GoalsCatalog pagination", () => {
     expect(events.at(-1)?.searchParams.get("status")).toBe("expired");
     expect(events.at(-1)?.options.history).toBe("replace");
   });
+
+  it("counts only the loaded goals until the last page and never takes a total from the overview", async () => {
+    respondToCatalog = twoPageCatalog;
+
+    renderCatalog();
+    await screen.findByRole("link", { name: "Осінній марафон" });
+
+    expect(screen.getByText(translateContentState("shown", { count: 1 }))).toBeInTheDocument();
+    for (const overviewTotal of [3, 5, 8]) {
+      expect(
+        screen.queryByText(translateGoals("catalog.results.total", { count: overviewTotal })),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.queryByText(translateGoals("catalog.results.total", { count: 1 })),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(catalogCopy.allShown)).not.toBeInTheDocument();
+
+    viewport.enterViewport();
+
+    expect(
+      await screen.findByText(translateGoals("catalog.results.total", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(translateContentState("shown", { count: 2 })),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(catalogCopy.allShown)).toBeInTheDocument();
+  });
+
+  it("names the exact total of a single complete page without the end line", async () => {
+    renderCatalog();
+    await screen.findByRole("link", { name: "Осінній марафон" });
+
+    expect(
+      screen.getByText(translateGoals("catalog.results.total", { count: 1 })),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(catalogCopy.allShown)).not.toBeInTheDocument();
+  });
 });
 
 describe("GoalsCatalog overview", () => {
@@ -302,6 +345,71 @@ describe("GoalsCatalog states", () => {
     await userEvent.click(within(alert).getByRole("button", { name: "Спробувати ще раз" }));
 
     await waitFor(() => expect(catalogRequests().length).toBeGreaterThan(requestsBeforeRetry));
+  });
+
+  it("hides the status chips behind a failed catalog without a status but keeps the overview", async () => {
+    respondToCatalog = () => jsonResponse({ message: "boom" }, 500);
+
+    renderCatalog();
+
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("radio", { name: catalogCopy.filters.all })).not.toBeInTheDocument();
+    expect(await screen.findByText("83%")).toBeInTheDocument();
+  });
+
+  it("keeps the status chips over a failed catalog with a picked status", async () => {
+    respondToCatalog = () => jsonResponse({ message: "boom" }, 500);
+
+    renderCatalog("status=completed");
+
+    await screen.findByText(catalogCopy.error.title);
+    expect(screen.getByRole("radio", { name: catalogCopy.filters.completed })).toBeChecked();
+  });
+
+  it("shows one error for a failed catalog and overview and retries both from it", async () => {
+    respondToCatalog = () => jsonResponse({ message: "boom" }, 500);
+    respondToOverview = () => jsonResponse({ message: "boom" }, 500);
+
+    const { queryClient } = renderCatalog();
+
+    await screen.findByText(catalogCopy.error.title);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["/api/goals", "overview"])?.status).toBe("error"),
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(catalogCopy.kpi.loadError)).not.toBeInTheDocument();
+    respondToCatalog = () => jsonResponse(catalogPage([FIRST_GOAL]));
+    respondToOverview = () => jsonResponse(makeReadingGoalsOverview());
+
+    await userEvent.click(screen.getByRole("button", { name: catalogCopy.error.retry }));
+
+    expect(await screen.findByRole("link", { name: "Осінній марафон" })).toBeInTheDocument();
+    expect(await screen.findByText("83%")).toBeInTheDocument();
+  });
+
+  it("keeps the goals and offers a retry when refreshing them fails", async () => {
+    const { queryClient } = renderCatalog();
+    await screen.findByRole("link", { name: "Осінній марафон" });
+    respondToCatalog = () => jsonResponse({ message: "boom" }, 500);
+
+    await queryClient.refetchQueries({ queryKey: ["/api/goals", "catalog"] });
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Осінній марафон" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the overview figures with one notice when refreshing them fails", async () => {
+    const { queryClient } = renderCatalog();
+    expect(await screen.findByText("83%")).toBeInTheDocument();
+    respondToOverview = () => jsonResponse({ message: "boom" }, 500);
+
+    await queryClient.refetchQueries({ queryKey: ["/api/goals", "overview"] });
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(screen.getByText("83%")).toBeInTheDocument();
+    expect(screen.queryByText(catalogCopy.kpi.loadError)).not.toBeInTheDocument();
   });
 
   it("tells a reader with no goals apart from an empty status filter", async () => {
@@ -691,8 +799,10 @@ describe("GoalsCatalog controls while loading", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: catalogCopy.filters.expired }));
 
-    expect(await screen.findByRole("generic", { busy: true })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Осінній марафон" })).not.toBeInTheDocument();
+    const previousGoals = await screen.findByRole("generic", { busy: true });
+    expect(within(previousGoals).getByText("Осінній марафон")).toBeInTheDocument();
+    expect(previousGoals).toHaveAttribute("inert");
+    expect(screen.getByText(collectionCopy.results.updating)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("radio", { name: catalogCopy.filters.active }));
 

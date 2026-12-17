@@ -102,6 +102,7 @@ export function DeliveryHistoryToolbar({
     totalBooks === undefined ||
     totalBooks === 0 ||
     results.status === "loading" ||
+    results.status === "paused" ||
     results.status === "updating" ? undefined : (
       <>
         <span aria-hidden>·</span>

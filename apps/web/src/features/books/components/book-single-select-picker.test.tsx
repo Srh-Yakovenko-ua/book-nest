@@ -236,6 +236,34 @@ describe("BookSingleSelectPicker results", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Не вдалося завантажити книги");
   });
+
+  it("retries the first page from the load error instead of showing the empty copy", async () => {
+    respondToBooks = () => new Response("boom", { status: 500 });
+
+    renderWithProviders(<PickerHarness />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(LABELS.loadError);
+    expect(screen.queryByText(LABELS.empty)).not.toBeInTheDocument();
+
+    respondToBooks = () => booksPage([makeBook(1), makeBook(2)]);
+    await userEvent.click(screen.getByRole("button", { name: LABELS.retry }));
+
+    expect(await bookRow(1)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows search progress, not the old empty copy, while the next search loads", async () => {
+    respondToBooks = () => booksPage([]);
+
+    renderWithProviders(<PickerHarness />);
+    await screen.findByText(LABELS.empty, { selector: VISIBLE_COPY });
+
+    fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
+    await userEvent.type(searchInput(), "Дюна");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(LABELS.loading));
+    expect(screen.queryByText(LABELS.empty, { selector: VISIBLE_COPY })).not.toBeInTheDocument();
+  });
 });
 
 describe("BookSingleSelectPicker excluded books", () => {

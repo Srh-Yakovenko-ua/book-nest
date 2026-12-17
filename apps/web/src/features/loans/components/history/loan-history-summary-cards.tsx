@@ -1,13 +1,15 @@
 "use client";
 
-import type { LoanHistoryOverviewView } from "@app/shared";
+import type { LoanHistoryOverviewView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
 
 import { SummaryCards } from "@/components/catalog/summary-cards";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { SummaryError } from "@/components/summary-error";
 
 type HistoryCardKey = "duration" | "late" | "onTime" | "total";
@@ -20,6 +22,7 @@ type LoanHistorySummaryCardsProps = {
   isLoading: boolean;
   mobileAction?: ReactNode;
   onRetry: () => void;
+  refetchError: Nullable<RefetchErrorState>;
 };
 
 const HISTORY_CARD_LOOK = {
@@ -35,16 +38,20 @@ export function LoanHistorySummaryCards({
   isLoading,
   mobileAction,
   onRetry,
+  refetchError,
 }: LoanHistorySummaryCardsProps) {
   return (
-    <SummaryError state={isError ? { onRetry } : null}>
-      <SummaryCards
-        cards={cards}
-        isLoading={isLoading}
-        mobileAction={mobileAction}
-        mobileLayout="compact"
-      />
-    </SummaryError>
+    <div className="flex flex-col gap-2.5">
+      <SummaryError state={isError ? { onRetry } : null}>
+        <SummaryCards
+          cards={cards}
+          isLoading={isLoading}
+          mobileAction={mobileAction}
+          mobileLayout="compact"
+        />
+      </SummaryError>
+      <RefetchErrorBanner className="py-1.5 text-xs" state={refetchError} />
+    </div>
   );
 }
 

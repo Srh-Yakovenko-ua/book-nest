@@ -13,20 +13,26 @@ import { type NoResultsReset, useNoResultsResetAction } from "../model/use-no-re
 type CharactersEmptyStateProps = {
   addRef?: Ref<HTMLButtonElement>;
   onAdd: () => void;
+  reach: "book" | "readingScope";
 };
 
 type CharactersNoResultsProps = {
   reset: NoResultsReset;
 };
 
-export function CharactersEmptyState({ addRef, onAdd }: CharactersEmptyStateProps) {
+const EMPTY_TITLE_KEY = {
+  book: "title",
+  readingScope: "readingScope.title",
+} as const satisfies Record<CharactersEmptyStateProps["reach"], string>;
+
+export function CharactersEmptyState({ addRef, onAdd, reach }: CharactersEmptyStateProps) {
   const t = useTranslations("characters.empty");
 
   const state: EmptyStateEntry = {
     desc: t("description"),
     illu: "empty-characters",
     primary: { icon: "plus", label: t("add") },
-    title: t("title"),
+    title: t(EMPTY_TITLE_KEY[reach]),
   };
 
   return <EmptyState onPrimary={onAdd} primaryRef={addRef} state={state} />;

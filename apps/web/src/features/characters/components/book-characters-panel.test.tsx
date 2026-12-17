@@ -540,7 +540,7 @@ describe("BookCharactersPanel relationship map entry", () => {
     });
 
     expect(
-      await screen.findByRole("heading", { name: characters.empty.title }),
+      await screen.findByRole("heading", { name: characters.empty.readingScope.title }),
     ).toBeInTheDocument();
     await waitFor(() => expect(lastUrl(events).has("charactersView")).toBe(false));
     expect(lastUrl(events).get("tab")).toBe("characters");
@@ -595,7 +595,7 @@ describe("BookCharactersPanel without characters", () => {
     const { queryClient } = renderPanel();
 
     expect(
-      await screen.findByRole("heading", { name: characters.empty.title }),
+      await screen.findByRole("heading", { name: characters.empty.readingScope.title }),
     ).toBeInTheDocument();
     await waitFor(() => expect(getRequests(API.relationships)).not.toHaveLength(0));
     await settleRequests(queryClient);
@@ -621,7 +621,7 @@ describe("BookCharactersPanel without characters", () => {
     });
 
     expect(
-      await screen.findByRole("heading", { name: characters.empty.title }),
+      await screen.findByRole("heading", { name: characters.empty.readingScope.title }),
     ).toBeInTheDocument();
     await waitFor(() => expect(lastUrl(events).has("charactersView")).toBe(false));
     expect(lastUrl(events).get("tab")).toBe("characters");
@@ -636,8 +636,8 @@ describe("BookCharactersPanel relationships mode with one character", () => {
     seed({ relationships: [], roster: [ROSTER.geralt] });
   });
 
-  it("asks for a second character instead of offering a relationship and keeps the map", async () => {
-    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+  it("asks for a second character in a finished book instead of offering a relationship and keeps the map", async () => {
+    const { queryClient } = renderPanel({ book: FINISHED_BOOK, search: RELATIONSHIPS_SEARCH });
 
     expect(await screen.findByRole("heading", { name: needsSecond.title })).toBeInTheDocument();
     await settleRequests(queryClient);
@@ -651,14 +651,23 @@ describe("BookCharactersPanel relationships mode with one character", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("asks for a second character in a finished book too", async () => {
-    renderPanel({ book: FINISHED_BOOK, search: RELATIONSHIPS_SEARCH });
+  it("claims no missing character within the reading scope and offers a relationship", async () => {
+    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
 
-    expect(await screen.findByRole("heading", { name: needsSecond.title })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: copy.list.empty.readingScope.title }),
+    ).toBeInTheDocument();
+    await settleRequests(queryClient);
+
+    expect(screen.getAllByRole("button", { name: copy.list.empty.create })).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: needsSecond.title })).not.toBeInTheDocument();
+    expect(getRequests(API.summary).every((url) => url.searchParams.has("contextBookId"))).toBe(
+      true,
+    );
   });
 
   it("opens the add dialog from the relationships mode", async () => {
-    renderPanel({ search: RELATIONSHIPS_SEARCH });
+    renderPanel({ book: FINISHED_BOOK, search: RELATIONSHIPS_SEARCH });
 
     await userEvent.click(await screen.findByRole("button", { name: characters.empty.add }));
 
@@ -666,7 +675,7 @@ describe("BookCharactersPanel relationships mode with one character", () => {
   });
 
   it("offers a relationship next to the map once the second character is added", async () => {
-    const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+    const { queryClient } = renderPanel({ book: FINISHED_BOOK, search: RELATIONSHIPS_SEARCH });
     await userEvent.click(await screen.findByRole("button", { name: characters.empty.add }));
     const dialog = await screen.findByRole("dialog", { name: characters.add.title });
     await userEvent.type(
@@ -686,24 +695,65 @@ describe("BookCharactersPanel relationships mode with one character", () => {
     await settleRequests(queryClient);
     await waitFor(() => expect(document.body).not.toHaveFocus());
   });
+});
 
-  it("offers a relationship and the map when the second character is ahead of the reader", async () => {
-    seed({ charactersAheadOfReader: 1 });
-    renderPanel({ search: RELATIONSHIPS_SEARCH });
+describe("BookCharactersPanel hidden and absent characters within the reading scope", () => {
+  async function readSurface({
+    charactersAheadOfReader,
+    heading,
+    roster,
+    search,
+  }: {
+    charactersAheadOfReader: number;
+    heading: string;
+    roster: BookCharacterRosterItem[];
+    search: string;
+  }) {
+    seed({ charactersAheadOfReader, relationships: [], roster });
+    const { container, queryClient, unmount } = renderPanel({ search });
+    await screen.findByRole("heading", { name: heading });
+    await settleRequests(queryClient);
+    const surface = {
+      buttons: screen.getAllByRole("button").map((button) => button.textContent),
+      labels: screen.queryAllByLabelText(/./).map((element) => element.getAttribute("aria-label")),
+      links: screen.queryAllByRole("link").map((link) => link.textContent),
+      text: container.textContent,
+    };
+    unmount();
+    return surface;
+  }
 
-    expect(await screen.findByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
-    expect(await findMode(viewModes.relationships)).toBeChecked();
-    expect(queryMapLink()).toBeInTheDocument();
-  });
+  it.each([
+    {
+      heading: characters.empty.readingScope.title,
+      mode: "list",
+      roster: [],
+      search: "?tab=characters",
+    },
+    {
+      heading: copy.list.empty.readingScope.title,
+      mode: "relationships",
+      roster: [ROSTER.geralt],
+      search: RELATIONSHIPS_SEARCH,
+    },
+  ])(
+    "renders the same text, actions and labels in $mode mode whether characters are hidden or absent",
+    async ({ heading, roster, search }) => {
+      const absent = await readSurface({ charactersAheadOfReader: 0, heading, roster, search });
+      const hidden = await readSurface({ charactersAheadOfReader: 2, heading, roster, search });
+
+      expect(hidden).toEqual(absent);
+    },
+  );
 });
 
 describe("BookCharactersPanel relationships mode with two characters", () => {
-  it("offers the map and the first relationship", async () => {
+  it("offers the map and a relationship within the reading scope", async () => {
     seed({ relationships: [] });
     renderPanel({ search: RELATIONSHIPS_SEARCH });
 
     expect(
-      await screen.findByRole("heading", { name: copy.list.empty.book.title }),
+      await screen.findByRole("heading", { name: copy.list.empty.readingScope.title }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.list.empty.create })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: viewModes.openGraph })).toBeInTheDocument();
@@ -749,10 +799,10 @@ describe("BookCharactersPanel relationships that outlived their characters", () 
   );
 
   it.each(SHRUNKEN_ROSTERS)(
-    "keeps the switcher without offering a new relationship with $count characters left",
+    "keeps the switcher of a finished book without offering a new relationship with $count characters left",
     async ({ mapLinks, roster }) => {
       seed({ roster });
-      const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
+      const { queryClient } = renderPanel({ book: FINISHED_BOOK, search: RELATIONSHIPS_SEARCH });
       await screen.findByRole("button", { name: openLabel(RELATIONSHIP) });
       await settleRequests(queryClient);
 
@@ -797,7 +847,7 @@ describe("BookCharactersPanel after an unlink", () => {
     await unlinkCharacter(GERALT.name);
 
     expect(
-      await screen.findByRole("heading", { name: characters.empty.title }),
+      await screen.findByRole("heading", { name: characters.empty.readingScope.title }),
     ).toBeInTheDocument();
     await waitFor(() => expect(queryModes()).not.toBeInTheDocument());
     expect(queryMapLink()).not.toBeInTheDocument();
@@ -808,7 +858,7 @@ describe("BookCharactersPanel after an unlink", () => {
     renderPanel();
 
     await unlinkCharacter(GERALT.name);
-    await screen.findByRole("heading", { name: characters.empty.title });
+    await screen.findByRole("heading", { name: characters.empty.readingScope.title });
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: characters.empty.add })).toHaveFocus(),
@@ -828,7 +878,9 @@ describe("BookCharactersPanel after the last relationship of a book without char
 
       await requestDeletion();
       await answerDeletion(copy.deleteDialog.confirm);
-      const emptyTitle = await screen.findByRole("heading", { name: characters.empty.title });
+      const emptyTitle = await screen.findByRole("heading", {
+        name: characters.empty.readingScope.title,
+      });
       await settleRequests(queryClient);
 
       await waitFor(() => expect(document.body).not.toHaveFocus());
@@ -890,7 +942,7 @@ describe("BookCharactersPanel with an unknown character count", () => {
     expect(queryMapLink()).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.list.empty.create })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+      screen.queryByRole("heading", { name: copy.list.empty.readingScope.title }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: characters.needsSecond.title }),
@@ -900,7 +952,7 @@ describe("BookCharactersPanel with an unknown character count", () => {
     releaseSummary();
 
     expect(
-      await screen.findByRole("heading", { name: copy.list.empty.book.title }),
+      await screen.findByRole("heading", { name: copy.list.empty.readingScope.title }),
     ).toBeInTheDocument();
   });
 
@@ -912,7 +964,7 @@ describe("BookCharactersPanel with an unknown character count", () => {
     expect(screen.queryByText(characters.states.countError)).not.toBeInTheDocument();
     expect(queryRetryButtons()).toHaveLength(1);
     expect(
-      screen.queryByRole("heading", { name: copy.list.empty.book.title }),
+      screen.queryByRole("heading", { name: copy.list.empty.readingScope.title }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: characters.needsSecond.title }),
@@ -922,7 +974,7 @@ describe("BookCharactersPanel with an unknown character count", () => {
     await userEvent.click(within(alert).getByRole("button", { name: copy.list.error.retry }));
 
     expect(
-      await screen.findByRole("heading", { name: copy.list.empty.book.title }),
+      await screen.findByRole("heading", { name: copy.list.empty.readingScope.title }),
     ).toBeInTheDocument();
   });
 });

@@ -62,6 +62,8 @@ const QUOTES_PATHS = {
   list: "/api/quotes",
 } as const;
 
+const TIMELINE_SUMMARY_PATH = `/api/books/${BOOK_ID}/timeline/summary`;
+
 const TABS = {
   characters: "Персонажі",
   history: "Повна історія читання",
@@ -78,6 +80,8 @@ let respondToList: (url: URL) => Promise<Response>;
 let quotesOnPage: QuoteView[];
 
 let visibleCharacters: number;
+
+let timelineEvents: number | undefined;
 
 function cachingQueryClient(): QueryClient {
   return new QueryClient({
@@ -173,6 +177,7 @@ beforeEach(() => {
   respondToList = () => notesPage([]);
   quotesOnPage = [];
   visibleCharacters = 0;
+  timelineEvents = undefined;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
@@ -188,6 +193,9 @@ beforeEach(() => {
     }
     if (url.pathname === `/api/books/${BOOK_ID}/character-summary`) {
       return json(characterSummary(visibleCharacters));
+    }
+    if (url.pathname === TIMELINE_SUMMARY_PATH && timelineEvents !== undefined) {
+      return json({ timelines: [], totalEvents: timelineEvents });
     }
     return json({ message: "not found" }, 404);
   });
@@ -255,6 +263,26 @@ describe("BookDetailsView tabs", () => {
     expect(
       await screen.findByRole("tab", { name: new RegExp(`^${TABS.characters}\\s*, 3$`) }),
     ).toHaveTextContent(new RegExp(`^${TABS.characters}, 3$`));
+  });
+
+  it("shows the timeline label without a count when the timeline summary failed", async () => {
+    renderView();
+
+    await waitFor(() => {
+      expect(requestedPaths()).toContain(TIMELINE_SUMMARY_PATH);
+    });
+
+    expect(screen.getByRole("tab", { name: TABS.timeline })).toHaveTextContent(/^Хронологія$/);
+  });
+
+  it("shows the timeline count as a badge once the timeline summary is known", async () => {
+    timelineEvents = 4;
+
+    renderView();
+
+    expect(await screen.findByRole("tab", { name: /^Хронологія\s*, 4$/ })).toHaveTextContent(
+      /^Хронологія, 4$/,
+    );
   });
 });
 

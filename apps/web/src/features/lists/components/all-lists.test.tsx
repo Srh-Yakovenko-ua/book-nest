@@ -12,6 +12,7 @@ import {
   renderWithProviders,
   screen,
   userEvent,
+  waitFor,
   within,
 } from "@/test-utils";
 
@@ -28,7 +29,8 @@ vi.mock("@/i18n/navigation", () => ({
 
 mockIntersectionObserver();
 
-const { summaryError } = messages.common;
+const { refetchError, summaryError } = messages.common;
+const catalog = messages.lists.catalog;
 const filters = messages.common.filters;
 const searchLabel = messages.lists.catalog.search.label;
 
@@ -65,8 +67,10 @@ describe("AllLists summary", () => {
 
     expect(await screen.findByRole("link", { name: LIST_NAME })).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent(summaryError.title);
+    expect(screen.getAllByText(summaryError.title)).toHaveLength(1);
     expect(screen.getByRole("button", { name: summaryError.retry })).toBeInTheDocument();
     expect(screen.queryByText(LARGEST_LIST_FACT)).not.toBeInTheDocument();
+    expect(screen.queryByText(catalog.attention.allClear)).not.toBeInTheDocument();
   });
 
   it("loads the summary again and shows its numbers when retry is clicked", async () => {
@@ -89,7 +93,24 @@ describe("AllLists summary", () => {
 
     expect(summaryRequests()).toHaveLength(2);
     expect(screen.getByText(LARGEST_LIST_FACT)).toBeInTheDocument();
+    expect(await screen.findAllByText(refetchError)).toHaveLength(1);
     expect(screen.queryByText(summaryError.title)).not.toBeInTheDocument();
+  });
+
+  it("shows one collection error that retries both the lists and the summary", async () => {
+    stubListsApi([500, 200], [500, 200]);
+    renderAllLists();
+
+    await screen.findByText(catalog.error.title);
+    await waitFor(() => expect(document.querySelector('[data-slot="skeleton"]')).toBeNull());
+    expect(screen.queryByText(summaryError.title)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: catalog.error.retry }));
+
+    expect(await screen.findByRole("link", { name: LIST_NAME })).toBeInTheDocument();
+    expect(summaryRequests()).toHaveLength(2);
+    expect(requestedPaths.filter((path) => path === "/api/lists")).toHaveLength(2);
   });
 });
 
@@ -142,8 +163,9 @@ function renderAllLists(
   );
 }
 
-function stubListsApi(summaryStatuses: number[]) {
+function stubListsApi(summaryStatuses: number[], listsStatuses: number[] = []) {
   const pendingStatuses = [...summaryStatuses];
+  const pendingListsStatuses = [...listsStatuses];
 
   vi.stubGlobal(
     "fetch",
@@ -157,6 +179,8 @@ function stubListsApi(summaryStatuses: number[]) {
         return Promise.resolve(status === 200 ? jsonResponse(SUMMARY) : jsonResponse({}, status));
       }
       if (path === "/api/lists") {
+        const status = pendingListsStatuses.shift() ?? 200;
+        if (status !== 200) return Promise.resolve(jsonResponse({}, status));
         return Promise.resolve(
           jsonResponse({
             items: [makeCustomListCard({ name: LIST_NAME })],

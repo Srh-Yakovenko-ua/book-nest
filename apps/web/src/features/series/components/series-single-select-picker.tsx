@@ -9,6 +9,7 @@ import type { SingleSelectPickerLabels } from "@/components/single-select-picker
 
 import { SingleSelectPicker } from "@/components/single-select-picker";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { toContentRequest } from "@/lib/content-state";
 
 import type { SeriesSelectOption } from "../model/series-select-option";
 
@@ -50,16 +51,7 @@ export function SeriesSingleSelectPicker({
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, SERIES_SINGLE_SELECT_PICKER.searchDebounceMs);
 
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isError,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isPending,
-    isPlaceholderData,
-  } = useSeriesPickerOptions(debouncedSearch);
+  const query = useSeriesPickerOptions(debouncedSearch);
 
   return (
     <SingleSelectPicker
@@ -78,14 +70,11 @@ export function SeriesSingleSelectPicker({
       )}
       required={required}
       results={{
-        fetchNextPage,
-        hasNextPage,
-        isError,
-        isFetchingNextPage,
-        isFetchNextPageError,
-        isPending,
-        isPlaceholderData,
-        items: (data?.pages ?? []).flatMap((page) => page.items),
+        fetchNextPage: query.fetchNextPage,
+        items: query.data?.pages.flatMap((page) => page.items),
+        pageCount: query.data?.pages.length,
+        refetch: query.refetch,
+        request: toContentRequest(query),
       }}
       search={search}
       staleResultsClassName="[&_[data-slot=series-thumb]]:opacity-40"

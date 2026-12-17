@@ -1,16 +1,8 @@
-import type { LibraryPublisherListItem, LibraryPublishersSummary, Nullable } from "@app/shared";
+import type { LibraryPublishersSummary, Nullable } from "@app/shared";
 
-export type PublishersArchiveState =
-  | {
-      isRefreshing: boolean;
-      items: LibraryPublisherListItem[];
-      kind: "results";
-    }
-  | { kind: "empty" }
-  | { kind: "error" }
-  | { kind: "loading" }
-  | { kind: "noFilteredResults" }
-  | { kind: "noSearchResults" };
+import type { ContentQuerySource, ResolvedContentState } from "@/lib/content-state";
+
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
 export type PublishersEmptyEntry =
   "addBook" | "addFirstBook" | "error" | "fillMissingPublishers" | "pending";
@@ -18,11 +10,8 @@ export type PublishersEmptyEntry =
 type ResolvePublishersArchiveStateInput = {
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
-  list: Nullable<{ items: LibraryPublisherListItem[] }>;
-  listFailed: boolean;
-  listIsPlaceholder: boolean;
-  summaryPending: boolean;
-  summaryPublishersCount: Nullable<number>;
+  list: ContentQuerySource & { data: undefined | { items: readonly unknown[] } };
+  publishersCount: number | undefined;
 };
 
 type ResolvePublishersEmptyEntryInput = {
@@ -36,25 +25,14 @@ export function resolvePublishersArchiveState({
   hasActiveFilters,
   hasActiveSearch,
   list,
-  listFailed,
-  listIsPlaceholder,
-  summaryPending,
-  summaryPublishersCount,
-}: ResolvePublishersArchiveStateInput): PublishersArchiveState {
-  if (list === null) return listFailed ? { kind: "error" } : { kind: "loading" };
-  if (list.items.length > 0) {
-    return {
-      isRefreshing: listIsPlaceholder,
-      items: list.items,
-      kind: "results",
-    };
-  }
-  if (summaryPublishersCount === 0) return { kind: "empty" };
-  if (listIsPlaceholder) return { kind: "loading" };
-  if (summaryPending && (hasActiveFilters || hasActiveSearch)) return { kind: "loading" };
-  if (hasActiveFilters) return { kind: "noFilteredResults" };
-  if (hasActiveSearch) return { kind: "noSearchResults" };
-  return { kind: "empty" };
+  publishersCount,
+}: ResolvePublishersArchiveStateInput): ResolvedContentState {
+  return resolveContentState({
+    base: countEvidence(publishersCount),
+    criteria: { hasFilters: hasActiveFilters, hasSearch: hasActiveSearch },
+    loadedCount: list.data?.items.length,
+    request: toContentRequest(list),
+  });
 }
 
 export function resolvePublishersEmptyEntry({

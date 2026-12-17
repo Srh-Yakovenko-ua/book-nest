@@ -5,15 +5,20 @@ import type { Nullable } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
-
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -81,8 +86,30 @@ export function LoanHistoryView() {
   const summaryCards = useLoanHistorySummaryCards(overview.data);
   const hasQuery = query.hasActiveFilters || query.hasActiveSearch;
   const baseTotal = hasQuery || list.isPlaceholderData ? undefined : listTotal;
-  const chrome = collectionChrome({ baseTotal, hasQuery });
-  const showMetrics = chrome.showMetrics && !list.isLoadingError;
+  const listState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: query.hasActiveFilters, hasSearch: query.hasActiveSearch },
+    loadedCount: list.data === undefined ? undefined : items.length,
+    pageCount: list.data?.pages.length,
+    request: toContentRequest(list),
+  });
+  const listFailed = listState.base.kind === "error";
+  const chrome = collectionChrome({ baseTotal, hasQuery, initialError: listFailed });
+  const overviewOwner = summaryErrorOwner({ listFailed, summaryFailed: overview.isLoadingError });
+  const showMetrics = chrome.showMetrics && overviewOwner !== "collection";
+  const showSidebar = showMetrics && !overview.isLoadingError;
+
+  function retryHistory() {
+    if (overviewOwner === "collection") {
+      retryFailedQueries([list, overview]);
+      return;
+    }
+    void list.refetch();
+  }
+
+  function loadMoreHistory() {
+    if (listState.activity.canLoadMore) void list.fetchNextPage();
+  }
 
   function clearAllCriteria() {
     query.clearFilters();
@@ -110,17 +137,15 @@ export function LoanHistoryView() {
     <>
       <RefetchErrorBanner
         state={
-          list.isRefetchError
-            ? { isRetrying: list.isRefetching, onRetry: () => void list.refetch() }
+          listState.activity.refetchFailed
+            ? {
+                isRetrying: listState.activity.update === "refreshing",
+                onRetry: () => void list.refetch(),
+              }
             : null
         }
       />
       <LoanHistoryList
-        hasActiveFilters={query.hasActiveFilters}
-        hasActiveSearch={query.hasActiveSearch}
-        isError={list.isLoadingError}
-        isPending={list.isPending}
-        isRefreshing={list.isPlaceholderData}
         items={items}
         onClearAll={clearAllAndFocusSearch}
         onClearSearch={clearSearchAndFocus}
@@ -129,8 +154,9 @@ export function LoanHistoryView() {
         onOpenActiveLoans={() => router.push(LOAN_PAGES.borrowed_from_someone.href)}
         onOpenContact={contactDrawer.openContact}
         onOpenDetails={openDetails}
-        onRetry={withRetryFocus(() => void list.refetch())}
+        onRetry={withRetryFocus(retryHistory)}
         retryButtonRef={retryButtonRef}
+        state={listState}
       />
     </>
   );
@@ -157,6 +183,11 @@ export function LoanHistoryView() {
             isLoading={overview.isPending}
             mobileAction={<LoanHistoryOverviewPanel {...analytics} />}
             onRetry={() => void overview.refetch()}
+            refetchError={
+              overview.isRefetchError
+                ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+                : null
+            }
           />
         ) : null}
       </header>
@@ -176,20 +207,14 @@ export function LoanHistoryView() {
             result={query.result}
             resultCounts={{ counts: loadedPages[0]?.resultCounts, isPending: list.isPending }}
             results={{
-              counts: list.isLoadingError
+              counts: listFailed
                 ? {}
                 : {
                     filteredTotal: listTotal,
                     loadedCount: list.data === undefined ? undefined : items.length,
                   },
               hasCriteria: hasQuery,
-              status: collectionResultsStatus({
-                isError: list.isError,
-                isFetching: list.isFetching,
-                isFetchingNextPage: list.isFetchingNextPage,
-                isPending: list.isPending,
-                isPlaceholderData: list.isPlaceholderData,
-              }),
+              status: contentResultsStatus(listState),
             }}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
@@ -207,16 +232,17 @@ export function LoanHistoryView() {
           >
             {content}
 
-            {items.length > 0 ? (
+            {listState.base.kind === "ready" ? (
               <InfiniteScrollFooter
+                autoLoad={listState.activity.canLoadMore}
                 errorLabel={t("loadMoreError")}
-                onLoadMore={() => void list.fetchNextPage()}
-                state={nextPageState(list)}
+                onLoadMore={loadMoreHistory}
+                state={listState.activity.pagination}
               />
             ) : null}
           </section>
 
-          {showMetrics ? <LoanHistorySidebar {...analytics} /> : null}
+          {showSidebar ? <LoanHistorySidebar {...analytics} /> : null}
         </div>
       </div>
 
@@ -256,19 +282,4 @@ export function LoanHistoryView() {
       )}
     </div>
   );
-}
-
-function nextPageState({
-  hasNextPage,
-  isFetchingNextPage,
-  isFetchNextPageError,
-}: {
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-}): InfiniteScrollState {
-  if (isFetchNextPageError) return "error";
-  if (isFetchingNextPage) return "loading";
-  if (hasNextPage) return "idle";
-  return "none";
 }

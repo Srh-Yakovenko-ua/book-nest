@@ -83,8 +83,9 @@ const COPY = {
   clearAll: messages.common.filters.clearAll,
   clearSearch: "Очистити пошук",
   emptyBook: "У цій книзі ще немає цитат",
+  emptyCombined: messages.quotes.noResults.title,
   emptyFilters: "За цим фільтром цитат немає",
-  emptySearch: messages.quotes.noResults.title,
+  emptySearch: messages.common.contentState.search.title,
   error: "Не вдалося завантажити цитати",
   loading: "Завантаження цитат...",
   nextPageError: "Не вдалося завантажити ще цитати",
@@ -473,7 +474,7 @@ describe("BookQuotesTab states", () => {
       search: "?quoteQ=дракон&quoteFilter=favorites&quoteSort=newest",
     });
 
-    const empty = await findEmptyState(COPY.emptySearch);
+    const empty = await findEmptyState(COPY.emptyCombined);
     expect(within(empty).queryByRole("button", { name: COPY.clearSearch })).not.toBeInTheDocument();
     const updatesBefore = events.length;
     await userEvent.click(within(empty).getByRole("button", { name: COPY.clearAll }));
@@ -504,14 +505,38 @@ describe("BookQuotesTab states", () => {
     expect(search).toHaveFocus();
   });
 
-  it("keeps the search and the quick filters when the first page fails", async () => {
+  it("keeps the search and the quick filters when the first page fails under a quick filter", async () => {
+    respondToList = () => json({ message: "boom" }, 500);
+
+    renderTab({ search: "?quoteFilter=favorites" });
+
+    expect(await screen.findByText(COPY.error)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: COPY.search })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: COPY.quickFilters })).toBeInTheDocument();
+  });
+
+  it("leaves one alert and no search or quick filters when the first page fails without criteria", async () => {
     respondToList = () => json({ message: "boom" }, 500);
 
     renderTab();
 
     expect(await screen.findByText(COPY.error)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: COPY.search })).toBeInTheDocument();
-    expect(screen.getByRole("radiogroup", { name: COPY.quickFilters })).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: COPY.search })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: COPY.quickFilters })).not.toBeInTheDocument();
+  });
+
+  it("keeps the cards and offers a retry outside the list footer when a refresh fails", async () => {
+    const { queryClient } = renderTab();
+    await screen.findByText(QUOTE_TEXT);
+
+    respondToList = () => json({ message: "boom" }, 500);
+    await act(() => queryClient.invalidateQueries());
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByText(QUOTE_TEXT)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(COPY.nextPageError)).not.toBeInTheDocument();
   });
 
   it("retries the first page after it fails", async () => {
@@ -692,7 +717,7 @@ describe("BookQuotesTab cache", () => {
     await waitFor(() => expect(listPageNumbers()).toEqual([1, 1]));
   });
 
-  it("shows the skeleton instead of the previous cards while new criteria load", async () => {
+  it("keeps the previous quotes dimmed while new criteria of the same book load", async () => {
     respondToList = (url) =>
       url.searchParams.get("filter") === "favorites"
         ? pending()
@@ -704,8 +729,26 @@ describe("BookQuotesTab cache", () => {
     const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
     await userEvent.click(chips.getByRole("radio", { name: /^Улюблені/ }));
 
+    await waitFor(() => expect(resultsStatus()).toHaveTextContent(COPY.results.updating));
+    const previousQuotes = screen.getByText("Звичайна цитата").closest("[aria-busy]");
+    expect(previousQuotes).toHaveAttribute("aria-busy", "true");
+    expect(previousQuotes).toHaveClass("opacity-60");
+    expect(previousQuotes).toHaveAttribute("inert");
+    expect(screen.queryByRole("group", { name: COPY.loading })).not.toBeInTheDocument();
+  });
+
+  it("shows the skeleton, not the previous empty answer, while new criteria load", async () => {
+    respondToList = (url) =>
+      url.searchParams.get("filter") === "favorites" ? pending() : json(quotesPage([]));
+
+    renderTab({ search: "?quoteQ=дракон" });
+
+    await findEmptyState(COPY.emptySearch);
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
+    await userEvent.click(chips.getByRole("radio", { name: /^Улюблені/ }));
+
     expect(await screen.findByRole("group", { name: COPY.loading })).toBeInTheDocument();
-    expect(screen.queryByText("Звичайна цитата")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: COPY.emptySearch })).not.toBeInTheDocument();
   });
 
   it("never renders the previous book's cards for another book", async () => {

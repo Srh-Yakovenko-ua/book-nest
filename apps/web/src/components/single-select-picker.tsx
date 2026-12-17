@@ -5,12 +5,16 @@ import type { FocusEvent, ReactNode, Ref } from "react";
 
 import { useEffect, useRef, useState } from "react";
 
+import type { ContentRequest, ResolvedContentState } from "@/lib/content-state";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState } from "@/lib/content-state";
 import { cn } from "@/lib/utils";
 
 const SINGLE_SELECT_PICKER = {
@@ -36,6 +40,8 @@ type Identified = { id: string };
 type PendingFocus = "change" | "search" | HTMLElement;
 
 type PickerView = "list" | "value";
+
+type ResultsView = "empty" | "error" | "loading" | "ready";
 
 type SelectedValueSlots<TValue> = {
   action: ReactNode;
@@ -64,13 +70,10 @@ type SingleSelectPickerProps<TOption extends Identified, TValue extends Identifi
 
 type SingleSelectPickerResults<TOption> = {
   fetchNextPage: () => Promise<unknown>;
-  hasNextPage: boolean;
-  isError: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
-  isPlaceholderData: boolean;
-  items: TOption[];
+  items: TOption[] | undefined;
+  pageCount: number | undefined;
+  refetch: () => Promise<unknown>;
+  request: ContentRequest;
 };
 
 export function SingleSelectPicker<TOption extends Identified, TValue extends Identified>({
@@ -98,25 +101,31 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
   const pendingFocusRef = useRef<Nullable<PendingFocus>>(null);
   const isPointerSelectionRef = useRef(false);
 
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isError,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isPending,
-    isPlaceholderData,
-    items,
-  } = results;
+  const { fetchNextPage, items, pageCount, refetch, request } = results;
+  const options = items ?? [];
   const selectedDetailsId = `${id}-selected`;
-  const emptyMessage =
-    appliedSearch.trim() === "" ? labels.empty : (labels.noMatch ?? labels.empty);
+  const hasSearch = appliedSearch.trim() !== "";
+  const emptyMessage = hasSearch ? (labels.noMatch ?? labels.empty) : labels.empty;
+  const state = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch },
+    loadedCount: items?.length,
+    pageCount,
+    request,
+  });
+  const { activity } = state;
+  const resultsView = resultsViewOf(state);
+  const isUpdatingCriteria = activity.update === "updating-criteria";
+
+  function loadNextPage() {
+    if (activity.canLoadMore) void fetchNextPage();
+  }
 
   const { onScroll, scrollRef } = useInfiniteScroll({
-    hasNextPage: hasNextPage && !isFetchNextPageError,
-    isFetchingNextPage,
-    itemCount: items.length,
-    onLoadMore: () => void fetchNextPage(),
+    hasNextPage: activity.pagination === "idle" && activity.canLoadMore,
+    isFetchingNextPage: activity.pagination === "loading",
+    itemCount: options.length,
+    onLoadMore: loadNextPage,
   });
 
   useEffect(() => {
@@ -227,19 +236,18 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
       <p className="sr-only" role="status">
         {liveStatus({
           emptyMessage,
-          isError,
-          isPending,
-          isPlaceholderData,
-          itemCount: items.length,
+          isUpdatingCriteria,
+          itemCount: options.length,
           labels,
+          resultsView,
         })}
       </p>
 
       <div
-        aria-busy={isPlaceholderData}
+        aria-busy={isUpdatingCriteria}
         className={cn(
           "max-h-64 overflow-y-auto rounded-lg border p-1 transition-colors",
-          isPlaceholderData
+          isUpdatingCriteria
             ? `border-dashed border-accent-border ${staleResultsClassName}`
             : "border-border",
         )}
@@ -253,31 +261,31 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
         onScroll={onScroll}
         ref={scrollRef}
       >
-        {isPlaceholderData ? (
+        {isUpdatingCriteria ? (
           <p className="py-2 text-center text-xs text-muted-foreground">{labels.loading}</p>
         ) : null}
         <SingleSelectResults
           emptyMessage={emptyMessage}
           idPrefix={id}
-          isError={isError}
-          isPending={isPending}
-          items={items}
+          items={options}
           labels={labels}
+          onRetry={() => void refetch()}
           onSelect={select}
           renderOption={renderOption}
           required={required}
           selectedId={value?.id ?? null}
+          view={resultsView}
         />
-        {isFetchingNextPage ? (
+        {activity.pagination === "loading" ? (
           <p className="py-2 text-center text-xs text-muted-foreground">{labels.loading}</p>
         ) : null}
-        {isFetchNextPageError ? (
+        {activity.pagination === "error" ? (
           <div
-            className="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground"
+            className="flex flex-wrap items-center justify-center gap-2 px-2 py-2 text-center text-xs text-muted-foreground"
             role="alert"
           >
-            <span>{labels.loadMoreError}</span>
-            <Button onClick={() => void fetchNextPage()} size="sm" type="button" variant="ghost">
+            <span className="min-w-0 break-words">{labels.loadMoreError}</span>
+            <Button onClick={loadNextPage} size="sm" type="button" variant="ghost">
               {labels.retry}
             </Button>
           </div>
@@ -289,49 +297,64 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
 
 function liveStatus({
   emptyMessage,
-  isError,
-  isPending,
-  isPlaceholderData,
+  isUpdatingCriteria,
   itemCount,
   labels,
+  resultsView,
 }: {
   emptyMessage: string;
-  isError: boolean;
-  isPending: boolean;
-  isPlaceholderData: boolean;
+  isUpdatingCriteria: boolean;
   itemCount: number;
   labels: SingleSelectPickerLabels;
+  resultsView: ResultsView;
 }): string {
-  if (isPending || isPlaceholderData) return labels.loading;
-  if (itemCount > 0) return labels.resultsCount(itemCount);
-  if (isError) return "";
+  if (resultsView === "loading" || isUpdatingCriteria) return labels.loading;
+  if (resultsView === "ready") return labels.resultsCount(itemCount);
+  if (resultsView === "error") return "";
   return emptyMessage;
+}
+
+function resultsViewOf({ activity, base }: ResolvedContentState): ResultsView {
+  switch (base.kind) {
+    case "empty":
+      return activity.refetchFailed ? "error" : "empty";
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return "error";
+    case "loading":
+      return "loading";
+    case "ready":
+      return "ready";
+    default:
+      return assertNever(base);
+  }
 }
 
 function SingleSelectResults<TOption extends Identified>({
   emptyMessage,
   idPrefix,
-  isError,
-  isPending,
   items,
   labels,
+  onRetry,
   onSelect,
   renderOption,
   required,
   selectedId,
+  view,
 }: {
   emptyMessage: string;
   idPrefix: string;
-  isError: boolean;
-  isPending: boolean;
   items: TOption[];
   labels: SingleSelectPickerLabels;
+  onRetry: () => void;
   onSelect: (option: TOption) => void;
   renderOption: (option: TOption) => ReactNode;
   required: boolean;
   selectedId: Nullable<string>;
+  view: ResultsView;
 }) {
-  if (isPending) {
+  if (view === "loading") {
     return (
       <div aria-busy aria-hidden className="flex flex-col gap-1">
         {Array.from({ length: SINGLE_SELECT_PICKER.skeletonCount }, (_, index) => (
@@ -348,15 +371,21 @@ function SingleSelectResults<TOption extends Identified>({
     );
   }
 
-  if (isError && items.length === 0) {
+  if (view === "error") {
     return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="alert">
-        {labels.loadError}
-      </p>
+      <div
+        className="flex flex-col items-center gap-2 px-3 py-6 text-center text-sm text-muted-foreground"
+        role="alert"
+      >
+        <p className="min-w-0 break-words">{labels.loadError}</p>
+        <Button onClick={onRetry} size="sm" type="button" variant="ghost">
+          {labels.retry}
+        </Button>
+      </div>
     );
   }
 
-  if (items.length === 0) {
+  if (view === "empty") {
     return (
       <p aria-hidden className="px-3 py-6 text-center text-sm text-muted-foreground">
         {emptyMessage}

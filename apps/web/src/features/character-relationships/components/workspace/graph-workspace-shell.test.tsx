@@ -11,6 +11,7 @@ import type { ComponentProps } from "react";
 
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
@@ -26,6 +27,7 @@ import type { GraphNetworkConnectionsList } from "./graph-connections-list";
 import type { GraphPersonCanvasFocus } from "./graph-person-scene-context";
 import type { GraphSceneValue } from "./graph-scene-context";
 
+import { relationshipKeys } from "../../api/relationship-keys";
 import {
   makeCharacterPage,
   makeRelationshipDetails,
@@ -189,6 +191,13 @@ type WorkspaceSetup = {
 const copy = messages.relationships.workspace;
 
 const filtersCopy = messages.common.filters;
+
+const SETTLED_BOOK_REFRESH = {
+  isLoadingError: false,
+  isRefetchError: false,
+  isRefetching: false,
+  refetch: () => Promise.resolve(),
+} as const;
 
 const translate = createTranslator({
   locale: "uk",
@@ -974,7 +983,7 @@ function workspace({
       resetUrlUpdateQueueOnMount={resetUrlUpdateQueueOnMount}
       searchParams={search}
     >
-      <GraphWorkspaceShell book={book} />
+      <GraphWorkspaceShell book={book} bookRefresh={SETTLED_BOOK_REFRESH} />
     </NuqsTestingAdapter>
   );
 }
@@ -1211,6 +1220,27 @@ describe("GraphWorkspaceShell person view", () => {
     expect(
       await screen.findByRole("heading", { name: copy.states.unavailableCharacter.title }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the person map with a refresh notice when a refetch of the graph fails", async () => {
+    serve({
+      graph: vi
+        .fn<GraphRoutes["graph"]>()
+        .mockImplementationOnce(() => json(GRAPHS.person))
+        .mockImplementation(() => json({ message: "Graph unavailable" }, 500)),
+    });
+    const { queryClient } = renderWorkspace({ search: SEARCH.person });
+    const ciri = await screen.findByRole("button", { name: CIRI.name });
+
+    await act(() => queryClient.invalidateQueries({ queryKey: relationshipKeys.workspaceScope }));
+
+    expect(
+      await screen.findByText(messages.common.refetchError, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CIRI.name })).toBe(ciri);
+    expect(
+      screen.queryByRole("heading", { name: copy.states.error.title }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides the previous map while the graph for a new reading position loads", async () => {

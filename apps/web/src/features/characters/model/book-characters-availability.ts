@@ -1,3 +1,7 @@
+import type { BookView } from "@app/shared";
+
+import type { ContentVisibility } from "@/lib/content-state";
+
 import { assertNever } from "@/lib/assert-never";
 
 import type { CharactersViewMode } from "./characters-view-mode";
@@ -21,24 +25,24 @@ export type Loadable<T> =
 export type ModesToolbar = "hidden" | "pending" | "visible";
 
 type AvailabilityInput = {
-  authoringCount: Loadable<number>;
   confirmedCount: Loadable<number>;
   hasRelationships: Loadable<boolean>;
   mode: CharactersViewMode;
+  rosterVisibility: ContentVisibility;
   visibleCount: Loadable<number>;
 };
 
 export function resolveBookCharactersAvailability({
-  authoringCount,
   confirmedCount,
   hasRelationships,
   mode,
+  rosterVisibility,
   visibleCount,
 }: AvailabilityInput): BookCharactersAvailability {
   return {
     canOpenMap: confirmedCount.kind === "ready" && hasMapContent(confirmedCount.value),
     content: toContent({ confirmedCount, hasRelationships, mode, visibleCount }),
-    creation: toCreation(authoringCount),
+    creation: toCreation({ rosterVisibility, visibleCount }),
     toolbar: toToolbar({ hasRelationships, visibleCount }),
   };
 }
@@ -57,6 +61,12 @@ export function toConfirmedCount({
   return count;
 }
 
+export function toRelationshipVisibility(
+  book: Pick<BookView, "readingProgress">,
+): ContentVisibility {
+  return (book.readingProgress?.finishedAt ?? null) === null ? "partially-hidden" : "visible";
+}
+
 function hasMapContent(count: number): boolean {
   return count > 0;
 }
@@ -70,7 +80,7 @@ function toContent({
   hasRelationships,
   mode,
   visibleCount,
-}: Omit<AvailabilityInput, "authoringCount">): BookCharactersContent {
+}: Omit<AvailabilityInput, "rosterVisibility">): BookCharactersContent {
   switch (mode) {
     case "graph":
       return toGraphContent(confirmedCount);
@@ -83,9 +93,13 @@ function toContent({
   }
 }
 
-function toCreation(authoringCount: Loadable<number>): CreationAvailability {
-  if (authoringCount.kind !== "ready") return toUnreadyState(authoringCount.kind);
-  return isEnoughForPair(authoringCount.value) ? "available" : "insufficient";
+function toCreation({
+  rosterVisibility,
+  visibleCount,
+}: Pick<AvailabilityInput, "rosterVisibility" | "visibleCount">): CreationAvailability {
+  if (visibleCount.kind !== "ready") return toUnreadyState(visibleCount.kind);
+  if (rosterVisibility !== "visible") return "available";
+  return isEnoughForPair(visibleCount.value) ? "available" : "insufficient";
 }
 
 function toGraphContent(confirmedCount: Loadable<number>): BookCharactersContent {

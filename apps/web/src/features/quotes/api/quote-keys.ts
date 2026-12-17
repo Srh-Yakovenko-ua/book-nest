@@ -1,13 +1,34 @@
+import type { QueryKey } from "@tanstack/react-query";
+
+import { z } from "zod";
+
 import type { QuotesFacetsParams, QuotesListParams } from "../model/quotes-query";
 
 const QUOTES_ROOT = "/api/quotes";
 const QUOTES_FACETS = "facets";
+const QUOTES_LIST = "list";
+const QUOTES_KEY_PARAMS_INDEX = 2;
+
+const QuotesBookScopeSchema = z.object({ book: z.array(z.string()).optional() });
 
 export const quoteKeys = {
   facets: (params: QuotesFacetsParams) => [QUOTES_ROOT, QUOTES_FACETS, params] as const,
   facetsRoot: [QUOTES_ROOT, QUOTES_FACETS] as const,
-  list: (params: QuotesListParams) => [QUOTES_ROOT, "list", params] as const,
+  list: (params: QuotesListParams) => [QUOTES_ROOT, QUOTES_LIST, params] as const,
   overview: [QUOTES_ROOT, "overview"] as const,
   root: [QUOTES_ROOT] as const,
   summary: [QUOTES_ROOT, "summary"] as const,
 };
+
+export function sharesQuotesBookScope({
+  next,
+  previous,
+}: {
+  next: QuotesListParams;
+  previous: QueryKey | undefined;
+}): boolean {
+  if (previous === undefined || previous[1] !== QUOTES_LIST) return false;
+  const parsed = QuotesBookScopeSchema.safeParse(previous[QUOTES_KEY_PARAMS_INDEX]);
+  if (!parsed.success) return false;
+  return (parsed.data.book ?? []).join(",") === (next.book ?? []).join(",");
+}

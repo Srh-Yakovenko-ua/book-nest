@@ -6,6 +6,7 @@ import { STATISTICS_METRIC_KIND } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,7 +55,13 @@ export function StatisticsActiveAge({
       }
       title={t("title")}
     >
-      {scope.isInitialLoading ? (
+      <RefetchErrorBanner
+        className="py-1.5 text-xs"
+        state={
+          scope.isRefetchError ? { isRetrying: scope.isRefreshing, onRetry: scope.retry } : null
+        }
+      />
+      {scope.isLoading ? (
         <div className="flex flex-col gap-2">
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <Skeleton className="h-14 w-full rounded-lg" key={index} />

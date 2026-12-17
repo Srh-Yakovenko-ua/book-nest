@@ -4,18 +4,20 @@ import type { HomeNextReadCandidate, Nullable } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StartReadingDialog, useChangeReadingStatus } from "@/features/books";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { formatDateShort } from "@/lib/format";
 
 import type { HomeNextReadState } from "../model/home-next-read";
+import type { HomeSectionRetry } from "./home-section-error";
 
 import { HOME_CONTEXT_LINKS } from "../model/home-context-links";
 import { HOME_LIBRARY_LINKS, homeBookHref } from "../model/home-library-links";
@@ -28,9 +30,11 @@ import {
 import { HomeBookCover } from "./home-book-cover";
 import { HomeCard } from "./home-card";
 import { HomeSectionError } from "./home-section-error";
+import { HomeStaleNotice } from "./home-stale-notice";
 
 type HomeNextReadProps = {
   isRetrying: boolean;
+  isStale: boolean;
   onRetry: () => void;
   state: HomeNextReadState;
 };
@@ -49,12 +53,17 @@ const NEXT_READ_ACTION_ICON = {
   start: "book-open-text",
 } as const;
 
-export function HomeNextRead({ isRetrying, onRetry, state }: HomeNextReadProps) {
+export function HomeNextRead({ isRetrying, isStale, onRetry, state }: HomeNextReadProps) {
   const t = useTranslations("home.nextRead");
+  const regionRef = useRef<HTMLElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
+  const retry = { buttonRef: retryButtonRef, isRetrying, onRetry: withRetryFocus(onRetry) };
+  const showsStaleNotice = isStale && (state.kind === "candidates" || state.kind === "empty");
 
   return (
-    <HomeCard className="relative h-full" icon="bookmark" title={t("title")}>
-      <NextReadBody isRetrying={isRetrying} onRetry={onRetry} state={state} />
+    <HomeCard className="relative h-full" icon="bookmark" ref={regionRef} title={t("title")}>
+      {showsStaleNotice ? <HomeStaleNotice {...retry} /> : null}
+      <NextReadBody retry={retry} state={state} />
     </HomeCard>
   );
 }
@@ -129,9 +138,8 @@ function EmptyLink({ children, href }: { children: string; href: string }) {
   );
 }
 
-function NextReadBody({ isRetrying, onRetry, state }: HomeNextReadProps) {
+function NextReadBody({ retry, state }: { retry: HomeSectionRetry; state: HomeNextReadState }) {
   const t = useTranslations("home.nextRead");
-  const tCommon = useTranslations("common");
 
   switch (state.kind) {
     case "candidates":
@@ -148,28 +156,18 @@ function NextReadBody({ isRetrying, onRetry, state }: HomeNextReadProps) {
       );
     case "error":
       return (
-        <HomeSectionError
-          isRetrying={isRetrying}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
-          title={t("error.title")}
-        />
+        <HomeSectionError retry={{ ...retry, label: t("error.retry") }} title={t("error.title")} />
       );
     case "incomplete":
       return (
         <HomeSectionError
-          isRetrying={isRetrying}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
+          retry={{ ...retry, label: t("error.retry") }}
           title={t("incomplete.empty")}
         />
       );
     case "loading":
       return (
         <div aria-busy className="flex gap-3">
-          <span className="sr-only" role="status">
-            {tCommon("loading")}
-          </span>
           <Skeleton className="aspect-2/3 w-16 shrink-0 @2xl/home:w-20" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-5 w-4/5" />

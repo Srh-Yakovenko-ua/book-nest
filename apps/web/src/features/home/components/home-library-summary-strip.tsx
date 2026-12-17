@@ -1,14 +1,17 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import type { UiIconName } from "@/components/icons";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { Link } from "@/i18n/navigation";
 import { formatNumber } from "@/lib/format";
+import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { HomeLibraryCountKey, HomeSummaryState } from "../model/home-summary";
@@ -43,15 +46,13 @@ export function HomeLibrarySummaryStrip({
   state,
 }: HomeLibrarySummaryStripProps) {
   const t = useTranslations("home.summary");
-  const tCommon = useTranslations("common");
   const locale = useLocale();
+  const listRef = useRef<HTMLUListElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(listRef);
 
   if (state.kind === "loading") {
     return (
       <div aria-busy className={SUMMARY_STYLES.strip}>
-        <span className="sr-only" role="status">
-          {tCommon("loading")}
-        </span>
         <ul aria-label={t("label")} className={SUMMARY_STYLES.list}>
           {HOME_LIBRARY_COUNT_KEYS.map((key) => (
             <li className={SUMMARY_STYLES.cell} key={key}>
@@ -69,7 +70,12 @@ export function HomeLibrarySummaryStrip({
 
   return (
     <div className={SUMMARY_STYLES.strip}>
-      <ul aria-label={t("label")} className={SUMMARY_STYLES.list}>
+      <ul
+        aria-label={t("label")}
+        className={cn(SUMMARY_STYLES.list, RETRY_FOCUS_RING.onTarget)}
+        ref={listRef}
+        tabIndex={-1}
+      >
         {HOME_LIBRARY_COUNT_KEYS.map((key) => {
           const count = counts === null ? null : counts[key];
 
@@ -111,7 +117,8 @@ export function HomeLibrarySummaryStrip({
           <Button
             aria-label={t("retry")}
             loading={isRetrying}
-            onClick={onRetry}
+            onClick={withRetryFocus(onRetry)}
+            ref={retryButtonRef}
             size="icon-sm"
             variant="ghost"
           >

@@ -1,22 +1,28 @@
+import type { ResolvedContentState } from "@/lib/content-state";
+
+import { collectionChrome } from "@/lib/collection-chrome";
+
 export type RosterToolbar = "hidden" | "loading" | "ready";
 
 type RosterToolbarInput = {
   baseTotal: number | undefined;
   hasActiveCriteria: boolean;
-  hasLoadedRoster: boolean;
-  hasRosterError: boolean;
-  isEmptyBook: boolean;
+  state: ResolvedContentState;
 };
 
 export function rosterToolbarOf({
   baseTotal,
   hasActiveCriteria,
-  hasLoadedRoster,
-  hasRosterError,
-  isEmptyBook,
+  state,
 }: RosterToolbarInput): RosterToolbar {
-  if (isEmptyBook) return "hidden";
-  if (hasLoadedRoster || hasActiveCriteria || hasRosterError) return "ready";
-  if (baseTotal === undefined) return "loading";
-  return baseTotal > 0 ? "ready" : "hidden";
+  const isConfirmedEmpty = state.base.kind === "empty" && !hasActiveCriteria;
+  const chrome = collectionChrome({
+    baseTotal: isConfirmedEmpty ? 0 : baseTotal,
+    hasQuery: hasActiveCriteria,
+    initialError: state.base.kind === "error",
+  });
+
+  if (!chrome.showTools) return "hidden";
+  const isBaseUnknown = baseTotal === undefined && state.base.kind === "loading";
+  return isBaseUnknown && !hasActiveCriteria ? "loading" : "ready";
 }

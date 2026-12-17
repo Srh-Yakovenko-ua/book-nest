@@ -19,6 +19,7 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeSeriesView } from "../../series/model/series.fixtures";
+import { readingQueueKeys } from "../api/reading-queue-keys";
 import { makeQueueVolumeSummary } from "../model/queue-volume.fixtures";
 import { makeBookView } from "./book-details.fixtures";
 import { ReadingQueueView } from "./reading-queue-view";
@@ -48,6 +49,7 @@ const readingStatus = messages.books.readingStatus.options;
 const volume = messages.readingQueue.volume;
 const summaryError = messages.common.summaryError;
 const collectionSearch = messages.common.collection.search;
+const contentState = messages.common.contentState;
 
 const translateResults = createTranslator({
   locale: "uk",
@@ -292,7 +294,10 @@ describe("ReadingQueueView", () => {
 
     renderQueue("?q=zzzzzz");
 
-    expect(await screen.findByText(copy.noSearchResults.title)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: contentState.search.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(contentState.search.description)).toBeInTheDocument();
     expect(screen.queryByText("#2")).not.toBeInTheDocument();
     expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
   });
@@ -658,13 +663,25 @@ describe("ReadingQueueView empty queue", () => {
 });
 
 describe("ReadingQueueView collection controls", () => {
-  it("keeps the search and the filters above a queue that failed to load", async () => {
+  it("hides the search and the filters over a queue that failed to load with nothing applied", async () => {
     mockQueueFetch(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
 
     renderQueue();
     await screen.findByRole("alert");
 
-    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: filters.trigger })).not.toBeInTheDocument();
+  });
+
+  it("keeps the applied search and the filters above a queue that failed to load", async () => {
+    mockQueueFetch(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+
+    renderQueue("?q=x");
+    await screen.findByRole("alert");
+
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("x");
     expect(screen.getByRole("button", { name: filters.trigger })).toBeInTheDocument();
   });
 
@@ -688,8 +705,10 @@ describe("ReadingQueueView collection controls", () => {
     mockQueue(twoPriorityItems());
     const urls: string[] = [];
     renderQueue("?q=zzzzzz", (event) => urls.push(event.queryString));
-    await screen.findByText(copy.noSearchResults.title);
-    expect(screen.queryByRole("button", { name: filters.clearAll })).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: contentState.search.title });
+    expect(
+      screen.queryByRole("button", { name: contentState.clearAllCriteria }),
+    ).not.toBeInTheDocument();
 
     const noResultsAction = screen.getAllByRole("button", { name: collectionSearch.clear }).at(-1);
     if (noResultsAction === undefined) throw new Error("no clear-search action in the no-results");
@@ -706,14 +725,92 @@ describe("ReadingQueueView collection controls", () => {
     renderQueue("?q=звич&priority=high", (event) => urls.push(event.queryString));
     await screen.findByText(copy.noSearchResults.title);
 
-    const noResultsAction = screen.getAllByRole("button", { name: filters.clearAll }).at(-1);
-    if (noResultsAction === undefined) throw new Error("no clear-all action in the no-results");
-    await userEvent.click(noResultsAction);
+    await userEvent.click(screen.getByRole("button", { name: contentState.clearAllCriteria }));
 
     expect(await screen.findByText("Пріоритетна")).toBeInTheDocument();
     expect(screen.getByText("Звичайна")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("");
     await waitFor(() => expect(urls).toEqual([""]));
+  });
+
+  it("names the filters and resets only them when a filter leaves nothing", async () => {
+    mockQueue([queueItemWith(1, { id: "book-1", queuePriority: "low", title: "Звичайна" })]);
+    const urls: string[] = [];
+    renderQueue("?priority=high", (event) => urls.push(event.queryString));
+
+    expect(await screen.findByText(contentState.filters.title)).toBeInTheDocument();
+    expect(screen.queryByText(copy.noSearchResults.title)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: contentState.resetFilters }));
+
+    expect(await screen.findByText("Звичайна")).toBeInTheDocument();
+    await waitFor(() => expect(urls).toEqual([""]));
+  });
+
+  it("keeps the queue summary above a queue that failed to load", async () => {
+    mockQueueFetch(
+      () => Promise.resolve(jsonResponse({ message: "boom" }, 500)),
+      [queueItem(1, "book-1", "Перша книга")],
+    );
+
+    renderQueue();
+    await screen.findByRole("alert");
+
+    expect(await screen.findByText(stats.total.label)).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("owns a failed queue and a failed summary in one error and asks for both again", async () => {
+    mockQueueFetch(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+    const queueServer = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/api/reading-queue/summary")
+          ? Promise.resolve(jsonResponse({ message: "boom" }, 500))
+          : queueServer(input, init),
+      ),
+    );
+    const requestsTo = (pathname: string) =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(
+          ([input]) => new URL(String(input), "http://localhost").pathname === pathname,
+        ).length;
+
+    const { queryClient } = renderQueue();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(readingQueueKeys.summary)?.status).toBe("error"),
+    );
+
+    expect(await screen.findAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(copy.error.title);
+    expect(screen.queryByText(summaryError.title)).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(screen.getByRole("alert")).getByRole("button", { name: copy.error.retry }),
+    );
+
+    await waitFor(() => expect(requestsTo("/api/reading-queue/summary")).toBe(2));
+    expect(requestsTo("/api/reading-queue")).toBe(2);
+  });
+
+  it("keeps a single toolbar while the library check runs under a search over an empty queue", async () => {
+    mockQueue([]);
+    const queueServer = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/api/books/overview")
+          ? new Promise<Response>(() => {})
+          : queueServer(input, init),
+      ),
+    );
+
+    renderQueue("?q=x");
+
+    expect(await screen.findByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("x");
+    expect(document.querySelector("[aria-busy]")).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.collection.results.loading)).not.toBeInTheDocument();
   });
 });
 

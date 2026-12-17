@@ -12,6 +12,7 @@ import type { CollectionResultCounts, CollectionResultsLabels } from "./collecti
 import { CollectionResultsStatus } from "./collection-results-status";
 
 const RESULTS_COPY = ukMessages.common.collection.results;
+const PAUSED_COPY = ukMessages.common.contentState.paused;
 const CLEAR_ALL = ukMessages.common.filters.clearAll;
 const CATALOGS = { en: enMessages, uk: ukMessages } as const;
 
@@ -132,6 +133,21 @@ describe("CollectionResultsStatus states", () => {
     expect(announced()).toBe(RESULTS_COPY.loading);
   });
 
+  it("politely announces the wait for a connection instead of any count", () => {
+    renderWithProviders(
+      resultsStatus({
+        counts: { baseTotal: 48, filteredTotal: 15, loadedCount: 15 },
+        hasCriteria: true,
+        status: "paused",
+      }),
+    );
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(PAUSED_COPY);
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).not.toHaveAttribute("aria-busy");
+  });
+
   it("announces an update instead of the stale count when the criteria change", () => {
     renderWithProviders(
       resultsStatus({
@@ -181,7 +197,7 @@ describe("CollectionResultsStatus states", () => {
     expect(statuses[0]).toHaveAttribute("aria-busy", "true");
   });
 
-  it.each(["ready", "updating", "loading", "error"] as const)(
+  it.each(["ready", "updating", "loading", "paused", "error"] as const)(
     "shows no spinner while %s",
     (status) => {
       renderWithProviders(

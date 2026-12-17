@@ -33,6 +33,8 @@ import { QuotesView } from "./quotes-view";
 
 const COLLECTION = messages.common.collection;
 
+const CONTENT_STATE = messages.common.contentState;
+
 const FILTERS = messages.common.filters;
 
 const SORT_LABEL = COLLECTION.sort.label;
@@ -50,11 +52,13 @@ const viewport = mockIntersectionObserver();
 
 type QuotesMockOptions = {
   facetsFor?: (url: string) => QuotesFacetsView;
+  itemsFor?: (url: string) => QuoteView[];
   libraryHeldUntil?: () => Promise<void>;
   libraryStatus?: number;
   libraryTotal?: number;
   listHeldUntil?: (url: string) => Promise<void>;
   listStatus?: number;
+  listStatusFor?: (url: string) => number;
   overview?: QuotesOverviewView;
   summary?: QuotesSummaryView;
   summaryHeldUntil?: () => Promise<void>;
@@ -529,6 +533,7 @@ describe("QuotesView overview cards", () => {
     expect(requestedUrls.filter((url) => url.includes("/api/quotes/summary"))).toHaveLength(2);
     expect(summaryCardTexts()).toEqual(loadedCards);
     expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+    expect(await screen.findAllByText(messages.common.refetchError)).toHaveLength(1);
   });
 });
 
@@ -563,18 +568,74 @@ describe("QuotesView first-load retry", () => {
     expect(screen.getByRole("region", { name: messages.quotes.listLabel })).toHaveFocus();
   });
 
-  it("keeps the search, sort and filters reachable when the first load fails", async () => {
+  it("keeps the search, sort and filters reachable when the first load fails with a search applied", async () => {
     mockQuotes(quotes(3), { listStatus: 500 });
-    renderQuotes();
+    renderQuotes("?q=дюна");
 
     expect(
       await screen.findByRole("button", { name: messages.quotes.actions.retry }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("textbox", { name: messages.quotes.toolbar.searchLabel }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: messages.quotes.toolbar.searchLabel })).toHaveValue(
+      "дюна",
+    );
     expect(screen.getByRole("combobox", { name: SORT_LABEL })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: new RegExp(FILTERS.trigger) })).toBeInTheDocument();
+  });
+
+  it("shows one error and no toolbar when the first load fails without criteria", async () => {
+    mockQuotes(quotes(3), { listStatus: 500 });
+    renderQuotes();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(messages.quotes.error.load)).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(
+      screen.queryByRole("textbox", { name: messages.quotes.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.quotes.actions.add })).toBeInTheDocument();
+  });
+
+  it("retries both failed requests from the one collection error", async () => {
+    mockQuotes(quotes(3), { listStatus: 500, summaryStatus: 500 });
+    const { queryClient } = renderQuotes();
+
+    await waitFor(() => expect(queryClient.getQueryState(quoteKeys.summary)?.status).toBe("error"));
+    await screen.findByRole("alert");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+
+    mockQuotes(quotes(3));
+    await userEvent.click(screen.getByRole("button", { name: messages.quotes.actions.retry }));
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await waitFor(() => expect(summaryCardTexts().join(" ")).toContain("Дюна"));
+  });
+});
+
+describe("QuotesView next page", () => {
+  it("keeps the loaded quotes while a failed next page is retried", async () => {
+    mockQuotes(quotes(13), {
+      listStatusFor: (url) => (url.includes("pageNumber=2") ? 500 : 200),
+    });
+    renderQuotes();
+    expect(await screen.findByText("Цитата 12")).toBeInTheDocument();
+
+    viewport.enterViewport();
+    const footer = await screen.findByRole("alert");
+    expect(within(footer).getByText(messages.quotes.loadMoreError)).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+
+    mockQuotes(quotes(13), {
+      listHeldUntil: (url) =>
+        url.includes("pageNumber=2") ? new Promise<void>(() => undefined) : Promise.resolve(),
+    });
+    await userEvent.click(within(footer).getByRole("button", { name: messages.common.retry }));
+
+    expect(await screen.findByText(messages.common.loadingMore)).toBeInTheDocument();
+    expect(screen.queryByText(messages.quotes.loadMoreError)).not.toBeInTheDocument();
+    expect(screen.getByText("Цитата 1")).toBeInTheDocument();
+    expect(screen.getByText("Цитата 12")).toBeInTheDocument();
+    expect(screen.queryByText("Цитата 13")).not.toBeInTheDocument();
   });
 });
 
@@ -711,14 +772,34 @@ describe("QuotesView empty base", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the toolbar so a search that found nothing can be changed", async () => {
+  it("keeps the toolbar and the first-quote state when a search runs over no quotes at all", async () => {
     mockEmptyBase();
     renderQuotes("?q=дюна");
 
-    expect(await screen.findByRole("heading", { name: copy.noResults.title })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: copy.empty.title })).toBeInTheDocument();
     await waitForEmptyBaseChrome();
 
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveValue("дюна");
+    expect(screen.queryByRole("heading", { name: copy.noResults.title })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.actions.add })).toHaveLength(1);
+  });
+
+  it("offers to clear only the search when a search finds nothing among the quotes", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    mockQuotes(quotes(3), {
+      itemsFor: (url) => (new URL(url, "http://localhost").searchParams.has("q") ? [] : quotes(3)),
+    });
+    renderQuotes("?q=дюна&sort=oldest", onUrlUpdate);
+
+    expect(
+      await screen.findByRole("heading", { name: CONTENT_STATE.search.title }),
+    ).toBeInTheDocument();
+    const results = within(screen.getByRole("region", { name: copy.listLabel }));
+    await userEvent.click(results.getByRole("button", { name: COLLECTION.search.clear }));
+
+    await waitFor(() => expect(events.at(-1)?.searchParams.get("q")).toBeNull());
+    expect(events.at(-1)?.searchParams.get("sort")).toBe("oldest");
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toHaveFocus();
   });
 
   it("shows the error state when the library check fails and retries that check", async () => {
@@ -736,29 +817,22 @@ describe("QuotesView empty base", () => {
   });
 
   it("announces the library check once, from the content skeleton, after the list comes back empty", async () => {
-    let releaseSummary: () => void = () => undefined;
-    const summaryHeld = new Promise<void>((resolve) => {
-      releaseSummary = resolve;
-    });
     mockEmptyBase({
       libraryHeldUntil: () => new Promise<void>(() => undefined),
-      summaryHeldUntil: () => summaryHeld,
+      summaryHeldUntil: () => new Promise<void>(() => undefined),
     });
     renderQuotes();
 
-    await screen.findByRole("textbox", { name: copy.toolbar.searchLabel });
-    releaseSummary();
     await waitFor(() =>
       expect(
-        screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
-      ).not.toBeInTheDocument(),
+        screen
+          .getAllByRole("status")
+          .filter((status) => within(status).queryByText(copy.loading) !== null),
+      ).toHaveLength(1),
     );
-
     expect(
-      screen
-        .getAllByRole("status")
-        .filter((status) => within(status).queryByText(copy.loading) !== null),
-    ).toHaveLength(1);
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(COLLECTION.results.loading)).not.toBeInTheDocument();
   });
 
@@ -833,11 +907,13 @@ function mockEmptyBase(options: QuotesMockOptions = {}) {
 function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
   const {
     facetsFor = () => FACETS,
+    itemsFor = () => items,
     libraryHeldUntil = () => Promise.resolve(),
     libraryStatus = 200,
     libraryTotal = 5,
     listHeldUntil = () => Promise.resolve(),
     listStatus = 200,
+    listStatusFor = () => listStatus,
     overview = EMPTY_OVERVIEW,
     summary = SUMMARY,
     summaryHeldUntil = () => Promise.resolve(),
@@ -857,9 +933,12 @@ function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
       if (url.includes("/api/quotes/overview")) return Promise.resolve(jsonResponse(overview));
       if (url.includes("/api/quotes/facets")) return Promise.resolve(jsonResponse(facetsFor(url)));
       if (url.includes("/api/quotes")) {
-        return listHeldUntil(url).then(() =>
-          listStatus === 200 ? jsonResponse(quotesPage(items, url)) : jsonResponse({}, listStatus),
-        );
+        return listHeldUntil(url).then(() => {
+          const status = listStatusFor(url);
+          return status === 200
+            ? jsonResponse(quotesPage(itemsFor(url), url))
+            : jsonResponse({}, status);
+        });
       }
       if (pathnameOf(url) === "/api/books/overview") {
         return libraryHeldUntil().then(() =>

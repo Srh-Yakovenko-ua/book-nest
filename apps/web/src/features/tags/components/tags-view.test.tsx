@@ -334,7 +334,7 @@ describe("TagsView", () => {
       await waitFor(() => expect(requestsTo("GET /api/tags/summary")).toHaveLength(2));
     });
 
-    it("keeps the cards and the sidebar when a background summary refetch fails", async () => {
+    it("keeps the cards and the sidebar with one notice when a background summary refetch fails", async () => {
       let summaryAttempts = 0;
       mockTagsApi({
         "GET /api/tags/summary": () => {
@@ -352,6 +352,8 @@ describe("TagsView", () => {
       expect(screen.getByText("Усього тегів")).toBeInTheDocument();
       expect(screen.getByRole("complementary", { name: "Огляд тегів" })).toBeInTheDocument();
       expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+      expect(await screen.findAllByText(messages.common.refetchError)).toHaveLength(1);
+      expect(screen.getByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
     });
 
     it("sets filter=unused from the attention block while keeping q, type, color and sort", async () => {
@@ -1239,8 +1241,9 @@ describe("TagsView loading and failure states", () => {
     renderTags();
 
     await within(catalogRegion()).findByRole("generic", { busy: true });
-    expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent(RESULTS_COPY.loading);
+    const announcing = screen.getAllByRole("status").filter((status) => status.textContent !== "");
+    expect(announcing).toHaveLength(1);
+    expect(announcing[0]).toHaveTextContent(RESULTS_COPY.loading);
   });
 
   it("keeps the catalog usable while the summary is still loading", async () => {
@@ -1325,10 +1328,38 @@ describe("TagsView loading and failure states", () => {
     expect(screen.getByRole("heading", { level: 2, name: catalog.title })).toHaveFocus();
   });
 
+  it("hides the toolbar of a failed first page without criteria", async () => {
+    mockTagsApi({ "GET /api/tags/catalog": failure(500) });
+    renderTags();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(messages.tags.states.error.title);
+    expect(screen.queryByLabelText("Пошук тегу")).not.toBeInTheDocument();
+  });
+
+  it("keeps the rows with one notice when a background catalog refetch fails", async () => {
+    let catalogAttempts = 0;
+    mockTagsApi({
+      "GET /api/tags/catalog": () => {
+        catalogAttempts += 1;
+        return catalogAttempts === 1 ? json(page([SLOW_BURN, COZY])) : failure(500)();
+      },
+    });
+    const { queryClient } = renderTags();
+    expect(await screen.findByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
+
+    await act(() => queryClient.refetchQueries({ queryKey: ["/api/tags", "catalog"] }));
+
+    expect(screen.getByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
+    expect(await within(catalogRegion()).findAllByText(messages.common.refetchError)).toHaveLength(
+      1,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("keeps the same focused search box through a search and a retry after the first page fails", async () => {
     const { states } = messages.tags;
     mockTagsApi({ "GET /api/tags/catalog": failure(500) });
-    renderTags();
+    renderTags("?type=trope");
 
     expect(await screen.findByRole("button", { name: states.error.retry })).toBeInTheDocument();
     const search = screen.getByLabelText("Пошук тегу");
@@ -1422,6 +1453,19 @@ describe("TagsView empty states", () => {
     }
   });
 
+  it("keeps the first-use state the only add-tag action while the summary is still loading", async () => {
+    mockTagsApi({
+      "GET /api/tags/catalog": () => json(page([])),
+      "GET /api/tags/summary": () => new Promise<Response>(() => undefined),
+    });
+    renderTags();
+    await screen.findByText(messages.tags.states.firstUse.title);
+
+    expect(
+      screen.getAllByRole("button", { name: messages.tags.states.firstUse.action }),
+    ).toHaveLength(1);
+  });
+
   it("leaves the first-use state as the only add-tag action", async () => {
     mockFirstUse();
     renderTags();
@@ -1459,7 +1503,9 @@ describe("TagsView empty states", () => {
     expect(screen.queryByText(messages.tags.states.firstUse.title)).not.toBeInTheDocument();
     expect(screen.queryByText("Усі теги використовуються")).not.toBeInTheDocument();
     await userEvent.click(
-      within(catalogRegion()).getByRole("button", { name: messages.common.filters.clearAll }),
+      within(catalogRegion()).getByRole("button", {
+        name: messages.common.contentState.resetFilters,
+      }),
     );
 
     await waitFor(() => expect(urlUpdates.at(-1)?.queryString).toBe("?sort=name_asc"));
@@ -1487,7 +1533,7 @@ describe("TagsView empty states", () => {
     expect(screen.getByLabelText("Пошук тегу")).toHaveFocus();
   });
 
-  it("clears the search and the filters in one update when filters empty the catalog", async () => {
+  it("clears the search and the filters in one update from a combined empty catalog", async () => {
     const { contextualEmpty } = messages.tags.states;
     mockTagsApi({
       "GET /api/tags/catalog": (request) =>
@@ -1503,7 +1549,7 @@ describe("TagsView empty states", () => {
     ).not.toBeInTheDocument();
     const updatesBefore = urlUpdates.length;
     await userEvent.click(
-      within(catalog).getByRole("button", { name: messages.common.filters.clearAll }),
+      within(catalog).getByRole("button", { name: messages.common.contentState.clearAllCriteria }),
     );
 
     await waitFor(() => expect(urlUpdates.length).toBeGreaterThan(updatesBefore));

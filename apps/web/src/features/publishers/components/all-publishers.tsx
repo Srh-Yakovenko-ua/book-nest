@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -14,10 +15,11 @@ import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { retryFailedQueries, summaryErrorOwner } from "@/lib/content-state";
 
 import { usePublisherQuickCounts } from "../api/use-publisher-quick-counts";
-import { usePublisherSummary } from "../api/use-publisher-summary";
+import { type PublishersSummary, usePublisherSummary } from "../api/use-publisher-summary";
 import { usePublishersList } from "../api/use-publishers-list";
 import { buildMissingPublisherBooksHref } from "../model/missing-publisher-books-href";
 import {
@@ -31,7 +33,11 @@ import {
 } from "../model/publisher-query";
 import { usePublisherQuery } from "../model/use-publisher-query";
 import { AllPublishersView } from "./all-publishers-view";
-import { hasPublisherInsights, PublisherInsights } from "./publisher-insights";
+import {
+  hasPublisherInsights,
+  PublisherInsights,
+  PublisherInsightsSkeleton,
+} from "./publisher-insights";
 import { PublisherOverviewPanel } from "./publisher-overview-panel";
 import { PublisherSummaryCards, usePublisherSummaryCards } from "./publisher-summary-cards";
 import { type PublisherResults, PublisherToolbar } from "./publisher-toolbar";
@@ -53,11 +59,8 @@ export function AllPublishers() {
   const state = resolvePublishersArchiveState({
     hasActiveFilters: query.hasActiveFilters,
     hasActiveSearch: query.hasActiveSearch,
-    list: list.data ?? null,
-    listFailed: list.isLoadingError,
-    listIsPlaceholder: list.isPlaceholderData,
-    summaryPending: summary.isPending,
-    summaryPublishersCount: summary.data?.publishersCount ?? null,
+    list,
+    publishersCount: summary.data?.publishersCount,
   });
 
   const emptyEntry = resolvePublishersEmptyEntry({
@@ -65,10 +68,24 @@ export function AllPublishers() {
     summaryFailed: summary.isLoadingError,
   });
   const hasQuery = query.hasActiveFilters || query.hasActiveSearch;
-  const chrome = collectionChrome({ baseTotal: summary.data?.publishersCount, hasQuery });
-  const showControls = chrome.showTools && (state.kind !== "empty" || hasQuery);
-  const showHeaderAction = state.kind !== "empty" || emptyEntry !== "addFirstBook";
-  const showInsights = state.kind !== "empty" && hasPublisherInsights(summary.data);
+  const listFailed = state.base.kind === "error";
+  const isFirstUse = state.base.kind === "empty" && state.base.reason === "initial";
+  const firstUseOffersAddBook =
+    isFirstUse && (emptyEntry === "addBook" || emptyEntry === "addFirstBook");
+  const summaryOwner = summaryErrorOwner({
+    listFailed: listFailed || isFirstUse,
+    summaryFailed: summary.isLoadingError,
+  });
+  const chrome = collectionChrome({
+    baseTotal: summary.data?.publishersCount,
+    hasQuery,
+    initialError: listFailed,
+  });
+  const showControls = chrome.showTools && (!isFirstUse || hasQuery);
+  const showInsights = !isFirstUse && hasPublisherInsights(summary.data);
+  const insights = isFirstUse
+    ? null
+    : publisherInsightsSlot({ isPending: summary.isPending, summary: summary.data });
   const onAddBook = () => router.push(BOOK_CREATE_PATH);
 
   const chips: ActiveFilterChip[] = [];
@@ -100,17 +117,18 @@ export function AllPublishers() {
   }
 
   const results: PublisherResults = {
-    counts: list.isLoadingError
+    counts: listFailed
       ? {}
       : {
           baseTotal: summary.data?.publishersCount,
           filteredTotal: list.data?.totalCount,
           loadedCount: list.data?.items.length,
         },
-    status: collectionResultsStatus(list),
+    status: contentResultsStatus(state),
   };
   const toolbarAnnouncesLoad =
-    showControls && (results.status === "loading" || results.status === "updating");
+    showControls &&
+    (results.status === "loading" || results.status === "paused" || results.status === "updating");
 
   function clearAll() {
     setSearchResetKey((key) => key + 1);
@@ -130,38 +148,39 @@ export function AllPublishers() {
   return (
     <AllPublishersView
       action={
-        showHeaderAction ? (
+        firstUseOffersAddBook ? null : (
           <Button className="self-start sm:self-auto" onClick={onAddBook}>
             <UiIcon name="plus" size={16} />
             {t("page.addBook")}
           </Button>
-        ) : null
+        )
       }
       content={
         <>
           <RefetchErrorBanner
             state={
-              list.isRefetchError
-                ? { isRetrying: list.isRefetching, onRetry: () => void list.refetch() }
+              state.activity.refetchFailed
+                ? {
+                    isRetrying: state.activity.update === "refreshing",
+                    onRetry: () => void list.refetch(),
+                  }
                 : null
             }
           />
           <PublishersContent
             emptyEntry={emptyEntry}
-            hasSidebar={showInsights}
+            hasSidebar={insights !== null}
             loadingAnnouncer={toolbarAnnouncesLoad ? "toolbar" : "content"}
-            loadMore={{
-              hasNextPage: list.hasNextPage && !list.isPlaceholderData,
-              isError: list.isFetchNextPageError,
-              isFetching: list.isFetchingNextPage,
-              onLoadMore: () => void list.fetchNextPage(),
-            }}
             onAddBook={onAddBook}
             onClearAll={clearAllFromNoResults}
             onClearSearch={clearSearchFromNoResults}
+            onLoadMore={() => {
+              if (state.activity.canLoadMore) void list.fetchNextPage();
+            }}
             onOpenBooksWithoutPublisher={() => router.push(buildMissingPublisherBooksHref())}
-            onRetry={withRetryFocus(() => void list.refetch())}
+            onRetry={withRetryFocus(() => retryFailedQueries([list, summary]))}
             onRetrySummary={withRetryFocus(() => void summary.refetch())}
+            publishers={list.data?.items ?? []}
             retryButtonRef={retryButtonRef}
             state={state}
             view={query.state.view}
@@ -182,30 +201,48 @@ export function AllPublishers() {
           />
         ) : null
       }
-      insights={
-        showInsights && summary.data !== undefined ? (
-          <PublisherInsights summary={summary.data} />
-        ) : null
-      }
+      insights={insights}
       resultsHeadingRef={resultsHeadingRef}
       summary={
-        chrome.showMetrics ? (
-          <PublisherSummaryCards
-            cards={summaryCards}
-            isError={summary.isLoadingError}
-            isLoading={summary.isPending}
-            mobileAction={
-              <PublisherOverviewPanel
-                isLoading={summary.isPending}
-                showInsights={showInsights}
-                summary={summary.data}
-                summaryCards={summaryCards}
-              />
-            }
-            onRetry={() => void summary.refetch()}
-          />
+        chrome.showMetrics && summaryOwner !== "collection" ? (
+          <div className="flex flex-col gap-3">
+            <RefetchErrorBanner
+              className="py-1.5"
+              state={
+                summary.isRefetchError
+                  ? { isRetrying: summary.isFetching, onRetry: () => void summary.refetch() }
+                  : null
+              }
+            />
+            <PublisherSummaryCards
+              cards={summaryCards}
+              isError={summaryOwner === "summary"}
+              isLoading={summary.isPending}
+              mobileAction={
+                <PublisherOverviewPanel
+                  isLoading={summary.isPending}
+                  showInsights={showInsights}
+                  summary={summary.data}
+                  summaryCards={summaryCards}
+                />
+              }
+              onRetry={() => void summary.refetch()}
+            />
+          </div>
         ) : null
       }
     />
   );
+}
+
+function publisherInsightsSlot({
+  isPending,
+  summary,
+}: {
+  isPending: boolean;
+  summary: PublishersSummary | undefined;
+}): ReactNode {
+  if (isPending) return <PublisherInsightsSkeleton />;
+  if (summary === undefined || !hasPublisherInsights(summary)) return null;
+  return <PublisherInsights summary={summary} />;
 }

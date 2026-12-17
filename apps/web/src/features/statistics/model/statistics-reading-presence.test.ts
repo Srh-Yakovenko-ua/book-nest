@@ -147,15 +147,17 @@ describe("resolveStatisticsReadingPresence", () => {
     ).toEqual({ kind: "period_empty" });
   });
 
-  it("falls back to an empty period when the all-time query fails", () => {
+  it("reports an error with the all-time retry instead of an empty period when the all-time query fails", () => {
+    const retry = vi.fn();
+
     expect(
       resolveStatisticsReadingPresence({
-        allTime: { kind: "error" },
+        allTime: { kind: "error", retry },
         library: EMPTY_LIBRARY,
         selected: overviewWith(),
         signal: "reading",
       }),
-    ).toEqual({ kind: "period_empty" });
+    ).toEqual({ kind: "error", retry });
   });
 
   it("judges all-time presence by the same signal as the selected period", () => {
@@ -185,7 +187,7 @@ describe("resolveStatisticsReadingPresence", () => {
 
   it.each<[string, StatisticsAllTimeOverview]>([
     ["pending", { kind: "pending" }],
-    ["failed", { kind: "error" }],
+    ["failed", { kind: "error", retry: vi.fn() }],
     ["full of reading", readyAllTime(COMPLETED_READ)],
   ])("decides an all-time period alone when the all-time input is %s", (_label, allTime) => {
     expect(
