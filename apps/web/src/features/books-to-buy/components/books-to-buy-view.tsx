@@ -1,5 +1,6 @@
 "use client";
 
+import type { WishlistSummaryView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
@@ -23,8 +24,10 @@ import {
 import { useGenres } from "@/features/genres";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
+import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +41,14 @@ import { BooksToBuyOverviewPanel } from "./books-to-buy-overview-panel";
 import { BooksToBuySidebar } from "./books-to-buy-sidebar";
 import { BooksToBuyToolbar } from "./books-to-buy-toolbar";
 
-type WishlistSummaryKey = "books" | "missingFromSeries" | "nextInSeries" | "waitingLong";
+const WISHLIST_SUMMARY_KEYS = [
+  "books",
+  "missingFromSeries",
+  "nextInSeries",
+  "waitingLong",
+] as const;
+
+type WishlistSummaryKey = (typeof WISHLIST_SUMMARY_KEYS)[number];
 
 export function BooksToBuyView() {
   const t = useTranslations("booksToBuy");
@@ -46,15 +56,7 @@ export function BooksToBuyView() {
   const router = useRouter();
   const wishlist = useWishlistQuery();
   const wishlistQuery = useWishlist(wishlist.listParams);
-  const {
-    data,
-    isLoadingError,
-    isPending,
-    isPlaceholderData,
-    isRefetchError,
-    isRefetching,
-    refetch,
-  } = wishlistQuery;
+  const { data, refetch } = wishlistQuery;
   const facets = useWishlistFacets();
   const libraryPresence = useLibraryPresence();
   const genres = useGenres();
@@ -101,9 +103,28 @@ export function BooksToBuyView() {
   });
 
   const onAddBook = () => router.push(bookCreateHref({ ownershipStatus: "want_to_buy" }));
-  const showOverview = !isLoadingError && (isPending || allBooks.length > 0);
   const hasCriteria = wishlist.hasActiveFilters || wishlist.hasActiveSearch;
-  const hasAnyBooks = allBooks.length > 0 || hasCriteria;
+  const baseTotal = data?.totalBooksCount;
+  const listState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: wishlist.hasActiveFilters, hasSearch: wishlist.hasActiveSearch },
+    loadedCount: data === undefined ? undefined : data.books.length,
+    request: toContentRequest(wishlistQuery),
+  });
+  const wishlistChrome = collectionChrome({
+    baseTotal,
+    hasQuery: hasCriteria,
+    initialError: listState.base.kind === "error",
+  });
+  const isInitialLoading = listState.base.kind === "loading" && listState.base.reason === "initial";
+  const showOverview = isInitialLoading || (data !== undefined && wishlistChrome.showMetrics);
+  const scopedResultIsEmpty =
+    (hasCriteria && listState.base.kind === "empty") ||
+    (listState.base.kind === "loading" && listState.base.reason === "criteria");
+  const showsFirstUseInvitation =
+    listState.base.kind === "empty" &&
+    listState.base.reason === "initial" &&
+    libraryPresence.kind === "ready";
   const resultCounts: CollectionResultCounts =
     data === undefined
       ? {}
@@ -127,12 +148,8 @@ export function BooksToBuyView() {
     wishlist.clearSearch();
     searchInputRef.current?.focus();
   }
-  const isLoadingResults = isPending || (isPlaceholderData && !hasAnyBooks);
-  const showHeaderAddBook =
-    isLoadingError || isLoadingResults || hasAnyBooks || libraryPresence.kind !== "ready";
 
   const bestOffers = deriveWishlistBestOffers(allBooks);
-  const summary = data?.summary;
   const summaryLabels = (key: WishlistSummaryKey) => ({
     label: t(`summary.mobile.detailed.${key}`),
     mobileLabels: {
@@ -140,53 +157,57 @@ export function BooksToBuyView() {
       detailed: t(`summary.mobile.detailed.${key}`),
     },
   });
-
-  const counts = summary?.counts;
   const bookUnit = (count: number) => tUnit("unitBook", { count });
 
-  const totalCount = summary?.booksCount ?? 0;
-  const missingCount = counts?.missingFromSeries.booksCount ?? 0;
-  const nextCount = counts?.nextInSeries.booksCount ?? 0;
-  const waitingCount = counts?.waitingOverSixMonths ?? 0;
+  function countCardsOf({ booksCount, counts }: WishlistSummaryView): SummaryCard[] {
+    return [
+      {
+        ...summaryLabels("books"),
+        icon: "cart",
+        iconTone: "primary",
+        microfact: t("summary.microfact.addedLast30Days", { count: counts.addedLast30Days }),
+        unit: bookUnit(booksCount),
+        value: booksCount,
+      },
+      {
+        ...summaryLabels("missingFromSeries"),
+        icon: "book-x",
+        iconTone: "info",
+        microfact: t("summary.microfact.missingFromSeries", {
+          count: counts.missingFromSeries.seriesCount,
+        }),
+        unit: bookUnit(counts.missingFromSeries.booksCount),
+        value: counts.missingFromSeries.booksCount,
+      },
+      {
+        ...summaryLabels("nextInSeries"),
+        icon: "layers",
+        iconTone: "genre",
+        microfact: t("summary.microfact.nextInSeries", {
+          count: counts.nextInSeries.seriesCount,
+        }),
+        unit: bookUnit(counts.nextInSeries.booksCount),
+        value: counts.nextInSeries.booksCount,
+      },
+      {
+        ...summaryLabels("waitingLong"),
+        icon: "clock",
+        iconTone: "ink",
+        microfact: t("summary.microfact.overSixMonths"),
+        unit: bookUnit(counts.waitingOverSixMonths),
+        value: counts.waitingOverSixMonths,
+      },
+    ];
+  }
 
-  const countCards: SummaryCard[] = [
-    {
-      ...summaryLabels("books"),
-      icon: "cart",
-      iconTone: "primary",
-      microfact: t("summary.microfact.addedLast30Days", { count: counts?.addedLast30Days ?? 0 }),
-      unit: bookUnit(totalCount),
-      value: totalCount,
-    },
-    {
-      ...summaryLabels("missingFromSeries"),
-      icon: "book-x",
-      iconTone: "info",
-      microfact: t("summary.microfact.missingFromSeries", {
-        count: counts?.missingFromSeries.seriesCount ?? 0,
-      }),
-      unit: bookUnit(missingCount),
-      value: missingCount,
-    },
-    {
-      ...summaryLabels("nextInSeries"),
-      icon: "layers",
-      iconTone: "genre",
-      microfact: t("summary.microfact.nextInSeries", {
-        count: counts?.nextInSeries.seriesCount ?? 0,
-      }),
-      unit: bookUnit(nextCount),
-      value: nextCount,
-    },
-    {
-      ...summaryLabels("waitingLong"),
-      icon: "clock",
-      iconTone: "ink",
-      microfact: t("summary.microfact.overSixMonths"),
-      unit: bookUnit(waitingCount),
-      value: waitingCount,
-    },
-  ];
+  const countCards = data === undefined ? [] : countCardsOf(data.summary);
+  const overviewPanel = (
+    <BooksToBuyOverviewPanel
+      bestOffers={scopedResultIsEmpty ? null : bestOffers}
+      isLoading={isInitialLoading}
+      summaryCards={scopedResultIsEmpty ? null : countCards}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-8">
@@ -202,33 +223,30 @@ export function BooksToBuyView() {
             {t("subtitle")}
           </p>
         </div>
-        {showHeaderAddBook ? (
+        {showsFirstUseInvitation ? null : (
           <Button className="self-start sm:self-auto" onClick={onAddBook}>
             <UiIcon name="plus" size={16} />
             {t("addBook")}
           </Button>
-        ) : null}
+        )}
       </header>
 
-      {showOverview ? (
+      {showOverview && !scopedResultIsEmpty ? (
         <SummaryCards
           cards={countCards}
-          isLoading={isPending}
-          mobileAction={
-            <BooksToBuyOverviewPanel
-              bestOffers={bestOffers}
-              isLoading={isPending}
-              summaryCards={countCards}
-            />
-          }
+          isLoading={isInitialLoading}
+          mobileAction={overviewPanel}
           mobileLayout="compact"
+          skeletonCount={WISHLIST_SUMMARY_KEYS.length}
         />
+      ) : null}
+      {showOverview && scopedResultIsEmpty ? (
+        <div className="sm:hidden">{overviewPanel}</div>
       ) : null}
 
       <ToolbarSlot
-        hasAnyBooks={hasAnyBooks || isPlaceholderData}
-        isError={isLoadingError}
-        isPending={isPending}
+        isLoading={isInitialLoading}
+        showTools={wishlistChrome.showTools}
         toolbar={
           <BooksToBuyToolbar
             filterChips={filterChips}
@@ -240,7 +258,7 @@ export function BooksToBuyView() {
             results={{
               counts: resultCounts,
               hasCriteria,
-              status: collectionResultsStatus(wishlistQuery),
+              status: contentResultsStatus(listState),
             }}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
@@ -258,16 +276,16 @@ export function BooksToBuyView() {
         >
           <RefetchErrorBanner
             state={
-              isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
+              listState.activity.refetchFailed
+                ? {
+                    isRetrying: listState.activity.update === "refreshing",
+                    onRetry: () => void refetch(),
+                  }
+                : null
             }
           />
           <BooksToBuyContent
             books={allBooks}
-            hasActiveFilters={wishlist.hasActiveFilters}
-            hasAnyBooks={hasAnyBooks}
-            isError={isLoadingError}
-            isPending={isLoadingResults}
-            isRefreshing={isPlaceholderData}
             libraryPresence={withPresenceRetry({
               presence: libraryPresence,
               wrapRetry: withRetryFocus,
@@ -278,29 +296,33 @@ export function BooksToBuyView() {
             onOpenLibrary={() => router.push("/books")}
             onRetry={withRetryFocus(() => void refetch())}
             retryButtonRef={retryButtonRef}
+            state={listState}
             view={wishlist.view}
           />
         </section>
-        {showOverview ? <BooksToBuySidebar bestOffers={bestOffers} isLoading={isPending} /> : null}
+        {showOverview ? (
+          <BooksToBuySidebar
+            bestOffers={scopedResultIsEmpty ? null : bestOffers}
+            isLoading={isInitialLoading}
+          />
+        ) : null}
       </div>
     </div>
   );
 }
 
 function ToolbarSlot({
-  hasAnyBooks,
-  isError,
-  isPending,
+  isLoading,
+  showTools,
   toolbar,
 }: {
-  hasAnyBooks: boolean;
-  isError: boolean;
-  isPending: boolean;
+  isLoading: boolean;
+  showTools: boolean;
   toolbar: ReactNode;
 }) {
-  if (isPending) {
+  if (isLoading) {
     return <CollectionToolbarSkeleton filters results search sort variant="full" view />;
   }
-  if (!isError && !hasAnyBooks) return null;
+  if (!showTools) return null;
   return toolbar;
 }

@@ -153,4 +153,24 @@ describe("TimelineEventSingleSelectPicker", () => {
 
     expect(await screen.findByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
   });
+
+  it("keeps the loaded events instead of an error when a background refresh fails", async () => {
+    respondWithEvents();
+    const { queryClient } = renderWithProviders(
+      <TimelineEventSingleSelectPicker
+        bookId="book-1"
+        excludeIds={[]}
+        onSelect={vi.fn()}
+        searchLabel="Пошук події"
+        selectedId={null}
+      />,
+    );
+    expect(await screen.findByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
+
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+    await act(() => queryClient.refetchQueries());
+
+    expect(screen.getByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

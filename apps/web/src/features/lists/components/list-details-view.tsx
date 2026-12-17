@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { LibraryBookLabels } from "@/features/books/model/library-book";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
 import { UiIcon } from "@/components/icons";
 import { Illustration } from "@/components/illustration";

@@ -308,6 +308,24 @@ describe("LoanContactsView", () => {
     expect(screen.getAllByRole("button", { name: copy.create.cta })).toHaveLength(1);
   });
 
+  it("points to the archive instead of a first-contact state when every contact is archived", async () => {
+    const { fetchMock } = renderView({
+      counts: { active: 0, all: 2, archived: 2 },
+      items: [],
+      totalCount: 0,
+    });
+
+    expect(await screen.findByText(copy.states.allArchived.title)).toBeInTheDocument();
+    expect(screen.getByText(copy.states.allArchived.description)).toBeInTheDocument();
+    expect(screen.queryByText(copy.states.empty.title)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.create.cta })).toHaveLength(1);
+    expect(screen.getByLabelText(copy.toolbar.searchLabel)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.states.allArchived.cta }));
+
+    await waitFor(() => expect(lastListUrl(fetchMock)).toContain("status=archived"));
+  });
+
   it("tells the reader a new contact can be picked when adding a loan", async () => {
     renderView({ counts: { active: 0, all: 0, archived: 0 }, items: [], totalCount: 0 });
 

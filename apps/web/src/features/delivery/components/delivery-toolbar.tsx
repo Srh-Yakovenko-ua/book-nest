@@ -133,7 +133,10 @@ export function DeliveryToolbar({
     filter !== DELIVERY_FILTER_DEFAULT &&
     isDeliveryPrimaryFilter(filter);
   const showsLoadedOrders =
-    results.status !== "loading" && results.status !== "updating" && results.loadedOrders > 0;
+    results.status !== "loading" &&
+    results.status !== "paused" &&
+    results.status !== "updating" &&
+    results.loadedOrders > 0;
 
   function clearAllFromResults() {
     onClearAll();

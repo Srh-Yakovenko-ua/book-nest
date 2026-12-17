@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { ContentActivity, EmptyReason } from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -27,13 +27,14 @@ import type { DeliveryHistoryTab } from "../model/history-params";
 import { DELIVERY_HISTORY_PANEL_ID, DELIVERY_HISTORY_TABS } from "../model/history-params";
 
 export type HistoryContent =
-  | { isRefreshing: boolean; items: HistoryOrderCardModel[]; kind: "ready" }
-  | { isRefreshing: boolean; kind: "filtered-empty"; reset: "all" | "search" }
-  | { kind: "empty" }
+  | { items: HistoryOrderCardModel[]; kind: "ready" }
+  | { kind: "empty"; scope: "history" | "tab" }
   | { kind: "error" }
-  | { kind: "loading" };
+  | { kind: "loading" }
+  | { kind: "no-results"; reason: HistoryNoResultsReason };
 
 type DeliveryHistoryViewProps = {
+  activity: ContentActivity;
   content: HistoryContent;
   onClearAll: () => void;
   onClearSearch: () => void;
@@ -41,11 +42,6 @@ type DeliveryHistoryViewProps = {
   onLoadMore: () => void;
   onRetry: () => void;
   onTabChange: (tab: DeliveryHistoryTab) => void;
-  pagination: {
-    hasNextPage: boolean;
-    isFetchingNextPage: boolean;
-    isFetchNextPageError: boolean;
-  };
   refetchError: Nullable<RefetchErrorState>;
   renderCard: (model: HistoryOrderCardModel) => ReactNode;
   showTabs: boolean;
@@ -56,9 +52,12 @@ type DeliveryHistoryViewProps = {
   toolbar: ReactNode;
 };
 
+type HistoryNoResultsReason = Extract<EmptyReason, "combined" | "filters" | "search">;
+
 const SKELETON_COUNT = 4;
 
 export function DeliveryHistoryView({
+  activity,
   content,
   onClearAll,
   onClearSearch,
@@ -66,7 +65,6 @@ export function DeliveryHistoryView({
   onLoadMore,
   onRetry,
   onTabChange,
-  pagination,
   refetchError,
   renderCard,
   showTabs,
@@ -131,13 +129,13 @@ export function DeliveryHistoryView({
           </h2>
           <RefetchErrorBanner state={refetchError} />
           <HistoryContentArea
+            activity={activity}
             content={content}
             onClearAll={onClearAll}
             onClearSearch={onClearSearch}
             onGoToInTransit={onGoToInTransit}
             onLoadMore={onLoadMore}
             onRetry={withRetryFocus(onRetry)}
-            pagination={pagination}
             renderCard={renderCard}
             retryButtonRef={retryButtonRef}
             tab={tab}
@@ -150,25 +148,25 @@ export function DeliveryHistoryView({
 }
 
 function HistoryContentArea({
+  activity,
   content,
   onClearAll,
   onClearSearch,
   onGoToInTransit,
   onLoadMore,
   onRetry,
-  pagination,
   renderCard,
   retryButtonRef,
   tab,
 }: Pick<
   DeliveryHistoryViewProps,
+  | "activity"
   | "content"
   | "onClearAll"
   | "onClearSearch"
   | "onGoToInTransit"
   | "onLoadMore"
   | "onRetry"
-  | "pagination"
   | "renderCard"
   | "tab"
 > & { retryButtonRef: Ref<HTMLButtonElement> }) {
@@ -194,7 +192,7 @@ function HistoryContentArea({
   }
 
   if (content.kind === "empty") {
-    if (tab === "cancelled") {
+    if (content.scope === "tab" && tab === "cancelled") {
       const cancelledState: EmptyStateEntry = {
         desc: t("states.empty.cancelled.description"),
         illu: "empty-delivery",
@@ -203,57 +201,65 @@ function HistoryContentArea({
       return <EmptyState state={cancelledState} />;
     }
 
+    const receivedCopy =
+      content.scope === "tab"
+        ? {
+            desc: t("states.empty.receivedTab.description"),
+            title: t("states.empty.receivedTab.title"),
+          }
+        : {
+            desc: t("states.empty.received.description"),
+            title: t("states.empty.received.title"),
+          };
     const receivedState: EmptyStateEntry = {
-      desc: t("states.empty.received.description"),
+      ...receivedCopy,
       illu: "empty-purchases",
       primary: { icon: "truck", label: t("states.empty.received.cta") },
-      title: t("states.empty.received.title"),
     };
     return <EmptyState onPrimary={onGoToInTransit} state={receivedState} />;
   }
 
-  if (content.kind === "filtered-empty") {
+  if (content.kind === "no-results") {
+    if (content.reason === "search") {
+      const searchState: EmptyStateEntry = {
+        desc: tCommon("contentState.search.description"),
+        illu: "empty-search",
+        primary: { icon: "x", label: tCommon("collection.search.clear") },
+        title: tCommon("contentState.search.title"),
+      };
+      return <EmptyState onPrimary={onClearSearch} state={searchState} />;
+    }
+
     const filteredState: EmptyStateEntry = {
       desc: t("states.filteredEmpty.description"),
       illu: "empty-search",
       primary: {
         icon: "x",
         label:
-          content.reset === "search"
-            ? tCommon("collection.search.clear")
-            : tCommon("filters.clearAll"),
+          content.reason === "combined"
+            ? tCommon("contentState.clearAllCriteria")
+            : tCommon("contentState.resetFilters"),
       },
       title: t("states.filteredEmpty.title"),
     };
-    return (
-      <RefreshingRegion isRefreshing={content.isRefreshing}>
-        <EmptyState
-          onPrimary={content.reset === "search" ? onClearSearch : onClearAll}
-          state={filteredState}
-        />
-      </RefreshingRegion>
-    );
+    return <EmptyState onPrimary={onClearAll} state={filteredState} />;
   }
-
-  const scrollState: InfiniteScrollState = pagination.isFetchNextPageError
-    ? "error"
-    : pagination.isFetchingNextPage
-      ? "loading"
-      : pagination.hasNextPage
-        ? "idle"
-        : "none";
 
   return (
     <div className="flex flex-col gap-4">
-      <RefreshingRegion className="flex flex-col gap-4" isRefreshing={content.isRefreshing}>
+      <RefreshingRegion
+        className="flex flex-col gap-4"
+        isRefreshing={activity.update === "updating-criteria"}
+      >
         {content.items.map((model) => renderCard(model))}
       </RefreshingRegion>
 
       <InfiniteScrollFooter
+        autoLoad={activity.canLoadMore}
         errorLabel={t("loadMoreError")}
         onLoadMore={onLoadMore}
         retryLabel={t("states.error.retry")}
-        state={scrollState}
+        state={activity.pagination}
       />
     </div>
   );

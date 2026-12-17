@@ -60,12 +60,11 @@ function scopeOf(
 ): StatisticsScopeState<BookBudgetOverview> {
   return {
     data: overview,
-    hasUsableData: overview !== undefined,
     isInitialError: false,
-    isInitialLoading: false,
-    isPlaceholderData: false,
+    isLoading: false,
     isRefetchError: false,
     isRefreshing: false,
+    isUpdating: false,
     retry: vi.fn(),
   };
 }
@@ -277,12 +276,11 @@ describe("StatisticsBudget", () => {
         onCurrencyChange={vi.fn()}
         scope={{
           data: undefined,
-          hasUsableData: false,
           isInitialError: true,
-          isInitialLoading: false,
-          isPlaceholderData: false,
+          isLoading: false,
           isRefetchError: false,
           isRefreshing: false,
+          isUpdating: false,
           retry: vi.fn(),
         }}
       />,

@@ -5,6 +5,7 @@ import type { ProfileView } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,7 +38,20 @@ export function ProfileSettingsCard() {
 function ProfileCardBody() {
   const profile = useProfile();
 
-  if (profile.data !== undefined) return <ProfileSummary profile={profile.data} />;
+  if (profile.data !== undefined) {
+    return (
+      <div className="flex flex-col gap-4">
+        <RefetchErrorBanner
+          state={
+            profile.isRefetchError
+              ? { isRetrying: profile.isRefetching, onRetry: () => void profile.refetch() }
+              : null
+          }
+        />
+        <ProfileSummary profile={profile.data} />
+      </div>
+    );
+  }
   if (profile.isError) return <ProfileLoadError onRetry={() => void profile.refetch()} />;
 
   return <ProfileSummarySkeleton />;

@@ -45,6 +45,7 @@ type Replies = {
 
 type Reply = (request: RecordedRequest) => Promise<Response>;
 
+const CONTENT_STATE_COPY = messages.common.contentState;
 const FILTER_COPY = messages.common.filters;
 const RESULTS_COPY = messages.common.collection.results;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
@@ -154,8 +155,9 @@ describe("Genres page", () => {
 
     renderGenres();
 
-    expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent(RESULTS_COPY.loading);
+    const announcing = announcingStatuses();
+    expect(announcing).toHaveLength(1);
+    expect(announcing[0]).toHaveTextContent(RESULTS_COPY.loading);
   });
 
   it("asks the backend for the first page of 24 genres in the default order", async () => {
@@ -516,7 +518,7 @@ describe("Genres list states", () => {
     expect(lastUrl(url.events).get("sort")).toBe("name_asc");
   });
 
-  it("clears the search and every filter in one update when filters find nothing, keeping the sort", async () => {
+  it("clears the search and every filter in one update from a combined zero, keeping the sort", async () => {
     mockGenresApi({
       stats: ({ searchParams }) => json(page(searchParams.has("group") ? [] : [FANTASY])),
     });
@@ -527,8 +529,11 @@ describe("Genres list states", () => {
     expect(
       await screen.findByRole("heading", { name: statesCopy.emptyFilters.title }),
     ).toBeInTheDocument();
+    expect(screen.getByText(CONTENT_STATE_COPY.combined.description)).toBeInTheDocument();
     const updatesBefore = url.events.length;
-    await userEvent.click(emptyStateAction(FILTER_COPY.clearAll));
+    await userEvent.click(
+      screen.getByRole("button", { name: CONTENT_STATE_COPY.clearAllCriteria }),
+    );
 
     expect(screen.getByLabelText("Пошук жанру")).toHaveFocus();
     await waitFor(() => expect(url.events.length).toBeGreaterThan(updatesBefore));
@@ -584,10 +589,8 @@ describe("Genres list states", () => {
 
     renderGenres();
 
-    expect(
-      await screen.findByRole("status", { name: messages.genres.list.loading }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(await screen.findByText(messages.genres.list.loading)).toBeInTheDocument();
+    expect(announcingStatuses()).toHaveLength(1);
     expect(screen.queryByLabelText("Пошук жанру")).not.toBeInTheDocument();
   });
 
@@ -618,21 +621,21 @@ describe("Genres list states", () => {
     expect(await screen.findByText(RESULTS_COPY.empty)).toBeInTheDocument();
   });
 
-  it("shows a retry in place of the list when the first page fails, keeping the toolbar and insights", async () => {
+  it("shows a retry in place of the list when the first page fails, hiding the unused toolbar but keeping the insights", async () => {
     mockGenresApi({ stats: failure(500) });
 
     renderGenres();
 
     expect(await screen.findByRole("button", { name: "Спробувати ще раз" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Не вдалося завантажити жанри");
-    expect(screen.getByLabelText("Пошук жанру")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Пошук жанру")).not.toBeInTheDocument();
     expect(await screen.findByRole("complementary", { name: "Для вас" })).toBeInTheDocument();
   });
 
   it("keeps the same focused search box through a search and a retry after the first page fails", async () => {
     mockGenresApi({ stats: failure(500) });
 
-    renderGenres();
+    renderGenres("?group=fiction");
 
     expect(await screen.findByRole("button", { name: statesCopy.error.retry })).toBeInTheDocument();
     const search = screen.getByLabelText("Пошук жанру");
@@ -822,17 +825,23 @@ describe("Genres insights", () => {
     expect(screen.queryByRole("button", { name: "Для вас" })).not.toBeInTheDocument();
   });
 
-  it("hides the insights when the overview fails and keeps the list usable", async () => {
-    mockGenresApi({ overview: failure(500) });
+  it("puts its own retry in the sidebar when the overview fails and keeps the list usable", async () => {
+    mockGenresApi({
+      overview: () => (requestsTo(PATHS.overview).length === 1 ? failure(500)() : json(OVERVIEW)),
+    });
 
     renderGenres();
 
     expect(await screen.findByRole("link", { name: "Фентезі" })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="genres-insights-placeholder"]')).toBeNull(),
-    );
-    expect(screen.queryByRole("complementary", { name: "Для вас" })).not.toBeInTheDocument();
+    const sidebar = await screen.findByRole("complementary", { name: "Для вас" });
+    const alert = within(sidebar).getByRole("alert");
+    expect(alert).toHaveTextContent(messages.genres.insights.error);
     expect(screen.getByLabelText("Пошук жанру")).toBeInTheDocument();
+
+    await userEvent.click(within(alert).getByRole("button", { name: summaryError.retry }));
+
+    expect(await within(sidebar).findByText("Детектив")).toBeInTheDocument();
+    expect(requestsTo(PATHS.overview)).toHaveLength(2);
   });
 
   it("does not ask for the insights again when the list criteria change", async () => {
@@ -848,6 +857,10 @@ describe("Genres insights", () => {
     expect(requestsTo(PATHS.summary)).toHaveLength(1);
   });
 });
+
+function announcingStatuses(): HTMLElement[] {
+  return screen.getAllByRole("status").filter((status) => status.textContent !== "");
+}
 
 function cardLabel(card: HTMLElement): string {
   return SUMMARY_LABELS.find((label) => within(card).queryByText(label) !== null) ?? "";

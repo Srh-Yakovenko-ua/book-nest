@@ -9,6 +9,7 @@ import type { LoanContactsListParams, LoanContactsQueryState } from "./loan-cont
 import {
   activeLoanContactFilterCount,
   hasActiveLoanContactsQuery,
+  hasActiveLoanContactsSearch,
   LOAN_CONTACTS_QUERY_RESET,
   loanContactsQueryParsers,
   toLoanContactsListParams,
@@ -18,6 +19,7 @@ export type UseLoanContactsQueryResult = {
   activeFilterCount: number;
   clearQuery: () => void;
   hasActiveQuery: boolean;
+  hasActiveSearch: boolean;
   listParams: LoanContactsListParams;
   search: string;
   setSearch: (value: string) => void;
@@ -33,6 +35,7 @@ export function useLoanContactsQuery(): UseLoanContactsQueryResult {
     activeFilterCount: activeLoanContactFilterCount(state),
     clearQuery: () => void setState(LOAN_CONTACTS_QUERY_RESET),
     hasActiveQuery: hasActiveLoanContactsQuery(state),
+    hasActiveSearch: hasActiveLoanContactsSearch(state),
     listParams: toLoanContactsListParams(state),
     search: state.q,
     setSearch: (value) => void setState({ q: value === "" ? null : value }),

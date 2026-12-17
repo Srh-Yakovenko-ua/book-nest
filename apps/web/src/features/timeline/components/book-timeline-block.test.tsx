@@ -40,7 +40,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 let timelinesResponder: () => Response;
 let summaryResponder: () => Response;
 let overviewResponder: () => Response;
-let eventsResponder: (params: URLSearchParams) => Response;
+let eventsResponder: (params: URLSearchParams) => Promise<Response> | Response;
 let mutationResponder: (url: string, method: string) => Response;
 
 function eventsCalls() {
@@ -302,10 +302,11 @@ describe("BookTimelineBlock", () => {
 
     renderBlock();
 
-    const alert = await screen.findByText(
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
       "Не вдалося завантажити хронологію. Перевір з’єднання та спробуй ще раз.",
     );
-    expect(alert).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
 
     await userEvent.click(screen.getByRole("button", { name: "Повторити" }));
 
@@ -849,6 +850,40 @@ describe("BookTimelineBlock event reorder errors", () => {
       ),
     );
     expect(await screen.findByRole("button", { name: "Кульмінація" })).toBeInTheDocument();
+  });
+
+  it("reorder handler ignores a stale placeholder list", async () => {
+    timelinesResponder = () =>
+      jsonResponse(
+        makeTimelineListView({
+          timelines: [
+            makeTimelineView({ id: "line-1", name: "Лінія А" }),
+            makeTimelineView({ id: "line-2", isDefault: false, name: "Лінія Б" }),
+          ],
+        }),
+      );
+    eventsResponder = (params) =>
+      params.has("timelineId")
+        ? new Promise<Response>(() => {})
+        : jsonResponse(makeEventsPage(FIRST_EVENTS));
+
+    renderBlock();
+    await screen.findByRole("button", { name: "Пролог" });
+    await openLinePicker();
+    await userEvent.click(screen.getByRole("option", { name: "Лінія Б 3" }));
+    await waitFor(() => expect(lastEventsParams().get("timelineId")).toBe("line-2"));
+
+    const staleList = screen.getByRole("button", { name: "Пролог" }).closest("[aria-busy]");
+    expect(staleList).toHaveAttribute("aria-busy", "true");
+    expect(staleList).toHaveAttribute("inert");
+
+    await moveFirstEventDown();
+
+    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/reorder"))).toBe(false);
   });
 
   it("toasts the generic reorder error instead of a conflict on a 409 without the conflict code", async () => {

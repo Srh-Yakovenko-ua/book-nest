@@ -9,6 +9,7 @@ import { useLibraryOverview } from "@/features/books";
 import { useNotesOverview } from "@/features/notes";
 import { useQuotesOverview } from "@/features/quotes";
 import { Link } from "@/i18n/navigation";
+import { retryFailedQueries } from "@/lib/content-state";
 
 import type { HomeDashboardContent } from "./home-dashboard-layout";
 
@@ -51,6 +52,7 @@ import { HomeWelcomeSection } from "./home-welcome-section";
 
 export function HomeDashboard() {
   const t = useTranslations("home");
+  const tCommon = useTranslations("common");
   const calendar = useHomeCalendar();
   const user = useAuthStore((state) => state.user);
   const overview = useLibraryOverview("all");
@@ -81,7 +83,13 @@ export function HomeDashboard() {
     ],
     libraryTotal,
   });
+  const isHomeLoading = [overview, quotes, notes, reading, nextRead, attention].some(
+    (query) => query.isPending,
+  );
   const readingQuery = { isError: reading.isError, isRefetchError: reading.isRefetchError };
+  const isMemoryStale =
+    (memory.kind === "quote" && quotes.isRefetchError) ||
+    (memory.kind === "note" && notes.isRefetchError);
   const attentionState = homeAttentionCardState({
     data: attention.data,
     isError: attention.isError,
@@ -89,10 +97,7 @@ export function HomeDashboard() {
   const criticalGroup = homeCriticalBanner(attention.data);
 
   const retryOverview = () => void overview.refetch();
-  const retryMemory = () => {
-    if (quotes.isError) void quotes.refetch();
-    if (notes.isError) void notes.refetch();
-  };
+  const retryMemory = () => retryFailedQueries([quotes, notes]);
   const retryReading = () => void reading.refetch();
   const retryNextRead = () => void nextRead.refetch();
   const retryAttention = () => void attention.refetch();
@@ -138,6 +143,7 @@ export function HomeDashboard() {
             attentionState.kind === "hidden" ? null : (
               <HomeAttentionCenter
                 isRetrying={attention.isFetching}
+                isStale={attention.isRefetchError}
                 onRetry={retryAttention}
                 state={attentionState}
               />
@@ -153,6 +159,7 @@ export function HomeDashboard() {
               updatedAt={reading.dataUpdatedAt}
               widget={homeReadingWidget({
                 ...readingQuery,
+                queryErrors: "here",
                 section: reading.data?.currentlyReading,
               })}
             />
@@ -161,6 +168,7 @@ export function HomeDashboard() {
             memory.kind === "hidden" ? null : (
               <HomeBookMemory
                 isRetrying={quotes.isFetching || notes.isFetching}
+                isStale={isMemoryStale}
                 onRetry={retryMemory}
                 selection={memory}
               />
@@ -168,6 +176,7 @@ export function HomeDashboard() {
           nextRead: (
             <HomeNextRead
               isRetrying={nextRead.isFetching}
+              isStale={nextRead.isRefetchError}
               onRetry={retryNextRead}
               state={homeNextReadState({ data: nextRead.data, isError: nextRead.isError })}
             />
@@ -176,26 +185,37 @@ export function HomeDashboard() {
             <HomeReadingGoal
               isRetrying={reading.isFetching}
               onRetry={retryReading}
-              widget={homeReadingWidget({ ...readingQuery, section: reading.data?.readingGoal })}
+              widget={homeReadingWidget({
+                ...readingQuery,
+                queryErrors: "elsewhere",
+                section: reading.data?.readingGoal,
+              })}
             />
           ),
           readingWeek: (
             <HomeReadingWeek
               isRetrying={reading.isFetching}
               onRetry={retryReading}
-              widget={homeReadingWidget({ ...readingQuery, section: reading.data?.readingWeek })}
+              widget={homeReadingWidget({
+                ...readingQuery,
+                queryErrors: "elsewhere",
+                section: reading.data?.readingWeek,
+              })}
             />
           ),
           recentBooks:
-            recentShelf.kind === "hidden" ? null : (
-              <HomeRecentBooks
-                isRetrying={overview.isFetching}
-                onRetry={retryOverview}
-                state={recentShelf}
-              />
+            recentShelf.kind === "hidden" || recentShelf.kind === "error" ? null : (
+              <HomeRecentBooks state={recentShelf} />
             ),
         },
       };
 
-  return <HomeDashboardLayout content={content} welcome={welcome} />;
+  return (
+    <>
+      <div className="sr-only" role="status">
+        {isHomeLoading ? tCommon("loading") : null}
+      </div>
+      <HomeDashboardLayout content={content} welcome={welcome} />
+    </>
+  );
 }

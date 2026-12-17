@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReadingGoalDetail } from "@app/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { useLocale, useTranslations } from "next-intl";
 
@@ -17,13 +17,14 @@ import { useGoalTitle } from "../model/use-goal-title";
 type GoalDetailHeaderProps = {
   actions: ReactNode;
   goal: ReadingGoalDetail;
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
 type GoalDetailPartProps = {
   goal: ReadingGoalDetail;
 };
 
-export function GoalDetailHeader({ actions, goal }: GoalDetailHeaderProps) {
+export function GoalDetailHeader({ actions, goal, titleRef }: GoalDetailHeaderProps) {
   const goalTitle = useGoalTitle();
 
   return (
@@ -34,7 +35,11 @@ export function GoalDetailHeader({ actions, goal }: GoalDetailHeaderProps) {
       </div>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="min-w-0 font-heading text-2xl font-semibold break-words text-ink sm:text-3xl">
+          <h1
+            className="min-w-0 rounded-md font-heading text-2xl font-semibold break-words text-ink outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-3xl"
+            ref={titleRef}
+            tabIndex={-1}
+          >
             {goalTitle(goal)}
           </h1>
           <GoalStatusLabels goal={goal} />

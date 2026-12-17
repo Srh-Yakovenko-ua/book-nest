@@ -235,6 +235,10 @@ describe("RelationshipList loading", () => {
   });
 });
 
+function scopeEmptyTitle(kind: RelationshipScope["kind"]) {
+  return kind === "character" ? copy.list.empty.readingScope.title : copy.list.empty[kind].title;
+}
+
 describe("RelationshipList empty states", () => {
   it.each(Object.values(SCOPES))(
     "describes an empty $kind scope in its own words",
@@ -244,7 +248,7 @@ describe("RelationshipList empty states", () => {
 
       renderList({ scope });
 
-      const empty = await findEmptyState(copy.list.empty[scope.kind].title);
+      const empty = await findEmptyState(scopeEmptyTitle(scope.kind));
       expect(within(empty).getByText(copy.list.empty[scope.kind].description)).toBeInTheDocument();
       expect(
         screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
@@ -263,7 +267,7 @@ describe("RelationshipList empty states", () => {
 
       renderList({ scope });
 
-      await screen.findByRole("heading", { name: copy.list.empty[scope.kind].title });
+      await screen.findByRole("heading", { name: scopeEmptyTitle(scope.kind) });
       expect(screen.getByRole("presentation")).toHaveAttribute(
         "src",
         expect.stringContaining("person-guided-start.png"),

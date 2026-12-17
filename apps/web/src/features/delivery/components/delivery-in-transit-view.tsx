@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { ContentActivity, EmptyReason } from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -24,15 +24,16 @@ import { cn } from "@/lib/utils";
 import type { DeliveryOrderCardModel } from "../model/order-card-model";
 
 export type DeliveryContent =
-  | { isRefreshing: boolean; items: DeliveryOrderCardModel[]; kind: "ready" }
-  | { isRefreshing: boolean; kind: "filtered-empty"; reset: "all" | "search" }
+  | { items: DeliveryOrderCardModel[]; kind: "ready" }
   | { kind: "empty" }
   | { kind: "error" }
   | { kind: "library-error"; onRetry: () => void }
   | { kind: "loading" }
-  | { kind: "no-orderable" };
+  | { kind: "no-orderable" }
+  | { kind: "no-results"; reason: DeliveryNoResultsReason };
 
 type DeliveryInTransitViewProps = {
+  activity: ContentActivity;
   bulkBar?: ReactNode;
   content: DeliveryContent;
   headerActions?: ReactNode;
@@ -42,11 +43,6 @@ type DeliveryInTransitViewProps = {
   onGoToBooksToBuy: () => void;
   onLoadMore: () => void;
   onRetry: () => void;
-  pagination: {
-    hasNextPage: boolean;
-    isFetchingNextPage: boolean;
-    isFetchNextPageError: boolean;
-  };
   refetchError: Nullable<RefetchErrorState>;
   renderCard: (model: DeliveryOrderCardModel) => ReactNode;
   selectAll?: { checked: "indeterminate" | boolean; count: number; onToggle: () => void };
@@ -56,9 +52,12 @@ type DeliveryInTransitViewProps = {
   toolbar: ReactNode;
 };
 
+type DeliveryNoResultsReason = Extract<EmptyReason, "combined" | "filters" | "search">;
+
 const SKELETON_COUNT = 3;
 
 export function DeliveryInTransitView({
+  activity,
   bulkBar,
   content,
   headerActions,
@@ -68,7 +67,6 @@ export function DeliveryInTransitView({
   onGoToBooksToBuy,
   onLoadMore,
   onRetry,
-  pagination,
   refetchError,
   renderCard,
   selectAll,
@@ -111,6 +109,7 @@ export function DeliveryInTransitView({
           </h2>
           <RefetchErrorBanner state={refetchError} />
           <DeliveryContentArea
+            activity={activity}
             content={
               content.kind === "library-error"
                 ? { kind: "library-error", onRetry: withRetryFocus(content.onRetry) }
@@ -122,7 +121,6 @@ export function DeliveryInTransitView({
             onGoToBooksToBuy={onGoToBooksToBuy}
             onLoadMore={onLoadMore}
             onRetry={withRetryFocus(onRetry)}
-            pagination={pagination}
             renderCard={renderCard}
             retryButtonRef={retryButtonRef}
             selectAll={selectAll}
@@ -137,6 +135,7 @@ export function DeliveryInTransitView({
 }
 
 function DeliveryContentArea({
+  activity,
   content,
   onAddToWishlist,
   onClearAll,
@@ -144,12 +143,12 @@ function DeliveryContentArea({
   onGoToBooksToBuy,
   onLoadMore,
   onRetry,
-  pagination,
   renderCard,
   retryButtonRef,
   selectAll,
 }: Pick<
   DeliveryInTransitViewProps,
+  | "activity"
   | "content"
   | "onAddToWishlist"
   | "onClearAll"
@@ -157,7 +156,6 @@ function DeliveryContentArea({
   | "onGoToBooksToBuy"
   | "onLoadMore"
   | "onRetry"
-  | "pagination"
   | "renderCard"
   | "selectAll"
 > & { retryButtonRef: Ref<HTMLButtonElement> }) {
@@ -206,36 +204,31 @@ function DeliveryContentArea({
     return <EmptyState onPrimary={onAddToWishlist} state={noOrderableState} />;
   }
 
-  if (content.kind === "filtered-empty") {
+  if (content.kind === "no-results") {
+    if (content.reason === "search") {
+      const searchState: EmptyStateEntry = {
+        desc: tCommon("contentState.search.description"),
+        illu: "empty-search",
+        primary: { icon: "x", label: tCommon("collection.search.clear") },
+        title: tCommon("contentState.search.title"),
+      };
+      return <EmptyState onPrimary={onClearSearch} state={searchState} />;
+    }
+
     const filteredState: EmptyStateEntry = {
       desc: t("states.filteredEmpty.description"),
       illu: "empty-search",
       primary: {
         icon: "x",
         label:
-          content.reset === "search"
-            ? tCommon("collection.search.clear")
-            : tCommon("filters.clearAll"),
+          content.reason === "combined"
+            ? tCommon("contentState.clearAllCriteria")
+            : tCommon("contentState.resetFilters"),
       },
       title: t("states.filteredEmpty.title"),
     };
-    return (
-      <RefreshingRegion isRefreshing={content.isRefreshing}>
-        <EmptyState
-          onPrimary={content.reset === "search" ? onClearSearch : onClearAll}
-          state={filteredState}
-        />
-      </RefreshingRegion>
-    );
+    return <EmptyState onPrimary={onClearAll} state={filteredState} />;
   }
-
-  const scrollState: InfiniteScrollState = pagination.isFetchNextPageError
-    ? "error"
-    : pagination.isFetchingNextPage
-      ? "loading"
-      : pagination.hasNextPage
-        ? "idle"
-        : "none";
 
   return (
     <div className="flex flex-col gap-4">
@@ -246,15 +239,19 @@ function DeliveryContentArea({
         </label>
       ) : null}
 
-      <RefreshingRegion className="flex flex-col gap-4" isRefreshing={content.isRefreshing}>
+      <RefreshingRegion
+        className="flex flex-col gap-4"
+        isRefreshing={activity.update === "updating-criteria"}
+      >
         {content.items.map((model) => renderCard(model))}
       </RefreshingRegion>
 
       <InfiniteScrollFooter
+        autoLoad={activity.canLoadMore}
         errorLabel={t("loadMoreError")}
         onLoadMore={onLoadMore}
         retryLabel={t("states.error.retry")}
-        state={scrollState}
+        state={activity.pagination}
       />
     </div>
   );

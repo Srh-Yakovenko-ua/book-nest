@@ -8,6 +8,7 @@ type RelationshipListPages = InfiniteData<PaginatedCharacterRelationshipListView
 
 type RelationshipListResult = {
   items: CharacterRelationshipListItemView[];
+  pageCount: number;
   totalCount: number;
 };
 
@@ -21,5 +22,9 @@ export function toRelationshipListResult(data: RelationshipListPages): Relations
       return !isDuplicate;
     });
 
-  return { items, totalCount: data.pages[0]?.totalCount ?? items.length };
+  return {
+    items,
+    pageCount: data.pages.length,
+    totalCount: data.pages[0]?.totalCount ?? items.length,
+  };
 }

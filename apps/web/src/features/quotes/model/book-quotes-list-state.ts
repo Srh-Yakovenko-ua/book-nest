@@ -1,61 +1,108 @@
 import type { QuoteView } from "@app/shared";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type {
+  ContentActivity,
+  ContentBase,
+  ContentQuerySource,
+  EmptyReason,
+  ResolvedContentState,
+} from "@/lib/content-state";
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
-export type BookQuotesEmptyReason = "book" | "filters" | "mixed" | "search";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
 
-export type BookQuotesListState =
-  | { kind: "empty"; reason: BookQuotesEmptyReason }
-  | { kind: "error" }
-  | { kind: "loading" }
-  | { kind: "ready"; nextPage: InfiniteScrollState; quotes: QuoteView[] };
-
-type BookQuotesListSnapshot = {
-  data: undefined | { pages: { items: QuoteView[] }[] };
-  hasNextPage: boolean;
-  isFetching: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
-  isPlaceholderData: boolean;
+export type BookQuotesContentState = {
+  content: ResolvedContentState;
+  state: BookQuotesListState;
 };
 
-type BookQuotesListStateInput = {
-  hasActiveFilters: boolean;
-  hasActiveSearch: boolean;
+export type BookQuotesEmptyReason = "book" | "combined" | "filters" | "search";
+
+export type BookQuotesListState =
+  | {
+      allShown: boolean;
+      canLoadMore: boolean;
+      isRefreshing: boolean;
+      kind: "ready";
+      nextPage: InfiniteScrollState;
+      quotes: QuoteView[];
+    }
+  | { kind: "empty"; reason: BookQuotesEmptyReason }
+  | { kind: "error" }
+  | { kind: "loading" };
+
+type BookQuotesContentStateInput = {
+  criteria: { hasFilters: boolean; hasSearch: boolean };
   list: BookQuotesListSnapshot;
 };
 
-export function bookQuotesListState({
-  hasActiveFilters,
-  hasActiveSearch,
+type BookQuotesListSnapshot = ContentQuerySource & {
+  data: undefined | { pages: { items: QuoteView[] }[] };
+};
+
+export function bookQuotesContentState({
+  criteria,
   list,
-}: BookQuotesListStateInput): BookQuotesListState {
-  if (list.isPlaceholderData) return { kind: "loading" };
-  if (list.data === undefined) return list.isPending ? { kind: "loading" } : { kind: "error" };
+}: BookQuotesContentStateInput): BookQuotesContentState {
+  const quotes = (list.data?.pages ?? []).flatMap((page) => page.items);
+  const content = resolveContentState({
+    base: "unknown",
+    criteria,
+    loadedCount: list.data === undefined ? undefined : quotes.length,
+    pageCount: list.data?.pages.length,
+    request: toContentRequest(list),
+  });
 
-  const quotes = list.data.pages.flatMap((page) => page.items);
+  return {
+    content,
+    state: bookQuotesListState({ activity: content.activity, base: content.base, quotes }),
+  };
+}
 
-  if (quotes.length === 0) {
-    return { kind: "empty", reason: emptyReason({ hasActiveFilters, hasActiveSearch }) };
+function bookQuotesEmptyReason(reason: EmptyReason): BookQuotesEmptyReason {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return reason;
+    case "contextual":
+    case "initial":
+    case "neutral":
+      return "book";
+    default:
+      return assertNever(reason);
   }
-
-  return { kind: "ready", nextPage: nextPageState(list), quotes };
 }
 
-function emptyReason({
-  hasActiveFilters,
-  hasActiveSearch,
-}: Omit<BookQuotesListStateInput, "list">): BookQuotesEmptyReason {
-  if (hasActiveSearch && hasActiveFilters) return "mixed";
-  if (hasActiveSearch) return "search";
-  if (hasActiveFilters) return "filters";
-  return "book";
-}
-
-function nextPageState(list: BookQuotesListSnapshot): InfiniteScrollState {
-  if (list.isFetchingNextPage) return "loading";
-  if (list.isFetchNextPageError) return "error";
-  if (!list.hasNextPage) return "none";
-  return list.isFetching ? "loading" : "idle";
+function bookQuotesListState({
+  activity,
+  base,
+  quotes,
+}: {
+  activity: ContentActivity;
+  base: ContentBase;
+  quotes: QuoteView[];
+}): BookQuotesListState {
+  switch (base.kind) {
+    case "empty":
+      return { kind: "empty", reason: bookQuotesEmptyReason(base.reason) };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      return {
+        allShown: activity.allShown,
+        canLoadMore: activity.canLoadMore,
+        isRefreshing: activity.update === "updating-criteria",
+        kind: "ready",
+        nextPage: activity.pagination,
+        quotes,
+      };
+    default:
+      return assertNever(base);
+  }
 }

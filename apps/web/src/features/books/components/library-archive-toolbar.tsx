@@ -35,7 +35,6 @@ export type LibraryToolbarControls = {
   onSortChange: (value: BooksControllerListSort) => void;
   onViewChange: (value: LibraryViewMode) => void;
   quickFilters?: ReactNode;
-  resultsStatus: CollectionResultsStatusKind;
   search: string;
   sort: BooksControllerListSort;
   sortDefault: BooksControllerListSort;
@@ -48,6 +47,7 @@ type LibraryArchiveToolbarProps = LibraryToolbarControls & {
   onClearAll: () => void;
   onClearSearch: () => void;
   resultCounts: Nullable<CollectionResultCounts>;
+  resultsStatus: CollectionResultsStatusKind;
   searchInputRef: RefObject<Nullable<HTMLInputElement>>;
   searchResetKey: number;
 };

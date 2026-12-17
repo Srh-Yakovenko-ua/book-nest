@@ -9,7 +9,6 @@ import Image from "next/image";
 import { AttentionBlock } from "@/components/attention-block";
 import { BookCoverFallback } from "@/components/book-cover-fallback";
 import { UiIcon, type UiIconName } from "@/components/icons";
-import { SummaryError } from "@/components/summary-error";
 import { MobilePageOverviewLink } from "@/components/ui/mobile-page-overview-panel";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,31 +22,26 @@ import { SERIES_ATTENTION_REASONS, seriesProgress } from "../model/series-derive
 
 type SeriesProgressSectionsProps = {
   almostReadSeries: SeriesView[];
-  isError: boolean;
   isLoading: boolean;
-  onRetry: () => void;
   overview: SeriesOverviewView | undefined;
 };
 
 type SeriesSidebarProps = SeriesProgressSectionsProps & {
   activeAttention: null | SeriesAttentionFilter;
   attentionCounts: Record<SeriesAttentionReason, number>;
-  attentionLoading: boolean;
   onAttentionSelect: (filter: SeriesAttentionFilter) => void;
 };
 
 export function SeriesProgressSections({
   almostReadSeries,
-  isError,
   isLoading,
-  onRetry,
   overview,
 }: SeriesProgressSectionsProps) {
   const t = useTranslations("series.sidebar");
   const continueSeries = (overview?.topUnfinished ?? [])[0];
 
   return (
-    <SummaryError className="flex flex-col gap-4" state={isError ? { onRetry } : null}>
+    <div className="flex flex-col gap-4">
       <SidebarBlock title={t("continueTitle")}>
         {isLoading ? (
           <RowSkeleton rows={1} />
@@ -71,7 +65,7 @@ export function SeriesProgressSections({
           </ul>
         )}
       </SidebarBlock>
-    </SummaryError>
+    </div>
   );
 }
 
@@ -79,11 +73,8 @@ export function SeriesSidebar({
   activeAttention,
   almostReadSeries,
   attentionCounts,
-  attentionLoading,
-  isError,
   isLoading,
   onAttentionSelect,
-  onRetry,
   overview,
 }: SeriesSidebarProps) {
   const t = useTranslations("series.sidebar");
@@ -95,16 +86,14 @@ export function SeriesSidebar({
     >
       <SeriesProgressSections
         almostReadSeries={almostReadSeries}
-        isError={isError}
         isLoading={isLoading}
-        onRetry={onRetry}
         overview={overview}
       />
 
       <SeriesAttentionBlock
         activeAttention={activeAttention}
         counts={attentionCounts}
-        isLoading={attentionLoading}
+        isLoading={isLoading}
         onSelect={onAttentionSelect}
       />
     </aside>

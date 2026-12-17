@@ -415,21 +415,22 @@ describe("BookNotesTab states", () => {
     expect(resultsStatus()).toHaveTextContent(COPY.results.loading);
   });
 
-  it("offers to add the first note to this book when it has none", async () => {
+  it("offers to add the first note to this book from the header, not again in the empty state", async () => {
     respondToList = () => json(notesPage([]));
 
     renderTab({ book: EMPTY_BOOK });
 
     const empty = await findEmptyState(COPY.emptyBook);
     expect(screen.queryByLabelText(COPY.search)).not.toBeInTheDocument();
+    expect(within(empty).queryByRole("button", { name: COPY.addNote })).not.toBeInTheDocument();
 
-    await userEvent.click(within(empty).getByRole("button", { name: COPY.addNote }));
+    await userEvent.click(screen.getByRole("button", { name: COPY.addNote }));
 
     const dialog = await screen.findByRole("dialog", { name: COPY.addNote });
     expect(within(dialog).getByText(BOOK.title)).toBeInTheDocument();
   });
 
-  it("keeps only the heading and the empty state's add action for a book without notes", async () => {
+  it("keeps only the heading and its add action for a book without notes", async () => {
     respondToList = () => json(notesPage([]));
 
     renderTab({ book: EMPTY_BOOK });
@@ -544,6 +545,19 @@ describe("BookNotesTab states", () => {
     await waitFor(() => expect(lastUrl(events).get("noteFilter")).toBeNull());
     expect(lastUrl(events).get("noteCharacter")).toBeNull();
     expect(lastUrl(events).get("noteSort")).toBe("newest");
+  });
+
+  it("keeps a cached empty book and offers a retry when its refresh fails", async () => {
+    respondToList = () => json(notesPage([]));
+    const { queryClient } = renderTab({ book: EMPTY_BOOK });
+    await findEmptyState(COPY.emptyBook);
+
+    respondToList = () => json({ message: "boom" }, 500);
+    await act(() => queryClient.invalidateQueries());
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: COPY.emptyBook })).toBeInTheDocument();
+    expect(screen.queryByText(COPY.firstPageError)).not.toBeInTheDocument();
   });
 
   it("retries the first page after it fails", async () => {
@@ -677,20 +691,43 @@ describe("BookNotesTab cache", () => {
     await waitFor(() => expect(listPageNumbers()).toEqual([1, 1]));
   });
 
-  it("shows the skeleton instead of the previous cards while new criteria load", async () => {
+  it("keeps the previous notes dimmed while new criteria of the same book load, and shows another book the skeleton", async () => {
     respondToList = (url) =>
-      url.searchParams.get("filter") === "pinned"
-        ? pending()
-        : json(notesPage([makeBookNote({ text: "Звичайна нотатка" })]));
+      url.searchParams.get("book") === BOOK.id && url.searchParams.get("filter") !== "pinned"
+        ? json(notesPage([makeBookNote({ text: "Звичайна нотатка" })]))
+        : pending();
 
-    renderTab();
+    const { rerender } = renderTab();
 
     await screen.findByText("Звичайна нотатка");
     const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
     await userEvent.click(chips.getByRole("radio", { name: /^Закріплені/ }));
 
-    expect(await screen.findByLabelText(COPY.loading)).toBeInTheDocument();
+    await waitFor(() => expect(resultsStatus()).toHaveTextContent(COPY.results.updating));
+    const previousNotes = screen.getByText("Звичайна нотатка").closest("[aria-busy]");
+    expect(previousNotes).toHaveAttribute("aria-busy", "true");
+    expect(previousNotes).toHaveClass("opacity-60");
+    expect(previousNotes).toHaveAttribute("inert");
+    expect(screen.queryByLabelText(COPY.loading)).not.toBeInTheDocument();
+
+    rerender(tab({ book: OTHER_BOOK }));
+
     expect(screen.queryByText("Звичайна нотатка")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(COPY.loading)).toBeInTheDocument();
+  });
+
+  it("shows the skeleton, not the previous empty answer, while new criteria load", async () => {
+    respondToList = (url) =>
+      url.searchParams.get("filter") === "pinned" ? pending() : json(notesPage([]));
+
+    renderTab({ search: "?noteQ=дракон" });
+
+    await findEmptyState(COPY.emptySearch);
+    const chips = within(screen.getByRole("radiogroup", { name: COPY.quickFilters }));
+    await userEvent.click(chips.getByRole("radio", { name: /^Закріплені/ }));
+
+    expect(await screen.findByLabelText(COPY.loading)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: COPY.emptySearch })).not.toBeInTheDocument();
   });
 
   it("never renders the previous book's cards for another book", async () => {

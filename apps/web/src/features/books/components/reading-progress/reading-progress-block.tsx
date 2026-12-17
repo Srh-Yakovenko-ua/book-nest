@@ -1,18 +1,21 @@
 "use client";
 
-import type { BookView, ReadingActivityRange, ReadingStatus } from "@app/shared";
+import type { BookView, Nullable, ReadingActivityRange, ReadingStatus } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 
 import { useReadingHistory } from "../../api/use-reading-history";
 import { ChangeReadingStatusDialog } from "../change-reading-status-dialog";
 import { FormSection } from "../form-section";
 import { ReadingHistoryError } from "../reading/reading-history-error";
-import { hasReadingProgress } from "../reading/reading-progress-guard";
+import { resolveReadingHistoryState } from "../reading/reading-history-state";
 import { readingStatusTitleKey } from "../reading/reading-status-title";
 import { UpdateReadingProgressDialog } from "../update-reading-progress-dialog";
 import { ReadingActivitySection } from "./reading-activity-section";
@@ -108,25 +111,37 @@ function ReadingProgressBody({
 }: ReadingProgressBodyProps) {
   const t = useTranslations("books.details.reading");
 
-  if (query.isPending) return <ReadingProgressSkeleton />;
+  const state = resolveReadingHistoryState(query);
+
+  if (state.base.kind === "loading") return <ReadingProgressSkeleton />;
 
   if (query.data === undefined) {
     return <ReadingHistoryError onRetry={() => void query.refetch()} />;
   }
 
+  const refetchError: Nullable<RefetchErrorState> = state.activity.refetchFailed
+    ? { isRetrying: state.activity.update === "refreshing", onRetry: () => void query.refetch() }
+    : null;
+
+  if (state.base.kind === "empty") {
+    return (
+      <div className="flex flex-col gap-5">
+        <RefetchErrorBanner state={refetchError} />
+        <ReadingProgressEmpty message={t("emptyNeutral")} />
+      </div>
+    );
+  }
+
   const { activity, history, summary } = query.data;
-
-  if (!hasReadingProgress(summary)) return <ReadingProgressEmpty message={t("emptyNeutral")} />;
-
   const isLegacy = summary.updatesCount === 0;
   const isReading = summary.status === "reading" || summary.status === "rereading";
   const showCompleteness =
     !summary.historyCompleteness.isComplete && summary.historyCompleteness.untrackedPages > 0;
-  const isRefetching = query.isFetching && query.isPlaceholderData;
+  const isUpdatingCriteria = state.activity.update === "updating-criteria";
 
   return (
     <div className="flex flex-col gap-5">
-      {query.isError ? <ReadingHistoryError onRetry={() => void query.refetch()} /> : null}
+      <RefetchErrorBanner state={refetchError} />
 
       <ReadingProgressSummary book={book} summary={summary} />
       <ReadingProgressStats summary={summary} />
@@ -145,7 +160,7 @@ function ReadingProgressBody({
         <>
           <ReadingActivitySection
             activity={activity}
-            isRefetching={isRefetching}
+            isRefetching={isUpdatingCriteria}
             onRangeChange={onRangeChange}
             range={activityRange}
           />

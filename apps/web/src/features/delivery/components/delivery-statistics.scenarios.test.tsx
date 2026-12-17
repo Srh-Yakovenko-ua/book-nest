@@ -4,8 +4,10 @@ import type { BookOrderStatisticsView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import {
@@ -343,6 +345,40 @@ describe("Scenario J — background refresh", () => {
     expect(
       within(cardOf("Рекорди")).queryByRole("link", { name: /^Найдорожче замовлення: / }),
     ).toBe(null);
+  });
+
+  it("dims the previous period and withholds its drill-downs while a new period loads", async () => {
+    const user = userEvent.setup();
+    const periodCopy = messages.delivery.statistics.period;
+    renderStatistics();
+    await settle();
+
+    handlers.statistics = hangs;
+    await user.click(screen.getByRole("combobox", { name: periodCopy.label }));
+    await user.click(await screen.findByRole("option", { name: periodCopy.last_month }));
+
+    expect(await screen.findByText("Оновлюємо статистику…")).toBeInTheDocument();
+    expect(within(cardOf("Витрачено")).getByText("12 000 UAH")).toBeInTheDocument();
+    expect(cardOf("Рекорди").closest("[inert]")).not.toBe(null);
+    expect(
+      within(cardOf("Рекорди")).queryByRole("link", { name: /^Найдорожче замовлення: / }),
+    ).toBe(null);
+  });
+
+  it("keeps the drill-downs while the same period refetches in the background", async () => {
+    const { queryClient } = renderStatistics();
+    await settle();
+
+    handlers.statistics = hangs;
+    act(() => {
+      void queryClient.invalidateQueries();
+    });
+
+    expect(await screen.findByText("Оновлюємо статистику…")).toBeInTheDocument();
+    expect(cardOf("Рекорди").closest("[inert]")).toBe(null);
+    expect(
+      within(cardOf("Рекорди")).getByRole("link", { name: /^Найдорожче замовлення: / }),
+    ).toBeInTheDocument();
   });
 
   it("gives the links back once the new data lands", async () => {

@@ -9,16 +9,19 @@ import type { ReactNode } from "react";
 
 import { format, parseISO } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { formatDateShort, formatDayMonth } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { HomeReadingWidget } from "../model/home-reading";
+import type { HomeSectionRetry } from "./home-section-error";
 
 import { HOME_CONTEXT_LINKS } from "../model/home-context-links";
 import {
@@ -52,6 +55,8 @@ const DAY_CELL_STYLES = {
 
 export function HomeReadingWeek({ isRetrying, onRetry, widget }: HomeReadingWeekProps) {
   const t = useTranslations("home.week");
+  const regionRef = useRef<HTMLElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
 
   return (
     <HomeCard
@@ -60,9 +65,13 @@ export function HomeReadingWeek({ isRetrying, onRetry, widget }: HomeReadingWeek
       }
       className="h-full"
       icon="calendar"
+      ref={regionRef}
       title={t("title")}
     >
-      <ReadingWeekBody isRetrying={isRetrying} onRetry={onRetry} widget={widget} />
+      <ReadingWeekBody
+        retry={{ buttonRef: retryButtonRef, isRetrying, onRetry: withRetryFocus(onRetry) }}
+        widget={widget}
+      />
     </HomeCard>
   );
 }
@@ -112,17 +121,20 @@ function DayMarker({ day }: { day: HomeReadingWeekDay }) {
   }
 }
 
-function ReadingWeekBody({ isRetrying, onRetry, widget }: HomeReadingWeekProps) {
+function ReadingWeekBody({
+  retry,
+  widget,
+}: {
+  retry: HomeSectionRetry;
+  widget: HomeReadingWeekProps["widget"];
+}) {
   const t = useTranslations("home.week");
-  const tCommon = useTranslations("common");
 
   switch (widget.kind) {
     case "error":
       return (
         <HomeSectionError
-          isRetrying={isRetrying}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
+          retry={widget.retry === "here" ? { ...retry, label: t("error.retry") } : null}
           title={t("error.title")}
         />
       );
@@ -130,18 +142,13 @@ function ReadingWeekBody({ isRetrying, onRetry, widget }: HomeReadingWeekProps) 
     case "stale":
       return (
         <div className="flex flex-1 flex-col gap-3">
-          {widget.kind === "stale" ? (
-            <HomeStaleNotice isRetrying={isRetrying} onRetry={onRetry} />
-          ) : null}
+          {widget.kind === "stale" ? <HomeStaleNotice {...retry} /> : null}
           <WeekContent week={widget.data} />
         </div>
       );
     case "loading":
       return (
         <div aria-busy className="flex flex-col gap-3">
-          <span className="sr-only" role="status">
-            {tCommon("loading")}
-          </span>
           <Skeleton className="h-4 w-32" />
           <div className="grid grid-cols-7 justify-items-center gap-1">
             {WEEK_SKELETON_KEYS.map((key) => (

@@ -5,6 +5,8 @@ import type { Ref } from "react";
 
 import { useTranslations } from "next-intl";
 
+import type { CollectionLoadingAnnouncer } from "@/lib/collection-results";
+import type { ContentActivity } from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
@@ -13,7 +15,7 @@ import { RefreshingRegion } from "@/components/refreshing-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@/lib/assert-never";
 
-import type { TagsListState } from "../model/tags-list-state";
+import type { TagsCatalogView, TagsEmptyVariant } from "../model/tags-list-state";
 import type { TagsViewMode } from "../model/tags-query";
 
 import { TagCard } from "./tag-card";
@@ -27,6 +29,7 @@ const CATALOG_LAYOUT = {
 
 type TagsCatalogProps = {
   firstTagButtonRef: Ref<HTMLButtonElement>;
+  loadingAnnouncer: CollectionLoadingAnnouncer;
   onAddTag: () => void;
   onClearAll: () => void;
   onClearSearch: () => void;
@@ -36,12 +39,20 @@ type TagsCatalogProps = {
   onRetry: () => void;
   onShowAll: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
-  state: TagsListState;
+  state: TagsCatalogView;
   view: TagsViewMode;
+};
+
+type TagsEmptyProps = Pick<
+  TagsCatalogProps,
+  "firstTagButtonRef" | "onAddTag" | "onClearAll" | "onClearSearch" | "onShowAll"
+> & {
+  variant: TagsEmptyVariant;
 };
 
 export function TagsCatalog({
   firstTagButtonRef,
+  loadingAnnouncer,
   onAddTag,
   onClearAll,
   onClearSearch,
@@ -55,29 +66,19 @@ export function TagsCatalog({
   view,
 }: TagsCatalogProps) {
   const t = useTranslations("tags.states");
-  const tFilters = useTranslations("common.filters");
 
   switch (state.kind) {
-    case "all-used": {
-      const entry: EmptyStateEntry = {
-        desc: t("allUsed.description"),
-        illu: "empty-tags",
-        primary: { icon: "tag", label: t("allUsed.action") },
-        title: t("allUsed.title"),
-      };
-      return <EmptyState onPrimary={onShowAll} state={entry} />;
-    }
-    case "contextual-empty": {
-      const entry: EmptyStateEntry = {
-        desc: t("contextualEmpty.description"),
-        illu: "empty-search",
-        primary: state.hasFilters
-          ? { icon: "x", label: tFilters("clearAll") }
-          : { icon: "x", label: t("contextualEmpty.clearSearch") },
-        title: t("contextualEmpty.title"),
-      };
-      return <EmptyState onPrimary={state.hasFilters ? onClearAll : onClearSearch} state={entry} />;
-    }
+    case "empty":
+      return (
+        <TagsEmpty
+          firstTagButtonRef={firstTagButtonRef}
+          onAddTag={onAddTag}
+          onClearAll={onClearAll}
+          onClearSearch={onClearSearch}
+          onShowAll={onShowAll}
+          variant={state.variant}
+        />
+      );
     case "error": {
       const entry: EmptyStateEntry = {
         desc: t("error.description"),
@@ -91,27 +92,19 @@ export function TagsCatalog({
         </div>
       );
     }
-    case "first-use": {
-      const entry: EmptyStateEntry = {
-        desc: t("firstUse.description"),
-        illu: "empty-tags",
-        primary: { icon: "plus", label: t("firstUse.action") },
-        title: t("firstUse.title"),
-      };
-      return <EmptyState onPrimary={onAddTag} primaryRef={firstTagButtonRef} state={entry} />;
-    }
     case "list":
       return (
         <TagsList
+          activity={state.activity}
+          items={state.items}
           onDeleteTag={onDeleteTag}
           onEditTag={onEditTag}
           onLoadMore={onLoadMore}
-          state={state}
           view={view}
         />
       );
     case "loading":
-      return <TagsListSkeleton view={view} />;
+      return <TagsListSkeleton loadingAnnouncer={loadingAnnouncer} view={view} />;
     default:
       return assertNever(state);
   }
@@ -149,26 +142,101 @@ function TagRowSkeleton() {
   );
 }
 
+function TagsEmpty({
+  firstTagButtonRef,
+  onAddTag,
+  onClearAll,
+  onClearSearch,
+  onShowAll,
+  variant,
+}: TagsEmptyProps) {
+  const t = useTranslations("tags.states");
+  const tContent = useTranslations("common.contentState");
+
+  switch (variant) {
+    case "all-used": {
+      const entry: EmptyStateEntry = {
+        desc: t("allUsed.description"),
+        illu: "empty-tags",
+        primary: { icon: "tag", label: t("allUsed.action") },
+        title: t("allUsed.title"),
+      };
+      return <EmptyState onPrimary={onShowAll} state={entry} />;
+    }
+    case "combined": {
+      const entry: EmptyStateEntry = {
+        desc: t("contextualEmpty.description"),
+        illu: "empty-search",
+        primary: { icon: "refresh", label: tContent("clearAllCriteria") },
+        title: t("contextualEmpty.title"),
+      };
+      return <EmptyState onPrimary={onClearAll} state={entry} />;
+    }
+    case "filters": {
+      const entry: EmptyStateEntry = {
+        desc: tContent("filters.description"),
+        illu: "empty-search",
+        primary: { icon: "refresh", label: tContent("resetFilters") },
+        title: t("contextualEmpty.title"),
+      };
+      return <EmptyState onPrimary={onClearAll} state={entry} />;
+    }
+    case "first-use": {
+      const entry: EmptyStateEntry = {
+        desc: t("firstUse.description"),
+        illu: "empty-tags",
+        primary: { icon: "plus", label: t("firstUse.action") },
+        title: t("firstUse.title"),
+      };
+      return <EmptyState onPrimary={onAddTag} primaryRef={firstTagButtonRef} state={entry} />;
+    }
+    case "neutral":
+      return (
+        <EmptyState
+          state={{
+            desc: "",
+            illu: "empty-search",
+            illuSize: "sm",
+            title: tContent("neutral.title"),
+          }}
+        />
+      );
+    case "search": {
+      const entry: EmptyStateEntry = {
+        desc: tContent("search.description"),
+        illu: "empty-search",
+        primary: { icon: "x", label: t("contextualEmpty.clearSearch") },
+        title: t("contextualEmpty.title"),
+      };
+      return <EmptyState onPrimary={onClearSearch} state={entry} />;
+    }
+    default:
+      return assertNever(variant);
+  }
+}
+
 function TagsList({
+  activity,
+  items,
   onDeleteTag,
   onEditTag,
   onLoadMore,
-  state,
   view,
 }: {
+  activity: ContentActivity;
+  items: TagCatalogListItem[];
   onDeleteTag: (tag: TagCatalogListItem) => void;
   onEditTag: (tag: TagCatalogListItem) => void;
   onLoadMore: () => void;
-  state: Extract<TagsListState, { kind: "list" }>;
   view: TagsViewMode;
 }) {
   const t = useTranslations("tags.catalog");
 
   return (
     <div className="flex flex-col gap-4">
-      <RefreshingRegion isRefreshing={state.isRefreshing}>
+      <RefreshingRegion isRefreshing={activity.update === "updating-criteria"}>
         <ul className={CATALOG_LAYOUT[view]}>
-          {state.items.map((tag) => (
+          {items.map((tag) => (
             <li className="flex" key={tag.id}>
               {view === "grid" ? (
                 <TagCard
@@ -185,21 +253,38 @@ function TagsList({
       </RefreshingRegion>
 
       <InfiniteScrollFooter
+        autoLoad={activity.canLoadMore}
         errorLabel={t("loadMoreError")}
         onLoadMore={onLoadMore}
         retryLabel={t("retry")}
-        state={state.nextPage}
+        state={activity.pagination}
       />
     </div>
   );
 }
 
-function TagsListSkeleton({ view }: { view: TagsViewMode }) {
+function TagsListSkeleton({
+  loadingAnnouncer,
+  view,
+}: {
+  loadingAnnouncer: CollectionLoadingAnnouncer;
+  view: TagsViewMode;
+}) {
+  const t = useTranslations("common.collection.results");
+  const announcesLoading = loadingAnnouncer === "content";
+
   return (
-    <div aria-busy className={CATALOG_LAYOUT[view]}>
-      {Array.from({ length: CATALOG_LAYOUT.skeletonCount }, (_, index) =>
-        view === "grid" ? <TagCardSkeleton key={index} /> : <TagRowSkeleton key={index} />,
-      )}
-    </div>
+    <>
+      {announcesLoading ? (
+        <span className="sr-only" role="status">
+          {t("loading")}
+        </span>
+      ) : null}
+      <div aria-busy className={CATALOG_LAYOUT[view]}>
+        {Array.from({ length: CATALOG_LAYOUT.skeletonCount }, (_, index) =>
+          view === "grid" ? <TagCardSkeleton key={index} /> : <TagRowSkeleton key={index} />,
+        )}
+      </div>
+    </>
   );
 }

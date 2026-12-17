@@ -6,121 +6,130 @@ import {
 } from "./publisher-archive-state";
 import { makePublisherListItem } from "./publisher.fixtures";
 
+type ArchiveInput = Parameters<typeof resolvePublishersArchiveState>[0];
+
+const SETTLED_LIST = {
+  data: { items: [] },
+  fetchStatus: "idle",
+  isPlaceholderData: false,
+  status: "success",
+} as const satisfies ArchiveInput["list"];
+
 const BASE = {
   hasActiveFilters: false,
   hasActiveSearch: false,
-  list: { items: [] },
-  listFailed: false,
-  listIsPlaceholder: false,
-  summaryPending: false,
-  summaryPublishersCount: 4,
-};
+  list: SETTLED_LIST,
+  publishersCount: 4,
+} as const satisfies ArchiveInput;
+
+function withList(list: Partial<ArchiveInput["list"]>, input: Partial<ArchiveInput> = {}) {
+  return resolvePublishersArchiveState({ ...BASE, ...input, list: { ...SETTLED_LIST, ...list } });
+}
 
 describe("resolvePublishersArchiveState", () => {
-  it("reports an initial error before anything else", () => {
-    expect(resolvePublishersArchiveState({ ...BASE, list: null, listFailed: true })).toEqual({
-      kind: "error",
-    });
+  it("reports an initial error when the first page failed without data", () => {
+    expect(withList({ data: undefined, status: "error" }).base).toEqual({ kind: "error" });
   });
 
-  it("reports loading while the first page is pending", () => {
-    expect(resolvePublishersArchiveState({ ...BASE, list: null })).toEqual({ kind: "loading" });
-  });
-
-  it("reports a true empty library when the summary confirms zero publishers", () => {
-    expect(
-      resolvePublishersArchiveState({
-        ...BASE,
-        hasActiveFilters: true,
-        hasActiveSearch: true,
-        summaryPublishersCount: 0,
-      }),
-    ).toEqual({ kind: "empty" });
-  });
-
-  it("reports a search-only zero when only q is active", () => {
-    expect(resolvePublishersArchiveState({ ...BASE, hasActiveSearch: true })).toEqual({
-      kind: "noSearchResults",
-    });
-  });
-
-  it("reports a filtered zero when filters are active, with or without q", () => {
-    expect(resolvePublishersArchiveState({ ...BASE, hasActiveFilters: true })).toEqual({
-      kind: "noFilteredResults",
-    });
-    expect(
-      resolvePublishersArchiveState({ ...BASE, hasActiveFilters: true, hasActiveSearch: true }),
-    ).toEqual({ kind: "noFilteredResults" });
-  });
-
-  it("waits for the summary before calling an empty narrowed list a search or filter zero", () => {
-    const pending = { ...BASE, summaryPending: true, summaryPublishersCount: null };
-    expect(resolvePublishersArchiveState({ ...pending, hasActiveSearch: true })).toEqual({
+  it("reports an initial load while the first page is pending", () => {
+    expect(withList({ data: undefined, fetchStatus: "fetching", status: "pending" }).base).toEqual({
       kind: "loading",
+      paused: false,
+      reason: "initial",
     });
-    expect(resolvePublishersArchiveState({ ...pending, hasActiveFilters: true })).toEqual({
+  });
+
+  it("passes a paused first load through", () => {
+    expect(withList({ data: undefined, fetchStatus: "paused", status: "pending" }).base).toEqual({
       kind: "loading",
+      paused: true,
+      reason: "initial",
     });
   });
 
-  it("falls back to the search and filter zeros when the summary failed", () => {
-    const failed = { ...BASE, summaryPublishersCount: null };
-    expect(resolvePublishersArchiveState({ ...failed, hasActiveSearch: true })).toEqual({
-      kind: "noSearchResults",
-    });
-    expect(resolvePublishersArchiveState({ ...failed, hasActiveFilters: true })).toEqual({
-      kind: "noFilteredResults",
+  it("reports the first-use empty when the summary confirms zero publishers, criteria included", () => {
+    expect(
+      withList({}, { hasActiveFilters: true, hasActiveSearch: true, publishersCount: 0 }).base,
+    ).toEqual({ kind: "empty", reason: "initial" });
+  });
+
+  it("treats a current zero without criteria as the first-use empty while the summary is unknown", () => {
+    expect(withList({}, { publishersCount: undefined }).base).toEqual({
+      kind: "empty",
+      reason: "initial",
     });
   });
 
-  it("keeps showing loaded results even when a later request failed", () => {
+  it.each([
+    [{ hasActiveSearch: true }, "search"],
+    [{ hasActiveFilters: true }, "filters"],
+    [{ hasActiveFilters: true, hasActiveSearch: true }, "combined"],
+  ] as const)("classifies a narrowed zero with %o as %s", (criteria, reason) => {
+    expect(withList({}, criteria).base).toEqual({ kind: "empty", reason });
+  });
+
+  it("classifies a narrowed zero right away while the summary is still unknown", () => {
+    expect(withList({}, { hasActiveSearch: true, publishersCount: undefined }).base).toEqual({
+      kind: "empty",
+      reason: "search",
+    });
+  });
+
+  it("keeps loaded results and flags a failed same-key refetch", () => {
+    const state = withList({ data: { items: [makePublisherListItem()] }, status: "error" });
+
+    expect(state.base).toEqual({ kind: "ready" });
+    expect(state.activity.refetchFailed).toBe(true);
+  });
+
+  it("does not treat a failed next page as a refetch failure", () => {
+    const state = withList({
+      data: { items: [makePublisherListItem()] },
+      hasNextPage: true,
+      isFetchNextPageError: true,
+      status: "error",
+    });
+
+    expect(state.activity).toMatchObject({ pagination: "error", refetchFailed: false });
+  });
+
+  it("keeps previous results marked as updating while new criteria load", () => {
+    const state = withList(
+      {
+        data: { items: [makePublisherListItem()] },
+        fetchStatus: "fetching",
+        isPlaceholderData: true,
+      },
+      { hasActiveSearch: true },
+    );
+
+    expect(state.base).toEqual({ kind: "ready" });
+    expect(state.activity).toMatchObject({ canLoadMore: false, update: "updating-criteria" });
+  });
+
+  it("never shows a previous zero while new criteria load, even over a confirmed empty base", () => {
+    const placeholderZero = { fetchStatus: "fetching", isPlaceholderData: true } as const;
+
+    expect(withList(placeholderZero, { hasActiveSearch: true }).base).toEqual({
+      kind: "loading",
+      paused: false,
+      reason: "criteria",
+    });
+    expect(withList(placeholderZero, { hasActiveSearch: true, publishersCount: 0 }).base).toEqual({
+      kind: "loading",
+      paused: false,
+      reason: "criteria",
+    });
+  });
+
+  it("allows loading more only while nothing is fetching", () => {
     const items = [makePublisherListItem()];
-    expect(resolvePublishersArchiveState({ ...BASE, list: { items }, listFailed: true })).toEqual({
-      isRefreshing: false,
-      items,
-      kind: "results",
-    });
-  });
 
-  it("reports settled results as not refreshing", () => {
-    const items = [makePublisherListItem()];
-    expect(resolvePublishersArchiveState({ ...BASE, list: { items } })).toEqual({
-      isRefreshing: false,
-      items,
-      kind: "results",
-    });
-  });
-
-  it("keeps the previous results on screen, marked as refreshing, while a new search loads", () => {
-    const items = [
-      makePublisherListItem(),
-      makePublisherListItem({ id: "publisher-2", name: "Ranok" }),
-    ];
+    expect(withList({ data: { items }, hasNextPage: true }).activity.canLoadMore).toBe(true);
     expect(
-      resolvePublishersArchiveState({
-        ...BASE,
-        hasActiveSearch: true,
-        list: { items },
-        listIsPlaceholder: true,
-      }),
-    ).toEqual({ isRefreshing: true, items, kind: "results" });
-  });
-
-  it("reports loading instead of a stale search zero while an empty previous page is replaced", () => {
-    expect(
-      resolvePublishersArchiveState({ ...BASE, hasActiveSearch: true, listIsPlaceholder: true }),
-    ).toEqual({ kind: "loading" });
-  });
-
-  it("reports a true empty library over a placeholder list when the summary confirms zero publishers", () => {
-    expect(
-      resolvePublishersArchiveState({
-        ...BASE,
-        hasActiveSearch: true,
-        listIsPlaceholder: true,
-        summaryPublishersCount: 0,
-      }),
-    ).toEqual({ kind: "empty" });
+      withList({ data: { items }, fetchStatus: "fetching", hasNextPage: true }).activity
+        .canLoadMore,
+    ).toBe(false);
   });
 });
 

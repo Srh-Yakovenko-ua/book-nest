@@ -3,13 +3,11 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Illustration } from "@/components/illustration";
+import { EntityUnavailableState } from "@/components/entity-unavailable-state";
+import { PageLoadErrorState } from "@/components/page-load-error-state";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useRouter } from "@/i18n/navigation";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { entityAvailabilityOf } from "@/lib/content-state";
 import { focusOnMount } from "@/lib/focus-on-mount";
 
 import { useSeriesDetails } from "../api/use-series-details";
@@ -21,8 +19,6 @@ type SeriesDetailsProps = {
 
 export function SeriesDetails({ id }: SeriesDetailsProps) {
   const t = useTranslations("series.details.states");
-  const tCommon = useTranslations("common");
-  const router = useRouter();
   const [retriedFirstLoad, setRetriedFirstLoad] = useState(false);
   const {
     data: details,
@@ -57,42 +53,31 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
     );
   }
 
-  const isNotFound = isApiErrorStatus(error, HTTP_STATUS.notFound);
-
-  if (isLoadingError || (isRefetchError && isNotFound)) {
+  if (entityAvailabilityOf(error) !== "available") {
     return (
-      <div
-        className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-16 text-center motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
-        role="alert"
-      >
-        <Illustration name={isNotFound ? "error-not-found" : "error-generic"} size="sm" />
-        <div className="flex flex-col gap-2">
-          <h1 className="font-heading text-xl font-medium text-ink">
-            {isNotFound ? t("notFoundTitle") : t("errorTitle")}
-          </h1>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {isNotFound ? t("notFoundDescription") : t("errorDescription")}
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-center gap-2">
-          {isNotFound ? null : (
-            <Button
-              onClick={() => {
-                setRetriedFirstLoad(true);
-                void refetch();
-              }}
-              ref={retriedFirstLoad ? focusOnMount : undefined}
-            >
-              <UiIcon name="refresh" size={16} />
-              {tCommon("retry")}
-            </Button>
-          )}
-          <Button onClick={() => router.push("/series")} variant="secondary">
-            <UiIcon name="arrow-left" size={16} />
-            {t("back")}
-          </Button>
-        </div>
-      </div>
+      <EntityUnavailableState
+        description={t("notFoundDescription")}
+        headingLevel={1}
+        recoveryHref="/series"
+        recoveryLabel={t("back")}
+        title={t("notFoundTitle")}
+      />
+    );
+  }
+
+  if (isLoadingError) {
+    return (
+      <PageLoadErrorState
+        description={t("errorDescription")}
+        onRetry={() => {
+          setRetriedFirstLoad(true);
+          void refetch();
+        }}
+        recoveryHref="/series"
+        recoveryLabel={t("back")}
+        retryButtonRef={retriedFirstLoad ? focusOnMount : undefined}
+        title={t("errorTitle")}
+      />
     );
   }
 

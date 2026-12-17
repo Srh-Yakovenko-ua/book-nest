@@ -6,7 +6,7 @@ import type {
   Nullable,
   RelationshipCategory,
 } from "@app/shared";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -79,6 +79,7 @@ type CharacterHubProps = {
   onListStateChange: (next: AppearanceListState) => void;
   relationshipSummary: CharacterRelationshipSummaryQuery;
   reveal: CharacterRevealControl;
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
 export function CharacterHub({
@@ -91,6 +92,7 @@ export function CharacterHub({
   onListStateChange,
   relationshipSummary,
   reveal,
+  titleRef,
 }: CharacterHubProps) {
   const t = useTranslations("characters.page");
   const tTabs = useTranslations("characters.facts.tabs");
@@ -363,6 +365,7 @@ export function CharacterHub({
                 relationships={relationshipSummary}
               />
             }
+            titleRef={titleRef}
           />
           <PageTabs
             className="gap-5"
@@ -410,6 +413,7 @@ export function CharacterHub({
               <CharacterFactsTab
                 appearances={appearances}
                 characterId={character.id}
+                characterTotal={tabCounts.facts}
                 context={factsContext}
                 key={contentSession}
                 onOpenBooks={() => openAll("books")}
@@ -426,6 +430,7 @@ export function CharacterHub({
               <CharacterRelationshipsTab
                 actions={relationships.authoring.actions}
                 bookOptions={relationships.bookOptions}
+                characterTotal={tabCounts.relationships}
                 context={relationshipContext}
                 key={contentSession}
                 onRecover={() => recoverContext("relationships")}
@@ -455,6 +460,7 @@ export function CharacterHub({
                 bookContext={notesBookContext}
                 bookOptions={relationships.bookOptions}
                 characterId={character.id}
+                characterTotal={tabCounts.notes}
                 key={contentSession}
                 noteContext={notesContext}
                 onOpenBooks={() => openAll("books")}

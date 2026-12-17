@@ -4,12 +4,15 @@ import type { HomeActiveBooksPage } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
+import { useRef } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 
 import type { HomeReadingWidget } from "../model/home-reading";
+import type { HomeSectionRetry } from "./home-section-error";
 
 import { HOME_CONTEXT_LINKS } from "../model/home-context-links";
 import { HOME_LIBRARY_LINKS } from "../model/home-library-links";
@@ -18,6 +21,10 @@ import { HomeCard } from "./home-card";
 import { HomeHeaderLink } from "./home-header-link";
 import { HomeSectionError } from "./home-section-error";
 import { HomeStaleNotice } from "./home-stale-notice";
+
+type CurrentlyReadingBodyProps = Omit<HomeCurrentlyReadingProps, "isRetrying" | "onRetry"> & {
+  retry: HomeSectionRetry;
+};
 
 type HomeCurrentlyReadingProps = {
   isQueueConfirmedEmpty: boolean;
@@ -34,8 +41,10 @@ const READING_EMPTY_ILLUSTRATION = {
   width: 360,
 } as const;
 
-export function HomeCurrentlyReading(props: HomeCurrentlyReadingProps) {
+export function HomeCurrentlyReading({ isRetrying, onRetry, ...props }: HomeCurrentlyReadingProps) {
   const t = useTranslations("home.reading");
+  const regionRef = useRef<HTMLElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(regionRef);
   const { widget } = props;
   const total = widget.kind === "fresh" || widget.kind === "stale" ? widget.data.total : null;
 
@@ -50,31 +59,31 @@ export function HomeCurrentlyReading(props: HomeCurrentlyReadingProps) {
       }
       className="h-full"
       icon="book-open-text"
+      ref={regionRef}
       title={t("title")}
     >
-      <CurrentlyReadingBody {...props} />
+      <CurrentlyReadingBody
+        {...props}
+        retry={{ buttonRef: retryButtonRef, isRetrying, onRetry: withRetryFocus(onRetry) }}
+      />
     </HomeCard>
   );
 }
 
 function CurrentlyReadingBody({
   isQueueConfirmedEmpty,
-  isRetrying,
-  onRetry,
+  retry,
   today,
   updatedAt,
   widget,
-}: HomeCurrentlyReadingProps) {
+}: CurrentlyReadingBodyProps) {
   const t = useTranslations("home.reading");
-  const tCommon = useTranslations("common");
 
   switch (widget.kind) {
     case "error":
       return (
         <HomeSectionError
-          isRetrying={isRetrying}
-          onRetry={onRetry}
-          retryLabel={t("error.retry")}
+          retry={widget.retry === "here" ? { ...retry, label: t("error.retry") } : null}
           title={t("error.title")}
         />
       );
@@ -82,9 +91,7 @@ function CurrentlyReadingBody({
     case "stale":
       return (
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {widget.kind === "stale" ? (
-            <HomeStaleNotice isRetrying={isRetrying} onRetry={onRetry} />
-          ) : null}
+          {widget.kind === "stale" ? <HomeStaleNotice {...retry} /> : null}
           <HomeActiveBooksCarousel
             empty={<ReadingEmpty isQueueConfirmedEmpty={isQueueConfirmedEmpty} />}
             initialPage={widget.data}
@@ -96,9 +103,6 @@ function CurrentlyReadingBody({
     case "loading":
       return (
         <div aria-busy className="flex min-h-40 flex-1 gap-3 rounded-lg border border-border p-3">
-          <span className="sr-only" role="status">
-            {tCommon("loading")}
-          </span>
           <Skeleton className="aspect-2/3 w-16 shrink-0 @md/home:w-20" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-5 w-4/5" />

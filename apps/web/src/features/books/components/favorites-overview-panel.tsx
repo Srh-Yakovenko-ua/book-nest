@@ -19,7 +19,7 @@ import { FavoritesUnratedBlock } from "./favorites-unrated-block";
 type FavoritesOverviewPanelProps = {
   isLoading: boolean;
   summaryCards: SummaryCard[];
-  unrated: number;
+  unrated: number | undefined;
 };
 
 export function FavoritesOverviewPanel({

@@ -6,12 +6,17 @@ import { CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import type { ResolvedContentState } from "@/lib/content-state";
+
 import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
+import { useRetryFocus } from "@/hooks/use-retry-focus";
+import { collectionChrome } from "@/lib/collection-chrome";
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { CharacterBookContext } from "../model/character-book-context";
 import type { CharacterFactFormTarget } from "../model/character-fact-form-schema";
@@ -23,12 +28,13 @@ import { characterFactBooksOf, factBookChoiceOf } from "../model/character-fact-
 import { useCharacterFactsSearch } from "../model/use-character-details-query";
 import { CharacterBookContextSelect } from "./character-book-context-select";
 import { CharacterFactFormDialog } from "./character-fact-form-dialog";
-import { CharacterFactsContent, toCharacterFactsView } from "./character-facts-content";
+import { CharacterFactsContent } from "./character-facts-content";
 import { DeleteCharacterFactDialog } from "./delete-character-fact-dialog";
 
 type CharacterFactsListProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  characterTotal: Nullable<number>;
   context: Extract<CharacterBookContext, { kind: "book" } | { kind: "global" }>;
   onSelectBook: (bookId: Nullable<string>) => void;
   unfilteredTotal: Nullable<number>;
@@ -47,6 +53,7 @@ type FactsOverlay =
 export function CharacterFactsList({
   appearances,
   characterId,
+  characterTotal,
   context,
   onSelectBook,
   unfilteredTotal,
@@ -60,23 +67,42 @@ export function CharacterFactsList({
   const [overlay, setOverlay] = useState<Nullable<FactsOverlay>>(null);
   const returnFocusRef = useRef<Nullable<HTMLElement>>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
   useReleaseOrphanedHistorySentinel();
 
   const items = (facts.data?.pages ?? []).flatMap((page) => page.items);
-  const resultTotal = facts.data?.pages[0]?.totalCount ?? null;
+  const resultTotal = facts.data?.pages[0]?.totalCount;
   const createBooks = factBookChoiceOf(factBooks);
   const hasSearch = toCharacterFactsSearch(q) !== "";
-  const view = toCharacterFactsView({
-    facts: {
-      isError: facts.isError,
-      isPending: facts.isPending && (unfilteredTotal !== 0 || hasSearch),
-    },
-    hasSearch: hasSearch && unfilteredTotal !== 0,
-    items,
+  const isBookScope = context.kind === "book";
+  const scopeEvidence = countEvidence(unfilteredTotal ?? undefined);
+  const otherBooksEvidence = countEvidence(characterTotal ?? undefined);
+  const content = resolveContentState({
+    base: isBookScope ? otherBooksEvidence : scopeEvidence,
+    context: isBookScope ? scopeEvidence : undefined,
+    criteria: { hasFilters: false, hasSearch },
+    loadedCount: facts.data === undefined ? undefined : items.length,
+    pageCount: facts.data?.pages.length,
+    request: toContentRequest(facts),
   });
-  const isScopeEmpty = view === "emptyScope";
+  const isScopeEmpty =
+    content.base.kind === "empty" &&
+    (content.base.reason === "initial" || content.base.reason === "contextual");
+  const chrome = collectionChrome({
+    baseTotal: scopeTotalOf({ content, isScopeEmpty, unfilteredTotal }),
+    hasQuery: hasSearch,
+    initialError: content.base.kind === "error",
+  });
+  const canShowAllBooks =
+    isBookScope && otherBooksEvidence === "present" && factBooks.books.length > 1;
+
+  function showAllBooks() {
+    headingRef.current?.focus({ preventScroll: true });
+    onSelectBook(null);
+  }
 
   function clearSearch() {
     void setQuery(null);
@@ -135,18 +161,17 @@ export function CharacterFactsList({
     <section className="flex flex-col gap-4" ref={sectionRef}>
       <DetailSectionHeader
         actions={
-          isScopeEmpty ? null : (
-            <Button onClick={(event) => openCreate(event.currentTarget)} ref={addButtonRef}>
-              <UiIcon name="plus" size={16} />
-              {t("add")}
-            </Button>
-          )
+          <Button onClick={(event) => openCreate(event.currentTarget)} ref={addButtonRef}>
+            <UiIcon name="plus" size={16} />
+            {t("add")}
+          </Button>
         }
         description={
-          hasSearch || resultTotal === null || resultTotal === 0
+          hasSearch || content.base.kind !== "ready" || resultTotal === undefined
             ? null
             : t("count", { count: resultTotal })
         }
+        ref={headingRef}
         title={tHub("factsHeading")}
       />
       <CharacterBookContextSelect
@@ -155,7 +180,7 @@ export function CharacterFactsList({
         onChange={onSelectBook}
         selectedBookId={contextBookId}
       />
-      {isScopeEmpty ? null : (
+      {chrome.showTools ? (
         <CollectionToolbar
           search={
             <DebouncedSearchInput
@@ -172,19 +197,20 @@ export function CharacterFactsList({
           }
           variant="detail"
         />
-      )}
+      ) : null}
       <CharacterFactsContent
-        addButtonRef={addButtonRef}
+        content={content}
         facts={facts}
         hasSearch={hasSearch}
         items={items}
-        onAdd={() => openCreate(null)}
         onClearSearch={clearSearch}
         onDelete={openDelete}
         onEdit={(fact, trigger) => openForm({ fact, mode: "edit" }, trigger)}
+        onRetry={withRetryFocus(() => void facts.refetch())}
+        onShowAllBooks={canShowAllBooks ? showAllBooks : null}
+        retryButtonRef={retryButtonRef}
         scopeKind={context.kind}
-        totalCount={resultTotal ?? items.length}
-        view={view}
+        totalCount={resultTotal}
       />
 
       {overlay?.kind === "form" ? (
@@ -226,4 +252,18 @@ function findFactMenuTrigger(
     if (trigger !== undefined && trigger !== null) return trigger;
   }
   return null;
+}
+
+function scopeTotalOf({
+  content,
+  isScopeEmpty,
+  unfilteredTotal,
+}: {
+  content: ResolvedContentState;
+  isScopeEmpty: boolean;
+  unfilteredTotal: Nullable<number>;
+}): number | undefined {
+  if (isScopeEmpty) return 0;
+  if (content.base.kind === "ready") return undefined;
+  return unfilteredTotal ?? undefined;
 }

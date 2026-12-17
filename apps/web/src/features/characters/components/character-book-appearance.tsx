@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
@@ -143,9 +144,15 @@ function CharacterBookProfile({
 
   if (details.isPending) return <BookProfileSkeleton />;
 
-  if (details.isError) {
-    if (isUnavailableContextError(details.error)) return <CharacterBooksRecovery onBack={onBack} />;
-    return <CharactersErrorState onRetry={() => void details.refetch()} />;
+  if (isUnavailableContextError(details.error)) return <CharacterBooksRecovery onBack={onBack} />;
+
+  if (details.isLoadingError) {
+    return (
+      <CharactersErrorState
+        isRetrying={details.isFetching}
+        onRetry={() => void details.refetch()}
+      />
+    );
   }
 
   const character = details.data;
@@ -155,6 +162,13 @@ function CharacterBookProfile({
 
   return (
     <div className="flex flex-col gap-6" ref={setContainer}>
+      <RefetchErrorBanner
+        state={
+          details.isRefetchError
+            ? { isRetrying: details.isRefetching, onRetry: () => void details.refetch() }
+            : null
+        }
+      />
       <CharacterBookExplore
         bookId={bookId}
         fallbackFocusRef={fallbackFocusRef}

@@ -20,8 +20,7 @@ import { ListsAttentionBlock, ListsTipBlock } from "./lists-sidebar";
 
 type ListsOverviewPanelProps = {
   activeAttention: Nullable<ListAttentionReason>;
-  attentionCounts: Record<ListAttentionReason, number>;
-  isLoading: boolean;
+  attentionCounts: Record<ListAttentionReason, number> | undefined;
   onAttentionSelect: (reason: ListAttentionReason) => void;
   summaryCards: SummaryCard[];
 };
@@ -29,7 +28,6 @@ type ListsOverviewPanelProps = {
 export function ListsOverviewPanel({
   activeAttention,
   attentionCounts,
-  isLoading,
   onAttentionSelect,
   summaryCards,
 }: ListsOverviewPanelProps) {
@@ -37,7 +35,10 @@ export function ListsOverviewPanel({
   const tDetails = useTranslations("lists.catalog.summary.mobile");
   const panel = useMobilePageOverviewPanel();
 
-  const attentionTotal = Object.values(attentionCounts).reduce((sum, count) => sum + count, 0);
+  const isLoading = attentionCounts === undefined;
+  const attentionTotal = isLoading
+    ? undefined
+    : Object.values(attentionCounts).reduce((sum, count) => sum + count, 0);
 
   const tabs: MobilePageOverviewTab[] = [
     {
@@ -52,7 +53,6 @@ export function ListsOverviewPanel({
           <ListsAttentionBlock
             activeAttention={activeAttention}
             attentionCounts={attentionCounts}
-            isLoading={isLoading}
             onAttentionSelect={(reason) => panel.closeThen(() => onAttentionSelect(reason))}
           />
           <ListsTipBlock />

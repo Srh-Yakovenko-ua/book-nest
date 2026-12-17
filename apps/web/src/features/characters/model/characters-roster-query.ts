@@ -14,6 +14,7 @@ import {
   parseAsStringLiteral,
 } from "nuqs/server";
 
+import type { ContentVisibility } from "@/lib/content-state";
 import type { BookCharactersControllerListParams } from "@/shared/api/generated/model";
 
 import {
@@ -114,4 +115,8 @@ export function toCharacterBookContext(book: BookView): BookCharacterSummaryQuer
   if (currentPage === null || !Number.isInteger(currentPage) || currentPage <= 0) return {};
 
   return { contextBookId: book.id };
+}
+
+export function toRosterVisibility(bookContext: BookCharacterSummaryQuery): ContentVisibility {
+  return bookContext.contextBookId === undefined ? "visible" : "partially-hidden";
 }

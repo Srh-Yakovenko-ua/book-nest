@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { expect, waitFor } from "storybook/test";
 
+import type { ContentActivity } from "@/lib/content-state";
+
 import { DELIVERY_HISTORY_TAB_DEFAULT } from "../model/history-params";
 import { DeliveryHistoryCard } from "./delivery-history-card";
 import { DeliveryHistoryReceivedBlocks, DeliveryHistorySidebar } from "./delivery-history-sidebar";
@@ -52,24 +54,31 @@ const sidebarNode = (
   <DeliveryHistorySidebar tab={DELIVERY_HISTORY_TAB_DEFAULT}>
     <DeliveryHistoryReceivedBlocks
       isOutcomeLoading={false}
-      isReceiptLoading={false}
       latestReceipt={{
-        books: {
-          countText: "4 книги",
-          covers: [
-            { authorName: "Ерін Моргенштерн", bookHref: "/books/a", id: "a", title: "Нічний цирк" },
-            { authorName: "Донна Тартт", bookHref: "/books/b", id: "b", title: "Щиголь" },
-            { authorName: "Мадлен Міллер", bookHref: "/books/c", id: "c", title: "Цирцея" },
-          ],
-          kind: "stack",
+        kind: "ready",
+        model: {
+          books: {
+            countText: "4 книги",
+            covers: [
+              {
+                authorName: "Ерін Моргенштерн",
+                bookHref: "/books/a",
+                id: "a",
+                title: "Нічний цирк",
+              },
+              { authorName: "Донна Тартт", bookHref: "/books/b", id: "b", title: "Щиголь" },
+              { authorName: "Мадлен Міллер", bookHref: "/books/c", id: "c", title: "Цирцея" },
+            ],
+            kind: "stack",
+          },
+          orderId: "order-1",
+          receivedDateText: "18 серп. 2026 р.",
+          relativeDayText: "Вчора",
+          sameDayText: "Ще 2 отримання цього дня",
+          serviceName: "Нова Пошта",
+          shipmentId: "shipment-1",
+          storeName: "Yakaboo",
         },
-        orderId: "order-1",
-        receivedDateText: "18 серп. 2026 р.",
-        relativeDayText: "Вчора",
-        sameDayText: "Ще 2 отримання цього дня",
-        serviceName: "Нова Пошта",
-        shipmentId: "shipment-1",
-        storeName: "Yakaboo",
       }}
       onRevealLatestReceipt={() => {}}
       outcome={{
@@ -93,8 +102,18 @@ const sidebarNode = (
   </DeliveryHistorySidebar>
 );
 
+const IDLE_ACTIVITY: ContentActivity = {
+  allShown: false,
+  canLoadMore: false,
+  pagination: "none",
+  paused: false,
+  refetchFailed: false,
+  update: "idle",
+};
+
 const meta = {
   args: {
+    activity: IDLE_ACTIVITY,
     content: { kind: "loading" },
     onClearAll: () => {},
     onClearSearch: () => {},
@@ -102,7 +121,6 @@ const meta = {
     onLoadMore: () => {},
     onRetry: () => {},
     onTabChange: () => {},
-    pagination: { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false },
     refetchError: null,
     renderCard: (model) => <DeliveryHistoryCard key={model.id} model={model} search="" />,
     showTabs: false,
@@ -137,17 +155,29 @@ export const ErrorState: Story = {
 };
 
 export const EmptyReceived: Story = {
-  args: { content: { kind: "empty" } },
+  args: { content: { kind: "empty", scope: "tab" } },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByText("Отриманих замовлень ще немає")).toBeVisible());
+    await waitFor(() => expect(canvas.getByText("Ще немає отриманих замовлень")).toBeVisible());
+    await expect(canvas.getByRole("button", { name: "Перейти до книг у дорозі" })).toBeVisible();
+  },
+};
+
+export const EmptyHistory: Story = {
+  args: { content: { kind: "empty", scope: "history" }, tab: "cancelled" },
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByText("У тебе ще немає завершених замовлень")).toBeVisible(),
+    );
     await expect(canvas.getByRole("button", { name: "Перейти до книг у дорозі" })).toBeVisible();
   },
 };
 
 export const EmptyCancelled: Story = {
-  args: { content: { kind: "empty" }, tab: "cancelled" },
+  args: { content: { kind: "empty", scope: "tab" }, tab: "cancelled" },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByText("Скасованих замовлень немає")).toBeVisible());
+    await waitFor(() =>
+      expect(canvas.getByText("У тебе ще немає скасованих замовлень")).toBeVisible(),
+    );
     await expect(
       canvas.queryByRole("button", { name: "Перейти до книг у дорозі" }),
     ).not.toBeInTheDocument();
@@ -156,7 +186,7 @@ export const EmptyCancelled: Story = {
 
 export const FilteredEmpty: Story = {
   args: {
-    content: { isRefreshing: false, kind: "filtered-empty", reset: "all" },
+    content: { kind: "no-results", reason: "combined" },
     showToolbar: true,
     toolbar: <div />,
   },
@@ -169,7 +199,7 @@ export const FilteredEmpty: Story = {
 
 export const Ready: Story = {
   args: {
-    content: { isRefreshing: false, items: historyCardModels, kind: "ready" },
+    content: { items: historyCardModels, kind: "ready" },
     showToolbar: true,
     toolbar: <div />,
   },
@@ -185,7 +215,7 @@ export const Ready: Story = {
 
 export const WithSidebar: Story = {
   args: {
-    content: { isRefreshing: false, items: historyCardModels, kind: "ready" },
+    content: { items: historyCardModels, kind: "ready" },
     showToolbar: true,
     sidebar: sidebarNode,
     toolbar: <div />,

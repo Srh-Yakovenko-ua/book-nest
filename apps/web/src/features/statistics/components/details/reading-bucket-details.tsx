@@ -22,13 +22,14 @@ import {
   useReadingActivityInterval,
 } from "../../api/use-reading-interval-details";
 import { useAppendedPageFocus } from "../../hooks/use-appended-page-focus";
+import { detailsListState } from "../../model/details-list-state";
 import { buildStatisticsDrilldownTarget } from "../../model/statistics-drilldown";
 import { formatDayLong, formatDayRange } from "../../model/statistics-format";
 import { StatisticsMetricTabs } from "../statistics-section";
 import { StatisticsStat } from "../statistics-stat";
 import { StatisticsNote, StatisticsSectionState } from "../statistics-states";
 import { CompletedReadsList } from "./completed-reads-list";
-import { DetailsError, DetailsLoading, LoadMore } from "./details-states";
+import { DetailsError, DetailsLoading, DetailsRefetchError, LoadMore } from "./details-states";
 import { StatisticsBookCover } from "./statistics-book-cover";
 
 const BUCKET_SERIES = ["current", "comparison"] as const;
@@ -127,20 +128,24 @@ function CompletedReadsOfBucket({ drilldown }: { drilldown: ReadingStatisticsDri
 function CompletedReadsOfInterval({ range }: { range: ReadingStatisticsDateRange }) {
   const t = useTranslations("statistics.details.bucket");
   const query = useCompletedReadsInterval(range);
+  const { activity, base } = detailsListState(query);
+  const retry = () => void query.refetch();
 
-  if (query.isPending) return <DetailsLoading label={t("loading")} />;
-  if (query.isError) {
-    return <DetailsError onRetry={() => void query.refetch()} title={t("error")} />;
-  }
+  if (base.kind === "error") return <DetailsError onRetry={retry} title={t("error")} />;
+  if (query.data === undefined) return <DetailsLoading label={t("loading")} shape="reads" />;
 
   return (
-    <CompletedReadsList
-      emptyTitle={t("readsEmpty")}
-      hasMore={query.hasNextPage}
-      isLoadingMore={query.isFetchingNextPage}
-      onLoadMore={() => void query.fetchNextPage()}
-      pages={query.data.pages}
-    />
+    <div className="flex flex-col gap-2">
+      <DetailsRefetchError activity={activity} onRetry={retry} />
+      <CompletedReadsList
+        emptyTitle={t("readsEmpty")}
+        onLoadMore={() => {
+          if (activity.canLoadMore) void query.fetchNextPage();
+        }}
+        pages={query.data.pages}
+        pagination={activity.pagination}
+      />
+    </div>
   );
 }
 
@@ -155,20 +160,20 @@ function ReadingActivityOfBucket({ range }: { range: ReadingStatisticsDateRange 
   const tDay = useTranslations("statistics.details.day");
   const tKpi = useTranslations("statistics.kpi");
   const query = useReadingActivityInterval(range);
+  const { activity, base } = detailsListState(query);
+  const retry = () => void query.refetch();
   const { focusRefFor, loadMore } = useAppendedPageFocus({
-    onLoadMore: () => void query.fetchNextPage(),
+    onLoadMore: () => {
+      if (activity.canLoadMore) void query.fetchNextPage();
+    },
     pages: query.data?.pages ?? [],
   });
 
-  if (query.isPending) return <DetailsLoading label={t("loading")} />;
-  if (query.isError) {
-    return <DetailsError onRetry={() => void query.refetch()} title={t("error")} />;
-  }
+  if (base.kind === "error") return <DetailsError onRetry={retry} title={t("error")} />;
+  if (query.data === undefined) return <DetailsLoading label={t("loading")} shape="activity" />;
 
   const [summary] = query.data.pages;
-  if (summary === undefined) {
-    return <DetailsError onRetry={() => void query.refetch()} title={t("error")} />;
-  }
+  if (summary === undefined) return <DetailsError onRetry={retry} title={t("error")} />;
 
   const isObservedOnly = summary.historyQuality === "legacy_observed_only";
   const observed = (value: number) => {
@@ -179,6 +184,7 @@ function ReadingActivityOfBucket({ range }: { range: ReadingStatisticsDateRange 
 
   return (
     <div className="flex flex-col gap-3">
+      <DetailsRefetchError activity={activity} onRetry={retry} />
       <dl className="grid grid-cols-3 gap-2">
         <StatisticsStat label={tDay("pagesLabel")} value={observed(summary.pagesRead)} />
         <StatisticsStat label={t("activeDaysLabel")} value={observed(summary.activeDays)} />
@@ -236,11 +242,7 @@ function ReadingActivityOfBucket({ range }: { range: ReadingStatisticsDateRange 
         </ol>
       )}
 
-      <LoadMore
-        hasMore={query.hasNextPage}
-        isLoading={query.isFetchingNextPage}
-        onLoadMore={loadMore}
-      />
+      <LoadMore onLoadMore={loadMore} state={activity.pagination} />
     </div>
   );
 }

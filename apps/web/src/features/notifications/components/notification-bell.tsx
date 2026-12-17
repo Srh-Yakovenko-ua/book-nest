@@ -9,17 +9,18 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ChangelogPopoverState } from "@/features/changelog";
+import type { ContentActivity } from "@/lib/content-state";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useChangelog, useMarkChangelogSeen } from "@/features/changelog";
+import { ChangelogSkeletonList, useChangelog, useMarkChangelogSeen } from "@/features/changelog";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type {
   NotificationLoadMore,
-  NotificationLoadMoreStatus,
   NotificationPanelState,
 } from "../model/notification-panel-state";
 
@@ -28,6 +29,7 @@ import { useMarkNotificationsRead } from "../api/use-mark-notifications-read";
 import { useNotifications } from "../api/use-notifications";
 import { useNotificationsUnreadCount } from "../api/use-notifications-unread-count";
 import { NOTIFICATION_LIST_MAX_HEIGHT } from "../model/notification-panel-state";
+import { NotificationSkeletonList } from "./notification-skeleton-list";
 
 const NOTIFICATION_TABS = {
   changelog: "changelog",
@@ -38,19 +40,17 @@ type NotificationTab = ValueOf<typeof NOTIFICATION_TABS>;
 
 const NOTIFICATION_TAB_VALUES: readonly string[] = Object.values(NOTIFICATION_TABS);
 
-const FALLBACK_SKELETON_COUNT = 4;
-
 const ChangelogPopoverContent = dynamic(
   () =>
     import("@/features/changelog/components/changelog-popover-content").then(
       (m) => m.ChangelogPopoverContent,
     ),
-  { loading: () => <PanelFallback />, ssr: false },
+  { loading: () => <ChangelogSkeletonList />, ssr: false },
 );
 
 const NotificationPanel = dynamic(
   () => import("./notification-panel").then((m) => m.NotificationPanel),
-  { loading: () => <PanelFallback />, ssr: false },
+  { loading: () => <NotificationSkeletonList />, ssr: false },
 );
 
 export function NotificationBell() {
@@ -66,23 +66,26 @@ export function NotificationBell() {
   const markRead = useMarkNotificationsRead();
   const markChangelogSeen = useMarkChangelogSeen();
 
-  const reminderUnread = unreadCountQuery.data?.unreadCount ?? 0;
-  const changelogUnread = changelogQuery.data?.pages[0]?.unreadCount ?? 0;
-  const hasProductUpdates = changelogUnread > 0;
+  const reminderUnread: Nullable<number> = unreadCountQuery.data?.unreadCount ?? null;
+  const changelogUnread: Nullable<number> = changelogQuery.data?.pages[0]?.unreadCount ?? null;
+  const hasProductUpdates = changelogUnread !== null && changelogUnread > 0;
+  const isAllRead = reminderUnread === 0 && changelogUnread === 0;
 
   function describeUnread(): Nullable<string> {
-    if (reminderUnread > 0 && hasProductUpdates) {
-      return t("bell.ariaLabelUnreadWithUpdates", { count: reminderUnread });
+    if (reminderUnread !== null && reminderUnread > 0) {
+      return hasProductUpdates
+        ? t("bell.ariaLabelUnreadWithUpdates", { count: reminderUnread })
+        : t("bell.ariaLabelUnread", { count: reminderUnread });
     }
-    if (reminderUnread > 0) return t("bell.ariaLabelUnread", { count: reminderUnread });
     if (hasProductUpdates) return t("bell.ariaLabelUpdates");
     return null;
   }
 
   const unreadLabel = describeUnread();
+  const unreadAnnouncement = unreadLabel ?? (isAllRead ? t("bell.ariaLabelAllRead") : "");
 
   function revealChangelog() {
-    if (changelogUnread > 0 && !markChangelogSeen.isPending) markChangelogSeen.mutate();
+    if (hasProductUpdates && !markChangelogSeen.isPending) markChangelogSeen.mutate();
   }
 
   function handleOpenChange(next: boolean) {
@@ -99,7 +102,7 @@ export function NotificationBell() {
   return (
     <>
       <span className="sr-only" role="status">
-        {unreadLabel ?? t("bell.ariaLabelAllRead")}
+        {unreadAnnouncement}
       </span>
       <Popover onOpenChange={handleOpenChange} open={open}>
         <PopoverTrigger asChild>
@@ -110,7 +113,7 @@ export function NotificationBell() {
             variant="ghost"
           >
             <UiIcon name="bell" size={18} />
-            {reminderUnread > 0 ? (
+            {reminderUnread !== null && reminderUnread > 0 ? (
               <span
                 aria-hidden
                 className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums ring-2 ring-background"
@@ -191,22 +194,6 @@ function isNotificationTab(value: string): value is NotificationTab {
   return NOTIFICATION_TAB_VALUES.includes(value);
 }
 
-function PanelFallback() {
-  const t = useTranslations("notifications.states");
-
-  return (
-    <div className="flex flex-col" role="status">
-      <span className="sr-only">{t("loading")}</span>
-      {Array.from({ length: FALLBACK_SKELETON_COUNT }, (_, index) => (
-        <div className="flex flex-col gap-2 border-b border-border/50 px-3 py-3" key={index}>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-3 w-16" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function ProductUpdatesDot() {
   const t = useTranslations("notifications.tabs");
 
@@ -218,10 +205,10 @@ function ProductUpdatesDot() {
   );
 }
 
-function TabCount({ value }: { value: number }) {
+function TabCount({ value }: { value: Nullable<number> }) {
   const t = useTranslations("notifications.tabs");
 
-  if (value === 0) return null;
+  if (value === null || value === 0) return null;
 
   return (
     <>
@@ -237,39 +224,93 @@ function TabCount({ value }: { value: number }) {
 }
 
 function toChangelogState(query: ReturnType<typeof useChangelog>): ChangelogPopoverState {
-  if (query.data === undefined) return query.isError ? { kind: "error" } : { kind: "loading" };
+  const entries = query.data?.pages.flatMap((page) => page.entries);
+  const { activity, base } = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch: false },
+    loadedCount: entries?.length,
+    pageCount: query.data?.pages.length,
+    request: toContentRequest(query),
+  });
 
-  const entries = query.data.pages.flatMap((page) => page.entries);
-  if (entries.length === 0) return { kind: "empty" };
-
-  return {
-    entries,
-    hasNextPage: query.hasNextPage,
-    isFetchingNextPage: query.isFetchingNextPage,
-    kind: "ready",
-    onEndReached: () => void query.fetchNextPage(),
-  };
+  switch (base.kind) {
+    case "empty":
+      return activity.refetchFailed ? { kind: "error" } : { kind: "empty" };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      if (entries === undefined) return { kind: "loading" };
+      return {
+        entries,
+        kind: "ready",
+        onLoadMore: () => {
+          if (activity.canLoadMore) void query.fetchNextPage();
+        },
+        pagination: activity.pagination,
+      };
+    default:
+      return assertNever(base);
+  }
 }
 
-function toLoadMoreStatus(query: ReturnType<typeof useNotifications>): NotificationLoadMoreStatus {
-  if (query.isFetchingNextPage) return "loading";
-  if (query.isFetchNextPageError) return "failed";
-  return "idle";
-}
-
-function toPanelLoadMore(
-  query: ReturnType<typeof useNotifications>,
-): Nullable<NotificationLoadMore> {
-  if (!query.hasNextPage) return null;
-
-  return { onLoadMore: () => void query.fetchNextPage(), status: toLoadMoreStatus(query) };
+function toPanelLoadMore({
+  activity,
+  onLoadMore,
+}: {
+  activity: ContentActivity;
+  onLoadMore: () => void;
+}): Nullable<NotificationLoadMore> {
+  switch (activity.pagination) {
+    case "error":
+      return { onLoadMore, status: "failed" };
+    case "idle":
+      return { onLoadMore, status: "idle" };
+    case "loading":
+      return { onLoadMore, status: "loading" };
+    case "none":
+      return null;
+    default:
+      return assertNever(activity.pagination);
+  }
 }
 
 function toPanelState(query: ReturnType<typeof useNotifications>): NotificationPanelState {
-  if (query.data === undefined) return query.isError ? { kind: "error" } : { kind: "loading" };
+  const items = query.data?.pages.flatMap((page) => page.items);
+  const { activity, base } = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch: false },
+    loadedCount: items?.length,
+    pageCount: query.data?.pages.length,
+    prerequisite: "pending",
+    request: toContentRequest(query),
+  });
 
-  const items = query.data.pages.flatMap((page) => page.items);
-  if (items.length === 0) return { kind: "empty" };
-
-  return { items, kind: "ready", loadMore: toPanelLoadMore(query) };
+  switch (base.kind) {
+    case "empty":
+      return activity.refetchFailed ? { kind: "error" } : { kind: "empty" };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      if (items === undefined) return { kind: "loading" };
+      return {
+        items,
+        kind: "ready",
+        loadMore: toPanelLoadMore({
+          activity,
+          onLoadMore: () => {
+            if (activity.canLoadMore) void query.fetchNextPage();
+          },
+        }),
+      };
+    default:
+      return assertNever(base);
+  }
 }

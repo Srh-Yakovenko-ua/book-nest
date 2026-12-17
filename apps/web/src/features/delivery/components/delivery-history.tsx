@@ -5,14 +5,27 @@ import type { Nullable } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
+
+import { SummaryError } from "@/components/summary-error";
 import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { todayIsoDay } from "@/lib/iso-day";
 
 import type { DeliveryRevealTarget } from "../hooks/use-reveal-delivery-target";
 import type { HistoryOrderCardModel } from "../model/history-order-card-model";
+import type { HistorySummaryLabels } from "../model/history-summary-cards";
+import type { DeliveryLatestReceiptState } from "./delivery-history-sidebar";
 import type { HistoryContent } from "./delivery-history-view";
 
 import { useCancelledFollowUp } from "../api/use-cancelled-follow-up";
@@ -20,6 +33,7 @@ import { useHistoryList } from "../api/use-history-list";
 import { useHistoryOutcome } from "../api/use-history-outcome";
 import { useHistorySummary } from "../api/use-history-summary";
 import { useRevealDeliveryTarget } from "../hooks/use-reveal-delivery-target";
+import { deliveryScopeTotal } from "../model/delivery-scope-total";
 import { toHistoryOrderCards } from "../model/history-order-card-model";
 import { buildHistorySummaryCards } from "../model/history-summary-cards";
 import { buildDeliveryLatestReceiptCard } from "../model/latest-receipt-card";
@@ -76,71 +90,82 @@ export function DeliveryHistory() {
   );
 
   const hasActiveQuery = params.hasActiveFilters || params.hasActiveSearch;
-  const content: HistoryContent = listQuery.isLoadingError
-    ? { kind: "error" }
-    : listQuery.isPending
-      ? { kind: "loading" }
-      : items.length === 0
-        ? hasActiveQuery
-          ? {
-              isRefreshing: listQuery.isPlaceholderData,
-              kind: "filtered-empty",
-              reset: params.hasActiveFilters ? "all" : "search",
-            }
-          : { kind: "empty" }
-        : { isRefreshing: listQuery.isPlaceholderData, items, kind: "ready" };
-
-  const historyOrdersTotal =
-    summaryQuery.data === undefined
-      ? undefined
-      : Math.max(
-          summaryQuery.data.receivedOrdersCount + summaryQuery.data.cancelledOrdersCount,
-          items.length,
-        );
-  const chrome = collectionChrome({ baseTotal: historyOrdersTotal, hasQuery: hasActiveQuery });
-
-  const isTrueEmpty = listTotal === 0 && !listQuery.isPlaceholderData && !hasActiveQuery;
-  const hasOtherHistory = historyOrdersTotal !== undefined && historyOrdersTotal > 0;
-
-  const summaryCards = buildHistorySummaryCards({
-    labels: {
-      cancelled: {
-        empty: tSummary("cancelled.empty"),
-        label: tSummary("cancelled.label"),
-        orders: (count) => tSummary("cancelled.orders", { count }),
-      },
-      completed: {
-        empty: tSummary("completed.empty"),
-        label: tSummary("completed.label"),
-        withCancellations: (count) => tSummary("completed.withCancellations", { count }),
-        withoutCancellations: (count) => tSummary("completed.withoutCancellations", { count }),
-      },
-      mobile: (key) => ({
-        compact: tSummary(`mobile.compact.${key}`),
-        detailed: tSummary(`mobile.detailed.${key}`),
-      }),
-      received: {
-        empty: tSummary("received.empty"),
-        label: tSummary("received.label"),
-        orders: (count) => tSummary("received.orders", { count }),
-        shipments: (count) => tSummary("received.shipments", { count }),
-      },
-      seriesToppedUp: {
-        allStandalone: (count) => tSummary("seriesToppedUp.allStandalone", { count }),
-        empty: tSummary("seriesToppedUp.empty"),
-        label: tSummary("seriesToppedUp.label"),
-        seriesBooks: (count) => tSummary("seriesToppedUp.seriesBooks", { count }),
-        standalone: (count) => tSummary("seriesToppedUp.standalone", { count }),
-      },
-      units: {
-        books: (count) => tSummary("units.books", { count }),
-        orders: (count) => tSummary("units.orders", { count }),
-        series: (count) => tSummary("units.series", { count }),
-      },
-    },
-    locale,
-    summary: summaryQuery.data ?? null,
+  const summaryData = summaryQuery.data;
+  const loadedCount = listQuery.data === undefined ? undefined : items.length;
+  const historyTotal = deliveryScopeTotal({
+    loadedCount,
+    summaryTotal:
+      summaryData === undefined
+        ? undefined
+        : summaryData.receivedOrdersCount + summaryData.cancelledOrdersCount,
   });
+  const tabTotal = deliveryScopeTotal({
+    loadedCount,
+    summaryTotal: isCancelledTab
+      ? summaryData?.cancelledOrdersCount
+      : summaryData?.receivedOrdersCount,
+    unfilteredListTotal: hasActiveQuery || listQuery.isPlaceholderData ? undefined : listTotal,
+  });
+  const listState = resolveContentState({
+    base: countEvidence(historyTotal),
+    context: countEvidence(tabTotal),
+    criteria: { hasFilters: params.hasActiveFilters, hasSearch: params.hasActiveSearch },
+    loadedCount,
+    pageCount: listQuery.data?.pages.length,
+    request: toContentRequest(listQuery),
+  });
+  const content = historyContent({ items, listState });
+
+  const historyChrome = collectionChrome({ baseTotal: historyTotal, hasQuery: hasActiveQuery });
+  const tabChrome = collectionChrome({
+    baseTotal: tabTotal,
+    hasQuery: hasActiveQuery,
+    initialError: listState.base.kind === "error",
+  });
+  const summaryOwner = summaryErrorOwner({
+    listFailed: listState.base.kind === "error",
+    summaryFailed: summaryQuery.isLoadingError,
+  });
+
+  const summaryLabels: HistorySummaryLabels = {
+    cancelled: {
+      empty: tSummary("cancelled.empty"),
+      label: tSummary("cancelled.label"),
+      orders: (count) => tSummary("cancelled.orders", { count }),
+    },
+    completed: {
+      empty: tSummary("completed.empty"),
+      label: tSummary("completed.label"),
+      withCancellations: (count) => tSummary("completed.withCancellations", { count }),
+      withoutCancellations: (count) => tSummary("completed.withoutCancellations", { count }),
+    },
+    mobile: (key) => ({
+      compact: tSummary(`mobile.compact.${key}`),
+      detailed: tSummary(`mobile.detailed.${key}`),
+    }),
+    received: {
+      empty: tSummary("received.empty"),
+      label: tSummary("received.label"),
+      orders: (count) => tSummary("received.orders", { count }),
+      shipments: (count) => tSummary("received.shipments", { count }),
+    },
+    seriesToppedUp: {
+      allStandalone: (count) => tSummary("seriesToppedUp.allStandalone", { count }),
+      empty: tSummary("seriesToppedUp.empty"),
+      label: tSummary("seriesToppedUp.label"),
+      seriesBooks: (count) => tSummary("seriesToppedUp.seriesBooks", { count }),
+      standalone: (count) => tSummary("seriesToppedUp.standalone", { count }),
+    },
+    units: {
+      books: (count) => tSummary("units.books", { count }),
+      orders: (count) => tSummary("units.orders", { count }),
+      series: (count) => tSummary("units.series", { count }),
+    },
+  };
+  const summaryCards =
+    summaryData === undefined
+      ? []
+      : buildHistorySummaryCards({ labels: summaryLabels, locale, summary: summaryData });
 
   const loadedShipmentIds = items.flatMap((item) =>
     item.shipments.flatMap((group) => (group.id === null ? [] : [group.id])),
@@ -164,10 +189,16 @@ export function DeliveryHistory() {
       yesterday: tLatestReceipt("yesterday"),
     },
     locale,
-    summary: summaryQuery.data ?? null,
+    summary: summaryData ?? null,
     timeZone,
     today,
   });
+  const latestReceipt: DeliveryLatestReceiptState =
+    summaryData !== undefined
+      ? { kind: "ready", model: latestReceiptCard }
+      : summaryQuery.isLoadingError
+        ? { kind: "unavailable" }
+        : { kind: "loading" };
 
   const receiptTarget: Nullable<DeliveryRevealTarget> =
     latestReceiptCard === null
@@ -206,12 +237,19 @@ export function DeliveryHistory() {
   }
 
   const followUp = followUpQuery.data ?? null;
+  const outcome = outcomeQuery.data ?? null;
   const hasCancelledBlocks =
     followUp !== null &&
     (followUp.outcomes !== null || followUp.plans !== null || followUp.unresolved !== null);
+  const hasReceivedBlocks =
+    latestReceipt.kind !== "unavailable" ||
+    outcomeQuery.isPending ||
+    (outcome !== null && (outcome.unreadReceived !== null || outcome.seriesInsights.length > 0));
   const showsSidebar =
-    chrome.showMetrics &&
-    (!isCancelledTab || followUpQuery.isPending || followUpQuery.isError || hasCancelledBlocks);
+    historyChrome.showMetrics &&
+    (isCancelledTab
+      ? followUpQuery.isPending || followUpQuery.isError || hasCancelledBlocks
+      : hasReceivedBlocks);
 
   const sidebarBlocks = isCancelledTab ? (
     <DeliveryHistoryCancelledBlocks
@@ -223,13 +261,49 @@ export function DeliveryHistory() {
   ) : (
     <DeliveryHistoryReceivedBlocks
       isOutcomeLoading={outcomeQuery.isPending}
-      isReceiptLoading={summaryQuery.isPending}
-      latestReceipt={latestReceiptCard}
+      latestReceipt={latestReceipt}
       onRevealLatestReceipt={revealLatestReceipt}
-      outcome={outcomeQuery.data ?? null}
+      outcome={outcome}
       revealResetsFilters={receiptNeedsReset}
     />
   );
+  const overviewSidebar = showsSidebar
+    ? {
+        blocks: sidebarBlocks,
+        label: isCancelledTab ? tSidebar("tabs.cancelled") : tSidebar("tabs.received"),
+      }
+    : undefined;
+  const summaryHostsOverview = historyChrome.showMetrics && summaryOwner === "none";
+  const summaryRegion =
+    historyChrome.showMetrics && summaryOwner !== "collection" ? (
+      <SummaryError
+        state={summaryOwner === "summary" ? { onRetry: () => void summaryQuery.refetch() } : null}
+      >
+        <DeliverySummaryCards
+          cards={summaryCards}
+          isLoading={summaryQuery.isPending}
+          mobileAction={
+            <DeliveryOverviewPanel
+              detailsTitle={tSummary("mobile.title")}
+              isLoading={summaryQuery.isPending}
+              sidebar={overviewSidebar}
+              summaryCards={summaryCards}
+            />
+          }
+        />
+      </SummaryError>
+    ) : null;
+  const detachedOverview =
+    summaryHostsOverview || overviewSidebar === undefined ? null : (
+      <div className="sm:hidden">
+        <DeliveryOverviewPanel
+          detailsTitle={tSummary("mobile.title")}
+          isLoading={false}
+          sidebar={overviewSidebar}
+          summaryCards={null}
+        />
+      </div>
+    );
 
   const renderCard = (model: HistoryOrderCardModel) => (
     <DeliveryHistoryCard
@@ -243,55 +317,39 @@ export function DeliveryHistory() {
 
   return (
     <DeliveryHistoryView
+      activity={listState.activity}
       content={content}
       onClearAll={clearAllAndFocusSearch}
       onClearSearch={clearSearchAndFocus}
       onGoToInTransit={() => router.push("/delivery/in-transit")}
-      onLoadMore={() => void listQuery.fetchNextPage()}
-      onRetry={() => void listQuery.refetch()}
-      onTabChange={params.setTab}
-      pagination={{
-        hasNextPage: listQuery.hasNextPage,
-        isFetchingNextPage: listQuery.isFetchingNextPage,
-        isFetchNextPageError: listQuery.isFetchNextPageError,
+      onLoadMore={() => {
+        if (listState.activity.canLoadMore) void listQuery.fetchNextPage();
       }}
+      onRetry={() => retryFailedQueries([listQuery, summaryQuery])}
+      onTabChange={params.setTab}
       refetchError={
-        listQuery.isRefetchError
-          ? { isRetrying: listQuery.isRefetching, onRetry: () => void listQuery.refetch() }
+        listState.activity.refetchFailed
+          ? {
+              isRetrying: listState.activity.update === "refreshing",
+              onRetry: () => void listQuery.refetch(),
+            }
           : null
       }
       renderCard={renderCard}
-      showTabs={!isTrueEmpty || hasOtherHistory}
-      showToolbar={!isTrueEmpty}
+      showTabs={historyChrome.showTools}
+      showToolbar={tabChrome.showTools}
       sidebar={
         showsSidebar ? (
           <DeliveryHistorySidebar tab={params.tab}>{sidebarBlocks}</DeliveryHistorySidebar>
         ) : undefined
       }
       summary={
-        chrome.showMetrics ? (
-          <DeliverySummaryCards
-            cards={summaryCards}
-            isLoading={summaryQuery.isPending}
-            mobileAction={
-              <DeliveryOverviewPanel
-                detailsTitle={tSummary("mobile.title")}
-                isLoading={summaryQuery.isPending}
-                sidebar={
-                  showsSidebar
-                    ? {
-                        blocks: sidebarBlocks,
-                        label: isCancelledTab
-                          ? tSidebar("tabs.cancelled")
-                          : tSidebar("tabs.received"),
-                      }
-                    : undefined
-                }
-                summaryCards={summaryCards}
-              />
-            }
-          />
-        ) : null
+        summaryRegion === null && detachedOverview === null ? null : (
+          <div className="flex flex-col gap-2.5">
+            {summaryRegion}
+            {detachedOverview}
+          </div>
+        )
       }
       tab={params.tab}
       toolbar={
@@ -307,16 +365,10 @@ export function DeliveryHistory() {
           results={{
             counts: {
               filteredTotal: listTotal,
-              loadedCount: listQuery.data === undefined ? undefined : items.length,
+              loadedCount,
             },
             hasCriteria: hasActiveQuery,
-            status: collectionResultsStatus({
-              isError: listQuery.isError,
-              isFetching: listQuery.isFetching,
-              isFetchingNextPage: listQuery.isFetchingNextPage,
-              isPending: listQuery.isPending,
-              isPlaceholderData: listQuery.isPlaceholderData,
-            }),
+            status: contentResultsStatus(listState),
             totalBooks: pages[0]?.totalBooksCount,
           }}
           searchInputRef={searchInputRef}
@@ -328,4 +380,45 @@ export function DeliveryHistory() {
       }
     />
   );
+}
+
+function historyContent({
+  items,
+  listState,
+}: {
+  items: HistoryOrderCardModel[];
+  listState: ResolvedContentState;
+}): HistoryContent {
+  const { base } = listState;
+
+  switch (base.kind) {
+    case "empty":
+      return historyEmptyContent(base.reason);
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      return { items, kind: "ready" };
+    default:
+      return assertNever(base);
+  }
+}
+
+function historyEmptyContent(reason: EmptyReason): HistoryContent {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return { kind: "no-results", reason };
+    case "contextual":
+    case "neutral":
+      return { kind: "empty", scope: "tab" };
+    case "initial":
+      return { kind: "empty", scope: "history" };
+    default:
+      return assertNever(reason);
+  }
 }

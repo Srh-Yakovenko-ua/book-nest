@@ -15,6 +15,7 @@ import {
   hasActiveRosterFilters,
   toBookCharactersListParams,
   toCharacterBookContext,
+  toRosterVisibility,
 } from "./characters-roster-query";
 
 const rosterState: CharactersRosterState = {
@@ -149,6 +150,22 @@ describe("toCharacterBookContext", () => {
     expect(toCharacterBookContext(makeBookAt(0, "reading"))).toEqual({});
     expect(toCharacterBookContext(makeBookAt(-3, "reading"))).toEqual({});
     expect(toCharacterBookContext(makeBookAt(4.5, "reading"))).toEqual({});
+  });
+});
+
+describe("toRosterVisibility", () => {
+  it("treats a roster limited by the reading position as partially hidden", () => {
+    expect(toRosterVisibility(toCharacterBookContext(makeBookAt(42, "reading")))).toBe(
+      "partially-hidden",
+    );
+  });
+
+  it.each([
+    { book: makeBookAt(42, "finished"), name: "a finished book" },
+    { book: makeBookAt(42, "dnf"), name: "an abandoned book" },
+    { book: makeBookAt(null, "reading"), name: "a book without a current page" },
+  ])("shows the whole roster of $name", ({ book }) => {
+    expect(toRosterVisibility(toCharacterBookContext(book))).toBe("visible");
   });
 });
 

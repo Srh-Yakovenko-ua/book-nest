@@ -5,6 +5,7 @@ import type { Nullable, OwnSpeciesView } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { Input } from "@/components/ui/input";
@@ -44,7 +45,7 @@ export function OwnSpeciesList({
   const returnFocusRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const isFocusReturnPendingRef = useRef(returnFocusTo !== null);
-  const isSettled = ownSpecies.isSuccess && !ownSpecies.isFetching;
+  const isSettled = ownSpecies.data !== undefined && !ownSpecies.isFetching;
 
   useEffect(() => {
     if (!isSettled || !isFocusReturnPendingRef.current) return;
@@ -63,7 +64,7 @@ export function OwnSpeciesList({
     );
   }
 
-  if (ownSpecies.isError) {
+  if (ownSpecies.isLoadingError) {
     return (
       <div className="flex flex-col items-start gap-2 rounded-xl bg-error-soft p-3" role="alert">
         <p className="text-sm text-error">{t("loadFailed")}</p>
@@ -79,8 +80,23 @@ export function OwnSpeciesList({
     );
   }
 
+  const refetchBanner = (
+    <RefetchErrorBanner
+      state={
+        ownSpecies.isRefetchError
+          ? { isRetrying: ownSpecies.isRefetching, onRetry: () => void ownSpecies.refetch() }
+          : null
+      }
+    />
+  );
+
   if (ownSpecies.data.length === 0) {
-    return <EmptyNotice>{t("empty")}</EmptyNotice>;
+    return (
+      <div className="flex flex-col gap-3">
+        {refetchBanner}
+        <EmptyNotice>{t("empty")}</EmptyNotice>
+      </div>
+    );
   }
 
   const counts = countOwnSpeciesByUsage(ownSpecies.data);
@@ -88,6 +104,7 @@ export function OwnSpeciesList({
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
+      {refetchBanner}
       <div className="flex flex-col gap-3">
         <Input
           aria-label={t("searchLabel")}

@@ -1,7 +1,7 @@
 import type { Paginator, TimelineEventView } from "@app/shared";
 
 import { PaginatedTimelineEventsSchema } from "@app/shared";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { timelineEventsControllerListEvents } from "@/shared/api/generated/endpoints/timeline-events/timeline-events";
 
@@ -26,7 +26,8 @@ export function useTimelineEvents(
     getNextPageParam: (lastPage: TimelineEventsPage) =>
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2] === bookId ? previousData : undefined,
     queryFn: async ({ pageParam }): Promise<TimelineEventsPage> => {
       const response = await timelineEventsControllerListEvents(
         bookId,

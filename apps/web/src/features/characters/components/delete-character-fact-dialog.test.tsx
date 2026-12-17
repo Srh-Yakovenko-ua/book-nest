@@ -108,6 +108,7 @@ async function renderList({
       <CharacterFactsList
         appearances={appearances}
         characterId="char-1"
+        characterTotal={null}
         context={context}
         onSelectBook={vi.fn()}
         unfilteredTotal={null}

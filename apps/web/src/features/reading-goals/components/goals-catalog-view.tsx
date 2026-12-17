@@ -1,15 +1,19 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
 import type { ReactNode, Ref, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { RefreshingRegion } from "@/components/refreshing-region";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,6 +49,7 @@ type GoalsCatalogViewProps = {
   onLoadMore: () => void;
   onRetry: () => void;
   overview: ReactNode;
+  refetchError: Nullable<RefetchErrorState>;
   toolbar: ReactNode;
   view: GoalsViewMode;
 };
@@ -57,11 +62,11 @@ export function GoalsCatalogView({
   onLoadMore,
   onRetry,
   overview,
+  refetchError,
   toolbar,
   view,
 }: GoalsCatalogViewProps) {
   const t = useTranslations("goals.catalog");
-  const hidesCatalogChrome = content.kind === "empty" || content.kind === "no-goals-filtered";
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(listHeadingRef);
   const createButton = (
@@ -91,14 +96,15 @@ export function GoalsCatalogView({
         <HeaderCreateAction content={content}>{createButton}</HeaderCreateAction>
       </header>
 
-      {hidesCatalogChrome ? null : overview}
+      {overview}
 
-      {content.kind === "empty" ? null : toolbar}
+      {toolbar}
 
       <section className={cn("flex min-w-0 flex-col gap-6", RETRY_FOCUS_RING.aroundHiddenHeading)}>
         <h2 className="sr-only" ref={listHeadingRef} tabIndex={-1}>
           {t("listHeading")}
         </h2>
+        <RefetchErrorBanner state={refetchError} />
         <GoalsContent
           content={content}
           createButtonRef={createButtonRef}
@@ -117,12 +123,46 @@ export function GoalsCatalogView({
 
 function GoalCardSkeleton() {
   return (
-    <div className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card">
+    <div className="flex h-full flex-col gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card">
       <Skeleton className="h-6 w-24 rounded-full" />
-      <Skeleton className="h-5 w-4/5 rounded-md" />
-      <Skeleton className="h-4 w-1/2 rounded-md" />
-      <Skeleton className="h-2 w-full rounded-full" />
-      <Skeleton className="h-4 w-2/3 rounded-md" />
+      <div className="flex flex-col gap-1.5">
+        <Skeleton className="h-5 w-4/5 rounded-md" />
+        <Skeleton className="h-5 w-1/2 rounded-md" />
+      </div>
+      <GoalProgressSkeleton />
+      <Skeleton className="h-6 w-28 rounded-full" />
+      <Skeleton className="mt-auto h-5 w-2/3 rounded-md" />
+    </div>
+  );
+}
+
+function GoalProgressSkeleton() {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex h-4 items-center">
+        <Skeleton className="h-2 w-full rounded-full" />
+      </div>
+      <Skeleton className="h-4 w-1/3 rounded-md" />
+    </div>
+  );
+}
+
+function GoalRowSkeleton() {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-card sm:p-4 md:flex-row md:items-center md:gap-5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Skeleton className="h-6 w-24 rounded-full" />
+        <Skeleton className="h-4 w-3/5 rounded-md" />
+        <Skeleton className="h-5 w-2/5 rounded-md" />
+      </div>
+      <div className="flex flex-col gap-2 md:w-60 md:shrink-0">
+        <GoalProgressSkeleton />
+        <Skeleton className="h-6 w-28 rounded-full" />
+      </div>
+      <div className="flex flex-col gap-1 md:w-44 md:shrink-0">
+        <Skeleton className="h-5 w-1/2 rounded-md md:w-32" />
+        <Skeleton className="hidden h-5 w-24 rounded-md md:block" />
+      </div>
     </div>
   );
 }
@@ -137,7 +177,7 @@ function GoalsContent({
   retryButtonRef,
   view,
   withRetryFocus,
-}: Omit<GoalsCatalogViewProps, "overview" | "toolbar"> & {
+}: Omit<GoalsCatalogViewProps, "overview" | "refetchError" | "toolbar"> & {
   retryButtonRef: Ref<HTMLButtonElement>;
   withRetryFocus: (onRetry: () => void) => () => void;
 }) {
@@ -181,7 +221,10 @@ function GoalsContent({
     case "goals":
       return (
         <>
-          <div className={GOALS_LAYOUT[view]}>
+          <RefreshingRegion
+            className={GOALS_LAYOUT[view]}
+            isRefreshing={content.activity.update === "updating-criteria"}
+          >
             {content.goals.map((goal) =>
               view === "list" ? (
                 <GoalCatalogRow goal={goal} key={goal.id} />
@@ -189,11 +232,13 @@ function GoalsContent({
                 <GoalCatalogCard goal={goal} key={goal.id} />
               ),
             )}
-          </div>
+          </RefreshingRegion>
           <InfiniteScrollFooter
+            allShownLabel={content.activity.allShown ? t("allShown") : undefined}
+            autoLoad={content.activity.canLoadMore}
             errorLabel={t("loadMoreError")}
             onLoadMore={onLoadMore}
-            state={content.footer}
+            state={content.activity.pagination}
           />
         </>
       );
@@ -217,9 +262,9 @@ function GoalsContent({
 function GoalsSkeleton({ view }: { view: GoalsViewMode }) {
   return (
     <div aria-busy className={GOALS_LAYOUT[view]}>
-      {Array.from({ length: GOALS_LAYOUT.skeletonCount }, (_, index) => (
-        <GoalCardSkeleton key={index} />
-      ))}
+      {Array.from({ length: GOALS_LAYOUT.skeletonCount }, (_, index) =>
+        view === "list" ? <GoalRowSkeleton key={index} /> : <GoalCardSkeleton key={index} />,
+      )}
     </div>
   );
 }

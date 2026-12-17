@@ -56,8 +56,7 @@ function renderSidebar({
   return renderWithProviders(
     <DeliveryHistoryReceivedBlocks
       isOutcomeLoading={false}
-      isReceiptLoading={false}
-      latestReceipt={latestReceipt}
+      latestReceipt={{ kind: "ready", model: latestReceipt }}
       onRevealLatestReceipt={onRevealLatestReceipt}
       outcome={outcomeView}
       revealResetsFilters={revealResetsFilters}

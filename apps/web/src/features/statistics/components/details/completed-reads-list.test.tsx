@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
+
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
     <a href={href}>{children}</a>
@@ -19,7 +21,7 @@ const text = messages.statistics.details;
 
 const TOTAL_READS = 45;
 
-type ListState = { hasMore: boolean; isLoadingMore: boolean; pages: ReadsPage[] };
+type ListState = { pages: ReadsPage[]; pagination: InfiniteScrollState };
 
 type ReadsPage = { items: CompletedReadRef[]; totalCount: number };
 
@@ -74,14 +76,13 @@ describe("CompletedReadsList load more", () => {
   it("keeps focus on the load-more button and marks it unavailable while the next page loads", async () => {
     const user = userEvent.setup();
     const { rerenderList } = renderList(vi.fn(), {
-      hasMore: true,
-      isLoadingMore: false,
       pages: [PAGES.first],
+      pagination: "idle",
     });
 
     loadMoreButton().focus();
     await user.keyboard("{Enter}");
-    rerenderList({ hasMore: true, isLoadingMore: true, pages: [PAGES.first] });
+    rerenderList({ pages: [PAGES.first], pagination: "loading" });
 
     const button = loadMoreButton();
     expect(button).toHaveFocus();
@@ -93,14 +94,13 @@ describe("CompletedReadsList load more", () => {
     const user = userEvent.setup();
     const onLoadMore = vi.fn();
     const { rerenderList } = renderList(onLoadMore, {
-      hasMore: true,
-      isLoadingMore: false,
       pages: [PAGES.first],
+      pagination: "idle",
     });
 
     loadMoreButton().focus();
     await user.keyboard("{Enter}");
-    rerenderList({ hasMore: true, isLoadingMore: true, pages: [PAGES.first] });
+    rerenderList({ pages: [PAGES.first], pagination: "loading" });
     loadMoreButton().focus();
     await user.keyboard("{Enter}");
 
@@ -110,39 +110,51 @@ describe("CompletedReadsList load more", () => {
   it("moves focus to the first read of the page that just arrived", async () => {
     const user = userEvent.setup();
     const { rerenderList } = renderList(vi.fn(), {
-      hasMore: true,
-      isLoadingMore: false,
       pages: [PAGES.first],
+      pagination: "idle",
     });
 
     loadMoreButton().focus();
     await user.keyboard("{Enter}");
-    rerenderList({ hasMore: true, isLoadingMore: true, pages: [PAGES.first] });
-    rerenderList({ hasMore: true, isLoadingMore: false, pages: [PAGES.first, PAGES.second] });
+    rerenderList({ pages: [PAGES.first], pagination: "loading" });
+    rerenderList({ pages: [PAGES.first, PAGES.second], pagination: "idle" });
 
     await waitFor(() => expect(readTrigger("Book 21")).toHaveFocus());
+  });
+
+  it("keeps the loaded reads and offers a retry in place of the button when the next page fails", async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+    renderList(onLoadMore, { pages: [PAGES.first], pagination: "error" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(messages.common.contentState.loadMoreError);
+    expect(readTrigger("Book 1")).toBeInTheDocument();
+    expect(readTrigger("Book 20")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: text.bucket.loadMore })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: text.bucket.retry }));
+
+    expect(onLoadMore).toHaveBeenCalledOnce();
   });
 
   it("leaves focus on the first read of the last page once there is nothing more to load", async () => {
     const user = userEvent.setup();
     const { rerenderList } = renderList(vi.fn(), {
-      hasMore: true,
-      isLoadingMore: false,
       pages: [PAGES.first],
+      pagination: "idle",
     });
 
     loadMoreButton().focus();
     await user.keyboard("{Enter}");
-    rerenderList({ hasMore: true, isLoadingMore: true, pages: [PAGES.first] });
-    rerenderList({ hasMore: true, isLoadingMore: false, pages: [PAGES.first, PAGES.second] });
+    rerenderList({ pages: [PAGES.first], pagination: "loading" });
+    rerenderList({ pages: [PAGES.first, PAGES.second], pagination: "idle" });
     await waitFor(() => expect(readTrigger("Book 21")).toHaveFocus());
     loadMoreButton().focus();
     await user.keyboard("{Enter}");
-    rerenderList({ hasMore: true, isLoadingMore: true, pages: [PAGES.first, PAGES.second] });
+    rerenderList({ pages: [PAGES.first, PAGES.second], pagination: "loading" });
     rerenderList({
-      hasMore: false,
-      isLoadingMore: false,
       pages: [PAGES.first, PAGES.second, PAGES.last],
+      pagination: "none",
     });
 
     await waitFor(() => expect(readTrigger("Book 41")).toHaveFocus());

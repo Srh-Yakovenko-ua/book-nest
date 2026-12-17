@@ -179,21 +179,22 @@ afterEach(() => {
 });
 
 describe("HomeCurrentlyReading states", () => {
-  it("shows a busy skeleton while the reading zone loads", () => {
+  it("shows a skeleton without a loading announcement of its own", () => {
     showBooks({ kind: "loading" });
 
-    expect(screen.getByRole("status")).toHaveTextContent(messages.common.loading);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 
-  it("offers a retry when the reading zone fails", async () => {
+  it("offers a retry when the reading zone fails and keeps focus on the card", async () => {
     const onRetry = vi.fn();
-    showBooks({ kind: "error" }, onRetry);
+    showBooks({ kind: "error", retry: "here" }, onRetry);
 
     expect(screen.getByRole("alert")).toHaveTextContent(reading.error.title);
     await userEvent.click(screen.getByRole("button", { name: reading.error.retry }));
 
     expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("region", { name: reading.title })).toHaveFocus();
   });
 
   it("keeps the previous books under a stale notice with a retry", async () => {

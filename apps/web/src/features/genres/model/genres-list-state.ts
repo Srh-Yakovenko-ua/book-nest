@@ -1,64 +1,36 @@
 import type { GenreStatsView } from "@app/shared";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { ContentQuerySource, ResolvedContentState } from "@/lib/content-state";
 
-import { infiniteScrollStateOf } from "@/hooks/use-infinite-scroll-sentinel";
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
-export type GenresEmptyReason = "filters" | "library" | "search";
-
-export type GenresListSnapshot = {
+export type GenresListSnapshot = ContentQuerySource & {
   data: undefined | { pages: { items: GenreStatsView[] }[] };
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
-  isPlaceholderData: boolean;
 };
 
-export type GenresListState =
-  | {
-      genres: GenreStatsView[];
-      isRefreshing: boolean;
-      kind: "ready";
-      nextPage: InfiniteScrollState;
-    }
-  | { kind: "empty"; reason: GenresEmptyReason }
-  | { kind: "error" }
-  | { kind: "loading" };
+export type GenresListState = ResolvedContentState & { genres: GenreStatsView[] };
 
 type GenresListStateInput = {
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   list: GenresListSnapshot;
+  usedGenresCount: number | undefined;
 };
 
 export function genresListState({
   hasActiveFilters,
   hasActiveSearch,
   list,
+  usedGenresCount,
 }: GenresListStateInput): GenresListState {
-  if (list.data === undefined) return list.isPending ? { kind: "loading" } : { kind: "error" };
+  const genres = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const state = resolveContentState({
+    base: countEvidence(usedGenresCount),
+    criteria: { hasFilters: hasActiveFilters, hasSearch: hasActiveSearch },
+    loadedCount: list.data === undefined ? undefined : genres.length,
+    pageCount: list.data?.pages.length,
+    request: toContentRequest(list),
+  });
 
-  const genres = list.data.pages.flatMap((page) => page.items);
-
-  if (genres.length === 0) {
-    if (list.isPlaceholderData) return { kind: "loading" };
-    return { kind: "empty", reason: emptyReason({ hasActiveFilters, hasActiveSearch }) };
-  }
-
-  return {
-    genres,
-    isRefreshing: list.isPlaceholderData,
-    kind: "ready",
-    nextPage: list.isPlaceholderData ? "none" : infiniteScrollStateOf(list),
-  };
-}
-
-function emptyReason({
-  hasActiveFilters,
-  hasActiveSearch,
-}: Omit<GenresListStateInput, "list">): GenresEmptyReason {
-  if (hasActiveFilters) return "filters";
-  if (hasActiveSearch) return "search";
-  return "library";
+  return { ...state, genres };
 }

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { defaultUserProfileSettings } from "@app/shared";
 import { parseISO } from "date-fns";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeProfile } from "@/features/profile/model/profile.fixtures";
@@ -32,6 +33,8 @@ const COPY = {
 
 const fetchMock = vi.fn();
 
+let respondToProfile: () => Promise<Response>;
+
 let respondToSettings: () => Promise<Response>;
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -49,6 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(WINTER_NOW);
   Element.prototype.scrollIntoView = vi.fn();
+  respondToProfile = () => Promise.resolve(jsonResponse(makeProfile()));
   respondToSettings = () =>
     Promise.resolve(jsonResponse({ ...defaultUserProfileSettings, timezone: "Europe/Warsaw" }));
 
@@ -57,8 +61,7 @@ beforeEach(() => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.includes("/api/profile/settings") && method === "GET") return respondToSettings();
-    if (url.endsWith("/api/profile") && method === "GET")
-      return Promise.resolve(jsonResponse(makeProfile()));
+    if (url.endsWith("/api/profile") && method === "GET") return respondToProfile();
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -145,6 +148,31 @@ describe("SettingsView", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: COPY.appearanceTitle }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the loaded settings and profile when their refetch fails", async () => {
+    const { queryClient } = renderWithProviders(<SettingsView />);
+    const notifications = await screen.findByRole("heading", {
+      level: 2,
+      name: COPY.notificationsTitle,
+    });
+    const editProfile = await screen.findByRole("button", { name: messages.profile.editAction });
+    respondToSettings = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    respondToProfile = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => {
+      expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(2);
+    });
+    expect(screen.getByRole("heading", { level: 2, name: COPY.notificationsTitle })).toBe(
+      notifications,
+    );
+    expect(screen.getByRole("button", { name: COPY.timezoneTrigger })).toHaveTextContent(
+      COPY.warsawInWinter,
+    );
+    expect(screen.getByRole("button", { name: messages.profile.editAction })).toBe(editProfile);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("recovers the sections when the retry succeeds", async () => {

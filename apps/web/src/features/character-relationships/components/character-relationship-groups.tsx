@@ -6,13 +6,21 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Fragment, useRef } from "react";
 
-import { collectionResultsStatus } from "@/lib/collection-results";
+import type { EmptyReason } from "@/lib/content-state";
+
+import { useRetryFocus } from "@/hooks/use-retry-focus";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { RelationshipActions, RelationshipBookOption } from "../model/relationship-adapter";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
 
 import { useRelationshipGroups } from "../api/use-relationship-groups";
 import { toVisibleRelationshipCategories } from "../model/relationship-category-counts";
+import {
+  countRelationshipAdvancedFilters,
+  toRelationshipSearch,
+} from "../model/relationship-list-query";
 import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { toRelationshipScrollScope } from "../model/relationship-scroll-anchor";
 import { useAddButtonFocusReturn } from "../model/use-add-button-focus-return";
@@ -23,36 +31,41 @@ import { useRelationshipListReset } from "../model/use-relationship-list-reset";
 import { useRelationshipScrollRestoration } from "../model/use-relationship-scroll-restoration";
 import { CharacterRelationshipGroupsContent } from "./character-relationship-groups-content";
 import { CharacterRelationshipGroupsHeader } from "./character-relationship-groups-header";
-import { toRelationshipListView } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
 import { RelationshipResultsSection } from "./relationship-results-section";
 
 type CharacterRelationshipGroupsProps = RelationshipActions & {
   bookOptions: readonly RelationshipBookOption[];
+  characterTotal?: Nullable<number>;
   contextControl: ReactNode;
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
+  onShowAllBooks?: () => void;
   scope: CharacterRelationshipScope;
   unfilteredTotal: Nullable<number>;
 };
 
 export function CharacterRelationshipGroups({
   bookOptions,
+  characterTotal = null,
   contextControl,
   onCreate,
   onDelete,
   onEdit,
   onOpen,
+  onShowAllBooks,
   scope,
   unfilteredTotal,
 }: CharacterRelationshipGroupsProps) {
   const t = useTranslations("relationships.groups");
   const resultsStartRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { addButtonRef, awaitReturnedFocus } = useAddButtonFocusReturn(resultsStartRef);
+  const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
   const query = useRelationshipListQuery(scope);
   const { searchInputRef, ...reset } = useRelationshipListReset(query);
   const groupsQuery = useRelationshipGroups({ criteria: query.criteria, scope });
-  const emptyTitles = useRelationshipGroupsEmptyTitles({ scope, state: query.state });
+  const emptyTitles = useRelationshipGroupsEmptyTitles(query.state);
   const scopeKey = toRelationshipScopeKey(scope);
   const categoryCounts = useRelationshipCategoryCounts({
     counts: groupsQuery.data?.categoryCounts ?? null,
@@ -62,19 +75,33 @@ export function CharacterRelationshipGroups({
 
   const groupsResult = groupsQuery.data;
   const groups = groupsResult?.groups ?? [];
-  const view = toRelationshipListView({
-    hasActiveCriteria: query.hasActiveCriteria && unfilteredTotal !== 0,
-    list: {
-      isLoadingError: groupsQuery.isError && groups.length === 0,
-      isPending: groupsQuery.isPending && (unfilteredTotal !== 0 || query.hasActiveCriteria),
+  const isBookScope = scope.contextBookId !== null;
+  const scopeEvidence = countEvidence(unfilteredTotal ?? undefined);
+  const otherBooksEvidence = countEvidence(characterTotal ?? undefined);
+  const content = resolveContentState({
+    base: isBookScope ? otherBooksEvidence : scopeEvidence,
+    context: isBookScope ? scopeEvidence : undefined,
+    criteria: {
+      hasFilters:
+        query.state.relCat.length > 0 || countRelationshipAdvancedFilters(query.state) > 0,
+      hasSearch: toRelationshipSearch(query.state.relQ) !== "",
     },
-    resultCount: groups.length,
+    loadedCount: groupsResult === undefined ? undefined : groups.length,
+    pageCount: groupsResult?.pageCount,
+    request: toContentRequest(groupsQuery),
   });
+  const isScopeEmpty = content.base.kind === "empty" && isScopeEmptyReason(content.base.reason);
+  const isKnownEmptyWhileLoading = content.base.kind === "loading" && scopeEvidence === "absent";
+  const showsToolbar =
+    query.hasActiveCriteria ||
+    (!isScopeEmpty && !isKnownEmptyWhileLoading && content.base.kind !== "error");
+  const canShowAllBooks =
+    isBookScope && otherBooksEvidence === "present" && onShowAllBooks !== undefined;
 
   const captureScrollPosition = useRelationshipScrollRestoration({
     containerRef: resultsStartRef,
     isFetching: groupsQuery.isFetching,
-    isResultsRendered: view === "results",
+    isResultsRendered: content.base.kind === "ready",
     renderedCount: groups.length,
     scrollScope: toRelationshipScrollScope({ criteria: query.criteria, scopeKey }),
   });
@@ -84,22 +111,27 @@ export function CharacterRelationshipGroups({
     onOpen(relationshipId);
   }
 
-  function createFirst() {
+  function create() {
     awaitReturnedFocus();
     onCreate?.();
+  }
+
+  function showAllBooks() {
+    headingRef.current?.focus({ preventScroll: true });
+    onShowAllBooks?.();
   }
 
   return (
     <RelationshipResultsSection ref={resultsStartRef}>
       <CharacterRelationshipGroupsHeader
         addButtonRef={addButtonRef}
-        emptyTitles={emptyTitles}
-        onCreate={onCreate}
-        view={view}
+        headingRef={headingRef}
+        onCreate={onCreate === undefined ? undefined : create}
+        scopeEmptyTitle={isScopeEmpty ? emptyTitles.emptyScope : null}
       />
       {contextControl}
       <Fragment key={scope.contextBookId ?? "global"}>
-        {view === "emptyScope" ? null : (
+        {showsToolbar ? (
           <RelationshipListToolbar
             bookOptions={bookOptions}
             categoryChips={{
@@ -113,32 +145,40 @@ export function CharacterRelationshipGroups({
             onClearCriteria={reset.clearCriteria}
             query={query}
             results={{
-              counts: {
-                filteredTotal: groupsResult?.totalCount,
-                loadedCount: groupsResult === undefined ? undefined : groups.length,
-              },
+              counts:
+                content.base.kind === "error"
+                  ? {}
+                  : {
+                      filteredTotal: groupsResult?.totalCount,
+                      loadedCount: groupsResult === undefined ? undefined : groups.length,
+                    },
               relationshipCount: groupsResult?.relationshipCount,
-              status: collectionResultsStatus(groupsQuery),
+              status: contentResultsStatus(content),
               unit: "characters",
             }}
             searchInputRef={searchInputRef}
             searchResetKey={reset.searchResetKey}
           />
-        )}
+        ) : null}
         <CharacterRelationshipGroupsContent
           actions={{ onDelete, onEdit }}
-          addButtonRef={addButtonRef}
+          content={content}
           emptyTitles={emptyTitles}
           groups={groups}
           groupsQuery={groupsQuery}
           noResultsReset={reset.noResultsReset}
-          onCreate={onCreate === undefined ? undefined : createFirst}
           onOpen={openDetails}
+          onRetry={withRetryFocus(() => void groupsQuery.refetch())}
+          onShowAllBooks={canShowAllBooks ? showAllBooks : null}
           query={query}
+          retryButtonRef={retryButtonRef}
           scope={scope}
-          view={view}
         />
       </Fragment>
     </RelationshipResultsSection>
   );
+}
+
+function isScopeEmptyReason(reason: EmptyReason): boolean {
+  return reason === "contextual" || reason === "initial" || reason === "neutral";
 }

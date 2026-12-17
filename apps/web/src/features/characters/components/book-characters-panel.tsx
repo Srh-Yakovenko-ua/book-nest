@@ -57,8 +57,16 @@ export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const wasRelationshipsModeShown = useRef(false);
   const availability = useBookCharactersAvailability({ book, mode });
-  const { canOpenMap, content, countError, creation, retry, shouldResetMode, toolbar } =
-    availability;
+  const {
+    canOpenMap,
+    content,
+    countError,
+    creation,
+    relationshipVisibility,
+    retry,
+    shouldResetMode,
+    toolbar,
+  } = availability;
   const addCharacter = useAddCharacterFlow({ book, fallbackFocusRef: addButtonRef });
   const scope: BookRelationshipScope = { bookId: book.id, kind: "book" };
 
@@ -121,6 +129,7 @@ export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
             onAddCharacter={addCharacter.openDialog}
             onRetryAvailability={retry}
             scope={scope}
+            visibility={relationshipVisibility}
           />
         }
       />

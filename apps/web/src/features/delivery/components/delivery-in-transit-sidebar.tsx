@@ -15,26 +15,31 @@ import { DeliveryAttentionBlock } from "./delivery-attention-block";
 import { DeliveryImpactBlock } from "./delivery-impact-block";
 import { DeliveryNextShipmentCard } from "./delivery-next-shipment-card";
 
+export type InTransitSidebarSummary =
+  | {
+      attention: readonly InTransitAttention[];
+      kind: "ready";
+      nextShipment: Nullable<DeliveryNextShipmentCardModel>;
+    }
+  | { kind: "loading" }
+  | { kind: "unavailable" };
+
 type DeliveryInTransitSidebarProps = {
   activeAttentionReason: Nullable<InTransitAttentionReason>;
-  attention: readonly InTransitAttention[];
   impact: readonly InTransitImpact[];
-  isLoading: boolean;
-  nextShipment: Nullable<DeliveryNextShipmentCardModel>;
   onAttentionSelect: (reason: InTransitAttentionReason) => void;
   onRevealNextShipment: () => void;
   revealResetsFilters: boolean;
+  summary: InTransitSidebarSummary;
 };
 
 export function DeliveryInTransitSidebar({
   activeAttentionReason,
-  attention,
   impact,
-  isLoading,
-  nextShipment,
   onAttentionSelect,
   onRevealNextShipment,
   revealResetsFilters,
+  summary,
 }: DeliveryInTransitSidebarProps) {
   const t = useTranslations("delivery.sidebar");
 
@@ -43,19 +48,23 @@ export function DeliveryInTransitSidebar({
       aria-label={t("title")}
       className="flex flex-col gap-4 max-sm:hidden xl:sticky xl:top-6 xl:w-[19rem] xl:shrink-0"
     >
-      <DeliveryAttentionBlock
-        activeReason={activeAttentionReason}
-        attention={attention}
-        isLoading={isLoading}
-        onSelect={onAttentionSelect}
-      />
+      {summary.kind === "unavailable" ? null : (
+        <DeliveryAttentionBlock
+          activeReason={activeAttentionReason}
+          attention={summary.kind === "ready" ? summary.attention : []}
+          isLoading={summary.kind === "loading"}
+          onSelect={onAttentionSelect}
+        />
+      )}
       <DeliveryImpactBlock impact={impact} />
-      <DeliveryNextShipmentCard
-        isLoading={isLoading}
-        model={nextShipment}
-        onReveal={onRevealNextShipment}
-        resetsFilters={revealResetsFilters}
-      />
+      {summary.kind === "unavailable" ? null : (
+        <DeliveryNextShipmentCard
+          isLoading={summary.kind === "loading"}
+          model={summary.kind === "ready" ? summary.nextShipment : null}
+          onReveal={onRevealNextShipment}
+          resetsFilters={revealResetsFilters}
+        />
+      )}
     </aside>
   );
 }

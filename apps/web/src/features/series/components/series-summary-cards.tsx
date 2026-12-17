@@ -7,6 +7,8 @@ import type { SummaryCard } from "@/components/catalog/summary-cards";
 import { SummaryCards } from "@/components/catalog/summary-cards";
 import { SummaryError } from "@/components/summary-error";
 
+const SERIES_SUMMARY_CARD_COUNT = 4;
+
 type SeriesSummaryCardsProps = {
   cards: SummaryCard[];
   isError: boolean;
@@ -29,6 +31,7 @@ export function SeriesSummaryCards({
         isLoading={isLoading}
         mobileAction={mobileAction}
         mobileLayout="compact"
+        skeletonCount={SERIES_SUMMARY_CARD_COUNT}
       />
     </SummaryError>
   );

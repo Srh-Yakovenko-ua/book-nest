@@ -5,6 +5,30 @@
     "updating": "Updating…",
     "retry": "Retry",
     "refetchError": "Could not refresh the data. Showing the last loaded version.",
+    "contentState": {
+      "search": {
+        "title": "No search results",
+        "description": "Try changing your search."
+      },
+      "filters": {
+        "title": "No results match your filters",
+        "description": "Try changing or resetting them."
+      },
+      "combined": {
+        "title": "No matching results",
+        "description": "Try changing your search or filters."
+      },
+      "neutral": {
+        "title": "No results available"
+      },
+      "resetFilters": "Reset filters",
+      "clearAllCriteria": "Clear all criteria",
+      "errorDescription": "Try again.",
+      "tryAgain": "Try again",
+      "loadMoreError": "Couldn’t load more results.",
+      "paused": "Waiting for a connection. Loading will resume automatically.",
+      "shown": "Showing {count, number}"
+    },
     "summaryError": {
       "title": "Couldn't load the summary",
       "description": "The summary data is unavailable right now.",
@@ -595,11 +619,7 @@
     "recent": {
       "title": "Recently on the shelf",
       "allBooks": "All books",
-      "added": "Added {when}",
-      "error": {
-        "title": "Couldn't load new books",
-        "retry": "Try again"
-      }
+      "added": "Added {when}"
     },
     "stale": {
       "message": "Showing the last loaded data.",
@@ -1926,6 +1946,7 @@
       "seriesSequence": {
         "title": "Series reading order",
         "goToSeries": "Go to series",
+        "loadError": "Couldn’t load the books of this series.",
         "cycleCompleteBadge": "Series complete",
         "seriesReadBadge": "Series read",
         "readingProgressLabel": "Read {finished} of {total, plural, one {# book} other {# books}} in the series · {percent}%",
@@ -2387,7 +2408,7 @@
         }
       },
       "timeline": {
-        "tab": "Timeline {count}"
+        "tab": "Timeline"
       }
     }
   },
@@ -2574,7 +2595,7 @@
       "description": "Try changing your query or clearing the filters."
     },
     "error": {
-      "title": "Could not load",
+      "title": "Couldn’t load your wishlist",
       "description": "Please try refreshing the page.",
       "retry": "Try again"
     },
@@ -3636,6 +3657,10 @@
             "title": "You have no completed orders yet",
             "description": "Both received and cancelled orders appear here. Mark a book as received or cancel it in Books in transit, and it shows up here.",
             "cta": "Go to books in transit"
+          },
+          "receivedTab": {
+            "title": "No received orders yet",
+            "description": "Mark a book as received in Books in transit, and its order shows up here."
           },
           "cancelled": {
             "title": "You have no cancelled orders yet",
@@ -5491,6 +5516,11 @@
           "description": "Add the first person, and you can pick them when you add a loan.",
           "cta": "Add contact"
         },
+        "allArchived": {
+          "title": "All contacts are archived",
+          "description": "Open the archive to see them.",
+          "cta": "Open archive"
+        },
         "noResults": {
           "title": "Nothing found",
           "description": "Try changing your query or clearing the filters."
@@ -6964,6 +6994,7 @@
       "title": "For you",
       "subtitle": "Personal suggestions from your library",
       "close": "Close",
+      "error": "Couldn’t load your personal suggestions",
       "dormant": {
         "title": "Not visited in a while",
         "progress": "{read} of {total} read"
@@ -8119,8 +8150,7 @@
       "catalog": {
         "empty": {
           "title": "No books from this publisher yet",
-          "description": "Add the first book from this publisher to your library.",
-          "cta": "Add book"
+          "description": "Add the first book from this publisher to your library."
         },
         "error": {
           "title": "Couldn't load the books",
@@ -8545,6 +8575,9 @@
     "empty": {
       "add": "Add character",
       "description": "Add a character manually or link an existing one from your library.",
+      "readingScope": {
+        "title": "No characters available within your reading progress yet"
+      },
       "title": "No characters here yet"
     },
     "entityKind": {
@@ -8735,6 +8768,8 @@
       "foundPartial": "Showing {loaded, number} of {total, plural, one {# matching character} other {# matching characters}}"
     },
     "page": {
+      "accessDeniedDescription": "This profile is not available to you.",
+      "accessDeniedTitle": "Character unavailable",
       "appearanceNotes": "Appearance details",
       "appearancesCount": "{count, plural, one {# book} other {# books}}",
       "appearancesSection": "Book appearances",
@@ -8985,9 +9020,13 @@
         }
       },
       "impressionCard": "Personal impressions",
+      "loadErrorDescription": "Try again.",
+      "loadErrorTitle": "Couldn't load the character",
       "metaTitle": "Character",
       "narrator": "Narrator",
       "neutralDescription": "Neutral description",
+      "notFoundDescription": "It may have been deleted, or the link is incorrect.",
+      "notFoundTitle": "Character not found",
       "openBook": "Open book: {title}",
       "openFormPortrait": "Open image: {name}",
       "openGlobalProfile": "Open the global profile",
@@ -9659,6 +9698,9 @@
         "pagesProgressLabel": "{percent}% of the book read",
         "pagesWithoutTotal": "p. {current}",
         "loadMoreError": "Couldn't load more books",
+        "results": {
+          "total": "{count, plural, one {# book} other {# books}}"
+        },
         "empty": {
           "all": {
             "title": "This goal has no books",
@@ -9682,6 +9724,9 @@
         "listLabel": "Goal history",
         "recordedAt": "Event recorded at {time}",
         "loadMoreError": "Couldn't load more events",
+        "results": {
+          "total": "{count, plural, one {# event} other {# events}}"
+        },
         "empty": {
           "title": "No events yet",
           "description": "Counted books and changes to the goal will show up here."
@@ -9782,6 +9827,7 @@
       "create": "New goal",
       "listHeading": "Goal list",
       "loadMoreError": "Couldn't load more goals",
+      "allShown": "All goals shown",
       "kpi": {
         "label": "Goals summary",
         "active": "Active",
@@ -11155,10 +11201,13 @@
         },
         "character": {
           "bookTitle": "No relationships in this book yet",
-          "description": "Relationships of this character with other characters will appear here.",
-          "title": "This character has no relationships yet"
+          "description": "Relationships of this character with other characters will appear here."
         },
         "create": "Add relationship",
+        "readingScope": {
+          "description": "Relationships between characters will appear here.",
+          "title": "No relationships available within your reading progress yet"
+        },
         "series": {
           "description": "Relationships between the characters of this series will appear here.",
           "title": "No relationships in this series yet"
@@ -11642,6 +11691,10 @@
         "noRelations": {
           "description": "This character has no connections to show in the current reading context.",
           "title": "This character has no available connections."
+        },
+        "readingScope": {
+          "description": "Characters and connections available within your reading progress will appear here.",
+          "title": "No characters available within your reading progress yet"
         },
         "unavailableCharacter": {
           "action": "Pick another character",

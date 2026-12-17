@@ -96,6 +96,39 @@ describe("SeriesDetails", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: SERIES_NAME })).toHaveFocus();
   });
+
+  it("replaces the loaded series with the not-found state when a refetch returns 404", async () => {
+    const { queryClient } = renderSeriesDetails();
+    await screen.findByRole("heading", { level: 1, name: SERIES_NAME });
+
+    detailStatus = 404;
+    await act(() =>
+      queryClient.invalidateQueries({ exact: true, queryKey: seriesKeys.detail(SERIES_ID) }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: SERIES_NAME })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: states.back })).toHaveAttribute("href", "/series");
+    expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
+    expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
+  });
+
+  it.each([400, 403])(
+    "shows the unavailable state without a retry when the first load returns %i",
+    async (status) => {
+      detailStatus = status;
+      renderSeriesDetails();
+
+      expect(
+        await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: states.back })).toHaveAttribute("href", "/series");
+      expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("SeriesDetails illustrations", () => {

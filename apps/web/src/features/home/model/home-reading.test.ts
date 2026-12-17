@@ -141,34 +141,68 @@ describe("mergeHomeReading", () => {
 describe("homeReadingWidget", () => {
   it("is loading before the first response", () => {
     expect(
-      homeReadingWidget({ isError: false, isRefetchError: false, section: undefined }),
+      homeReadingWidget({
+        isError: false,
+        isRefetchError: false,
+        queryErrors: "here",
+        section: undefined,
+      }),
     ).toEqual({ kind: "loading" });
   });
 
-  it("is an error when the first request fails", () => {
-    expect(homeReadingWidget({ isError: true, isRefetchError: false, section: undefined })).toEqual(
-      { kind: "error" },
-    );
+  it("puts the retry of a failed first request in the section that owns the query errors", () => {
+    expect(
+      homeReadingWidget({
+        isError: true,
+        isRefetchError: false,
+        queryErrors: "here",
+        section: undefined,
+      }),
+    ).toEqual({ kind: "error", retry: "here" });
   });
 
-  it("is an error when the section is unavailable", () => {
+  it("leaves the retry of a failed first request to the owning section", () => {
+    expect(
+      homeReadingWidget({
+        isError: true,
+        isRefetchError: false,
+        queryErrors: "elsewhere",
+        section: undefined,
+      }),
+    ).toEqual({ kind: "error", retry: "elsewhere" });
+  });
+
+  it("keeps a local retry when only this section is unavailable", () => {
     expect(
       homeReadingWidget({
         isError: false,
         isRefetchError: false,
+        queryErrors: "elsewhere",
         section: { kind: "unavailable", reason: "SOURCE_FAILED" },
       }),
-    ).toEqual({ kind: "error" });
+    ).toEqual({ kind: "error", retry: "here" });
   });
 
-  it("shows fresh data as stale while a refetch is failing", () => {
+  it("shows fresh data as stale in the owning section while a refetch is failing", () => {
     expect(
       homeReadingWidget({
         isError: true,
         isRefetchError: true,
+        queryErrors: "here",
         section: { data: activeBooks(2), kind: "fresh" },
       }),
     ).toEqual({ data: activeBooks(2), kind: "stale" });
+  });
+
+  it("keeps the data without a second stale notice in the other sections", () => {
+    expect(
+      homeReadingWidget({
+        isError: true,
+        isRefetchError: true,
+        queryErrors: "elsewhere",
+        section: { data: activeBooks(2), kind: "stale" },
+      }),
+    ).toEqual({ data: activeBooks(2), kind: "fresh" });
   });
 
   it("shows fresh data as fresh when nothing failed", () => {
@@ -176,6 +210,7 @@ describe("homeReadingWidget", () => {
       homeReadingWidget({
         isError: false,
         isRefetchError: false,
+        queryErrors: "here",
         section: { data: activeBooks(2), kind: "fresh" },
       }),
     ).toEqual({ data: activeBooks(2), kind: "fresh" });

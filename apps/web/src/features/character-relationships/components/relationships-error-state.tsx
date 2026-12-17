@@ -1,11 +1,14 @@
 "use client";
 
+import type { Ref } from "react";
+
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 type RelationshipsErrorStateProps = {
   description: string;
   onRetry: () => void;
+  retryButtonRef?: Ref<HTMLButtonElement>;
   retryLabel: string;
   title: string;
 };
@@ -13,6 +16,7 @@ type RelationshipsErrorStateProps = {
 export function RelationshipsErrorState({
   description,
   onRetry,
+  retryButtonRef,
   retryLabel,
   title,
 }: RelationshipsErrorStateProps) {
@@ -28,7 +32,7 @@ export function RelationshipsErrorState({
         <p className="text-sm font-medium text-foreground">{title}</p>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
-      <Button onClick={onRetry} size="sm" variant="secondary">
+      <Button onClick={onRetry} ref={retryButtonRef} size="sm" variant="secondary">
         <UiIcon name="refresh" size={14} />
         {retryLabel}
       </Button>

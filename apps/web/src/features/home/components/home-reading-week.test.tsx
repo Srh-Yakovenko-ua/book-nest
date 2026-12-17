@@ -152,12 +152,30 @@ describe("HomeReadingWeek states", () => {
   it("offers a retry when the week fails to load", async () => {
     const onRetry = vi.fn();
     renderWithProviders(
-      <HomeReadingWeek isRetrying={false} onRetry={onRetry} widget={{ kind: "error" }} />,
+      <HomeReadingWeek
+        isRetrying={false}
+        onRetry={onRetry}
+        widget={{ kind: "error", retry: "here" }}
+      />,
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(week.error.title);
     await userEvent.click(screen.getByRole("button", { name: week.error.retry }));
 
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the failure without a second alert or retry when another card owns the retry", () => {
+    renderWithProviders(
+      <HomeReadingWeek
+        isRetrying={false}
+        onRetry={vi.fn()}
+        widget={{ kind: "error", retry: "elsewhere" }}
+      />,
+    );
+
+    expect(screen.getByText(week.error.title)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: week.error.retry })).not.toBeInTheDocument();
   });
 });

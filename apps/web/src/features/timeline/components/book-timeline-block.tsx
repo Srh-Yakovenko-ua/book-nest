@@ -6,21 +6,27 @@ import type {
   TimelineEventType,
   TimelineEventView,
   TimelineImportance,
-  TimelineReorderScope,
   TimelineView,
 } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { EmptyReason } from "@/lib/content-state";
 
 import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { RefreshingRegion } from "@/components/refreshing-region";
 import { Button } from "@/components/ui/button";
 import { useBook } from "@/features/books/api/use-book";
 import { assertNever } from "@/lib/assert-never";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  toContentRequest,
+} from "@/lib/content-state";
 
 import type { TimelineFilteredEmptyKind } from "../model/timeline-empty-state";
 import type { TimelineEventsFilterState } from "../model/timeline-events-query";
@@ -33,10 +39,11 @@ import { useTimelineSummary } from "../api/use-timeline-summary";
 import { resolveTimelineEmptyState } from "../model/timeline-empty-state";
 import {
   createFilterState,
-  hasActiveEventFilters,
+  eventCriteriaOf,
   normalizeSortForMode,
   sortForModeChange,
 } from "../model/timeline-events-query";
+import { timelineReorderAvailability } from "../model/timeline-reorder";
 import {
   DEFAULT_TIMELINE_VIEW_MODE,
   readTimelineViewMode,
@@ -133,29 +140,27 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
     readingPosition !== null && readingPosition.positionKnown ? readingPosition.currentPage : null;
   const guardEnabled = guardOverride ?? readingPosition?.guardDefault ?? false;
 
-  const totalEvents = summaryQuery.data?.totalEvents ?? 0;
-  const selectedLineEventsCount =
-    activeTimelineId === null
-      ? null
-      : (summaryQuery.data?.timelines.find((line) => line.timelineId === activeTimelineId)
-          ?.eventsCount ?? 0);
+  const totalEvents = summaryQuery.data?.totalEvents;
+  const selectedLineEventsCount = summaryQuery.data?.timelines.find(
+    (line) => line.timelineId === activeTimelineId,
+  )?.eventsCount;
   const events = eventsQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const hasActiveFilters = hasActiveEventFilters(eventFilters);
-  const loadMoreState: InfiniteScrollState = eventsQuery.isFetchNextPageError
-    ? "error"
-    : eventsQuery.isFetchingNextPage
-      ? "loading"
-      : eventsQuery.hasNextPage
-        ? "idle"
-        : "none";
+  const eventsState = resolveContentState({
+    base: countEvidence(totalEvents),
+    context: activeTimelineId === null ? undefined : countEvidence(selectedLineEventsCount),
+    criteria: eventCriteriaOf(eventFilters),
+    loadedCount: eventsQuery.data === undefined ? undefined : events.length,
+    pageCount: eventsQuery.data?.pages.length,
+    request: toContentRequest(eventsQuery),
+  });
+  const isUpdatingCriteria = eventsState.activity.update === "updating-criteria";
+  const reorderAvailability = timelineReorderAvailability({
+    filters: eventFilters,
+    isCurrentList: eventsState.base.kind === "ready" && !isUpdatingCriteria,
+  });
 
   const defaultLineId = timelines.find((line) => line.isDefault)?.id ?? timelines[0]?.id ?? null;
   const createTimelineId = activeTimelineId ?? defaultLineId;
-  const canReorder =
-    (eventFilters.sort === "book_order" || eventFilters.sort === "timeline_order") &&
-    !hasActiveFilters;
-  const reorderScope: TimelineReorderScope =
-    eventFilters.sort === "timeline_order" ? "timeline" : "book";
   const eventIndexById = new Map(events.map((event, index) => [event.id, index] as const));
   const skeletonShape = viewMode === "list" ? "list" : "stream";
 
@@ -246,7 +251,6 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
     return (
       <EventActionsMenu
         bookId={book.id}
-        canReorder={canReorder}
         event={event}
         firstEventId={events[0]?.id ?? null}
         hasMorePages={eventsQuery.hasNextPage}
@@ -258,18 +262,17 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
         onDelete={() => setDeleteTarget(event)}
         onEdit={() => setEventDialog({ event, mode: "edit" })}
         onMove={() => setMoveTarget(event)}
-        reorderScope={reorderScope}
+        reorderAvailability={reorderAvailability}
       />
     );
   }
 
-  function renderEmptyState() {
-    const emptyState = resolveTimelineEmptyState({
-      activeTimelineId,
-      filters: eventFilters,
-      selectedLineEventsCount,
-      totalEvents,
-    });
+  function loadMoreEvents() {
+    if (eventsState.activity.canLoadMore) void eventsQuery.fetchNextPage();
+  }
+
+  function renderEmptyState(reason: EmptyReason) {
+    const emptyState = resolveTimelineEmptyState({ filters: eventFilters, reason });
 
     if (emptyState === "book") return <TimelineEmpty onAddEvent={openCreateEvent} />;
     if (emptyState === "line") {
@@ -309,45 +312,59 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
       );
     }
 
-    if (eventsQuery.isPending) return <TimelineSkeleton shape={skeletonShape} />;
-    if (eventsQuery.isLoadingError) {
-      return <TimelineError onRetry={() => void eventsQuery.refetch()} />;
+    const { base } = eventsState;
+    switch (base.kind) {
+      case "empty":
+        return renderEmptyState(base.reason);
+      case "error":
+      case "restricted":
+      case "unavailable":
+        return <TimelineError onRetry={() => void eventsQuery.refetch()} />;
+      case "loading":
+        return <TimelineSkeleton shape={skeletonShape} />;
+      case "ready":
+        return renderEvents();
+      default:
+        return assertNever(base);
     }
+  }
 
-    if (events.length === 0) return renderEmptyState();
-
+  function renderEvents() {
     return (
       <div className="flex flex-col gap-3">
-        {viewMode === "list" ? (
-          <EventListView
-            currentPage={currentPage}
-            events={events}
-            guardEnabled={guardEnabled}
-            isAllLines={isAllLines}
-            onOpenEvent={setOpenEventId}
-            onRevealEvent={revealEvent}
-            renderActions={renderActions}
-            revealedEventIds={revealedEventIds}
-          />
-        ) : (
-          <EventStreamView
-            currentPage={currentPage}
-            events={events}
-            guardEnabled={guardEnabled}
-            hasNextPage={eventsQuery.hasNextPage}
-            isAllLines={isAllLines}
-            onOpenEvent={setOpenEventId}
-            onRevealEvent={revealEvent}
-            renderActions={renderActions}
-            revealedEventIds={revealedEventIds}
-            sort={eventFilters.sort}
-          />
-        )}
+        <RefreshingRegion isRefreshing={isUpdatingCriteria}>
+          {viewMode === "list" ? (
+            <EventListView
+              currentPage={currentPage}
+              events={events}
+              guardEnabled={guardEnabled}
+              isAllLines={isAllLines}
+              onOpenEvent={setOpenEventId}
+              onRevealEvent={revealEvent}
+              renderActions={renderActions}
+              revealedEventIds={revealedEventIds}
+            />
+          ) : (
+            <EventStreamView
+              currentPage={currentPage}
+              events={events}
+              guardEnabled={guardEnabled}
+              hasNextPage={eventsQuery.hasNextPage}
+              isAllLines={isAllLines}
+              onOpenEvent={setOpenEventId}
+              onRevealEvent={revealEvent}
+              renderActions={renderActions}
+              revealedEventIds={revealedEventIds}
+              sort={eventFilters.sort}
+            />
+          )}
+        </RefreshingRegion>
         <InfiniteScrollFooter
+          autoLoad={eventsState.activity.canLoadMore}
           errorLabel={t("states.loadMoreError")}
-          onLoadMore={() => void eventsQuery.fetchNextPage()}
+          onLoadMore={loadMoreEvents}
           retryLabel={t("states.retry")}
-          state={loadMoreState}
+          state={eventsState.activity.pagination}
         />
       </div>
     );
@@ -355,17 +372,11 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
 
   function renderBody() {
     if (timelinesQuery.isLoadingError || summaryQuery.isLoadingError) {
-      return (
-        <TimelineError
-          onRetry={() => {
-            void timelinesQuery.refetch();
-            void summaryQuery.refetch();
-          }}
-        />
-      );
+      return <TimelineError onRetry={() => retryFailedQueries([timelinesQuery, summaryQuery])} />;
     }
 
-    if (timelinesQuery.isPending || summaryQuery.isPending) {
+    const summary = summaryQuery.data;
+    if (timelinesQuery.isPending || summary === undefined) {
       return <TimelineSkeleton shape={skeletonShape} />;
     }
 
@@ -427,7 +438,7 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
                     activeTimelineId={activeTimelineId}
                     onSelect={selectTimeline}
                     timelines={timelines}
-                    totalEvents={totalEvents}
+                    totalEvents={summary.totalEvents}
                   />
                 }
                 onFiltersChange={setFilters}
@@ -476,7 +487,7 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="font-heading text-base leading-tight font-semibold text-ink">
               {t("title")}
-              {totalEvents > 0 ? (
+              {totalEvents !== undefined && totalEvents > 0 ? (
                 <span className="font-normal text-muted-foreground tabular-nums">
                   {" · "}
                   {totalEvents}

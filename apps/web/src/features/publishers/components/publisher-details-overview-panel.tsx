@@ -5,6 +5,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useTranslations } from "next-intl";
 
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import {
   MobilePageOverviewPanel,
   MobilePageOverviewTrigger,
@@ -36,7 +37,7 @@ export function PublisherDetailsOverviewPanel({ overview }: PublisherDetailsOver
       <MobilePageOverviewPanel
         closeLabel={t("close")}
         error={
-          overview.isError ? (
+          data === undefined && overview.isError ? (
             <PublisherOverviewError onRetry={() => void overview.refetch()} />
           ) : undefined
         }
@@ -47,6 +48,14 @@ export function PublisherDetailsOverviewPanel({ overview }: PublisherDetailsOver
       >
         {data === undefined ? null : (
           <div className="flex flex-col gap-4">
+            <RefetchErrorBanner
+              className="py-1.5"
+              state={
+                overview.isRefetchError
+                  ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+                  : null
+              }
+            />
             <PublisherOverviewBlocks overview={data} />
           </div>
         )}

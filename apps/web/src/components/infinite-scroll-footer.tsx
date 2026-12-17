@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
@@ -23,6 +23,7 @@ type InfiniteScrollErrorFocus = "none" | "retry";
 
 type InfiniteScrollFooterProps = {
   allShownLabel?: string;
+  autoLoad?: boolean;
   className?: string;
   errorFocus?: InfiniteScrollErrorFocus;
   errorLabel: string;
@@ -33,6 +34,7 @@ type InfiniteScrollFooterProps = {
 
 export function InfiniteScrollFooter({
   allShownLabel,
+  autoLoad = true,
   className,
   errorFocus = "retry",
   errorLabel,
@@ -41,7 +43,10 @@ export function InfiniteScrollFooter({
   state,
 }: InfiniteScrollFooterProps) {
   const t = useTranslations("common");
-  const sentinelRef = useInfiniteScrollSentinel({ enabled: state === "idle", onLoadMore });
+  const sentinelRef = useInfiniteScrollSentinel({
+    enabled: state === "idle" && autoLoad,
+    onLoadMore,
+  });
 
   switch (state) {
     case "error":

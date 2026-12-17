@@ -8,6 +8,7 @@ import type {
   CharacterFormView,
   MediaView,
 } from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
@@ -39,6 +40,7 @@ import {
   within,
 } from "@/test-utils";
 
+import { characterKeys } from "../api/character-keys";
 import {
   makeBookCharacterSummary,
   makeBookCharacterView,
@@ -377,11 +379,41 @@ describe("CharacterDetailsPage legacy and canonical URLs", () => {
         : jsonResponse({ message: "boom" }, detailsStatus);
     renderPage();
 
-    const retry = await screen.findByRole("button", { name: "Спробувати ще раз" });
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: messages.characters.page.loadErrorTitle,
+      }),
+    ).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: messages.common.retry });
     detailsStatus = 200;
     await userEvent.click(retry);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Ґеральт" })).toHaveFocus();
+  });
+
+  it("keeps the focus on the retry when a retried first load fails again", async () => {
+    respondToDetails = () => jsonResponse({ message: "boom" }, 500);
+    renderPage();
+    await screen.findByRole("heading", { level: 1, name: messages.characters.page.loadErrorTitle });
+
+    let answerRetry: () => void = () => undefined;
+    const retryAnswered = new Promise<void>((resolve) => {
+      answerRetry = resolve;
+    });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(String(input), "http://localhost").pathname === STUBBED_ROUTES.details
+        ? retryAnswered.then(() => jsonResponse({ message: "boom" }, 500))
+        : respondToFetch(input, init),
+    );
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: messages.common.retry })).not.toBeInTheDocument(),
+    );
+
+    await act(async () => answerRetry());
+
+    expect(await screen.findByRole("button", { name: messages.common.retry })).toHaveFocus();
   });
 
   it("leads back to the library even for a character with a single book", async () => {
@@ -390,6 +422,97 @@ describe("CharacterDetailsPage legacy and canonical URLs", () => {
     expect(
       await screen.findByRole("link", { name: messages.characters.page.backToLibrary }),
     ).toHaveAttribute("href", "/my-library");
+  });
+});
+
+describe("CharacterDetailsPage unavailable and refresh failures", () => {
+  const states = messages.characters.page;
+  let detailsStatus: number;
+
+  async function refetchDetailsWith(status: number, queryClient: QueryClient) {
+    detailsStatus = status;
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope("char-1") }),
+    );
+  }
+
+  beforeEach(() => {
+    detailsStatus = 200;
+    respondToDetails = () =>
+      detailsStatus === 200
+        ? jsonResponse(makeCharacterDetails({ appearances: [appearanceIn(firstBook)] }))
+        : jsonResponse({ message: "boom" }, detailsStatus);
+  });
+
+  it.each([
+    { status: 404, title: states.notFoundTitle },
+    { status: 403, title: states.accessDeniedTitle },
+  ])("leads back without a retry when the details answer $status", async ({ status, title }) => {
+    detailsStatus = status;
+    renderPage();
+
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: messages.characters.states.retry }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: states.backToLibrary })).toHaveAttribute(
+      "href",
+      "/my-library",
+    );
+  });
+
+  it("keeps the profile and the open tab and shows the refresh banner when a refetch fails", async () => {
+    const { queryClient } = renderPage("tab=facts&factBookId=book-1");
+    await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
+
+    await refetchDetailsWith(500, queryClient);
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
+      messages.characters.facts.tabs.facts,
+    );
+    expect(screen.getByRole("button", { name: messages.common.retry })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.characters.states.retry }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("drops the refresh banner once its retry succeeds", async () => {
+    const { queryClient } = renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
+    await refetchDetailsWith(500, queryClient);
+    await screen.findByText(messages.common.refetchError);
+
+    detailsStatus = 200;
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    await waitFor(() =>
+      expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
+  });
+
+  it("replaces the cached profile with the not-found state when a refetch answers 404", async () => {
+    const { queryClient } = renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
+
+    await refetchDetailsWith(404, queryClient);
+
+    const heading = await screen.findByRole("heading", { level: 1, name: states.notFoundTitle });
+    expect(heading).toHaveFocus();
+    expect(screen.queryByRole("heading", { name: "Ґеральт" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: messages.common.retry })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.characters.states.retry }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: states.backToLibrary })).toHaveAttribute(
+      "href",
+      "/my-library",
+    );
   });
 });
 

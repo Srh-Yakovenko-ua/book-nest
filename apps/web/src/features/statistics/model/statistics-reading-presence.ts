@@ -4,7 +4,9 @@ import type { LibraryPresence } from "@/features/books";
 import type { StatisticsControllerGetOverviewParams } from "@/shared/api/generated/model";
 
 export type StatisticsAllTimeOverview =
-  { kind: "error" } | { kind: "pending" } | { kind: "ready"; overview: ReadingStatisticsOverview };
+  | { kind: "error"; retry: () => void }
+  | { kind: "pending" }
+  | { kind: "ready"; overview: ReadingStatisticsOverview };
 
 export type StatisticsPresenceSignal = "completedReads" | "reading";
 
@@ -65,7 +67,7 @@ export function resolveStatisticsReadingPresence({
 
   if (selected.period.kind !== "all_time") {
     if (allTime.kind === "pending") return { kind: "pending" };
-    if (allTime.kind === "error") return { kind: "period_empty" };
+    if (allTime.kind === "error") return { kind: "error", retry: allTime.retry };
     if (hasStatisticsPresence({ overview: allTime.overview, signal })) {
       return { kind: "period_empty" };
     }

@@ -31,7 +31,7 @@ import {
   within,
 } from "@/test-utils";
 
-import { matchesLoans } from "../api/loan-keys";
+import { loanKeys, matchesLoans } from "../api/loan-keys";
 import { LOANS_PAGE_SIZE } from "../model/loans-query";
 import { LoansView } from "./loans-view";
 
@@ -67,6 +67,7 @@ const advanced = messages.loans.advancedFilters;
 const activeFilters = messages.loans.activeFilters;
 const filters = messages.common.filters;
 const collection = messages.common.collection;
+const contentState = messages.common.contentState;
 const row = messages.loans.row;
 const sort = messages.loans.sort;
 const upcoming = messages.loans.sidebar.upcoming;
@@ -80,6 +81,7 @@ const LENDABLE_BOOK = makeBookView({ ownershipStatus: "owned", title: "Кобз�
 
 let contactPending = false;
 let listStatus = 200;
+let summaryStatus = 200;
 let profileTimeZone: string = PINNED_CLOCK.timeZone;
 let libraryTotal = 3;
 let lendCandidates: BookView[] = [LENDABLE_BOOK];
@@ -120,6 +122,7 @@ afterEach(() => {
   requestedUrls.length = 0;
   contactPending = false;
   listStatus = 200;
+  summaryStatus = 200;
   profileTimeZone = PINNED_CLOCK.timeZone;
   libraryTotal = 3;
   lendCandidates = [LENDABLE_BOOK];
@@ -163,6 +166,41 @@ describe("LoansView", () => {
     expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
     expect(screen.getByText("Дюна")).toBeInTheDocument();
     expect(screen.queryByText(copy.states.error.title)).not.toBeInTheDocument();
+  });
+
+  it("fails only the summary region when the summary cannot load and keeps the loans usable", async () => {
+    summaryStatus = 500;
+    mockLoans([loanItem("borrowed_from_someone", "Гобіт")]);
+
+    renderLoans("borrowed_from_someone");
+
+    expect(await screen.findByText("Гобіт")).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.summaryError.title)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("complementary", { name: copy.sidebar.label }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(longHeld.empty)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: copy.toolbar.searchLabel.borrowed }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(copy.states.error.title)).not.toBeInTheDocument();
+  });
+
+  it("keeps the last summary values with one refresh notice when a summary refetch fails", async () => {
+    mockLoans([loanItem("lent_to_someone", "Дюна")], {
+      lent: { ...EMPTY_DIRECTION_SUMMARY, totalCount: 8 },
+    });
+    const { queryClient } = renderLoans("lent_to_someone");
+    expect(within(await findStatCard(stats.lent.total.label)).getByText("8")).toBeInTheDocument();
+
+    summaryStatus = 500;
+    await act(() => queryClient.invalidateQueries({ queryKey: loanKeys.summary }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(within(await findStatCard(stats.lent.total.label)).getByText("8")).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+    expect(screen.getByText("Дюна")).toBeInTheDocument();
   });
 
   it("opens the person card from the name in a row", async () => {
@@ -1369,12 +1407,18 @@ describe("LoansView advanced filters", () => {
     renderLoans("lent_to_someone", "q=дюна&filter=overdue&reminder=off&sort=title", onUrlUpdate);
 
     const results = await screen.findByRole("region", { name: copy.pages.lent.listHeading });
-    await userEvent.click(await within(results).findByRole("button", { name: filters.clearAll }));
+    await userEvent.click(
+      await within(results).findByRole("button", { name: contentState.clearAllCriteria }),
+    );
 
     await waitFor(() => {
       expect(events.map((event) => event.searchParams.toString())).toEqual(["sort=title"]);
     });
-    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel.lent })).toHaveValue("");
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("textbox", { name: copy.toolbar.searchLabel.lent }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("counts the applied conditions on the trigger", async () => {
@@ -1882,7 +1926,11 @@ function stubLoansApi({
           jsonResponse({ ...defaultUserProfileSettings, timezone: profileTimeZone }),
         );
       }
-      if (url.includes("/api/loans/summary")) return Promise.resolve(jsonResponse(summary));
+      if (url.includes("/api/loans/summary")) {
+        return Promise.resolve(
+          summaryStatus === 200 ? jsonResponse(summary) : jsonResponse({}, summaryStatus),
+        );
+      }
       if (url.includes("/api/loans/quick-counts")) {
         return quickCounts(new URL(url, "http://localhost"));
       }

@@ -1,11 +1,12 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import type {
   NotificationLoadMore,
@@ -14,6 +15,7 @@ import type {
 } from "../model/notification-panel-state";
 
 import { NotificationRow } from "./notification-row";
+import { NotificationSkeletonList } from "./notification-skeleton-list";
 
 type NotificationPanelProps = {
   isMarkingAllRead: boolean;
@@ -22,10 +24,8 @@ type NotificationPanelProps = {
   onMarkRead: (id: string) => void;
   onRetry: () => void;
   state: NotificationPanelState;
-  unreadCount: number;
+  unreadCount: Nullable<number>;
 };
-
-const SKELETON_COUNT = 4;
 
 const LOAD_MORE_LABEL_KEYS = {
   failed: "actions.loadMore",
@@ -169,21 +169,5 @@ function NotificationPanelBody({
       </ul>
       {state.loadMore === null ? null : <NotificationLoadMoreBlock loadMore={state.loadMore} />}
     </>
-  );
-}
-
-function NotificationSkeletonList() {
-  const t = useTranslations("notifications.states");
-
-  return (
-    <div className="flex flex-col" role="status">
-      <span className="sr-only">{t("loading")}</span>
-      {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-        <div className="flex flex-col gap-2 border-b border-border/50 px-3 py-3" key={index}>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-3 w-16" />
-        </div>
-      ))}
-    </div>
   );
 }

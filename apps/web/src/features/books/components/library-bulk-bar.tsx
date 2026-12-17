@@ -14,6 +14,7 @@ import {
 
 type LibraryBulkBarProps = {
   count: number;
+  disabled: boolean;
   onAddFavorite: () => void;
   onAddTags: () => void;
   onAddToList: () => void;
@@ -27,6 +28,7 @@ type LibraryBulkBarProps = {
 
 export function LibraryBulkBar({
   count,
+  disabled,
   onAddFavorite,
   onAddTags,
   onAddToList,
@@ -60,21 +62,21 @@ export function LibraryBulkBar({
         </div>
 
         <div className="-mx-1 flex flex-wrap items-center gap-1.5 px-1 sm:flex-nowrap">
-          <Button onClick={onAddToList} size="sm" variant="secondary">
+          <Button disabled={disabled} onClick={onAddToList} size="sm" variant="secondary">
             <UiIcon name="list" size={16} />
             {t("addToList")}
           </Button>
-          <Button onClick={onAddToQueue} size="sm" variant="secondary">
+          <Button disabled={disabled} onClick={onAddToQueue} size="sm" variant="secondary">
             <UiIcon name="bookmark" size={16} />
             {t("addToQueue")}
           </Button>
-          <Button onClick={onChangeReadingStatus} size="sm" variant="secondary">
+          <Button disabled={disabled} onClick={onChangeReadingStatus} size="sm" variant="secondary">
             <UiIcon name="swap" size={16} />
             {t("changeReadingStatus")}
           </Button>
 
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger asChild disabled={disabled}>
               <Button size="sm" variant="secondary">
                 <UiIcon name="more" size={16} />
                 {t("more")}
@@ -101,7 +103,7 @@ export function LibraryBulkBar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <Button onClick={onDelete} size="sm" variant="destructive">
+          <Button disabled={disabled} onClick={onDelete} size="sm" variant="destructive">
             <UiIcon name="trash" size={16} />
             {t("delete")}
           </Button>

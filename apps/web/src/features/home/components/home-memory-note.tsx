@@ -1,6 +1,7 @@
 "use client";
 
 import type { NoteView } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useState } from "react";
 
@@ -20,7 +21,7 @@ import { HomeMemoryFavoriteToggle } from "./home-memory-favorite-toggle";
 import { HomeMemoryFrame } from "./home-memory-frame";
 import { HomeMemorySpoiler } from "./home-memory-spoiler";
 
-export function HomeMemoryNote({ memory }: { memory: HomeNoteMemory }) {
+export function HomeMemoryNote({ memory, notice }: { memory: HomeNoteMemory; notice: ReactNode }) {
   const { note, source } = memory;
   const [isRevealed, setRevealed] = useState(false);
   const toggles = useNoteToggles(note);
@@ -40,6 +41,7 @@ export function HomeMemoryNote({ memory }: { memory: HomeNoteMemory }) {
         )
       }
     >
+      {notice}
       {isHidden ? (
         <HomeMemorySpoiler onReveal={() => setRevealed(true)} />
       ) : (

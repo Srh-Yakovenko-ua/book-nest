@@ -15,6 +15,7 @@ import { CharacterFactsList } from "./character-facts-list";
 type CharacterFactsTabProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  characterTotal: Nullable<number>;
   context: CharacterBookContext;
   onOpenBooks: () => void;
   onRecover: () => void;
@@ -25,6 +26,7 @@ type CharacterFactsTabProps = {
 export function CharacterFactsTab({
   appearances,
   characterId,
+  characterTotal,
   context,
   onOpenBooks,
   onRecover,
@@ -59,6 +61,7 @@ export function CharacterFactsTab({
     <CharacterFactsList
       appearances={appearances}
       characterId={characterId}
+      characterTotal={characterTotal}
       context={context}
       onSelectBook={onSelectBook}
       unfilteredTotal={unfilteredTotal}

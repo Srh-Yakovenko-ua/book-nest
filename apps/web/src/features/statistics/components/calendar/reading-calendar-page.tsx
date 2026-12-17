@@ -59,12 +59,13 @@ const CALENDAR_LAYOUT_CLASS = {
 export function ReadingCalendarPage() {
   const t = useTranslations("readingCalendar");
   const params = useReadingCalendarParams();
-  const scope = toStatisticsScopeState(useReadingCalendarPage({ year: params.year }));
+  const calendarQuery = useReadingCalendarPage({ year: params.year });
+  const scope = toStatisticsScopeState({ query: calendarQuery });
   const booksSectionRef = useRef<HTMLDivElement>(null);
   const calendarBodyRef = useRef<HTMLElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(calendarBodyRef);
   const jump = useBooksCalendarJump({
-    isCalendarCurrent: scope.data?.year === params.year && !scope.isPlaceholderData,
+    isCalendarCurrent: scope.data?.year === params.year && !scope.isUpdating,
     month: params.month,
     sectionRef: booksSectionRef,
     selectDay: params.selectDay,
@@ -88,9 +89,9 @@ export function ReadingCalendarPage() {
         />
       </header>
 
-      {scope.isPlaceholderData ? (
+      {scope.isUpdating ? (
         <StatisticsRefreshingNote reason="periodChange" />
-      ) : scope.isRefreshing ? (
+      ) : scope.isRefreshing && !scope.isRefetchError ? (
         <StatisticsRefreshingNote />
       ) : null}
       <RefetchErrorBanner
@@ -170,6 +171,10 @@ function ReadingCalendarBody({
   const tStates = useTranslations("statistics.states");
   const user = useAuthStore((state) => state.user);
   const page = scope.data;
+  const selectCurrentDay = (date: string) => {
+    if (scope.isUpdating) return;
+    params.selectDay(date);
+  };
 
   if (scope.isInitialError) {
     return <StatisticsError onRetry={onRetry} retryButtonRef={retryButtonRef} />;
@@ -189,9 +194,10 @@ function ReadingCalendarBody({
 
   return (
     <RefreshingRegion
-      aria-busy={scope.isRefreshing}
       className="flex flex-col gap-4"
-      isRefreshing={scope.isPlaceholderData}
+      dimmed={scope.isUpdating}
+      interactionBlocked={scope.isUpdating}
+      isRefreshing={scope.isRefreshing || scope.isUpdating}
     >
       {isLowerBound ? <StatisticsNote>{tStates("lowerBound")}</StatisticsNote> : null}
 
@@ -201,6 +207,7 @@ function ReadingCalendarBody({
           booksSectionRef={booksSectionRef}
           calendar={calendar}
           jump={jump}
+          onSelectDay={selectCurrentDay}
           params={params}
           weekStartDay={meta.weekStartDay}
         />
@@ -247,6 +254,7 @@ function ReadingCalendarMonthLayout({
   booksSectionRef,
   calendar,
   jump,
+  onSelectDay,
   params,
   weekStartDay,
 }: {
@@ -254,6 +262,7 @@ function ReadingCalendarMonthLayout({
   booksSectionRef: RefObject<Nullable<HTMLDivElement>>;
   calendar: ReadingStatisticsCalendarSection;
   jump: ReturnType<typeof useBooksCalendarJump>;
+  onSelectDay: (date: string) => void;
   params: UseReadingCalendarParamsResult;
   weekStartDay: WeekStartDay;
 }) {
@@ -298,7 +307,7 @@ function ReadingCalendarMonthLayout({
               isMobile={isMobile}
               jumpTarget={jump.dayTarget}
               month={month}
-              onSelectDay={params.selectDay}
+              onSelectDay={onSelectDay}
               panelId={panelId}
               today={params.today}
               weekStartDay={weekStartDay}
@@ -323,7 +332,7 @@ function ReadingCalendarMonthLayout({
             <ReadingBooksDayPanel
               id={panelId}
               isHistoryUncertain={month.isHistoryUncertain}
-              onSelectDay={params.selectDay}
+              onSelectDay={onSelectDay}
               selectableDays={month.selectableDays}
               selected={month.selected}
             />

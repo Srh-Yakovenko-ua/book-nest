@@ -8,8 +8,10 @@ import Image from "next/image";
 import { useDeferredValue, useState } from "react";
 
 import type { LibraryPresence } from "@/features/books/api/use-library-presence";
+import type { ResolvedContentState } from "@/lib/content-state";
 
 import { BookCoverFallback } from "@/components/book-cover-fallback";
+import { UiIcon } from "@/components/icons";
 import { PickerNoEntities } from "@/components/picker-no-entities";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +31,9 @@ import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
 import { libraryListParams } from "@/features/books/model/library-query";
 import { useRouter } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
+import { cn } from "@/lib/utils";
 import { BooksControllerListSort } from "@/shared/api/generated/model";
 
 const PICKER_PAGE_SIZE = 20;
@@ -40,6 +45,8 @@ type DedicationBookPickerDialogProps = {
 };
 
 type DedicationPickerNotice = "allDedicated" | "noBooks";
+
+type PickerListView = "empty" | "error" | "loading" | "ready";
 
 type PickerNoticeCopy = {
   action: string;
@@ -87,6 +94,7 @@ function PickerCover({ alt, seed, src }: { alt: string; seed: string; src?: stri
 function PickerForm({ onDone }: { onDone: () => void }) {
   const t = useTranslations("dedications.picker");
   const tBooks = useTranslations("books");
+  const tState = useTranslations("common.contentState");
   const router = useRouter();
   const library = useLibraryPresence();
 
@@ -102,22 +110,34 @@ function PickerForm({ onDone }: { onDone: () => void }) {
     ...(query === "" ? {} : { q: query }),
   });
   const books = useLibraryBooks(listParams);
-  const items: BookView[] = (books.data?.pages ?? [])
+  const loaded = books.data?.pages
     .flatMap((page) => page.items)
     .filter((book) => (book.dedication ?? "").trim() === "");
+  const state = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch: query !== "" },
+    loadedCount: loaded?.length,
+    pageCount: books.data?.pages.length,
+    request: toContentRequest(books),
+  });
+  const { activity, base } = state;
+  const listView = pickerListViewOf(state);
   const notice = dedicationPickerNotice({
     isUnfilteredEmpty:
-      books.isSuccess &&
-      query === "" &&
-      !books.isPlaceholderData &&
-      !books.hasNextPage &&
-      items.length === 0,
+      listView === "empty" &&
+      base.kind === "empty" &&
+      base.reason === "initial" &&
+      activity.pagination === "none",
     library,
   });
   const noticeCopy = {
     allDedicated: { action: t("addNewBook"), message: t("allDedicated") },
     noBooks: { action: tBooks("firstBook.cta"), message: t("noBooks") },
   } satisfies Record<DedicationPickerNotice, PickerNoticeCopy>;
+
+  function loadNextPage() {
+    if (activity.canLoadMore) void books.fetchNextPage();
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -143,24 +163,35 @@ function PickerForm({ onDone }: { onDone: () => void }) {
       />
 
       {notice === null ? (
-        <div className="max-h-64 overflow-y-auto rounded-lg border border-border p-1">
+        <div
+          aria-busy={activity.update === "updating-criteria"}
+          className={cn(
+            "max-h-64 overflow-y-auto rounded-lg border border-border p-1 transition-opacity",
+            activity.update === "updating-criteria" && "opacity-60",
+          )}
+        >
           <PickerList
             emptyLabel={t("empty")}
             errorLabel={t("loadError")}
-            isError={books.isError}
-            isPending={books.isPending}
-            items={items}
+            items={loaded ?? []}
+            onRetry={() => void books.refetch()}
             onSelect={setSelectedBookId}
+            retryLabel={tState("tryAgain")}
             selectAria={(title) => t("selectBookAria", { title })}
             selectedBookId={selectedBookId}
+            view={listView}
           />
-          {books.hasNextPage ? (
-            <div className="p-1.5">
+          {activity.pagination === "none" ? null : (
+            <div className="flex flex-col gap-1.5 p-1.5">
+              {activity.pagination === "error" ? (
+                <p className="text-center text-xs break-words text-error" role="alert">
+                  {tState("loadMoreError")}
+                </p>
+              ) : null}
               <Button
                 className="w-full"
-                disabled={books.isFetchingNextPage}
-                loading={books.isFetchingNextPage}
-                onClick={() => void books.fetchNextPage()}
+                loading={activity.pagination === "loading"}
+                onClick={loadNextPage}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -168,7 +199,7 @@ function PickerForm({ onDone }: { onDone: () => void }) {
                 {t("loadMore")}
               </Button>
             </div>
-          ) : null}
+          )}
         </div>
       ) : (
         <PickerNoEntities
@@ -192,23 +223,25 @@ function PickerForm({ onDone }: { onDone: () => void }) {
 function PickerList({
   emptyLabel,
   errorLabel,
-  isError,
-  isPending,
   items,
+  onRetry,
   onSelect,
+  retryLabel,
   selectAria,
   selectedBookId,
+  view,
 }: {
   emptyLabel: string;
   errorLabel: string;
-  isError: boolean;
-  isPending: boolean;
   items: BookView[];
+  onRetry: () => void;
   onSelect: (bookId: string) => void;
+  retryLabel: string;
   selectAria: (title: string) => string;
   selectedBookId: null | string;
+  view: PickerListView;
 }) {
-  if (isPending) {
+  if (view === "loading") {
     return (
       <div aria-busy className="flex flex-col gap-1" role="status">
         {Array.from({ length: PICKER_SKELETON_COUNT }, (_, index) => (
@@ -225,15 +258,19 @@ function PickerList({
     );
   }
 
-  if (isError) {
+  if (view === "error") {
     return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="alert">
-        {errorLabel}
-      </p>
+      <div className="flex flex-col items-center gap-3 px-3 py-6 text-center" role="alert">
+        <p className="text-sm break-words text-muted-foreground">{errorLabel}</p>
+        <Button onClick={onRetry} size="sm" type="button" variant="secondary">
+          <UiIcon name="refresh" size={14} />
+          {retryLabel}
+        </Button>
+      </div>
     );
   }
 
-  if (items.length === 0) {
+  if (view === "empty") {
     return <p className="px-3 py-6 text-center text-sm text-muted-foreground">{emptyLabel}</p>;
   }
 
@@ -261,4 +298,21 @@ function PickerList({
       ))}
     </RadioGroup>
   );
+}
+
+function pickerListViewOf({ activity, base }: ResolvedContentState): PickerListView {
+  switch (base.kind) {
+    case "empty":
+      return activity.refetchFailed ? "error" : "empty";
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return "error";
+    case "loading":
+      return "loading";
+    case "ready":
+      return "ready";
+    default:
+      return assertNever(base);
+  }
 }

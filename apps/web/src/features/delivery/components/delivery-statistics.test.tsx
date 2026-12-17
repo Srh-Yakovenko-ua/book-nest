@@ -384,7 +384,7 @@ describe("DeliveryStatistics empty states", () => {
     renderStatistics("?currency=EUR");
 
     expect(await screen.findByText("За цими фільтрами нічого не знайдено")).toBeInTheDocument();
-    expect(screen.getByText("Спробуйте змінити або скинути фільтри.")).toBeInTheDocument();
+    expect(screen.getByText(copy.states.filteredEmpty.description)).toBeInTheDocument();
     expect(screen.queryByText("Змінити період")).toBe(null);
   });
 
@@ -591,7 +591,8 @@ describe("DeliveryStatistics empty states", () => {
     expect(allTimeProbeUrls).toEqual([]);
   });
 
-  it("falls back to the plain empty period when the all-time check fails", async () => {
+  it("shows an error with a retry instead of an empty period when the all-time check fails", async () => {
+    const user = userEvent.setup();
     handlers.statistics = answerByPeriod(
       () => jsonResponse(inactiveView(EMPTY_VIEW)),
       () => failingResponse(),
@@ -600,11 +601,31 @@ describe("DeliveryStatistics empty states", () => {
 
     renderStatistics();
 
-    expect(await screen.findByText(copy.states.periodEmpty.title)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: copy.states.periodEmpty.action }),
-    ).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(copy.states.error.title);
+    expect(screen.queryByText(copy.states.periodEmpty.title)).not.toBeInTheDocument();
     expect(screen.queryByText(UNDATED_COPY.title)).not.toBeInTheDocument();
+    expect(screen.getByText("Бюджет на книги")).toBeInTheDocument();
+
+    handlers.statistics = answerByPeriod(
+      () => jsonResponse(inactiveView(EMPTY_VIEW)),
+      () => jsonResponse(UNDATED_ALL_TIME_VIEW),
+    );
+    await user.click(within(alert).getByRole("button", { name: copy.states.error.retry }));
+
+    expect(await screen.findByText(UNDATED_COPY.title)).toBeInTheDocument();
+    expect(screen.queryByText(copy.states.error.title)).not.toBeInTheDocument();
+  });
+
+  it("shows an error with a retry instead of an empty period when the order history fails", async () => {
+    handlers.statistics = () => Promise.resolve(jsonResponse(inactiveView(EMPTY_VIEW)));
+    handlers.historySummary = () => Promise.resolve(failingResponse());
+
+    renderStatistics();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.states.error.title);
+    expect(screen.queryByText(copy.states.periodEmpty.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.states.allTimeEmpty.title)).not.toBeInTheDocument();
   });
 
   it("keeps the plain empty period when every order in all time has a date", async () => {

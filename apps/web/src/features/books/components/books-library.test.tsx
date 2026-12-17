@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { bookKeys } from "../api/book-keys";
 import { makeBookView } from "./book-details.fixtures";
 import { BooksLibrary } from "./books-library";
 
@@ -128,6 +129,50 @@ function mockFailedFirstLoad(retryReply: () => Promise<Response>) {
   });
 }
 
+function mockFailedListAndOverview() {
+  const requestCounts = { list: 0, overview: 0 };
+  fetchMock.mockImplementation((input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/api/books/overview") {
+      requestCounts.overview += 1;
+      if (requestCounts.overview > 1) return Promise.resolve(jsonResponse(OVERVIEW));
+      return Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    }
+    if (url.pathname === "/api/books/quick-counts") {
+      return Promise.resolve(jsonResponse(quickCounts()));
+    }
+    if (url.pathname === "/api/books") {
+      requestCounts.list += 1;
+      if (requestCounts.list > 1) return Promise.resolve(jsonResponse(booksPage()));
+      return Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    }
+    return Promise.resolve(jsonResponse([]));
+  });
+  return requestCounts;
+}
+
+function mockHeldBaseAfterEmptySearch(): () => void {
+  let answerBase = () => {};
+  const baseAnswered = new Promise<void>((resolve) => {
+    answerBase = () => resolve();
+  });
+  fetchMock.mockImplementation((input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/api/books/overview") return new Promise<Response>(() => {});
+    if (url.pathname === "/api/books/quick-counts") {
+      return Promise.resolve(jsonResponse(quickCounts()));
+    }
+    if (url.pathname === "/api/books" && url.searchParams.has("q")) {
+      return Promise.resolve(
+        jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 24, totalCount: 0 }),
+      );
+    }
+    if (url.pathname === "/api/books") return baseAnswered.then(() => jsonResponse(booksPage()));
+    return Promise.resolve(jsonResponse([]));
+  });
+  return answerBase;
+}
+
 function mockHeldSearch(): () => void {
   let answerSearch = () => {};
   const searchAnswered = new Promise<void>((resolve) => {
@@ -231,6 +276,12 @@ function renderLibrary(scope: "all" | "my", searchParams = "", onUrlUpdate?: OnU
       <BooksLibrary scope={scope} />
     </NuqsTestingAdapter>,
   );
+}
+
+function resultsRegion(): HTMLElement {
+  const region = screen.getByRole("heading", { name: library.resultsTitle }).parentElement;
+  if (region === null) throw new Error("expected the results region");
+  return region;
 }
 
 beforeEach(() => {
@@ -338,6 +389,60 @@ describe("BooksLibrary summary error", () => {
     expect(alert).toHaveTextContent(summaryError.title);
     expect(within(alert).getByRole("button", { name: summaryError.retry })).toBeInTheDocument();
     expect(screen.queryByText(summary.total)).not.toBeInTheDocument();
+  });
+
+  it("keeps the last overview values with one refresh notice when the overview refetch fails", async () => {
+    let overviewStatus = 200;
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/books/overview") {
+        return Promise.resolve(
+          overviewStatus === 200
+            ? jsonResponse(OVERVIEW)
+            : jsonResponse({ message: "boom" }, overviewStatus),
+        );
+      }
+      if (url.pathname === "/api/books/quick-counts") {
+        return Promise.resolve(jsonResponse(quickCounts()));
+      }
+      if (url.pathname === "/api/books") return Promise.resolve(jsonResponse(booksPage()));
+      return Promise.resolve(jsonResponse([]));
+    });
+    const { queryClient } = renderLibrary("all");
+    await waitFor(() => expect(screen.getAllByText("40").length).toBeGreaterThan(0));
+
+    overviewStatus = 500;
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: bookKeys.overview("all", undefined) }),
+    );
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(screen.getAllByText("40").length).toBeGreaterThan(0);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+  });
+
+  it("shows one library error and retries the list and the overview when both fail to load", async () => {
+    const requestCounts = mockFailedListAndOverview();
+    renderLibrary("all");
+
+    await screen.findByRole("heading", { name: library.error.title });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: library.sidebar.title }),
+      ).not.toBeInTheDocument(),
+    );
+    const [alert, ...otherAlerts] = screen.getAllByRole("alert");
+    if (alert === undefined) throw new Error("expected the library error");
+    expect(otherAlerts).toHaveLength(0);
+    expect(within(alert).getByRole("heading", { name: library.error.title })).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+
+    await userEvent.click(within(alert).getByRole("button", { name: library.error.retry }));
+
+    expect(await screen.findByRole("heading", { name: makeBookView().title })).toBeInTheDocument();
+    expect(requestCounts).toEqual({ list: 2, overview: 2 });
+    expect(screen.getAllByText("40").length).toBeGreaterThan(0);
   });
 });
 
@@ -490,6 +595,28 @@ describe("BooksLibrary refreshing results", () => {
   });
 });
 
+describe("BooksLibrary first load error", () => {
+  it("hides the toolbar and keeps the error and retry first when nothing narrows the list", async () => {
+    mockFailedFirstLoad(() => new Promise<Response>(() => {}));
+    renderLibrary("all");
+
+    const alert = await screen.findByRole("alert");
+
+    expect(within(alert).getByRole("button", { name: library.error.retry })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: library.search.label })).not.toBeInTheDocument();
+  });
+
+  it("keeps the search usable next to the error when a search is applied", async () => {
+    mockFailedFirstLoad(() => new Promise<Response>(() => {}));
+    renderLibrary("all", "?q=дюна");
+
+    const alert = await screen.findByRole("alert");
+
+    expect(within(alert).getByRole("heading", { name: library.error.title })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: library.search.label })).toHaveValue("дюна");
+  });
+});
+
 describe("BooksLibrary first load retry focus", () => {
   it("moves focus to the new retry button when the retry fails again", async () => {
     let failRetry = () => {};
@@ -636,7 +763,35 @@ describe("BooksLibrary empty base", () => {
     await screen.findByRole("heading", { name: library.empty.all.title });
 
     expect(screen.getByRole("textbox", { name: library.search.label })).toHaveValue("zzz");
-    expect(screen.getByRole("button", { name: library.addBook })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: library.addBook })).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: messages.books.firstBook.cta }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the loading skeleton, not the first-use empty state, after clearing a search whose base is not loaded yet", async () => {
+    const answerBase = mockHeldBaseAfterEmptySearch();
+    renderLibrary("all", "?q=zzz");
+    await screen.findByRole("heading", { name: library.noSearchResults.title });
+
+    await userEvent.clear(screen.getByRole("textbox", { name: library.search.label }));
+
+    await waitFor(() => expect(listRequests().at(-1)?.searchParams.has("q")).toBe(false));
+    expect(await screen.findByText(collectionResults.updating)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: library.empty.all.title }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: library.noSearchResults.title }),
+    ).not.toBeInTheDocument();
+    expect(resultsRegion().querySelector('[data-slot="skeleton"]')).not.toBeNull();
+
+    answerBase();
+
+    expect(await screen.findByRole("heading", { name: makeBookView().title })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: library.empty.all.title }),
+    ).not.toBeInTheDocument();
   });
 
   it("says nothing matched the search when the library has books", async () => {

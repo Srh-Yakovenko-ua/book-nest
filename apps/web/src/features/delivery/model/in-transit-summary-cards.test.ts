@@ -1,4 +1,4 @@
-import type { InTransitSummaryView, Nullable } from "@app/shared";
+import type { InTransitSummaryView } from "@app/shared";
 
 import { parseISO } from "date-fns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,11 +45,11 @@ const labels: DeliverySummaryLabels = {
   },
 };
 
-function buildCards(summary: Nullable<InTransitSummaryView>): SummaryCard[] {
+function buildCards(summary: InTransitSummaryView): SummaryCard[] {
   return buildDeliverySummaryCards({ labels, locale, summary, today: "2026-08-18" });
 }
 
-function cardAt(summary: Nullable<InTransitSummaryView>, index: number): SummaryCard {
+function cardAt(summary: InTransitSummaryView, index: number): SummaryCard {
   const card = buildCards(summary)[index];
   if (card === undefined) throw new Error(`expected a summary card at index ${index}`);
   return card;
@@ -111,16 +111,16 @@ describe("buildDeliverySummaryCards", () => {
     ]);
   });
 
-  it("keeps four cards without a microfact when the summary is missing", () => {
-    const cards = buildCards(null);
+  it("shows zeros with the empty lines only for a summary that reports zero", () => {
+    const cards = buildCards(makeSummary());
 
     expect(cards).toHaveLength(4);
     expect(cards.map((card) => card.value)).toEqual(["0", "0", "0", "—"]);
     expect(cards.map((card) => card.microfact)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+      "active.empty",
+      "expectedThisWeek.empty",
+      "activeOrders.empty",
+      "ordersTotal.empty",
     ]);
   });
 

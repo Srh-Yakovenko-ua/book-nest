@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { useId } from "react";
 
 import type { UiIconName } from "@/components/icons";
 
 import { UiIcon } from "@/components/icons";
+import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 type HomeCardProps = {
@@ -12,6 +13,7 @@ type HomeCardProps = {
   children: ReactNode;
   className?: string;
   icon: UiIconName;
+  ref?: Ref<HTMLElement>;
   title: string;
 };
 
@@ -20,8 +22,9 @@ export const HOME_CARD_STYLES = {
   surface: "rounded-xl border border-border bg-card text-card-foreground shadow-card",
 } as const;
 
-export function HomeCard({ action, children, className, icon, title }: HomeCardProps) {
+export function HomeCard({ action, children, className, icon, ref, title }: HomeCardProps) {
   const headingId = useId();
+  const isFocusTarget = ref !== undefined;
 
   return (
     <section
@@ -30,8 +33,11 @@ export function HomeCard({ action, children, className, icon, title }: HomeCardP
         "flex min-w-0 flex-col gap-3",
         HOME_CARD_STYLES.surface,
         HOME_CARD_STYLES.padding,
+        isFocusTarget && RETRY_FOCUS_RING.onTarget,
         className,
       )}
+      ref={ref}
+      tabIndex={isFocusTarget ? -1 : undefined}
     >
       <header className="flex min-h-8 items-center justify-between gap-3">
         <h2

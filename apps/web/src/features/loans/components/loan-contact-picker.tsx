@@ -1,22 +1,34 @@
 "use client";
 
-import type { LoanContactListItemView, LoanContactView, LoanDirection } from "@app/shared";
+import type {
+  LoanContactListItemView,
+  LoanContactView,
+  LoanDirection,
+  Nullable,
+} from "@app/shared";
 
 import { normalizeName } from "@app/shared";
 import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import type { PickerStatusMessage } from "@/components/picker-status";
+import type { ResolvedContentState } from "@/lib/content-state";
+
 import { UiIcon } from "@/components/icons";
-import { CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
+import { PickerRetryItem, PickerStatus } from "@/components/picker-status";
+import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
 
 import type { LoanContactSelection } from "../model/loan-contact-selection";
 
 import { useLoanContacts } from "../api/use-loan-contacts";
+
+type ContactResults = "empty" | "error" | "loading" | "ready";
 
 type LoanContactOptionProps = {
   contact: LoanContactListItemView;
@@ -52,22 +64,18 @@ export function LoanContactPicker({
   value,
 }: LoanContactPickerProps) {
   const t = useTranslations("loans.contactPicker");
+  const tContacts = useTranslations("loans.contactsPage");
   const anchorRef = useRef<HTMLDivElement>(null);
   const selectedName = value?.name ?? "";
   const [query, setQuery] = useState(selectedName);
   const [trackedName, setTrackedName] = useState(selectedName);
   const [open, setOpen] = useState(false);
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetching,
-    isFetchingNextPage,
-    items: contacts,
-  } = useLoanContacts(debouncedQuery);
+  const { fetchNextPage, items: contacts, retry, state } = useLoanContacts(debouncedQuery);
+  const { activity } = state;
   const { onScroll, scrollRef } = useInfiniteScroll({
-    hasNextPage,
-    isFetchingNextPage,
+    hasNextPage: activity.pagination === "idle" && activity.canLoadMore,
+    isFetchingNextPage: activity.pagination === "loading",
     itemCount: contacts.length,
     onLoadMore: fetchNextPage,
   });
@@ -79,8 +87,12 @@ export function LoanContactPicker({
 
   const trimmedQuery = query.trim();
   const normalizedQuery = normalizeName(trimmedQuery);
-  const isLoadingResults = isFetching && !isFetchingNextPage;
-  const searchSettled = !isLoadingResults && debouncedQuery.trim() === trimmedQuery;
+  const results = resultsOf(state);
+  const searchSettled =
+    (results === "empty" || results === "ready") &&
+    activity.update === "idle" &&
+    !activity.refetchFailed &&
+    debouncedQuery.trim() === trimmedQuery;
   const matchesExistingContact = contacts.some(
     (contact) => normalizeName(contact.name) === normalizedQuery,
   );
@@ -168,14 +180,26 @@ export function LoanContactPicker({
             onOpenAutoFocus={(event) => event.preventDefault()}
             sideOffset={6}
           >
-            <CommandList onScroll={onScroll} ref={scrollRef}>
-              {isLoadingResults && contacts.length === 0 ? (
-                <CommandEmpty>{t("searching")}</CommandEmpty>
-              ) : null}
-              {!isLoadingResults && contacts.length === 0 && !showCreateOption ? (
-                <CommandEmpty>{t("empty")}</CommandEmpty>
-              ) : null}
-              {contacts.length > 0 ? (
+            <PickerStatus
+              loadMoreErrorText={tContacts("loadMoreError")}
+              message={toStatusMessage({
+                emptyText: t("empty"),
+                errorText: tContacts("states.error.title"),
+                results,
+                searchingText: t("searching"),
+                showCreateOption,
+              })}
+              pagination={{
+                isFetchingNextPage: activity.pagination === "loading",
+                isLoadMoreError: activity.pagination === "error",
+              }}
+            />
+            <CommandList
+              aria-busy={results === "loading" || activity.update === "updating-criteria"}
+              onScroll={onScroll}
+              ref={scrollRef}
+            >
+              {results === "ready" ? (
                 <CommandGroup heading={t("contactsHeading")} variant="sectioned">
                   {contacts.map((contact) => (
                     <LoanContactOption
@@ -187,10 +211,9 @@ export function LoanContactPicker({
                   ))}
                 </CommandGroup>
               ) : null}
-              {isFetchingNextPage ? (
-                <div className="px-2 py-1.5 text-center text-xs text-muted-foreground">
-                  {t("searching")}
-                </div>
+              {results === "error" ? <PickerRetryItem onRetry={retry} /> : null}
+              {results === "ready" && activity.pagination === "error" ? (
+                <PickerRetryItem onRetry={fetchNextPage} />
               ) : null}
               {showCreateOption ? (
                 <CommandGroup heading={t("createHeading")} variant="sectioned">
@@ -203,7 +226,7 @@ export function LoanContactPicker({
                     value={`create-${trimmedQuery}`}
                   >
                     <UiIcon className="text-primary" name="plus" size={16} />
-                    <span className="min-w-0 truncate">
+                    <span className="min-w-0 break-words">
                       {t("createAction", { name: trimmedQuery })}
                     </span>
                   </CommandItem>
@@ -224,7 +247,7 @@ function LoanContactOption({ contact, direction, onSelect }: LoanContactOptionPr
   return (
     <CommandItem className="cursor-pointer" onSelect={onSelect} value={contact.id}>
       <UiIcon className="shrink-0 text-muted-foreground" name="user" size={16} />
-      <span className="min-w-0 truncate">{contact.name}</span>
+      <span className="min-w-0 break-words">{contact.name}</span>
       {activeCount > 0 ? (
         <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
           {t(direction === "lent" ? "activeLentCount" : "activeBorrowedCount", {
@@ -234,4 +257,48 @@ function LoanContactOption({ contact, direction, onSelect }: LoanContactOptionPr
       ) : null}
     </CommandItem>
   );
+}
+
+function resultsOf({ activity, base }: ResolvedContentState): ContactResults {
+  switch (base.kind) {
+    case "empty":
+      return activity.refetchFailed ? "error" : "empty";
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return "error";
+    case "loading":
+      return "loading";
+    case "ready":
+      return "ready";
+    default:
+      return assertNever(base);
+  }
+}
+
+function toStatusMessage({
+  emptyText,
+  errorText,
+  results,
+  searchingText,
+  showCreateOption,
+}: {
+  emptyText: string;
+  errorText: string;
+  results: ContactResults;
+  searchingText: string;
+  showCreateOption: boolean;
+}): Nullable<PickerStatusMessage> {
+  switch (results) {
+    case "empty":
+      return showCreateOption ? null : { text: emptyText, tone: "info" };
+    case "error":
+      return { text: errorText, tone: "error" };
+    case "loading":
+      return { text: searchingText, tone: "progress" };
+    case "ready":
+      return null;
+    default:
+      return assertNever(results);
+  }
 }

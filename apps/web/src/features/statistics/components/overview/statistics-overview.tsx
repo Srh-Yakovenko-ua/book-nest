@@ -22,6 +22,7 @@ import type { UseStatisticsParamsResult } from "../../model/use-statistics-param
 import { useReadingStatisticsOverview } from "../../api/use-reading-statistics-overview";
 import { newAccountStart } from "../../model/statistics-account-history";
 import { isLowerBoundComparison } from "../../model/statistics-dynamics";
+import { hasStatisticsPresence } from "../../model/statistics-reading-presence";
 import { toStatisticsScopeState } from "../../model/statistics-scope-state";
 import { isComparedTab, STATISTICS_VIEW, toStatisticsTab } from "../../model/statistics-view";
 import { useStatisticsParams } from "../../model/use-statistics-params";
@@ -46,8 +47,11 @@ export function StatisticsOverview() {
   const query = useReadingStatisticsOverview(params.queryParams, {
     enabled: params.isRequestable,
   });
-  const scope = toStatisticsScopeState(query);
-  const currentOverview = scope.isPlaceholderData ? undefined : scope.data;
+  const scope = toStatisticsScopeState({
+    hasContent: (overview) => hasStatisticsPresence({ overview, signal: "reading" }),
+    query,
+  });
+  const currentOverview = scope.isUpdating ? undefined : scope.data;
   const view = useStatisticsView(params.state);
   const periodTriggerRef = useRef<HTMLButtonElement>(null);
   const statisticsBodyRef = useRef<HTMLElement>(null);
@@ -78,9 +82,9 @@ export function StatisticsOverview() {
         periodTriggerRef={periodTriggerRef}
       />
 
-      {scope.isPlaceholderData ? (
+      {scope.isUpdating ? (
         <StatisticsRefreshingNote reason="periodChange" />
-      ) : scope.isRefreshing ? (
+      ) : scope.isRefreshing && !scope.isRefetchError ? (
         <StatisticsRefreshingNote />
       ) : null}
       <RefetchErrorBanner
@@ -149,9 +153,10 @@ function StatisticsBody({
 
   return (
     <RefreshingRegion
-      aria-busy={scope.isRefreshing}
       className="flex flex-col gap-4"
-      isRefreshing={scope.isPlaceholderData}
+      dimmed={scope.isUpdating}
+      interactionBlocked={scope.isUpdating}
+      isRefreshing={scope.isRefreshing || scope.isUpdating}
     >
       {isLowerBound ? <StatisticsNote>{t("states.lowerBound")}</StatisticsNote> : null}
 

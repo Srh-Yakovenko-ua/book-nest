@@ -1,5 +1,5 @@
 import { ReadingHistoryViewSchema } from "@app/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type { BookReadingControllerGetReadingHistoryParams } from "@/shared/api/generated/model/bookReadingControllerGetReadingHistoryParams";
 
@@ -12,9 +12,12 @@ export function useReadingHistory(
   params: BookReadingControllerGetReadingHistoryParams,
   options?: { enabled?: boolean },
 ) {
+  const [bookScope] = bookKeys.readingHistoryScope(bookId);
+
   return useQuery({
     enabled: options?.enabled ?? true,
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[0] === bookScope ? previousData : undefined,
     queryFn: async () =>
       ReadingHistoryViewSchema.parse(await bookReadingControllerGetReadingHistory(bookId, params)),
     queryKey: bookKeys.readingHistory(bookId, params),

@@ -7,10 +7,16 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon, type UiIconName } from "@/components/icons";
 import { MobilePageOverviewLink } from "@/components/ui/mobile-page-overview-panel";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { buildMissingPublisherBooksHref } from "../model/missing-publisher-books-href";
+
+const INSIGHTS_SKELETON_BLOCKS = [
+  { key: "attention", rows: 1 },
+  { key: "unread", rows: 3 },
+] as const;
 
 type PublisherInsightsProps = {
   summary: LibraryPublishersSummary;
@@ -91,6 +97,28 @@ export function PublisherInsights({ summary }: PublisherInsightsProps) {
           </ul>
         </InsightBlock>
       ) : null}
+    </>
+  );
+}
+
+export function PublisherInsightsSkeleton() {
+  return (
+    <>
+      {INSIGHTS_SKELETON_BLOCKS.map((block) => (
+        <div
+          aria-hidden
+          className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-card"
+          key={block.key}
+        >
+          <Skeleton className="h-5 w-32" />
+          {Array.from({ length: block.rows }, (_, row) => (
+            <div className="flex flex-col gap-1.5" key={row}>
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-3 w-1/3" />
+            </div>
+          ))}
+        </div>
+      ))}
     </>
   );
 }

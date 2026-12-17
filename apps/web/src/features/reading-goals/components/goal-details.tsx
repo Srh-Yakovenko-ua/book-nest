@@ -1,15 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Illustration } from "@/components/illustration";
-import { Button } from "@/components/ui/button";
+import { EntityUnavailableState } from "@/components/entity-unavailable-state";
+import { PageLoadErrorState } from "@/components/page-load-error-state";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useRouter } from "@/i18n/navigation";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { entityAvailabilityOf } from "@/lib/content-state";
+import { focusOnMount } from "@/lib/focus-on-mount";
 
 import { useGoalDetail } from "../api/use-goal-detail";
+import { useGoalsCatalogHref } from "../model/use-goal-catalog-links";
 import { GoalDetailsView } from "./goal-details-view";
 
 type GoalDetailsProps = {
@@ -18,9 +20,10 @@ type GoalDetailsProps = {
 
 export function GoalDetails({ id }: GoalDetailsProps) {
   const t = useTranslations("goals.detail");
-  const tCommon = useTranslations("common");
-  const router = useRouter();
-  const { data, error, isFetching, isPending, refetch } = useGoalDetail(id);
+  const catalogHref = useGoalsCatalogHref();
+  const [retriedFirstLoad, setRetriedFirstLoad] = useState(false);
+  const { data, error, isLoadingError, isPending, isRefetchError, isRefetching, refetch } =
+    useGoalDetail(id);
 
   if (isPending) {
     return (
@@ -40,37 +43,40 @@ export function GoalDetails({ id }: GoalDetailsProps) {
     );
   }
 
-  if (data === undefined) {
-    const isNotFound = isApiErrorStatus(error, HTTP_STATUS.notFound);
+  if (entityAvailabilityOf(error) !== "available") {
     return (
-      <div
-        className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-16 text-center motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
-        role="alert"
-      >
-        <Illustration name={isNotFound ? "error-not-found" : "error-generic"} size="sm" />
-        <div className="flex flex-col gap-2">
-          <h1 className="font-heading text-xl font-medium text-ink">
-            {isNotFound ? t("notFoundTitle") : t("errorTitle")}
-          </h1>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {isNotFound ? t("notFoundDescription") : t("errorDescription")}
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-center gap-2">
-          {isNotFound ? null : (
-            <Button disabled={isFetching} onClick={() => void refetch()}>
-              <UiIcon name="refresh" size={16} />
-              {tCommon("retry")}
-            </Button>
-          )}
-          <Button onClick={() => router.push("/goals")} variant="secondary">
-            <UiIcon name="arrow-left" size={16} />
-            {t("backToGoals")}
-          </Button>
-        </div>
-      </div>
+      <EntityUnavailableState
+        description={t("notFoundDescription")}
+        headingLevel={1}
+        recoveryHref={catalogHref}
+        recoveryLabel={t("backToGoals")}
+        title={t("notFoundTitle")}
+      />
     );
   }
 
-  return <GoalDetailsView goal={data} />;
+  if (isLoadingError) {
+    return (
+      <PageLoadErrorState
+        description={t("errorDescription")}
+        onRetry={() => {
+          setRetriedFirstLoad(true);
+          void refetch();
+        }}
+        recoveryHref={catalogHref}
+        recoveryLabel={t("backToGoals")}
+        retryButtonRef={retriedFirstLoad ? focusOnMount : undefined}
+        title={t("errorTitle")}
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <RefetchErrorBanner
+        state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
+      />
+      <GoalDetailsView goal={data} titleRef={retriedFirstLoad ? focusOnMount : undefined} />
+    </div>
+  );
 }

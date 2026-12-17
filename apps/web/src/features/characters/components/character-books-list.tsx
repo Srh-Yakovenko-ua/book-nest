@@ -5,13 +5,12 @@ import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
-
 import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
+import { infiniteScrollStateOf } from "@/lib/infinite-scroll-state";
 
 import type { useCharacterBooks } from "../api/use-character-books";
 
@@ -112,13 +111,7 @@ function CharacterBooksBody({ query }: { query: CharacterBooksQuery }) {
     return <p className="px-2 py-6 text-center text-sm text-muted-foreground">{t("none")}</p>;
   }
 
-  const loadMoreState: InfiniteScrollState = query.isFetchNextPageError
-    ? "error"
-    : query.isFetchingNextPage
-      ? "loading"
-      : query.hasNextPage
-        ? "idle"
-        : "none";
+  const loadMoreState = infiniteScrollStateOf(query);
 
   function loadMore() {
     if (query.isFetchingNextPage) return;

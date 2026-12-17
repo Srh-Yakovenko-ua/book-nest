@@ -1,12 +1,14 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { GenresOverviewView, Nullable } from "@app/shared";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
@@ -14,11 +16,10 @@ import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { toCollectionPresence, withPresenceRetry } from "@/lib/collection-presence";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { retryFailedQueries, summaryErrorOwner } from "@/lib/content-state";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
-
-import type { GenresListState } from "../model/genres-list-state";
 
 import { useGenreFacets } from "../api/use-genre-facets";
 import { useGenreSummary } from "../api/use-genre-summary";
@@ -32,6 +33,7 @@ import { useGenresFilterChips } from "../model/use-genres-filter-chips";
 import { useGenresQuery } from "../model/use-genres-query";
 import { GenresContent } from "./genres-content";
 import {
+  type GenresInsightsContent,
   GenresInsightsPanel,
   GenresInsightsSidebar,
   GenresInsightsSidebarSkeleton,
@@ -58,7 +60,6 @@ export function Genres() {
   const summary = useGenreSummary();
   const overview = useGenresOverview();
   const summaryCards = useGenreSummaryCards(summary.data);
-  const summaryError = summary.isLoadingError ? { onRetry: () => void summary.refetch() } : null;
   const libraryPresence = withPresenceRetry({
     presence: toCollectionPresence({
       query: summary,
@@ -77,22 +78,35 @@ export function Genres() {
     hasActiveFilters: query.hasActiveFilters,
     hasActiveSearch: query.hasActiveSearch,
     list,
+    usedGenresCount: summary.data?.usedGenresCount,
   });
-  const insights =
-    overview.data !== undefined && hasGenreInsights(overview.data) ? overview.data : null;
+  const hasQuery = query.hasActiveFilters || query.hasActiveSearch;
+  const listFailed = listState.base.kind === "error";
+  const isFirstUse = listState.base.kind === "empty" && listState.base.reason === "initial";
+  const summaryOwner = summaryErrorOwner({
+    listFailed: listFailed || isFirstUse,
+    summaryFailed: summary.isLoadingError,
+  });
+  const summaryError =
+    summaryOwner === "summary" ? { onRetry: () => void summary.refetch() } : null;
+  const insights = genresInsightsContent(overview);
   const chrome = collectionChrome({
     baseTotal: summary.data?.usedGenresCount,
-    hasQuery: query.hasActiveFilters || query.hasActiveSearch,
+    hasQuery,
+    initialError: listFailed,
   });
+  const showSummary = chrome.showMetrics && summaryOwner !== "collection";
+  const showToolbar = chrome.showTools && (!isFirstUse || hasQuery);
+  const showsToolbarSkeleton = !hasListSettled && list.data === undefined && list.isPending;
   const results: GenresResults = {
-    counts: list.isLoadingError
+    counts: listFailed
       ? {}
       : {
           baseTotal: summary.data?.usedGenresCount,
           filteredTotal: list.data?.pages[0]?.totalCount,
           loadedCount: list.data?.pages.reduce((count, page) => count + page.items.length, 0),
         },
-    status: collectionResultsStatus(list),
+    status: contentResultsStatus(listState),
   };
 
   function clearAll() {
@@ -114,16 +128,26 @@ export function Genres() {
         </p>
       </header>
 
-      {chrome.showMetrics ? (
-        <GenresSummaryCards
-          cards={summaryCards}
-          error={summaryError}
-          isLoading={summary.isPending}
-        />
+      {showSummary ? (
+        <>
+          <RefetchErrorBanner
+            className="py-1.5"
+            state={
+              summary.isRefetchError
+                ? { isRetrying: summary.isFetching, onRetry: () => void summary.refetch() }
+                : null
+            }
+          />
+          <GenresSummaryCards
+            cards={summaryCards}
+            error={summaryError}
+            isLoading={summary.isPending}
+          />
+        </>
       ) : null}
 
       <div className="flex flex-col gap-2.5 empty:hidden sm:hidden">
-        {chrome.showMetrics ? (
+        {showSummary ? (
           <GenresSummaryPanel
             cards={summaryCards}
             error={summaryError}
@@ -131,10 +155,10 @@ export function Genres() {
           />
         ) : null}
         {overview.isPending ? <Skeleton className="h-11 w-full rounded-xl" /> : null}
-        {insights === null ? null : <GenresInsightsPanel overview={insights} />}
+        {insights === null ? null : <GenresInsightsPanel content={insights} />}
       </div>
 
-      {toolbarSlot(listState)}
+      {toolbarSlot()}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <div
@@ -143,8 +167,19 @@ export function Genres() {
           <h2 className="sr-only" ref={resultsHeadingRef} tabIndex={-1}>
             {t("resultsTitle")}
           </h2>
+          <RefetchErrorBanner
+            state={
+              listState.activity.refetchFailed
+                ? {
+                    isRetrying: listState.activity.update === "refreshing",
+                    onRetry: () => void list.refetch(),
+                  }
+                : null
+            }
+          />
           <GenresContent
             libraryPresence={libraryPresence}
+            loadingAnnouncer={showsToolbarSkeleton || showToolbar ? "toolbar" : "content"}
             onAddFirstBook={() => router.push(GENRES_PAGE.addFirstBookPath)}
             onClearAll={() => {
               clearAll();
@@ -154,9 +189,11 @@ export function Genres() {
               query.clearSearch();
               searchInputRef.current?.focus();
             }}
-            onLoadMore={() => void list.fetchNextPage()}
+            onLoadMore={() => {
+              if (listState.activity.canLoadMore) void list.fetchNextPage();
+            }}
             onOpenLibrary={() => router.push(GENRES_PAGE.libraryPath)}
-            onRetry={withRetryFocus(() => void list.refetch())}
+            onRetry={withRetryFocus(() => retryFailedQueries([list, summary]))}
             retryButtonRef={retryButtonRef}
             state={listState}
           />
@@ -169,11 +206,11 @@ export function Genres() {
   function sidebarSlot(): ReactNode {
     if (overview.isPending) return <GenresInsightsSidebarSkeleton />;
     if (insights === null) return null;
-    return <GenresInsightsSidebar overview={insights} />;
+    return <GenresInsightsSidebar content={insights} />;
   }
 
-  function toolbarSlot(state: GenresListState): ReactNode {
-    if (!hasListSettled && list.data === undefined && list.isPending) {
+  function toolbarSlot(): ReactNode {
+    if (showsToolbarSkeleton) {
       return (
         <CollectionToolbarSkeleton
           filters
@@ -185,7 +222,7 @@ export function Genres() {
         />
       );
     }
-    if (state.kind === "empty" && state.reason === "library") return null;
+    if (!showToolbar) return null;
     return (
       <GenresToolbar
         facets={{ data: facets.data, isPending: facets.isPending }}
@@ -199,4 +236,21 @@ export function Genres() {
       />
     );
   }
+}
+
+function genresInsightsContent(
+  overview: Pick<
+    UseQueryResult<GenresOverviewView>,
+    "data" | "isFetching" | "isLoadingError" | "isRefetchError" | "refetch"
+  >,
+): Nullable<GenresInsightsContent> {
+  if (overview.isLoadingError) return { kind: "error", onRetry: () => void overview.refetch() };
+  if (overview.data === undefined || !hasGenreInsights(overview.data)) return null;
+  return {
+    kind: "ready",
+    overview: overview.data,
+    refetchError: overview.isRefetchError
+      ? { isRetrying: overview.isFetching, onRetry: () => void overview.refetch() }
+      : null,
+  };
 }

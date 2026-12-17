@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { defaultUserProfileSettings } from "@app/shared";
 import { parseISO } from "date-fns";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +27,7 @@ import {
   within,
 } from "@/test-utils";
 
+import { loanKeys } from "../../api/loan-keys";
 import { LoanHistoryView } from "./loan-history-view";
 
 type HistoryFixture = LoanHistoryDetailView;
@@ -61,6 +63,7 @@ const quickFilters = messages.loans.history.quickFilters;
 const contactDrawer = messages.loans.contactDrawer;
 const filters = messages.common.filters;
 const collection = messages.common.collection;
+const contentState = messages.common.contentState;
 const listHeading = messages.loans.pages.history.listHeading;
 
 const requests: RecordedRequest[] = [];
@@ -71,6 +74,7 @@ const server = {
   listPending: false,
   listReply: null as Nullable<Promise<Response>>,
   listStatus: null as Nullable<number>,
+  overviewStatus: null as Nullable<number>,
 };
 
 vi.mock("sonner", () => ({
@@ -136,6 +140,7 @@ beforeEach(() => {
   server.listPending = false;
   server.listReply = null;
   server.listStatus = null;
+  server.overviewStatus = null;
 });
 
 afterEach(() => {
@@ -188,7 +193,9 @@ describe("LoanHistoryView states", () => {
 
     await screen.findByText(copy.states.noResults.title);
     const list = screen.getByRole("region", { name: listHeading });
-    await userEvent.click(within(list).getByRole("button", { name: filters.clearAll }));
+    await userEvent.click(
+      within(list).getByRole("button", { name: contentState.clearAllCriteria }),
+    );
 
     await waitFor(() => {
       expect(lastListUrl()).not.toContain("search=");
@@ -205,7 +212,9 @@ describe("LoanHistoryView states", () => {
 
     await screen.findByText(copy.states.noResults.title);
     const list = screen.getByRole("region", { name: listHeading });
-    await userEvent.click(within(list).getByRole("button", { name: filters.clearAll }));
+    await userEvent.click(
+      within(list).getByRole("button", { name: contentState.clearAllCriteria }),
+    );
 
     await waitFor(() => {
       expect(events.map((event) => event.searchParams.toString())).toEqual(["sort=title_asc"]);
@@ -281,16 +290,21 @@ describe("LoanHistoryView states", () => {
     expect(document.body).not.toHaveFocus();
   });
 
-  it("keeps the toolbar but hides the sidebar while the history cannot be loaded", async () => {
+  it("hides the toolbar but keeps the cards and the sidebar while the history cannot be loaded", async () => {
     server.listStatus = 500;
     mockHistory([historyItem()]);
 
     renderHistory();
 
     await screen.findByText(copy.states.error.title);
-    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: new RegExp(filters.trigger) })).toBeInTheDocument();
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: new RegExp(filters.trigger) }),
+    ).not.toBeInTheDocument();
+    expect(await findStatCard(copy.cards.total.label)).toBeInTheDocument();
+    expect(await findSidebarBlock(copy.sidebar.people.title)).toBeInTheDocument();
   });
 });
 
@@ -303,6 +317,20 @@ describe("LoanHistoryView summary cards", () => {
     const total = await findStatCard(copy.cards.total.label);
     expect(within(total).getByText("37")).toBeInTheDocument();
     expect(within(total).getByText("21 передано · 16 позичено")).toBeInTheDocument();
+  });
+
+  it("keeps the last overview values with one refresh notice when the overview refetch fails", async () => {
+    mockHistory([historyItem()]);
+    const { queryClient } = renderHistory();
+    expect(within(await findStatCard(copy.cards.total.label)).getByText("37")).toBeInTheDocument();
+
+    server.overviewStatus = 500;
+    await act(() => queryClient.invalidateQueries({ queryKey: loanKeys.history.overviews }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(within(await findStatCard(copy.cards.total.label)).getByText("37")).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
   });
 
   it("measures the on-time share against the loans that had a deadline", async () => {
@@ -1744,6 +1772,26 @@ describe("LoanHistoryView pagination", () => {
     expect(requests.some((entry) => entry.url.includes("pageNumber=2"))).toBe(true);
   });
 
+  it("shows the next page loading, not the old error, while a failed page is retried", async () => {
+    mockHistory(historyItems(12));
+    renderHistory();
+    await findRow("Книга 1");
+
+    server.listReply = Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    viewport.enterViewport();
+
+    const footer = await screen.findByRole("alert");
+    expect(within(footer).getByText(copy.loadMoreError)).toBeInTheDocument();
+
+    server.listReply = new Promise<Response>(() => undefined);
+    await userEvent.click(within(footer).getByRole("button", { name: messages.common.retry }));
+
+    expect(await screen.findByText(messages.common.loadingMore)).toBeInTheDocument();
+    expect(screen.queryByText(copy.loadMoreError)).not.toBeInTheDocument();
+    expect(screen.getByText("Книга 1")).toBeInTheDocument();
+    expect(screen.queryByText("Книга 11")).not.toBeInTheDocument();
+  });
+
   it("asks for no further page when every loan already fits", async () => {
     mockHistory(historyItems(3));
 
@@ -2102,6 +2150,9 @@ function mockHistory(items: HistoryFixture[], options: MockOptions = {}) {
       }
 
       if (url.includes("/api/loans/history/overview")) {
+        if (server.overviewStatus !== null) {
+          return Promise.resolve(jsonResponse({ message: "boom" }, server.overviewStatus));
+        }
         return Promise.resolve(jsonResponse(options.overview ?? OVERVIEW));
       }
 

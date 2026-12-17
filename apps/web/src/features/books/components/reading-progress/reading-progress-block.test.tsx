@@ -2,10 +2,13 @@ import "@testing-library/jest-dom/vitest";
 
 import type { BookView, ReadingHistorySummaryView } from "@app/shared";
 
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import { bookKeys } from "../../api/book-keys";
 import { makeBookView } from "../book-details.fixtures";
 import {
   makeReadingDay,
@@ -346,6 +349,40 @@ describe("ReadingProgressBlock", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Почати читати" })).toBeInTheDocument();
     expect(screen.queryByText("Активність читання")).not.toBeInTheDocument();
+  });
+
+  it("keeps the neutral empty message under the refresh banner when a refetch fails", async () => {
+    const notStartedBook = makeBookView({ readingStatus: "not_started" });
+    respondWith(
+      makeReadingHistoryView({
+        days: [],
+        summary: makeReadingSummary({
+          activeDaysCount: 0,
+          bestDay: null,
+          currentPage: 0,
+          lastProgressUpdateAt: null,
+          pagesRemaining: null,
+          progressPercent: null,
+          readingPeriod: { calendarDays: null, endDate: null, startDate: null },
+          startedAt: null,
+          status: "not_started",
+          updatesCount: 0,
+        }),
+      }),
+    );
+
+    const { queryClient } = renderBlock(notStartedBook);
+    const emptyMessage = "Історія прогресу з’явиться після першого оновлення сторінки.";
+    expect(await screen.findByText(emptyMessage)).toBeInTheDocument();
+
+    respondWith({ message: "boom" }, 500);
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: bookKeys.readingHistoryScope(notStartedBook.id) }),
+    );
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByText(emptyMessage)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows the legacy message instead of the chart when there are no tracked updates", async () => {

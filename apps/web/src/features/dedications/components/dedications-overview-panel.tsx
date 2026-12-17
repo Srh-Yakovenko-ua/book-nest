@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
@@ -17,7 +19,7 @@ import { DedicationsAboutSections } from "./dedications-sidebar";
 type DedicationsOverviewPanelProps = {
   isLoading: boolean;
   onChooseBook: () => void;
-  summaryCards: SummaryCard[];
+  summaryCards: Nullable<SummaryCard[]>;
 };
 
 export function DedicationsOverviewPanel({
@@ -29,22 +31,26 @@ export function DedicationsOverviewPanel({
   const tDetails = useTranslations("dedications.summary.mobile");
   const panel = useMobilePageOverviewPanel();
 
-  const tabs: MobilePageOverviewTab[] = [
-    {
-      content: <SummaryDetails cards={summaryCards} title={tDetails("title")} />,
-      id: "overview",
-      label: t("tabs.overview"),
-    },
-    {
-      content: (
-        <div className="flex flex-col gap-4">
-          <DedicationsAboutSections onChooseBook={() => panel.closeThen(onChooseBook)} />
-        </div>
-      ),
-      id: "about",
-      label: t("tabs.about"),
-    },
-  ];
+  const aboutTab: MobilePageOverviewTab = {
+    content: (
+      <div className="flex flex-col gap-4">
+        <DedicationsAboutSections onChooseBook={() => panel.closeThen(onChooseBook)} />
+      </div>
+    ),
+    id: "about",
+    label: t("tabs.about"),
+  };
+  const tabs: MobilePageOverviewTab[] =
+    summaryCards === null
+      ? [aboutTab]
+      : [
+          {
+            content: <SummaryDetails cards={summaryCards} title={tDetails("title")} />,
+            id: "overview",
+            label: t("tabs.overview"),
+          },
+          aboutTab,
+        ];
 
   return (
     <>

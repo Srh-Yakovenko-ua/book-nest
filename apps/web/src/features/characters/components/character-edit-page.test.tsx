@@ -12,6 +12,7 @@ import type {
   SpeciesOptionView,
   SpeciesUsage,
 } from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { SpeciesNameInputSchema, SpeciesOptionViewSchema } from "@app/shared";
@@ -24,6 +25,7 @@ import { stubTextMetrics } from "@/features/quotes/model/quotes.fixtures";
 import messages from "@/messages/uk.json";
 import { fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { characterKeys } from "../api/character-keys";
 import {
   makeBookCharacterView,
   makeCharacterDetails,
@@ -98,6 +100,7 @@ const fetchMock = vi.fn();
 
 let bookDetailGate: Promise<void>;
 let bookPatchStatus: number;
+let characterStatus: number;
 let servedChapters: BookChapterUsageView[];
 let servedCharacter: CharacterDetailsView;
 let servedCustomLabels: CharacterCustomLabelsView;
@@ -167,6 +170,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   bookDetailGate = Promise.resolve();
   bookPatchStatus = 200;
+  characterStatus = 200;
   servedChapters = [];
   servedCharacter = character;
   servedCustomLabels = { roles: [], statuses: [] };
@@ -177,7 +181,11 @@ beforeEach(() => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     if (method === "GET" && url.includes("/api/characters/char-1")) {
-      return Promise.resolve(jsonResponse(servedCharacter));
+      return Promise.resolve(
+        characterStatus === 200
+          ? jsonResponse(servedCharacter)
+          : jsonResponse({ message: "boom" }, characterStatus),
+      );
     }
     if (method === "GET" && url.includes("/api/books/book-1/chapters")) {
       return Promise.resolve(jsonResponse({ chapters: servedChapters }));
@@ -401,6 +409,77 @@ describe("CharacterEditPage return to the details context", () => {
     ).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Ґеральт")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("CharacterEditPage load and refresh failures", () => {
+  const page = messages.characters.page;
+
+  async function refetchCharacterWith(status: number, queryClient: QueryClient) {
+    characterStatus = status;
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope("char-1") }),
+    );
+  }
+
+  it("offers a single retry when the first load fails and opens the editor once it succeeds", async () => {
+    characterStatus = 500;
+    renderEdit("");
+
+    const retry = await screen.findByRole("button", { name: messages.characters.states.retry });
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    characterStatus = 200;
+    await userEvent.click(retry);
+
+    expect(await screen.findByDisplayValue("Ґеральт")).toBeInTheDocument();
+  });
+
+  it.each([
+    { status: 404, title: page.notFoundTitle },
+    { status: 403, title: page.accessDeniedTitle },
+  ])(
+    "opens no editor and leads back without a retry when the character answers $status",
+    async ({ status, title }) => {
+      characterStatus = status;
+      renderEdit("");
+
+      expect(await screen.findByRole("heading", { level: 2, name: title })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Зберегти/ })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: messages.characters.states.retry }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: page.backToLibrary })).toHaveAttribute(
+        "href",
+        "/my-library",
+      );
+    },
+  );
+
+  it("keeps the editor and the draft and shows the refresh banner when a refetch fails", async () => {
+    const { queryClient } = renderEdit("");
+    const name = await screen.findByRole("textbox", { name: /Ім’я/ });
+    await userEvent.type(name, " із Рівії");
+
+    await refetchCharacterWith(500, queryClient);
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Ім’я/ })).toBe(name);
+    expect(name).toHaveValue("Ґеральт із Рівії");
+    expect(screen.getByRole("button", { name: /Зберегти/ })).toBeEnabled();
+  });
+
+  it("removes the editor with its draft when a refetch answers 404", async () => {
+    const { queryClient } = renderEdit("");
+    await userEvent.type(await screen.findByRole("textbox", { name: /Ім’я/ }), " із Рівії");
+
+    await refetchCharacterWith(404, queryClient);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: page.notFoundTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Ґеральт із Рівії")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Зберегти/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
   });
 });
 

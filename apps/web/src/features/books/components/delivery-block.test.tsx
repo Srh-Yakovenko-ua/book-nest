@@ -16,6 +16,7 @@ import { makeBookView } from "./book-details.fixtures";
 import { DeliveryBlock } from "./delivery-block";
 
 const deliveryMessages = messages.books.details.delivery;
+const common = messages.common;
 const SERVER_MESSAGE = "Delivery not found";
 const KYIV_AFTER_MIDNIGHT = parseISO("2026-11-15T22:30:00Z");
 
@@ -71,9 +72,19 @@ function receivedBookAt(receivedAt: string) {
   });
 }
 
+const olderDelivery: DeliveryView = {
+  ...activeDelivery,
+  id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  receivedAt: "2026-03-02T10:00:00.000Z",
+  status: "received",
+  storeName: "Yakaboo",
+};
+
 const fetchMock = vi.fn();
 
 let profileTimeZone: string = defaultUserProfileSettings.timezone;
+
+let historyStatus = 200;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -84,6 +95,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   profileTimeZone = defaultUserProfileSettings.timezone;
+  historyStatus = 200;
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -98,6 +110,12 @@ beforeEach(() => {
       method === "POST"
     )
       return Promise.resolve(jsonResponse({ message: SERVER_MESSAGE }, 404));
+    if (url.endsWith(`/api/books/${book.id}/deliveries`) && method === "GET") {
+      if (historyStatus !== 200) {
+        return Promise.resolve(jsonResponse({ message: "boom" }, historyStatus));
+      }
+      return Promise.resolve(jsonResponse([olderDelivery]));
+    }
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
 });
@@ -154,5 +172,23 @@ describe("DeliveryBlock latest delivery preview in the profile time zone", () =>
     renderWithProviders(<DeliveryBlock book={receivedBookAt("2026-02-10T03:00:00.000Z")} />);
 
     expect(await screen.findByText("9 лют. 2026 р.")).toBeInTheDocument();
+  });
+});
+
+describe("DeliveryBlock history load error", () => {
+  it("keeps the latest delivery and offers a local retry when the history fails to load", async () => {
+    historyStatus = 500;
+    renderWithProviders(<DeliveryBlock book={receivedBookAt("2026-02-10T03:00:00.000Z")} />);
+
+    await userEvent.click(screen.getByRole("button", { name: deliveryMessages.history.show }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(deliveryMessages.history.error);
+    expect(screen.getByText("Книгарня «Є»")).toBeInTheDocument();
+
+    historyStatus = 200;
+    await userEvent.click(screen.getByRole("button", { name: common.summaryError.retry }));
+
+    expect(await screen.findByText("Yakaboo")).toBeInTheDocument();
+    expect(screen.queryByText(deliveryMessages.history.error)).not.toBeInTheDocument();
   });
 });

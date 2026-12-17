@@ -3,12 +3,17 @@ import type { BookOrderHistorySummaryView, BookOrderStatisticsView } from "@app/
 import type { StatisticsScopeState } from "./statistics-scope-state";
 
 export type StatisticsCompletedOrders =
-  { count: number; status: "success" } | { status: "error" } | { status: "pending" };
+  | { count: number; status: "success" }
+  | { retry: () => void; status: "error" }
+  | { status: "pending" };
 
-export type StatisticsEmptyKind = "filters" | "no_orders" | "pending" | "period" | "undated";
+export type StatisticsEmptyKind =
+  "error" | "filters" | "no_orders" | "pending" | "period" | "undated";
 
 export type StatisticsUndatedOrders =
-  { count: number; status: "success" } | { status: "error" } | { status: "pending" };
+  | { count: number; status: "success" }
+  | { retry: () => void; status: "error" }
+  | { status: "pending" };
 
 export function statisticsEmptyKind({
   activeOrdersCount,
@@ -30,7 +35,7 @@ export function statisticsEmptyKind({
   }
   switch (undatedOrders.status) {
     case "error":
-      return "period";
+      return "error";
     case "pending":
       return "pending";
     case "success":
@@ -39,24 +44,27 @@ export function statisticsEmptyKind({
 }
 
 export function toStatisticsCompletedOrders(
-  summary: Pick<StatisticsScopeState<BookOrderHistorySummaryView>, "data" | "isInitialError">,
+  summary: Pick<
+    StatisticsScopeState<BookOrderHistorySummaryView>,
+    "data" | "isInitialError" | "retry"
+  >,
 ): StatisticsCompletedOrders {
   if (summary.data !== undefined) {
     return { count: summary.data.completedOrdersCount, status: "success" };
   }
-  return summary.isInitialError ? { status: "error" } : { status: "pending" };
+  return summary.isInitialError ? { retry: summary.retry, status: "error" } : { status: "pending" };
 }
 
 export function toStatisticsUndatedOrders(
   probe: Pick<
     StatisticsScopeState<BookOrderStatisticsView>,
-    "data" | "isInitialError" | "isPlaceholderData"
+    "data" | "isInitialError" | "isUpdating" | "retry"
   >,
 ): StatisticsUndatedOrders {
-  if (probe.data !== undefined && !probe.isPlaceholderData) {
+  if (probe.data !== undefined && !probe.isUpdating) {
     return { count: probe.data.calendarCoverage.ordersWithoutOrderDate, status: "success" };
   }
-  return probe.isInitialError ? { status: "error" } : { status: "pending" };
+  return probe.isInitialError ? { retry: probe.retry, status: "error" } : { status: "pending" };
 }
 
 function unfilteredEmptyKind({
@@ -71,7 +79,7 @@ function unfilteredEmptyKind({
   }
   switch (completedOrders.status) {
     case "error":
-      return "period";
+      return "error";
     case "pending":
       return "pending";
     case "success":

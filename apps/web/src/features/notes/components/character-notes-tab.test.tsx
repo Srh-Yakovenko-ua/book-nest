@@ -37,7 +37,9 @@ vi.mock("sonner", () => ({
 }));
 
 type TabSetup = {
+  characterTotal?: Nullable<number>;
   context?: NoteCharacterContext;
+  onShowAllBooks?: Nullable<() => void>;
   onUrlUpdate?: OnUrlUpdateFunction;
   scope?: CharacterNotesTabScope;
   search?: string;
@@ -221,7 +223,9 @@ function showTab(setup: TabSetup = {}) {
 }
 
 function tab({
+  characterTotal = null,
   context = CONTEXTS.firstBook,
+  onShowAllBooks = null,
   onUrlUpdate,
   scope = SCOPES.firstBook,
   search = "",
@@ -230,8 +234,10 @@ function tab({
   return (
     <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={search}>
       <CharacterNotesTab
+        characterTotal={characterTotal}
         context={context}
         contextControl={<button type="button">{CONTEXT_CONTROL}</button>}
+        onShowAllBooks={onShowAllBooks}
         scope={scope}
         unfilteredTotal={unfilteredTotal}
       />
@@ -519,25 +525,26 @@ describe("CharacterNotesTab layout", () => {
 });
 
 describe("CharacterNotesTab list states", () => {
-  it("shows the heading without a toolbar or an add button while the first notes load", () => {
+  it("keeps the add button in the heading but shows no toolbar while the first notes load", () => {
     respondToList = () => new Promise<Response>(() => undefined);
     showTab();
 
     expect(screen.getByRole("heading", { name: copy.characterTab.title })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: CONTEXT_CONTROL })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: copy.archive.addNote })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: copy.archive.addNote })).toHaveLength(1);
     expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
   });
 
-  it("shows the empty book at once while its notes load when the book is known to have none", async () => {
+  it("shows placeholders without a toolbar while a book known to have no notes loads", async () => {
     respondToList = () => new Promise<Response>(() => undefined);
     showTab({ unfilteredTotal: 0 });
 
-    expect(
-      await screen.findByRole("heading", { name: copy.characterTab.empty.bookTitle }),
-    ).toBeInTheDocument();
+    expect(await screen.findByLabelText(copy.states.loading)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: copy.archive.addNote })).toHaveLength(1);
     expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.characterTab.empty.bookTitle }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the add button while a book known to have notes loads", async () => {
@@ -572,15 +579,62 @@ describe("CharacterNotesTab list states", () => {
     },
   );
 
-  it("treats a confirmed empty scope as empty even with filters left in the URL", async () => {
+  it("names a confirmed empty scope and keeps the filters left in the URL reachable", async () => {
     storedNotes = [];
     showTab({ search: "noteFilter=favorite&noteQ=пустеля", unfilteredTotal: 0 });
 
     expect(
       await screen.findByRole("heading", { name: copy.characterTab.empty.bookTitle }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: QUICK_FILTERS.all })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: FILTERS.clearAll })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: QUICK_FILTERS.all })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: copy.characterTab.emptySearch.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each<{ characterTotal: Nullable<number>; name: string; offered: boolean }>([
+    {
+      characterTotal: 2,
+      name: "offers every book when the character has notes elsewhere",
+      offered: true,
+    },
+    {
+      characterTotal: null,
+      name: "offers no way to every book while the other notes are unknown",
+      offered: false,
+    },
+    {
+      characterTotal: 0,
+      name: "offers no way to every book when the character has no notes at all",
+      offered: false,
+    },
+  ])("$name", async ({ characterTotal, offered }) => {
+    storedNotes = [];
+    showTab({ characterTotal, onShowAllBooks: vi.fn<() => void>(), unfilteredTotal: 0 });
+
+    await screen.findByRole("heading", { name: copy.characterTab.empty.bookTitle });
+
+    expect(
+      screen.queryAllByRole("button", {
+        name: messages.characters.page.hub.contextRecovery.showAllBooks,
+      }),
+    ).toHaveLength(offered ? 1 : 0);
+    expect(screen.getAllByRole("button", { name: copy.archive.addNote })).toHaveLength(1);
+  });
+
+  it("changes only the book scope of the tab and moves focus to the heading", async () => {
+    const onShowAllBooks = vi.fn<() => void>();
+    storedNotes = [];
+    showTab({ characterTotal: 2, onShowAllBooks, unfilteredTotal: 0 });
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: messages.characters.page.hub.contextRecovery.showAllBooks,
+      }),
+    );
+
+    expect(onShowAllBooks).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: copy.characterTab.title })).toHaveFocus();
   });
 
   it("does not call a scope empty while its total is unknown and filters are on", async () => {
@@ -755,7 +809,7 @@ describe("CharacterNotesTab focus when its controls go away", () => {
     );
   });
 
-  it("returns focus to the add button of the empty state when Escape closes the note form", async () => {
+  it("returns focus to the heading add button when Escape closes the note form over an empty scope", async () => {
     storedNotes = [];
     showTab();
     const addNote = await screen.findByRole("button", { name: copy.archive.addNote });

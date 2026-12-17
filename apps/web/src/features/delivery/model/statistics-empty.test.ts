@@ -1,6 +1,6 @@
 import type { BookOrderHistorySummaryView } from "@app/shared";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { StatisticsCompletedOrders, StatisticsUndatedOrders } from "./statistics-empty";
 
@@ -62,7 +62,7 @@ describe("statisticsEmptyKind", () => {
     ["an active order", 2, NO_COMPLETED_ORDERS],
     ["a completed order", 0, { count: 3, status: "success" }],
     ["an active order while the summary loads", 1, { status: "pending" }],
-    ["a failed summary", 0, { status: "error" }],
+    ["an active order beside a failed summary", 2, { retry: vi.fn(), status: "error" }],
   ])("blames the period when there is %s", (_label, activeOrdersCount, completedOrders) => {
     expect(
       statisticsEmptyKind({
@@ -72,6 +72,17 @@ describe("statisticsEmptyKind", () => {
         undatedOrders: NO_UNDATED_ORDERS,
       }),
     ).toBe("period");
+  });
+
+  it("reports an error instead of an empty period when the summary failed and no order is active", () => {
+    expect(
+      statisticsEmptyKind({
+        activeOrdersCount: 0,
+        completedOrders: { retry: vi.fn(), status: "error" },
+        hasActiveFilters: false,
+        undatedOrders: NO_UNDATED_ORDERS,
+      }),
+    ).toBe("error");
   });
 
   it("waits for the summary before calling the history empty", () => {
@@ -113,15 +124,15 @@ describe("statisticsEmptyKind", () => {
     ).toBe("pending");
   });
 
-  it("falls back to the period when the undated count failed", () => {
+  it("reports an error instead of an empty period when the all-time count failed", () => {
     expect(
       statisticsEmptyKind({
         activeOrdersCount: 2,
         completedOrders: NO_COMPLETED_ORDERS,
         hasActiveFilters: false,
-        undatedOrders: { status: "error" },
+        undatedOrders: { retry: vi.fn(), status: "error" },
       }),
-    ).toBe("period");
+    ).toBe("error");
   });
 
   it("blames the filters even when some orders have no order date", () => {
@@ -152,22 +163,24 @@ describe("statisticsEmptyKind", () => {
 
 describe("toStatisticsCompletedOrders", () => {
   it("counts the completed orders of a loaded summary", () => {
-    expect(toStatisticsCompletedOrders({ data: SUMMARY, isInitialError: false })).toEqual({
-      count: 7,
-      status: "success",
-    });
+    expect(
+      toStatisticsCompletedOrders({ data: SUMMARY, isInitialError: false, retry: vi.fn() }),
+    ).toEqual({ count: 7, status: "success" });
   });
 
-  it("reports a summary that failed before any data arrived", () => {
-    expect(toStatisticsCompletedOrders({ data: undefined, isInitialError: true })).toEqual({
+  it("reports a summary that failed before any data arrived, with its own retry", () => {
+    const retry = vi.fn();
+
+    expect(toStatisticsCompletedOrders({ data: undefined, isInitialError: true, retry })).toEqual({
+      retry,
       status: "error",
     });
   });
 
   it("reports a summary that is still loading", () => {
-    expect(toStatisticsCompletedOrders({ data: undefined, isInitialError: false })).toEqual({
-      status: "pending",
-    });
+    expect(
+      toStatisticsCompletedOrders({ data: undefined, isInitialError: false, retry: vi.fn() }),
+    ).toEqual({ status: "pending" });
   });
 });
 
@@ -178,18 +191,21 @@ describe("toStatisticsUndatedOrders", () => {
     });
 
     expect(
-      toStatisticsUndatedOrders({ data, isInitialError: false, isPlaceholderData: false }),
+      toStatisticsUndatedOrders({ data, isInitialError: false, isUpdating: false, retry: vi.fn() }),
     ).toEqual({ count: 4, status: "success" });
   });
 
-  it("reports statistics that failed before any data arrived", () => {
+  it("reports statistics that failed before any data arrived, with their own retry", () => {
+    const retry = vi.fn();
+
     expect(
       toStatisticsUndatedOrders({
         data: undefined,
         isInitialError: true,
-        isPlaceholderData: false,
+        isUpdating: false,
+        retry,
       }),
-    ).toEqual({ status: "error" });
+    ).toEqual({ retry, status: "error" });
   });
 
   it("reports statistics that are still loading", () => {
@@ -197,7 +213,8 @@ describe("toStatisticsUndatedOrders", () => {
       toStatisticsUndatedOrders({
         data: undefined,
         isInitialError: false,
-        isPlaceholderData: false,
+        isUpdating: false,
+        retry: vi.fn(),
       }),
     ).toEqual({ status: "pending" });
   });
@@ -207,7 +224,8 @@ describe("toStatisticsUndatedOrders", () => {
       toStatisticsUndatedOrders({
         data: makeStatisticsView(),
         isInitialError: false,
-        isPlaceholderData: true,
+        isUpdating: true,
+        retry: vi.fn(),
       }),
     ).toEqual({ status: "pending" });
   });

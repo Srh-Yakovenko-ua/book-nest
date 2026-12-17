@@ -23,6 +23,11 @@ const BEST_OFFERS_LIMIT = 3;
 const UNSET_OWNERSHIP_ITEM_ID = "unset_ownership";
 
 type BooksToBuySidebarProps = {
+  bestOffers: Nullable<WishlistBestOffer[]>;
+  isLoading: boolean;
+};
+
+type WishlistBestOffersBlockProps = {
   bestOffers: WishlistBestOffer[];
   isLoading: boolean;
 };
@@ -37,12 +42,14 @@ export function BooksToBuySidebar({ bestOffers, isLoading }: BooksToBuySidebarPr
     >
       <WishlistUnsetOwnershipBlock />
 
-      <WishlistBestOffersBlock bestOffers={bestOffers} isLoading={isLoading} />
+      {bestOffers === null ? null : (
+        <WishlistBestOffersBlock bestOffers={bestOffers} isLoading={isLoading} />
+      )}
     </aside>
   );
 }
 
-export function WishlistBestOffersBlock({ bestOffers, isLoading }: BooksToBuySidebarProps) {
+export function WishlistBestOffersBlock({ bestOffers, isLoading }: WishlistBestOffersBlockProps) {
   const t = useTranslations("booksToBuy.sidebar");
 
   return (

@@ -8,6 +8,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { SummaryError } from "@/components/summary-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -242,6 +244,7 @@ function HistoryPreview({
   totalCount: number;
 }) {
   const t = useTranslations("books.details.delivery");
+  const tContentState = useTranslations("common.contentState");
   const locale = useLocale();
   const timeZone = useProfileTimeZone();
   const [expanded, setExpanded] = useState(false);
@@ -282,16 +285,30 @@ function HistoryPreview({
       </Button>
 
       {expanded ? (
-        history.isPending ? (
-          <p className="text-sm text-muted-foreground">{t("history.loading")}</p>
-        ) : history.isError || history.data === undefined ? (
-          <p className="text-sm text-muted-foreground">{t("history.error")}</p>
+        history.data === undefined ? (
+          <SummaryError
+            description={tContentState("errorDescription")}
+            state={history.isError ? { onRetry: () => void history.refetch() } : null}
+            title={t("history.error")}
+          >
+            <p className="text-sm text-muted-foreground">{t("history.loading")}</p>
+          </SummaryError>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {history.data.map((entry) => (
-              <HistoryRow entry={entry} key={entry.id} locale={locale} timeZone={timeZone} />
-            ))}
-          </ul>
+          <>
+            <RefetchErrorBanner
+              className="py-1.5"
+              state={
+                history.isRefetchError
+                  ? { isRetrying: history.isRefetching, onRetry: () => void history.refetch() }
+                  : null
+              }
+            />
+            <ul className="flex flex-col gap-3">
+              {history.data.map((entry) => (
+                <HistoryRow entry={entry} key={entry.id} locale={locale} timeZone={timeZone} />
+              ))}
+            </ul>
+          </>
         )
       ) : null}
     </div>

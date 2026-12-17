@@ -9,8 +9,10 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { CollectionPresence } from "@/lib/collection-presence";
+import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 
 import { UiIcon } from "@/components/icons";
+import { SummaryError } from "@/components/summary-error";
 import { Button } from "@/components/ui/button";
 import { CancelDeliveryDialog } from "@/features/books/components/cancel-delivery-dialog";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
@@ -19,11 +21,19 @@ import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { todayIsoDay } from "@/lib/iso-day";
 
 import type { DeliverySummaryLabels } from "../model/in-transit-summary-cards";
 import type { DeliveryOrderBookModel, DeliveryOrderCardModel } from "../model/order-card-model";
+import type { InTransitSidebarSummary } from "./delivery-in-transit-sidebar";
 import type { DeliveryContent } from "./delivery-in-transit-view";
 
 import { bookOrderQueryOptions } from "../api/use-book-order";
@@ -37,6 +47,7 @@ import {
 } from "../api/use-order-shipment-actions";
 import { useOrderableBooksPresence } from "../api/use-orderable-books-presence";
 import { useRevealDeliveryTarget } from "../hooks/use-reveal-delivery-target";
+import { deliveryScopeTotal } from "../model/delivery-scope-total";
 import { useDeliverySelectionStore } from "../model/delivery-selection-store";
 import {
   toDeliveryAttentionReason,
@@ -142,6 +153,23 @@ export function DeliveryInTransit() {
     locale,
   });
 
+  const hasActiveQuery = params.hasActiveFilters || params.hasActiveSearch;
+  const summaryData = summaryQuery.data;
+  const loadedCount = listQuery.data === undefined ? undefined : orders.length;
+  const baseTotal = deliveryScopeTotal({
+    loadedCount,
+    summaryTotal: summaryData?.activeOrdersCount,
+    unfilteredListTotal: hasActiveQuery || listQuery.isPlaceholderData ? undefined : listTotal,
+  });
+  const listState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: params.hasActiveFilters, hasSearch: params.hasActiveSearch },
+    loadedCount,
+    pageCount: listQuery.data?.pages.length,
+    request: toContentRequest(listQuery),
+  });
+  const isUpdatingCriteria = listState.activity.update === "updating-criteria";
+
   const loadedShipmentIds = loadedItems.flatMap((item) =>
     item.shipment === null ? [] : [item.shipment.id],
   );
@@ -183,32 +211,21 @@ export function DeliveryInTransit() {
   }
 
   function toggleSelectAll() {
+    if (isUpdatingCriteria) return;
     if (allVisibleSelected) clearSelection();
     else selectAllShipments(selectableShipments.map((shipment) => shipment.id));
   }
 
-  const hasActiveQuery = params.hasActiveFilters || params.hasActiveSearch;
-  const content: DeliveryContent = listQuery.isLoadingError
-    ? { kind: "error" }
-    : listQuery.isPending
-      ? { kind: "loading" }
-      : orders.length === 0
-        ? hasActiveQuery
-          ? {
-              isRefreshing: listQuery.isPlaceholderData,
-              kind: "filtered-empty",
-              reset: params.hasActiveFilters ? "all" : "search",
-            }
-          : emptyContent(orderablePresence)
-        : { isRefreshing: listQuery.isPlaceholderData, items: orders, kind: "ready" };
-
-  const isTrueEmpty = listTotal === 0 && !listQuery.isPlaceholderData && !hasActiveQuery;
-
-  const summaryData = summaryQuery.data;
-  const activeOrdersTotal =
-    summaryData === undefined ? undefined : Math.max(summaryData.activeOrdersCount, orders.length);
-  const chrome = collectionChrome({ baseTotal: activeOrdersTotal, hasQuery: hasActiveQuery });
-  const attention = summaryData?.attention ?? [];
+  const content = inTransitContent({ listState, orderablePresence, orders });
+  const chrome = collectionChrome({
+    baseTotal,
+    hasQuery: hasActiveQuery,
+    initialError: listState.base.kind === "error",
+  });
+  const summaryOwner = summaryErrorOwner({
+    listFailed: listState.base.kind === "error",
+    summaryFailed: summaryQuery.isLoadingError,
+  });
   const activeAttentionReason = toDeliveryAttentionReason(params.filter);
 
   const summaryLabels: DeliverySummaryLabels = {
@@ -248,12 +265,10 @@ export function DeliveryInTransit() {
     },
   };
 
-  const summaryCards = buildDeliverySummaryCards({
-    labels: summaryLabels,
-    locale,
-    summary: summaryData ?? null,
-    today,
-  });
+  const summaryCards =
+    summaryData === undefined
+      ? []
+      : buildDeliverySummaryCards({ labels: summaryLabels, locale, summary: summaryData, today });
 
   const nextShipmentCard = buildDeliveryNextShipmentCard({
     labels: {
@@ -295,11 +310,21 @@ export function DeliveryInTransit() {
     reveal.request({ id: nextShipmentCard.shipmentId, kind: "shipment" });
   }
 
+  const sidebarSummary: InTransitSidebarSummary =
+    summaryData !== undefined
+      ? { attention: summaryData.attention, kind: "ready", nextShipment: nextShipmentCard }
+      : summaryQuery.isLoadingError
+        ? { kind: "unavailable" }
+        : { kind: "loading" };
+  const impact = impactQuery.data?.items ?? [];
+  const showsSidebar =
+    chrome.showMetrics && (sidebarSummary.kind !== "unavailable" || impact.length > 0);
+
   function selectAttention(reason: InTransitAttentionReason) {
     params.setFilterAndClearSearch(IN_TRANSIT_ATTENTION_FILTER[reason]);
     setSearchResetKey((key) => key + 1);
 
-    const entry = attention.find((item) => item.reason === reason);
+    const entry = summaryData?.attention.find((item) => item.reason === reason);
     if (entry?.reason !== "unassigned_books" || entry.revealOrderId === null) return;
 
     reveal.request({ id: entry.revealOrderId, kind: "order" });
@@ -329,8 +354,9 @@ export function DeliveryInTransit() {
   return (
     <>
       <DeliveryInTransitView
+        activity={listState.activity}
         bulkBar={
-          selectedShipments.length > 0 ? (
+          selectedShipments.length > 0 && !isUpdatingCriteria ? (
             <DeliveryBulkBar
               bookCount={selectedBooksCount}
               onClear={clearSelection}
@@ -359,21 +385,21 @@ export function DeliveryInTransit() {
         onClearAll={clearAllAndFocusSearch}
         onClearSearch={clearSearchAndFocus}
         onGoToBooksToBuy={() => router.push("/books-to-buy")}
-        onLoadMore={() => void listQuery.fetchNextPage()}
-        onRetry={() => void listQuery.refetch()}
-        pagination={{
-          hasNextPage: listQuery.hasNextPage,
-          isFetchingNextPage: listQuery.isFetchingNextPage,
-          isFetchNextPageError: listQuery.isFetchNextPageError,
+        onLoadMore={() => {
+          if (listState.activity.canLoadMore) void listQuery.fetchNextPage();
         }}
+        onRetry={() => retryFailedQueries([listQuery, summaryQuery])}
         refetchError={
-          listQuery.isRefetchError
-            ? { isRetrying: listQuery.isRefetching, onRetry: () => void listQuery.refetch() }
+          listState.activity.refetchFailed
+            ? {
+                isRetrying: listState.activity.update === "refreshing",
+                onRetry: () => void listQuery.refetch(),
+              }
             : null
         }
         renderCard={renderCard}
         selectAll={
-          selectionMode && selectableShipments.length > 0
+          selectionMode && selectableShipments.length > 0 && !isUpdatingCriteria
             ? {
                 checked: selectAllChecked,
                 count: selectedShipments.length,
@@ -381,39 +407,47 @@ export function DeliveryInTransit() {
               }
             : undefined
         }
-        showToolbar={!isTrueEmpty}
+        showToolbar={chrome.showTools}
         sidebar={
-          chrome.showMetrics ? (
+          showsSidebar ? (
             <DeliveryInTransitSidebar
               activeAttentionReason={activeAttentionReason}
-              attention={attention}
-              impact={impactQuery.data?.items ?? []}
-              isLoading={summaryQuery.isPending}
-              nextShipment={nextShipmentCard}
+              impact={impact}
               onAttentionSelect={selectAttention}
               onRevealNextShipment={revealNextShipment}
               revealResetsFilters={nextShipmentNeedsReset}
+              summary={sidebarSummary}
             />
           ) : null
         }
         summary={
-          chrome.showMetrics ? (
-            <DeliverySummaryCards
-              cards={summaryCards}
-              isLoading={summaryQuery.isPending}
-              mobileAction={
-                <DeliveryOverviewPanel
-                  attention={{
-                    activeReason: activeAttentionReason,
-                    items: attention,
-                    onSelect: selectAttention,
-                  }}
-                  detailsTitle={tSummary("mobile.title")}
-                  isLoading={summaryQuery.isPending}
-                  summaryCards={summaryCards}
-                />
+          chrome.showMetrics && summaryOwner !== "collection" ? (
+            <SummaryError
+              state={
+                summaryOwner === "summary" ? { onRetry: () => void summaryQuery.refetch() } : null
               }
-            />
+            >
+              <DeliverySummaryCards
+                cards={summaryCards}
+                isLoading={summaryQuery.isPending}
+                mobileAction={
+                  <DeliveryOverviewPanel
+                    attention={
+                      summaryData === undefined
+                        ? undefined
+                        : {
+                            activeReason: activeAttentionReason,
+                            items: summaryData.attention,
+                            onSelect: selectAttention,
+                          }
+                    }
+                    detailsTitle={tSummary("mobile.title")}
+                    isLoading={summaryQuery.isPending}
+                    summaryCards={summaryCards}
+                  />
+                }
+              />
+            </SummaryError>
           ) : null
         }
         toolbar={
@@ -436,13 +470,7 @@ export function DeliveryInTransit() {
               },
               hasCriteria: hasActiveQuery,
               loadedOrders: orders.length,
-              status: collectionResultsStatus({
-                isError: listQuery.isError,
-                isFetching: listQuery.isFetching,
-                isFetchingNextPage: listQuery.isFetchingNextPage,
-                isPending: listQuery.isPending,
-                isPlaceholderData: listQuery.isPlaceholderData,
-              }),
+              status: contentResultsStatus(listState),
             }}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
@@ -511,7 +539,28 @@ export function DeliveryInTransit() {
   );
 }
 
-function emptyContent(orderablePresence: CollectionPresence): DeliveryContent {
+function emptyContent({
+  orderablePresence,
+  reason,
+}: {
+  orderablePresence: CollectionPresence;
+  reason: EmptyReason;
+}): DeliveryContent {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return { kind: "no-results", reason };
+    case "contextual":
+    case "initial":
+    case "neutral":
+      return firstOrderContent(orderablePresence);
+    default:
+      return assertNever(reason);
+  }
+}
+
+function firstOrderContent(orderablePresence: CollectionPresence): DeliveryContent {
   switch (orderablePresence.kind) {
     case "error":
       return { kind: "library-error", onRetry: orderablePresence.retry };
@@ -521,6 +570,33 @@ function emptyContent(orderablePresence: CollectionPresence): DeliveryContent {
       return orderablePresence.total === 0 ? { kind: "no-orderable" } : { kind: "empty" };
     default:
       return assertNever(orderablePresence);
+  }
+}
+
+function inTransitContent({
+  listState,
+  orderablePresence,
+  orders,
+}: {
+  listState: ResolvedContentState;
+  orderablePresence: CollectionPresence;
+  orders: DeliveryOrderCardModel[];
+}): DeliveryContent {
+  const { base } = listState;
+
+  switch (base.kind) {
+    case "empty":
+      return emptyContent({ orderablePresence, reason: base.reason });
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      return { items: orders, kind: "ready" };
+    default:
+      return assertNever(base);
   }
 }
 

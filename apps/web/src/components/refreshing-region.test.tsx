@@ -6,11 +6,23 @@ import { RefreshingRegion } from "./refreshing-region";
 
 const REGION_LABEL = "Results";
 
-function mountRegion({ className, isRefreshing }: { className?: string; isRefreshing: boolean }) {
+function mountRegion({
+  className,
+  dimmed,
+  interactionBlocked,
+  isRefreshing,
+}: {
+  className?: string;
+  dimmed?: boolean;
+  interactionBlocked?: boolean;
+  isRefreshing: boolean;
+}) {
   renderWithProviders(
     <RefreshingRegion
       aria-label={REGION_LABEL}
       className={className}
+      dimmed={dimmed}
+      interactionBlocked={interactionBlocked}
       isRefreshing={isRefreshing}
       role="region"
     >
@@ -44,6 +56,28 @@ describe("RefreshingRegion", () => {
   it("leaves the content interactive when not refreshing", () => {
     const region = mountRegion({ isRefreshing: false });
 
+    expect(region).not.toHaveAttribute("inert");
+  });
+
+  it("stays busy without dimming or blocking when the caller turns both off", () => {
+    const region = mountRegion({ dimmed: false, interactionBlocked: false, isRefreshing: true });
+
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(region).not.toHaveClass("opacity-60");
+    expect(region).not.toHaveAttribute("inert");
+  });
+
+  it("keeps blocking interaction when only the dimming is turned off", () => {
+    const region = mountRegion({ dimmed: false, isRefreshing: true });
+
+    expect(region).not.toHaveClass("opacity-60");
+    expect(region).toHaveAttribute("inert");
+  });
+
+  it("keeps dimming when only the interaction block is turned off", () => {
+    const region = mountRegion({ interactionBlocked: false, isRefreshing: true });
+
+    expect(region).toHaveClass("opacity-60");
     expect(region).not.toHaveAttribute("inert");
   });
 

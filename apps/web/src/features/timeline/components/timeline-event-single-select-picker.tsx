@@ -5,6 +5,8 @@ import type { Nullable, TimelineEventView } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
+import type { ResolvedContentState } from "@/lib/content-state";
+
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +15,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
 import { cn } from "@/lib/utils";
 
 import { useTimelineEvents } from "../api/use-timeline-events";
@@ -50,6 +54,13 @@ export function TimelineEventSingleSelectPicker({
   const items = (eventsQuery.data?.pages ?? [])
     .flatMap((page) => page.items)
     .filter((event) => !excludeIds.includes(event.id));
+  const pickerState = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters: false, hasSearch: search !== "" },
+    loadedCount: eventsQuery.data === undefined ? undefined : items.length,
+    pageCount: eventsQuery.data?.pages.length,
+    request: toContentRequest(eventsQuery),
+  });
 
   const { onScroll, scrollRef } = useInfiniteScroll({
     hasNextPage: eventsQuery.hasNextPage && !eventsQuery.isFetchNextPageError,
@@ -81,12 +92,11 @@ export function TimelineEventSingleSelectPicker({
         ref={scrollRef}
       >
         <PickerResults
-          isError={eventsQuery.isError && !eventsQuery.isFetchNextPageError}
-          isPending={eventsQuery.isPending}
           items={items}
           onRetry={() => void eventsQuery.refetch()}
           onSelect={onSelect}
           selectedId={selectedId}
+          state={pickerState}
         />
         {eventsQuery.isFetchingNextPage ? (
           <p className="py-2 text-center text-xs text-muted-foreground">{t("picker.loading")}</p>
@@ -113,71 +123,58 @@ export function TimelineEventSingleSelectPicker({
 }
 
 function PickerResults({
-  isError,
-  isPending,
   items,
   onRetry,
   onSelect,
   selectedId,
+  state,
 }: {
-  isError: boolean;
-  isPending: boolean;
   items: TimelineEventView[];
   onRetry: () => void;
   onSelect: (event: TimelineEventView) => void;
   selectedId: Nullable<string>;
+  state: ResolvedContentState;
 }) {
   const t = useTranslations("timeline");
 
-  if (isPending) {
-    return (
-      <div aria-busy aria-hidden className="flex flex-col gap-1">
-        {Array.from({ length: EVENT_PICKER.skeletonCount }, (_, index) => (
-          <div className="flex items-center gap-3 p-2" key={index}>
-            <Skeleton className="size-4 shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Skeleton className="h-3.5 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
+  switch (state.base.kind) {
+    case "empty":
+      return (
+        <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("picker.empty")}</p>
+      );
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return (
+        <div className="flex flex-col items-center gap-2 px-3 py-6 text-center" role="alert">
+          <p className="text-sm text-muted-foreground">{t("picker.error")}</p>
+          <Button onClick={onRetry} size="sm" type="button" variant="secondary">
+            {t("states.retry")}
+          </Button>
+        </div>
+      );
+    case "loading":
+      return <PickerSkeleton />;
+    case "ready":
+      return (
+        <RadioGroup
+          aria-label={t("picker.results")}
+          className="gap-1"
+          onValueChange={(nextId) => {
+            const event = items.find((item) => item.id === nextId);
+            if (event === undefined) return;
+            onSelect(event);
+          }}
+          value={selectedId ?? ""}
+        >
+          {items.map((event) => (
+            <PickerRow event={event} isSelected={selectedId === event.id} key={event.id} />
+          ))}
+        </RadioGroup>
+      );
+    default:
+      return assertNever(state.base);
   }
-
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center gap-2 px-3 py-6 text-center" role="alert">
-        <p className="text-sm text-muted-foreground">{t("picker.error")}</p>
-        <Button onClick={onRetry} size="sm" type="button" variant="secondary">
-          {t("states.retry")}
-        </Button>
-      </div>
-    );
-  }
-
-  if (items.length === 0) {
-    return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("picker.empty")}</p>
-    );
-  }
-
-  return (
-    <RadioGroup
-      aria-label={t("picker.results")}
-      className="gap-1"
-      onValueChange={(nextId) => {
-        const event = items.find((item) => item.id === nextId);
-        if (event === undefined) return;
-        onSelect(event);
-      }}
-      value={selectedId ?? ""}
-    >
-      {items.map((event) => (
-        <PickerRow event={event} isSelected={selectedId === event.id} key={event.id} />
-      ))}
-    </RadioGroup>
-  );
 }
 
 function PickerRow({ event, isSelected }: { event: TimelineEventView; isSelected: boolean }) {
@@ -213,5 +210,21 @@ function PickerRow({ event, isSelected }: { event: TimelineEventView; isSelected
         </span>
       </span>
     </Label>
+  );
+}
+
+function PickerSkeleton() {
+  return (
+    <div aria-busy aria-hidden className="flex flex-col gap-1">
+      {Array.from({ length: EVENT_PICKER.skeletonCount }, (_, index) => (
+        <div className="flex items-center gap-3 p-2" key={index}>
+          <Skeleton className="size-4 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-3.5 w-2/3" />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

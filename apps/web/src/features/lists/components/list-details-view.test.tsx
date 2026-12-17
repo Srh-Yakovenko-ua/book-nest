@@ -303,13 +303,13 @@ describe("ListDetailsView", () => {
     );
   });
 
-  it("explains how to fill an empty list on an account with books", async () => {
+  it("offers add books once, from the empty state alone, on an account with books", async () => {
     renderView([makeCustomListDetail({ books: { items: [] }, name: "Порожній список" })]);
 
     expect(await screen.findByText(messages.lists.details.empty.description)).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: messages.lists.details.empty.addBooks }),
-    ).not.toHaveLength(0);
+    ).toHaveLength(1);
   });
 
   it("offers the first book on an empty list when the account has no books", async () => {

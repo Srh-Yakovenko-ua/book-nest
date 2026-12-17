@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -17,6 +18,7 @@ import {
   within,
 } from "@/test-utils";
 
+import { dedicationKeys } from "../api/dedication-keys";
 import { makeDedicationBook, makeDedicationsSummary } from "../model/dedications.fixtures";
 import { DedicationsView } from "./dedications-view";
 
@@ -53,6 +55,8 @@ let genreCatalog: GenreView[];
 const copy = messages.dedications;
 
 const COLLECTION = messages.common.collection;
+
+const CONTENT_STATE = messages.common.contentState;
 
 const FILTERS = messages.common.filters;
 
@@ -277,8 +281,19 @@ describe("DedicationsView", () => {
     respondToList = () => pageResponse({ items: [], totalCount: 0 });
     renderView("?filter=favorites");
 
+    expect(await screen.findByText(CONTENT_STATE.filters.title)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CONTENT_STATE.resetFilters })).toBeInTheDocument();
+  });
+
+  it("offers to clear all criteria when a search and a filter exclude everything together", async () => {
+    respondToList = () => pageResponse({ items: [], totalCount: 0 });
+    renderView("?filter=favorites&search=mria");
+
     expect(await screen.findByText(copy.noResults.title)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: FILTERS.clearAll })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: CONTENT_STATE.clearAllCriteria }));
+
+    await waitFor(() => expect(listUrls().at(-1)).toContain("filter=all"));
+    expect(listUrls().at(-1)).not.toContain("q=");
   });
 
   it("shows the error state when the list request fails", async () => {
@@ -289,14 +304,50 @@ describe("DedicationsView", () => {
     expect(screen.getByRole("button", { name: /Спробувати ще раз/ })).toBeInTheDocument();
   });
 
-  it("keeps the search, sort and filters reachable when the first load fails", async () => {
+  it("keeps the search, sort and filters reachable when the first load fails with a filter applied", async () => {
     respondToList = () => jsonResponse({ message: "boom" }, 500);
-    renderView();
+    renderView("?filter=favorites");
 
     expect(await screen.findByText("Не вдалося завантажити присвяти")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: COLLECTION.sort.label })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: FILTERS.trigger })).toBeInTheDocument();
+  });
+
+  it("hides the toolbar and keeps the summary when the first load fails without criteria", async () => {
+    respondToList = () => jsonResponse({ message: "boom" }, 500);
+    renderView();
+
+    expect(await screen.findByText("Не вдалося завантажити присвяти")).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(
+      screen.queryByRole("textbox", { name: copy.toolbar.searchLabel }),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText("Усього присвят")).toBeInTheDocument();
+  });
+
+  it("shows one collection error and retries both requests when the list and the summary fail", async () => {
+    respondToList = () => jsonResponse({ message: "boom" }, 500);
+    respondToSummary = () => jsonResponse({ message: "boom" }, 500);
+    const { queryClient } = renderView();
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(dedicationKeys.summary)?.status).toBe("error"),
+    );
+    expect(await screen.findByText("Не вдалося завантажити присвяти")).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+
+    respondToList = () => pageResponse({ items: [makeDedicationBook()] });
+    respondToSummary = () => jsonResponse(makeDedicationsSummary({ totalCount: 24 }));
+    await userEvent.click(screen.getByRole("button", { name: copy.error.retry }));
+
+    expect(await screen.findByText("Останнє бажання")).toBeInTheDocument();
+    const totalCard = (await screen.findByText("Усього присвят")).closest(
+      '[data-slot="stat-card"]',
+    );
+    if (!(totalCard instanceof HTMLElement)) throw new Error("total dedications card not found");
+    expect(within(totalCard).getByText("24")).toBeInTheDocument();
   });
 
   it("renders the statistics from the summary, not from the current page", async () => {
@@ -321,11 +372,11 @@ describe("DedicationsView", () => {
     expect(screen.getAllByText("—")).toHaveLength(2);
   });
 
-  it("shows the all-shown label without a sentinel while a single page covers the results", async () => {
+  it("keeps the footer quiet and asks for nothing more while a single page covers the results", async () => {
     renderView();
 
     await screen.findByText("Останнє бажання");
-    expect(screen.getByText("Усі присвяти показано")).toBeInTheDocument();
+    expect(screen.queryByText(copy.allShown)).not.toBeInTheDocument();
 
     viewport.enterViewport();
     await waitFor(() => expect(listUrls()).toHaveLength(1));
@@ -381,16 +432,37 @@ describe("DedicationsView", () => {
 
     await waitFor(() => expect(listUrls().length).toBeGreaterThan(1));
     expect(listUrls().some((url) => url.includes("pageNumber=2"))).toBe(true);
+    expect(await screen.findByText(copy.allShown)).toBeInTheDocument();
   });
 
-  it("still renders the summary cards with fallback values when the summary request fails", async () => {
+  it("shows one summary error instead of zero counts when the summary request fails", async () => {
     respondToSummary = () => jsonResponse({ message: "boom" }, 500);
     renderView();
 
     expect(await screen.findByText("Останнє бажання")).toBeInTheDocument();
-    expect(screen.getByText("Усього присвят")).toBeInTheDocument();
-    expect(screen.getByText("Топ жанр")).toBeInTheDocument();
-    expect(screen.getAllByText("—")).toHaveLength(2);
+    expect(await screen.findByText(messages.common.summaryError.title)).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(document.querySelectorAll('[data-slot="stat-card"]')).toHaveLength(0);
+    expect(screen.queryByText("Усього присвят")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.toolbar.searchLabel })).toBeInTheDocument();
+  });
+
+  it("keeps the loaded summary and shows one refresh notice when a summary refetch fails", async () => {
+    respondToSummary = () => jsonResponse(makeDedicationsSummary({ totalCount: 24 }));
+    const { queryClient } = renderView();
+    const totalCard = (await screen.findByText("Усього присвят")).closest(
+      '[data-slot="stat-card"]',
+    );
+    if (!(totalCard instanceof HTMLElement)) throw new Error("total dedications card not found");
+    expect(within(totalCard).getByText("24")).toBeInTheDocument();
+
+    respondToSummary = () => jsonResponse({ message: "boom" }, 500);
+    await act(() => queryClient.refetchQueries({ queryKey: dedicationKeys.summary }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(within(totalCard).getByText("24")).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
   });
 
   it("still separates no-results from empty when the summary request fails", async () => {
@@ -398,7 +470,7 @@ describe("DedicationsView", () => {
     respondToList = () => pageResponse({ items: [], totalCount: 0 });
     renderView("?filter=favorites");
 
-    expect(await screen.findByText(copy.noResults.title)).toBeInTheDocument();
+    expect(await screen.findByText(CONTENT_STATE.filters.title)).toBeInTheDocument();
     expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
   });
 

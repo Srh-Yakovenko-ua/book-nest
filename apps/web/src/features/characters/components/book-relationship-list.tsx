@@ -10,6 +10,7 @@ import type {
   RelationshipListAuthoringActions,
   RelationshipScope,
 } from "@/features/character-relationships";
+import type { ContentVisibility } from "@/lib/content-state";
 
 import { RelationshipList } from "@/features/character-relationships";
 import { assertNever } from "@/lib/assert-never";
@@ -25,6 +26,7 @@ type BookRelationshipListProps = {
   onAddCharacter: () => void;
   onRetryAvailability: () => void;
   scope: BookRelationshipScope;
+  visibility: ContentVisibility;
 };
 
 export function BookRelationshipList({
@@ -34,6 +36,7 @@ export function BookRelationshipList({
   onAddCharacter,
   onRetryAvailability,
   scope,
+  visibility,
 }: BookRelationshipListProps) {
   const t = useTranslations("characters");
 
@@ -68,6 +71,7 @@ export function BookRelationshipList({
       emptyScope={toEmptyScope()}
       onCreate={creation === "available" ? actions.onCreate : undefined}
       scope={scope}
+      visibility={visibility}
     />
   );
 }

@@ -33,7 +33,7 @@ export function useGraphNetworkUnfilteredScope({
     data: query.data,
     isError: query.isError,
     isRefreshing: query.isFetching,
-    isSettled: query.isSuccess && !query.isPlaceholderData,
+    isSettled: (query.isSuccess || query.isRefetchError) && !query.isPlaceholderData,
     retry: () => void query.refetch(),
   });
 }

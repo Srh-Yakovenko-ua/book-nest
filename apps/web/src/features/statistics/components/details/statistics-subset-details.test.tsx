@@ -71,18 +71,19 @@ const SECOND_PAGE: ReadingStatisticsCompletedReadsSubsetPage = {
 
 let firstPageResponse: () => Promise<Response> = () => Promise.resolve(jsonResponse(FIRST_PAGE));
 
+let secondPageResponse: () => Promise<Response> = () => Promise.resolve(jsonResponse(SECOND_PAGE));
+
 const fetchMock = vi.fn((input: RequestInfo | URL) => {
   const url = new URL(String(input), "http://localhost");
   if (url.pathname !== SUBSET_PATH) {
     return Promise.reject(new Error(`unexpected fetch ${url.pathname}`));
   }
-  return url.searchParams.get("cursor") === "page-2"
-    ? Promise.resolve(jsonResponse(SECOND_PAGE))
-    : firstPageResponse();
+  return url.searchParams.get("cursor") === "page-2" ? secondPageResponse() : firstPageResponse();
 });
 
 beforeEach(() => {
   firstPageResponse = () => Promise.resolve(jsonResponse(FIRST_PAGE));
+  secondPageResponse = () => Promise.resolve(jsonResponse(SECOND_PAGE));
   vi.stubGlobal("innerWidth", 1280);
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -171,6 +172,28 @@ describe("StatisticsSubsetDetails", () => {
         publisherId: statisticsIds.publisherId,
       },
     ]);
+  });
+
+  it("keeps the loaded reads and retries only the next page from the footer when it fails", async () => {
+    const user = userEvent.setup();
+    secondPageResponse = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    renderSubset();
+
+    await user.click(await screen.findByRole("button", { name: text.bucket.loadMore }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      messages.common.contentState.loadMoreError,
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText(text.subset.error)).not.toBeInTheDocument();
+
+    secondPageResponse = () => Promise.resolve(jsonResponse(SECOND_PAGE));
+    await user.click(screen.getByRole("button", { name: text.bucket.retry }));
+
+    expect(await screen.findByText("Найдальший берег")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(subsetRequests().filter((request) => !("cursor" in request))).toHaveLength(1);
   });
 
   it("offers a retry when the subset fails to load", async () => {

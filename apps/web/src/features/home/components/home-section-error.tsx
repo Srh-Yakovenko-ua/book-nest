@@ -1,21 +1,28 @@
+import type { Nullable } from "@app/shared";
+import type { Ref } from "react";
+
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
-type HomeSectionErrorProps = {
+export type HomeSectionRetry = {
+  buttonRef: Ref<HTMLButtonElement>;
   isRetrying: boolean;
   onRetry: () => void;
-  retryLabel: string;
+};
+
+type HomeSectionErrorProps = {
+  retry: Nullable<LabelledHomeSectionRetry>;
   title: string;
 };
 
-export function HomeSectionError({
-  isRetrying,
-  onRetry,
-  retryLabel,
-  title,
-}: HomeSectionErrorProps) {
+type LabelledHomeSectionRetry = HomeSectionRetry & { label: string };
+
+export function HomeSectionError({ retry, title }: HomeSectionErrorProps) {
   return (
-    <div className="flex flex-1 flex-col items-start justify-center gap-2" role="alert">
+    <div
+      className="flex flex-1 flex-col items-start justify-center gap-2"
+      role={retry === null ? undefined : "alert"}
+    >
       <p className="flex items-start gap-2 text-sm text-foreground">
         <UiIcon
           aria-hidden
@@ -25,10 +32,21 @@ export function HomeSectionError({
         />
         {title}
       </p>
-      <Button loading={isRetrying} onClick={onRetry} size="sm" variant="secondary">
-        <UiIcon aria-hidden name="refresh" size={14} />
-        {retryLabel}
-      </Button>
+      {retry === null ? null : <HomeSectionRetryButton {...retry} />}
     </div>
+  );
+}
+
+function HomeSectionRetryButton({
+  buttonRef,
+  isRetrying,
+  label,
+  onRetry,
+}: LabelledHomeSectionRetry) {
+  return (
+    <Button loading={isRetrying} onClick={onRetry} ref={buttonRef} size="sm" variant="secondary">
+      <UiIcon aria-hidden name="refresh" size={14} />
+      {label}
+    </Button>
   );
 }

@@ -5,12 +5,7 @@ import type { BookView, Nullable } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import type { SummaryCard } from "@/components/catalog/summary-cards";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
-
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
-import { SummaryCards } from "@/components/catalog/summary-cards";
-import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { BOOK_CREATE_PATH, useLibraryPresence } from "@/features/books";
@@ -19,7 +14,14 @@ import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 import { facetOptionsStatus } from "@/lib/filters/facet-options";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
@@ -37,11 +39,11 @@ import { DedicationModal } from "./dedication-modal";
 import { DedicationsContent } from "./dedications-content";
 import { DedicationsOverviewPanel } from "./dedications-overview-panel";
 import { DedicationsSidebar } from "./dedications-sidebar";
+import { DedicationsSummaryCards, useDedicationsSummaryCards } from "./dedications-summary-cards";
 import { DedicationsToolbar } from "./dedications-toolbar";
 
 const DEDICATIONS_PAGE = {
   addFirstBookHref: BOOK_CREATE_PATH,
-  mobileTileCount: 3,
 } as const;
 
 export function DedicationsView() {
@@ -66,108 +68,45 @@ export function DedicationsView() {
   const books = (dedications.data?.pages ?? []).flatMap((page) => page.items);
   const activeBook =
     openedBook === null ? null : (books.find((book) => book.id === openedBook.id) ?? openedBook);
-  const listTotal = dedications.isPlaceholderData
-    ? undefined
-    : dedications.data?.pages[0]?.totalCount;
-  const chrome = collectionChrome({
-    baseTotal: summary.data?.totalCount ?? (query.hasActiveFilters ? undefined : listTotal),
-    hasQuery: query.hasActiveFilters,
+  const currentFirstPage = dedications.isPlaceholderData ? undefined : dedications.data?.pages[0];
+  const baseTotal =
+    query.hasActiveFilters || currentFirstPage === undefined
+      ? summary.data?.totalCount
+      : currentFirstPage.totalCount;
+  const listState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: query.hasFiltersBesidesSearch, hasSearch: query.hasActiveSearch },
+    loadedCount: dedications.data === undefined ? undefined : books.length,
+    pageCount: dedications.data?.pages.length,
+    request: toContentRequest(dedications),
   });
-  const showMetrics = !dedications.isLoadingError && chrome.showMetrics;
+  const listFailed = listState.base.kind === "error";
+  const chrome = collectionChrome({
+    baseTotal,
+    hasQuery: query.hasActiveFilters,
+    initialError: listFailed,
+  });
+  const summaryOwner = summaryErrorOwner({ listFailed, summaryFailed: summary.isLoadingError });
+  const showSummary = chrome.showMetrics && summaryOwner !== "collection";
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
   const genreName = (key: string) =>
     genreNameByKey.get(key) ?? (genres.isPending ? tCommon("loading") : tUnavailable("genre"));
-  const total = summary.data?.totalCount ?? 0;
-  const favorites = summary.data?.favoriteCount ?? 0;
-  const finished = summary.data?.finishedCount ?? 0;
-  const unfinished = summary.data?.unfinishedCount ?? 0;
-  const authorsCount = summary.data?.authorsCount;
-  const topGenre = summary.data?.topGenre ?? null;
-  const topAuthor = summary.data?.topAuthor ?? null;
-
-  const mobileLabels = (
-    key: "favorites" | "fromFinished" | "topAuthor" | "topGenre" | "total",
-  ) => ({
-    compact: t(`summary.mobile.compact.${key}`),
-    detailed: t(`summary.mobile.detailed.${key}`),
-  });
-
-  const summaryCards: SummaryCard[] = [
-    {
-      icon: "quote",
-      iconTone: "primary",
-      label: t("summary.total"),
-      microfact:
-        authorsCount === undefined
-          ? undefined
-          : t("summary.authorsMicrofact", { count: authorsCount }),
-      mobileLabels: mobileLabels("total"),
-      unit: t("summary.unit", { count: total }),
-      value: total,
-    },
-    {
-      icon: "heart",
-      iconTone: "favorite",
-      label: t("summary.favorites"),
-      microfact:
-        total > 0
-          ? t("summary.favoritesMicrofact", { percent: Math.round((favorites / total) * 100) })
-          : undefined,
-      mobileLabels: mobileLabels("favorites"),
-      unit: t("summary.unit", { count: favorites }),
-      value: favorites,
-    },
-    {
-      icon: "check-circle",
-      iconTone: "success",
-      label: t("summary.fromFinished"),
-      microfact:
-        unfinished > 0
-          ? t("summary.fromUnfinishedMicrofact", { count: unfinished })
-          : t("summary.fromUnfinishedMicrofactNone"),
-      mobileLabels: mobileLabels("fromFinished"),
-      unit: t("summary.unit", { count: finished }),
-      value: finished,
-    },
-    {
-      icon: "tag",
-      iconTone: "genre",
-      label: t("summary.topGenre"),
-      microfact:
-        topGenre === null ? undefined : t("summary.topGenreMicrofact", { count: topGenre.count }),
-      mobileLabels: mobileLabels("topGenre"),
-      value:
-        topGenre === null
-          ? t("summary.empty")
-          : (genreNameByKey.get(topGenre.genre) ?? topGenre.genre),
-      valueClassName: "text-lg leading-snug line-clamp-2",
-    },
-    {
-      icon: "user",
-      iconTone: "info",
-      label: t("summary.topAuthor"),
-      microfact:
-        topAuthor === null
-          ? undefined
-          : t("summary.topAuthorMicrofact", { count: topAuthor.count }),
-      mobileLabels: mobileLabels("topAuthor"),
-      value: topAuthor === null ? t("summary.empty") : topAuthor.name,
-      valueClassName: "text-lg leading-snug line-clamp-2",
-    },
-  ];
-
-  const mobileSummaryCards = summaryCards.slice(0, DEDICATIONS_PAGE.mobileTileCount);
-
-  const loadMoreState: InfiniteScrollState = dedications.isFetchNextPageError
-    ? "error"
-    : dedications.isFetchingNextPage
-      ? "loading"
-      : dedications.hasNextPage
-        ? "idle"
-        : "none";
+  const summaryCards = useDedicationsSummaryCards({ genreNameByKey, summary: summary.data });
 
   const onChooseBook = () => setPickerOpen(true);
+
+  function retryDedications() {
+    if (summaryOwner === "collection") {
+      retryFailedQueries([dedications, summary]);
+      return;
+    }
+    void dedications.refetch();
+  }
+
+  function loadMoreDedications() {
+    if (listState.activity.canLoadMore) void dedications.fetchNextPage();
+  }
 
   function clearAll() {
     setSearchResetKey((key) => key + 1);
@@ -198,19 +137,24 @@ export function DedicationsView() {
         </p>
       </header>
 
-      {showMetrics ? (
-        <SummaryCards
+      {showSummary ? (
+        <DedicationsSummaryCards
           cards={summaryCards}
+          isError={summary.isLoadingError}
           isLoading={summary.isPending}
           mobileAction={
             <DedicationsOverviewPanel
               isLoading={summary.isPending}
               onChooseBook={onChooseBook}
-              summaryCards={summaryCards}
+              summaryCards={summary.isLoadingError ? null : summaryCards}
             />
           }
-          mobileCards={mobileSummaryCards}
-          mobileLayout="compact"
+          onRetry={() => void summary.refetch()}
+          refetchError={
+            summary.isRefetchError
+              ? { isRetrying: summary.isRefetching, onRetry: () => void summary.refetch() }
+              : null
+          }
         />
       ) : null}
 
@@ -240,14 +184,14 @@ export function DedicationsView() {
             query={query}
             quickCounts={{ counts: quickCounts.data, pending: quickCounts.isPending }}
             results={{
-              counts: dedications.isLoadingError
+              counts: listFailed
                 ? {}
                 : {
-                    baseTotal: summary.data?.totalCount,
+                    baseTotal,
                     filteredTotal: dedications.data?.pages[0]?.totalCount,
-                    loadedCount: books.length,
+                    loadedCount: dedications.data === undefined ? undefined : books.length,
                   },
-              status: collectionResultsStatus(dedications),
+              status: contentResultsStatus(listState),
             }}
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
@@ -264,9 +208,9 @@ export function DedicationsView() {
         >
           <RefetchErrorBanner
             state={
-              dedications.isRefetchError
+              listState.activity.refetchFailed
                 ? {
-                    isRetrying: dedications.isRefetching,
+                    isRetrying: listState.activity.update === "refreshing",
                     onRetry: () => void dedications.refetch(),
                   }
                 : null
@@ -274,11 +218,6 @@ export function DedicationsView() {
           />
           <DedicationsContent
             books={books}
-            hasActiveFilters={query.hasActiveFilters}
-            hasFiltersBesidesSearch={query.hasFiltersBesidesSearch}
-            isError={dedications.isLoadingError}
-            isPending={dedications.isPending}
-            isPlaceholderData={dedications.isPlaceholderData}
             libraryPresence={withPresenceRetry({
               presence: libraryPresence,
               wrapRetry: withRetryFocus,
@@ -287,22 +226,15 @@ export function DedicationsView() {
             onChooseBook={onChooseBook}
             onClearAll={clearAllFromNoResults}
             onClearSearch={clearSearchFromNoResults}
+            onLoadMore={loadMoreDedications}
             onOpenDedication={setOpenedBook}
-            onRetry={withRetryFocus(() => void dedications.refetch())}
+            onRetry={withRetryFocus(retryDedications)}
             retryButtonRef={retryButtonRef}
+            state={listState}
             view={query.state.view}
           />
-          {books.length === 0 || dedications.isLoadingError ? null : (
-            <InfiniteScrollFooter
-              allShownLabel={t("allShown")}
-              className="text-center"
-              errorLabel={t("loadMoreError")}
-              onLoadMore={() => void dedications.fetchNextPage()}
-              state={loadMoreState}
-            />
-          )}
         </section>
-        {showMetrics ? <DedicationsSidebar onChooseBook={onChooseBook} /> : null}
+        {chrome.showMetrics ? <DedicationsSidebar onChooseBook={onChooseBook} /> : null}
       </div>
 
       {activeBook === null ? null : (

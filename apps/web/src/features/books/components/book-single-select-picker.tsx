@@ -10,6 +10,7 @@ import type { SingleSelectPickerLabels } from "@/components/single-select-picker
 import { BookThumb } from "@/components/book-thumb";
 import { SingleSelectPicker } from "@/components/single-select-picker";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { toContentRequest } from "@/lib/content-state";
 import { BooksControllerListSort } from "@/shared/api/generated/model";
 
 import type { BookSelectOption } from "../model/book-select-option";
@@ -56,16 +57,7 @@ export function BookSingleSelectPicker({
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, BOOK_SINGLE_SELECT_PICKER.searchDebounceMs);
 
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isError,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isPending,
-    isPlaceholderData,
-  } = useLibraryBooks(searchParams(baseParams, debouncedSearch), {
+  const query = useLibraryBooks(searchParams(baseParams, debouncedSearch), {
     retention: LIBRARY_BOOKS_RETENTION.whole,
   });
 
@@ -86,16 +78,13 @@ export function BookSingleSelectPicker({
       )}
       required={required}
       results={{
-        fetchNextPage,
-        hasNextPage,
-        isError,
-        isFetchingNextPage,
-        isFetchNextPageError,
-        isPending,
-        isPlaceholderData,
-        items: (data?.pages ?? [])
+        fetchNextPage: query.fetchNextPage,
+        items: query.data?.pages
           .flatMap((page) => page.items)
           .filter((book) => !excludedBookIds.includes(book.id)),
+        pageCount: query.data?.pages.length,
+        refetch: query.refetch,
+        request: toContentRequest(query),
       }}
       search={search}
       staleResultsClassName="[&_[data-slot=book-thumb]]:opacity-40"

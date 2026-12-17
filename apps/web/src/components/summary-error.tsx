@@ -18,6 +18,7 @@ export type SummaryErrorState = {
 };
 
 type SummaryErrorCardProps = {
+  description?: string;
   onRetry: () => void;
   retryButtonRef?: Ref<HTMLButtonElement>;
   retryLabel?: string;
@@ -28,6 +29,7 @@ type SummaryErrorCardProps = {
 type SummaryErrorContentProps = {
   children: ReactNode;
   className?: string;
+  description?: string;
   regionLabel?: string;
   retryLabel?: string;
   state: Nullable<SummaryErrorState>;
@@ -54,6 +56,7 @@ export function SummaryError({ variant = "standalone", ...props }: SummaryErrorP
 function EmbeddedSummaryError({
   children,
   className,
+  description,
   regionLabel,
   retryLabel,
   state,
@@ -68,7 +71,12 @@ function EmbeddedSummaryError({
       {state === null ? (
         children
       ) : (
-        <SummaryErrorCard onRetry={state.onRetry} retryLabel={retryLabel} title={title} />
+        <SummaryErrorCard
+          description={description}
+          onRetry={state.onRetry}
+          retryLabel={retryLabel}
+          title={title}
+        />
       )}
     </div>
   );
@@ -77,6 +85,7 @@ function EmbeddedSummaryError({
 function StandaloneSummaryError({
   children,
   className,
+  description,
   regionLabel,
   retryLabel,
   state,
@@ -97,6 +106,7 @@ function StandaloneSummaryError({
         children
       ) : (
         <SummaryErrorCard
+          description={description}
           onRetry={withRetryFocus(state.onRetry)}
           retryButtonRef={retryButtonRef}
           retryLabel={retryLabel}
@@ -109,6 +119,7 @@ function StandaloneSummaryError({
 }
 
 function SummaryErrorCard({
+  description,
   onRetry,
   retryButtonRef,
   retryLabel,
@@ -127,7 +138,7 @@ function SummaryErrorCard({
         <p className="text-sm font-semibold text-ink" id={titleId}>
           {title ?? t("title")}
         </p>
-        <p className="text-xs text-muted-foreground">{t("description")}</p>
+        <p className="text-xs text-muted-foreground">{description ?? t("description")}</p>
       </div>
       <Button
         aria-describedby={titleId}

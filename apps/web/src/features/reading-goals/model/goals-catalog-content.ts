@@ -1,16 +1,14 @@
 import type { Nullable, ReadingGoalListItem } from "@app/shared";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 import type { CollectionPresence } from "@/lib/collection-presence";
+import type { ContentActivity, EmptyReason, ResolvedContentState } from "@/lib/content-state";
 
 import { assertNever } from "@/lib/assert-never";
 
 import type { GoalsStatus } from "./goals-query";
 
-import { resolveGoalCursorContent } from "./goal-cursor-content";
-
 export type GoalsCatalogContent =
-  | { footer: InfiniteScrollState; goals: ReadingGoalListItem[]; kind: "goals" }
+  | { activity: ContentActivity; goals: ReadingGoalListItem[]; kind: "goals" }
   | { kind: "empty" }
   | { kind: "error" }
   | { kind: "filtered-empty"; status: GoalsStatus }
@@ -19,49 +17,43 @@ export type GoalsCatalogContent =
 
 type GoalsCatalogSnapshot = {
   goals: ReadingGoalListItem[];
-  hasNextPage: boolean;
-  isError: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
   presence: CollectionPresence;
+  state: ResolvedContentState;
   status: Nullable<GoalsStatus>;
 };
 
 export function resolveGoalsCatalogContent({
   goals,
   presence,
+  state: { activity, base },
   status,
-  ...cursor
 }: GoalsCatalogSnapshot): GoalsCatalogContent {
-  const content = resolveGoalCursorContent({ ...cursor, items: goals });
-
-  if (content.kind === "items") {
-    return { footer: content.footer, goals: content.items, kind: "goals" };
+  switch (base.kind) {
+    case "empty":
+      return resolveEmptyGoals({ presence, reason: base.reason, status });
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      return { activity, goals, kind: "goals" };
+    default:
+      return assertNever(base);
   }
-  if (content.kind === "empty") {
-    return status === null ? { kind: "empty" } : resolveFilteredEmpty({ presence, status });
-  }
-  return content;
 }
 
-function resolveFilteredEmpty({
+function resolveEmptyGoals({
   presence,
+  reason,
   status,
 }: {
   presence: CollectionPresence;
-  status: GoalsStatus;
+  reason: EmptyReason;
+  status: Nullable<GoalsStatus>;
 }): GoalsCatalogContent {
-  switch (presence.kind) {
-    case "error":
-      return { kind: "filtered-empty", status };
-    case "pending":
-      return { kind: "loading" };
-    case "ready":
-      return presence.total === 0
-        ? { kind: "no-goals-filtered", status }
-        : { kind: "filtered-empty", status };
-    default:
-      return assertNever(presence);
-  }
+  if (status === null) return { kind: "empty" };
+  if (reason === "initial") return { kind: "no-goals-filtered", status };
+  return presence.kind === "pending" ? { kind: "loading" } : { kind: "filtered-empty", status };
 }

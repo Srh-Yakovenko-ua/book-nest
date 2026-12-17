@@ -9,16 +9,16 @@ import { useRef, useState } from "react";
 
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Button } from "@/components/ui/button";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import { contentResultsStatus } from "@/lib/collection-results";
+import { retryFailedQueries, summaryErrorOwner } from "@/lib/content-state";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
-
-import type { TagsListState } from "../model/tags-list-state";
 
 import { useTagsCatalog } from "../api/use-tags-catalog";
 import { useTagsFacets } from "../api/use-tags-facets";
@@ -66,7 +66,7 @@ export function TagsView() {
     criteria: {
       filter: query.state.filter,
       hasAdvancedFilters: query.state.type.length > 0 || query.state.color.length > 0,
-      hasContextualCriteria: query.hasContextualCriteria,
+      hasSearch: query.hasActiveSearch,
     },
     globalCounts:
       summary.data === undefined
@@ -77,18 +77,35 @@ export function TagsView() {
           },
   });
 
+  const { activity } = listState.content;
   const hasQuery = query.hasContextualCriteria || query.state.filter !== TAG_QUICK_FILTER_DEFAULT;
-  const chrome = collectionChrome({ baseTotal: summary.data?.totalTagsCount, hasQuery });
-  const showHeaderAction = chrome.showMetrics || listState.kind !== "first-use";
+  const catalogFailed = listState.catalog.kind === "error";
+  const isFirstUse =
+    listState.catalog.kind === "empty" && listState.catalog.variant === "first-use";
+  const summaryOwner = summaryErrorOwner({
+    listFailed: catalogFailed,
+    summaryFailed: summary.isLoadingError,
+  });
+  const chrome = collectionChrome({
+    baseTotal: summary.data?.totalTagsCount,
+    hasQuery,
+    initialError: catalogFailed,
+  });
+  const showHeaderAction = !isFirstUse;
+  const showSummary = chrome.showMetrics && summaryOwner !== "collection";
+  const showsToolbarSkeleton =
+    !hasCatalogSettled && listState.catalog.kind === "loading" && catalog.data === undefined;
+  const showsResultsToolbar =
+    !showsToolbarSkeleton && chrome.showTools && !(isFirstUse && !hasQuery);
   const results: TagsResults = {
-    counts: catalog.isLoadingError
+    counts: catalogFailed
       ? {}
       : {
           baseTotal: summary.data?.totalTagsCount,
           filteredTotal: catalog.data?.pages.at(-1)?.totalCount,
           loadedCount: catalog.data?.pages.reduce((count, page) => count + page.items.length, 0),
         },
-    status: collectionResultsStatus(catalog),
+    status: contentResultsStatus(listState.content),
   };
 
   function clearAll() {
@@ -101,7 +118,7 @@ export function TagsView() {
   }
 
   function loadMore() {
-    if (!catalog.hasNextPage || catalog.isFetchingNextPage) return;
+    if (!activity.canLoadMore) return;
     void catalog.fetchNextPage();
   }
 
@@ -131,8 +148,16 @@ export function TagsView() {
         ) : null}
       </header>
 
-      {chrome.showMetrics ? (
+      {showSummary ? (
         <>
+          <RefetchErrorBanner
+            className="py-1.5"
+            state={
+              summary.isRefetchError
+                ? { isRetrying: summary.isFetching, onRetry: () => void summary.refetch() }
+                : null
+            }
+          />
           <TagsSummaryCards
             cards={summaryCards}
             onRetry={() => void summary.refetch()}
@@ -149,7 +174,7 @@ export function TagsView() {
         </>
       ) : null}
 
-      {toolbarSlot(listState)}
+      {toolbarSlot()}
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-6">
         <section
@@ -159,8 +184,19 @@ export function TagsView() {
           <h2 className="sr-only" id="tags-catalog-title" ref={catalogHeadingRef} tabIndex={-1}>
             {t("catalog.title")}
           </h2>
+          <RefetchErrorBanner
+            state={
+              activity.refetchFailed
+                ? {
+                    isRetrying: activity.update === "refreshing",
+                    onRetry: () => void catalog.refetch(),
+                  }
+                : null
+            }
+          />
           <TagsCatalog
             firstTagButtonRef={showHeaderAction ? null : createButtonRef}
+            loadingAnnouncer={showsToolbarSkeleton || showsResultsToolbar ? "toolbar" : "content"}
             onAddTag={() => setDialog({ kind: "add" })}
             onClearAll={() => {
               clearAll();
@@ -173,10 +209,10 @@ export function TagsView() {
             onDeleteTag={(tag) => setDialog({ kind: "delete", tag })}
             onEditTag={(tag) => setDialog({ kind: "edit", tag })}
             onLoadMore={loadMore}
-            onRetry={withRetryFocus(() => void catalog.refetch())}
+            onRetry={withRetryFocus(() => retryFailedQueries([catalog, summary]))}
             onShowAll={() => query.setFilter("all")}
             retryButtonRef={retryButtonRef}
-            state={listState}
+            state={listState.catalog}
             view={query.state.view}
           />
         </section>
@@ -198,8 +234,8 @@ export function TagsView() {
     </div>
   );
 
-  function toolbarSlot(state: TagsListState): ReactNode {
-    if (!hasCatalogSettled && state.kind === "loading" && catalog.data === undefined) {
+  function toolbarSlot(): ReactNode {
+    if (showsToolbarSkeleton) {
       return (
         <CollectionToolbarSkeleton
           filters
@@ -212,7 +248,7 @@ export function TagsView() {
         />
       );
     }
-    if (state.kind === "first-use" && !hasQuery) return null;
+    if (!showsResultsToolbar) return null;
     return (
       <TagsToolbar
         focusFallbackRef={catalogHeadingRef}

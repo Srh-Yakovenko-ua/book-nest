@@ -8,15 +8,18 @@ import { useEffect, useRef } from "react";
 
 import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 
+import { CollectionResultsStatus } from "@/components/catalog/collection-results-status";
 import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
 import { EmptyState } from "@/components/empty-state";
 import { UiIcon } from "@/components/icons";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { assertNever } from "@/lib/assert-never";
+import { contentResultsStatus } from "@/lib/collection-results";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +28,7 @@ import type { GoalCursorContent } from "../model/goal-cursor-content";
 import type { GoalBooksScope } from "../model/goal-detail-query";
 
 import { useGoalBooks } from "../api/use-goal-books";
-import { resolveGoalCursorContent } from "../model/goal-cursor-content";
+import { goalCursorCounts, resolveGoalCursorContent } from "../model/goal-cursor-content";
 import { GoalBookRow, GoalBookRowSkeleton } from "./goal-book-row";
 
 const GOAL_BOOKS_TAB = {
@@ -37,6 +40,7 @@ const GOAL_BOOKS_TAB = {
 type GoalBooksContentProps = {
   content: GoalCursorContent<ReadingGoalBookView>;
   onLoadMore: () => void;
+  onRefetch: () => void;
   onRetry: () => void;
   onShowAll: () => void;
   retryButtonRef: Ref<HTMLButtonElement>;
@@ -59,6 +63,7 @@ export function GoalBooksTab({
   scope,
 }: GoalBooksTabProps) {
   const t = useTranslations("goals.detail.books");
+  const tContentState = useTranslations("common.contentState");
   const books = useGoalBooks({ goalId, scope });
   const listRegionRef = useRef<HTMLElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(listRegionRef);
@@ -67,18 +72,17 @@ export function GoalBooksTab({
     if (listFocusRequest !== null) listRegionRef.current?.focus();
   }, [listFocusRequest]);
 
-  const content = resolveGoalCursorContent({
-    hasNextPage: books.hasNextPage,
-    isError: books.isError,
-    isFetchingNextPage: books.isFetchingNextPage,
-    isFetchNextPageError: books.isFetchNextPageError,
-    isPending: books.isPending,
-    items: books.data?.pages.flatMap((page) => page.items) ?? [],
-  });
+  const content = resolveGoalCursorContent({ hasFilters: scope !== "all", query: books });
+  const { shown } = content;
+
+  function countLabel(count: number) {
+    return shown.kind === "complete"
+      ? t("results.total", { count })
+      : tContentState("shown", { count });
+  }
 
   function loadNextPage() {
-    if (!books.hasNextPage || books.isFetchingNextPage) return;
-    void books.fetchNextPage();
+    if (content.state.activity.canLoadMore) void books.fetchNextPage();
   }
 
   return (
@@ -103,6 +107,19 @@ export function GoalBooksTab({
             />
           </QuickFiltersRow>
         }
+        results={
+          <CollectionResultsStatus
+            counts={goalCursorCounts(shown)}
+            hasCriteria={scope !== "all"}
+            labels={{
+              found: countLabel,
+              foundPartial: ({ loaded }) => countLabel(loaded),
+              partial: ({ loaded }) => countLabel(loaded),
+              total: countLabel,
+            }}
+            status={contentResultsStatus(content.state)}
+          />
+        }
         variant="detail"
       />
 
@@ -117,6 +134,7 @@ export function GoalBooksTab({
         <GoalBooksContent
           content={content}
           onLoadMore={loadNextPage}
+          onRefetch={() => void books.refetch()}
           onRetry={withRetryFocus(() => void books.refetch())}
           onShowAll={() => onScopeChange("all")}
           retryButtonRef={retryButtonRef}
@@ -130,17 +148,35 @@ export function GoalBooksTab({
 function GoalBooksContent({
   content,
   onLoadMore,
+  onRefetch,
   onRetry,
   onShowAll,
   retryButtonRef,
   scope,
 }: GoalBooksContentProps) {
   const t = useTranslations("goals.detail");
+  const { activity, base } = content.state;
+  const refetchError = (
+    <RefetchErrorBanner
+      state={
+        activity.refetchFailed
+          ? { isRetrying: activity.update === "refreshing", onRetry: onRefetch }
+          : null
+      }
+    />
+  );
 
-  switch (content.kind) {
+  switch (base.kind) {
     case "empty":
-      return <GoalBooksEmpty onShowAll={onShowAll} scope={scope} />;
-    case "error": {
+      return (
+        <>
+          {refetchError}
+          <GoalBooksEmpty onShowAll={onShowAll} scope={scope} />
+        </>
+      );
+    case "error":
+    case "restricted":
+    case "unavailable": {
       const errorState: EmptyStateEntry = {
         desc: t("books.error.description"),
         illu: "error-generic",
@@ -154,21 +190,6 @@ function GoalBooksContent({
         </div>
       );
     }
-    case "items":
-      return (
-        <>
-          <ul className={GOAL_BOOKS_TAB.list}>
-            {content.items.map((book) => (
-              <GoalBookRow book={book} key={book.id} />
-            ))}
-          </ul>
-          <InfiniteScrollFooter
-            errorLabel={t("books.loadMoreError")}
-            onLoadMore={onLoadMore}
-            state={content.footer}
-          />
-        </>
-      );
     case "loading":
       return (
         <ul aria-busy className={GOAL_BOOKS_TAB.list}>
@@ -177,8 +198,25 @@ function GoalBooksContent({
           ))}
         </ul>
       );
+    case "ready":
+      return (
+        <>
+          {refetchError}
+          <ul className={GOAL_BOOKS_TAB.list}>
+            {content.items.map((book) => (
+              <GoalBookRow book={book} key={book.id} />
+            ))}
+          </ul>
+          <InfiniteScrollFooter
+            autoLoad={activity.canLoadMore}
+            errorLabel={t("books.loadMoreError")}
+            onLoadMore={onLoadMore}
+            state={activity.pagination}
+          />
+        </>
+      );
     default:
-      return assertNever(content);
+      return assertNever(base);
   }
 }
 

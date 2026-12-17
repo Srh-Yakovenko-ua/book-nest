@@ -3,16 +3,18 @@ import {
   type PaginatedCharacterRelationshipListView,
   PaginatedCharacterRelationshipListViewSchema,
 } from "@app/shared";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { type DefaultError, useInfiniteQuery } from "@tanstack/react-query";
 
 import { characterRelationshipsControllerList } from "@/shared/api/generated/endpoints/character-relationships/character-relationships";
 
 import type { RelationshipListCriteria } from "../model/relationship-list-query";
-import type { RelationshipScope } from "../model/relationship-scope";
+import type { RelationshipScope, RelationshipScopeKey } from "../model/relationship-scope";
 
 import { toRelationshipListResult } from "../model/relationship-list-items";
 import { toRelationshipScopeKey, toRelationshipScopeParams } from "../model/relationship-scope";
 import { relationshipKeys } from "./relationship-keys";
+
+type RelationshipListKey = ReturnType<typeof relationshipKeys.list>;
 
 export function useRelationshipList({
   criteria,
@@ -24,13 +26,25 @@ export function useRelationshipList({
   scope: RelationshipScope;
 }) {
   const scopeParams = toRelationshipScopeParams(scope);
+  const scopeKey = toRelationshipScopeKey(scope);
 
-  return useInfiniteQuery({
+  return useInfiniteQuery<
+    PaginatedCharacterRelationshipListView,
+    DefaultError,
+    ReturnType<typeof toRelationshipListResult>,
+    RelationshipListKey,
+    number
+  >({
     enabled,
-    getNextPageParam: (lastPage: PaginatedCharacterRelationshipListView) =>
+    getNextPageParam: (lastPage) =>
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
-    queryFn: async ({ pageParam, signal }): Promise<PaginatedCharacterRelationshipListView> =>
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery !== undefined &&
+      sharesReaderScope({ next: scopeKey, previous: previousQuery.queryKey[2] })
+        ? previousData
+        : undefined,
+    queryFn: async ({ pageParam, signal }) =>
       PaginatedCharacterRelationshipListViewSchema.parse(
         await characterRelationshipsControllerList(
           {
@@ -42,7 +56,21 @@ export function useRelationshipList({
           { signal },
         ),
       ),
-    queryKey: relationshipKeys.list({ criteria, scopeKey: toRelationshipScopeKey(scope) }),
+    queryKey: relationshipKeys.list({ criteria, scopeKey }),
     select: toRelationshipListResult,
   });
+}
+
+function sharesReaderScope({
+  next,
+  previous,
+}: {
+  next: RelationshipScopeKey;
+  previous: RelationshipScopeKey;
+}): boolean {
+  return (
+    previous.kind === next.kind &&
+    previous.scopeId === next.scopeId &&
+    previous.contextBookId === next.contextBookId
+  );
 }

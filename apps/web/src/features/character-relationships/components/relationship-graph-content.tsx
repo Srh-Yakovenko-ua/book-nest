@@ -5,9 +5,13 @@ import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 
+import type { ContentBase, EmptyReason } from "@/lib/content-state";
+
 import { EmptyState } from "@/components/empty-state";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@/lib/assert-never";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { useRelationshipGraph } from "../api/use-relationship-graph";
 import type { useRelationshipGraphLayout } from "../api/use-relationship-graph-layout";
@@ -19,7 +23,16 @@ import { RelationshipsErrorState } from "./relationships-error-state";
 const GRAPH_FRAME =
   "relative h-120 w-full overflow-hidden rounded-xl border border-border bg-card sm:h-144";
 
-type ContentViewInput = Pick<RelationshipGraphContentProps, "graph" | "hasFilters" | "layout">;
+type ContentViewInput = Pick<RelationshipGraphContentProps, "graph" | "layout"> & {
+  base: ContentBase;
+};
+
+type RelationshipGraphContentBodyProps = Omit<
+  RelationshipGraphContentProps,
+  "hasFilters" | "layout"
+> & {
+  view: RelationshipGraphContentView;
+};
 
 type RelationshipGraphContentProps = {
   canvas: Omit<RelationshipGraphCanvasProps, "graph" | "savedLayout">;
@@ -39,16 +52,47 @@ type RelationshipGraphContentView =
   | { kind: "loading" };
 
 export function RelationshipGraphContent({
+  hasFilters,
+  layout,
+  ...body
+}: RelationshipGraphContentProps) {
+  const { graph } = body;
+  const state = resolveContentState({
+    base: "unknown",
+    criteria: { hasFilters, hasSearch: false },
+    loadedCount: graph.data?.edges.length,
+    request: toContentRequest(graph),
+  });
+
+  return (
+    <>
+      <RefetchErrorBanner
+        state={
+          state.activity.refetchFailed
+            ? {
+                isRetrying: state.activity.update === "refreshing",
+                onRetry: () => void graph.refetch(),
+              }
+            : null
+        }
+      />
+      <RelationshipGraphContentBody
+        {...body}
+        view={toContentView({ base: state.base, graph, layout })}
+      />
+    </>
+  );
+}
+
+function RelationshipGraphContentBody({
   canvas,
   canvasKey,
   graph,
-  hasFilters,
-  layout,
   onClearFilters,
   preview,
-}: RelationshipGraphContentProps) {
+  view,
+}: RelationshipGraphContentBodyProps) {
   const t = useTranslations("relationships.graph");
-  const view = toContentView({ graph, hasFilters, layout });
 
   switch (view.kind) {
     case "empty":
@@ -106,13 +150,36 @@ export function RelationshipGraphContent({
   }
 }
 
-function toContentView({
-  graph,
-  hasFilters,
-  layout,
-}: ContentViewInput): RelationshipGraphContentView {
-  if (graph.isError) return { kind: "error" };
-  if (graph.data === undefined || layout.isPending) return { kind: "loading" };
-  if (graph.data.edges.length === 0) return { kind: hasFilters ? "filteredEmpty" : "empty" };
-  return { graph: graph.data, kind: "ready", savedLayout: layout.data ?? null };
+function toContentView({ base, graph, layout }: ContentViewInput): RelationshipGraphContentView {
+  switch (base.kind) {
+    case "empty":
+      if (layout.isPending) return { kind: "loading" };
+      return { kind: toEmptyKind(base.reason) };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      if (graph.data === undefined || layout.isPending) return { kind: "loading" };
+      return { graph: graph.data, kind: "ready", savedLayout: layout.data ?? null };
+    default:
+      return assertNever(base);
+  }
+}
+
+function toEmptyKind(reason: EmptyReason): "empty" | "filteredEmpty" {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return "filteredEmpty";
+    case "contextual":
+    case "initial":
+    case "neutral":
+      return "empty";
+    default:
+      return assertNever(reason);
+  }
 }

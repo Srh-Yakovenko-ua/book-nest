@@ -47,7 +47,6 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
   const tQuotes = useTranslations("quotes");
   const [tab, setTab] = useQueryState("tab", tabParser);
   const charactersSummary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
-  const charactersCount = charactersSummary.data?.totalVisibleCharacters ?? 0;
   const timelineSummaryQuery = useTimelineSummary(book.id);
   const notesScrollMemory = useBookTabScrollMemory(book.id);
   const quotesScrollMemory = useBookTabScrollMemory(book.id);
@@ -63,9 +62,14 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
     { badge: tabCountBadge(book.notesCount), label: tNotes("bookTab.tab"), value: "notes" },
     { badge: tabCountBadge(book.quotesCount), label: tQuotes("bookTab.tab"), value: "quotes" },
     { label: t("readingHistory.tab"), value: "history" },
-    { badge: tabCountBadge(charactersCount), label: tCharacters("tab"), value: "characters" },
     {
-      label: t("timeline.tab", { count: timelineSummaryQuery.data?.totalEvents ?? 0 }),
+      badge: tabCountBadge(charactersSummary.data?.totalVisibleCharacters),
+      label: tCharacters("tab"),
+      value: "characters",
+    },
+    {
+      badge: tabCountBadge(timelineSummaryQuery.data?.totalEvents),
+      label: t("timeline.tab"),
       value: "timeline",
     },
   ];
@@ -110,8 +114,8 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
   );
 }
 
-function tabCountBadge(count: number): ReactNode {
-  if (count <= 0) return undefined;
+function tabCountBadge(count: number | undefined): ReactNode {
+  if (count === undefined || count <= 0) return undefined;
 
   return (
     <>

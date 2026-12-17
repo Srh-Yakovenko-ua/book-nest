@@ -6,20 +6,23 @@ import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { GroupedVirtuoso } from "react-virtuoso";
 
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
+
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { assertNever } from "@/lib/assert-never";
 import { formatDateLong } from "@/lib/format";
+
+import { ChangelogSkeletonList } from "./changelog-skeleton-list";
 
 export type ChangelogPopoverState =
   | {
       entries: ChangelogEntryView[];
-      hasNextPage: boolean;
-      isFetchingNextPage: boolean;
       kind: "ready";
-      onEndReached: () => void;
+      onLoadMore: () => void;
+      pagination: InfiniteScrollState;
     }
   | { kind: "empty" }
   | { kind: "error" }
@@ -31,8 +34,11 @@ type CategoryMeta = {
 };
 
 type ChangelogListContext = {
-  isFetchingNextPage: boolean;
+  errorLabel: string;
   loadingLabel: string;
+  onLoadMore: () => void;
+  pagination: InfiniteScrollState;
+  retryLabel: string;
 };
 
 type ChangelogPopoverContentProps = {
@@ -48,7 +54,6 @@ const CATEGORY_META = {
 } as const satisfies Record<ChangelogCategory, CategoryMeta>;
 
 const LIST_HEIGHT = "min(60vh, 26rem)";
-const SKELETON_COUNT = 4;
 
 export function ChangelogPopoverContent({ locale, onRetry, state }: ChangelogPopoverContentProps) {
   return (
@@ -87,22 +92,44 @@ function ChangelogGroupHeader({ label }: { label: string }) {
 }
 
 function ChangelogListFooter({ context }: { context?: ChangelogListContext }) {
-  if (context === undefined || !context.isFetchingNextPage) return null;
+  if (context === undefined) return null;
 
-  return (
-    <div
-      aria-live="polite"
-      className="flex items-center justify-center gap-2 border-t border-border/50 px-3.5 py-3 text-xs text-muted-foreground"
-      data-slot="changelog-loading-more"
-    >
-      <Spinner size="sm" />
-      {context.loadingLabel}
-    </div>
-  );
+  switch (context.pagination) {
+    case "error":
+      return (
+        <div
+          className="flex flex-col items-center gap-2 border-t border-border/50 px-3.5 py-3 text-center"
+          role="alert"
+        >
+          <p className="text-xs break-words text-error">{context.errorLabel}</p>
+          <Button onClick={context.onLoadMore} size="sm" variant="secondary">
+            <UiIcon name="refresh" size={14} />
+            {context.retryLabel}
+          </Button>
+        </div>
+      );
+    case "idle":
+    case "none":
+      return null;
+    case "loading":
+      return (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-center gap-2 border-t border-border/50 px-3.5 py-3 text-xs text-muted-foreground"
+          data-slot="changelog-loading-more"
+        >
+          <Spinner size="sm" />
+          {context.loadingLabel}
+        </div>
+      );
+    default:
+      return assertNever(context.pagination);
+  }
 }
 
 function ChangelogPopoverBody({ locale, onRetry, state }: ChangelogPopoverContentProps) {
   const t = useTranslations("changelog.states");
+  const tState = useTranslations("common.contentState");
 
   if (state.kind === "loading") {
     return <ChangelogSkeletonList />;
@@ -110,11 +137,7 @@ function ChangelogPopoverBody({ locale, onRetry, state }: ChangelogPopoverConten
 
   if (state.kind === "error") {
     return (
-      <div
-        aria-live="assertive"
-        className="flex flex-col items-center gap-3 px-6 py-10 text-center"
-        role="alert"
-      >
+      <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="alert">
         <UiIcon className="text-muted-foreground" name="alert-circle" size={22} />
         <div className="flex flex-col gap-1">
           <p className="text-sm font-medium text-foreground">{t("error.title")}</p>
@@ -152,9 +175,15 @@ function ChangelogPopoverBody({ locale, onRetry, state }: ChangelogPopoverConten
   return (
     <GroupedVirtuoso
       components={{ Footer: ChangelogListFooter }}
-      context={{ isFetchingNextPage: state.isFetchingNextPage, loadingLabel: t("loadingMore") }}
+      context={{
+        errorLabel: tState("loadMoreError"),
+        loadingLabel: t("loadingMore"),
+        onLoadMore: state.onLoadMore,
+        pagination: state.pagination,
+        retryLabel: tState("tryAgain"),
+      }}
       endReached={() => {
-        if (state.hasNextPage && !state.isFetchingNextPage) state.onEndReached();
+        if (state.pagination === "idle") state.onLoadMore();
       }}
       groupContent={(groupIndex) => {
         const label = groupLabels[groupIndex];
@@ -169,23 +198,6 @@ function ChangelogPopoverBody({ locale, onRetry, state }: ChangelogPopoverConten
       }}
       style={{ height: LIST_HEIGHT }}
     />
-  );
-}
-
-function ChangelogSkeletonList() {
-  return (
-    <div aria-busy className="flex flex-col">
-      {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-        <div className="flex flex-col gap-2 border-b border-border/50 px-3.5 py-3" key={index}>
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-5 w-16 rounded-full" />
-            <Skeleton className="h-3 w-14" />
-          </div>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-3 w-full" />
-        </div>
-      ))}
-    </div>
   );
 }
 

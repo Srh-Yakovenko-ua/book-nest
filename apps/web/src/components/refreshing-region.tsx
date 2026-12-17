@@ -2,18 +2,28 @@ import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
-type RefreshingRegionProps = ComponentProps<"div"> & { isRefreshing: boolean };
+type RefreshingRegionProps = ComponentProps<"div"> & {
+  dimmed?: boolean;
+  interactionBlocked?: boolean;
+  isRefreshing: boolean;
+};
 
-export function RefreshingRegion({ className, isRefreshing, ...props }: RefreshingRegionProps) {
+export function RefreshingRegion({
+  className,
+  dimmed,
+  interactionBlocked,
+  isRefreshing,
+  ...props
+}: RefreshingRegionProps) {
   return (
     <div
       aria-busy={isRefreshing}
       className={cn(
         "transition-opacity duration-200 motion-reduce:transition-none",
-        isRefreshing && "opacity-60",
+        (dimmed ?? isRefreshing) && "opacity-60",
         className,
       )}
-      inert={isRefreshing}
+      inert={interactionBlocked ?? isRefreshing}
       {...props}
     />
   );

@@ -1,4 +1,4 @@
-import type { BookOrderHistorySummaryView, Nullable } from "@app/shared";
+import type { BookOrderHistorySummaryView } from "@app/shared";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 
@@ -42,25 +42,10 @@ export type HistorySummaryLabels = {
 type HistorySummaryCardOptions = {
   labels: HistorySummaryLabels;
   locale: string;
-  summary: Nullable<BookOrderHistorySummaryView>;
+  summary: BookOrderHistorySummaryView;
 };
 
 const MICROFACT_SEPARATOR = " · ";
-
-const EMPTY_SUMMARY: BookOrderHistorySummaryView = {
-  cancelledBooksCount: 0,
-  cancelledOrdersCount: 0,
-  completedOrdersCount: 0,
-  completedWithCancellationsCount: 0,
-  completedWithoutCancellationsCount: 0,
-  latestReceipt: null,
-  receivedBooksCount: 0,
-  receivedOrdersCount: 0,
-  receivedSeriesBooksCount: 0,
-  receivedSeriesCount: 0,
-  receivedShipmentsCount: 0,
-  receivedStandaloneBooksCount: 0,
-};
 
 type CardInput = {
   counts: BookOrderHistorySummaryView;
@@ -71,10 +56,8 @@ type CardInput = {
 export function buildHistorySummaryCards({
   labels,
   locale,
-  summary,
+  summary: counts,
 }: HistorySummaryCardOptions): SummaryCard[] {
-  const counts = summary ?? EMPTY_SUMMARY;
-
   return [
     toReceivedCard({ counts, labels, locale }),
     toCancelledCard({ counts, labels, locale }),

@@ -11,7 +11,10 @@ export function TimelineError({ onRetry }: TimelineErrorProps) {
   const t = useTranslations("timeline.states");
 
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-8 text-center">
+    <div
+      className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-8 text-center"
+      role="alert"
+    >
       <span className="grid size-11 place-items-center rounded-full bg-destructive/10 text-destructive">
         <UiIcon name="alert-circle" size={22} />
       </span>

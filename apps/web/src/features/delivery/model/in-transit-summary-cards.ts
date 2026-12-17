@@ -1,4 +1,4 @@
-import type { InTransitSummaryView, Nullable } from "@app/shared";
+import type { InTransitSummaryView } from "@app/shared";
 
 import { differenceInCalendarDays } from "date-fns";
 
@@ -47,7 +47,7 @@ type DeliverySummaryCardKey = "active" | "activeOrders" | "expectedThisWeek" | "
 type SummaryCardOptions = {
   labels: DeliverySummaryLabels;
   locale: string;
-  summary: Nullable<InTransitSummaryView>;
+  summary: InTransitSummaryView;
   today: string;
 };
 
@@ -63,13 +63,13 @@ export function buildDeliverySummaryCards(options: SummaryCardOptions): SummaryC
 }
 
 function toActiveCard({ labels, locale, summary }: SummaryCardOptions): SummaryCard {
-  const count = summary?.activeBooksCount ?? 0;
+  const count = summary.activeBooksCount;
 
   return {
     icon: "truck",
     iconTone: "primary",
     label: labels.active.label,
-    microfact: summary === null ? undefined : toActiveMicrofact(summary, labels),
+    microfact: toActiveMicrofact(summary, labels),
     mobileLabels: labels.mobile("active"),
     unit: labels.units.books(count),
     value: formatNumber(count, locale),
@@ -90,13 +90,13 @@ function toActiveMicrofact(summary: InTransitSummaryView, labels: DeliverySummar
 }
 
 function toActiveOrdersCard({ labels, locale, summary }: SummaryCardOptions): SummaryCard {
-  const count = summary?.activeOrdersCount ?? 0;
+  const count = summary.activeOrdersCount;
 
   return {
     icon: "shopping-bag",
     iconTone: "ink",
     label: labels.activeOrders.label,
-    microfact: summary === null ? undefined : toActiveOrdersMicrofact(summary, labels),
+    microfact: toActiveOrdersMicrofact(summary, labels),
     mobileLabels: labels.mobile("activeOrders"),
     unit: labels.units.orders(count),
     value: formatNumber(count, locale),
@@ -121,16 +121,13 @@ function toExpectedThisWeekCard({
   summary,
   today,
 }: SummaryCardOptions): SummaryCard {
-  const count = summary?.expectedThisWeekCount ?? 0;
+  const count = summary.expectedThisWeekCount;
 
   return {
     icon: "clock",
     iconTone: "info",
     label: labels.expectedThisWeek.label,
-    microfact:
-      summary === null
-        ? undefined
-        : toExpectedThisWeekMicrofact({ labels, locale, summary, today }),
+    microfact: toExpectedThisWeekMicrofact({ labels, locale, summary, today }),
     mobileLabels: labels.mobile("expectedThisWeek"),
     unit: labels.units.books(count),
     value: formatNumber(count, locale),
@@ -142,7 +139,7 @@ function toExpectedThisWeekMicrofact({
   locale,
   summary,
   today,
-}: SummaryCardOptions & { summary: InTransitSummaryView }): string {
+}: SummaryCardOptions): string {
   const nextExpected = summary.nextExpectedThisWeek;
   if (summary.expectedThisWeekCount === 0 || nextExpected === null) {
     return labels.expectedThisWeek.empty;
@@ -156,11 +153,11 @@ function toExpectedThisWeekMicrofact({
 
 function toOrdersTotalCard({ labels, locale, summary }: SummaryCardOptions): SummaryCard {
   return {
-    ...toTotalsStatValue(summary?.activeOrdersTotalByCurrency ?? [], locale),
+    ...toTotalsStatValue(summary.activeOrdersTotalByCurrency, locale),
     icon: "wallet",
     iconTone: "success",
     label: labels.ordersTotal.label,
-    microfact: summary === null ? undefined : toOrdersTotalMicrofact(summary, labels, locale),
+    microfact: toOrdersTotalMicrofact(summary, labels, locale),
     mobileLabels: labels.mobile("ordersTotal"),
   };
 }

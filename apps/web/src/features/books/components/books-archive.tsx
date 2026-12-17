@@ -9,7 +9,13 @@ import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { useGenres } from "@/features/genres";
 import { Link } from "@/i18n/navigation";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 
 import type { LibraryPresence } from "../api/use-library-presence";
 import type { LibraryBook } from "../model/library-book";
@@ -38,22 +44,24 @@ type BooksArchiveProps = {
   emptyState: EmptyStateEntry;
   emptyStatePrecondition?: LibraryPresence;
   errorState: EmptyStateEntry;
-  header?: ReactNode;
-  onAddBook: () => void;
+  onAddBook?: () => void;
   onEmptySecondary?: () => void;
   publisherContext?: LibraryPublisherContext;
+  renderHeader?: (summaryOwner: SummaryErrorOwner) => ReactNode;
   scope: Exclude<LibraryScope, "favorites">;
   sidebar?: ReactNode;
 };
+
+type SummaryErrorOwner = ReturnType<typeof summaryErrorOwner>;
 
 export function BooksArchive({
   emptyState,
   emptyStatePrecondition,
   errorState,
-  header,
   onAddBook,
   onEmptySecondary,
   publisherContext,
+  renderHeader,
   scope,
   sidebar,
 }: BooksArchiveProps) {
@@ -62,19 +70,7 @@ export function BooksArchive({
 
   const library = useLibraryQuery(scope, publisherContext);
   const booksQuery = useLibraryBooks(library.listParams);
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isLoadingError,
-    isPending,
-    isPlaceholderData,
-    isRefetchError,
-    isRefetching,
-    refetch,
-  } = booksQuery;
+  const { data, fetchNextPage, refetch } = booksQuery;
   const quickCounts = useLibraryQuickCounts(toLibraryQuickCountsParams(library.listParams, scope));
   const overview = useLibraryOverview(scope, publisherContext);
   const genres = useGenres();
@@ -119,7 +115,30 @@ export function BooksArchive({
   const books: LibraryBook[] = pages
     .flatMap((page) => page.items)
     .map((book) => toLibraryBook(book, labels));
-  const summary = overview.data?.summary;
+  const baseTotal = overview.data?.summary.total;
+  const contentState = resolveContentState({
+    base: countEvidence(baseTotal),
+    criteria: { hasFilters: library.hasActiveFilters, hasSearch: library.hasActiveSearch },
+    loadedCount: data === undefined ? undefined : books.length,
+    pageCount: data?.pages.length,
+    request: toContentRequest(booksQuery),
+  });
+  const summaryOwner = summaryErrorOwner({
+    listFailed: booksQuery.isLoadingError,
+    summaryFailed: overview.isLoadingError,
+  });
+
+  function retryList() {
+    void refetch();
+  }
+
+  function retryInitialError() {
+    if (summaryOwner === "collection") {
+      retryFailedQueries([booksQuery, overview]);
+      return;
+    }
+    retryList();
+  }
 
   return (
     <LibraryArchiveView
@@ -135,7 +154,9 @@ export function BooksArchive({
         />
       }
       allShownLabel={t("allShown")}
+      baseTotal={baseTotal}
       books={books}
+      contentState={contentState}
       coverViewLabel={tCover("viewer.open")}
       emptyState={emptyState}
       emptyStatePrecondition={emptyStatePrecondition}
@@ -144,16 +165,8 @@ export function BooksArchive({
       filteredTotal={pages[0]?.totalCount}
       hasActiveFilters={library.hasActiveFilters}
       hasActiveSearch={library.hasActiveSearch}
-      hasNextPage={hasNextPage}
-      header={header}
+      header={renderHeader?.(summaryOwner)}
       invalidRange={library.invalidRange}
-      isError={isLoadingError}
-      isFetchingNextPage={isFetchingNextPage}
-      isLoadMoreError={isFetchNextPageError}
-      isPending={isPending}
-      isRefreshing={isPlaceholderData}
-      libraryTotal={summary?.total ?? 0}
-      libraryTotalLoading={overview.isPending || overview.isLoadingError}
       linkComponent={Link}
       loadMoreErrorLabel={t("loadMoreError")}
       onAddBook={onAddBook}
@@ -161,7 +174,8 @@ export function BooksArchive({
       onClearSearch={library.clearSearch}
       onEmptySecondary={onEmptySecondary}
       onLoadMore={() => void fetchNextPage()}
-      onRetry={() => void refetch()}
+      onRetry={retryInitialError}
+      onRetryRefetch={retryList}
       onSearch={library.setSearch}
       onSortChange={library.setSort}
       onViewChange={library.setView}
@@ -174,10 +188,6 @@ export function BooksArchive({
           value={activeQuickFilter(library.state)}
         />
       }
-      refetchError={
-        isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
-      }
-      resultsStatus={collectionResultsStatus(booksQuery)}
       search={library.state.q}
       showPublisher={publisherContext === undefined}
       sidebar={sidebar}

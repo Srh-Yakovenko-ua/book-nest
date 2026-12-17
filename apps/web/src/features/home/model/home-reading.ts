@@ -11,6 +11,8 @@ import { assertNever } from "@/lib/assert-never";
 
 import type { HomePresence } from "./home-onboarding";
 
+export type HomeReadingErrorPlacement = "elsewhere" | "here";
+
 export type HomeReadingFacts = {
   activeBooksCount: Nullable<number>;
   goalPresence: HomePresence;
@@ -33,7 +35,7 @@ export type HomeReadingState = {
 export type HomeReadingWidget<TData> =
   | { data: TData; kind: "fresh" }
   | { data: TData; kind: "stale" }
-  | { kind: "error" }
+  | { kind: "error"; retry: HomeReadingErrorPlacement }
   | { kind: "loading" };
 
 type HomeSectionResponse<TData> =
@@ -65,16 +67,23 @@ export function homeReadingFacts(state: HomeReadingState | undefined): HomeReadi
 export function homeReadingWidget<TData>({
   isError,
   isRefetchError,
+  queryErrors,
   section,
 }: {
   isError: boolean;
   isRefetchError: boolean;
+  queryErrors: HomeReadingErrorPlacement;
   section: HomeReadingSection<TData> | undefined;
 }): HomeReadingWidget<TData> {
-  if (section === undefined) return isError ? { kind: "error" } : { kind: "loading" };
-  if (section.kind === "unavailable") return { kind: "error" };
-  if (isRefetchError) return { data: section.data, kind: "stale" };
-  return section;
+  if (section === undefined) {
+    return isError ? { kind: "error", retry: queryErrors } : { kind: "loading" };
+  }
+  if (section.kind === "unavailable") {
+    return { kind: "error", retry: isRefetchError ? queryErrors : "here" };
+  }
+  if (!isRefetchError) return section;
+  if (queryErrors === "elsewhere") return { data: section.data, kind: "fresh" };
+  return { data: section.data, kind: "stale" };
 }
 
 export function homeSectionData<TData>(section: HomeReadingSection<TData>): Nullable<TData> {

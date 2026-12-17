@@ -6,33 +6,28 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import type { BookTabScrollMemory } from "@/hooks/use-book-tab-scroll-anchor";
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
 
 import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { useBookTabScrollAnchor } from "@/hooks/use-book-tab-scroll-anchor";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
+import { countEvidence } from "@/lib/content-state";
 
 import type { NoteEntityRef } from "../model/note-entity";
-import type { NotesArchiveListState } from "../model/notes-archive-list-state";
-import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
-import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
-import { notesResults } from "../model/notes-results";
+import {
+  hidesSpoilersByCharacter,
+  notesArchiveContentState,
+} from "../model/notes-archive-list-state";
+import { notesArchiveResults } from "../model/notes-results";
 import { useBookNotesEmptyCopy } from "../model/use-book-notes-empty-copy";
 import { useBookNotesTabQuery } from "../model/use-book-notes-tab-query";
 import { BookNotesToolbar } from "./book-notes-toolbar";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
-
-type BookNotesList = ReturnType<typeof useNotesArchiveList>;
-
-type BookNotesListStateInput = {
-  notes: BookNotesList;
-  query: Pick<UseNotesArchiveQueryResult, "hasActiveFilters" | "hasActiveSearch" | "listParams">;
-};
 
 type BookNotesTabProps = {
   book: BookDetailsView;
@@ -43,9 +38,7 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
   const t = useTranslations("notes");
   const query = useBookNotesTabQuery(book.id);
   const notes = useNotesArchiveList(query.listParams);
-  const emptyCopy = useBookNotesEmptyCopy({
-    hasFiltersBesidesSearch: query.hasFiltersBesidesSearch,
-  });
+  const emptyCopy = useBookNotesEmptyCopy();
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const resultsStartRef = useRef<HTMLElement>(null);
@@ -55,17 +48,25 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
   const criteriaKey = JSON.stringify(query.listParams);
 
-  const listState = bookNotesListState({ notes, query });
-  const isEmptyBook = listState.kind === "empty" && listState.reason === "library";
-  const showTools =
-    !isEmptyBook && (notes.data !== undefined || query.hasActiveFilters || book.notesCount > 0);
+  const listContent = notesArchiveContentState({
+    base: "unknown",
+    context: countEvidence(book.notesCount),
+    criteria: { hasFilters: query.hasFiltersBesidesSearch, hasSearch: query.hasActiveSearch },
+    hidesSpoilersByCharacter: hidesSpoilersByCharacter(query.listParams),
+    list: notes,
+  });
+  const { activity, base } = listContent.content;
+  const showToolbar =
+    query.hasActiveFilters ||
+    base.kind === "ready" ||
+    (base.kind === "loading" && book.notesCount > 0);
 
   useBookTabScrollAnchor({
     bookId: book.id,
     cardAttribute: "data-note-id",
     containerRef: resultsStartRef,
     criteriaKey,
-    isListRendered: listState.kind === "ready",
+    isListRendered: base.kind === "ready" && activity.update !== "updating-criteria",
     memory: scrollMemory,
   });
 
@@ -99,6 +100,10 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
     searchInputRef.current?.focus();
   }
 
+  function loadMoreNotes() {
+    if (activity.canLoadMore) void notes.fetchNextPage();
+  }
+
   return (
     <section
       aria-labelledby="book-notes-heading"
@@ -107,25 +112,24 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
     >
       <DetailSectionHeader
         actions={
-          showTools ? (
-            <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
-              <UiIcon name="plus" size={16} />
-              {t("archive.addNote")}
-            </Button>
-          ) : null
+          <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
+            <UiIcon name="plus" size={16} />
+            {t("archive.addNote")}
+          </Button>
         }
         id="book-notes-heading"
         ref={headingRef}
         title={t("bookTab.tab")}
       />
 
-      {showTools ? (
+      {showToolbar ? (
         <BookNotesToolbar
           bookId={book.id}
           onClearAll={clearAll}
           query={query}
-          results={notesResults({
+          results={notesArchiveResults({
             baseTotal: book.notesCount,
+            content: listContent.content,
             hasCriteria: query.hasActiveFilters,
             list: notes,
           })}
@@ -134,19 +138,28 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
         />
       ) : null}
 
+      <RefetchErrorBanner
+        state={
+          activity.refetchFailed
+            ? {
+                isRetrying: activity.update === "refreshing",
+                onRetry: () => void notes.refetch(),
+              }
+            : null
+        }
+      />
+
       <NotesArchiveContent
-        addButtonRef={addButtonRef}
+        autoLoad={activity.canLoadMore}
         emptyCopy={emptyCopy}
         loadMoreFocus="none"
         onAddNote={() => setCreateOpen(true)}
         onClearFilters={clearAllFromNoResults}
-        onClearSearch={
-          query.hasFiltersBesidesSearch ? clearAllFromNoResults : clearSearchFromNoResults
-        }
-        onLoadMore={() => void notes.fetchNextPage()}
+        onClearSearch={clearSearchFromNoResults}
+        onLoadMore={loadMoreNotes}
         onRetry={withRetryFocus(() => void notes.refetch())}
         retryButtonRef={retryButtonRef}
-        state={listState}
+        state={listContent.state}
         view="embedded"
       />
 
@@ -159,24 +172,4 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
       />
     </section>
   );
-}
-
-function bookNotesListState({ notes, query }: BookNotesListStateInput): NotesArchiveListState {
-  if (notes.isPlaceholderData) return { kind: "loading" };
-
-  const state = notesArchiveListState({
-    hasActiveFilters: query.hasActiveFilters,
-    hasActiveSearch: query.hasActiveSearch,
-    hidesSpoilersByCharacter: hidesSpoilersByCharacter(query.listParams),
-    list: notes,
-  });
-
-  return state.kind === "ready" ? { ...state, nextPage: toLoadMoreState(notes) } : state;
-}
-
-function toLoadMoreState(notes: BookNotesList): InfiniteScrollState {
-  if (notes.isFetchingNextPage) return "loading";
-  if (notes.isFetchNextPageError) return "error";
-  if (!notes.hasNextPage) return "none";
-  return notes.isFetching ? "loading" : "idle";
 }

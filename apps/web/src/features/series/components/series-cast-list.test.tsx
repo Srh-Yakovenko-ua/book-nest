@@ -33,6 +33,8 @@ const SERIES_ID = "5e5e5e5e-0000-4000-8000-000000000005";
 
 const CONTEXT_BOOK_ID = RELATIONSHIP_FIXTURE.book.id;
 
+const LAST_PART_BOOK_ID = "5e5e5e5e-0000-4000-8000-0000000000aa";
+
 const CAST_PATH = `/api/series/${SERIES_ID}/characters`;
 
 const LOADING_MORE = messages.common.loadingMore;
@@ -51,6 +53,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 const viewport = mockIntersectionObserver();
 
 let castPage: unknown;
+let castStatus = 200;
 let isHoldingCast = false;
 
 function castRequests(): URL[] {
@@ -59,10 +62,22 @@ function castRequests(): URL[] {
     .filter((url) => url.pathname === CAST_PATH);
 }
 
-function renderCastList(searchParams = "") {
+async function emptyCastSnapshot(contextBookId: string) {
+  const view = renderCastList("", contextBookId);
+  await screen.findByText(castCopy.empty.title);
+  const snapshot = {
+    actions: screen.queryAllByRole("button").length,
+    hasSearch: screen.queryByRole("textbox", { name: castCopy.searchLabel }) !== null,
+    text: view.container.textContent,
+  };
+  view.unmount();
+  return snapshot;
+}
+
+function renderCastList(searchParams = "", contextBookId: string = CONTEXT_BOOK_ID) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory searchParams={searchParams}>
-      <SeriesCastList contextBookId={CONTEXT_BOOK_ID} seriesId={SERIES_ID} />
+      <SeriesCastList contextBookId={contextBookId} seriesId={SERIES_ID} />
     </NuqsTestingAdapter>,
   );
 }
@@ -73,6 +88,7 @@ function searchedNames() {
 
 beforeEach(() => {
   castPage = FIRST_OF_TWO_PAGES;
+  castStatus = 200;
   isHoldingCast = false;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -83,9 +99,9 @@ beforeEach(() => {
     }
     if (isHoldingCast) return new Promise<Response>(() => undefined);
     return Promise.resolve(
-      new Response(JSON.stringify(castPage), {
+      new Response(JSON.stringify(castStatus === 200 ? castPage : { message: "boom" }), {
         headers: { "Content-Type": "application/json" },
-        status: 200,
+        status: castStatus,
       }),
     );
   });
@@ -135,6 +151,37 @@ describe("SeriesCastList empty cast", () => {
       "src",
       expect.stringContaining("empty-characters.png"),
     );
+  });
+});
+
+describe("SeriesCastList reading scope", () => {
+  it("shows the same neutral text whether later parts hide characters or the series has none", async () => {
+    castPage = makeCharacterPage([]);
+    const hiddenByReadingProgress = await emptyCastSnapshot(CONTEXT_BOOK_ID);
+    const absentFromSeries = await emptyCastSnapshot(LAST_PART_BOOK_ID);
+
+    expect(hiddenByReadingProgress).toEqual(absentFromSeries);
+    expect(hiddenByReadingProgress).toEqual({
+      actions: 0,
+      hasSearch: false,
+      text: expect.stringContaining(castCopy.empty.description),
+    });
+  });
+});
+
+describe("SeriesCastList states", () => {
+  it("keeps the loaded cast and shows the refresh banner when a refetch fails", async () => {
+    const { queryClient } = renderCastList();
+    await screen.findByRole("heading", { name: GERALT.name });
+    castStatus = 500;
+
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: seriesKeys.charactersScope(SERIES_ID) }),
+    );
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

@@ -1,17 +1,21 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { SummaryCard } from "@/components/catalog/summary-cards";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
-import { topGenreIconSlot } from "@/components/icons";
 import { useGenres } from "@/features/genres";
 import { Link, useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
-import { collectionResultsStatus } from "@/lib/collection-results";
+import {
+  countEvidence,
+  resolveContentState,
+  retryFailedQueries,
+  summaryErrorOwner,
+  toContentRequest,
+} from "@/lib/content-state";
 
 import type { LibraryActions } from "../model/book-card-actions";
 import type { LibraryBook } from "../model/library-book";
@@ -34,6 +38,7 @@ import { useLibraryPresence } from "../api/use-library-presence";
 import { useLibraryQuickCounts } from "../api/use-library-quick-counts";
 import { useRemoveFromQueue } from "../api/use-reading-queue";
 import { useSelectedTagsLookup } from "../api/use-tags-search";
+import { useFavoritesSummaryCards } from "../hooks/use-favorites-summary-cards";
 import { useLibraryBookLabels } from "../hooks/use-library-book-labels";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { toLibraryBook } from "../model/library-book";
@@ -66,19 +71,7 @@ export function FavoritesView() {
 
   const library = useLibraryQuery(FAVORITES_SCOPE);
   const booksQuery = useLibraryBooks(library.listParams);
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    isLoadingError,
-    isPending,
-    isPlaceholderData,
-    isRefetchError,
-    isRefetching,
-    refetch,
-  } = booksQuery;
+  const { data, fetchNextPage, refetch } = booksQuery;
   const quickCounts = useLibraryQuickCounts(
     toLibraryQuickCountsParams(library.listParams, FAVORITES_SCOPE),
   );
@@ -153,189 +146,36 @@ export function FavoritesView() {
     resultsRegionRef.current?.focus({ preventScroll: true });
   }, [visibleBookIdsKey]);
 
-  const total = summary.data?.total ?? 0;
-  const reading = summary.data?.reading ?? 0;
-  const finished = summary.data?.finished ?? 0;
-  const wantToRead = summary.data?.wantToRead ?? 0;
-  const series = summary.data?.series ?? 0;
-  const solo = summary.data?.solo ?? 0;
-  const averageRating = summary.data?.averageRating ?? null;
-  const unrated = summary.data?.unrated ?? 0;
-  const readingPercent = total > 0 ? Math.round((reading / total) * 100) : 0;
-  const finishedPercent = total > 0 ? Math.round((finished / total) * 100) : 0;
-
-  const bookUnit = (count: number) => t("summary.unitBook", { count });
-
-  const totalMicrofact: ReactNode =
-    total === 0 ? (
-      <span className="block truncate">{tFav("summary.totalMicrofactEmpty")}</span>
-    ) : (
-      <span className="block truncate">{tFav("summary.totalMicrofact", { series, solo })}</span>
-    );
-
-  const readingMicrofact = ((): ReactNode => {
-    if (reading > 0) {
-      return (
-        <span className="block truncate">
-          {tFav("summary.readingMicrofactActive", { percentage: readingPercent })}
-        </span>
-      );
-    }
-    if (wantToRead > 0) {
-      return (
-        <span className="block truncate">
-          {tFav("summary.readingMicrofactPlanned", { count: wantToRead })}
-        </span>
-      );
-    }
-    return <span className="block truncate">{tFav("summary.readingMicrofactNone")}</span>;
-  })();
-
-  const finishedMicrofact: ReactNode =
-    finished > 0 ? (
-      <span className="block truncate">
-        {tFav("summary.finishedMicrofactActive", { percentage: finishedPercent })}
-      </span>
-    ) : (
-      <span className="block truncate">{tFav("summary.finishedMicrofactEmpty")}</span>
-    );
-
-  const ratingMicrofact: ReactNode =
-    averageRating === null ? (
-      <span className="block truncate">{tFav("summary.ratingMicrofactEmpty")}</span>
-    ) : (
-      <span className="block truncate">{tFav("summary.ratingMicrofact")}</span>
-    );
-
-  const topGenreRows = summary.data?.topGenres ?? [];
-  const topGenreMaxCount = topGenreRows[0]?.count;
-  const tiedTopGenres =
-    topGenreMaxCount === undefined
-      ? []
-      : topGenreRows.filter((genre) => genre.count === topGenreMaxCount).slice(0, 2);
-  const tiedTopGenreNames = tiedTopGenres.map(
-    (genre) => genreNameByKey.get(genre.genre) ?? genre.genre,
-  );
-  const topGenreValue =
-    tiedTopGenreNames.length === 0 ? tFav("summary.topGenreEmpty") : tiedTopGenreNames.join(", ");
-  const topGenreValueClassName = tiedTopGenres.length > 1 ? "text-lg leading-snug" : undefined;
-  const topTagRows = summary.data?.topTags ?? [];
-  const topTagMaxCount = topTagRows[0]?.count;
-  const tiedTopTags =
-    topTagMaxCount === undefined
-      ? []
-      : topTagRows.filter((tag) => tag.count === topTagMaxCount).slice(0, 2);
-  const tiedTopTagNames = tiedTopTags.map((tag) => tag.tag);
-  const topTagValue =
-    tiedTopTagNames.length === 0 ? tFav("summary.topTagEmpty") : tiedTopTagNames.join(", ");
-  const topTagValueClassName = tiedTopTags.length > 1 ? "text-lg leading-snug" : undefined;
-
-  const topGenreMicrofact: ReactNode = (() => {
-    if (topGenreMaxCount === undefined) {
-      return <span className="block truncate">{tFav("summary.topGenreMicrofactEmpty")}</span>;
-    }
-    if (tiedTopGenres.length > 1) {
-      return (
-        <span className="block truncate">
-          {tFav("summary.topGenreMicrofactTie", { count: topGenreMaxCount })}
-        </span>
-      );
-    }
-    return (
-      <span className="block truncate">
-        {tFav("summary.topGenreMicrofact", { count: topGenreMaxCount })}
-      </span>
-    );
-  })();
-
-  const topTagMicrofact: ReactNode = (() => {
-    if (topTagMaxCount === undefined) {
-      return <span className="block truncate">{tFav("summary.topTagMicrofactEmpty")}</span>;
-    }
-    if (tiedTopTags.length > 1) {
-      return (
-        <span className="block truncate">
-          {tFav("summary.topTagMicrofactTie", { count: topTagMaxCount })}
-        </span>
-      );
-    }
-    return (
-      <span className="block truncate">
-        {tFav("summary.topTagMicrofact", { count: topTagMaxCount })}
-      </span>
-    );
-  })();
-
-  const mobileLabels = (
-    key: "averageRating" | "finished" | "reading" | "topGenre" | "topTag" | "total",
-  ) => ({
-    compact: tFav(`summary.mobile.compact.${key}`),
-    detailed: tFav(`summary.mobile.detailed.${key}`),
-  });
-
-  const summaryCards: SummaryCard[] = [
-    {
-      icon: "heart",
-      iconTone: "favorite",
-      label: tFav("summary.total"),
-      microfact: totalMicrofact,
-      mobileLabels: mobileLabels("total"),
-      unit: bookUnit(total),
-      value: total,
-    },
-    {
-      icon: "book",
-      iconTone: "info",
-      label: tFav("summary.reading"),
-      microfact: readingMicrofact,
-      mobileLabels: mobileLabels("reading"),
-      unit: bookUnit(reading),
-      value: reading,
-    },
-    {
-      icon: "check-circle",
-      iconTone: "success",
-      label: tFav("summary.finished"),
-      microfact: finishedMicrofact,
-      mobileLabels: mobileLabels("finished"),
-      unit: bookUnit(finished),
-      value: finished,
-    },
-    {
-      icon: "star",
-      iconTone: "primary",
-      label: tFav("summary.averageRating"),
-      microfact: ratingMicrofact,
-      mobileLabels: mobileLabels("averageRating"),
-      value: formatAverageRating(averageRating, tFav("summary.averageRatingEmpty")),
-    },
-    {
-      icon: "layers",
-      iconSlot: topGenreIconSlot(tiedTopGenres.map((genre) => genre.genre)),
-      iconTone: "genre",
-      label: tFav("summary.topGenre"),
-      microfact: topGenreMicrofact,
-      mobileLabels: mobileLabels("topGenre"),
-      value: topGenreValue,
-      valueClassName: topGenreValueClassName,
-    },
-    {
-      icon: "tag",
-      iconTone: "tag",
-      label: tFav("summary.topTag"),
-      microfact: topTagMicrofact,
-      mobileLabels: mobileLabels("topTag"),
-      value: topTagValue,
-      valueClassName: topTagValueClassName,
-    },
-  ];
-
+  const summaryCards = useFavoritesSummaryCards({ genreNameByKey, summary: summary.data });
   const mobileSummaryCards = summaryCards.slice(0, FAVORITES_MOBILE_TILE_COUNT);
   const favoritesChrome = collectionChrome({
     baseTotal: summary.data?.total,
     hasQuery: library.hasActiveSearch || library.hasActiveFilters,
   });
   const hasLibraryBooks = presence.kind === "ready" && presence.total > 0;
+  const contentState = resolveContentState({
+    base: countEvidence(summary.data?.total),
+    criteria: { hasFilters: library.hasActiveFilters, hasSearch: library.hasActiveSearch },
+    loadedCount: data === undefined ? undefined : books.length,
+    pageCount: data?.pages.length,
+    request: toContentRequest(booksQuery),
+  });
+  const summaryOwner = summaryErrorOwner({
+    listFailed: booksQuery.isLoadingError,
+    summaryFailed: summary.isLoadingError,
+  });
+
+  function retryList() {
+    void refetch();
+  }
+
+  function retryInitialError() {
+    if (summaryOwner === "collection") {
+      retryFailedQueries([booksQuery, summary]);
+      return;
+    }
+    retryList();
+  }
 
   async function runWithToast<TResult>(
     action: () => Promise<TResult>,
@@ -435,7 +275,9 @@ export function FavoritesView() {
           />
         }
         allShownLabel={t("allShown")}
+        baseTotal={summary.data?.total}
         books={books}
+        contentState={contentState}
         coverViewLabel={tCover("viewer.open")}
         emptyState={emptyState}
         emptyStatePrecondition={presence}
@@ -444,14 +286,7 @@ export function FavoritesView() {
         filteredTotal={pages[0]?.totalCount}
         hasActiveFilters={library.hasActiveFilters}
         hasActiveSearch={library.hasActiveSearch}
-        hasNextPage={hasNextPage}
         invalidRange={library.invalidRange}
-        isError={isLoadingError}
-        isFetchingNextPage={isFetchingNextPage}
-        isLoadMoreError={isFetchNextPageError}
-        isPending={isPending}
-        isRefreshing={isPlaceholderData}
-        libraryTotal={total}
         linkComponent={Link}
         loadMoreErrorLabel={t("loadMoreError")}
         onAddBook={() =>
@@ -462,7 +297,8 @@ export function FavoritesView() {
         onClearAll={library.clearAll}
         onClearSearch={library.clearSearch}
         onLoadMore={() => void fetchNextPage()}
-        onRetry={() => void refetch()}
+        onRetry={retryInitialError}
+        onRetryRefetch={retryList}
         onSearch={library.setSearch}
         onSortChange={library.setSort}
         onViewChange={library.setView}
@@ -475,35 +311,33 @@ export function FavoritesView() {
             value={activeQuickFilter(library.state)}
           />
         }
-        refetchError={
-          isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null
-        }
-        resultsStatus={collectionResultsStatus(booksQuery)}
         search={library.state.q}
-        sidebar={<FavoritesSidebar unrated={unrated} />}
+        sidebar={<FavoritesSidebar unrated={summary.data?.unrated} />}
         sort={library.sort}
         sortDefault={library.sortDefault}
         subtitle={tFav("subtitle")}
-        summaryCards={favoritesChrome.showMetrics ? summaryCards : null}
-        summaryError={summary.isLoadingError ? { onRetry: () => void summary.refetch() } : null}
+        summaryCards={
+          favoritesChrome.showMetrics && summaryOwner !== "collection" ? summaryCards : null
+        }
+        summaryError={summaryOwner === "summary" ? { onRetry: () => void summary.refetch() } : null}
         summaryLoading={summary.isPending}
         summaryMobileAction={
           <FavoritesOverviewPanel
             isLoading={summary.isPending}
             summaryCards={summaryCards}
-            unrated={unrated}
+            unrated={summary.data?.unrated}
           />
         }
         summaryMobileCards={mobileSummaryCards}
         summaryMobileLayout="compact"
+        summaryRefetchError={
+          summary.isRefetchError
+            ? { isRetrying: summary.isRefetching, onRetry: () => void summary.refetch() }
+            : null
+        }
         title={tFav("title")}
         view={library.view}
       />
     </div>
   );
-}
-
-function formatAverageRating(value: null | number | undefined, emptyLabel: string): string {
-  if (value === null || value === undefined) return emptyLabel;
-  return value.toFixed(1);
 }

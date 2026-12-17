@@ -57,7 +57,6 @@ export function PublisherDetailsView({ details }: PublisherDetailsViewProps) {
       {hasBooks ? <PublisherDetailsOverviewPanel overview={overview} /> : null}
 
       <PublisherBooksCatalog
-        onAddBook={onAddBook}
         publisherId={details.id}
         sidebar={hasBooks ? <PublisherBooksSidebar overview={overview} /> : undefined}
       />

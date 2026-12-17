@@ -1,11 +1,6 @@
 "use client";
 
-import type {
-  Nullable,
-  ReorderTimelineEventInput,
-  TimelineEventView,
-  TimelineReorderScope,
-} from "@app/shared";
+import type { Nullable, ReorderTimelineEventInput, TimelineEventView } from "@app/shared";
 
 import { TIMELINE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -23,11 +18,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { isApiErrorCode } from "@/lib/api-errors";
 
+import type { TimelineReorderAvailability } from "../model/timeline-reorder";
+
 import { useReorderTimelineEvent } from "../api/use-reorder-timeline-event";
 
 type EventActionsMenuProps = {
   bookId: string;
-  canReorder: boolean;
   event: TimelineEventView;
   firstEventId: Nullable<string>;
   hasMorePages: boolean;
@@ -39,14 +35,13 @@ type EventActionsMenuProps = {
   onDelete: () => void;
   onEdit: () => void;
   onMove: () => void;
-  reorderScope: TimelineReorderScope;
+  reorderAvailability: TimelineReorderAvailability;
 };
 
 type ReorderNeighbor = Pick<ReorderTimelineEventInput, "afterEventId" | "beforeEventId">;
 
 export function EventActionsMenu({
   bookId,
-  canReorder,
   event,
   firstEventId,
   hasMorePages,
@@ -58,18 +53,24 @@ export function EventActionsMenu({
   onDelete,
   onEdit,
   onMove,
-  reorderScope,
+  reorderAvailability,
 }: EventActionsMenuProps) {
   const t = useTranslations("timeline.actions");
   const tToast = useTranslations("timeline.toast");
   const reorderEvent = useReorderTimelineEvent();
 
   function reorder(neighbor: ReorderNeighbor) {
+    if (reorderAvailability.kind !== "allowed") return;
+
     reorderEvent.mutate(
       {
         bookId,
         eventId: event.id,
-        input: { ...neighbor, expectedUpdatedAt: event.updatedAt, scope: reorderScope },
+        input: {
+          ...neighbor,
+          expectedUpdatedAt: event.updatedAt,
+          scope: reorderAvailability.scope,
+        },
       },
       {
         onError: (error) => {
@@ -85,6 +86,9 @@ export function EventActionsMenu({
   }
 
   const busy = reorderEvent.isPending;
+  const canReorder = reorderAvailability.kind === "allowed";
+  const isBlockedByCriteria =
+    reorderAvailability.kind === "blocked" && reorderAvailability.reason === "criteria";
 
   return (
     <DropdownMenu>
@@ -142,11 +146,11 @@ export function EventActionsMenu({
           <UiIcon name="arrow-down" size={16} />
           {t("moveToBottom")}
         </DropdownMenuItem>
-        {canReorder ? null : (
+        {isBlockedByCriteria ? (
           <DropdownMenuLabel className="font-normal whitespace-normal">
             {t("reorderDisabledHint")}
           </DropdownMenuLabel>
-        )}
+        ) : null}
 
         <DropdownMenuSeparator />
 

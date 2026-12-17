@@ -1,21 +1,31 @@
 import type { NoteFilter, NoteView } from "@app/shared";
 
-import type { InfiniteScrollState } from "@/hooks/use-infinite-scroll-sentinel";
+import type {
+  ContentActivity,
+  ContentBase,
+  ContentQuerySource,
+  EmptyReason,
+  PresenceEvidence,
+  ResolvedContentState,
+} from "@/lib/content-state";
 import type { EmptyStateEntry } from "@/lib/empty-states";
+import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
-import { infiniteScrollStateOf } from "@/hooks/use-infinite-scroll-sentinel";
+import { assertNever } from "@/lib/assert-never";
+import { resolveContentState, toContentRequest } from "@/lib/content-state";
+
+export type NotesArchiveContentState = {
+  content: ResolvedContentState;
+  state: NotesArchiveListState;
+};
 
 export type NotesArchiveEmptyCopy = Partial<Record<NotesArchiveEmptyReason, EmptyStateEntry>>;
 
-export type NotesArchiveEmptyReason = "filters" | "library" | "search" | "spoilerCharacters";
+export type NotesArchiveEmptyReason =
+  "combined" | "filters" | "library" | "search" | "spoilerCharacters";
 
-export type NotesArchiveListSnapshot = {
+export type NotesArchiveListSnapshot = ContentQuerySource & {
   data: undefined | { pages: { items: NoteView[] }[] };
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isPending: boolean;
-  isPlaceholderData: boolean;
 };
 
 export type NotesArchiveListState =
@@ -24,9 +34,10 @@ export type NotesArchiveListState =
   | { kind: "error" }
   | { kind: "loading" };
 
-type NotesArchiveListStateInput = {
-  hasActiveFilters: boolean;
-  hasActiveSearch: boolean;
+type NotesArchiveContentStateInput = {
+  base: PresenceEvidence;
+  context?: PresenceEvidence;
+  criteria: { hasFilters: boolean; hasSearch: boolean };
   hidesSpoilersByCharacter: boolean;
   list: NotesArchiveListSnapshot;
 };
@@ -41,39 +52,86 @@ export function hidesSpoilersByCharacter({
   return filter === "with_spoiler" && (character?.length ?? 0) > 0;
 }
 
-export function notesArchiveListState({
-  hasActiveFilters,
-  hasActiveSearch,
+export function notesArchiveContentState({
+  base,
+  context,
+  criteria,
   hidesSpoilersByCharacter,
   list,
-}: NotesArchiveListStateInput): NotesArchiveListState {
-  if (list.data === undefined) return list.isPending ? { kind: "loading" } : { kind: "error" };
-
-  const notes = list.data.pages.flatMap((page) => page.items);
-
-  if (notes.length === 0) {
-    if (list.isPlaceholderData) return { kind: "loading" };
-    return {
-      kind: "empty",
-      reason: emptyReason({ hasActiveFilters, hasActiveSearch, hidesSpoilersByCharacter }),
-    };
-  }
+}: NotesArchiveContentStateInput): NotesArchiveContentState {
+  const notes = (list.data?.pages ?? []).flatMap((page) => page.items);
+  const content = resolveContentState({
+    base,
+    context,
+    criteria,
+    loadedCount: list.data === undefined ? undefined : notes.length,
+    pageCount: list.data?.pages.length,
+    request: toContentRequest(list),
+  });
 
   return {
-    isRefreshing: list.isPlaceholderData,
-    kind: "ready",
-    nextPage: infiniteScrollStateOf(list),
-    notes,
+    content,
+    state: archiveListState({
+      activity: content.activity,
+      base: content.base,
+      hidesSpoilersByCharacter,
+      notes,
+    }),
   };
 }
 
-function emptyReason({
-  hasActiveFilters,
-  hasActiveSearch,
+function archiveEmptyReason({
   hidesSpoilersByCharacter,
-}: Omit<NotesArchiveListStateInput, "list">): NotesArchiveEmptyReason {
-  if (hidesSpoilersByCharacter) return "spoilerCharacters";
-  if (hasActiveSearch) return "search";
-  if (hasActiveFilters) return "filters";
-  return "library";
+  reason,
+}: {
+  hidesSpoilersByCharacter: boolean;
+  reason: EmptyReason;
+}): NotesArchiveEmptyReason {
+  switch (reason) {
+    case "combined":
+    case "filters":
+    case "search":
+      return hidesSpoilersByCharacter ? "spoilerCharacters" : reason;
+    case "contextual":
+    case "initial":
+    case "neutral":
+      return "library";
+    default:
+      return assertNever(reason);
+  }
+}
+
+function archiveListState({
+  activity,
+  base,
+  hidesSpoilersByCharacter,
+  notes,
+}: {
+  activity: ContentActivity;
+  base: ContentBase;
+  hidesSpoilersByCharacter: boolean;
+  notes: NoteView[];
+}): NotesArchiveListState {
+  switch (base.kind) {
+    case "empty":
+      return {
+        kind: "empty",
+        reason: archiveEmptyReason({ hidesSpoilersByCharacter, reason: base.reason }),
+      };
+    case "error":
+    case "restricted":
+    case "unavailable":
+      return { kind: "error" };
+    case "loading":
+      return { kind: "loading" };
+    case "ready":
+      return {
+        isRefreshing: activity.update === "updating-criteria",
+        kind: "ready",
+        nextPage: activity.pagination,
+        notes,
+      };
+    default:
+      return assertNever(base);
+  }
 }

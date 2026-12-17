@@ -7,9 +7,13 @@ import { useEffect, useState } from "react";
 import type { CharacterRelationshipScope } from "@/features/character-relationships";
 
 import { UiIcon } from "@/components/icons";
+import { PageLoadErrorState } from "@/components/page-load-error-state";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCharacterRelationshipSummary } from "@/features/character-relationships";
 import { Link, useRouter } from "@/i18n/navigation";
+import { entityAvailabilityOf } from "@/lib/content-state";
+import { focusOnMount } from "@/lib/focus-on-mount";
 import { cn } from "@/lib/utils";
 
 import type { AppearanceListState } from "./character-appearances";
@@ -19,7 +23,7 @@ import { sortAppearances } from "../model/character-appearances";
 import { mapLegacyCharacterDetailsHref } from "../model/character-legacy-routes";
 import { useCharacterHubLayout } from "../model/use-character-hub-layout";
 import { CharacterHub } from "./character-hub";
-import { CharactersErrorState } from "./characters-error-state";
+import { CharacterUnavailableState } from "./character-unavailable-state";
 import { useRevealedCharacterDetails } from "./use-revealed-character-details";
 
 type CharacterDetailsPageProps = {
@@ -51,6 +55,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
   const hubLayout = useCharacterHubLayout();
   const facts = useCharacterFactsSummary(characterId);
   const [listState, setListState] = useState<AppearanceListState>(INITIAL_LIST_STATE);
+  const [retriedFirstLoad, setRetriedFirstLoad] = useState(false);
   const globalRelationshipScope = {
     characterId,
     contextBookId: null,
@@ -64,8 +69,27 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
 
   if (details.isPending) return <DetailsSkeleton />;
 
-  if (details.isError) {
-    return <CharactersErrorState onRetry={() => void details.refetch()} />;
+  const availability = entityAvailabilityOf(details.error);
+
+  if (availability !== "available") {
+    return <CharacterUnavailableState availability={availability} headingLevel={1} />;
+  }
+
+  if (details.isLoadingError) {
+    return (
+      <PageLoadErrorState
+        description={t("loadErrorDescription")}
+        isRetrying={details.isFetching}
+        onRetry={() => {
+          setRetriedFirstLoad(true);
+          void details.refetch();
+        }}
+        recoveryHref="/my-library"
+        recoveryLabel={t("backToLibrary")}
+        retryButtonRef={retriedFirstLoad ? focusOnMount : undefined}
+        title={t("loadErrorTitle")}
+      />
+    );
   }
 
   const hubProps = {
@@ -78,6 +102,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
     onListStateChange: setListState,
     relationshipSummary,
     reveal,
+    titleRef: retriedFirstLoad ? focusOnMount : undefined,
   };
 
   return (
@@ -89,6 +114,14 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
         <UiIcon name="chevron-left" size={16} />
         {t("backToLibrary")}
       </Link>
+
+      <RefetchErrorBanner
+        state={
+          details.isRefetchError
+            ? { isRetrying: details.isRefetching, onRetry: () => void details.refetch() }
+            : null
+        }
+      />
 
       <CharacterHub {...hubProps} />
     </div>

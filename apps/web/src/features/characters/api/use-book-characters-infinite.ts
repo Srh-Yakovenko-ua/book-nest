@@ -1,5 +1,5 @@
 import { PaginatedBookCharacterRosterSchema } from "@app/shared";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { type DefaultError, type InfiniteData, useInfiniteQuery } from "@tanstack/react-query";
 
 import type { BookCharactersControllerListParams } from "@/shared/api/generated/model";
 
@@ -9,16 +9,30 @@ import type { BookCharactersPage } from "./use-book-characters";
 
 import { characterKeys } from "./character-keys";
 
+type BookRosterInfiniteKey = ReturnType<typeof characterKeys.bookRosterInfinite>;
+
 export function useBookCharactersInfinite(
   bookId: string,
   params: BookCharactersControllerListParams,
 ) {
-  return useInfiniteQuery({
-    getNextPageParam: (lastPage: BookCharactersPage) =>
+  const queryKey = characterKeys.bookRosterInfinite(bookId, params);
+
+  return useInfiniteQuery<
+    BookCharactersPage,
+    DefaultError,
+    InfiniteData<BookCharactersPage, number>,
+    BookRosterInfiniteKey,
+    number
+  >({
+    getNextPageParam: (lastPage) =>
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
-    placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam, signal }): Promise<BookCharactersPage> =>
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery !== undefined &&
+      sharesRosterReadScope({ next: queryKey, previous: previousQuery.queryKey })
+        ? previousData
+        : undefined,
+    queryFn: async ({ pageParam, signal }) =>
       PaginatedBookCharacterRosterSchema.parse(
         await bookCharactersControllerList(
           bookId,
@@ -26,6 +40,18 @@ export function useBookCharactersInfinite(
           { signal },
         ),
       ),
-    queryKey: characterKeys.bookRosterInfinite(bookId, params),
+    queryKey,
   });
+}
+
+function sharesRosterReadScope({
+  next,
+  previous,
+}: {
+  next: BookRosterInfiniteKey;
+  previous: BookRosterInfiniteKey;
+}): boolean {
+  const [, , previousBookId, , previousParams] = previous;
+  const [, , nextBookId, , nextParams] = next;
+  return previousBookId === nextBookId && previousParams.contextBookId === nextParams.contextBookId;
 }

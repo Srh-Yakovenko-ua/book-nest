@@ -5,6 +5,7 @@ import type { ReadingDayDetails as ReadingDayDetailsView } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
@@ -12,6 +13,7 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useReadingDayDetails } from "../../api/use-reading-day-details";
+import { toStatisticsScopeState } from "../../model/statistics-scope-state";
 import { StatisticsStat } from "../statistics-stat";
 import { StatisticsNote, StatisticsSectionState } from "../statistics-states";
 import { StatisticsBookCover } from "./statistics-book-cover";
@@ -61,25 +63,17 @@ export function ReadingDayDetails({
   variant?: ReadingDayDetailsVariant;
 }) {
   const t = useTranslations("statistics.details.day");
-  const { data, isError, isPending, refetch } = useReadingDayDetails(date);
+  const query = useReadingDayDetails(date);
+  const scope = toStatisticsScopeState({ query });
+  const data = scope.data;
 
-  if (isPending) {
-    return (
-      <output aria-busy="true" aria-label={t("loading")} className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-32 rounded-md" />
-        <Skeleton className="h-14 w-full rounded-md" />
-        <Skeleton className="h-14 w-full rounded-md" />
-      </output>
-    );
-  }
-
-  if (isError || data === undefined) {
+  if (scope.isInitialError) {
     return (
       <StatisticsSectionState
         action={
           <button
             className="cursor-pointer text-xs font-medium text-primary underline"
-            onClick={() => void refetch()}
+            onClick={scope.retry}
             type="button"
           >
             {t("retry")}
@@ -91,10 +85,26 @@ export function ReadingDayDetails({
     );
   }
 
+  if (data === undefined) {
+    return (
+      <output aria-busy="true" aria-label={t("loading")} className="flex flex-col gap-2">
+        <Skeleton className="h-4 w-32 rounded-md" />
+        <Skeleton className="h-14 w-full rounded-md" />
+        <Skeleton className="h-14 w-full rounded-md" />
+      </output>
+    );
+  }
+
   const variantClass = DAY_DETAILS_CLASS[variant];
 
   return (
     <div className={variantClass.root}>
+      <RefetchErrorBanner
+        className="py-1.5 text-xs"
+        state={
+          scope.isRefetchError ? { isRetrying: scope.isRefreshing, onRetry: scope.retry } : null
+        }
+      />
       <ReadingDayStats booksCount={data.booksCount} pagesRead={data.pagesRead} variant={variant} />
 
       {data.books.length === 0 ? (

@@ -11,6 +11,7 @@ type RelationshipGroupPages = InfiniteData<PaginatedCharacterRelationshipGroupsV
 type RelationshipGroupsResult = {
   categoryCounts: Nullable<RelationshipCategoryCounts>;
   groups: CharacterRelationshipGroupView[];
+  pageCount: number;
   relationshipCount: number;
   totalCount: number;
 };
@@ -29,6 +30,7 @@ export function toRelationshipGroupsResult(data: RelationshipGroupPages): Relati
   return {
     categoryCounts: latestPage?.categoryCounts ?? null,
     groups,
+    pageCount: data.pages.length,
     relationshipCount:
       latestPage?.relationshipCount ??
       groups.reduce((count, group) => count + group.relationships.length, 0),

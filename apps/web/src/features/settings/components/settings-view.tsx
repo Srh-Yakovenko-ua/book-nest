@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -69,10 +70,19 @@ function SettingsSections() {
   const settings = useSettings();
 
   if (settings.isPending) return <SettingsSkeleton />;
-  if (settings.isError) return <SettingsErrorBlock onRetry={() => void settings.refetch()} />;
+  if (settings.isLoadingError) {
+    return <SettingsErrorBlock onRetry={() => void settings.refetch()} />;
+  }
 
   return (
     <>
+      <RefetchErrorBanner
+        state={
+          settings.isRefetchError
+            ? { isRetrying: settings.isRefetching, onRetry: () => void settings.refetch() }
+            : null
+        }
+      />
       <NotificationSettingsSection
         emailNotifications={settings.data.emailNotifications}
         loanReminderLeadDays={settings.data.loanReminderLeadDays}

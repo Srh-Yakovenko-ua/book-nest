@@ -22,11 +22,8 @@ type SeriesOverviewPanelProps = {
   activeAttention: null | SeriesAttentionFilter;
   almostReadSeries: SeriesView[];
   attentionCounts: Record<SeriesAttentionReason, number>;
-  attentionLoading: boolean;
-  isError: boolean;
   isLoading: boolean;
   onAttentionSelect: (filter: SeriesAttentionFilter) => void;
-  onRetry: () => void;
   overview: SeriesOverviewView | undefined;
   summaryCards: SummaryCard[];
 };
@@ -35,11 +32,8 @@ export function SeriesOverviewPanel({
   activeAttention,
   almostReadSeries,
   attentionCounts,
-  attentionLoading,
-  isError,
   isLoading,
   onAttentionSelect,
-  onRetry,
   overview,
   summaryCards,
 }: SeriesOverviewPanelProps) {
@@ -60,9 +54,7 @@ export function SeriesOverviewPanel({
         <div className="flex flex-col gap-4">
           <SeriesProgressSections
             almostReadSeries={almostReadSeries}
-            isError={isError}
             isLoading={isLoading}
-            onRetry={onRetry}
             overview={overview}
           />
         </div>
@@ -76,7 +68,7 @@ export function SeriesOverviewPanel({
         <SeriesAttentionBlock
           activeAttention={activeAttention}
           counts={attentionCounts}
-          isLoading={attentionLoading}
+          isLoading={isLoading}
           onSelect={(filter) => panel.closeThen(() => onAttentionSelect(filter))}
         />
       ),

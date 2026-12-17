@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Segmented } from "@/components/ui/segmented";
@@ -84,7 +85,13 @@ export function StatisticsBudget({
         </span>
       }
     >
-      {scope.isInitialLoading ? (
+      <RefetchErrorBanner
+        className="py-1.5 text-xs"
+        state={
+          scope.isRefetchError ? { isRetrying: scope.isRefreshing, onRetry: scope.retry } : null
+        }
+      />
+      {scope.isLoading ? (
         <Skeleton className="h-28 w-full rounded-lg" />
       ) : scope.isInitialError ? (
         <StatisticsSectionState

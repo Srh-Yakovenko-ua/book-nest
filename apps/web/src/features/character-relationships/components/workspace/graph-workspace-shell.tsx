@@ -6,7 +6,12 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+import type { RetryableQuery } from "@/lib/content-state";
+
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Segmented } from "@/components/ui/segmented";
+import { retryFailedQueries } from "@/lib/content-state";
 import { cn } from "@/lib/utils";
 
 import type { RelationshipGraphPoint } from "../../model/relationship-graph-layout";
@@ -122,8 +127,11 @@ type CreateLocalStateInput = {
   view: GraphWorkspaceView;
 };
 
+type GraphBookRefresh = RetryableQuery & { isRefetching: boolean };
+
 type GraphWorkspaceShellProps = {
   book: BookDetailsView;
+  bookRefresh: GraphBookRefresh;
 };
 
 type LayoutSnapshot = {
@@ -170,7 +178,7 @@ type WorkspaceLocalState = {
   viewReset: number;
 };
 
-export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
+export function GraphWorkspaceShell({ book, bookRefresh }: GraphWorkspaceShellProps) {
   const t = useTranslations("relationships.workspace");
   const bookId = book.id;
   const { actions: urlActions, params } = useGraphWorkspaceState();
@@ -373,6 +381,15 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
     isGraphWorkspaceNotFound(scene.error) ||
     (scene.isSuccess && presentation === null && !params.path);
   const isSceneError = (scene.isError && scene.data === undefined) || isUnavailable;
+  const isSceneRefetchFailed = sceneRequest !== null && scene.isRefetchError && !isUnavailable;
+  const refetchNotice: Nullable<RefetchErrorState> =
+    bookRefresh.isRefetchError || isSceneRefetchFailed
+      ? {
+          isRetrying: bookRefresh.isRefetching || scene.isRefetching,
+          onRetry: () =>
+            retryFailedQueries(sceneRequest === null ? [bookRefresh] : [bookRefresh, scene]),
+        }
+      : null;
   const isStatusInline = isPanelScene && sceneRequest !== null;
   const hasStatusSummary = isStatusInline && (isPersonScene || isGenealogyScene);
   const counterText = useGraphCounterText({ personMode: params.personMode, presentation });
@@ -946,6 +963,7 @@ export function GraphWorkspaceShell({ book }: GraphWorkspaceShellProps) {
           params={params}
         />
       )}
+      <RefetchErrorBanner state={refetchNotice} />
       {params.path ? (
         <GraphPathExplorer
           actions={actions}

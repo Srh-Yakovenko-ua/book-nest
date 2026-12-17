@@ -10,12 +10,14 @@ import type { EmptyStateAction, EmptyStateEntry } from "@/lib/empty-states";
 
 import { CollectionToolbarSkeleton } from "@/components/catalog/collection-toolbar-skeleton";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
+import { countEvidence, retryFailedQueries, summaryErrorOwner } from "@/lib/content-state";
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
 import type {
@@ -34,10 +36,13 @@ import { useIsWideViewport } from "../hooks/use-is-wide-viewport";
 import { useNoteRediscoveryImpressions } from "../hooks/use-note-rediscovery-impression";
 import { usePostFinishReview } from "../hooks/use-post-finish-review";
 import { NOTES_ENTITY_START_HREF } from "../model/notes-archive-config";
-import { hidesSpoilersByCharacter, notesArchiveListState } from "../model/notes-archive-list-state";
+import {
+  hidesSpoilersByCharacter,
+  notesArchiveContentState,
+} from "../model/notes-archive-list-state";
 import { NOTES_ARCHIVE } from "../model/notes-archive-query";
 import { hasContextualBlocks } from "../model/notes-overview";
-import { notesResults } from "../model/notes-results";
+import { notesArchiveResults } from "../model/notes-results";
 import {
   useBookNotesArchiveQuery,
   useSeriesNotesArchiveQuery,
@@ -81,7 +86,6 @@ function NotesArchive({
 }) {
   const t = useTranslations("notes.archive");
   const tBooks = useTranslations("books");
-  const tFilters = useTranslations("common.filters");
   const router = useRouter();
   const { config } = query;
   const notes = useNotesArchiveList(query.listParams);
@@ -106,17 +110,24 @@ function NotesArchive({
 
   const contextualOverview =
     overview.data !== undefined && hasContextualBlocks(overview.data) ? overview.data : null;
-  const listState = notesArchiveListState({
-    hasActiveFilters: query.hasActiveFilters,
-    hasActiveSearch: query.hasActiveSearch,
+  const listContent = notesArchiveContentState({
+    base: countEvidence(summary.data?.notesCount),
+    criteria: { hasFilters: query.hasFiltersBesidesSearch, hasSearch: query.hasActiveSearch },
     hidesSpoilersByCharacter: hidesSpoilersByCharacter(query.listParams),
     list: notes,
   });
-  const archiveState = withEntityPresence({ listState, presence: entityPresence });
+  const { activity } = listContent.content;
+  const listFailed = listContent.content.base.kind === "error";
+  const archiveState = withEntityPresence({
+    listState: listContent.state,
+    presence: entityPresence,
+  });
   const chrome = collectionChrome({
     baseTotal: summary.data?.notesCount,
     hasQuery: query.hasActiveFilters || query.hasActiveSearch,
+    initialError: listFailed,
   });
+  const summaryOwner = summaryErrorOwner({ listFailed, summaryFailed: summary.isLoadingError });
   const hasNoEntities = entityPresence.kind === "ready" && entityPresence.total === 0;
   const noEntitiesAction = {
     books: { icon: "plus", label: tBooks("firstBook.cta") },
@@ -132,20 +143,10 @@ function NotesArchive({
     : {
         desc: t(`${config.scope}.empty.description`),
         illu: "empty-notes",
-        primary: { icon: "plus", label: t("empty.cta") },
+        primary: chrome.showTools ? undefined : { icon: "plus", label: t("empty.cta") },
         title: t(`${config.scope}.empty.title`),
       };
-  const emptyCopy: NotesArchiveEmptyCopy = query.hasFiltersBesidesSearch
-    ? {
-        library: libraryEmptyState,
-        search: {
-          desc: t("emptySearch.description"),
-          illu: "empty-search",
-          primary: { icon: "x", label: tFilters("clearAll") },
-          title: t("emptySearch.title"),
-        },
-      }
-    : { library: libraryEmptyState };
+  const emptyCopy: NotesArchiveEmptyCopy = { library: libraryEmptyState };
 
   function addFromEmptyLibrary() {
     if (hasNoEntities) {
@@ -175,9 +176,17 @@ function NotesArchive({
     searchInputRef.current?.focus();
   }
 
+  function loadMoreNotes() {
+    if (activity.canLoadMore) void notes.fetchNextPage();
+  }
+
   function retryArchive() {
-    if (notes.isLoadingError) void notes.refetch();
     if (entityPresence.kind === "error") entityPresence.retry();
+    if (summaryOwner === "collection") {
+      retryFailedQueries([notes, summary]);
+      return;
+    }
+    if (notes.isLoadingError) void notes.refetch();
   }
 
   const mobileOverview =
@@ -194,19 +203,30 @@ function NotesArchive({
   return (
     <NotesArchivePageShell
       archive={
-        <NotesArchiveContent
-          emptyCopy={emptyCopy}
-          onAddNote={addFromEmptyLibrary}
-          onClearFilters={clearAllFromNoResults}
-          onClearSearch={
-            query.hasFiltersBesidesSearch ? clearAllFromNoResults : clearSearchFromNoResults
-          }
-          onLoadMore={() => void notes.fetchNextPage()}
-          onRetry={withRetryFocus(retryArchive)}
-          retryButtonRef={retryButtonRef}
-          state={archiveState}
-          view={query.state.view}
-        />
+        <>
+          <RefetchErrorBanner
+            state={
+              activity.refetchFailed
+                ? {
+                    isRetrying: activity.update === "refreshing",
+                    onRetry: () => void notes.refetch(),
+                  }
+                : null
+            }
+          />
+          <NotesArchiveContent
+            autoLoad={activity.canLoadMore}
+            emptyCopy={emptyCopy}
+            onAddNote={addFromEmptyLibrary}
+            onClearFilters={clearAllFromNoResults}
+            onClearSearch={clearSearchFromNoResults}
+            onLoadMore={loadMoreNotes}
+            onRetry={withRetryFocus(retryArchive)}
+            retryButtonRef={retryButtonRef}
+            state={archiveState}
+            view={query.state.view}
+          />
+        </>
       }
       archiveRef={archiveRef}
       contextual={contextualColumn()}
@@ -229,13 +249,18 @@ function NotesArchive({
       resultsTitle={t("resultsTitle")}
       subtitle={t(`${config.scope}.subtitle`)}
       summary={
-        chrome.showMetrics ? (
+        chrome.showMetrics && summaryOwner !== "collection" ? (
           <NotesSummaryCards
             cards={summaryCards}
             isError={summary.isLoadingError}
             isLoading={summary.isPending}
             mobileAction={mobileOverview}
             onRetry={() => void summary.refetch()}
+            refetchError={
+              summary.isRefetchError
+                ? { isRetrying: summary.isRefetching, onRetry: () => void summary.refetch() }
+                : null
+            }
           />
         ) : null
       }
@@ -264,8 +289,9 @@ function NotesArchive({
         facets={facets}
         onClearAll={clearAll}
         query={query}
-        results={notesResults({
+        results={notesArchiveResults({
           baseTotal: summary.data?.notesCount,
+          content: listContent.content,
           hasCriteria: query.hasActiveFilters,
           list: notes,
         })}
@@ -282,11 +308,21 @@ function NotesArchive({
     if (contextualOverview === null) return { kind: "hidden" };
     return {
       content: (
-        <NotesContextualSidebar
-          overview={contextualOverview}
-          postFinishReview={postFinishReview}
-          recordImpression={recordImpression}
-        />
+        <div className="flex min-w-0 flex-col gap-2.5">
+          <RefetchErrorBanner
+            className="py-1.5 text-xs"
+            state={
+              overview.isRefetchError
+                ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+                : null
+            }
+          />
+          <NotesContextualSidebar
+            overview={contextualOverview}
+            postFinishReview={postFinishReview}
+            recordImpression={recordImpression}
+          />
+        </div>
       ),
       kind: "visible",
     };
