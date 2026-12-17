@@ -1325,6 +1325,32 @@ describe("TagsView loading and failure states", () => {
     expect(screen.getByRole("heading", { level: 2, name: catalog.title })).toHaveFocus();
   });
 
+  it("keeps the same focused search box through a search and a retry after the first page fails", async () => {
+    const { states } = messages.tags;
+    mockTagsApi({ "GET /api/tags/catalog": failure(500) });
+    renderTags();
+
+    expect(await screen.findByRole("button", { name: states.error.retry })).toBeInTheDocument();
+    const search = screen.getByLabelText("Пошук тегу");
+    await userEvent.click(search);
+    await userEvent.type(search, "slow");
+
+    await waitFor(() => expect(catalogSearches().at(-1)).toBe("slow"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(states.error.title);
+    expect(screen.getByLabelText("Пошук тегу")).toBe(search);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("slow");
+
+    mockTagsApi({ "GET /api/tags/catalog": () => json(page([SLOW_BURN])) });
+    await userEvent.click(screen.getByRole("button", { name: states.error.retry }));
+
+    expect(await screen.findByRole("heading", { level: 3, name: "slow burn" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Пошук тегу")).toHaveValue("slow");
+    const announcing = screen.getAllByRole("status").filter((status) => status.textContent !== "");
+    expect(announcing).toHaveLength(1);
+    expect(announcing[0]).toHaveTextContent(translateResults("found", { count: 1 }));
+  });
+
   it("keeps the current rows visible and marked busy while new criteria load", async () => {
     const unusedPage = deferred<Response>();
     mockTagsApi({

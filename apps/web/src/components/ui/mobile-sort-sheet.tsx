@@ -12,8 +12,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
 type MobileSortGroup<TValue extends string> = {
@@ -84,13 +83,9 @@ export function MobileSortSheet<TValue extends string>({
   const [open, setOpen] = useState(false);
   const unavailableHintId = `${id}-unavailable`;
 
-  function handleSelect(next: string) {
-    const option = groups
-      .flatMap((group) => group.options)
-      .find((candidate) => candidate.value === next);
-    if (option === undefined || option.disabledHint !== undefined) return;
-    onChange(option.value);
+  function selectOption(next: TValue) {
     setOpen(false);
+    if (next !== value) onChange(next);
   }
 
   return (
@@ -133,9 +128,11 @@ export function MobileSortSheet<TValue extends string>({
           </DrawerClose>
         </div>
 
-        <RadioGroup
-          className="flex flex-col overflow-y-auto px-5 py-1 pb-[calc(2rem+env(safe-area-inset-bottom))]"
-          onValueChange={handleSelect}
+        <ToggleGroup
+          className="w-full flex-col items-stretch overflow-y-auto rounded-none px-5 py-1 pb-[calc(2rem+env(safe-area-inset-bottom))]"
+          orientation="vertical"
+          spacing={2}
+          type="single"
           value={value}
         >
           {groups.map((group, index) => (
@@ -155,25 +152,36 @@ export function MobileSortSheet<TValue extends string>({
               )}
               <div className="flex flex-col gap-1">
                 {group.options.map((option) => (
-                  <Label
+                  <ToggleGroupItem
+                    aria-describedby={
+                      option.disabledHint === undefined ? undefined : `${id}-${option.value}-hint`
+                    }
                     className={cn(
-                      "min-h-11 gap-3 rounded-lg px-3 py-1.5 font-normal text-foreground transition-colors has-data-checked:bg-primary/10 has-data-checked:font-medium has-data-checked:text-ink",
+                      "h-auto min-h-11 w-full justify-start gap-3 rounded-lg px-3 py-1.5 text-left leading-none font-normal whitespace-normal text-foreground transition-colors select-none data-[state=on]:bg-primary/10 data-[state=on]:font-medium data-[state=on]:text-ink",
                       option.disabledHint === undefined
                         ? "cursor-pointer hover:bg-secondary/60"
-                        : "cursor-not-allowed text-muted-foreground",
+                        : "cursor-not-allowed text-muted-foreground hover:bg-transparent hover:text-muted-foreground disabled:pointer-events-auto disabled:opacity-100",
                     )}
-                    htmlFor={`${id}-${option.value}`}
+                    disabled={option.disabledHint !== undefined}
+                    id={`${id}-${option.value}`}
                     key={option.value}
+                    onClick={() => selectOption(option.value)}
+                    value={option.value}
                   >
-                    <RadioGroupItem
-                      aria-describedby={
-                        option.disabledHint === undefined ? undefined : `${id}-${option.value}-hint`
-                      }
-                      className="size-5 shrink-0"
-                      disabled={option.disabledHint !== undefined}
-                      id={`${id}-${option.value}`}
-                      value={option.value}
-                    />
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                        option.value === value
+                          ? "border-primary bg-primary"
+                          : "border-input dark:bg-input/30",
+                        option.disabledHint !== undefined && "opacity-50",
+                      )}
+                    >
+                      {option.value === value ? (
+                        <span className="size-2 rounded-full bg-primary-foreground" />
+                      ) : null}
+                    </span>
                     <span className="flex flex-col gap-0.5">
                       {option.label}
                       {option.disabledHint === undefined ? null : (
@@ -186,12 +194,12 @@ export function MobileSortSheet<TValue extends string>({
                         </span>
                       )}
                     </span>
-                  </Label>
+                  </ToggleGroupItem>
                 ))}
               </div>
             </div>
           ))}
-        </RadioGroup>
+        </ToggleGroup>
       </DrawerContent>
     </Drawer>
   );

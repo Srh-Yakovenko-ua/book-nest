@@ -239,6 +239,7 @@ export function LoansView({ type }: { type: LoanType }) {
             contactName={contactName}
             direction={page.direction}
             filter={query.filter}
+            focusFallbackRef={resultsRegionRef}
             onApplyAdvanced={query.applyAdvanced}
             onClearAll={clearAllCriteria}
             onClearSearch={query.clearSearch}

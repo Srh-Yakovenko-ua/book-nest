@@ -316,6 +316,20 @@ describe("LoanContactsView", () => {
     expect(description).toHaveTextContent(/вибрати/);
     expect(description).toHaveTextContent(/позик/);
   });
+
+  it("moves focus to the contacts list when Clear all hides the toolbar of a reader without contacts", async () => {
+    renderView(
+      { counts: { active: 0, all: 0, archived: 0 }, items: [], totalCount: 0 },
+      undefined,
+      "?status=archived",
+    );
+
+    const chips = await screen.findByRole("group", { name: filterCopy.activeLabel });
+    await userEvent.click(within(chips).getByRole("button", { name: filterCopy.clearAll }));
+
+    await waitFor(() => expect(screen.getByRole("region", { name: copy.listLabel })).toHaveFocus());
+    expect(screen.queryByLabelText(copy.toolbar.searchLabel)).not.toBeInTheDocument();
+  });
 });
 
 function applyStatusFilter(label: string) {
@@ -380,12 +394,16 @@ function openFilters() {
   );
 }
 
-function renderView(stub: Partial<ContactsStub> = {}, onUrlUpdate?: OnUrlUpdateFunction) {
+function renderView(
+  stub: Partial<ContactsStub> = {},
+  onUrlUpdate?: OnUrlUpdateFunction,
+  searchParams = "",
+) {
   const fetchMock: FetchMock = vi.fn(respondWith({ stub }));
   vi.stubGlobal("fetch", fetchMock);
 
   renderWithProviders(
-    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
       <LoanContactsView />
     </NuqsTestingAdapter>,
   );

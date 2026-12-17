@@ -53,6 +53,7 @@ export function Genres() {
   const router = useRouter();
   const query = useGenresQuery();
   const list = useGenresList(query.listParams);
+  const [hasListSettled, setHasListSettled] = useState(false);
   const facets = useGenreFacets(query.datasetParams);
   const summary = useGenreSummary();
   const overview = useGenresOverview();
@@ -69,6 +70,8 @@ export function Genres() {
     groups: { data: facets.data?.groups, isPending: facets.isPending },
     query,
   });
+
+  if (!hasListSettled && !list.isPending) setHasListSettled(true);
 
   const listState = genresListState({
     hasActiveFilters: query.hasActiveFilters,
@@ -170,7 +173,7 @@ export function Genres() {
   }
 
   function toolbarSlot(state: GenresListState): ReactNode {
-    if (list.data === undefined && list.isPending) {
+    if (!hasListSettled && list.data === undefined && list.isPending) {
       return (
         <CollectionToolbarSkeleton
           filters
