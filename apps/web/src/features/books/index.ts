@@ -6,7 +6,6 @@ export { useCreateDelivery } from "./api/use-delivery";
 export { useLibraryOverview } from "./api/use-library-overview";
 export { type LibraryPresence, useLibraryPresence } from "./api/use-library-presence";
 export { useMarkOwned, useRemoveFromWishlist } from "./api/use-ownership";
-export { useChangeReadingStatus } from "./api/use-reading-progress";
 export { useSelectedTagsLookup } from "./api/use-tags-search";
 export { useUpdateBook } from "./api/use-update-book";
 export { AuthorsField, useAuthorsFieldFocus } from "./components/authors-field";
@@ -62,7 +61,6 @@ export {
 } from "./model/book-create-href";
 export {
   canAddToQueue,
-  canMarkFinished,
   canStartFromQueue,
   primaryReadingIntent,
   READING_INTENT_PRESENTATION,

@@ -55,14 +55,12 @@ export function RemoveRelationshipBookStateDialog({
       {
         onError: (error) => {
           if (!isRelationshipGone(error)) {
+            submitInFlightRef.current = false;
             toast.error(tToast("removeBookStateError"));
             return;
           }
           toast.warning(tToast("bookStateGone"));
           onRemoved();
-        },
-        onSettled: () => {
-          submitInFlightRef.current = false;
         },
         onSuccess: () => {
           toast.success(tToast("bookStateRemoved"));

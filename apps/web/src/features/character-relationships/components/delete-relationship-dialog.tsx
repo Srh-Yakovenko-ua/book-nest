@@ -58,14 +58,12 @@ export function DeleteRelationshipDialog({
     deleteRelationship.mutate(relationshipId, {
       onError: (error) => {
         if (!isRelationshipGone(error)) {
+          submitInFlightRef.current = false;
           toast.error(tToast("deleteError"));
           return;
         }
         toast.warning(tToast("deletedElsewhere"));
         finish();
-      },
-      onSettled: () => {
-        submitInFlightRef.current = false;
       },
       onSuccess: () => {
         toast.success(tToast("deleted"));

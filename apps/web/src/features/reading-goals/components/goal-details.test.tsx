@@ -387,18 +387,22 @@ describe("GoalDetails", () => {
     expect(screen.queryByText("Прострочена")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Редагувати ціль" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Архівувати" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Видалити" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: detail.delete })).toBeInTheDocument();
   });
 
   it("confirms the deletion and then replaces the page with the goals catalog", async () => {
     renderDetails();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Видалити" }));
-    const confirmation = await screen.findByRole("alertdialog");
+    await userEvent.click(await screen.findByRole("button", { name: detail.delete }));
+    const confirmation = await screen.findByRole("alertdialog", {
+      name: detail.deleteDialog.title,
+    });
 
     expect(deleteCall()).toBeUndefined();
 
-    await userEvent.click(within(confirmation).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: detail.deleteDialog.confirm }),
+    );
 
     await waitFor(() => expect(deleteCall()).toBeDefined());
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/goals"));

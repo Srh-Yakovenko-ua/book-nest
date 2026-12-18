@@ -23,6 +23,8 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
+const bookText = messages.lists.details.book;
+
 const labels: LibraryBookLabels = {
   ageBadge18Plus: "18+",
   borrowedFrom: (name) => `Borrowed from ${name}`,
@@ -86,42 +88,42 @@ describe("ListBookCard", () => {
   });
 
   it("offers queue, other-list, reorder and remove actions without a view link", async () => {
-    renderCard({ readingStatus: "not_started", title: "Книга" });
+    renderCard({ position: 2, readingStatus: "not_started", title: "Книга" }, { bookCount: 3 });
 
     await openMenu("Книга");
 
     expect(screen.queryByRole("link", { name: "Переглянути книгу" })).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Додати в чергу" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Додати до іншого списку" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Перемістити вище" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Прибрати зі списку" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.addToQueue })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.addToOtherList })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.moveUp })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.moveDown })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.remove })).toBeInTheDocument();
   });
 
-  it("disables moving up for the first book in the list", async () => {
+  it("disables moving up for the first book in the list and says why", async () => {
     renderCard({ position: 1, title: "Книга" }, { bookCount: 3 });
 
     await openMenu("Книга");
 
-    expect(screen.getByRole("menuitem", { name: "Перемістити вище" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).not.toHaveAttribute(
+    const moveUp = screen.getByRole("menuitem", { name: new RegExp(`^${bookText.moveUp}`, "u") });
+    expect(moveUp).toHaveAttribute("aria-disabled", "true");
+    expect(moveUp).toHaveTextContent(bookText.firstItem);
+    expect(screen.getByRole("menuitem", { name: bookText.moveDown })).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );
   });
 
-  it("disables moving down for the last book in the list", async () => {
+  it("disables moving down for the last book in the list and says why", async () => {
     renderCard({ position: 3, title: "Книга" }, { bookCount: 3 });
 
     await openMenu("Книга");
 
-    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    const moveDown = screen.getByRole("menuitem", {
+      name: new RegExp(`^${bookText.moveDown}`, "u"),
+    });
+    expect(moveDown).toHaveAttribute("aria-disabled", "true");
+    expect(moveDown).toHaveTextContent(bookText.lastItem);
   });
 
   it("hides the drag handle and disables both reorder actions when reordering is unavailable", async () => {
@@ -199,7 +201,7 @@ describe("ListBookCard", () => {
     await openMenu("Книга");
 
     expect(screen.getByRole("link", { name: "Перейти до черги" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Додати в чергу" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: bookText.addToQueue })).not.toBeInTheDocument();
   });
 });
 

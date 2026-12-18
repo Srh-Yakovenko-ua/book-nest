@@ -72,9 +72,24 @@ function renderList(items: ReadingQueueItemView[], overrides: Record<string, unk
 
 function threeItems(): ReadingQueueItemView[] {
   return [
-    queueItem(1, { authors: [{ id: "a-1", name: "Перший Автор" }], id: "book-1", title: "Перша" }),
-    queueItem(2, { authors: [{ id: "a-2", name: "Другий Автор" }], id: "book-2", title: "Друга" }),
-    queueItem(3, { authors: [{ id: "a-3", name: "Третій Автор" }], id: "book-3", title: "Третя" }),
+    queueItem(1, {
+      authors: [{ id: "a-1", name: "Перший Автор" }],
+      id: "book-1",
+      readingStatus: "not_started",
+      title: "Перша",
+    }),
+    queueItem(2, {
+      authors: [{ id: "a-2", name: "Другий Автор" }],
+      id: "book-2",
+      readingStatus: "not_started",
+      title: "Друга",
+    }),
+    queueItem(3, {
+      authors: [{ id: "a-3", name: "Третій Автор" }],
+      id: "book-3",
+      readingStatus: "not_started",
+      title: "Третя",
+    }),
   ];
 }
 

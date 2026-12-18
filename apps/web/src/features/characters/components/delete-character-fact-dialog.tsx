@@ -55,14 +55,12 @@ export function DeleteCharacterFactDialog({
       {
         onError: (error) => {
           if (!isCharacterFactGone(error)) {
+            submitInFlightRef.current = false;
             toast.error(tToast("deleteError"));
             return;
           }
           toast.warning(tToast("deletedElsewhere"));
           onDeleted();
-        },
-        onSettled: () => {
-          submitInFlightRef.current = false;
         },
         onSuccess: () => {
           toast.success(tToast("deleted"));

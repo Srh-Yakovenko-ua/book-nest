@@ -48,9 +48,9 @@ export function DeleteCharacterImpressionDialog({
     updateBookCharacter.mutate(
       { bookId, characterId, input: CLEARED_CHARACTER_IMPRESSION },
       {
-        onError: () => toast.error(t("toast.deleteError")),
-        onSettled: () => {
+        onError: () => {
           submitInFlightRef.current = false;
+          toast.error(t("toast.deleteError"));
         },
         onSuccess: () => {
           toast.success(t("toast.deleted"));

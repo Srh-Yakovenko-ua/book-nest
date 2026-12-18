@@ -127,7 +127,7 @@ beforeEach(() => {
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.pathname === "/api/profile/settings")
       return Promise.resolve(jsonResponse(defaultUserProfileSettings));
-    if (url.pathname === BULK_OWNERSHIP_PATH && method === "POST")
+    if (url.pathname === BULK_OWNERSHIP_PATH && method === "PATCH")
       return Promise.resolve(respondToBulkOwnership());
     if (url.pathname === `/api/books/${FIRST_BOOK_ID}` && method === "GET")
       return Promise.resolve(

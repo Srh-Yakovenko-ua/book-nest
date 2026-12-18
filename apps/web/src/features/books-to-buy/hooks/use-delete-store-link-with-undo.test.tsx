@@ -88,6 +88,12 @@ describe("useDeleteStoreLinkWithUndo", () => {
       result.current.deleteWithUndo(link);
       result.current.deleteWithUndo(link);
     });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(`/api/books/${BOOK_ID}/store-links/link-1`),
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
     await act(async () => answerDelete(new Response(null, { status: 204 })));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
