@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -24,8 +25,10 @@ import type {
   NotesArchiveEmptyCopy,
   NotesArchiveListState,
 } from "../model/notes-archive-list-state";
+import type { NotesOverview } from "../model/notes-overview";
 import type { UseNotesArchiveQueryResult } from "../model/use-notes-archive-query";
 import type { NotesContextualColumn } from "./notes-archive-page-shell";
+import type { NotesContextualContent } from "./notes-contextual-sidebar";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
@@ -52,7 +55,7 @@ import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
 import { NotesArchivePageShell } from "./notes-archive-page-shell";
 import { NotesArchiveToolbar } from "./notes-archive-toolbar";
-import { NotesContextualSidebar } from "./notes-contextual-sidebar";
+import { NotesContextualSidebar, NotesContextualSidebarError } from "./notes-contextual-sidebar";
 import { NotesOverviewPanel } from "./notes-overview-panel";
 import { NotesSummaryCards } from "./notes-summary-cards";
 
@@ -108,8 +111,7 @@ function NotesArchive({
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
 
-  const contextualOverview =
-    overview.data !== undefined && hasContextualBlocks(overview.data) ? overview.data : null;
+  const contextual = notesContextualContent(overview);
   const listContent = notesArchiveContentState({
     base: countEvidence(summary.data?.notesCount),
     criteria: { hasFilters: query.hasFiltersBesidesSearch, hasSearch: query.hasActiveSearch },
@@ -189,11 +191,12 @@ function NotesArchive({
     if (notes.isLoadingError) void notes.refetch();
   }
 
+  const isRetryingOverview = overview.isPending && overview.errorUpdateCount > 0;
   const mobileOverview =
-    summary.isLoadingError && contextualOverview === null ? null : (
+    summary.isLoadingError && contextual === null && !isRetryingOverview ? null : (
       <NotesOverviewPanel
+        contextual={contextual}
         isLoading={summary.isPending || overview.isPending}
-        overview={contextualOverview}
         postFinishReview={postFinishReview}
         recordImpression={recordImpression}
         summaryCards={summary.isLoadingError ? null : summaryCards}
@@ -305,20 +308,19 @@ function NotesArchive({
   function contextualColumn(): NotesContextualColumn {
     if (!isWideViewport || !chrome.showMetrics) return { kind: "hidden" };
     if (overview.isPending) return { kind: "loading" };
-    if (contextualOverview === null) return { kind: "hidden" };
+    if (contextual === null) return { kind: "hidden" };
+    if (contextual.kind === "error") {
+      return {
+        content: <NotesContextualSidebarError onRetry={contextual.onRetry} />,
+        kind: "visible",
+      };
+    }
     return {
       content: (
         <div className="flex min-w-0 flex-col gap-2.5">
-          <RefetchErrorBanner
-            className="py-1.5 text-xs"
-            state={
-              overview.isRefetchError
-                ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
-                : null
-            }
-          />
+          <RefetchErrorBanner className="py-1.5 text-xs" state={contextual.refetchError} />
           <NotesContextualSidebar
-            overview={contextualOverview}
+            overview={contextual.overview}
             postFinishReview={postFinishReview}
             recordImpression={recordImpression}
           />
@@ -327,6 +329,23 @@ function NotesArchive({
       kind: "visible",
     };
   }
+}
+
+function notesContextualContent(
+  overview: Pick<
+    UseQueryResult<NotesOverview>,
+    "data" | "isLoadingError" | "isRefetchError" | "isRefetching" | "refetch"
+  >,
+): Nullable<NotesContextualContent> {
+  if (overview.isLoadingError) return { kind: "error", onRetry: () => void overview.refetch() };
+  if (overview.data === undefined || !hasContextualBlocks(overview.data)) return null;
+  return {
+    kind: "ready",
+    overview: overview.data,
+    refetchError: overview.isRefetchError
+      ? { isRetrying: overview.isRefetching, onRetry: () => void overview.refetch() }
+      : null,
+  };
 }
 
 function SeriesNotesArchive() {

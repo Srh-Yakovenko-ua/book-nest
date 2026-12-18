@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { defaultUserProfileSettings } from "@app/shared";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -222,6 +223,35 @@ describe("DeliveryHistory summary failure", () => {
     expect(screen.queryByText(history.states.error.title)).not.toBeInTheDocument();
     expect(historyRequests()).toHaveLength(listRequestsBefore + 1);
     expect(requestsTo(HISTORY_PATHS.summary)).toHaveLength(summaryRequestsBefore + 1);
+  });
+});
+
+describe("DeliveryHistory summary refetch failure", () => {
+  it("keeps the last metrics with one refresh notice and retries only the summary", async () => {
+    summary = { ...emptySummary(), receivedBooksCount: 9, receivedOrdersCount: 7 };
+    const { queryClient } = renderHistory();
+    expect((await screen.findAllByText(/У 7 замовленнях/)).length).toBeGreaterThan(0);
+
+    failingPaths = [HISTORY_PATHS.summary];
+    await act(() => queryClient.invalidateQueries({ queryKey: deliveryKeys.history.summary }));
+
+    expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.common.refetchError)).toHaveLength(1);
+    expect(screen.getAllByText(/У 7 замовленнях/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
+
+    const listRequestsBefore = historyRequests().length;
+    const summaryRequestsBefore = requestsTo(HISTORY_PATHS.summary).length;
+    failingPaths = [];
+    summary = { ...emptySummary(), receivedBooksCount: 9, receivedOrdersCount: 8 };
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect((await screen.findAllByText(/У 8 замовленнях/)).length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument(),
+    );
+    expect(requestsTo(HISTORY_PATHS.summary)).toHaveLength(summaryRequestsBefore + 1);
+    expect(historyRequests()).toHaveLength(listRequestsBefore);
   });
 });
 

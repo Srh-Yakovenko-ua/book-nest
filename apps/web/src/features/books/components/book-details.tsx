@@ -59,7 +59,7 @@ export function BookDetails({ id }: BookDetailsProps) {
     );
   }
 
-  if (entityAvailabilityOf(error) !== "available") {
+  if (entityAvailabilityOf({ error, id }) !== "available") {
     return (
       <EntityUnavailableState
         description={t("states.notFoundDescription")}

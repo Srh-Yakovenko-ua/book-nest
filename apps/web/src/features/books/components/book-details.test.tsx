@@ -39,12 +39,15 @@ const ILLUSTRATION = {
   notFound: "error-not-found.png",
 } as const;
 
+const MALFORMED_BOOK_ID = "not-a-book-id";
+
 const PATHS = {
   bookQuotes: `/api/books/${BOOK_ID}/quotes`,
   chapters: `/api/books/${BOOK_ID}/chapters`,
   detail: `/api/books/${BOOK_ID}`,
   facets: "/api/quotes/facets",
   list: "/api/quotes",
+  malformedDetail: `/api/books/${MALFORMED_BOOK_ID}`,
 } as const;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -72,15 +75,18 @@ async function refetchBookWith(status: number, queryClient: QueryClient) {
   );
 }
 
-function renderBookDetails() {
+function renderBookDetails(id = BOOK_ID) {
   return renderWithProviders(
     <NuqsTestingAdapter>
-      <BookDetails id={BOOK_ID} />
+      <BookDetails id={id} />
     </NuqsTestingAdapter>,
   );
 }
 
 function reply(url: URL, method: string, init?: RequestInit): Promise<Response> {
+  if (method === "GET" && url.pathname === PATHS.malformedDetail) {
+    return json({ message: "Validation failed (uuid is expected)" }, 400);
+  }
   if (method === "GET" && url.pathname === PATHS.detail) {
     if (detailStatus !== 200) return json({ message: "boom" }, detailStatus);
     return json(
@@ -216,16 +222,24 @@ describe("BookDetails load and refresh errors", () => {
   });
 
   it("treats a malformed id the API rejects with 400 as not found, with no retry", async () => {
-    detailStatus = 400;
-    renderBookDetails();
+    renderBookDetails(MALFORMED_BOOK_ID);
 
-    expect(
-      await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(states.notFoundDescription);
+    const heading = await screen.findByRole("heading", { level: 1, name: states.notFoundTitle });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(states.notFoundDescription);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: backToLibrary })).toHaveAttribute("href", "/books");
     expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: states.errorTitle })).not.toBeInTheDocument();
+  });
+
+  it("offers a retry when the API rejects a well-formed id with 400", async () => {
+    detailStatus = 400;
+    renderBookDetails();
+
+    expect(await screen.findByRole("heading", { name: states.errorTitle })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: common.retry })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: states.notFoundTitle })).not.toBeInTheDocument();
   });
 
   it("keeps the loaded book and shows the refresh banner when a refetch fails", async () => {

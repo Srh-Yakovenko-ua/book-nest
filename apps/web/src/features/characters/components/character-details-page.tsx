@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCharacterRelationshipSummary } from "@/features/character-relationships";
 import { Link, useRouter } from "@/i18n/navigation";
 import { entityAvailabilityOf } from "@/lib/content-state";
-import { focusOnMount } from "@/lib/focus-on-mount";
+import { focusWhenNothingFocused } from "@/lib/focus-on-mount";
 import { cn } from "@/lib/utils";
 
 import type { AppearanceListState } from "./character-appearances";
@@ -69,7 +69,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
 
   if (details.isPending) return <DetailsSkeleton />;
 
-  const availability = entityAvailabilityOf(details.error);
+  const availability = entityAvailabilityOf({ error: details.error, id: characterId });
 
   if (availability !== "available") {
     return <CharacterUnavailableState availability={availability} headingLevel={1} />;
@@ -86,7 +86,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
         }}
         recoveryHref="/my-library"
         recoveryLabel={t("backToLibrary")}
-        retryButtonRef={retriedFirstLoad ? focusOnMount : undefined}
+        retryButtonRef={retriedFirstLoad ? focusWhenNothingFocused : undefined}
         title={t("loadErrorTitle")}
       />
     );
@@ -102,7 +102,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
     onListStateChange: setListState,
     relationshipSummary,
     reveal,
-    titleRef: retriedFirstLoad ? focusOnMount : undefined,
+    titleRef: retriedFirstLoad ? focusWhenNothingFocused : undefined,
   };
 
   return (

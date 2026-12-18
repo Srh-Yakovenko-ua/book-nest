@@ -8,7 +8,7 @@ import { PageLoadErrorState } from "@/components/page-load-error-state";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entityAvailabilityOf } from "@/lib/content-state";
-import { focusOnMount } from "@/lib/focus-on-mount";
+import { focusWhenNothingFocused } from "@/lib/focus-on-mount";
 
 import { useGoalDetail } from "../api/use-goal-detail";
 import { useGoalsCatalogHref } from "../model/use-goal-catalog-links";
@@ -43,7 +43,7 @@ export function GoalDetails({ id }: GoalDetailsProps) {
     );
   }
 
-  if (entityAvailabilityOf(error) !== "available") {
+  if (entityAvailabilityOf({ error, id }) !== "available") {
     return (
       <EntityUnavailableState
         description={t("notFoundDescription")}
@@ -65,7 +65,7 @@ export function GoalDetails({ id }: GoalDetailsProps) {
         }}
         recoveryHref={catalogHref}
         recoveryLabel={t("backToGoals")}
-        retryButtonRef={retriedFirstLoad ? focusOnMount : undefined}
+        retryButtonRef={retriedFirstLoad ? focusWhenNothingFocused : undefined}
         title={t("errorTitle")}
       />
     );
@@ -76,7 +76,10 @@ export function GoalDetails({ id }: GoalDetailsProps) {
       <RefetchErrorBanner
         state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
       />
-      <GoalDetailsView goal={data} titleRef={retriedFirstLoad ? focusOnMount : undefined} />
+      <GoalDetailsView
+        goal={data}
+        titleRef={retriedFirstLoad ? focusWhenNothingFocused : undefined}
+      />
     </div>
   );
 }

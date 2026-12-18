@@ -1,11 +1,15 @@
 import type { FetchStatus, QueryStatus } from "@tanstack/react-query";
 
+import { z } from "zod";
+
 import type { CollectionPresence } from "@/lib/collection-presence";
 import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
 import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { infiniteScrollStateOf } from "@/lib/infinite-scroll-state";
+
+const ENTITY_ROUTE_ID = z.guid();
 
 const IDLE_ACTIVITY = {
   allShown: false,
@@ -103,8 +107,16 @@ export function countEvidence(count: number | undefined): PresenceEvidence {
   return count > 0 ? "present" : "absent";
 }
 
-export function entityAvailabilityOf(error: unknown): ContentAvailability {
-  if (isApiErrorStatus(error, HTTP_STATUS.badRequest)) return "not-found";
+export function entityAvailabilityOf({
+  error,
+  id,
+}: {
+  error: unknown;
+  id: string;
+}): ContentAvailability {
+  if (isApiErrorStatus(error, HTTP_STATUS.badRequest) && !ENTITY_ROUTE_ID.safeParse(id).success) {
+    return "not-found";
+  }
   return availabilityOf(error);
 }
 

@@ -99,8 +99,10 @@ describe("PublisherDetails", () => {
 
     renderDetails();
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Видавництво не знайдено");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Видавництво не знайдено" }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("links back to the publishers list from the not-found panel", async () => {

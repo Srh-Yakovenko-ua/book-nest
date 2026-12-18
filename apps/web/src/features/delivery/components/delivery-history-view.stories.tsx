@@ -47,6 +47,7 @@ const summaryNode = (
       },
     ]}
     isLoading={false}
+    refetchError={null}
   />
 );
 

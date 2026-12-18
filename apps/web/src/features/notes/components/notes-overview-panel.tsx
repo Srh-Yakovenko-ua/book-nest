@@ -9,6 +9,8 @@ import type { SummaryCard } from "@/components/catalog/summary-cards";
 
 import { SummaryDetails } from "@/components/catalog/summary-mobile";
 import { UiIcon } from "@/components/icons";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { SummaryError } from "@/components/summary-error";
 import { Button } from "@/components/ui/button";
 import {
   MobilePageOverviewPanel,
@@ -17,28 +19,29 @@ import {
 
 import type { RecordNoteImpression } from "../hooks/use-note-rediscovery-impression";
 import type { PostFinishReview } from "../hooks/use-post-finish-review";
-import type { NotesOverview } from "../model/notes-overview";
+import type { NotesContextualContent } from "./notes-contextual-sidebar";
 
 import { useSelectedNoteFullView } from "../hooks/use-note-full-view";
 import { NoteFullViewDialog } from "./note-full-view-dialog";
 import { NotesContextualOverview } from "./notes-contextual-overview";
 
 type NotesOverviewPanelProps = {
+  contextual: Nullable<NotesContextualContent>;
   isLoading: boolean;
-  overview: Nullable<NotesOverview>;
   postFinishReview: PostFinishReview;
   recordImpression: RecordNoteImpression;
   summaryCards: Nullable<SummaryCard[]>;
 };
 
 export function NotesOverviewPanel({
+  contextual,
   isLoading,
-  overview,
   postFinishReview,
   recordImpression,
   summaryCards,
 }: NotesOverviewPanelProps) {
   const t = useTranslations("notes.overview.panel");
+  const tOverview = useTranslations("notes.overview");
   const overviewPanel = useMobilePageOverviewPanel();
   const fullView = useSelectedNoteFullView();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -92,17 +95,25 @@ export function NotesOverviewPanel({
           {summaryCards === null ? null : (
             <SummaryDetails cards={summaryCards} title={t("summaryTitle")} />
           )}
-          {overview === null ? null : (
-            <NotesContextualOverview
-              onOpenNote={(note, trigger) =>
-                panel.closeThen(() => fullView.open(note, triggerRef.current ?? trigger))
-              }
-              overview={overview}
-              postFinishReview={postFinishReview}
-              recordImpression={recordImpression}
-              runAction={panel.closeThen}
-            />
-          )}
+          {contextual?.kind === "error" ? (
+            <SummaryError state={{ onRetry: contextual.onRetry }} title={tOverview("error")}>
+              {null}
+            </SummaryError>
+          ) : null}
+          {contextual?.kind === "ready" ? (
+            <>
+              <RefetchErrorBanner className="py-1.5 text-xs" state={contextual.refetchError} />
+              <NotesContextualOverview
+                onOpenNote={(note, trigger) =>
+                  panel.closeThen(() => fullView.open(note, triggerRef.current ?? trigger))
+                }
+                overview={contextual.overview}
+                postFinishReview={postFinishReview}
+                recordImpression={recordImpression}
+                runAction={panel.closeThen}
+              />
+            </>
+          ) : null}
         </div>
       </MobilePageOverviewPanel>
 

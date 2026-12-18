@@ -154,7 +154,7 @@ export function SeriesDetailsHero({
               ) : null}
             </div>
             <h1
-              className="font-heading text-2xl leading-tight font-semibold text-ink outline-none md:text-3xl"
+              className="rounded-md font-heading text-2xl leading-tight font-semibold text-ink outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:text-3xl"
               ref={titleRef}
               tabIndex={-1}
             >

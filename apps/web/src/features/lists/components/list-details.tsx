@@ -75,7 +75,7 @@ export function ListDetails({ id }: ListDetailsProps) {
     );
   }
 
-  if (entityAvailabilityOf(error) !== "available") {
+  if (entityAvailabilityOf({ error, id }) !== "available") {
     return (
       <EntityUnavailableState
         description={t("notFoundDescription")}

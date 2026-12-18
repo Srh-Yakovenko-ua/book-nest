@@ -1,7 +1,12 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+
+import { SummaryError } from "@/components/summary-error";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import type { RecordNoteImpression } from "../hooks/use-note-rediscovery-impression";
@@ -11,6 +16,10 @@ import type { NotesOverview } from "../model/notes-overview";
 import { useSelectedNoteFullView } from "../hooks/use-note-full-view";
 import { NoteFullViewDialog } from "./note-full-view-dialog";
 import { NotesContextualOverview } from "./notes-contextual-overview";
+
+export type NotesContextualContent =
+  | { kind: "error"; onRetry: () => void }
+  | { kind: "ready"; overview: NotesOverview; refetchError: Nullable<RefetchErrorState> };
 
 type NotesContextualSidebarProps = {
   overview: NotesOverview;
@@ -46,6 +55,18 @@ export function NotesContextualSidebar({
           triggerRef={fullView.triggerRef}
         />
       )}
+    </aside>
+  );
+}
+
+export function NotesContextualSidebarError({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("notes.overview");
+
+  return (
+    <aside aria-label={t("label")} className="flex min-w-0 flex-col">
+      <SummaryError state={{ onRetry }} title={t("error")}>
+        {null}
+      </SummaryError>
     </aside>
   );
 }

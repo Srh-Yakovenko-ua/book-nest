@@ -451,8 +451,8 @@ describe("CharacterDetailsPage unavailable and refresh failures", () => {
     detailsStatus = status;
     renderPage();
 
-    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: messages.characters.states.retry }),
     ).not.toBeInTheDocument();

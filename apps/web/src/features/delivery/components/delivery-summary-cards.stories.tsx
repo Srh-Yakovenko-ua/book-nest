@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import { expect, waitFor } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import { DeliverySummaryCards } from "./delivery-summary-cards";
 
@@ -17,7 +17,7 @@ function shownCount(elements: HTMLElement[]): number {
 }
 
 const meta = {
-  args: { cards, isLoading: false },
+  args: { cards, isLoading: false, refetchError: null },
   component: DeliverySummaryCards,
   parameters: { layout: "fullscreen" },
   tags: ["ai-generated"],
@@ -53,4 +53,13 @@ export const NoPriceData: Story = {
 
 export const Loading: Story = {
   args: { isLoading: true },
+};
+
+export const RefetchError: Story = {
+  args: { refetchError: { isRetrying: false, onRetry: fn() } },
+  play: async ({ args, canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Повторити" }));
+    await expect(args.refetchError?.onRetry).toHaveBeenCalledOnce();
+    await expect(shownCount(canvas.getAllByText("1 555 UAH"))).toBe(1);
+  },
 };
