@@ -55,7 +55,7 @@ import { NoteFormDialog } from "./note-form-dialog";
 import { NotesArchiveContent } from "./notes-archive-content";
 import { NotesArchivePageShell } from "./notes-archive-page-shell";
 import { NotesArchiveToolbar } from "./notes-archive-toolbar";
-import { NotesContextualSidebar, NotesContextualSidebarError } from "./notes-contextual-sidebar";
+import { NotesContextualSidebar } from "./notes-contextual-sidebar";
 import { NotesOverviewPanel } from "./notes-overview-panel";
 import { NotesSummaryCards } from "./notes-summary-cards";
 
@@ -191,17 +191,16 @@ function NotesArchive({
     if (notes.isLoadingError) void notes.refetch();
   }
 
-  const isRetryingOverview = overview.isPending && overview.errorUpdateCount > 0;
-  const mobileOverview =
-    summary.isLoadingError && contextual === null && !isRetryingOverview ? null : (
-      <NotesOverviewPanel
-        contextual={contextual}
-        isLoading={summary.isPending || overview.isPending}
-        postFinishReview={postFinishReview}
-        recordImpression={recordImpression}
-        summaryCards={summary.isLoadingError ? null : summaryCards}
-      />
-    );
+  const mobileOverview = (
+    <NotesOverviewPanel
+      contextual={contextual}
+      focusFallbackRef={resultsHeadingRef}
+      isLoading={summary.isPending || (overview.isPending && contextual === null)}
+      postFinishReview={postFinishReview}
+      recordImpression={recordImpression}
+      summaryCards={summary.isLoadingError ? null : summaryCards}
+    />
+  );
 
   return (
     <NotesArchivePageShell
@@ -307,24 +306,15 @@ function NotesArchive({
 
   function contextualColumn(): NotesContextualColumn {
     if (!isWideViewport || !chrome.showMetrics) return { kind: "hidden" };
-    if (overview.isPending) return { kind: "loading" };
-    if (contextual === null) return { kind: "hidden" };
-    if (contextual.kind === "error") {
-      return {
-        content: <NotesContextualSidebarError onRetry={contextual.onRetry} />,
-        kind: "visible",
-      };
-    }
+    if (contextual === null) return overview.isPending ? { kind: "loading" } : { kind: "hidden" };
     return {
       content: (
-        <div className="flex min-w-0 flex-col gap-2.5">
-          <RefetchErrorBanner className="py-1.5 text-xs" state={contextual.refetchError} />
-          <NotesContextualSidebar
-            overview={contextual.overview}
-            postFinishReview={postFinishReview}
-            recordImpression={recordImpression}
-          />
-        </div>
+        <NotesContextualSidebar
+          contextual={contextual}
+          focusFallbackRef={resultsHeadingRef}
+          postFinishReview={postFinishReview}
+          recordImpression={recordImpression}
+        />
       ),
       kind: "visible",
     };
@@ -334,10 +324,17 @@ function NotesArchive({
 function notesContextualContent(
   overview: Pick<
     UseQueryResult<NotesOverview>,
-    "data" | "isLoadingError" | "isRefetchError" | "isRefetching" | "refetch"
+    | "data"
+    | "errorUpdateCount"
+    | "isLoadingError"
+    | "isPending"
+    | "isRefetchError"
+    | "isRefetching"
+    | "refetch"
   >,
 ): Nullable<NotesContextualContent> {
   if (overview.isLoadingError) return { kind: "error", onRetry: () => void overview.refetch() };
+  if (overview.isPending && overview.errorUpdateCount > 0) return { kind: "retrying" };
   if (overview.data === undefined || !hasContextualBlocks(overview.data)) return null;
   return {
     kind: "ready",
