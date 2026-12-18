@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 
 import type { LibraryPresence } from "../api/use-library-presence";
 import type {
+  BookDialogRequest,
   LibraryActions,
   PendingBookAction,
   TargetedBookActionType,
@@ -35,6 +36,7 @@ import type { LibraryBook, LibraryBookLinkComponent } from "../model/library-boo
 import type { LibraryViewMode } from "../model/library-query";
 import type { LibraryInvalidRange } from "../model/use-library-query";
 
+import { useCollectionDialogFocus } from "../hooks/use-collection-dialog-focus";
 import { bulkActionOutcome, targetBookIds, toBookActionTarget } from "../model/book-card-actions";
 import { libraryArrival } from "../model/library-arrival";
 import { useLibrarySelectionStore } from "../model/selection-store";
@@ -139,6 +141,11 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
   const exitSelection = useLibrarySelectionStore((state) => state.exitSelection);
 
   const visibleBookIdsKey = books.map((book) => book.id).join("\n");
+  const dialogFocus = useCollectionDialogFocus({
+    fallbackRef: resultsHeadingRef,
+    isDialogOpen: pending !== null,
+    itemsKey: visibleBookIdsKey,
+  });
 
   useEffect(() => {
     const ids = visibleBookIdsKey === "" ? [] : visibleBookIdsKey.split("\n");
@@ -150,14 +157,15 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
   useEffect(() => {
     if (!selectionMode) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") exitSelection();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      exitSelection();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectionMode, exitSelection]);
 
   const renderActions = (book: LibraryBook, compact?: boolean) => (
-    <BookCardActions actions={actions} book={book} compact={compact} onOpenDialog={setPending} />
+    <BookCardActions actions={actions} book={book} compact={compact} onOpenDialog={openDialog} />
   );
   const selectBookLabel = (title: string) => t("bulk.selectBook", { title });
   const invalidRangeFocusingResults =
@@ -181,6 +189,11 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
     hasQuery: hasActiveSearch || hasActiveFilters,
     initialError: invalidRange === null && contentState.base.kind === "error",
   });
+
+  function openDialog({ action, opener }: BookDialogRequest) {
+    dialogFocus.rememberOpener(opener);
+    setPending(action);
+  }
 
   function clearAll() {
     setSearchResetKey((key) => key + 1);
@@ -245,7 +258,7 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
         actions={actions}
         blocked={activity.update === "updating-criteria"}
         books={books}
-        onOpenDialog={setPending}
+        onOpenDialog={openDialog}
       />
 
       <BookActionDialogs
@@ -277,7 +290,7 @@ function BooksGrid({
   const prefersReducedMotion = useReducedMotion();
 
   return (
-    <div className={LIBRARY_ARCHIVE_LAYOUT.grid}>
+    <div className={LIBRARY_ARCHIVE_LAYOUT.grid} data-book-collection>
       {books.map((book, index) => (
         <LibraryGridCard
           book={book}
@@ -655,7 +668,7 @@ function LibraryResults({
     <div className="flex flex-col gap-6">
       <RefreshingRegion isRefreshing={activity.update === "updating-criteria"}>
         {view === "list" ? (
-          <div className={LIBRARY_ARCHIVE_LAYOUT.list}>
+          <div className={LIBRARY_ARCHIVE_LAYOUT.list} data-book-collection>
             {books.map((book) => (
               <LibraryListRow
                 book={book}
@@ -712,7 +725,7 @@ function LibrarySelectionBar({
   actions: LibraryActions;
   blocked: boolean;
   books: LibraryBook[];
-  onOpenDialog: (action: PendingBookAction) => void;
+  onOpenDialog: (request: BookDialogRequest) => void;
 }) {
   const t = useTranslations("books.library");
   const selectedIds = useLibrarySelectionStore((state) => state.selectedIds);
@@ -721,9 +734,10 @@ function LibrarySelectionBar({
   const selectedBooks = books.filter((book) => selectedIds.has(book.id));
   const selectedBookIds = selectedBooks.map((book) => book.id);
   const target = toBookActionTarget(selectedBooks);
+  const unavailable = blocked || selectedBookIds.some((bookId) => actions.isBookPending(bookId));
 
   function runNow(run: (bookIds: readonly string[]) => Promise<BulkActionResult>) {
-    if (blocked || target === null) return;
+    if (unavailable || target === null) return;
     const bookIds = targetBookIds(target);
     void run(bookIds)
       .then((result) => {
@@ -732,14 +746,29 @@ function LibrarySelectionBar({
       .catch(() => {});
   }
 
-  function openDialog(type: TargetedBookActionType) {
-    if (blocked || target === null) return;
-    onOpenDialog({ target, type });
+  function openDialog({
+    opener,
+    type,
+  }: {
+    opener: Nullable<HTMLElement>;
+    type: TargetedBookActionType;
+  }) {
+    if (unavailable || target === null) return;
+    onOpenDialog({ action: { target, type }, opener });
   }
 
-  function openReadingDialog() {
-    if (blocked || target === null) return;
-    onOpenDialog({ intent: "editStatus", target, type: "reading" });
+  function openReadingDialog(opener: Nullable<HTMLElement>) {
+    if (unavailable || target === null) return;
+    onOpenDialog({ action: { intent: "editStatus", target, type: "reading" }, opener });
+  }
+
+  function addToQueue(opener: Nullable<HTMLElement>) {
+    if (unavailable || target === null) return;
+    if (target.kind === "single") {
+      onOpenDialog({ action: { target, type: "queue" }, opener });
+      return;
+    }
+    runNow(actions.onAddToQueue);
   }
 
   return (
@@ -750,18 +779,19 @@ function LibrarySelectionBar({
 
       {selectedBookIds.length > 0 ? (
         <LibraryBulkBar
+          busy={unavailable}
           count={selectedBookIds.length}
           disabled={blocked}
           onAddFavorite={() =>
             runNow((bookIds) => actions.onSetFavorite({ bookIds, isFavorite: true }))
           }
-          onAddTags={() => openDialog("tags")}
-          onAddToList={() => openDialog("list")}
-          onAddToQueue={() => runNow(actions.onAddToQueue)}
-          onChangeOwnership={() => openDialog("ownership")}
+          onAddTags={(opener) => openDialog({ opener, type: "tags" })}
+          onAddToList={(opener) => openDialog({ opener, type: "list" })}
+          onAddToQueue={addToQueue}
+          onChangeOwnership={(opener) => openDialog({ opener, type: "ownership" })}
           onChangeReadingStatus={openReadingDialog}
           onClear={clearSelection}
-          onDelete={() => openDialog("delete")}
+          onDelete={(opener) => openDialog({ opener, type: "delete" })}
           onRemoveFavorite={() =>
             runNow((bookIds) => actions.onSetFavorite({ bookIds, isFavorite: false }))
           }

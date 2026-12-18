@@ -1,11 +1,11 @@
 "use client";
 
-import type { BookView, ReadingStatus } from "@app/shared";
+import type { BookView, Nullable, ReadingLossField, ReadingStatus } from "@app/shared";
 import type { FormEvent } from "react";
 
 import { isInProgressReadingStatus } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
@@ -25,15 +25,16 @@ import {
   type CloseGuardDraft,
   useCloseGuard,
 } from "@/hooks/use-close-guard";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
-import { ApiError } from "@/lib/http-client";
+import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { todayIsoDay } from "@/lib/iso-day";
 
 import type { ReadingFormIntent } from "../model/book-reading-action";
 import type { ReadingStatusFormValues } from "../model/reading-status-form";
 
+import { useBook } from "../api/use-book";
 import { useChangeReadingStatus } from "../api/use-reading-progress";
 import { isQueueRemovedOnStatus } from "../model/book-reading-action";
+import { unconfirmedReadingLosses } from "../model/reading-loss-conflict";
 import {
   buildReadingStatusPayload,
   defaultReadingDate,
@@ -55,16 +56,32 @@ import { ReadingStatusFieldsSection } from "./reading-status-fields";
 type ChangeReadingStatusDialogProps = {
   book: BookView;
   intent?: ReadingFormIntent;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
   open: boolean;
 };
 
-type SubmitOutcome = "failed" | "idle" | "stale";
+type ChangeStatusFormProps = {
+  book: BookView;
+  intent: ReadingFormIntent;
+  onCancel: () => void;
+  onDone: () => void;
+  onDraftChange: (draft: CloseGuardDraft) => void;
+};
+
+type ReadingLossRefresh = {
+  book: BookView;
+  losses: ReadingLossField[];
+};
+
+type SubmitOutcome =
+  { kind: "conflict"; losses: ReadingLossField[] } | { kind: "failed" } | { kind: "idle" };
 
 export function ChangeReadingStatusDialog({
   book,
   intent = "editStatus",
+  onCloseAutoFocus,
   onOpenChange,
   onSuccess,
   open,
@@ -89,11 +106,15 @@ export function ChangeReadingStatusDialog({
       >
         <DialogContent
           className="sm:max-w-md"
-          onOpenAutoFocus={focusFirstDialogField}
+          onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={(event) => {
+            keepFocusInDialogWhileDisabled(event);
+            focusFirstDialogField(event);
+          }}
           ref={contentRef}
         >
           {open ? (
-            <ChangeStatusForm
+            <RefreshableChangeStatusForm
               book={book}
               intent={intent}
               key={`${book.id}:${intent}`}
@@ -119,23 +140,28 @@ function ChangeStatusForm({
   onCancel,
   onDone,
   onDraftChange,
-}: {
-  book: BookView;
-  intent: ReadingFormIntent;
-  onCancel: () => void;
-  onDone: () => void;
-  onDraftChange: (draft: CloseGuardDraft) => void;
+  onRefresh,
+  refreshedLosses,
+}: ChangeStatusFormProps & {
+  onRefresh: (refresh: ReadingLossRefresh) => void;
+  refreshedLosses: Nullable<ReadingLossField[]>;
 }) {
   const t = useTranslations("books.details.reading");
   const tIntents = useTranslations("books.details.reading.intents");
   const tSubmit = useTranslations("books.details.reading.intentSubmit");
   const tActions = useTranslations("books.actions");
+  const format = useFormatter();
   const change = useChangeReadingStatus();
   const [snapshot] = useState(book);
-  const [outcome, setOutcome] = useState<SubmitOutcome>("idle");
+  const [outcome, setOutcome] = useState<SubmitOutcome>({ kind: "idle" });
   const inFlight = useRef(false);
+  const refreshedNoticeRef = useRef<HTMLParagraphElement>(null);
   const today = todayIsoDay(useProfileTimeZone());
   const choice = readingStatusChoice(intent);
+
+  useEffect(() => {
+    refreshedNoticeRef.current?.focus({ preventScroll: true });
+  }, []);
   const progress = snapshot.readingProgress;
   const [defaultValues] = useState(() =>
     initialReadingStatusValues({ book: snapshot, intent, today }),
@@ -180,7 +206,7 @@ function ChangeStatusForm({
     today,
     values: { currentPage, date, impression, note, rating, resetPage, status },
   });
-  const isStale = outcome === "stale";
+  const isConflict = outcome.kind === "conflict";
   const awaitsMode = choice === "resumeMode" && !isInProgressReadingStatus(status);
 
   useEffect(() => {
@@ -208,8 +234,15 @@ function ChangeStatusForm({
     }
   }
 
+  function lossList(losses: readonly ReadingLossField[]): string {
+    return format.list(
+      losses.map((field) => t(`statusDialog.conflict.fields.${field}`)),
+      { type: "conjunction" },
+    );
+  }
+
   const submit = handleSubmit(async (values) => {
-    setOutcome("idle");
+    setOutcome({ kind: "idle" });
     try {
       await change.mutateAsync({
         id: snapshot.id,
@@ -217,13 +250,20 @@ function ChangeStatusForm({
       });
       onDone();
     } catch (error) {
-      setOutcome(error instanceof ApiError && error.status === 409 ? "stale" : "failed");
+      const losses = unconfirmedReadingLosses(error);
+      if (losses === null) {
+        setOutcome({ kind: "failed" });
+        return;
+      }
+      setValue("confirmLoss", false);
+      clearErrors("confirmLoss");
+      setOutcome({ kind: "conflict", losses });
     }
   });
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || isStale) return;
+    if (inFlight.current || isConflict) return;
     inFlight.current = true;
     void submit(event).finally(() => {
       inFlight.current = false;
@@ -241,6 +281,17 @@ function ChangeStatusForm({
         <DialogTitle>{tIntents(intent)}</DialogTitle>
         <DialogDescription>{snapshot.title}</DialogDescription>
       </DialogHeader>
+
+      {refreshedLosses === null ? null : (
+        <p
+          className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground"
+          ref={refreshedNoticeRef}
+          role="status"
+          tabIndex={-1}
+        >
+          {t("statusDialog.conflict.refreshed", { fields: lossList(refreshedLosses) })}
+        </p>
+      )}
 
       <ReadingStatusChoiceField
         choice={choice}
@@ -274,18 +325,26 @@ function ChangeStatusForm({
         <p className="text-sm text-muted-foreground">{t("statusDialog.queueKept")}</p>
       ) : null}
 
-      {outcome === "idle" ? null : (
+      {outcome.kind === "failed" ? (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {isStale ? t("statusDialog.contextChanged") : t("errors.generic")}
+          {t("errors.generic")}
         </p>
-      )}
+      ) : null}
+
+      {outcome.kind === "conflict" ? (
+        <ReadingLossConflict
+          bookId={snapshot.id}
+          lossList={lossList(outcome.losses)}
+          onRefresh={(current) => onRefresh({ book: current, losses: outcome.losses })}
+        />
+      ) : null}
 
       <DialogFooter>
         <Button disabled={change.isPending} onClick={onCancel} type="button" variant="secondary">
           {tActions("cancel")}
         </Button>
         <Button
-          disabled={!hasChanges || change.isPending || isStale}
+          disabled={!hasChanges || change.isPending || isConflict}
           loading={change.isPending}
           type="submit"
         >
@@ -293,5 +352,66 @@ function ChangeStatusForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function ReadingLossConflict({
+  bookId,
+  lossList,
+  onRefresh,
+}: {
+  bookId: string;
+  lossList: string;
+  onRefresh: (current: BookView) => void;
+}) {
+  const t = useTranslations("books.details.reading.statusDialog");
+  const current = useBook(bookId, { refetchOnMount: "always" });
+  const fresh =
+    current.isSuccess && current.isFetchedAfterMount && !current.isFetching
+      ? current.data
+      : undefined;
+  const reloadFailed = current.isError && !current.isFetching;
+
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-md bg-destructive/10 px-3 py-2">
+      <p className="text-sm text-destructive" role="alert">
+        {t("conflict.description", { fields: lossList })}
+      </p>
+      {reloadFailed ? (
+        <p className="text-sm text-destructive" role="alert">
+          {t("contextChanged")}
+        </p>
+      ) : (
+        <Button
+          disabled={fresh === undefined}
+          loading={current.isFetching}
+          onClick={() => {
+            if (fresh !== undefined) onRefresh(fresh);
+          }}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {t("conflict.refresh")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function RefreshableChangeStatusForm({ book, ...formProps }: ChangeStatusFormProps) {
+  const [refresh, setRefresh] = useState<Nullable<ReadingLossRefresh & { revision: number }>>(null);
+
+  return (
+    <ChangeStatusForm
+      {...formProps}
+      book={refresh?.book ?? book}
+      key={refresh?.revision ?? 0}
+      onRefresh={(next) => {
+        if (next.book.id !== book.id) return;
+        setRefresh((previous) => ({ ...next, revision: (previous?.revision ?? 0) + 1 }));
+      }}
+      refreshedLosses={refresh?.losses ?? null}
+    />
   );
 }

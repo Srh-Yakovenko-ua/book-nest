@@ -1,12 +1,12 @@
 "use client";
 
-import type { SeriesDetailsView } from "@app/shared";
+import type { Nullable, SeriesDetailsView } from "@app/shared";
 import type { Ref } from "react";
 
 import { useTranslations } from "next-intl";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { PageTabsItem } from "@/components/page-tabs";
@@ -54,6 +54,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
 
   const tabsRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const addBookOpenerRef = useRef<Nullable<HTMLElement>>(null);
   const [tab, setTab] = useQueryState("tab", tabParser);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -61,6 +62,15 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
   const [addPartNumber, setAddPartNumber] = useState<null | number>(null);
 
   const deleteSeries = useDeleteSeries(details.id);
+
+  const bookIdsKey = details.books.map((book) => book.id).join("\n");
+
+  useEffect(() => {
+    const opener = addBookOpenerRef.current;
+    if (opener === null || opener.isConnected || !isFocusLost()) return;
+    addBookOpenerRef.current = null;
+    focusSelectedTab(tabsRef.current);
+  }, [bookIdsKey]);
 
   const nextPart = nextAddablePartNumber({ books: details.books, totalBooks: details.totalBooks });
   const canAddBook = nextPart !== null;
@@ -72,9 +82,30 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
     { label: t("tabs.characters"), value: "characters" },
   ];
 
-  function openAddBook(partNumber: null | number) {
+  function openAddBook({
+    opener,
+    partNumber,
+  }: {
+    opener: Nullable<HTMLElement>;
+    partNumber: Nullable<number>;
+  }) {
+    addBookOpenerRef.current = opener;
     setAddPartNumber(partNumber);
     setAddOpen(true);
+  }
+
+  function openAddBookFromFocused(partNumber: Nullable<number>) {
+    openAddBook({ opener: focusedElement(), partNumber });
+  }
+
+  function returnFocusAfterAddBook(event: Event) {
+    event.preventDefault();
+    const opener = addBookOpenerRef.current;
+    if (opener !== null && opener.isConnected) {
+      opener.focus({ preventScroll: true });
+      return;
+    }
+    focusSelectedTab(tabsRef.current);
   }
 
   function showAboutTab() {
@@ -108,7 +139,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
           canAddBook={canAddBook}
           details={details}
           menuTriggerRef={menuTriggerRef}
-          onAddBook={() => openAddBook(null)}
+          onAddBook={() => openAddBook({ opener: menuTriggerRef.current, partNumber: null })}
           onDelete={() => setDeleteOpen(true)}
           onEdit={() => setEditOpen(true)}
           onReadFullDescription={showAboutTab}
@@ -146,7 +177,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
           </div>
 
           <PageTabsPanel className="flex flex-col gap-5" value="books">
-            <SeriesBooksTab details={details} onAddBook={openAddBook} />
+            <SeriesBooksTab details={details} onAddBook={openAddBookFromFocused} />
           </PageTabsPanel>
           <PageTabsPanel className="flex flex-col gap-6" value="about">
             <SeriesDetailsAbout details={details} />
@@ -158,7 +189,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
             <SeriesCharactersTab
               details={details}
               key={details.id}
-              onAddBook={() => openAddBook(null)}
+              onAddBook={() => openAddBookFromFocused(null)}
             />
           </PageTabsPanel>
         </TabsPrimitive.Root>
@@ -194,12 +225,27 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
       />
       <AddBookToSeriesDialog
         defaultPartNumber={addPartNumber ?? nextPart ?? suggestedPartNumber(details.books)}
+        onCloseAutoFocus={returnFocusAfterAddBook}
         onOpenChange={setAddOpen}
         open={addOpen}
         seriesId={details.id}
       />
     </div>
   );
+}
+
+function focusedElement(): Nullable<HTMLElement> {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+}
+
+function focusSelectedTab(tabs: Nullable<HTMLElement>) {
+  const selectedTab = tabs?.querySelector("[role='tab'][aria-selected='true']");
+  if (selectedTab instanceof HTMLElement) selectedTab.focus({ preventScroll: true });
+}
+
+function isFocusLost() {
+  return document.activeElement === null || document.activeElement === document.body;
 }
 
 function toSeriesDetailTab(value: string): SeriesDetailTab {

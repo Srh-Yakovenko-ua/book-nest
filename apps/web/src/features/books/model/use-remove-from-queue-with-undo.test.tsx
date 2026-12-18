@@ -26,6 +26,16 @@ const REMOVED_ID = "aaaaaaaa-aaaa-4aaa-8aaa-000000000003";
 
 let queuedIds: string[] = [];
 let returnStatus = 200;
+let deleteGate: Promise<void> = Promise.resolve();
+let deleteStatus = 200;
+
+function holdDeletes(): () => void {
+  let release: () => void = () => undefined;
+  deleteGate = new Promise<void>((resolve) => {
+    release = () => resolve();
+  });
+  return () => release();
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -83,6 +93,8 @@ function setup() {
 beforeEach(() => {
   queuedIds = [...KEPT_IDS, REMOVED_ID];
   returnStatus = 200;
+  deleteGate = Promise.resolve();
+  deleteStatus = 200;
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -92,8 +104,13 @@ beforeEach(() => {
       return Promise.reject(new Error(`unexpected ${method} ${url}`));
     }
     if (method === "DELETE") {
-      queuedIds = queuedIds.filter((id) => !url.includes(id));
-      return Promise.resolve(jsonResponse(queueView(queuedIds)));
+      return deleteGate.then(() => {
+        if (deleteStatus !== 200) {
+          return jsonResponse({ message: "Internal server error" }, deleteStatus);
+        }
+        queuedIds = queuedIds.filter((id) => !url.includes(id));
+        return jsonResponse(queueView(queuedIds));
+      });
     }
     if (method === "POST") {
       if (returnStatus !== 200) {
@@ -149,8 +166,105 @@ describe("useRemoveFromQueueWithUndo", () => {
 
     act(() => result.current.confirmDialog.onConfirm());
 
+    await waitFor(() => expect(result.current.confirmDialog.open).toBe(false));
+    expect(requestsWith("DELETE")).toHaveLength(1);
+  });
+
+  it("keeps the confirmation open and pending while the confirmed removal is in flight", async () => {
+    const releaseDelete = holdDeletes();
+    const { result } = setup();
+    act(() =>
+      result.current.request({ book: makeBookView({ id: REMOVED_ID, queuePriority: "high" }) }),
+    );
+
+    act(() => result.current.confirmDialog.onConfirm());
     await waitFor(() => expect(requestsWith("DELETE")).toHaveLength(1));
-    expect(result.current.confirmDialog.open).toBe(false);
+
+    expect(result.current.confirmDialog).toMatchObject({ isPending: true, open: true });
+    releaseDelete();
+    await waitFor(() => expect(result.current.confirmDialog.open).toBe(false));
+  });
+
+  it("sends one removal when the confirmation is confirmed twice", async () => {
+    const { result } = setup();
+    act(() =>
+      result.current.request({ book: makeBookView({ id: REMOVED_ID, queuePriority: "high" }) }),
+    );
+
+    act(() => {
+      result.current.confirmDialog.onConfirm();
+      result.current.confirmDialog.onConfirm();
+    });
+
+    await waitFor(() => expect(result.current.confirmDialog.open).toBe(false));
+    expect(requestsWith("DELETE")).toHaveLength(1);
+  });
+
+  it("sends one removal when the same book is removed twice before the first settles", async () => {
+    const { result } = setup();
+
+    await act(() =>
+      Promise.all([result.current.remove(REMOVED_ID), result.current.remove(REMOVED_ID)]),
+    );
+
+    expect(requestsWith("DELETE")).toHaveLength(1);
+  });
+
+  it("runs the follow-up action only after the confirmed removal succeeds", async () => {
+    const releaseDelete = holdDeletes();
+    const onProceed = vi.fn();
+    const { result } = setup();
+    act(() =>
+      result.current.request({
+        book: makeBookView({ id: REMOVED_ID, queuePriority: "high" }),
+        onProceed,
+      }),
+    );
+
+    act(() => result.current.confirmDialog.onConfirm());
+    await waitFor(() => expect(requestsWith("DELETE")).toHaveLength(1));
+
+    expect(onProceed).not.toHaveBeenCalled();
+    releaseDelete();
+    await waitFor(() => expect(onProceed).toHaveBeenCalledOnce());
+  });
+
+  it("keeps the confirmation open and ready to retry without the follow-up action when the removal fails", async () => {
+    deleteStatus = 500;
+    const onProceed = vi.fn();
+    const { result } = setup();
+    act(() =>
+      result.current.request({
+        book: makeBookView({ id: REMOVED_ID, queuePriority: "high" }),
+        onProceed,
+      }),
+    );
+
+    act(() => result.current.confirmDialog.onConfirm());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(copy.remove.error));
+    await waitFor(() =>
+      expect(result.current.confirmDialog).toMatchObject({ isPending: false, open: true }),
+    );
+    expect(requestsWith("DELETE")).toHaveLength(1);
+    expect(onProceed).not.toHaveBeenCalled();
+  });
+
+  it("resolves a direct removal to false when the server answers 500", async () => {
+    deleteStatus = 500;
+    const { result } = setup();
+
+    const removed = await act(() => result.current.remove(REMOVED_ID));
+
+    expect(removed).toBe(false);
+  });
+
+  it("resolves a direct removal to true when the server removes the book", async () => {
+    const { result } = setup();
+
+    const removed = await act(() => result.current.remove(REMOVED_ID));
+
+    expect(removed).toBe(true);
   });
 
   it("keeps a book with priority settings queued when the confirmation is cancelled", () => {

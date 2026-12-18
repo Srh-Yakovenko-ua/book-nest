@@ -713,6 +713,7 @@ export const UpdateBookInputSchema = z
     ageCategory: AgeCategorySchema.optional(),
     authors: BookAuthorsInputSchema.optional(),
     bookType: BookTypeSchema.optional(),
+    confirmedLosses: z.array(ReadingLossFieldSchema).optional(),
     coverMediaId: z.uuid().nullable().optional(),
     dedication: DedicationSchema.nullable().optional(),
     deliveryInfo: DeliveryInfoInputSchema,

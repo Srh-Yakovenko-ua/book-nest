@@ -61,6 +61,12 @@ type SeedBookInput = {
   wishlistAddedAt?: Nullable<Date>;
 };
 
+async function linkTags(input: { bookIds: string[]; tagIds: string[] }): Promise<void> {
+  await prisma.bookTag.createMany({
+    data: input.bookIds.flatMap((bookId) => input.tagIds.map((tagId) => ({ bookId, tagId }))),
+  });
+}
+
 function patch(accessToken: string, path: string, body: Record<string, unknown>): request.Test {
   return request(app.getHttpServer())
     .patch(`/api/books/bulk/${path}`)
@@ -73,6 +79,14 @@ function post(accessToken: string, path: string, body: Record<string, unknown>):
     .post(`/api/books/bulk/${path}`)
     .set("Authorization", `Bearer ${accessToken}`)
     .send(body);
+}
+
+function readListOrder(listId: string): Promise<{ bookId: string; position: number }[]> {
+  return prisma.bookListItem.findMany({
+    orderBy: { position: "asc" },
+    select: { bookId: true, position: true },
+    where: { listId },
+  });
 }
 
 function seedAuthor(input: { name: string; userId: string }): Promise<{ id: string }> {
@@ -98,6 +112,19 @@ function seedBook(input: SeedBookInput): Promise<{ id: string }> {
     },
     select: { id: true },
   });
+}
+
+async function seedBooks(input: {
+  authorId: string;
+  count: number;
+  userId: string;
+}): Promise<string[]> {
+  const books = await Promise.all(
+    Array.from({ length: input.count }, (_, index) =>
+      seedBook({ authorId: input.authorId, title: `Book ${index + 1}`, userId: input.userId }),
+    ),
+  );
+  return books.map((book) => book.id);
 }
 
 function seedList(input: { name: string; userId: string }): Promise<{ id: string }> {
@@ -952,6 +979,88 @@ describe("POST /api/books/bulk/tags", () => {
     const strangerTags = await prisma.bookTag.count({ where: { bookId: strangerBook.id } });
     expect(strangerTags).toBe(0);
   });
+
+  it("counts only the books that gained at least one new tag", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const dragons = await seedTag({ name: "dragons", userId });
+    const epic = await seedTag({ name: "epic", userId });
+    const bookIds = await seedBooks({ authorId: author.id, count: 5, userId });
+    await linkTags({ bookIds: bookIds.slice(0, 2), tagIds: [dragons.id, epic.id] });
+
+    const res = await post(accessToken, "tags", { bookIds, tags: ["dragons", "epic"] });
+
+    expect(res.body).toEqual({ affected: 3 });
+    const links = await prisma.bookTag.count({ where: { bookId: { in: bookIds } } });
+    expect(links).toBe(10);
+  });
+
+  it("reports zero affected when every book already carries every requested tag", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const dragons = await seedTag({ name: "dragons", userId });
+    const epic = await seedTag({ name: "epic", userId });
+    const bookIds = await seedBooks({ authorId: author.id, count: 5, userId });
+    await linkTags({ bookIds, tagIds: [dragons.id, epic.id] });
+
+    const res = await post(accessToken, "tags", { bookIds, tags: ["dragons", "epic"] });
+
+    expect(res.body).toEqual({ affected: 0 });
+    const links = await prisma.bookTag.count({ where: { bookId: { in: bookIds } } });
+    expect(links).toBe(10);
+  });
+
+  it("counts a book once when it gains two new tags", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({ authorId: author.id, title: "A", userId });
+
+    const res = await post(accessToken, "tags", {
+      bookIds: [book.id],
+      tags: ["dragons", "epic"],
+    });
+
+    expect(res.body).toEqual({ affected: 1 });
+    const links = await prisma.bookTag.count({ where: { bookId: book.id } });
+    expect(links).toBe(2);
+  });
+
+  it("counts a book repeated in bookIds once", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const first = await seedBook({ authorId: author.id, title: "A", userId });
+    const second = await seedBook({ authorId: author.id, title: "B", userId });
+
+    const res = await post(accessToken, "tags", {
+      bookIds: [first.id, first.id, second.id],
+      tags: ["dragons"],
+    });
+
+    expect(res.body).toEqual({ affected: 2 });
+  });
+
+  it("does not count or tag a trashed book", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const mine = await seedBook({ authorId: author.id, title: "Mine", userId });
+    const trashed = await seedBook({ authorId: author.id, title: "Trashed", userId });
+    await prisma.book.update({
+      data: {
+        deletedAt: new Date("2026-02-01T00:00:00.000Z"),
+        purgeAt: new Date("2026-03-03T00:00:00.000Z"),
+      },
+      where: { id: trashed.id },
+    });
+
+    const res = await post(accessToken, "tags", {
+      bookIds: [mine.id, trashed.id],
+      tags: ["dragons"],
+    });
+
+    expect(res.body).toEqual({ affected: 1 });
+    const trashedTags = await prisma.bookTag.count({ where: { bookId: trashed.id } });
+    expect(trashedTags).toBe(0);
+  });
 });
 
 describe("POST /api/books/bulk/lists", () => {
@@ -1013,7 +1122,7 @@ describe("POST /api/books/bulk/lists", () => {
       listIds: [list.id],
     });
 
-    expect(res.body).toEqual({ affected: 3 });
+    expect(res.body).toEqual({ affected: 2 });
     const items = await prisma.bookListItem.findMany({
       orderBy: { position: "asc" },
       select: { bookId: true, position: true },
@@ -1037,6 +1146,139 @@ describe("POST /api/books/bulk/lists", () => {
 
     const after = await updatedAtOf(list.id);
     expect(after.getTime()).toBeGreaterThan(before.getTime());
+  });
+
+  it("counts only the books that joined at least one requested list", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const gifts = await seedList({ name: "Gifts", userId });
+    const autumn = await seedList({ name: "Autumn", userId });
+    const bookIds = await seedBooks({ authorId: author.id, count: 5, userId });
+    await prisma.bookListItem.createMany({
+      data: [gifts.id, autumn.id].flatMap((listId) =>
+        bookIds.slice(0, 2).map((bookId, index) => ({ bookId, listId, position: index + 1 })),
+      ),
+    });
+
+    const res = await post(accessToken, "lists", { bookIds, listIds: [gifts.id, autumn.id] });
+
+    expect(res.body).toEqual({ affected: 3 });
+    const items = await prisma.bookListItem.count({ where: { bookId: { in: bookIds } } });
+    expect(items).toBe(10);
+  });
+
+  it("reports zero affected and keeps the list order when every book is already a member", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const list = await seedList({ name: "Gifts", userId });
+    const bookIds = await seedBooks({ authorId: author.id, count: 5, userId });
+    const seededOrder = [...bookIds]
+      .reverse()
+      .map((bookId, index) => ({ bookId, position: index + 1 }));
+    await prisma.bookListItem.createMany({
+      data: seededOrder.map((item) => ({ ...item, listId: list.id })),
+    });
+
+    const res = await post(accessToken, "lists", { bookIds, listIds: [list.id] });
+
+    expect(res.body).toEqual({ affected: 0 });
+    expect(await readListOrder(list.id)).toEqual(seededOrder);
+  });
+
+  it("counts a book once when it joins several lists", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const gifts = await seedList({ name: "Gifts", userId });
+    const autumn = await seedList({ name: "Autumn", userId });
+    const newInBoth = await seedBook({ authorId: author.id, title: "A", userId });
+    const newInOne = await seedBook({ authorId: author.id, title: "B", userId });
+    const memberOfBoth = await seedBook({ authorId: author.id, title: "C", userId });
+    await prisma.bookListItem.createMany({
+      data: [
+        { bookId: newInOne.id, listId: gifts.id, position: 1 },
+        { bookId: memberOfBoth.id, listId: gifts.id, position: 2 },
+        { bookId: memberOfBoth.id, listId: autumn.id, position: 1 },
+      ],
+    });
+
+    const res = await post(accessToken, "lists", {
+      bookIds: [newInBoth.id, newInOne.id, memberOfBoth.id],
+      listIds: [gifts.id, autumn.id],
+    });
+
+    expect(res.body).toEqual({ affected: 2 });
+  });
+
+  it("reports zero affected and keeps positions when the same payload is sent again", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const list = await seedList({ name: "Gifts", userId });
+    const bookIds = await seedBooks({ authorId: author.id, count: 3, userId });
+    const payload = { bookIds, listIds: [list.id] };
+    const firstRun = await post(accessToken, "lists", payload);
+    expect(firstRun.body).toEqual({ affected: 3 });
+    const orderAfterFirstRun = await readListOrder(list.id);
+
+    const res = await post(accessToken, "lists", payload);
+
+    expect(res.body).toEqual({ affected: 0 });
+    expect(await readListOrder(list.id)).toEqual(orderAfterFirstRun);
+  });
+
+  it("counts a book repeated in bookIds once and adds it to the list once", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const list = await seedList({ name: "Gifts", userId });
+    const first = await seedBook({ authorId: author.id, title: "First", userId });
+    const second = await seedBook({ authorId: author.id, title: "Second", userId });
+
+    const res = await post(accessToken, "lists", {
+      bookIds: [first.id, first.id, second.id],
+      listIds: [list.id],
+    });
+
+    expect(res.body).toEqual({ affected: 2 });
+    expect(await readListOrder(list.id)).toEqual([
+      { bookId: first.id, position: 1 },
+      { bookId: second.id, position: 2 },
+    ]);
+  });
+
+  it("does not count or add foreign and trashed books while adding an own active one", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const ownerAuthor = await seedAuthor({ name: "Frank Herbert", userId: owner.userId });
+    const strangerAuthor = await seedAuthor({ name: "Isaac Asimov", userId: stranger.userId });
+    const list = await seedList({ name: "Gifts", userId: owner.userId });
+    const trashed = await seedBook({
+      authorId: ownerAuthor.id,
+      title: "Trashed",
+      userId: owner.userId,
+    });
+    await prisma.book.update({
+      data: {
+        deletedAt: new Date("2026-02-01T00:00:00.000Z"),
+        purgeAt: new Date("2026-03-03T00:00:00.000Z"),
+      },
+      where: { id: trashed.id },
+    });
+    const theirs = await seedBook({
+      authorId: strangerAuthor.id,
+      title: "Theirs",
+      userId: stranger.userId,
+    });
+    const mine = await seedBook({ authorId: ownerAuthor.id, title: "Mine", userId: owner.userId });
+
+    const res = await post(owner.accessToken, "lists", {
+      bookIds: [trashed.id, theirs.id, mine.id],
+      listIds: [list.id],
+    });
+
+    expect(res.body).toEqual({ affected: 1 });
+    expect(await readListOrder(list.id)).toEqual([{ bookId: mine.id, position: 1 }]);
   });
 });
 

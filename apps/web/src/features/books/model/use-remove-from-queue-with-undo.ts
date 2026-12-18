@@ -3,7 +3,7 @@
 import type { BookView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { QueuePrioritySettings } from "./queue-priority";
@@ -13,6 +13,7 @@ import { hasQueuePrioritySettings } from "./queue-priority";
 import { queueAddFailure } from "./reading-queue-errors";
 
 export type QueueRemovalConfirm = {
+  isPending: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   open: boolean;
@@ -34,7 +35,9 @@ export function useRemoveFromQueueWithUndo() {
   const t = useTranslations("readingQueue.remove");
   const remove = useRemoveFromQueue();
   const returnToQueue = useReturnToReadingQueue();
+  const removingBookIds = useRef(new Set<string>());
   const [pendingConfirm, setPendingConfirm] = useState<Nullable<PendingConfirm>>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   async function returnBook(bookId: string, position: Nullable<number>) {
     try {
@@ -60,11 +63,21 @@ export function useRemoveFromQueueWithUndo() {
     }
   }
 
-  async function removeAndOfferReturn(bookId: string): Promise<void> {
+  async function removeOnce(bookId: string): Promise<boolean> {
+    if (removingBookIds.current.has(bookId)) return false;
+    removingBookIds.current.add(bookId);
+    try {
+      return await removeAndOfferReturn(bookId);
+    } finally {
+      removingBookIds.current.delete(bookId);
+    }
+  }
+
+  async function removeAndOfferReturn(bookId: string): Promise<boolean> {
     const removed = await remove.mutateAsync(bookId).catch(() => null);
     if (removed === null) {
       toast.error(t("error"));
-      return;
+      return false;
     }
     toast(t("toast"), {
       action: {
@@ -72,6 +85,7 @@ export function useRemoveFromQueueWithUndo() {
         onClick: () => void returnBook(bookId, removed.previousPosition),
       },
     });
+    return true;
   }
 
   function request({ book, onProceed }: QueueRemovalRequest) {
@@ -80,16 +94,24 @@ export function useRemoveFromQueueWithUndo() {
       return;
     }
     onProceed?.();
-    void removeAndOfferReturn(book.id);
+    void removeOnce(book.id);
   }
 
   const confirmDialog: QueueRemovalConfirm = {
-    onCancel: () => setPendingConfirm(null),
+    isPending: isConfirming,
+    onCancel: () => {
+      if (!isConfirming) setPendingConfirm(null);
+    },
     onConfirm: () => {
-      if (pendingConfirm === null) return;
-      setPendingConfirm(null);
-      pendingConfirm.onProceed?.();
-      void removeAndOfferReturn(pendingConfirm.bookId);
+      if (pendingConfirm === null || removingBookIds.current.has(pendingConfirm.bookId)) return;
+      const { bookId, onProceed } = pendingConfirm;
+      setIsConfirming(true);
+      void removeOnce(bookId).then((removed) => {
+        setIsConfirming(false);
+        if (!removed) return;
+        setPendingConfirm(null);
+        onProceed?.();
+      });
     },
     open: pendingConfirm !== null,
   };
@@ -97,7 +119,7 @@ export function useRemoveFromQueueWithUndo() {
   return {
     confirmDialog,
     isPending: remove.isPending,
-    remove: removeAndOfferReturn,
+    remove: (bookId: string): Promise<boolean> => removeOnce(bookId),
     request,
   };
 }

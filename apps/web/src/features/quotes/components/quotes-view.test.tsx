@@ -851,6 +851,33 @@ describe("QuotesView empty base", () => {
   });
 });
 
+describe("QuotesView quote deletion", () => {
+  it("moves focus to the quotes list when the only quote is deleted", async () => {
+    const deletedQuotePath = "/api/books/book-1/quotes/quote-1";
+    mockQuotes([], {
+      itemsFor: () =>
+        requestedUrls.some((url) => pathnameOf(url) === deletedQuotePath) ? [] : [quoteItem(1)],
+    });
+    renderQuotes();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.quotes.actions.menuLabel }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: messages.quotes.actions.delete }),
+    );
+    const confirmation = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: messages.quotes.delete.confirm }),
+    );
+
+    await waitFor(() => expect(screen.queryByText("Цитата 1")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: messages.quotes.listLabel })).toHaveFocus(),
+    );
+  });
+});
+
 function filterChipTexts(): string[] {
   return within(screen.getByRole("radiogroup", { name: "Швидкі фільтри цитат" }))
     .getAllByRole("radio")

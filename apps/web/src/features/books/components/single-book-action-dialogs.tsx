@@ -26,14 +26,21 @@ type SingleBookDialogProps = {
   title: string;
 };
 
-export function SingleBookQueueDialog({ bookId, onClose, title }: SingleBookDialogProps) {
+export function SingleBookQueueDialog({
+  bookId,
+  onClose,
+  onSuccess,
+  title,
+}: SingleBookDialogProps & { onSuccess?: () => void }) {
   const t = useTranslations("books.library.actions");
 
   return (
     <CanonicalBookGate
       bookId={bookId}
       onClose={onClose}
-      render={(book) => <AddToQueueDialog book={book} onOpenChange={closeOn(onClose)} open />}
+      render={(book) => (
+        <AddToQueueDialog book={book} onAdded={onSuccess} onOpenChange={closeOn(onClose)} open />
+      )}
       title={title}
       waitingTitle={t("addToQueue")}
     />

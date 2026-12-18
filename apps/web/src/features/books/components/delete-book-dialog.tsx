@@ -12,6 +12,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 type DeleteBookDialogProps = {
   cancelLabel: string;
@@ -19,6 +20,7 @@ type DeleteBookDialogProps = {
   deletingLabel: string;
   description: string;
   isDeleting: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -31,6 +33,7 @@ export function DeleteBookDialog({
   deletingLabel,
   description,
   isDeleting,
+  onCloseAutoFocus,
   onConfirm,
   onOpenChange,
   open,
@@ -38,7 +41,12 @@ export function DeleteBookDialog({
 }: DeleteBookDialogProps) {
   return (
     <AlertDialog onOpenChange={onOpenChange} open={open}>
-      <AlertDialogContent size="sm">
+      <AlertDialogContent
+        aria-busy={isDeleting}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
+        size="sm"
+      >
         <AlertDialogHeader>
           <AlertDialogMedia>
             <UiIcon name="alert-triangle" size={24} />

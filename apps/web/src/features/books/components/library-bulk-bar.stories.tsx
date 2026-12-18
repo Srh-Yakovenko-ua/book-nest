@@ -6,6 +6,7 @@ import { LibraryBulkBar } from "./library-bulk-bar";
 
 const meta = {
   args: {
+    busy: false,
     count: 3,
     disabled: false,
     onAddFavorite: () => {},

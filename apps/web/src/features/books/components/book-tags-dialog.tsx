@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import { useTagsSearch } from "../api/use-tags-search";
 
@@ -124,7 +125,11 @@ export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
       }}
       open={open}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        aria-busy={isSubmitting}
+        className="sm:max-w-md"
+        onOpenAutoFocus={focusDialogContent}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description", { count: bookCount })}</DialogDescription>

@@ -251,23 +251,4 @@ export function resolvePurchaseBlock({
   };
 }
 
-export function resolveReadingProgressBlock({
-  readingProgress,
-  readingStatus,
-}: {
-  readingProgress: UpdateBookInput["readingProgress"];
-  readingStatus: ReadingStatus;
-}): BlockUpsert<CreateReadingProgressData, UpdateReadingProgressData> {
-  if (!readingStatusUsesProgress(readingStatus)) {
-    return { delete: true };
-  }
-  if (readingProgress === undefined) {
-    return { skip: true };
-  }
-  return {
-    create: buildReadingProgressData(readingProgress),
-    update: buildReadingProgressUpdateData(readingProgress),
-  };
-}
-
 export { ownershipStatusKeepsPurchase, ownershipStatusUsesLoan };

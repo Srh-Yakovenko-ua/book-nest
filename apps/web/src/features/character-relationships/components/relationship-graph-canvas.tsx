@@ -2,7 +2,12 @@
 
 import "@xyflow/react/dist/base.css";
 
-import type { CharacterGraphLayoutView, CharacterGraphView, Nullable } from "@app/shared";
+import type {
+  CharacterGraphLayoutView,
+  CharacterGraphView,
+  CharacterGraphViewport,
+  Nullable,
+} from "@app/shared";
 
 import {
   type EdgeTypes,
@@ -62,7 +67,9 @@ export type RelationshipGraphCanvasProps = {
   activeNodeId: Nullable<string>;
   focusCharacterId: Nullable<string>;
   graph: CharacterGraphView;
+  initialViewport: Nullable<CharacterGraphViewport>;
   layout: RelationshipGraphCanvasLayout;
+  onCameraChange: (viewport: CharacterGraphViewport) => void;
   onEdgeOpen: (edgeId: string) => void;
   onNodeOpen: (nodeId: string) => void;
   path: RelationshipGraphPathState;
@@ -73,7 +80,9 @@ export function RelationshipGraphCanvas({
   activeNodeId,
   focusCharacterId,
   graph,
+  initialViewport,
   layout,
+  onCameraChange,
   onEdgeOpen,
   onNodeOpen,
   path,
@@ -98,7 +107,7 @@ export function RelationshipGraphCanvas({
       position: placement.position,
       type: RELATIONSHIP_GRAPH_FLOW.nodeType,
     })),
-    viewport: savedLayout?.viewport ?? null,
+    viewport: initialViewport ?? savedLayout?.viewport ?? null,
   }));
 
   const highlightedNodes = path.kind === "found" ? path.nodeIds : null;
@@ -172,6 +181,7 @@ export function RelationshipGraphCanvas({
         nodesFocusable={false}
         nodeTypes={GRAPH_CANVAS.nodeTypes}
         onEdgeClick={(_event, edge) => onEdgeOpen(edge.id)}
+        onMoveEnd={(_event, viewport) => onCameraChange(viewport)}
         preventScrolling={false}
         proOptions={GRAPH_CANVAS.proOptions}
         selectionKeyCode={null}

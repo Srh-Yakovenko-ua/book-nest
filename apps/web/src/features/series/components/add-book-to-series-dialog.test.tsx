@@ -131,6 +131,22 @@ describe("AddBookToSeriesDialog", () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it("focuses the dialog itself on open instead of the first option", async () => {
+    answerLinkWith(() => new Promise<Response>(() => undefined));
+    renderWithProviders(
+      <AddBookToSeriesDialog
+        defaultPartNumber={3}
+        onOpenChange={vi.fn()}
+        open
+        seriesId={SERIES_ID}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: addBookDialog.chooseTitle });
+
+    await waitFor(() => expect(dialog).toHaveFocus());
+  });
 });
 
 function answerLinkWith(respondToLink: () => Promise<Response>) {

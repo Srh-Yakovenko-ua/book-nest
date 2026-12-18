@@ -149,6 +149,7 @@ export function RelationshipGraph({ onDelete, onEdit, scope }: RelationshipGraph
           path: pathState,
         }}
         canvasKey={JSON.stringify(layoutKey)}
+        criteriaKey={JSON.stringify(criteria)}
         graph={graph}
         hasFilters={hasFilters}
         layout={layout}

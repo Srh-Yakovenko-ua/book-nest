@@ -65,11 +65,12 @@ export class BulkBooksRepository {
       if (ownedBooks.length === 0) {
         return 0;
       }
-      await tx.bookTag.createMany({
+      const insertedLinks = await tx.bookTag.createManyAndReturn({
         data: ownedBooks.flatMap((book) => tagIds.map((tagId) => ({ bookId: book.id, tagId }))),
+        select: { bookId: true },
         skipDuplicates: true,
       });
-      return ownedBooks.length;
+      return new Set(insertedLinks.map((link) => link.bookId)).size;
     });
   }
 
@@ -103,17 +104,21 @@ export class BulkBooksRepository {
       for (const listId of sortedListIds) {
         await this.membershipRepository.acquireListLock(tx, { listId });
       }
+      const affectedBookIds = new Set<string>();
       for (const listId of sortedListIds) {
-        const added = await this.membershipRepository.appendMany(tx, {
+        const appendedBookIds = await this.membershipRepository.appendMany(tx, {
           bookIds: orderedOwnedIds,
           listId,
         });
-        if (added > 0) {
+        if (appendedBookIds.length > 0) {
           await this.membershipRepository.touchList(tx, { listId, now, userId });
+        }
+        for (const bookId of appendedBookIds) {
+          affectedBookIds.add(bookId);
         }
       }
 
-      return ownedBooks.length;
+      return affectedBookIds.size;
     });
   }
 

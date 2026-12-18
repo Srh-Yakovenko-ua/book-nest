@@ -4355,6 +4355,7 @@ export const BooksControllerUpdateBody = zod.object({
     .max(booksControllerUpdateBodyAuthorsMax)
     .optional(),
   bookType: zod.enum(["solo", "series_part"]).optional(),
+  confirmedLosses: zod.array(zod.enum(["rating", "impression"])).optional(),
   coverMediaId: zod.uuid().regex(booksControllerUpdateBodyCoverMediaIdRegExp).nullish(),
   dedication: zod.string().nullish(),
   deliveryInfo: zod

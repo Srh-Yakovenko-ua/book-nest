@@ -3,6 +3,7 @@ import type {
   BookView,
   CreateBookInput,
   Nullable,
+  ReadingStatus,
   UpdateBookInput,
 } from "@app/shared";
 
@@ -34,7 +35,6 @@ import {
   resolveDeliveryBlock,
   resolveLoanBlock,
   resolvePurchaseBlock,
-  resolveReadingProgressBlock,
 } from "../domain/book-blocks.js";
 import {
   applyDedicationFields,
@@ -48,14 +48,25 @@ import {
   assertCurrentPageWithinPages,
   assertLoanPersonPresent,
 } from "../domain/book-update-guards.js";
+import { resolveUpdateReadingProgressBlock } from "../domain/book-update-reading-progress.js";
 import { resolveFavoriteChange } from "../domain/favorite.js";
 import { resolveReadingLifecycleDate } from "../domain/reading-lifecycle-date.js";
 import { resolveWishlistAddedAtChange } from "../domain/wishlist-added-at.js";
-import { BooksRepository, type BookWithRelations } from "../infrastructure/books.repository.js";
+import {
+  BooksRepository,
+  type BookWithRelations,
+  type UpdateBookData,
+} from "../infrastructure/books.repository.js";
 import { BookCoverCleanup } from "./book-cover-cleanup.js";
 import { BookRelationsResolver, type SeriesPlacement } from "./book-relations-resolver.js";
 import { BookViewAssembler } from "./book-view-assembler.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
+
+type LockedLifecycle = {
+  book: BookWithRelations;
+  currentStatus: ReadingStatus;
+  targetStatus: ReadingStatus;
+};
 
 @Injectable()
 export class BooksService {
@@ -269,8 +280,27 @@ export class BooksService {
           await this.booksRepository.acquireUserQueueLock(userId, client);
         }
         const locked = touchesLifecycle
-          ? await this.lockLifecycle({ bookId, client, userId })
+          ? await this.lockLifecycle({
+              bookId,
+              client,
+              requestedStatus: input.readingStatus,
+              userId,
+            })
           : null;
+        const readingProgressBlock: UpdateBookData["readingProgress"] =
+          locked === null
+            ? { skip: true }
+            : resolveUpdateReadingProgressBlock({
+                confirmedLosses: input.confirmedLosses ?? [],
+                date: today,
+                locked: {
+                  pagesCount: locked.book.pagesCount,
+                  progress: locked.book.readingProgress,
+                  readingStatus: locked.currentStatus,
+                },
+                readingProgress: input.readingProgress,
+                targetStatus: locked.targetStatus,
+              });
         const resolved = await this.relationsResolver.resolveForUpdate(
           { bookId, current, input, resolvedAuthors, userId },
           client,
@@ -322,10 +352,7 @@ export class BooksService {
               purchaseInfo: input.purchaseInfo,
             }),
             queueRemoval: resolved.queueRemoval,
-            readingProgress: resolveReadingProgressBlock({
-              readingProgress: input.readingProgress,
-              readingStatus,
-            }),
+            readingProgress: readingProgressBlock,
             tagIds: resolved.tagIds,
           },
           now,
@@ -333,19 +360,24 @@ export class BooksService {
         );
 
         if (locked !== null) {
+          const lockedProgress = locked.book.readingProgress;
           const dates = mergeLifecycleDates({
-            current: locked.readingProgress,
+            current: lockedProgress,
             input: input.readingProgress,
           });
           await this.readingLifecycleCoordinator.apply(
             {
               bookId,
-              currentStatus: ReadingStatusSchema.parse(locked.readingStatus),
-              date: resolveReadingLifecycleDate({ dates, readingStatus, today }),
+              currentStatus: locked.currentStatus,
+              date: resolveReadingLifecycleDate({
+                dates,
+                readingStatus: locked.targetStatus,
+                today,
+              }),
               event: null,
-              existingStartedAt: locked.readingProgress?.startedAt ?? null,
-              rating: input.readingProgress?.rating ?? locked.readingProgress?.rating ?? null,
-              targetStatus: readingStatus,
+              existingStartedAt: lockedProgress?.startedAt ?? null,
+              rating: input.readingProgress?.rating ?? lockedProgress?.rating ?? null,
+              targetStatus: locked.targetStatus,
               userId,
             },
             client,
@@ -379,14 +411,18 @@ export class BooksService {
   private async lockLifecycle({
     bookId,
     client,
+    requestedStatus,
     userId,
   }: {
     bookId: string;
     client: Prisma.TransactionClient;
+    requestedStatus?: ReadingStatus;
     userId: string;
-  }): Promise<BookWithRelations> {
+  }): Promise<LockedLifecycle> {
     await this.booksRepository.acquireBookLock(bookId, client);
-    return this.booksRepository.findOwnedByIdOrThrow(userId, bookId, client);
+    const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId, client);
+    const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
+    return { book, currentStatus, targetStatus: requestedStatus ?? currentStatus };
   }
 }
 

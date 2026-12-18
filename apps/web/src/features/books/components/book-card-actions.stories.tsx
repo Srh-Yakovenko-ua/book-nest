@@ -4,6 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { readingStatuses } from "@/lib/book-status";
 import { statusEntry } from "@/lib/book-status.fixtures";
+import messages from "@/messages/uk.json";
 
 import type { LibraryActions } from "../model/book-card-actions";
 import type { LibraryBook } from "../model/library-book";
@@ -11,8 +12,10 @@ import type { LibraryBook } from "../model/library-book";
 import { BookCardActions } from "./book-card-actions";
 
 const fallbackStatus = statusEntry(readingStatuses, "not_started", "Не почато");
+const cardActionLabels = messages.books.library.actions;
 
 const noopActions: LibraryActions = {
+  isBookPending: () => false,
   onAddTags: async () => ({ affected: 0 }),
   onAddToList: async () => ({ affected: 0 }),
   onAddToQueue: async () => ({ affected: 0 }),
@@ -20,10 +23,14 @@ const noopActions: LibraryActions = {
   onChangeReadingStatus: async () => ({ affected: 0 }),
   onDelete: async () => ({ affected: 0 }),
   onEdit: () => {},
-  onRemoveFromQueue: async () => {},
+  onRemoveFromQueue: async () => true,
   onSetFavorite: async () => ({ affected: 0 }),
   onToggleFavorite: () => {},
 };
+
+function favoriteButtonName(book: LibraryBook) {
+  return cardActionLabels.favoriteName.replace("{title}", book.title);
+}
 
 function makeBook(overrides: Partial<LibraryBook>): LibraryBook {
   return {
@@ -68,7 +75,7 @@ export const NotStarted: Story = {
     await expect(menu.getByRole("menuitem", { name: "Змінити статус читання" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Додати до черги читання" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Редагувати" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Видалити" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: cardActionLabels.delete })).toBeVisible();
   },
 };
 
@@ -109,8 +116,8 @@ export const InQueue: Story = {
 
 export const Favorited: Story = {
   args: { book: makeBook({ isFavorite: true }) },
-  play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "Прибрати з улюблених" });
+  play: async ({ args, canvas }) => {
+    const button = canvas.getByRole("button", { name: favoriteButtonName(args.book) });
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(button.querySelector("use")).toHaveAttribute(
@@ -121,8 +128,8 @@ export const Favorited: Story = {
 };
 
 export const NotFavorited: Story = {
-  play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "Додати до улюблених" });
+  play: async ({ args, canvas }) => {
+    const button = canvas.getByRole("button", { name: favoriteButtonName(args.book) });
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute("aria-pressed", "false");
     await expect(button.querySelector("use")).toHaveAttribute(

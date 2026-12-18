@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import type { BookView, FavoritesSummaryView, LibraryQuickCounts } from "@app/shared";
 import type { ReactNode } from "react";
+import type { Action, ExternalToast } from "sonner";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
@@ -36,13 +37,14 @@ vi.mock("sonner", () => ({
 
 const fetchMock = vi.fn();
 
-let respondToBookUpdate: () => Response;
+let respondToBookUpdate: () => Promise<Response> | Response;
 let respondToBulkDelete: () => Response;
 let favoriteBooks: BookView[];
 let libraryTotal: number;
 let respondToOverview: () => Response;
 
 const library = messages.books.library;
+const FAVORITE_TITLE = "Останнє бажання";
 const collection = messages.common.collection;
 const filterCopy = messages.common.filters;
 
@@ -85,12 +87,38 @@ const EMPTY_FAVORITES_SUMMARY: FavoritesSummaryView = {
   wantToRead: 0,
 };
 
+function bookUpdateBodies(): unknown[] {
+  return fetchMock.mock.calls
+    .filter(([, init]) => init?.method === "PATCH")
+    .map(([, init]): unknown => JSON.parse(String(init?.body)));
+}
+
 function chip(name: string): HTMLElement {
   const match = screen
     .getAllByRole("radio")
     .find((radio) => radio.firstChild?.textContent === name);
   if (match === undefined) throw new Error(`No quick filter chip ${name}`);
   return match;
+}
+
+function heartName(title: string): string {
+  return library.actions.favoriteName.replace("{title}", title);
+}
+
+function holdBookUpdate(): () => void {
+  let release: () => void = () => undefined;
+  const settled = new Promise<void>((resolve) => {
+    release = () => resolve();
+  });
+  respondToBookUpdate = async () => {
+    await settled;
+    return jsonResponse(makeBookView({ isFavorite: false }));
+  };
+  return () => release();
+}
+
+function isToastAction(action: ExternalToast["action"]): action is Action {
+  return typeof action === "object" && action !== null && "onClick" in action;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -165,6 +193,18 @@ function mutatingRequests(): string[] {
     );
 }
 
+async function offeredUndo(): Promise<HTMLElement> {
+  await waitFor(() => expect(toast).toHaveBeenCalledOnce());
+  const action = vi.mocked(toast).mock.lastCall?.[1]?.action;
+  if (!isToastAction(action)) throw new Error("the unfavorite toast offers no undo");
+  const view = renderWithProviders(
+    <button onClick={action.onClick} type="button">
+      {action.label}
+    </button>,
+  );
+  return within(view.container).getByRole("button", { name: messages.favorites.remove.undo });
+}
+
 function quickCountRequests(): URL[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
@@ -186,7 +226,7 @@ function renderFavorites(searchParams = "") {
 beforeEach(() => {
   respondToBookUpdate = () => jsonResponse(makeBookView({ isFavorite: false }));
   respondToBulkDelete = () => jsonResponse({ message: "unexpected bulk delete" }, 500);
-  favoriteBooks = [makeBookView({ isFavorite: true })];
+  favoriteBooks = [makeBookView({ isFavorite: true, title: FAVORITE_TITLE })];
   libraryTotal = 3;
   respondToOverview = () => jsonResponse(libraryOverview(libraryTotal));
   fetchMock.mockReset();
@@ -349,7 +389,7 @@ describe("FavoritesView unfavorite undo", () => {
     mockApi();
     renderFavorites();
 
-    await userEvent.click(await screen.findByRole("button", { name: library.actions.unfavorite }));
+    await userEvent.click(await screen.findByRole("button", { name: heartName(FAVORITE_TITLE) }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(library.toast.error));
     expect(toast).not.toHaveBeenCalled();
@@ -360,7 +400,7 @@ describe("FavoritesView unfavorite undo", () => {
     mockApi();
     renderFavorites();
 
-    await userEvent.click(await screen.findByRole("button", { name: library.actions.unfavorite }));
+    await userEvent.click(await screen.findByRole("button", { name: heartName(FAVORITE_TITLE) }));
 
     const { remove } = messages.favorites;
     await waitFor(() =>
@@ -369,6 +409,76 @@ describe("FavoritesView unfavorite undo", () => {
         expect.objectContaining({ action: expect.objectContaining({ label: remove.undo }) }),
       ),
     );
+  });
+
+  it("sends one change when the heart is clicked twice before the first one settles", async () => {
+    const releaseUpdate = holdBookUpdate();
+    mockApi();
+    renderFavorites();
+
+    await userEvent.dblClick(
+      await screen.findByRole("button", { name: heartName(FAVORITE_TITLE) }),
+    );
+    releaseUpdate();
+
+    await waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    expect(bookUpdateBodies()).toEqual([{ isFavorite: false }]);
+  });
+
+  it("disables the heart while its change is in flight and frees it once settled", async () => {
+    const releaseUpdate = holdBookUpdate();
+    mockApi();
+    renderFavorites();
+
+    await userEvent.click(await screen.findByRole("button", { name: heartName(FAVORITE_TITLE) }));
+
+    expect(screen.getByRole("button", { name: heartName(FAVORITE_TITLE) })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    releaseUpdate();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: heartName(FAVORITE_TITLE) })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    );
+  });
+
+  it("restores the favorite with one change when Undo is pressed twice", async () => {
+    mockApi();
+    renderFavorites();
+    await userEvent.click(await screen.findByRole("button", { name: heartName(FAVORITE_TITLE) }));
+
+    const undo = await offeredUndo();
+    const releaseUndo = holdBookUpdate();
+
+    await userEvent.dblClick(undo);
+    releaseUndo();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: heartName(FAVORITE_TITLE) })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    );
+    expect(bookUpdateBodies()).toEqual([{ isFavorite: false }, { isFavorite: true }]);
+  });
+
+  it("announces nothing more once Undo restores the favorite", async () => {
+    mockApi();
+    renderFavorites();
+    await userEvent.click(await screen.findByRole("button", { name: heartName(FAVORITE_TITLE) }));
+
+    await userEvent.click(await offeredUndo());
+
+    await waitFor(() => expect(bookUpdateBodies()).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: heartName(FAVORITE_TITLE) })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    );
+    expect(toast).toHaveBeenCalledOnce();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
 

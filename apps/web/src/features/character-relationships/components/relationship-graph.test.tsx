@@ -6,6 +6,7 @@ import {
   type CharacterGraphLayoutView,
   type CharacterGraphPositions,
   type CharacterGraphView,
+  type CharacterGraphViewport,
   type CharacterRelationshipPathView,
   type Nullable,
   type SaveCharacterGraphLayout,
@@ -334,6 +335,14 @@ describe("RelationshipGraph refresh", () => {
     target: YENNEFER.name,
   };
 
+  const RIVALRY_EDGE: EdgeParts = {
+    label: copy.types.enemy_of,
+    source: CIRI.name,
+    target: YENNEFER.name,
+  };
+
+  const SAVED_VIEWPORT: CharacterGraphViewport = { x: -30, y: 18, zoom: 1 };
+
   function graphOf({
     graphVersion,
     withFriendship,
@@ -376,6 +385,23 @@ describe("RelationshipGraph refresh", () => {
     );
   }
 
+  async function saveAndReadViewport(): Promise<CharacterGraphViewport> {
+    await userEvent.click(screen.getByRole("button", { name: graphCopy.layout.save }));
+    await waitFor(() => expect(savedLayoutBodies()).toHaveLength(1));
+    const viewport = savedLayoutBodies()[0]?.viewport;
+    if (viewport === undefined || viewport === null) throw new Error("no saved viewport");
+    return viewport;
+  }
+
+  async function zoomIn() {
+    await userEvent.click(screen.getByRole("button", { name: graphCopy.zoom.in }));
+    await waitFor(() => {
+      const canvas = screen.getByRole("group", { name: graphCopy.canvasLabel });
+      const viewport = canvas.querySelector<HTMLElement>(".react-flow__viewport");
+      expect(viewport?.style.transform).toContain("scale(1.2)");
+    }, CANVAS.wait);
+  }
+
   it("keeps the canvas mounted when a refresh removes only an edge", async () => {
     const queryClient = createTestQueryClient();
     graph = graphOf({ graphVersion: "graph-v1", withFriendship: true, withYennefer: true });
@@ -405,6 +431,108 @@ describe("RelationshipGraph refresh", () => {
 
     expect(await findNode(CIRI.name)).not.toBe(ciriNode);
     expect(ciriNode).not.toBeInTheDocument();
+  });
+
+  it("keeps the reader's camera when a refresh under the same filters removes a character", async () => {
+    const queryClient = createTestQueryClient();
+    savedLayout = { ...makeSavedLayout({}), viewport: SAVED_VIEWPORT };
+    graph = graphOf({ graphVersion: "graph-v1", withFriendship: true, withYennefer: true });
+    renderWithProviders(<RelationshipGraph scope={SCOPES.book} />, { queryClient });
+    await findEdgeLabel(FRIEND_EDGE);
+    await zoomIn();
+
+    await refreshWith(
+      graphOf({ graphVersion: "graph-v2", withFriendship: false, withYennefer: false }),
+      queryClient,
+    );
+    await findNode(CIRI.name);
+
+    const viewport = await saveAndReadViewport();
+    expect(viewport.zoom).toBeCloseTo(1.2);
+  });
+
+  it("returns to the saved camera when a filter change removes a character", async () => {
+    savedLayout = { ...makeSavedLayout({}), viewport: SAVED_VIEWPORT };
+    graph = graphOf({ graphVersion: "graph-v1", withFriendship: true, withYennefer: true });
+    renderGraph();
+    await findEdgeLabel(FRIEND_EDGE);
+    await zoomIn();
+
+    graph = graphOf({ graphVersion: "graph-v1", withFriendship: false, withYennefer: false });
+    await userEvent.click(
+      screen.getByRole("button", { name: graphCopy.controls.categories.label }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: copy.categories.family }));
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole("button", { name: nodeName(YENNEFER.name) }),
+        ).not.toBeInTheDocument(),
+      CANVAS.wait,
+    );
+
+    expect(await saveAndReadViewport()).toEqual(SAVED_VIEWPORT);
+  });
+
+  it("keeps the reader's camera through a filter that keeps every character, then a refresh that removes one", async () => {
+    const queryClient = createTestQueryClient();
+    const focusedOnGeralt = graphOf({
+      graphVersion: "graph-v1",
+      withFriendship: true,
+      withYennefer: true,
+    });
+    const rivalry = makeRelationshipGraphEdge({
+      category: "conflict",
+      directionality: "symmetric",
+      id: "rel-3",
+      source: CIRI.id,
+      target: YENNEFER.id,
+      type: "enemy_of",
+    });
+    savedLayout = { ...makeSavedLayout({}), viewport: SAVED_VIEWPORT };
+    graph = { ...focusedOnGeralt, edges: [...focusedOnGeralt.edges, rivalry] };
+    renderWithProviders(<RelationshipGraph scope={SCOPES.book} />, { queryClient });
+    await findEdgeLabel(RIVALRY_EDGE);
+    await zoomIn();
+
+    graph = focusedOnGeralt;
+    await userEvent.click(screen.getByRole("combobox", { name: graphCopy.controls.focus.label }));
+    await userEvent.click(await screen.findByRole("option", { name: GERALT.name }));
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole("button", { name: edgeName(graphCopy.edge.open, RIVALRY_EDGE) }),
+        ).not.toBeInTheDocument(),
+      CANVAS.wait,
+    );
+    await refreshWith(
+      graphOf({ graphVersion: "graph-v2", withFriendship: false, withYennefer: false }),
+      queryClient,
+    );
+    await findNode(CIRI.name);
+
+    const viewport = await saveAndReadViewport();
+    expect(viewport.zoom).toBeCloseTo(1.2);
+  });
+
+  it("opens another mode at that mode's saved camera instead of the current zoom", async () => {
+    const familyViewport = { x: 24, y: -12, zoom: 0.8 };
+    savedLayout = { ...makeSavedLayout({}), viewport: SAVED_VIEWPORT };
+    renderGraph();
+    await findNode(GERALT.name);
+    await zoomIn();
+
+    graph = makeRelationshipGraph({ mode: "family" });
+    savedLayout = { ...makeSavedLayout({}), mode: "family", viewport: familyViewport };
+    await userEvent.click(screen.getByRole("radio", { name: graphCopy.controls.mode.family }));
+    await waitFor(() =>
+      expect(
+        requestsTo("GET", API.layout).map(({ url }) => url.searchParams.get("mode")),
+      ).toContain("family"),
+    );
+    await findNode(GERALT.name);
+
+    expect(await saveAndReadViewport()).toEqual(familyViewport);
   });
 });
 

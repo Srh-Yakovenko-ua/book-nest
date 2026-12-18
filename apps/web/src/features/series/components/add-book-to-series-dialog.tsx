@@ -35,6 +35,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { Link } from "@/i18n/navigation";
 import { readingStatuses } from "@/lib/book-status";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { ApiError } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,7 @@ type AddBookFormValues = z.infer<typeof addBookFormSchema>;
 
 type AddBookToSeriesDialogProps = {
   defaultPartNumber: number;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   seriesId: string;
@@ -61,6 +63,7 @@ const choiceCardClass =
 
 export function AddBookToSeriesDialog({
   defaultPartNumber,
+  onCloseAutoFocus,
   onOpenChange,
   open,
   seriesId,
@@ -75,7 +78,12 @@ export function AddBookToSeriesDialog({
       }}
       open={open}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        aria-busy={isPending}
+        className="sm:max-w-lg"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={focusDialogContent}
+      >
         {open ? (
           <AddBookFlow
             defaultPartNumber={defaultPartNumber}

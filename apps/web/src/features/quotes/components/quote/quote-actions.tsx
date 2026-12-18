@@ -71,7 +71,9 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
   function removeQuote() {
     if (isDeleteSubmittingRef.current) return;
     isDeleteSubmittingRef.current = true;
-    deletedFocusTargetRef.current = neighbourQuoteControl(menuTriggerRef.current);
+    deletedFocusTargetRef.current =
+      neighbourQuoteControl(menuTriggerRef.current) ??
+      quoteCollectionFocusAnchor(menuTriggerRef.current);
     deleteQuote.mutate(
       { bookId: quote.bookId, quoteId: quote.id },
       {
@@ -191,6 +193,15 @@ function neighbourQuoteControl(menuTrigger: Nullable<HTMLElement>): Nullable<Ele
   const item = menuTrigger?.closest("li");
   const neighbour = item?.nextElementSibling ?? item?.previousElementSibling ?? null;
   return neighbour?.querySelector(QUOTE_CARD_FOCUS_TARGET) ?? null;
+}
+
+function quoteCollectionFocusAnchor(menuTrigger: Nullable<HTMLElement>): Nullable<HTMLElement> {
+  const section = menuTrigger?.closest("section") ?? null;
+  if (section === null) return null;
+  if (section.hasAttribute("tabindex")) return section;
+  const headingId = section.getAttribute("aria-labelledby");
+  const heading = headingId === null ? null : document.getElementById(headingId);
+  return heading !== null && heading.hasAttribute("tabindex") ? heading : null;
 }
 
 function QuoteMenuLabel({ children, isTextHidden }: { children: string; isTextHidden: boolean }) {

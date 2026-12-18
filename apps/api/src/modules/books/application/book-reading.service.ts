@@ -3,27 +3,22 @@ import type {
   ChangeReadingStatusInput,
   ReadingHistoryQuery,
   ReadingHistoryView,
-  ReadingLossField,
   UpdateReadingProgressInput,
 } from "@app/shared";
 
-import {
-  isClosedReadingStatus,
-  READING_STATUS_ERROR_CODES,
-  ReadingStatusSchema,
-} from "@app/shared";
+import { isClosedReadingStatus, ReadingStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
-import { ConflictError, ValidationError } from "../../../core/exceptions/errors.js";
+import { ValidationError } from "../../../core/exceptions/errors.js";
 import { parseIsoDate } from "../../../core/iso-date.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
 import { isReadingChangeNoop } from "../domain/reading-change-noop.js";
 import { toReadingHistoryView } from "../domain/reading-history.mapper.js";
-import { listReadingLosses, listUnconfirmedLosses } from "../domain/reading-loss.js";
+import { assertLossesConfirmed, listReadingLosses } from "../domain/reading-loss.js";
 import { buildProgressEvent } from "../domain/reading-progress-event.js";
 import { computeReadingProgressChange } from "../domain/reading-progress-transition.js";
 import {
@@ -36,8 +31,6 @@ import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js"
 
 const PAGE_EXCEEDS_PAGES_MESSAGE = "Current page cannot exceed the page count";
 const PAGE_BELOW_PROGRESS_MESSAGE = "Current page cannot be lower than the saved progress";
-const UNCONFIRMED_LOSS_MESSAGE =
-  "This reading status change clears a saved rating or impression that was not confirmed";
 
 @Injectable()
 export class BookReadingService {
@@ -266,21 +259,4 @@ export class BookReadingService {
 
     await this.readingGoalSyncService.syncBooks({ bookIds: [bookId], client: tx, userId });
   }
-}
-
-function assertLossesConfirmed({
-  confirmed,
-  losses,
-}: {
-  confirmed: readonly ReadingLossField[];
-  losses: readonly ReadingLossField[];
-}): void {
-  const unconfirmedLosses = listUnconfirmedLosses({ confirmed, losses });
-  if (unconfirmedLosses.length === 0) {
-    return;
-  }
-  throw new ConflictError(UNCONFIRMED_LOSS_MESSAGE, {
-    code: READING_STATUS_ERROR_CODES.UNCONFIRMED_LOSS,
-    details: { unconfirmedLosses },
-  });
 }

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { useProfileTimeZone } from "@/features/settings";
 import { readingStatuses } from "@/lib/book-status";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { formatDate } from "@/lib/format";
 import { todayIsoDay } from "@/lib/iso-day";
 
@@ -70,7 +71,11 @@ export function BookReadingStatusDialog({
 
   return (
     <Dialog onOpenChange={(next) => !isSubmitting && onOpenChange(next)} open={open}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        aria-busy={isSubmitting}
+        className="sm:max-w-md"
+        onOpenAutoFocus={focusDialogContent}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description", { count: bookCount })}</DialogDescription>

@@ -220,7 +220,7 @@ export function SeriesDetailsHero({
                 {t("edit")}
               </DropdownMenuItem>
               {canAddBook ? (
-                <DropdownMenuItem onSelect={onAddBook}>
+                <DropdownMenuItem onSelect={() => openDialog(onAddBook)}>
                   <UiIcon name="plus" size={16} />
                   {t("addBook")}
                 </DropdownMenuItem>

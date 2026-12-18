@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 import type { SingleTarget } from "../model/book-card-actions";
 import type { OwnershipFormCommand } from "../model/book-ownership-action";
@@ -67,6 +68,7 @@ export function BookOwnershipChooser({ onClose, onSuccess, target }: BookOwnersh
         aria-busy={isBusy}
         className="sm:max-w-md"
         onOpenAutoFocus={(event) => {
+          keepFocusInDialogWhileDisabled(event);
           event.preventDefault();
           titleRef.current?.focus();
         }}

@@ -17,11 +17,9 @@ import {
   toContentRequest,
 } from "@/lib/content-state";
 
-import type { LibraryActions } from "../model/book-card-actions";
 import type { LibraryBook } from "../model/library-book";
 import type { LibraryScope } from "../model/library-query";
 
-import { useToggleFavorite } from "../api/use-book-actions";
 import { useBookFacets } from "../api/use-book-facets";
 import { useLibraryBooks } from "../api/use-books";
 import { useFavoritesSummary } from "../api/use-favorites-summary";
@@ -75,8 +73,17 @@ export function FavoritesView() {
   const resultsRegionRef = useRef<HTMLDivElement>(null);
   const bookLabels = useLibraryBookLabels();
 
-  const libraryActions = useLibraryActions();
-  const toggleFavorite = useToggleFavorite();
+  const actions = useLibraryActions({
+    onFavoriteToggled: ({ id, isFavorite }) => {
+      if (isFavorite) return;
+      toast(tFav("remove.toast"), {
+        action: {
+          label: tFav("remove.undo"),
+          onClick: () => actions.onToggleFavorite({ id, isFavorite: true }),
+        },
+      });
+    },
+  });
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
   const authorNameById = new Map(
@@ -160,35 +167,6 @@ export function FavoritesView() {
     }
     retryList();
   }
-
-  async function restoreFavorite(id: string) {
-    try {
-      await toggleFavorite.mutateAsync({ id, isFavorite: true });
-    } catch {
-      toast.error(t("toast.error"));
-    }
-  }
-
-  async function toggleFavoriteWithUndo({ id, isFavorite }: { id: string; isFavorite: boolean }) {
-    try {
-      await toggleFavorite.mutateAsync({ id, isFavorite });
-    } catch {
-      toast.error(t("toast.error"));
-      return;
-    }
-    if (isFavorite) return;
-    toast(tFav("remove.toast"), {
-      action: {
-        label: tFav("remove.undo"),
-        onClick: () => void restoreFavorite(id),
-      },
-    });
-  }
-
-  const actions: LibraryActions = {
-    ...libraryActions,
-    onToggleFavorite: (input) => void toggleFavoriteWithUndo(input),
-  };
 
   const emptyState: EmptyStateEntry = hasLibraryBooks
     ? {

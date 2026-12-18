@@ -1,11 +1,12 @@
 "use client";
 
 import type { BookView, ChangeReadingStatusInput, UpdateReadingProgressInput } from "@app/shared";
+import type { FormEvent } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isAfter, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
@@ -26,7 +27,7 @@ import { NumberStepper } from "@/components/ui/number-stepper";
 import { Rating } from "@/components/ui/rating";
 import { Textarea } from "@/components/ui/textarea";
 import { useProfileTimeZone } from "@/features/settings";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
 
 import { useChangeReadingStatus, useUpdateReadingProgress } from "../api/use-reading-progress";
@@ -64,16 +65,31 @@ export function UpdateReadingProgressDialog({
   onSuccess,
   open,
 }: UpdateReadingProgressDialogProps) {
+  const [isSaving, setIsSaving] = useState(false);
+
+  function changeOpen(next: boolean) {
+    if (!next) setIsSaving(false);
+    onOpenChange(next);
+  }
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+    <Dialog onOpenChange={changeOpen} open={open}>
+      <DialogContent
+        aria-busy={isSaving}
+        className="sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          keepFocusInDialogWhileDisabled(event);
+          focusFirstDialogField(event);
+        }}
+      >
         {open ? (
           <UpdateProgressForm
             book={book}
-            onDone={() => onOpenChange(false)}
+            onDone={() => changeOpen(false)}
+            onPendingChange={setIsSaving}
             onSaved={() => {
               onSuccess?.();
-              onOpenChange(false);
+              changeOpen(false);
             }}
           />
         ) : null}
@@ -112,10 +128,12 @@ function buildSchema({
 function UpdateProgressForm({
   book,
   onDone,
+  onPendingChange,
   onSaved,
 }: {
   book: BookView;
   onDone: () => void;
+  onPendingChange: (isPending: boolean) => void;
   onSaved: () => void;
 }) {
   const t = useTranslations("books.details.reading");
@@ -125,6 +143,7 @@ function UpdateProgressForm({
   const update = useUpdateReadingProgress();
   const change = useChangeReadingStatus();
   const [serverError, setServerError] = useState<null | string>(null);
+  const inFlight = useRef(false);
   const today = todayIsoDay(useProfileTimeZone());
 
   const pagesCount = book.pagesCount;
@@ -174,10 +193,21 @@ function UpdateProgressForm({
   const currentPage = useWatch({ control, name: "currentPage" });
   const delta = currentPage - savedPage;
 
-  const onSubmit = handleSubmit((values) => {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    void handleSubmit(saveValues)(event);
+  }
+
+  function saveValues(values: UpdateProgressValues) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setServerError(null);
+    onPendingChange(true);
     const handlers = {
       onError: () => setServerError(t("errors.generic")),
+      onSettled: () => {
+        inFlight.current = false;
+        onPendingChange(false);
+      },
       onSuccess: onSaved,
     };
 
@@ -198,7 +228,7 @@ function UpdateProgressForm({
     };
     if (pagesCount !== null) payload.markAsFinished = values.markAsFinished;
     update.mutate({ id: book.id, payload }, handlers);
-  });
+  }
 
   return (
     <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>

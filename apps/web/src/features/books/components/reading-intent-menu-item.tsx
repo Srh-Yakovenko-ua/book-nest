@@ -10,16 +10,17 @@ import type { ReadingIntent } from "../model/book-reading-action";
 import { READING_INTENT_PRESENTATION } from "../model/book-reading-action";
 
 type ReadingIntentMenuItemProps = {
+  disabled?: boolean;
   intent: ReadingIntent;
   onOpen: (intent: ReadingIntent) => void;
 };
 
-export function ReadingIntentMenuItem({ intent, onOpen }: ReadingIntentMenuItemProps) {
+export function ReadingIntentMenuItem({ disabled, intent, onOpen }: ReadingIntentMenuItemProps) {
   const t = useTranslations("books.details.reading.intents");
   const { icon, labelKey } = READING_INTENT_PRESENTATION[intent];
 
   return (
-    <DropdownMenuItem onSelect={() => onOpen(intent)}>
+    <DropdownMenuItem disabled={disabled} onSelect={() => onOpen(intent)}>
       <UiIcon name={icon} size={16} />
       {t(labelKey)}
     </DropdownMenuItem>

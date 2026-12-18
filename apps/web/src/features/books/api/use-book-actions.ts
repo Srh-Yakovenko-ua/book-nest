@@ -28,8 +28,10 @@ import type { LibraryBooksPage } from "./use-books";
 import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys, matchesBookDetail } from "./book-keys";
 
+type FavoriteChange = { id: string; isFavorite: boolean };
+
 type FavoriteContext = {
-  snapshot: [QueryKey, InfiniteData<LibraryBooksPage> | undefined][];
+  previous: { isFavorite: boolean; queryKey: QueryKey }[];
 };
 
 export function useBulkAddTags() {
@@ -171,27 +173,30 @@ export function useDeleteBook() {
 export function useToggleFavorite() {
   const queryClient = useQueryClient();
 
-  return useMutation<unknown, Error, { id: string; isFavorite: boolean }, FavoriteContext>({
+  return useMutation<unknown, Error, FavoriteChange, FavoriteContext>({
     mutationFn: ({ id, isFavorite }) => booksControllerUpdate(id, { isFavorite }),
-    onError: (_error, _input, context) => {
-      context?.snapshot.forEach(([key, data]) => queryClient.setQueryData(key, data));
-    },
-    onMutate: async ({ id, isFavorite }) => {
-      await queryClient.cancelQueries({ queryKey: bookKeys.lists });
-      const snapshot = queryClient.getQueriesData<InfiniteData<LibraryBooksPage>>({
-        queryKey: bookKeys.lists,
-      });
-      for (const [key, data] of snapshot) {
-        if (data === undefined) continue;
-        queryClient.setQueryData<InfiniteData<LibraryBooksPage>>(key, {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            items: page.items.map((book) => (book.id === id ? { ...book, isFavorite } : book)),
-          })),
-        });
+    onError: (_error, { id }, context) => {
+      for (const { isFavorite, queryKey } of context?.previous ?? []) {
+        queryClient.setQueryData<InfiniteData<LibraryBooksPage>>(queryKey, (data) =>
+          withBookFavorite(data, { id, isFavorite }),
+        );
       }
-      return { snapshot };
+    },
+    onMutate: async (change) => {
+      await queryClient.cancelQueries({ queryKey: bookKeys.lists });
+      const previous = queryClient
+        .getQueriesData<InfiniteData<LibraryBooksPage>>({ queryKey: bookKeys.lists })
+        .flatMap(([queryKey, data]) => {
+          const listed = data?.pages
+            .flatMap((page) => page.items)
+            .find((book) => book.id === change.id);
+          return listed === undefined ? [] : [{ isFavorite: listed.isFavorite, queryKey }];
+        });
+      queryClient.setQueriesData<InfiniteData<LibraryBooksPage>>(
+        { queryKey: bookKeys.lists },
+        (data) => withBookFavorite(data, change),
+      );
+      return { previous };
     },
     onSettled: (_data, _error, { id }) => {
       void bookChangeEffects.booksChanged(queryClient, {
@@ -211,4 +216,18 @@ export function useToggleFavorite() {
 
 function mayHaveChanged(result: BulkActionResult | undefined): boolean {
   return result === undefined || result.affected > 0;
+}
+
+function withBookFavorite(
+  data: InfiniteData<LibraryBooksPage> | undefined,
+  { id, isFavorite }: FavoriteChange,
+): InfiniteData<LibraryBooksPage> | undefined {
+  if (data === undefined) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items.map((book) => (book.id === id ? { ...book, isFavorite } : book)),
+    })),
+  };
 }

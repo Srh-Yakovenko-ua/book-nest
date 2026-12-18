@@ -8,10 +8,13 @@ import { makeBookDetailsView, makeBookView } from "../components/book-details.fi
 import { bookKeys } from "./book-keys";
 import { useBook } from "./use-book";
 import { useDeleteBook, useToggleFavorite } from "./use-book-actions";
+import { LIBRARY_BOOKS_RETENTION } from "./use-books";
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOOK_PATH = `/api/books/${BOOK_ID}`;
 const BOOK_TITLE = "The Last Wish";
+const OTHER_BOOK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const OTHER_BOOK_PATH = `/api/books/${OTHER_BOOK_ID}`;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -44,6 +47,66 @@ describe("useToggleFavorite", () => {
     expect(client.getQueryData(bookKeys.detail(BOOK_ID))).toEqual({
       ...cachedDetail,
       isFavorite: true,
+    });
+  });
+
+  it("rolls back only the failed book in a cached list while another book's change succeeds", async () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const listKey = bookKeys.list({}, LIBRARY_BOOKS_RETENTION.paged);
+    client.setQueryData(listKey, {
+      pageParams: [1],
+      pages: [
+        {
+          items: [
+            makeBookView({ id: BOOK_ID, isFavorite: false }),
+            makeBookView({ id: OTHER_BOOK_ID, isFavorite: false }),
+          ],
+          page: 1,
+          pagesCount: 1,
+          pageSize: 20,
+          totalCount: 2,
+        },
+      ],
+    });
+    let failFirstChange: () => void = () => undefined;
+    const firstChangeResponse = new Promise<Response>((resolve) => {
+      failFirstChange = () =>
+        resolve(
+          new Response(JSON.stringify({ message: "Internal server error" }), { status: 500 }),
+        );
+    });
+    fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes(BOOK_PATH)) return firstChangeResponse;
+      if (url.includes(OTHER_BOOK_PATH)) {
+        return Promise.resolve(jsonResponse(makeBookView({ id: OTHER_BOOK_ID, isFavorite: true })));
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    const { result } = renderHook(() => useToggleFavorite(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    let firstChange: Promise<unknown> = Promise.resolve();
+    act(() => {
+      firstChange = result.current
+        .mutateAsync({ id: BOOK_ID, isFavorite: true })
+        .catch(() => undefined);
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(() => result.current.mutateAsync({ id: OTHER_BOOK_ID, isFavorite: true }));
+    failFirstChange();
+    await act(() => firstChange);
+
+    expect(client.getQueryData(listKey)).toMatchObject({
+      pages: [
+        {
+          items: [
+            { id: BOOK_ID, isFavorite: false },
+            { id: OTHER_BOOK_ID, isFavorite: true },
+          ],
+        },
+      ],
     });
   });
 });

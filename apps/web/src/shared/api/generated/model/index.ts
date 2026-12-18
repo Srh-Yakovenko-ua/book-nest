@@ -2623,6 +2623,7 @@ export * from "./updateBookInputDto";
 export * from "./updateBookInputDtoAgeCategory";
 export * from "./updateBookInputDtoAuthorsItem";
 export * from "./updateBookInputDtoBookType";
+export * from "./updateBookInputDtoConfirmedLossesItem";
 export * from "./updateBookInputDtoDeliveryInfo";
 export * from "./updateBookInputDtoDeliveryInfoCurrency";
 export * from "./updateBookInputDtoDeliveryInfoDeliveryStatus";
