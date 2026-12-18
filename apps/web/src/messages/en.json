@@ -1368,6 +1368,7 @@
       "ownershipDialog": {
         "title": "Change ownership status",
         "description": "Choose a new ownership status for {count, plural, one {# book} other {# books}}.",
+        "loanLocked": "This book is on loan, so its status can't be changed here. Manage the loan on the book page, in the Ownership block.",
         "confirm": "Apply",
         "cancel": "Cancel"
       },
