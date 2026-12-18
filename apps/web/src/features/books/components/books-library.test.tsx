@@ -12,7 +12,7 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { bookKeys } from "../api/book-keys";
-import { makeBookView } from "./book-details.fixtures";
+import { makeBookDetailsView, makeBookView } from "./book-details.fixtures";
 import { BooksLibrary } from "./books-library";
 
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
@@ -960,7 +960,9 @@ describe("BooksLibrary selection bar dialogs", () => {
         return Promise.resolve(jsonResponse(emptyQueue));
       }
       const detailedBook = listedBooks.find((book) => url.pathname === `/api/books/${book.id}`);
-      if (detailedBook !== undefined) return Promise.resolve(jsonResponse(detailedBook));
+      if (detailedBook !== undefined) {
+        return Promise.resolve(jsonResponse(makeBookDetailsView(detailedBook)));
+      }
       return Promise.resolve(jsonResponse([]));
     });
   }

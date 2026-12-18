@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import { defaultUserProfileSettings } from "@app/shared";
 import { act } from "react";
@@ -11,9 +11,7 @@ import { BookDetailsActionsMenu } from "./book-details-actions-menu";
 import { makeBookView } from "./book-details.fixtures";
 
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  Link: ({ children, ...props }: ComponentProps<"a">) => <a {...props}>{children}</a>,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
