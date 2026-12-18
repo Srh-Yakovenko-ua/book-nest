@@ -17,18 +17,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Link } from "@/i18n/navigation";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 
 import {
   useAddToReadingQueue,
   useReadingQueue,
-  useRemoveFromQueue,
   useReorderReadingQueue,
 } from "../api/use-reading-queue";
-import { toQueuePickerItems } from "../model/queue-placement";
+import { queuePositionOf, toQueuePickerItems } from "../model/queue-placement";
+import { QUEUE_ADD_FAILURE_KEYS, queueAddFailure } from "../model/reading-queue-errors";
 import { useAddToQueueForm } from "../model/use-add-to-queue-form";
+import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { QueueBookPreview } from "./queue-book-preview";
 import { QueuePositionField } from "./queue-position-field";
+import { QueueRemovalConfirmDialog } from "./queue-removal-confirm-dialog";
 
 type AddToQueueDialogContext = "detail" | "list";
 
@@ -45,14 +47,24 @@ export function AddToQueueDialog({
   onOpenChange,
   open,
 }: AddToQueueDialogProps) {
+  const removal = useRemoveFromQueueWithUndo();
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
-        {open ? (
-          <AddToQueueForm book={book} context={context} onDone={() => onOpenChange(false)} />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog onOpenChange={onOpenChange} open={open}>
+        <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+          {open ? (
+            <AddToQueueForm
+              book={book}
+              context={context}
+              onDone={() => onOpenChange(false)}
+              onRemove={() => removal.request({ book, onProceed: () => onOpenChange(false) })}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+      <QueueRemovalConfirmDialog {...removal.confirmDialog} />
+    </>
   );
 }
 
@@ -60,10 +72,12 @@ function AddToQueueForm({
   book,
   context,
   onDone,
+  onRemove,
 }: {
   book: BookView;
   context: AddToQueueDialogContext;
   onDone: () => void;
+  onRemove: () => void;
 }) {
   const t = useTranslations("books.details.queue.addDialog");
   const tAdd = useTranslations("readingQueue.add");
@@ -80,9 +94,8 @@ function AddToQueueForm({
 
   const add = useAddToReadingQueue();
   const reorder = useReorderReadingQueue();
-  const remove = useRemoveFromQueue();
   const isMove = form.mode === "move";
-  const isBusy = queue.isPending || add.isPending || reorder.isPending || remove.isPending;
+  const isBusy = queue.isPending || add.isPending || reorder.isPending;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,15 +107,12 @@ function AddToQueueForm({
     const input = form.buildInput(book.id);
     if (input === null) return;
     add.mutate(input, {
-      onError: (error) => {
-        if (isApiErrorStatus(error, HTTP_STATUS.conflict)) {
-          toast.error(tAdd("duplicateToast"));
-          return;
-        }
-        toast.error(tAdd("errorToast"));
-      },
-      onSuccess: () => {
-        toast.success(tAdd("successToast"));
+      onError: (error) => toast.error(tAdd(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
+      onSuccess: (view) => {
+        const position = queuePositionOf({ bookId: book.id, view });
+        toast.success(
+          position === null ? tAdd("successToast") : tAdd("successToastPosition", { position }),
+        );
         onDone();
       },
     });
@@ -115,16 +125,6 @@ function AddToQueueForm({
       onError: () => toast.error(tQueue("reorder.error")),
       onSuccess: () => {
         toast.success(t("moveToast"));
-        onDone();
-      },
-    });
-  }
-
-  function onRemove() {
-    remove.mutate(book.id, {
-      onError: () => toast.error(tQueue("remove.error")),
-      onSuccess: () => {
-        toast.success(tQueue("remove.toast"));
         onDone();
       },
     });

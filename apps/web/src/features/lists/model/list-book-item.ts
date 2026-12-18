@@ -10,10 +10,9 @@ export type ListBookItemProps = {
   drag?: ListBookDrag;
   isPending: boolean;
   labels: LibraryBookLabels;
-  onAddToQueue: () => void;
+  listId: string;
   onMove: (direction: "down" | "up") => void;
   onRemove: () => void;
-  onStartReading: () => void;
   onToggleFavorite: () => void;
   reorder: ListBookReorder;
   selection?: ListBookSelection;

@@ -42,7 +42,12 @@ function addRequestBody() {
 function booksPage() {
   return {
     items: [
-      makeBookView({ id: "book-available", isInReadingQueue: false, title: "Доступна книга" }),
+      makeBookView({
+        id: "book-available",
+        isInReadingQueue: false,
+        readingStatus: "not_started",
+        title: "Доступна книга",
+      }),
       makeBookView({ id: "book-queued", isInReadingQueue: true, title: "Уже додана книга" }),
     ],
     page: 1,
@@ -175,6 +180,53 @@ describe("AddBookToQueueDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: add.submit }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.duplicateToast));
+  });
+
+  it("surfaces the already-queued message for the backend already-queued code", async () => {
+    respondToAdd = () =>
+      jsonResponse({ code: "READING_QUEUE_ALREADY_QUEUED", message: "Already queued" }, 409);
+    renderDialog();
+
+    await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
+    await userEvent.click(screen.getByRole("button", { name: add.submit }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.duplicateToast));
+  });
+
+  it("surfaces the closed-status message when the server refuses a finished or abandoned book", async () => {
+    respondToAdd = () =>
+      jsonResponse({ code: "READING_QUEUE_CLOSED_STATUS", message: "Closed status" }, 409);
+    renderDialog();
+
+    await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
+    await userEvent.click(screen.getByRole("button", { name: add.submit }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.closedToast));
+  });
+
+  it("disables finished and currently read books with the reason", async () => {
+    respondToBooks = () => ({
+      items: [
+        makeBookView({ id: "book-finished", readingStatus: "finished", title: "Прочитана книга" }),
+        makeBookView({ id: "book-reading", readingStatus: "reading", title: "Читана книга" }),
+      ],
+      page: 1,
+      pagesCount: 1,
+      pageSize: 20,
+      totalCount: 2,
+    });
+    renderDialog();
+
+    expect(
+      await screen.findByRole("radio", {
+        name: `${add.selectBookAria.replace("{title}", "Прочитана книга")}, ${add.unavailableForStatus}`,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("radio", {
+        name: `${add.selectBookAria.replace("{title}", "Читана книга")}, ${add.alreadyReading}`,
+      }),
+    ).toBeDisabled();
   });
 });
 

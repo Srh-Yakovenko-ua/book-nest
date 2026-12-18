@@ -12,13 +12,13 @@ describe("openHomeActiveBookDialog", () => {
     });
   });
 
-  it.each([["finished"], ["paused"]] as const)(
-    "opens the status dialog that marks the book %s",
-    (status) => {
-      expect(openHomeActiveBookDialog({ action: status, bookId: BOOK_ID })).toEqual({
+  it.each([["finish"], ["pause"]] as const)(
+    "opens the status dialog with the %s intent",
+    (intent) => {
+      expect(openHomeActiveBookDialog({ action: intent, bookId: BOOK_ID })).toEqual({
         bookId: BOOK_ID,
+        intent,
         kind: "status",
-        status,
       });
     },
   );
@@ -27,7 +27,7 @@ describe("openHomeActiveBookDialog", () => {
 describe("homeActiveBookDialogTarget", () => {
   it("holds the book the open dialog acts on", () => {
     expect(
-      homeActiveBookDialogTarget(openHomeActiveBookDialog({ action: "paused", bookId: BOOK_ID })),
+      homeActiveBookDialogTarget(openHomeActiveBookDialog({ action: "pause", bookId: BOOK_ID })),
     ).toBe(BOOK_ID);
   });
 

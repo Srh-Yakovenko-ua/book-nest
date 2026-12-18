@@ -53,12 +53,22 @@ export const ReadingMenu: Story = {
   play: async ({ canvas }) => {
     const menu = await openMenu(canvas);
     await waitFor(() =>
-      expect(menu.getByRole("menuitem", { name: "Оновити прогрес" })).toBeVisible(),
+      expect(menu.getByRole("menuitem", { name: "Змінити статус читання" })).toBeVisible(),
     );
-    await expect(menu.getByRole("menuitem", { name: "Змінити статус читання" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Додати в чергу читання" })).toBeVisible();
+    await expect(menu.queryByRole("menuitem", { name: "Додати до черги читання" })).toBeNull();
     await expect(menu.getByRole("menuitem", { name: "Додати до списку" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Видалити" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Видалити книгу" })).toBeVisible();
+  },
+};
+
+export const NotStartedOffersQueue: Story = {
+  args: { book: actionBook({ readingProgress: null, readingStatus: "not_started" }) },
+  play: async ({ canvas }) => {
+    const menu = await openMenu(canvas);
+    await waitFor(() =>
+      expect(menu.getByRole("menuitem", { name: "Додати до черги читання" })).toBeVisible(),
+    );
+    await expect(menu.queryByRole("menuitem", { name: "Прибрати з черги читання" })).toBeNull();
   },
 };
 
@@ -70,6 +80,7 @@ export const FinishedHidesUpdateProgress: Story = {
       expect(menu.getByRole("menuitem", { name: "Змінити статус читання" })).toBeVisible(),
     );
     await expect(menu.queryByRole("menuitem", { name: "Оновити прогрес" })).toBeNull();
+    await expect(menu.queryByRole("menuitem", { name: "Додати до черги читання" })).toBeNull();
   },
 };
 
@@ -83,7 +94,7 @@ export const AlreadyQueued: Story = {
     await expect(
       menu.getByRole("menuitem", { name: "Прибрати з черги читання" }),
     ).not.toHaveAttribute("aria-disabled", "true");
-    await expect(menu.queryByRole("menuitem", { name: "Додати в чергу читання" })).toBeNull();
+    await expect(menu.queryByRole("menuitem", { name: "Додати до черги читання" })).toBeNull();
   },
 };
 
@@ -124,7 +135,7 @@ export const OpensDeleteDialog: Story = {
   args: { book: actionBook({ title: "Останнє бажання" }) },
   play: async ({ canvas }) => {
     const menu = await openMenu(canvas);
-    await userEvent.click(menu.getByRole("menuitem", { name: "Видалити" }));
+    await userEvent.click(menu.getByRole("menuitem", { name: "Видалити книгу" }));
     const body = within(document.body);
     await waitFor(() => expect(body.getByRole("alertdialog")).toBeVisible());
     await expect(body.getByText("Видалити книгу?")).toBeVisible();

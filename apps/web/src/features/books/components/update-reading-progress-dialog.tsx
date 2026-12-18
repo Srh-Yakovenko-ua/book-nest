@@ -26,6 +26,7 @@ import { NumberStepper } from "@/components/ui/number-stepper";
 import { Rating } from "@/components/ui/rating";
 import { Textarea } from "@/components/ui/textarea";
 import { useProfileTimeZone } from "@/features/settings";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
 
 import { useChangeReadingStatus, useUpdateReadingProgress } from "../api/use-reading-progress";
@@ -45,6 +46,7 @@ type UpdateProgressValues = {
 type UpdateReadingProgressDialogProps = {
   book: BookView;
   onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
   open: boolean;
 };
 
@@ -59,12 +61,22 @@ type ValidationMessages = {
 export function UpdateReadingProgressDialog({
   book,
   onOpenChange,
+  onSuccess,
   open,
 }: UpdateReadingProgressDialogProps) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
-        {open ? <UpdateProgressForm book={book} onDone={() => onOpenChange(false)} /> : null}
+      <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+        {open ? (
+          <UpdateProgressForm
+            book={book}
+            onDone={() => onOpenChange(false)}
+            onSaved={() => {
+              onSuccess?.();
+              onOpenChange(false);
+            }}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -97,7 +109,15 @@ function buildSchema({
   });
 }
 
-function UpdateProgressForm({ book, onDone }: { book: BookView; onDone: () => void }) {
+function UpdateProgressForm({
+  book,
+  onDone,
+  onSaved,
+}: {
+  book: BookView;
+  onDone: () => void;
+  onSaved: () => void;
+}) {
   const t = useTranslations("books.details.reading");
   const tFields = useTranslations("books.readingStatus.fields");
   const tActions = useTranslations("books.actions");
@@ -158,7 +178,7 @@ function UpdateProgressForm({ book, onDone }: { book: BookView; onDone: () => vo
     setServerError(null);
     const handlers = {
       onError: () => setServerError(t("errors.generic")),
-      onSuccess: onDone,
+      onSuccess: onSaved,
     };
 
     if (values.markAsFinished) {

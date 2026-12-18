@@ -34,6 +34,7 @@ import { useUnlinkCharacter } from "../api/use-unlink-character";
 import { getCharacterDetailsPath } from "../model/character-routes";
 import {
   CHARACTERS_ROSTER_FILTERS,
+  rosterDisplayName,
   toCharacterBookContext,
   toRosterVisibility,
 } from "../model/characters-roster-query";
@@ -71,12 +72,16 @@ type RosterListProps = {
   onAdd: () => void;
   onLoadMore: () => void;
   onRetry: () => void;
-  onUnlink: (characterId: string, trigger: Nullable<HTMLElement>) => void;
+  onUnlink: (target: UnlinkRequest, trigger: Nullable<HTMLElement>) => void;
   state: ResolvedContentState;
 };
 
-type UnlinkTarget = {
+type UnlinkRequest = {
   characterId: string;
+  name: string;
+};
+
+type UnlinkTarget = UnlinkRequest & {
   open: boolean;
 };
 
@@ -105,6 +110,7 @@ export function BookCharactersTab({
   const headingId = useId();
   const rosterStartRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const unlinkInFlightRef = useRef(false);
   const rosterCriteriaKey = JSON.stringify(roster.listParams);
   const previousCriteriaKey = useRef(rosterCriteriaKey);
   const previousIsEmptyBook = useRef<Nullable<boolean>>(null);
@@ -204,9 +210,9 @@ export function BookCharactersTab({
     if (state.activity.canLoadMore) void characters.fetchNextPage();
   }
 
-  function requestUnlink(characterId: string, trigger: Nullable<HTMLElement>) {
+  function requestUnlink(request: UnlinkRequest, trigger: Nullable<HTMLElement>) {
     unlinkTriggerRef.current = trigger;
-    setUnlinkTarget({ characterId, open: true });
+    setUnlinkTarget({ ...request, open: true });
   }
 
   function closeUnlink() {
@@ -222,11 +228,15 @@ export function BookCharactersTab({
   }
 
   function confirmUnlink() {
-    if (unlinkTarget === null) return;
+    if (unlinkTarget === null || unlinkInFlightRef.current) return;
+    unlinkInFlightRef.current = true;
     unlinkCharacter.mutate(
       { bookId, characterId: unlinkTarget.characterId },
       {
         onError: () => toast.error(tToast("unlinkError")),
+        onSettled: () => {
+          unlinkInFlightRef.current = false;
+        },
         onSuccess: () => {
           toast.success(tToast("unlinked"));
           unlinkTriggerRef.current = null;
@@ -294,6 +304,7 @@ export function BookCharactersTab({
       {unlinkTarget === null ? null : (
         <UnlinkCharacterDialog
           isUnlinking={unlinkCharacter.isPending}
+          names={{ book: book.title, character: unlinkTarget.name }}
           onCloseAutoFocus={returnFocusAfterUnlink}
           onConfirm={confirmUnlink}
           onOpenChange={(open) => {
@@ -383,7 +394,12 @@ function RosterList({
                   <CharacterCard
                     bookId={bookId}
                     character={character}
-                    onUnlink={(trigger) => onUnlink(character.characterId, trigger)}
+                    onUnlink={(trigger) =>
+                      onUnlink(
+                        { characterId: character.characterId, name: rosterDisplayName(character) },
+                        trigger,
+                      )
+                    }
                   />
                 </li>
               ))}

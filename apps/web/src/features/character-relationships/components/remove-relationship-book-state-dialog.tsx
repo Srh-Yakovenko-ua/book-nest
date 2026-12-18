@@ -3,6 +3,7 @@
 import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -44,9 +45,11 @@ export function RemoveRelationshipBookStateDialog({
   const tToast = useTranslations("relationships.toast");
   const removeBookState = useRemoveRelationshipBookState();
   const isRemoving = removeBookState.isPending;
+  const submitInFlightRef = useRef(false);
 
   function confirmRemove() {
-    if (isRemoving) return;
+    if (submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     removeBookState.mutate(
       { bookId, relationshipId },
       {
@@ -57,6 +60,9 @@ export function RemoveRelationshipBookStateDialog({
           }
           toast.warning(tToast("bookStateGone"));
           onRemoved();
+        },
+        onSettled: () => {
+          submitInFlightRef.current = false;
         },
         onSuccess: () => {
           toast.success(tToast("bookStateRemoved"));
@@ -78,9 +84,11 @@ export function RemoveRelationshipBookStateDialog({
           <AlertDialogMedia>
             <UiIcon name="alert-triangle" size={24} />
           </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">
+            {bookTitle === null ? t("titleUnknown") : t("title", { book: bookTitle })}
+          </AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
-            {bookTitle === null ? t("descriptionUnknown") : t("description", { book: bookTitle })}
+            {t("description")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

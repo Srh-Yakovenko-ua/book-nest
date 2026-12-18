@@ -271,6 +271,7 @@ function StoreLinkRow({
       <div className="flex shrink-0 items-center gap-1">
         <Button
           aria-label={t("edit", { store: link.storeName })}
+          className="max-sm:size-11"
           data-edit-link={link.id}
           onClick={onEdit}
           size="icon-sm"
@@ -281,7 +282,7 @@ function StoreLinkRow({
         </Button>
         <Button
           aria-label={t("delete", { store: link.storeName })}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:size-11"
           disabled={deleting}
           onClick={onDelete}
           size="icon-sm"

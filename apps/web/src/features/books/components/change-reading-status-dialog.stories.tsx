@@ -1,22 +1,19 @@
-import type { BookView, ReadingStatus } from "@app/shared";
+import type { BookView } from "@app/shared";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import type { ReadingFormIntent } from "../model/book-reading-action";
+
 import { makeBookView } from "./book-details.fixtures";
 import { ChangeReadingStatusDialog } from "./change-reading-status-dialog";
 
-function Harness({ book, defaultStatus }: { book: BookView; defaultStatus?: ReadingStatus }) {
+function Harness({ book, intent }: { book: BookView; intent?: ReadingFormIntent }) {
   const [open, setOpen] = useState(true);
   return (
     <>
-      <ChangeReadingStatusDialog
-        book={book}
-        defaultStatus={defaultStatus}
-        onOpenChange={setOpen}
-        open={open}
-      />
+      <ChangeReadingStatusDialog book={book} intent={intent} onOpenChange={setOpen} open={open} />
       <p data-testid="open-state">{open ? "open" : "closed"}</p>
     </>
   );
@@ -91,24 +88,56 @@ export const NotStartedRevealsReset: Story = {
   play: async () => {
     const body = within(document.body);
     await userEvent.click(body.getByRole("radio", { name: "Не почато" }));
-    await waitFor(() =>
-      expect(body.getByText("Книга повернеться до стану «Не почато».")).toBeVisible(),
-    );
-    await expect(body.getByLabelText("Скинути прогрес читання")).toBeVisible();
+    const cleared = await body.findByRole("list", { name: "Буде очищено:" });
+    await expect(within(cleared).getByText("Дата початку")).toBeVisible();
+    await expect(body.getByText("Поточна сторінка — 220")).toBeVisible();
+    await expect(body.getByRole("checkbox", { name: "Скинути поточну сторінку" })).toBeVisible();
   },
   render: () => <Harness book={readingBook()} />,
 };
 
-export const PreselectFromStartCta: Story = {
+export const StartIntentNeedsNoStatusChoice: Story = {
   play: async () => {
     const body = within(document.body);
-    await waitFor(() => expect(body.getByRole("radio", { name: "Читаю" })).toBeChecked());
-    await expect(body.getByRole("button", { name: "Зберегти" })).toBeEnabled();
+    await waitFor(() => expect(body.getByRole("heading", { name: "Почати читати" })).toBeVisible());
+    await expect(body.queryByRole("radiogroup", { name: "Статус читання" })).toBeNull();
+    await expect(body.getByRole("button", { name: "Почати читати" })).toBeEnabled();
   },
   render: () => (
     <Harness
       book={readingBook({ readingProgress: null, readingStatus: "not_started" })}
-      defaultStatus="reading"
+      intent="start"
+    />
+  ),
+};
+
+export const ResumeAwaitsMode: Story = {
+  play: async () => {
+    const body = within(document.body);
+    const modes = await body.findByRole("radiogroup", { name: "Як продовжити?" });
+    await expect(within(modes).getByRole("radio", { name: "Читаю" })).not.toBeChecked();
+    await expect(within(modes).getByRole("radio", { name: "Перечитую" })).not.toBeChecked();
+    await expect(body.getByRole("button", { name: "Продовжити" })).toBeDisabled();
+    await userEvent.click(within(modes).getByRole("radio", { name: "Читаю" }));
+    await expect(body.getByRole("button", { name: "Продовжити" })).toBeEnabled();
+  },
+  render: () => (
+    <Harness
+      book={readingBook({
+        readingProgress: {
+          abandonedAt: null,
+          currentPage: 120,
+          finishedAt: null,
+          impression: null,
+          lastProgressUpdateAt: "2026-02-01",
+          note: null,
+          pausedAt: "2026-02-01",
+          rating: null,
+          startedAt: "2026-01-20",
+        },
+        readingStatus: "paused",
+      })}
+      intent="resume"
     />
   ),
 };

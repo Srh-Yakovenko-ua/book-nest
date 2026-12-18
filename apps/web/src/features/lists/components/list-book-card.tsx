@@ -27,10 +27,9 @@ export function ListBookCard({
   drag,
   isPending,
   labels,
-  onAddToQueue,
+  listId,
   onMove,
   onRemove,
-  onStartReading,
   onToggleFavorite,
   reorder,
   selection,
@@ -88,10 +87,9 @@ export function ListBookCard({
             <ListBookMenu
               book={book}
               disabled={isPending}
-              onAddToQueue={onAddToQueue}
+              listId={listId}
               onMove={onMove}
               onRemove={onRemove}
-              onStartReading={onStartReading}
               reorder={reorder}
             />
           </div>

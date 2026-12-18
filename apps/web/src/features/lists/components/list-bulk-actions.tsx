@@ -122,8 +122,12 @@ export function ListBulkActions({ books, listId }: ListBulkActionsProps) {
       <BookListDialog
         bookCount={selectedBookIds.length}
         onConfirm={async ({ listIds, newLists }) => {
-          await addToLists.mutateAsync({ bookIds: selectedBookIds, listIds, newLists });
-          toast.success(tSelection("addedToList", { count: selectedBookIds.length }));
+          const result = await addToLists.mutateAsync({
+            bookIds: selectedBookIds,
+            listIds,
+            newLists,
+          });
+          toast.success(tSelection("addedToList", { count: result.affected }));
           exitSelection();
         }}
         onOpenChange={setListDialogOpen}

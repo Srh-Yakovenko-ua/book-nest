@@ -24,16 +24,20 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { cn } from "@/lib/utils";
 import { BooksControllerListSort } from "@/shared/api/generated/model";
 
+import type { QueueAddBlock } from "../model/book-reading-action";
 import type { QueuePickerItem } from "../model/queue-placement";
 
 import { useLibraryBooks } from "../api/use-books";
 import { useAddToReadingQueue, useReadingQueueSummary } from "../api/use-reading-queue";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
+import { queueAddBlock } from "../model/book-reading-action";
 import { libraryListParams } from "../model/library-query";
+import { queuePositionOf } from "../model/queue-placement";
+import { QUEUE_ADD_FAILURE_KEYS, queueAddFailure } from "../model/reading-queue-errors";
 import { useAddToQueueForm } from "../model/use-add-to-queue-form";
 import { QueuePositionField } from "./queue-position-field";
 
@@ -62,7 +66,11 @@ export function AddBookToQueueDialog({
 }: AddBookToQueueDialogProps) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        className="sm:max-w-lg"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={focusFirstDialogField}
+      >
         {open ? (
           <AddBookToQueueForm onDone={() => onOpenChange(false)} queueItems={queueItems} />
         ) : null}
@@ -113,15 +121,12 @@ function AddBookToQueueForm({
     const input = form.buildInput(selectedBookId);
     if (input === null) return;
     add.mutate(input, {
-      onError: (error) => {
-        if (isApiErrorStatus(error, HTTP_STATUS.conflict)) {
-          toast.error(t("duplicateToast"));
-          return;
-        }
-        toast.error(t("errorToast"));
-      },
-      onSuccess: () => {
-        toast.success(t("successToast"));
+      onError: (error) => toast.error(t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
+      onSuccess: (view) => {
+        const position = queuePositionOf({ bookId: selectedBookId, view });
+        toast.success(
+          position === null ? t("successToast") : t("successToastPosition", { position }),
+        );
         onDone();
       },
     });
@@ -145,7 +150,11 @@ function AddBookToQueueForm({
 
       <div className="max-h-64 overflow-y-auto rounded-lg border border-border p-1">
         <PickerList
-          alreadyLabel={t("alreadyInQueue")}
+          blockLabels={{
+            alreadyQueued: t("alreadyInQueue"),
+            closedStatus: t("unavailableForStatus"),
+            readingNow: t("alreadyReading"),
+          }}
           emptyLabel={t("empty")}
           errorLabel={t("loadError")}
           isError={books.isError}
@@ -224,7 +233,7 @@ function PickerCover({ alt, seed, src }: { alt: string; seed: string; src?: stri
 }
 
 function PickerList({
-  alreadyLabel,
+  blockLabels,
   emptyLabel,
   errorLabel,
   isError,
@@ -236,7 +245,7 @@ function PickerList({
   selectAria,
   selectedBookId,
 }: {
-  alreadyLabel: string;
+  blockLabels: Record<QueueAddBlock, string>;
   emptyLabel: string;
   errorLabel: string;
   isError: boolean;
@@ -293,38 +302,55 @@ function PickerList({
 
   return (
     <RadioGroup onValueChange={onSelect} value={selectedBookId ?? ""}>
-      {items.map((book) => (
-        <Label
-          className={cn(
-            "cursor-pointer items-center gap-3 rounded-lg px-2 py-2 font-normal transition-colors hover:bg-secondary/60",
-            book.isInReadingQueue && "cursor-not-allowed opacity-60 hover:bg-transparent",
-          )}
-          htmlFor={`picker-${book.id}`}
-          key={book.id}
-        >
-          <RadioGroupItem
-            aria-label={
-              book.isInReadingQueue
-                ? `${selectAria(book.title)}, ${alreadyLabel}`
-                : selectAria(book.title)
-            }
-            disabled={book.isInReadingQueue}
-            id={`picker-${book.id}`}
-            value={book.id}
+      {items.map((book) => {
+        const block = queueAddBlock({ queued: book.isInReadingQueue, status: book.readingStatus });
+        return (
+          <PickerRow
+            blockLabel={block === null ? null : blockLabels[block]}
+            book={book}
+            key={book.id}
+            selectAria={selectAria(book.title)}
           />
-          <PickerCover alt={book.title} seed={book.id} src={book.cover?.urls.thumb} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-medium text-ink">{book.title}</span>
-            <span className="truncate text-xs text-muted-foreground">
-              {book.authors.map((author) => author.name).join(", ")}
-            </span>
-          </span>
-          {book.isInReadingQueue ? (
-            <span className="shrink-0 text-xs text-muted-foreground">{alreadyLabel}</span>
-          ) : null}
-        </Label>
-      ))}
+        );
+      })}
     </RadioGroup>
+  );
+}
+
+function PickerRow({
+  blockLabel,
+  book,
+  selectAria,
+}: {
+  blockLabel: Nullable<string>;
+  book: BookView;
+  selectAria: string;
+}) {
+  return (
+    <Label
+      className={cn(
+        "cursor-pointer items-center gap-3 rounded-lg px-2 py-2 font-normal transition-colors hover:bg-secondary/60",
+        blockLabel !== null && "cursor-not-allowed opacity-60 hover:bg-transparent",
+      )}
+      htmlFor={`picker-${book.id}`}
+    >
+      <RadioGroupItem
+        aria-label={blockLabel === null ? selectAria : `${selectAria}, ${blockLabel}`}
+        disabled={blockLabel !== null}
+        id={`picker-${book.id}`}
+        value={book.id}
+      />
+      <PickerCover alt={book.title} seed={book.id} src={book.cover?.urls.thumb} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-medium text-ink">{book.title}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {book.authors.map((author) => author.name).join(", ")}
+        </span>
+      </span>
+      {blockLabel === null ? null : (
+        <span className="shrink-0 text-xs text-muted-foreground">{blockLabel}</span>
+      )}
+    </Label>
   );
 }
 

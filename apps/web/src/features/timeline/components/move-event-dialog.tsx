@@ -26,6 +26,7 @@ import {
 
 import { useMoveTimelineEvent } from "../api/use-move-timeline-event";
 import { markerStyle } from "../model/color-key";
+import { eventMoveTargets } from "../model/event-move-targets";
 import { TimelineLineChip } from "./timeline-line-chip";
 
 type MoveEventDialogProps = {
@@ -73,7 +74,7 @@ function MoveEventForm({
   const tToast = useTranslations("timeline.toast");
   const moveEvent = useMoveTimelineEvent();
 
-  const otherLines = timelines.filter((timeline) => timeline.id !== event.timelineId);
+  const otherLines = eventMoveTargets({ event, timelines });
   const [targetTimelineId, setTargetTimelineId] = useState("");
 
   if (otherLines.length === 0) {

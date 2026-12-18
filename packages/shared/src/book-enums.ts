@@ -206,3 +206,27 @@ const OWNERSHIP_STATUSES_WITH_OWNED_COPY: ReadonlySet<OwnershipStatus> = new Set
 export function ownershipStatusHoldsCopy(ownershipStatus: OwnershipStatus): boolean {
   return OWNERSHIP_STATUSES_WITH_OWNED_COPY.has(ownershipStatus);
 }
+
+export const BulkOwnershipTargetSchema = z.enum(["want_to_buy", "owned", "none"]);
+
+export type BulkOwnershipTarget = z.infer<typeof BulkOwnershipTargetSchema>;
+
+const BULK_OWNERSHIP_SOURCES: Record<BulkOwnershipTarget, ReadonlySet<OwnershipStatus>> = {
+  none: new Set<OwnershipStatus>(["owned", "want_to_buy"]),
+  owned: new Set<OwnershipStatus>(["none", "want_to_buy"]),
+  want_to_buy: new Set<OwnershipStatus>(["none"]),
+};
+
+export function bulkOwnershipSourceAllowed({
+  current,
+  target,
+}: {
+  current: OwnershipStatus;
+  target: BulkOwnershipTarget;
+}): boolean {
+  return BULK_OWNERSHIP_SOURCES[target].has(current);
+}
+
+export function isBulkOwnershipTarget(status: OwnershipStatus): status is BulkOwnershipTarget {
+  return BulkOwnershipTargetSchema.safeParse(status).success;
+}

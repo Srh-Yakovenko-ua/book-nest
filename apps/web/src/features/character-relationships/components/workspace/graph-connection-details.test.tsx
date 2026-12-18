@@ -43,6 +43,8 @@ const copy = messages.relationships;
 
 const actionCopy = copy.details.actions;
 
+const DIALOG_CONFIRM_STAND_IN = "Підтвердити у вікні видалення";
+
 const listCopy = copy.workspace.panel.connection;
 
 const translateWorkspace = createTranslator({
@@ -141,7 +143,7 @@ function connector() {
 async function deleteOpened(connection: Connection): Promise<RelationshipDeleteOptions> {
   await userEvent.click(cardFor(connection));
   await userEvent.click(await screen.findByRole("button", { name: actionCopy.delete }));
-  await userEvent.click(screen.getByRole("button", { name: copy.deleteDialog.confirm }));
+  await userEvent.click(screen.getByRole("button", { name: DIALOG_CONFIRM_STAND_IN }));
   const options = onDelete.mock.lastCall?.[1];
   if (options === undefined) throw new Error("delete was not requested with focus options");
   return options;
@@ -201,7 +203,7 @@ function panel({ backAction, contentKey = CONTENT_KEY.shown, edges }: PanelSetup
         renderEdge={edgeSummary}
         scope={BOOK_SCOPE}
       />
-      <button type="button">{copy.deleteDialog.confirm}</button>
+      <button type="button">{DIALOG_CONFIRM_STAND_IN}</button>
     </>
   );
 }
@@ -527,6 +529,6 @@ describe("GraphConnectionDetails focus after a delete", () => {
     const options = await deleteOpened(ally);
 
     expect(closeAutoFocus(options).defaultPrevented).toBe(false);
-    expect(screen.getByRole("button", { name: copy.deleteDialog.confirm })).toHaveFocus();
+    expect(screen.getByRole("button", { name: DIALOG_CONFIRM_STAND_IN })).toHaveFocus();
   });
 });

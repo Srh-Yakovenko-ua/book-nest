@@ -38,16 +38,17 @@ export const None: Story = {
   args: { book: ownershipBook() },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Володіння")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Маю цю книгу" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Додати до списку бажань" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Позичена у когось" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Хочу купити" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Додати до своїх" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Оформити замовлення" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Взяти почитати" })).toBeVisible();
   },
 };
 
 export const OpensBuyDialog: Story = {
   args: { book: ownershipBook() },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Додати до списку бажань" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Хочу купити" }));
     const body = within(document.body);
     await waitFor(() =>
       expect(body.getByRole("heading", { name: "Додати до списку бажань" })).toBeVisible(),
@@ -58,7 +59,7 @@ export const OpensBuyDialog: Story = {
 export const OpensLoanDialog: Story = {
   args: { book: ownershipBook() },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Позичена у когось" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Взяти почитати" }));
     const body = within(document.body);
     await waitFor(() =>
       expect(body.getByRole("heading", { name: "Позначити як позичену" })).toBeVisible(),
@@ -70,8 +71,8 @@ export const OpensLoanDialog: Story = {
 export const Owned: Story = {
   args: { book: ownershipBook({ ownershipStatus: "owned" }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Дати комусь почитати" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Прибрати з моїх" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Дати почитати" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Прибрати зі своїх" })).toBeVisible();
     await expect(canvas.queryByText("Придбання")).toBeNull();
   },
 };
@@ -120,9 +121,10 @@ export const WantToBuyWithPurchase: Story = {
     await expect(canvas.getByText("450 UAH")).toBeVisible();
     await expect(canvas.getByRole("link", { name: /Перейти до магазину/ })).toBeVisible();
     await expect(canvas.queryByText("Стара нотатка покупки")).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Позначити купленою" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Позначити замовленою" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Вже маю цю книгу" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Позначити як придбану" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Додати до своїх" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Оформити замовлення" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Прибрати зі списку бажань" })).toBeVisible();
   },
 };
 
@@ -141,7 +143,7 @@ export const OpensMarkBoughtDialog: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Позначити купленою" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Позначити як придбану" }));
     const body = within(document.body);
     await waitFor(() =>
       expect(body.getByRole("heading", { name: "Позначити книгу як куплену?" })).toBeVisible(),
@@ -173,7 +175,8 @@ export const BorrowedWithLoan: Story = {
     await expect(canvas.getByText("Деталі позики")).toBeVisible();
     await expect(canvas.getByText("У кого позичена")).toBeVisible();
     await expect(canvas.getByText("Ольга")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Позначити як повернуту" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Керувати позикою" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Повернути книгу" })).toBeVisible();
   },
 };
 

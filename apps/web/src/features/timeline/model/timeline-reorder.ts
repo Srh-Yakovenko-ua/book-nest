@@ -1,4 +1,4 @@
-import type { TimelineReorderScope } from "@app/shared";
+import type { Nullable, TimelineReorderScope } from "@app/shared";
 
 import { assertNever } from "@/lib/assert-never";
 
@@ -8,9 +8,9 @@ import { hasActiveEventFilters } from "./timeline-events-query";
 
 export type TimelineReorderAvailability =
   | { kind: "allowed"; scope: TimelineReorderScope }
-  | { kind: "blocked"; reason: "criteria" | "stale" };
+  | { kind: "blocked"; reason: "filters" | "sort" | "stale" };
 
-const BLOCKED_BY_CRITERIA = { kind: "blocked", reason: "criteria" } as const;
+const BLOCKED_BY_SORT = { kind: "blocked", reason: "sort" } as const;
 
 export function timelineReorderAvailability({
   filters,
@@ -20,18 +20,25 @@ export function timelineReorderAvailability({
   isCurrentList: boolean;
 }): TimelineReorderAvailability {
   if (!isCurrentList) return { kind: "blocked", reason: "stale" };
-  if (hasActiveEventFilters(filters)) return BLOCKED_BY_CRITERIA;
 
-  switch (filters.sort) {
+  const scope = manualOrderScope(filters.sort);
+  if (scope === null) return BLOCKED_BY_SORT;
+  if (hasActiveEventFilters(filters)) return { kind: "blocked", reason: "filters" };
+
+  return { kind: "allowed", scope };
+}
+
+function manualOrderScope(sort: TimelineEventsFilterState["sort"]): Nullable<TimelineReorderScope> {
+  switch (sort) {
     case "book_order":
-      return { kind: "allowed", scope: "book" };
+      return "book";
     case "importance":
     case "newest":
     case "oldest":
-      return BLOCKED_BY_CRITERIA;
+      return null;
     case "timeline_order":
-      return { kind: "allowed", scope: "timeline" };
+      return "timeline";
     default:
-      return assertNever(filters.sort);
+      return assertNever(sort);
   }
 }

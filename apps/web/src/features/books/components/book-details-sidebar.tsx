@@ -2,7 +2,7 @@
 
 import type { BookView } from "@app/shared";
 
-import { shouldShowReadingQueue } from "../model/reading-queue-visibility";
+import { canAddToQueue, canRemoveFromQueue } from "../model/book-reading-action";
 import { QuickInfoCard, StatusesCard } from "./book-details-key-facts";
 import { BookListsBlock } from "./book-lists-block";
 import { DeliveryBlock } from "./delivery-block";
@@ -22,7 +22,10 @@ export function BookDetailsSidebar({ book }: BookDetailsSidebarProps) {
 
       <StatusesCard book={book} className="hidden lg:flex" />
 
-      {shouldShowReadingQueue(book.readingStatus) ? <ReadingQueueBlock book={book} /> : null}
+      {canAddToQueue({ queued: book.isInReadingQueue, status: book.readingStatus }) ||
+      canRemoveFromQueue({ queued: book.isInReadingQueue }) ? (
+        <ReadingQueueBlock book={book} />
+      ) : null}
 
       <BookListsBlock book={book} />
 

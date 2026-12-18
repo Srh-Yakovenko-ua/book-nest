@@ -33,6 +33,7 @@ type CharacterBookAppearanceProps = {
   appearance: BookCharacterView;
   bookSwitcher: ReactNode;
   characterId: string;
+  characterName: string;
   exploreSummary: CharacterExploreSummaryQuery;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   onBack: Nullable<() => void>;
@@ -42,7 +43,7 @@ type CharacterBookAppearanceProps = {
 
 type CharacterBookProfileProps = Omit<
   CharacterBookAppearanceProps,
-  "appearance" | "bookSwitcher" | "onUnlinked"
+  "appearance" | "bookSwitcher" | "characterName" | "onUnlinked"
 > & {
   bookId: string;
 };
@@ -50,6 +51,7 @@ type CharacterBookProfileProps = Omit<
 export function CharacterBookAppearance({
   appearance,
   bookSwitcher,
+  characterName,
   onBack,
   onUnlinked,
   ...profileProps
@@ -101,10 +103,14 @@ export function CharacterBookAppearance({
             )}
           </div>
           <CharacterBookActionsMenu
-            bookId={appearance.bookId}
-            characterId={profileProps.characterId}
             fallbackFocusRef={profileProps.fallbackFocusRef}
             onUnlinked={onUnlinked}
+            target={{
+              bookId: appearance.bookId,
+              bookTitle: book.title,
+              characterId: profileProps.characterId,
+              characterName,
+            }}
           />
         </div>
         {bookSwitcher}

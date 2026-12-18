@@ -16,6 +16,7 @@ import type { RelationshipScope } from "../model/relationship-scope";
 
 import {
   makeEditableRelationship,
+  makeRelationshipBookState,
   makeRelationshipListItem,
   makeRelationshipPage,
   RELATIONSHIP_FIXTURE,
@@ -48,6 +49,8 @@ const PATHS = {
   relationship: `/api/character-relationships/${RELATIONSHIP_ID}`,
 } as const;
 
+const REMOVE_BOOK_STATE_TITLE = copy.removeBookStateDialog.title.replace("{book}", BOOK.title);
+
 const MENU_LABEL = copy.card.actions.menu
   .replace("{source}", RELATIONSHIP_FIXTURE.geralt.name)
   .replace("{target}", RELATIONSHIP_FIXTURE.ciri.name);
@@ -71,6 +74,14 @@ function DeleteActionPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (event: Eve
       {authoring.dialogs}
     </>
   );
+}
+
+function deleteRequestsTo(path: string): number {
+  return fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      (init?.method ?? "GET").toUpperCase() === "DELETE" &&
+      new URL(String(input), "http://localhost").pathname === path,
+  ).length;
 }
 
 function jsonResponse(body: unknown): Response {
@@ -105,6 +116,7 @@ function RelationshipsPanel() {
         onDelete={authoring.actions.onDelete}
         onEdit={authoring.actions.onEdit}
         onOpen={vi.fn()}
+        onRemoveBookDetails={authoring.actions.onRemoveBookDetails}
         scope={BOOK_SCOPE}
       />
       {authoring.dialogs}
@@ -184,7 +196,7 @@ describe("useRelationshipAuthoring with the relationship list", () => {
     await openCardAction(copy.card.actions.edit);
     await userEvent.click(await screen.findByRole("button", { name: editor.book.remove }));
     const confirmation = await screen.findByRole("alertdialog", {
-      name: copy.removeBookStateDialog.title,
+      name: REMOVE_BOOK_STATE_TITLE,
     });
     expect(listRequests()).toBe(1);
     await userEvent.click(
@@ -194,6 +206,68 @@ describe("useRelationshipAuthoring with the relationship list", () => {
     await waitFor(() => expect(listRequests()).toBe(2));
     expect(await screen.findByText(editor.book.noState)).toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+  });
+});
+
+describe("useRelationshipAuthoring book details removal from the card menu", () => {
+  it("offers the removal between the edit and the global delete when the book owns the state", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+
+    await userEvent.click(await screen.findByRole("button", { name: MENU_LABEL }));
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Редагувати зв’язок",
+      "Прибрати подробиці з цієї книги",
+      "Видалити зв’язок усюди",
+    ]);
+  });
+
+  it.each([
+    {
+      case: "inherited from another book",
+      effectiveState: makeRelationshipBookState({
+        bookId: "3c1b2a4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        bookTitle: "Меч призначення",
+      }),
+    },
+    { case: "missing", effectiveState: null },
+  ])("hides the removal when the state is $case", async ({ effectiveState }) => {
+    listItems = [makeRelationshipListItem({ effectiveState })];
+    renderWithProviders(<RelationshipsPanel />);
+
+    await userEvent.click(await screen.findByRole("button", { name: MENU_LABEL }));
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Редагувати зв’язок",
+      "Видалити зв’язок усюди",
+    ]);
+  });
+
+  it("opens the confirmation named after the book", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+
+    await openCardAction(copy.card.actions.removeBookDetails);
+
+    expect(
+      await screen.findByRole("alertdialog", { name: REMOVE_BOOK_STATE_TITLE }),
+    ).toBeInTheDocument();
+    expect(deleteRequestsTo(PATHS.bookState)).toBe(0);
+  });
+
+  it("sends one book details removal when the confirmation is clicked twice", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+
+    await openCardAction(copy.card.actions.removeBookDetails);
+    const dialog = await screen.findByRole("alertdialog", { name: REMOVE_BOOK_STATE_TITLE });
+    await userEvent.dblClick(
+      within(dialog).getByRole("button", { name: copy.removeBookStateDialog.confirm }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(deleteRequestsTo(PATHS.bookState)).toBe(1);
+    expect(deleteRequestsTo(PATHS.relationship)).toBe(0);
   });
 });
 

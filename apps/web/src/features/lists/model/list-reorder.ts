@@ -5,17 +5,9 @@ import { hasActiveListDetailFilters, hasActiveListDetailSearch } from "./list-de
 import { activeListQuickFilter } from "./list-quick-filters";
 
 export type ListBookReorder =
-  { canMoveDown: boolean; canMoveUp: boolean; kind: "movable" } | { kind: "locked" };
-
-export function canReorderListDetail({
-  isFetching,
-  state,
-}: {
-  isFetching: boolean;
-  state: ListDetailQueryState;
-}): boolean {
-  return isListDetailOrderView(state) && !isFetching;
-}
+  | { canMoveDown: boolean; canMoveUp: boolean; kind: "movable" }
+  | { kind: "hidden" }
+  | { kind: "locked" };
 
 export function isListDetailOrderView(state: ListDetailQueryState): boolean {
   if (state.sort !== LIST_BOOK_SORT_DEFAULT) return false;
@@ -26,14 +18,17 @@ export function isListDetailOrderView(state: ListDetailQueryState): boolean {
 
 export function listBookReorder({
   bookCount,
-  canReorder,
+  isFetching,
   position,
+  state,
 }: {
   bookCount: number;
-  canReorder: boolean;
+  isFetching: boolean;
   position: number;
+  state: ListDetailQueryState;
 }): ListBookReorder {
-  if (!canReorder) return { kind: "locked" };
+  if (!isListDetailOrderView(state)) return { kind: "hidden" };
+  if (isFetching) return { kind: "locked" };
   return {
     canMoveDown: position < bookCount,
     canMoveUp: position > 1,

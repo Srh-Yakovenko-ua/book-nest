@@ -12,7 +12,7 @@ import type {
   ReadingStatus,
 } from "@app/shared";
 
-import { ReadingStatusSchema } from "@app/shared";
+import { isBulkOwnershipTarget, isClosedReadingStatus, ReadingStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 import { parseISO } from "date-fns";
 
@@ -25,19 +25,18 @@ import { ListsService } from "../../lists/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
 import { TagsService } from "../../tags/index.js";
-import {
-  ownershipStatusKeepsPurchase,
-  ownershipStatusUsesDelivery,
-  ownershipStatusUsesLoan,
-  readingStatusUsesProgress,
-} from "../domain/book-blocks.js";
-import { computeReadingStatusChange } from "../domain/reading-status-transition.js";
+import { decideBulkOwnershipChange } from "../domain/bulk-ownership-decision.js";
+import { canBulkAddToReadingQueue } from "../domain/bulk-queue-eligibility.js";
+import { decideBulkReadingChange } from "../domain/bulk-reading-decision.js";
+import { buildProgressEvent } from "../domain/reading-progress-event.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
 import { BulkBooksRepository } from "../infrastructure/bulk-books.repository.js";
 import { BookPurgeScheduler } from "./book-purge.scheduler.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
 
 const DEFAULT_QUEUE_PRIORITY: QueuePriority = "normal";
+const BULK_OWNERSHIP_TARGET_MESSAGE =
+  "Bulk ownership supports only want_to_buy, owned or none; set loan and in-transit statuses on each book individually";
 
 @Injectable()
 export class BulkBooksService {
@@ -117,10 +116,29 @@ export class BulkBooksService {
     input: BulkBookIds;
     userId: string;
   }): Promise<BulkActionResult> {
-    const affected = await this.bulkBooksRepository.addToReadingQueue({
-      bookIds: input.bookIds,
-      queuePriority: DEFAULT_QUEUE_PRIORITY,
-      userId,
+    const orderedBookIds = [...new Set(input.bookIds)];
+
+    const affected = await this.transactionRunner.run(async (tx) => {
+      await this.booksRepository.acquireUserQueueLock(userId, tx);
+
+      const candidates = await this.bulkBooksRepository.findQueueCandidates(
+        { bookIds: orderedBookIds, userId },
+        tx,
+      );
+      const eligibleIds = new Set(
+        candidates
+          .filter((candidate) => canBulkAddToReadingQueue(candidate))
+          .map((candidate) => candidate.id),
+      );
+
+      return this.bulkBooksRepository.appendToReadingQueue(
+        {
+          bookIds: orderedBookIds.filter((bookId) => eligibleIds.has(bookId)),
+          queuePriority: DEFAULT_QUEUE_PRIORITY,
+          userId,
+        },
+        tx,
+      );
     });
     return { affected };
   }
@@ -167,20 +185,36 @@ export class BulkBooksService {
     input: BulkOwnershipStatusInput;
     userId: string;
   }): Promise<BulkActionResult> {
-    if (ownershipStatusUsesLoan(input.ownershipStatus)) {
-      throw new BadRequestError(
-        "A loan status requires a per-book borrower; set it on each book individually",
-      );
+    const target = input.ownershipStatus;
+    if (!isBulkOwnershipTarget(target)) {
+      throw new BadRequestError(BULK_OWNERSHIP_TARGET_MESSAGE);
     }
 
-    const affected = await this.bulkBooksRepository.setOwnershipStatus({
-      bookIds: input.bookIds,
-      clearDelivery: !ownershipStatusUsesDelivery(input.ownershipStatus),
-      clearLoan: true,
-      clearPurchase: !ownershipStatusKeepsPurchase(input.ownershipStatus),
-      now: new Date(),
-      ownershipStatus: input.ownershipStatus,
-      userId,
+    const orderedBookIds = [...new Set(input.bookIds)].sort();
+    const now = new Date();
+
+    const affected = await this.transactionRunner.run(async (tx) => {
+      const snapshots = await this.bulkBooksRepository.lockOwnershipSnapshots(
+        { bookIds: orderedBookIds, userId },
+        tx,
+      );
+
+      let applied = 0;
+      for (const snapshot of snapshots) {
+        const decision = decideBulkOwnershipChange({ now, snapshot, target });
+        if (decision.outcome === "skip") {
+          continue;
+        }
+        const outcome = await this.booksRepository.applyOwnershipChange(
+          userId,
+          snapshot.id,
+          decision.patch,
+          { expectedStatuses: [snapshot.ownershipStatus] },
+          tx,
+        );
+        applied += outcome === "applied" ? 1 : 0;
+      }
+      return applied;
     });
     return { affected };
   }
@@ -202,22 +236,32 @@ export class BulkBooksService {
 
     const today = await this.userSettingsContextService.today(userId);
     const orderedBookIds = [...ownedBookIds].sort();
+    const target = input.readingStatus;
 
     const affected = await this.transactionRunner.run(async (tx) => {
-      let applied = 0;
+      if (isClosedReadingStatus(target)) {
+        await this.booksRepository.acquireUserQueueLock(userId, tx);
+      }
       for (const bookId of orderedBookIds) {
-        const changed = await this.applyReadingStatus({
-          bookId,
-          readingStatus: input.readingStatus,
-          today,
-          tx,
-          userId,
-        });
-        applied += changed ? 1 : 0;
+        await this.booksRepository.acquireBookLock(bookId, tx);
       }
 
-      await this.readingGoalSyncService.syncBooks({ bookIds: orderedBookIds, client: tx, userId });
-      return applied;
+      const changedBookIds: string[] = [];
+      for (const bookId of orderedBookIds) {
+        const changed = await this.applyReadingStatus({ bookId, target, today, tx, userId });
+        if (changed) {
+          changedBookIds.push(bookId);
+        }
+      }
+
+      if (changedBookIds.length > 0) {
+        await this.readingGoalSyncService.syncBooks({
+          bookIds: changedBookIds,
+          client: tx,
+          userId,
+        });
+      }
+      return changedBookIds.length;
     });
 
     return { affected };
@@ -285,46 +329,51 @@ export class BulkBooksService {
 
   private async applyReadingStatus({
     bookId,
-    readingStatus,
+    target,
     today,
     tx,
     userId,
   }: {
     bookId: string;
-    readingStatus: ReadingStatus;
+    target: ReadingStatus;
     today: string;
     tx: Prisma.TransactionClient;
     userId: string;
   }): Promise<boolean> {
-    await this.booksRepository.acquireBookLock(bookId, tx);
     const book = await this.booksRepository.findOwnedById(userId, bookId, tx);
     if (book === null) {
       return false;
     }
 
     const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
-    const patch = computeReadingStatusChange({
+    const decision = decideBulkReadingChange({
       date: today,
-      existingStartedAt: book.readingProgress?.startedAt ?? null,
-      hasExistingProgress: book.readingProgress !== null,
-      pagesCount: book.pagesCount,
-      targetStatus: readingStatus,
+      snapshot: {
+        pagesCount: book.pagesCount,
+        progress: book.readingProgress,
+        readingStatus: currentStatus,
+      },
+      target,
     });
-
-    await this.booksRepository.applyReadingChange(userId, bookId, patch, tx);
-    if (!readingStatusUsesProgress(readingStatus)) {
-      await this.bulkBooksRepository.clearReadingProgress({ bookIds: [bookId], userId }, tx);
+    if (decision.outcome === "skip") {
+      return false;
     }
+
+    await this.booksRepository.applyReadingChange(userId, bookId, decision.patch, tx);
 
     await this.readingLifecycleCoordinator.apply(
       {
         bookId,
         currentStatus,
         date: today,
-        event: null,
+        event: buildProgressEvent({
+          previousPage: book.readingProgress?.currentPage ?? 0,
+          resolvedPage: decision.patch.progress.currentPage,
+          updateDate: today,
+        }),
         existingStartedAt: book.readingProgress?.startedAt ?? null,
         rating: book.readingProgress?.rating ?? null,
-        targetStatus: readingStatus,
+        targetStatus: target,
         userId,
       },
       tx,

@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -19,6 +20,7 @@ import { publisherCountryLabel } from "../model/publisher-format";
 type PublisherDetailsHeroProps = {
   actionsMenuRef: Ref<HTMLButtonElement>;
   details: LibraryPublisherDetail;
+  headingRef: Ref<HTMLHeadingElement>;
   onAddBook: () => void;
   onDelete: () => void;
   onEdit: () => void;
@@ -28,6 +30,7 @@ type PublisherDetailsHeroProps = {
 export function PublisherDetailsHero({
   actionsMenuRef,
   details,
+  headingRef,
   onAddBook,
   onDelete,
   onEdit,
@@ -47,7 +50,11 @@ export function PublisherDetailsHero({
           <UiIcon name="building" size={26} />
         </span>
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="font-heading text-2xl leading-tight font-semibold break-words text-ink md:text-3xl">
+          <h1
+            className="rounded-md font-heading text-2xl leading-tight font-semibold break-words text-ink outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:text-3xl"
+            ref={headingRef}
+            tabIndex={-1}
+          >
             {details.name}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground empty:hidden">
@@ -100,6 +107,7 @@ export function PublisherDetailsHero({
                 <UiIcon name="swap" size={16} />
                 {t("merge")}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={onDelete} variant="destructive">
                 <UiIcon name="trash" size={16} />
                 {t("delete")}

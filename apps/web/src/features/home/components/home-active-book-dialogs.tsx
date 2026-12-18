@@ -72,7 +72,7 @@ export function HomeActiveBookDialogs({
       return (
         <ChangeReadingStatusDialog
           book={book}
-          defaultStatus={dialog.status}
+          intent={dialog.intent}
           onOpenChange={closeWhenDismissed}
           open
         />

@@ -33,6 +33,7 @@ import { CreateListDialog } from "./create-list-dialog";
 
 type BookListMembershipDialogProps = {
   bookId: string;
+  excludeListId?: string;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
@@ -42,16 +43,23 @@ type BookListMembershipFormProps = {
   initialListIds: string[];
   lists: BookListMembershipView[];
   onClose: () => void;
+  retainedListIds: string[];
 };
 
 export function BookListMembershipDialog({
   bookId,
+  excludeListId,
   onOpenChange,
   open,
 }: BookListMembershipDialogProps) {
   const t = useTranslations("books.library.listDialog");
   const { data } = useBookLists(bookId, { enabled: open });
-  const memberIds = data?.lists.filter((list) => list.isMember).map((list) => list.id) ?? [];
+  const allLists = data?.lists ?? [];
+  const lists = allLists.filter((list) => list.id !== excludeListId);
+  const memberIds = lists.filter((list) => list.isMember).map((list) => list.id);
+  const retainedListIds = allLists
+    .filter((list) => list.id === excludeListId && list.isMember)
+    .map((list) => list.id);
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -72,8 +80,9 @@ export function BookListMembershipDialog({
             bookId={bookId}
             initialListIds={memberIds}
             key={memberIds.join(",")}
-            lists={data.lists}
+            lists={lists}
             onClose={() => onOpenChange(false)}
+            retainedListIds={retainedListIds}
           />
         )}
       </DialogContent>
@@ -86,6 +95,7 @@ function BookListMembershipForm({
   initialListIds,
   lists,
   onClose,
+  retainedListIds,
 }: BookListMembershipFormProps) {
   const t = useTranslations("books.library.listDialog");
   const tToast = useTranslations("books.details.actions.toast");
@@ -95,13 +105,14 @@ function BookListMembershipForm({
   const [drafts, setDrafts] = useState<ListDraft[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
 
-  const atMax = listIds.length + drafts.length >= BOOK_LIST_IDS_MAX;
+  const listIdsLimit = BOOK_LIST_IDS_MAX - retainedListIds.length;
+  const atMax = listIds.length + drafts.length >= listIdsLimit;
   const atDraftsMax = drafts.length >= BOOK_NEW_LISTS_MAX;
   const isSubmitting = setLists.isPending;
 
   function handleConfirm() {
     setLists.mutate(
-      { listIds, newLists: drafts },
+      { listIds: [...retainedListIds, ...listIds], newLists: drafts },
       {
         onError: () => toast.error(tToast("error")),
         onSuccess: () => {
@@ -121,7 +132,7 @@ function BookListMembershipForm({
           id={listFieldId}
           onValueChange={(next) => {
             const result = splitListSelection({ drafts, selection: next });
-            setListIds(result.listIds.slice(0, BOOK_LIST_IDS_MAX));
+            setListIds(result.listIds.slice(0, listIdsLimit));
             setDrafts(result.newLists);
           }}
           options={[

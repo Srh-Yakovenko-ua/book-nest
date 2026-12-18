@@ -12,8 +12,10 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Link } from "@/i18n/navigation";
 
 import { useReadingQueuePosition } from "../api/use-reading-queue";
+import { canAddToQueue } from "../model/book-reading-action";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { AddToQueueDialog } from "./add-to-queue-dialog";
+import { QueueRemovalConfirmDialog } from "./queue-removal-confirm-dialog";
 
 type ReadingQueueBlockProps = {
   book: BookView;
@@ -64,7 +66,7 @@ export function ReadingQueueBlock({ book }: ReadingQueueBlockProps) {
                 </Button>
                 <Button
                   disabled={removeFromQueue.isPending}
-                  onClick={() => removeFromQueue.remove(book.id, position)}
+                  onClick={() => removeFromQueue.request({ book })}
                   variant="ghost"
                 >
                   <UiIcon name="x-circle" size={16} />
@@ -72,16 +74,17 @@ export function ReadingQueueBlock({ book }: ReadingQueueBlockProps) {
                 </Button>
               </div>
             </>
-          ) : (
+          ) : canAddToQueue({ queued: book.isInReadingQueue, status: book.readingStatus }) ? (
             <Button onClick={() => setAddOpen(true)} ref={addButtonRef} variant="secondary">
               <UiIcon name="bookmark" size={16} />
               {t("add")}
             </Button>
-          )}
+          ) : null}
         </CardContent>
       </Card>
 
       <AddToQueueDialog book={book} context="detail" onOpenChange={setAddOpen} open={addOpen} />
+      <QueueRemovalConfirmDialog {...removeFromQueue.confirmDialog} />
     </>
   );
 }

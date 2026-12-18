@@ -4,7 +4,7 @@ import type { SeriesDetailsView } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 
 import { GenreIcon, isGenreIconName, UiIcon, type UiIconName } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge, statusBadgeVariants } from "@/components/ui/status-badge";
 import { useGenres } from "@/features/genres";
-import { seriesStatuses } from "@/lib/book-status";
+import { findStatusDefinition, seriesStatuses } from "@/lib/book-status";
 
 import { seriesProgress } from "../model/series-derive";
 import {
@@ -35,6 +35,7 @@ const DESCRIPTION_CLAMP_LINES = 3;
 type SeriesDetailsHeroProps = {
   canAddBook: boolean;
   details: SeriesDetailsView;
+  menuTriggerRef?: Ref<HTMLButtonElement>;
   onAddBook: () => void;
   onDelete: () => void;
   onEdit: () => void;
@@ -45,18 +46,19 @@ type SeriesDetailsHeroProps = {
 export function SeriesDetailsHero({
   canAddBook,
   details,
+  menuTriggerRef,
   onAddBook,
   onDelete,
   onEdit,
   onReadFullDescription,
   titleRef,
 }: SeriesDetailsHeroProps) {
+  const opensDialogRef = useRef(false);
   const t = useTranslations("series.details");
   const tStatus = useTranslations("series.status");
   const tAge = useTranslations("books.classification.ageCategoryLabels");
 
-  const statusBase =
-    seriesStatuses.find((entry) => entry.value === details.status) ?? seriesStatuses[2];
+  const statusBase = findStatusDefinition({ entries: seriesStatuses, value: details.status });
   const authorsLine =
     details.authors.length > 0
       ? details.authors.map((author) => author.name).join(", ")
@@ -123,6 +125,17 @@ export function SeriesDetailsHero({
     });
   }
 
+  function openDialog(open: () => void) {
+    opensDialogRef.current = true;
+    open();
+  }
+
+  function skipTriggerFocusWhenDialogOpens(event: Event) {
+    if (!opensDialogRef.current) return;
+    opensDialogRef.current = false;
+    event.preventDefault();
+  }
+
   return (
     <section className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-soft sm:flex-row sm:gap-7 md:p-7">
       {hasCoverFan ? (
@@ -187,12 +200,22 @@ export function SeriesDetailsHero({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button aria-label={t("menu")} className="shrink-0" size="icon" variant="outline">
+              <Button
+                aria-label={t("menu")}
+                className="shrink-0"
+                ref={menuTriggerRef}
+                size="icon"
+                variant="outline"
+              >
                 <UiIcon name="more" size={18} />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onSelect={onEdit}>
+            <DropdownMenuContent
+              align="end"
+              className="w-52"
+              onCloseAutoFocus={skipTriggerFocusWhenDialogOpens}
+            >
+              <DropdownMenuItem onSelect={() => openDialog(onEdit)}>
                 <UiIcon name="edit" size={16} />
                 {t("edit")}
               </DropdownMenuItem>
@@ -203,7 +226,7 @@ export function SeriesDetailsHero({
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onDelete} variant="destructive">
+              <DropdownMenuItem onSelect={() => openDialog(onDelete)} variant="destructive">
                 <UiIcon name="trash" size={16} />
                 {t("delete")}
               </DropdownMenuItem>

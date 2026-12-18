@@ -4,7 +4,7 @@ import type { Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ActiveFilterChip } from "@/components/catalog/active-filters";
 
@@ -26,6 +26,7 @@ import {
   resolvePublishersArchiveState,
   resolvePublishersEmptyEntry,
 } from "../model/publisher-archive-state";
+import { publisherArrival } from "../model/publisher-arrival";
 import {
   PUBLISHERS_BOOLEAN_FILTERS,
   PUBLISHERS_QUERY_DEFAULTS,
@@ -55,6 +56,10 @@ export function AllPublishers() {
   const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
+
+  useEffect(() => {
+    if (publisherArrival.collection.consumeHeadingFocus()) resultsHeadingRef.current?.focus();
+  }, []);
 
   const state = resolvePublishersArchiveState({
     hasActiveFilters: query.hasActiveFilters,

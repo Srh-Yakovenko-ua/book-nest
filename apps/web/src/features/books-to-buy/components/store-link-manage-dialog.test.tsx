@@ -341,7 +341,7 @@ describe("StoreLinkManageDialog", () => {
       expect(screen.queryByRole("link", { name: /Наш Формат/ })).not.toBeInTheDocument(),
     );
     expect(toast.success).toHaveBeenCalledWith(
-      "Посилання видалено",
+      "Посилання «Наш Формат» видалено",
       expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
     );
   });
@@ -391,9 +391,37 @@ describe("StoreLinkManageDialog", () => {
     );
     await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
     expect(toast.success).toHaveBeenCalledWith(
-      "Посилання видалено",
+      "Посилання «Наш Формат» видалено",
       expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
     );
+  });
+
+  it("sends a single DELETE when the delete button is double-clicked", async () => {
+    const deletion = deferred();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("/store-links")) {
+        return Promise.reject(new Error(`unexpected ${String(input)}`));
+      }
+      if (init?.method === "DELETE") return deletion.promise;
+      return Promise.resolve(jsonResponse({ bestOffer, storeLinks }));
+    });
+    renderDialog();
+    const deleteButton = await screen.findByRole("button", {
+      name: "Видалити посилання «Наш Формат»",
+    });
+
+    await userEvent.setup({ delay: null }).dblClick(deleteButton);
+
+    expect(deleteRequestCount()).toBe(1);
+    deletion.resolve(new Response(null, { status: 204 }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Посилання «Наш Формат» видалено",
+        expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
+      ),
+    );
+    expect(toast.success).toHaveBeenCalledOnce();
+    expect(deleteRequestCount()).toBe(1);
   });
 
   it("falls back to the add button when the last link is deleted", async () => {

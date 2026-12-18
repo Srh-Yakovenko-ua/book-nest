@@ -597,6 +597,27 @@ describe("NoteArchiveCard pin", () => {
 });
 
 describe("NoteArchiveCard actions menu", () => {
+  const noteActions = messages.notes.actions;
+  const deleteDialog = messages.notes.deleteDialog;
+
+  async function openDeleteConfirmation() {
+    const actions = screen.getByRole("button", { name: messages.notes.card.menu });
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByRole("menuitem", { name: noteActions.delete }));
+    return { actions, confirmation: await screen.findByRole("alertdialog") };
+  }
+
+  function holdDelete() {
+    let release: () => void = () => undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = () => resolve(new Response(null, { status: 204 }));
+        }),
+    );
+    return () => release();
+  }
+
   it("offers exactly editing and deletion", async () => {
     renderCard(makeBookNote());
 
@@ -604,30 +625,133 @@ describe("NoteArchiveCard actions menu", () => {
 
     expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
       "Редагувати",
-      "Видалити",
+      "Видалити нотатку",
     ]);
   });
 
   it("asks for confirmation before deleting", async () => {
     renderCard(makeBookNote());
 
-    await userEvent.click(screen.getByRole("button", { name: "Дії з нотаткою" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
+    await openDeleteConfirmation();
 
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleName("Видалити нотатку?");
     expect(noteCall("DELETE")).toBeUndefined();
   });
 
+  it("says the note leaves the active collection and cannot be restored from the interface", async () => {
+    renderCard(makeBookNote());
+
+    const { confirmation } = await openDeleteConfirmation();
+
+    expect(confirmation).toHaveAccessibleDescription(deleteDialog.description);
+    expect(confirmation).not.toHaveTextContent(/кошик|неможливо скасувати/i);
+  });
+
   it("deletes the note once the confirmation is accepted", async () => {
     renderCard(makeBookNote());
 
-    await userEvent.click(screen.getByRole("button", { name: "Дії з нотаткою" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
-    const confirmation = await screen.findByRole("alertdialog");
-    await userEvent.click(within(confirmation).getByRole("button", { name: "Видалити" }));
+    const { confirmation } = await openDeleteConfirmation();
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
 
     await waitFor(() => expect(noteCall("DELETE")).toBeDefined());
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Нотатку видалено."));
+  });
+
+  it("sends a single DELETE when the confirmation is pressed twice", async () => {
+    const release = holdDelete();
+    renderCard(makeBookNote());
+    const { confirmation } = await openDeleteConfirmation();
+
+    await userEvent
+      .setup({ delay: null })
+      .dblClick(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    release();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(messages.notes.toast.deleted));
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      cancel: (confirmation: HTMLElement) =>
+        userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.cancel })),
+      how: "Скасувати",
+    },
+    { cancel: () => userEvent.keyboard("{Escape}"), how: "Escape" },
+  ])("returns focus to the actions menu when $how cancels the deletion", async ({ cancel }) => {
+    renderCard(makeBookNote());
+    const { actions, confirmation } = await openDeleteConfirmation();
+
+    await cancel(confirmation);
+
+    await waitFor(() => expect(actions).toHaveFocus());
+    expect(noteCall("DELETE")).toBeUndefined();
+  });
+
+  it("hands focus to the character context once the only note is deleted there", async () => {
+    const onLeave = vi.fn();
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-0", onLeave, showsBook: false }}
+        layout="list"
+        note={makeBookNote()}
+      />,
+    );
+    const { actions, confirmation } = await openDeleteConfirmation();
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
+    expect(actions).not.toHaveFocus();
+  });
+
+  it("keeps editing disabled with the reason shown while a spoiler note is still hidden", async () => {
+    renderCard(makeBookNote({ isSpoiler: true }));
+
+    await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+
+    const edit = await screen.findByRole("menuitem", { name: /^Редагувати/ });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    expect(within(edit).getByText(noteActions.hiddenTextReason)).toBeInTheDocument();
+  });
+
+  it("enables editing once the hidden text has been opened", async () => {
+    renderCard(makeBookNote({ isSpoiler: true }));
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.notes.card.spoilerGate.show }),
+    );
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+
+    const edit = await screen.findByRole("menuitem", { name: noteActions.edit });
+    expect(edit).not.toHaveAttribute("aria-disabled");
+    expect(within(edit).queryByText(noteActions.hiddenTextReason)).not.toBeInTheDocument();
+  });
+
+  it("leaves no separator between unlinking and deleting in a character profile", async () => {
+    renderWithProviders(
+      <NoteArchiveCard
+        characterContext={{ characterId: "character-1", onLeave: vi.fn(), showsBook: false }}
+        layout="list"
+        note={makeBookNote({ characters: makeCharacters(2) })}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+    const menu = await screen.findByRole("menu");
+
+    expect(within(menu).getAllByRole("separator")).toHaveLength(1);
+    expect(
+      inDocumentOrder({
+        delete: within(menu).getByRole("menuitem", { name: noteActions.delete }),
+        edit: within(menu).getByRole("menuitem", { name: noteActions.edit }),
+        separator: within(menu).getByRole("separator"),
+        unlink: within(menu).getByRole("menuitem", { name: noteActions.unlinkCharacter }),
+      }),
+    ).toEqual(["edit", "separator", "unlink", "delete"]);
   });
 });
 
@@ -698,7 +822,7 @@ describe("NoteArchiveCard linked characters", () => {
     const actions = screen.getByRole("button", { name: "Дії з нотаткою" });
     await userEvent.click(actions);
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Відвʼязати від персонажа" }),
+      await screen.findByRole("menuitem", { name: messages.notes.actions.unlinkCharacter }),
     );
     return { actions, confirmation: await screen.findByRole("alertdialog") };
   }
@@ -774,11 +898,11 @@ describe("NoteArchiveCard linked characters", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Дії з нотаткою" }));
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Відвʼязати від персонажа" }),
+      await screen.findByRole("menuitem", { name: messages.notes.actions.unlinkCharacter }),
     );
     const confirmation = await screen.findByRole("alertdialog");
     expect(noteCall("PATCH")).toBeUndefined();
-    await userEvent.click(within(confirmation).getByRole("button", { name: "Відвʼязати" }));
+    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
 
     await waitFor(() => expect(onLeave).toHaveBeenCalled());
     expect(patchBody()).toEqual({ characterIds: ["character-1"] });
@@ -803,7 +927,7 @@ describe("NoteArchiveCard linked characters", () => {
 
     await userEvent.click(actions);
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Відвʼязати від персонажа" }),
+      await screen.findByRole("menuitem", { name: messages.notes.actions.unlinkCharacter }),
     );
     await cancel(await screen.findByRole("alertdialog"));
 

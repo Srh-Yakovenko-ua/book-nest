@@ -509,6 +509,7 @@ export * from "./changelogListResponseDto";
 export * from "./changelogListResponseDtoEntriesItem";
 export * from "./changelogListResponseDtoEntriesItemCategory";
 export * from "./changeReadingStatusInputDto";
+export * from "./changeReadingStatusInputDtoConfirmedLossesItem";
 export * from "./changeReadingStatusInputDtoStatus";
 export * from "./characterAggregateFactsControllerListParams";
 export * from "./characterBundleDto";

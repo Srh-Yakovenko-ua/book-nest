@@ -1,32 +1,43 @@
 import type {
   BookView,
   ChangeReadingStatusInput,
-  Nullable,
   ReadingHistoryQuery,
   ReadingHistoryView,
+  ReadingLossField,
   UpdateReadingProgressInput,
 } from "@app/shared";
 
-import { ReadingStatusSchema } from "@app/shared";
+import {
+  isClosedReadingStatus,
+  READING_STATUS_ERROR_CODES,
+  ReadingStatusSchema,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
-import type { ReadingProgressEventData } from "../infrastructure/books.repository.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
-import { ValidationError } from "../../../core/exceptions/errors.js";
+import { ConflictError, ValidationError } from "../../../core/exceptions/errors.js";
 import { parseIsoDate } from "../../../core/iso-date.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
+import { isReadingChangeNoop } from "../domain/reading-change-noop.js";
 import { toReadingHistoryView } from "../domain/reading-history.mapper.js";
+import { listReadingLosses, listUnconfirmedLosses } from "../domain/reading-loss.js";
+import { buildProgressEvent } from "../domain/reading-progress-event.js";
 import { computeReadingProgressChange } from "../domain/reading-progress-transition.js";
-import { computeReadingStatusChange } from "../domain/reading-status-transition.js";
+import {
+  computeReadingStatusChange,
+  startsNewReadingCycle,
+} from "../domain/reading-status-transition.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
 import { BookViewAssembler } from "./book-view-assembler.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
 
 const PAGE_EXCEEDS_PAGES_MESSAGE = "Current page cannot exceed the page count";
 const PAGE_BELOW_PROGRESS_MESSAGE = "Current page cannot be lower than the saved progress";
+const UNCONFIRMED_LOSS_MESSAGE =
+  "This reading status change clears a saved rating or impression that was not confirmed";
 
 @Injectable()
 export class BookReadingService {
@@ -47,6 +58,9 @@ export class BookReadingService {
     const changeDate = input.date ?? (await this.userSettingsContextService.today(userId));
 
     await this.transactionRunner.run(async (tx) => {
+      if (isClosedReadingStatus(input.status)) {
+        await this.booksRepository.acquireUserQueueLock(userId, tx);
+      }
       await this.booksRepository.acquireBookLock(bookId, tx);
       const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId, tx);
 
@@ -58,8 +72,10 @@ export class BookReadingService {
         throw new ValidationError(PAGE_EXCEEDS_PAGES_MESSAGE);
       }
 
+      const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
       const patch = computeReadingStatusChange({
         currentPage: input.currentPage,
+        currentStatus,
         date: changeDate,
         existingStartedAt: book.readingProgress?.startedAt ?? null,
         hasExistingProgress: book.readingProgress !== null,
@@ -71,15 +87,25 @@ export class BookReadingService {
         targetStatus: input.status,
       });
 
+      if (isReadingChangeNoop({ currentStatus, patch, progress: book.readingProgress })) {
+        return;
+      }
+
+      assertLossesConfirmed({
+        confirmed: input.confirmedLosses ?? [],
+        losses: listReadingLosses({ existing: book.readingProgress, patch, requested: input }),
+      });
+
       await this.booksRepository.applyReadingChange(userId, bookId, patch, tx);
 
+      const opensNewCycle = startsNewReadingCycle({ currentStatus, targetStatus: input.status });
       await this.readingLifecycleCoordinator.apply(
         {
           bookId,
-          currentStatus: ReadingStatusSchema.parse(book.readingStatus),
+          currentStatus,
           date: changeDate,
           event: buildProgressEvent({
-            previousPage: book.readingProgress?.currentPage ?? 0,
+            previousPage: opensNewCycle ? 0 : (book.readingProgress?.currentPage ?? 0),
             resolvedPage: patch.progress.currentPage,
             updateDate: changeDate,
           }),
@@ -147,6 +173,9 @@ export class BookReadingService {
     const updateDate = input.updateDate ?? (await this.userSettingsContextService.today(userId));
 
     await this.transactionRunner.run(async (tx) => {
+      if (input.markAsFinished === true) {
+        await this.booksRepository.acquireUserQueueLock(userId, tx);
+      }
       await this.booksRepository.acquireBookLock(bookId, tx);
       const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId, tx);
 
@@ -208,8 +237,10 @@ export class BookReadingService {
   }): Promise<void> {
     await this.booksRepository.acquireBookLock(bookId, tx);
     const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId, tx);
+    const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
 
     const patch = computeReadingStatusChange({
+      currentStatus,
       date: startDate,
       existingStartedAt: book.readingProgress?.startedAt ?? null,
       hasExistingProgress: book.readingProgress !== null,
@@ -222,7 +253,7 @@ export class BookReadingService {
     await this.readingLifecycleCoordinator.apply(
       {
         bookId,
-        currentStatus: ReadingStatusSchema.parse(book.readingStatus),
+        currentStatus,
         date: startDate,
         event: null,
         existingStartedAt: book.readingProgress?.startedAt ?? null,
@@ -237,23 +268,19 @@ export class BookReadingService {
   }
 }
 
-function buildProgressEvent({
-  previousPage,
-  resolvedPage,
-  updateDate,
+function assertLossesConfirmed({
+  confirmed,
+  losses,
 }: {
-  previousPage: number;
-  resolvedPage: Nullable<number> | undefined;
-  updateDate: string;
-}): Nullable<ReadingProgressEventData> {
-  if (resolvedPage === null || resolvedPage === undefined) {
-    return null;
+  confirmed: readonly ReadingLossField[];
+  losses: readonly ReadingLossField[];
+}): void {
+  const unconfirmedLosses = listUnconfirmedLosses({ confirmed, losses });
+  if (unconfirmedLosses.length === 0) {
+    return;
   }
-
-  const pagesRead = resolvedPage - previousPage;
-  if (pagesRead <= 0) {
-    return null;
-  }
-
-  return { date: parseIsoDate(updateDate), page: resolvedPage, pagesRead };
+  throw new ConflictError(UNCONFIRMED_LOSS_MESSAGE, {
+    code: READING_STATUS_ERROR_CODES.UNCONFIRMED_LOSS,
+    details: { unconfirmedLosses },
+  });
 }

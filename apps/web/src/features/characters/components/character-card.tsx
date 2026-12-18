@@ -4,6 +4,7 @@ import type { BookCharacterRoleView, BookCharacterRosterItem, Nullable } from "@
 
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
+import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSpeciesLabel } from "@/features/species";
@@ -43,6 +45,8 @@ type CharacterCardProps = {
 
 export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProps) {
   const t = useTranslations("characters.card");
+  const tBookActions = useTranslations("characters.page.hub.books.actions");
+  const tToast = useTranslations("characters.toast");
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const tImportance = useTranslations("characters.importance");
   const tRole = useTranslations("characters.roleType");
@@ -77,10 +81,10 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
 
   function onToggleFavorite() {
     if (toggleFavorite.isPending) return;
-    toggleFavorite.mutate({
-      characterId: character.characterId,
-      isFavorite: !character.isFavorite,
-    });
+    toggleFavorite.mutate(
+      { characterId: character.characterId, isFavorite: !character.isFavorite },
+      { onError: () => toast.error(tToast("favoriteError")) },
+    );
   }
 
   return (
@@ -119,12 +123,16 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
               <DropdownMenuItem asChild>
                 <Link href={getCharacterEditPath({ bookId, characterId: character.characterId })}>
                   <UiIcon name="edit" size={16} />
-                  {t("edit")}
+                  {tBookActions("edit")}
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onUnlink(menuTriggerRef.current)}>
-                <UiIcon name="link" size={16} />
-                {t("unlink")}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => onUnlink(menuTriggerRef.current)}
+                variant="destructive"
+              >
+                <UiIcon name="book-x" size={16} />
+                {tBookActions("unlink")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FormSection } from "@/features/books";
@@ -66,6 +67,7 @@ export function CharacterImpressionCard({
                   ) : null}
                 </span>
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={onDelete} variant="destructive">
                 <UiIcon name="trash" size={14} />
                 {t("delete.menuItem")}

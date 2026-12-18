@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBookStoreLinks } from "@/features/books-to-buy";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 
 import { MarkBoughtForm } from "./mark-bought-form";
 
@@ -35,7 +36,10 @@ export function MarkBoughtDialog({ book, onOpenChange, onSuccess, open }: MarkBo
       }}
       open={open}
     >
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-md">
+      <DialogContent
+        className="max-h-[88vh] overflow-y-auto sm:max-w-md"
+        onOpenAutoFocus={focusFirstDialogField}
+      >
         {open ? (
           <MarkBoughtContent
             book={book}

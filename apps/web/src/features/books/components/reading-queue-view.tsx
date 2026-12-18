@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReadingQueueItemView } from "@app/shared";
+import type { BookView, Nullable, ReadingQueueItemView } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
@@ -39,6 +39,7 @@ import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
 import type { LibraryPresence } from "../api/use-library-presence";
+import type { QueueReadingIntent } from "../model/book-reading-action";
 import type { LibraryBookLabels } from "../model/library-book";
 
 import { useBookFacets } from "../api/use-book-facets";
@@ -63,6 +64,8 @@ import { useReadingQueueFilterChips } from "../model/use-reading-queue-filter-ch
 import { useReadingQueueQuery } from "../model/use-reading-queue-query";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { AddBookToQueueDialog } from "./add-book-to-queue-dialog";
+import { ChangeReadingStatusDialog } from "./change-reading-status-dialog";
+import { QueueRemovalConfirmDialog } from "./queue-removal-confirm-dialog";
 import { QueueSummaryCards, QueueSummaryCardsSkeleton } from "./queue-summary-cards";
 import { QueueVolumeBlock, QueueVolumeSkeleton } from "./queue-volume-block";
 import { ReadingQueueFilters } from "./reading-queue-filters";
@@ -72,6 +75,7 @@ import { ReadingQueueToolbar } from "./reading-queue-toolbar";
 import { SeriesOrderCheckBlock } from "./series-order-check-block";
 import { SeriesOrderCheckSkeleton } from "./series-order-check-skeleton";
 import { StartReadingDialog } from "./start-reading-dialog";
+import { UpdateReadingProgressDialog } from "./update-reading-progress-dialog";
 
 const SKELETON_COUNT = 6;
 
@@ -80,9 +84,9 @@ const QUEUE_EMPTY_HREF = {
   openLibrary: "/books",
 } as const;
 
-type StartTarget = {
-  id: string;
-  title: string;
+type QueueReadingTarget = {
+  book: BookView;
+  intent: QueueReadingIntent;
 };
 
 export function ReadingQueueView() {
@@ -107,7 +111,8 @@ export function ReadingQueueView() {
 
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
   const [addOpen, setAddOpen] = useState(false);
-  const [startTarget, setStartTarget] = useState<null | StartTarget>(null);
+  const [readingTarget, setReadingTarget] = useState<Nullable<QueueReadingTarget>>(null);
+  const [readingOpen, setReadingOpen] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -411,11 +416,12 @@ export function ReadingQueueView() {
               labels={labels}
               onDragCommit={commitDraggedOrder}
               onMove={handleMove}
-              onRemove={(item) => removeFromQueue.remove(item.book.id, item.position)}
+              onReadingAction={(item, intent) => {
+                setReadingTarget({ book: item.book, intent });
+                setReadingOpen(true);
+              }}
+              onRemove={(item) => removeFromQueue.request({ book: item.book })}
               onReorderLocal={reorderLocally}
-              onStartReading={(item) =>
-                setStartTarget({ id: item.book.id, title: item.book.title })
-              }
             />
           </RefreshingRegion>,
         );
@@ -475,11 +481,25 @@ export function ReadingQueueView() {
         queueItems={toQueuePickerItems(serverItems)}
       />
       <StartReadingDialog
-        book={startTarget}
-        onOpenChange={(open) => {
-          if (!open) setStartTarget(null);
-        }}
+        book={readingOpen && readingTarget?.intent === "start" ? readingTarget.book : null}
+        onOpenChange={setReadingOpen}
       />
+      {readingTarget?.intent === "resume" ? (
+        <ChangeReadingStatusDialog
+          book={readingTarget.book}
+          intent="resume"
+          onOpenChange={setReadingOpen}
+          open={readingOpen}
+        />
+      ) : null}
+      {readingTarget?.intent === "progress" ? (
+        <UpdateReadingProgressDialog
+          book={readingTarget.book}
+          onOpenChange={setReadingOpen}
+          open={readingOpen}
+        />
+      ) : null}
+      <QueueRemovalConfirmDialog {...removeFromQueue.confirmDialog} />
     </div>
   );
 }

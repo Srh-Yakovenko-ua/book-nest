@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
+import { Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -42,6 +43,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const copy = messages.readingQueue;
+const intents = messages.books.details.reading.intents;
 const stats = messages.readingQueue.stats;
 const filters = messages.common.filters;
 const pageRange = messages.books.library.filters.range;
@@ -360,7 +362,7 @@ describe("ReadingQueueView", () => {
     const article = await screen.findByRole("article");
     expect(within(article).queryByText(copy.item.readingNow)).not.toBeInTheDocument();
 
-    await userEvent.click(within(article).getByRole("button", { name: copy.item.startReading }));
+    await userEvent.click(within(article).getByRole("button", { name: intents.start }));
 
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("checkbox", { name: copy.start.removeLabel }));
@@ -842,5 +844,190 @@ describe("ReadingQueueView search debounce", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(1));
     await waitFor(() => expect(searchedQueries()).toEqual(["звич"]));
+  });
+});
+
+describe("ReadingQueueView removal", () => {
+  const plainItem = queueItemWith(1, { id: "book-1", title: "Звичайна" });
+  const prioritizedItem = queueItemWith(1, {
+    id: "book-1",
+    queuePriority: "high",
+    queuePriorityReason: "book_club",
+    title: "Пріоритетна",
+  });
+
+  function stubMutableQueue(initial: ReadingQueueItemView[]) {
+    let items = initial;
+    const fetchSpy = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/api/books/overview")) return Promise.resolve(respondToOverview());
+      if (url.includes("/api/reading-queue/summary")) {
+        return Promise.resolve(jsonResponse(summaryOf(items)));
+      }
+      if (url.includes("/api/reading-queue/volume-summary")) {
+        return Promise.resolve(jsonResponse(makeQueueVolumeSummary()));
+      }
+      if (url.includes("/api/reading-queue/series-order-issues")) {
+        return Promise.resolve(jsonResponse(issuesView()));
+      }
+      if (url.includes("/api/reading-queue") && method === "DELETE") {
+        items = items.filter((item) => !url.includes(item.book.id));
+        return Promise.resolve(jsonResponse(queueView(items)));
+      }
+      if (url.includes("/api/reading-queue") && method === "POST") {
+        items = initial;
+        return Promise.resolve(jsonResponse(queueView(items)));
+      }
+      if (url.includes("/api/reading-queue"))
+        return Promise.resolve(jsonResponse(queueView(items)));
+      if (url.includes("/api/genres")) return Promise.resolve(jsonResponse(genresFixture));
+      if (url.includes("/recent")) return Promise.resolve(jsonResponse([]));
+      if (
+        url.includes("/api/tags") ||
+        url.includes("/api/authors") ||
+        url.includes("/api/publishers")
+      ) {
+        return Promise.resolve(jsonResponse(emptyPage));
+      }
+      return Promise.reject(new Error(`unexpected ${method} ${url}`));
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    return fetchSpy;
+  }
+
+  function callsWith(fetchSpy: ReturnType<typeof stubMutableQueue>, method: string) {
+    return fetchSpy.mock.calls.filter(
+      ([url, init]) =>
+        String(url).includes("/api/reading-queue") &&
+        (init?.method ?? "GET").toUpperCase() === method,
+    );
+  }
+
+  async function chooseRemove(title: string) {
+    const article = await screen.findByRole("article");
+    await userEvent.click(
+      within(article).getByRole("button", {
+        name: copy.item.moreActions.replace("{title}", title),
+      }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: copy.item.remove }));
+  }
+
+  function queueWithToaster() {
+    return renderWithProviders(
+      <NuqsTestingAdapter hasMemory searchParams="">
+        <ReadingQueueView />
+        <Toaster />
+      </NuqsTestingAdapter>,
+    );
+  }
+
+  it("asks for confirmation before removing a book with priority settings", async () => {
+    const fetchSpy = stubMutableQueue([prioritizedItem]);
+    queueWithToaster();
+
+    await chooseRemove("Пріоритетна");
+
+    expect(
+      await screen.findByRole("alertdialog", { name: copy.remove.confirm.title }),
+    ).toBeInTheDocument();
+    expect(callsWith(fetchSpy, "DELETE")).toHaveLength(0);
+  });
+
+  it("removes a book with priority settings once the removal is confirmed", async () => {
+    const fetchSpy = stubMutableQueue([prioritizedItem]);
+    queueWithToaster();
+
+    await chooseRemove("Пріоритетна");
+    const confirm = await screen.findByRole("alertdialog", { name: copy.remove.confirm.title });
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: copy.remove.confirm.confirm }),
+    );
+
+    await waitFor(() => expect(callsWith(fetchSpy, "DELETE")).toHaveLength(1));
+    expect(await screen.findByText(copy.remove.toast)).toBeInTheDocument();
+  });
+
+  it("removes a book without priority settings at once and offers to return it", async () => {
+    const fetchSpy = stubMutableQueue([plainItem]);
+    queueWithToaster();
+
+    await chooseRemove("Звичайна");
+
+    expect(await screen.findByText(copy.remove.toast)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.remove.returnAction })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(callsWith(fetchSpy, "DELETE")).toHaveLength(1);
+  });
+
+  it("puts the book back in the queue from the toast", async () => {
+    const fetchSpy = stubMutableQueue([plainItem]);
+    queueWithToaster();
+
+    await chooseRemove("Звичайна");
+    await userEvent.click(await screen.findByRole("button", { name: copy.remove.returnAction }));
+
+    await waitFor(() => expect(callsWith(fetchSpy, "POST")).toHaveLength(1));
+    const [, init] = callsWith(fetchSpy, "POST")[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toMatchObject({ bookId: "book-1" });
+    expect(await screen.findByRole("link", { name: "Звичайна" })).toBeInTheDocument();
+  });
+});
+
+describe("ReadingQueueView stale start", () => {
+  it("shows the stale-start message and refreshes the queue to the server state", async () => {
+    const queuedBook = makeBookView({
+      id: "book-1",
+      isInReadingQueue: true,
+      readingStatus: "not_started",
+      title: "Перша книга",
+    });
+    const startedElsewhere = makeBookView({
+      id: "book-1",
+      isInReadingQueue: true,
+      readingStatus: "reading",
+      title: "Перша книга",
+    });
+    let staleStartSent = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.includes("/api/genres")) return Promise.resolve(jsonResponse(genresFixture));
+        if (url.includes("/start-reading") && method === "POST") {
+          staleStartSent = true;
+          return Promise.resolve(
+            jsonResponse(
+              { code: "READING_QUEUE_STALE_START", message: "Queue start is stale" },
+              409,
+            ),
+          );
+        }
+        if (url.includes("/api/reading-queue/summary")) {
+          return Promise.resolve(jsonResponse(summaryOf([{ book: queuedBook, position: 1 }])));
+        }
+        if (url.includes("/api/reading-queue/series-order-issues")) {
+          return Promise.resolve(jsonResponse(issuesView()));
+        }
+        if (url.includes("/api/reading-queue")) {
+          const book = staleStartSent ? startedElsewhere : queuedBook;
+          return Promise.resolve(jsonResponse(queueView([{ book, position: 1 }])));
+        }
+        return Promise.reject(new Error(`unexpected ${method} ${url}`));
+      }),
+    );
+
+    renderQueue();
+
+    const article = await screen.findByRole("article");
+    await userEvent.click(within(article).getByRole("button", { name: intents.start }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.start.confirm }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(copy.start.stale);
+    expect(await screen.findByText(copy.item.readingNow)).toBeInTheDocument();
   });
 });

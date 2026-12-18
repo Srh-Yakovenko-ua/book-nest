@@ -10,6 +10,16 @@ import { assertBookOwned } from "./assert-book-owned.js";
 export class BookAccessService {
   constructor(private readonly booksRepository: BooksRepository) {}
 
+  acquireReadingLock({
+    bookId,
+    client,
+  }: {
+    bookId: string;
+    client: Prisma.TransactionClient;
+  }): Promise<void> {
+    return this.booksRepository.acquireBookLock(bookId, client);
+  }
+
   assertOwned({
     bookId,
     notFoundCode,

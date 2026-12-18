@@ -5,6 +5,7 @@ import type { ReadingQueueItemView } from "@app/shared";
 import { Reorder, useDragControls } from "motion/react";
 import { useTranslations } from "next-intl";
 
+import type { QueueReadingIntent } from "../model/book-reading-action";
 import type { LibraryBook, LibraryBookLabels } from "../model/library-book";
 import type { ReadingQueueCard } from "../model/reading-queue-card";
 
@@ -20,9 +21,9 @@ type ReadingQueueListProps = {
   labels: LibraryBookLabels;
   onDragCommit: () => void;
   onMove: (items: ReadingQueueItemView[]) => void;
+  onReadingAction: (item: ReadingQueueItemView, intent: QueueReadingIntent) => void;
   onRemove: (item: ReadingQueueItemView) => void;
   onReorderLocal: (items: ReadingQueueItemView[]) => void;
-  onStartReading: (item: ReadingQueueItemView) => void;
 };
 
 export function ReadingQueueList({
@@ -33,9 +34,9 @@ export function ReadingQueueList({
   labels,
   onDragCommit,
   onMove,
+  onReadingAction,
   onRemove,
   onReorderLocal,
-  onStartReading,
 }: ReadingQueueListProps) {
   const t = useTranslations("readingQueue.item");
 
@@ -55,8 +56,8 @@ export function ReadingQueueList({
             onDragCommit={onDragCommit}
             onMoveDown={moveDown({ canMove, index, items, onMove })}
             onMoveUp={moveUp({ canMove, index, items, onMove })}
+            onReadingAction={(intent) => onReadingAction(item, intent)}
             onRemove={() => onRemove(item)}
-            onStartReading={() => onStartReading(item)}
             position={index + 1}
             queue={toReadingQueueCard(item.book, labels.ownershipLabel)}
             reorderLabel={t("reorderAria", { title: item.book.title })}
@@ -82,8 +83,8 @@ export function ReadingQueueList({
             }
             onMoveDown={moveDown({ canMove, index, items, onMove })}
             onMoveUp={moveUp({ canMove, index, items, onMove })}
+            onReadingAction={(intent) => onReadingAction(item, intent)}
             onRemove={() => onRemove(item)}
-            onStartReading={() => onStartReading(item)}
             position={filtered ? item.position : index + 1}
             queue={toReadingQueueCard(item.book, labels.ownershipLabel)}
           />
@@ -98,8 +99,8 @@ function DraggableQueueRow({
   onDragCommit,
   onMoveDown,
   onMoveUp,
+  onReadingAction,
   onRemove,
-  onStartReading,
   position,
   queue,
   reorderLabel,
@@ -109,8 +110,8 @@ function DraggableQueueRow({
   onDragCommit: () => void;
   onMoveDown?: () => void;
   onMoveUp?: () => void;
+  onReadingAction: (intent: QueueReadingIntent) => void;
   onRemove: () => void;
-  onStartReading: () => void;
   position: number;
   queue: ReadingQueueCard;
   reorderLabel: string;
@@ -133,8 +134,8 @@ function DraggableQueueRow({
         }
         onMoveDown={onMoveDown}
         onMoveUp={onMoveUp}
+        onReadingAction={onReadingAction}
         onRemove={onRemove}
-        onStartReading={onStartReading}
         position={position}
         queue={queue}
       />

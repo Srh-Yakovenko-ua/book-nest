@@ -3,8 +3,8 @@
 import type { ReadingStatus } from "@app/shared";
 
 import { ReadingStatusSchema } from "@app/shared";
-import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useProfileTimeZone } from "@/features/settings";
 import { readingStatuses } from "@/lib/book-status";
+import { formatDate } from "@/lib/format";
+import { todayIsoDay } from "@/lib/iso-day";
 
 import { StatusChipGroup } from "./status-chip-group";
 
@@ -25,7 +28,6 @@ const DEFAULT_READING_STATUS: ReadingStatus = "reading";
 
 type BookReadingStatusDialogProps = {
   bookCount: number;
-  defaultValue?: ReadingStatus;
   onConfirm: (readingStatus: ReadingStatus) => Promise<void>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -33,21 +35,27 @@ type BookReadingStatusDialogProps = {
 
 export function BookReadingStatusDialog({
   bookCount,
-  defaultValue,
   onConfirm,
   onOpenChange,
   open,
 }: BookReadingStatusDialogProps) {
   const t = useTranslations("books.library.readingStatusDialog");
   const tOptions = useTranslations("books.readingStatus.options");
-  const [value, setValue] = useState<ReadingStatus>(defaultValue ?? DEFAULT_READING_STATUS);
+  const locale = useLocale();
+  const today = todayIsoDay(useProfileTimeZone());
+  const [value, setValue] = useState<ReadingStatus>(DEFAULT_READING_STATUS);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const [wasOpen, setWasOpen] = useState(open);
 
-  useEffect(() => {
-    if (open) setValue(defaultValue ?? DEFAULT_READING_STATUS);
-  }, [open, defaultValue]);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setValue(DEFAULT_READING_STATUS);
+  }
 
   async function handleConfirm() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setIsSubmitting(true);
     try {
       await onConfirm(value);
@@ -55,6 +63,7 @@ export function BookReadingStatusDialog({
     } catch {
       return;
     } finally {
+      inFlight.current = false;
       setIsSubmitting(false);
     }
   }
@@ -79,6 +88,8 @@ export function BookReadingStatusDialog({
           }))}
           value={value}
         />
+        <p className="text-sm text-foreground">{t("date", { date: formatDate(today, locale) })}</p>
+        <p className="text-sm text-muted-foreground">{t("skipped")}</p>
         <DialogFooter>
           <Button disabled={isSubmitting} onClick={() => onOpenChange(false)} variant="secondary">
             {t("cancel")}

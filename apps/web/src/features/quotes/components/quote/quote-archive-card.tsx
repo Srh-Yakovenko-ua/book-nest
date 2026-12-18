@@ -47,15 +47,22 @@ export function QuoteArchiveCard({ layout = "archive", quote }: QuoteArchiveCard
   const bookHref = showsBook ? `/books/${quote.bookId}` : null;
   const fullView = useQuoteFullView();
   const [card, setCard] = useState<Nullable<HTMLElement>>(null);
+  const [hasOpenedFullView, setOpenedFullView] = useState(false);
+  const isTextHidden = quote.isSpoiler && !hasOpenedFullView;
+
+  function openFullView(trigger: HTMLButtonElement) {
+    setOpenedFullView(true);
+    fullView.openFrom(trigger);
+  }
 
   return (
     <article className={shell} ref={setCard}>
       <div className="flex shrink-0 items-start gap-2">
         {showsBook ? <QuoteBookHeader book={quote.book} /> : null}
-        <QuoteActions className="ml-auto" quote={quote} />
+        <QuoteActions className="ml-auto" isTextHidden={isTextHidden} quote={quote} />
       </div>
 
-      <QuoteBody fitTo={fitsBodyToCard ? card : null} onExpand={fullView.openFrom} quote={quote} />
+      <QuoteBody fitTo={fitsBodyToCard ? card : null} onExpand={openFullView} quote={quote} />
 
       <QuoteMeta isCompact quote={quote} />
 
@@ -63,7 +70,7 @@ export function QuoteArchiveCard({ layout = "archive", quote }: QuoteArchiveCard
         expandAction={
           <Button
             className="h-auto p-0"
-            onClick={(event) => fullView.openFrom(event.currentTarget)}
+            onClick={(event) => openFullView(event.currentTarget)}
             size="sm"
             variant="link"
           >

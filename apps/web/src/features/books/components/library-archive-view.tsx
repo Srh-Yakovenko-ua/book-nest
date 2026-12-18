@@ -1,6 +1,6 @@
 "use client";
 
-import type { MediaView, Nullable } from "@app/shared";
+import type { BulkActionResult, MediaView, Nullable } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { motion, useReducedMotion } from "motion/react";
@@ -29,12 +29,14 @@ import type { LibraryPresence } from "../api/use-library-presence";
 import type {
   LibraryActions,
   PendingBookAction,
-  PendingBookActionType,
+  TargetedBookActionType,
 } from "../model/book-card-actions";
 import type { LibraryBook, LibraryBookLinkComponent } from "../model/library-book";
 import type { LibraryViewMode } from "../model/library-query";
 import type { LibraryInvalidRange } from "../model/use-library-query";
 
+import { bulkActionOutcome, targetBookIds, toBookActionTarget } from "../model/book-card-actions";
+import { libraryArrival } from "../model/library-arrival";
 import { useLibrarySelectionStore } from "../model/selection-store";
 import { BookActionDialogs } from "./book-action-dialogs";
 import { BookCardActions } from "./book-card-actions";
@@ -126,6 +128,10 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
+
+  useEffect(() => {
+    if (libraryArrival.consumeHeadingFocus()) resultsHeadingRef.current?.focus();
+  }, []);
   const [pending, setPending] = useState<null | PendingBookAction>(null);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const clearSelection = useLibrarySelectionStore((state) => state.clear);
@@ -244,6 +250,7 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
 
       <BookActionDialogs
         actions={actions}
+        knownOwnership={new Map(books.map((book) => [book.id, book.ownershipStatus] as const))}
         onClearSelection={clearSelection}
         onClose={() => setPending(null)}
         pending={pending}
@@ -711,18 +718,28 @@ function LibrarySelectionBar({
   const selectedIds = useLibrarySelectionStore((state) => state.selectedIds);
   const clearSelection = useLibrarySelectionStore((state) => state.clear);
 
-  const selectedBookIds = books.filter((book) => selectedIds.has(book.id)).map((book) => book.id);
+  const selectedBooks = books.filter((book) => selectedIds.has(book.id));
+  const selectedBookIds = selectedBooks.map((book) => book.id);
+  const target = toBookActionTarget(selectedBooks);
 
-  function runBulk(action: () => Promise<void>) {
-    if (blocked) return;
-    void action()
-      .then(() => clearSelection())
+  function runNow(run: (bookIds: readonly string[]) => Promise<BulkActionResult>) {
+    if (blocked || target === null) return;
+    const bookIds = targetBookIds(target);
+    void run(bookIds)
+      .then((result) => {
+        if (bulkActionOutcome({ requested: bookIds.length, result }) === "all") clearSelection();
+      })
       .catch(() => {});
   }
 
-  function openBulkDialog(type: PendingBookActionType) {
-    if (blocked) return;
-    onOpenDialog({ bookIds: selectedBookIds, clearSelectionOnSuccess: true, type });
+  function openDialog(type: TargetedBookActionType) {
+    if (blocked || target === null) return;
+    onOpenDialog({ target, type });
+  }
+
+  function openReadingDialog() {
+    if (blocked || target === null) return;
+    onOpenDialog({ intent: "editStatus", target, type: "reading" });
   }
 
   return (
@@ -736,17 +753,17 @@ function LibrarySelectionBar({
           count={selectedBookIds.length}
           disabled={blocked}
           onAddFavorite={() =>
-            runBulk(() => actions.onSetFavorite({ bookIds: selectedBookIds, isFavorite: true }))
+            runNow((bookIds) => actions.onSetFavorite({ bookIds, isFavorite: true }))
           }
-          onAddTags={() => openBulkDialog("tags")}
-          onAddToList={() => openBulkDialog("list")}
-          onAddToQueue={() => runBulk(() => actions.onAddToQueue(selectedBookIds))}
-          onChangeOwnership={() => openBulkDialog("ownership")}
-          onChangeReadingStatus={() => openBulkDialog("readingStatus")}
+          onAddTags={() => openDialog("tags")}
+          onAddToList={() => openDialog("list")}
+          onAddToQueue={() => runNow(actions.onAddToQueue)}
+          onChangeOwnership={() => openDialog("ownership")}
+          onChangeReadingStatus={openReadingDialog}
           onClear={clearSelection}
-          onDelete={() => openBulkDialog("delete")}
+          onDelete={() => openDialog("delete")}
           onRemoveFavorite={() =>
-            runBulk(() => actions.onSetFavorite({ bookIds: selectedBookIds, isFavorite: false }))
+            runNow((bookIds) => actions.onSetFavorite({ bookIds, isFavorite: false }))
           }
         />
       ) : null}

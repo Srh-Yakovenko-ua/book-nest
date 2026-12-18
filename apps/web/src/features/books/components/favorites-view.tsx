@@ -21,24 +21,15 @@ import type { LibraryActions } from "../model/book-card-actions";
 import type { LibraryBook } from "../model/library-book";
 import type { LibraryScope } from "../model/library-query";
 
-import {
-  useBulkAddTags,
-  useBulkAddToList,
-  useBulkAddToReadingQueue,
-  useBulkDeleteBooks,
-  useBulkOwnershipStatus,
-  useBulkReadingStatus,
-  useBulkSetFavorite,
-  useToggleFavorite,
-} from "../api/use-book-actions";
+import { useToggleFavorite } from "../api/use-book-actions";
 import { useBookFacets } from "../api/use-book-facets";
 import { useLibraryBooks } from "../api/use-books";
 import { useFavoritesSummary } from "../api/use-favorites-summary";
 import { useLibraryPresence } from "../api/use-library-presence";
 import { useLibraryQuickCounts } from "../api/use-library-quick-counts";
-import { useRemoveFromQueue } from "../api/use-reading-queue";
 import { useSelectedTagsLookup } from "../api/use-tags-search";
 import { useFavoritesSummaryCards } from "../hooks/use-favorites-summary-cards";
+import { useLibraryActions } from "../hooks/use-library-actions";
 import { useLibraryBookLabels } from "../hooks/use-library-book-labels";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { toLibraryBook } from "../model/library-book";
@@ -84,15 +75,8 @@ export function FavoritesView() {
   const resultsRegionRef = useRef<HTMLDivElement>(null);
   const bookLabels = useLibraryBookLabels();
 
+  const libraryActions = useLibraryActions();
   const toggleFavorite = useToggleFavorite();
-  const setFavorite = useBulkSetFavorite();
-  const changeReadingStatus = useBulkReadingStatus();
-  const changeOwnership = useBulkOwnershipStatus();
-  const addToList = useBulkAddToList();
-  const addTags = useBulkAddTags();
-  const addToQueue = useBulkAddToReadingQueue();
-  const removeFromQueue = useRemoveFromQueue();
-  const deleteBooks = useBulkDeleteBooks();
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
   const authorNameById = new Map(
@@ -177,19 +161,6 @@ export function FavoritesView() {
     retryList();
   }
 
-  async function runWithToast<TResult>(
-    action: () => Promise<TResult>,
-    successMessage: ((result: TResult) => string) | string,
-  ) {
-    try {
-      const result = await action();
-      toast.success(typeof successMessage === "string" ? successMessage : successMessage(result));
-    } catch (error) {
-      toast.error(t("toast.error"));
-      throw error;
-    }
-  }
-
   async function restoreFavorite(id: string) {
     try {
       await toggleFavorite.mutateAsync({ id, isFavorite: true });
@@ -215,28 +186,7 @@ export function FavoritesView() {
   }
 
   const actions: LibraryActions = {
-    onAddTags: (input) => runWithToast(() => addTags.mutateAsync(input), t("toast.tagsAdded")),
-    onAddToList: (input) =>
-      runWithToast(() => addToList.mutateAsync(input), t("toast.addedToList")),
-    onAddToQueue: (bookIds) =>
-      runWithToast(() => addToQueue.mutateAsync(bookIds), t("toast.queueAdded")),
-    onChangeOwnership: (input) =>
-      runWithToast(() => changeOwnership.mutateAsync(input), t("toast.ownershipChanged")),
-    onChangeReadingStatus: (input) =>
-      runWithToast(() => changeReadingStatus.mutateAsync(input), t("toast.readingStatusChanged")),
-    onDelete: (bookIds) =>
-      runWithToast(
-        () => deleteBooks.mutateAsync(bookIds),
-        ({ affected }) => t("toast.deleted", { count: affected }),
-      ),
-    onEdit: (bookId) => router.push(`/books/${bookId}/edit`),
-    onRemoveFromQueue: (id) =>
-      runWithToast(() => removeFromQueue.mutateAsync(id), t("toast.queueRemoved")),
-    onSetFavorite: (input) =>
-      runWithToast(
-        () => setFavorite.mutateAsync(input),
-        input.isFavorite ? t("toast.favoriteAdded") : t("toast.favoriteRemoved"),
-      ),
+    ...libraryActions,
     onToggleFavorite: (input) => void toggleFavoriteWithUndo(input),
   };
 

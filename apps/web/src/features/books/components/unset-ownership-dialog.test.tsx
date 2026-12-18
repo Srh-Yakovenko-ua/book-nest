@@ -52,6 +52,11 @@ beforeEach(() => {
         jsonResponse(pageBody(Number(url.searchParams.get("pageNumber") ?? 1))),
       );
     }
+    if (url.pathname === "/api/books/book-a/ownership/mark-owned" && method === "POST") {
+      return Promise.resolve(
+        jsonResponse(makeBookView({ id: "book-a", ownershipStatus: "owned", title: "Дюна" })),
+      );
+    }
     if (url.pathname === "/api/books/bulk/ownership-status") {
       return Promise.resolve(jsonResponse({ affected: 2 }));
     }
@@ -115,6 +120,23 @@ describe("UnsetOwnershipDialog", () => {
     expect(within(statusGroup).queryByRole("radio", { name: "Позичена у когось" })).toBeNull();
     expect(within(statusGroup).queryByRole("radio", { name: "Видана комусь" })).toBeNull();
     expect(within(statusGroup).queryByRole("radio", { name: "Не вказано" })).toBeNull();
+    expect(within(statusGroup).queryByRole("radio", { name: "У дорозі" })).toBeNull();
+  });
+
+  it("sends a single selected book through its own ownership command, not the bulk endpoint", async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(<UnsetOwnershipDialog onOpenChange={onOpenChange} open />);
+    await screen.findByText("Дюна");
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Дюна" }));
+    await screen.findByText("Вибрано книг: 1");
+    await userEvent.click(screen.getByRole("button", { name: "Призначити статус" }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    const writePaths = fetchMock.mock.calls
+      .filter(([, init]) => String(init?.method ?? "GET").toUpperCase() !== "GET")
+      .map(([input]) => new URL(String(input), "http://localhost").pathname);
+    expect(writePaths).toEqual(["/api/books/book-a/ownership/mark-owned"]);
   });
 
   it("does not claim every book has a status before the search has answered", async () => {

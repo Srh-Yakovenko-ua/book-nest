@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import type { ReadingFormIntent } from "@/features/books";
 import type { LibraryBook } from "@/features/books/model/library-book";
 
 import { UiIcon } from "@/components/icons";
@@ -19,8 +20,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { useUpdateBook } from "@/features/books";
+import { useUpdateBook } from "@/features/books/api/use-update-book";
 import { BookRow } from "@/features/books/components/book-row";
+import { READING_INTENT_PRESENTATION } from "@/features/books/model/book-reading-action";
 import { Link } from "@/i18n/navigation";
 import { formatDate, formatDateLong } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,7 @@ import type {
   SeriesLibraryBookLabels,
   SeriesLoanContext,
   SeriesPersonalState,
+  SeriesReadingTarget,
   SeriesStartTarget,
 } from "../model/series-library-book";
 
@@ -51,9 +54,11 @@ type SeriesBookCardProps = {
   activeProgressBookId: null | string;
   book: SeriesBookView;
   isNextInOrder: boolean;
+  onChangeReading: (target: SeriesReadingTarget) => void;
   onStartReading: (target: SeriesStartTarget) => void;
   onUpdateProgress: (bookId: string) => void;
   seriesAuthors: SeriesDetailsView["authors"];
+  seriesName: string;
   seriesPublishers: SeriesDetailsView["publishers"];
 };
 
@@ -61,9 +66,11 @@ export function SeriesBookCard({
   activeProgressBookId,
   book,
   isNextInOrder,
+  onChangeReading,
   onStartReading,
   onUpdateProgress,
   seriesAuthors,
+  seriesName,
   seriesPublishers,
 }: SeriesBookCardProps) {
   const t = useTranslations("series.details.row");
@@ -95,8 +102,8 @@ export function SeriesBookCard({
   const deliveryContext = seriesBookDeliveryContext(book);
   const routeState = seriesBookRouteState({ isNextInOrder, readingStatus: book.readingStatus });
   const primaryAction = seriesBookPrimaryAction({
+    isInReadingQueue: book.isInReadingQueue,
     isNextInOrder,
-    ownershipStatus: book.ownershipStatus,
     readingStatus: book.readingStatus,
   });
   const favoriteLabel = book.isFavorite
@@ -127,6 +134,9 @@ export function SeriesBookCard({
                 action={primaryAction}
                 historyHref={`/books/${book.id}?tab=history`}
                 isProgressPending={activeProgressBookId === book.id}
+                onChangeReading={(intent) =>
+                  onChangeReading({ id: book.id, intent, title: book.title })
+                }
                 onStartReading={() => onStartReading({ id: book.id, title: book.title })}
                 onUpdateProgress={() => onUpdateProgress(book.id)}
               />
@@ -198,12 +208,15 @@ export function SeriesBookCard({
       />
 
       <RemoveBookFromSeriesDialog
+        bookTitle={book.title}
         isRemoving={removeFromSeries.isPending}
         onConfirm={onConfirmRemove}
         onOpenChange={(open) => {
           if (!open && !removeFromSeries.isPending) setRemoveOpen(false);
         }}
         open={removeOpen}
+        partNumber={book.partNumber}
+        seriesName={seriesName}
       />
     </>
   );
@@ -233,19 +246,22 @@ function SeriesBookPrimaryActionButton({
   action,
   historyHref,
   isProgressPending,
+  onChangeReading,
   onStartReading,
   onUpdateProgress,
 }: {
   action: SeriesBookPrimaryAction;
   historyHref: string;
   isProgressPending: boolean;
+  onChangeReading: (intent: ReadingFormIntent) => void;
   onStartReading: () => void;
   onUpdateProgress: () => void;
 }) {
   const t = useTranslations("series.details.row");
   const tReading = useTranslations("books.details.reading");
+  const tIntents = useTranslations("books.details.reading.intents");
 
-  if (action === "history") {
+  if (action.kind === "history") {
     return (
       <Button asChild size="sm" variant="outline">
         <Link href={historyHref}>
@@ -256,11 +272,21 @@ function SeriesBookPrimaryActionButton({
     );
   }
 
-  if (action === "start") {
+  if (action.kind === "queueStart") {
     return (
       <Button onClick={onStartReading} size="sm">
-        <UiIcon name="book" size={14} />
-        {tReading("startCta")}
+        <UiIcon name={READING_INTENT_PRESENTATION.start.icon} size={14} />
+        {tIntents("start")}
+      </Button>
+    );
+  }
+
+  if (action.kind === "reading") {
+    const { intent } = action;
+    return (
+      <Button onClick={() => onChangeReading(intent)} size="sm">
+        <UiIcon name={READING_INTENT_PRESENTATION[intent].icon} size={14} />
+        {tIntents(intent)}
       </Button>
     );
   }

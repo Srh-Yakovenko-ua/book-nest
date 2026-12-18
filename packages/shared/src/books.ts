@@ -229,7 +229,18 @@ export const ReadingProgressInputSchema = z
   })
   .optional();
 
+export const ReadingLossFieldSchema = z.enum(["rating", "impression"]);
+
+export type ReadingLossField = z.infer<typeof ReadingLossFieldSchema>;
+
+export const READING_STATUS_ERROR_CODES = {
+  UNCONFIRMED_LOSS: "READING_STATUS_UNCONFIRMED_LOSS",
+} as const;
+
+export type ReadingStatusErrorCode = ValueOf<typeof READING_STATUS_ERROR_CODES>;
+
 export const ChangeReadingStatusInputSchema = z.object({
+  confirmedLosses: z.array(ReadingLossFieldSchema).optional(),
   currentPage: ReadingCurrentPageSchema.optional(),
   date: notInFutureDate("Date must not be in the future").optional(),
   impression: ReadingImpressionSchema.nullable().optional(),

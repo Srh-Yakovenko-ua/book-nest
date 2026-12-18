@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -106,20 +105,19 @@ export function ManageTimelineRow({
               {t("setDefault")}
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={timeline.isDefault || isBusy}
-            onSelect={() => onDelete(timeline)}
-            variant="destructive"
-          >
-            <UiIcon name="trash" size={16} />
-            {t("delete")}
-          </DropdownMenuItem>
-          {timeline.isDefault ? (
-            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-              {t("deleteDefaultHint")}
-            </DropdownMenuLabel>
-          ) : null}
+          {timeline.isDefault ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={isBusy}
+                onSelect={() => onDelete(timeline)}
+                variant="destructive"
+              >
+                <UiIcon name="trash" size={16} />
+                {t("delete")}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </li>

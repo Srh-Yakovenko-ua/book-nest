@@ -16,7 +16,6 @@ import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { Button } from "@/components/ui/button";
 import { BOOK_CREATE_PATH, useLibraryPresence } from "@/features/books";
-import { useAddToReadingQueue } from "@/features/books/api/use-reading-queue";
 import { useGenres } from "@/features/genres";
 import { ListGoalCard } from "@/features/reading-goals";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -28,11 +27,7 @@ import type { ListBookItemProps } from "../model/list-book-item";
 import type { ListDetailEmptyReason, ListDetailQueryState } from "../model/list-detail-query";
 
 import { useDeleteList } from "../api/use-delete-list";
-import { useDuplicateList } from "../api/use-duplicate-list";
-import {
-  useSetListBookReadingStatus,
-  useToggleListBookFavorite,
-} from "../api/use-list-book-actions";
+import { useToggleListBookFavorite } from "../api/use-list-book-actions";
 import { useListFacets } from "../api/use-list-facets";
 import {
   useAddBooksToList,
@@ -43,7 +38,7 @@ import {
 import { useListOverview } from "../api/use-list-overview";
 import { useListRelated } from "../api/use-list-related";
 import { LIST_BOOK_SORT_DEFAULT } from "../model/list-book-sort";
-import { canReorderListDetail, listBookReorder } from "../model/list-reorder";
+import { listBookReorder } from "../model/list-reorder";
 import { useListSelectionStore } from "../model/list-selection-store";
 import { useListBookDrag } from "../model/use-list-book-drag";
 import { useListDetailChips } from "../model/use-list-detail-chips";
@@ -129,11 +124,8 @@ export function ListDetailsView({
   const removeBook = useRemoveBookFromList(id);
   const moveBook = useMoveListBook(id);
   const moveBookToPosition = useMoveListBookToPosition(id);
-  const setReadingStatus = useSetListBookReadingStatus(id);
   const toggleFavorite = useToggleListBookFavorite(id);
-  const addToQueue = useAddToReadingQueue();
   const deleteList = useDeleteList(id);
-  const duplicateList = useDuplicateList(id);
 
   const [addBooksOpen, setAddBooksOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -210,13 +202,10 @@ export function ListDetailsView({
   const isTrueEmpty = isListEmpty && !listQuery.hasActiveCriteria;
   const isListView = listQuery.state.view === "list";
   const showPosition = listQuery.state.sort === LIST_BOOK_SORT_DEFAULT;
-  const canReorder = canReorderListDetail({ isFetching, state: listQuery.state });
   const pendingBookIds = new Set(
     [
       removeBook.isPending ? removeBook.variables : undefined,
       moveBookToPosition.isPending ? moveBookToPosition.variables.bookId : undefined,
-      setReadingStatus.isPending ? setReadingStatus.variables.bookId : undefined,
-      addToQueue.isPending ? addToQueue.variables.bookId : undefined,
     ].flatMap((bookId) => (bookId === undefined ? [] : [bookId])),
   );
   const editListCard: CustomListCard = {
@@ -276,26 +265,6 @@ export function ListDetailsView({
     );
   }
 
-  function handleAddToQueue(book: ListBookView) {
-    addToQueue.mutate(
-      { bookId: book.id, placement: "end" },
-      {
-        onError: () => toast.error(t("toast.error")),
-        onSuccess: () => toast.success(t("toast.addedToQueue")),
-      },
-    );
-  }
-
-  function handleStartReading(book: ListBookView) {
-    setReadingStatus.mutate(
-      { bookId: book.id, readingStatus: "reading" },
-      {
-        onError: () => toast.error(t("toast.error")),
-        onSuccess: () => toast.success(t("toast.startedReading")),
-      },
-    );
-  }
-
   function handleDelete() {
     deleteList.mutate(undefined, {
       onError: () => toast.error(tManage("error")),
@@ -306,27 +275,21 @@ export function ListDetailsView({
     });
   }
 
-  function handleDuplicate() {
-    duplicateList.mutate(undefined, {
-      onError: () => toast.error(tManage("error")),
-      onSuccess: (created) => {
-        toast.success(tManage("duplicated"));
-        router.push(`/lists/${created.id}`);
-      },
-    });
-  }
-
   function itemProps(book: ListBookView): ListBookItemProps {
-    const reorder = listBookReorder({ bookCount, canReorder, position: book.position });
+    const reorder = listBookReorder({
+      bookCount,
+      isFetching,
+      position: book.position,
+      state: listQuery.state,
+    });
     return {
       book,
       drag: reorder.kind === "movable" ? buildDrag(book) : undefined,
       isPending: pendingBookIds.has(book.id),
       labels,
-      onAddToQueue: () => handleAddToQueue(book),
+      listId: id,
       onMove: (direction) => handleMove(book, direction),
       onRemove: () => handleRemove(book),
-      onStartReading: () => handleStartReading(book),
       onToggleFavorite: () =>
         toggleFavorite.mutate(
           { bookId: book.id, isFavorite: !book.isFavorite },
@@ -396,12 +359,11 @@ export function ListDetailsView({
     <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2 lg:gap-8">
       <ListDetailsHeader
         description={firstPage.description}
-        isDuplicating={duplicateList.isPending}
         isListEmpty={isListEmpty}
+        listId={id}
         name={firstPage.name}
         onAddBooks={() => setAddBooksOpen(true)}
         onDelete={() => setDeleteOpen(true)}
-        onDuplicate={handleDuplicate}
         onEdit={() => setEditOpen(true)}
         previewCovers={firstPage.previewCovers}
         titleRef={titleRef}

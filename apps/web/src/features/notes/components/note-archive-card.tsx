@@ -3,7 +3,7 @@
 import type { NoteView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -22,7 +22,7 @@ import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { DeleteNoteDialog } from "./delete-note-dialog";
 import { NoteActionsMenu } from "./note-actions-menu";
-import { NOTE_CARD_HINT_LAYER, NOTE_CARD_LAYOUT } from "./note-card-layout";
+import { NOTE_CARD_FOCUS_TARGET, NOTE_CARD_HINT_LAYER, NOTE_CARD_LAYOUT } from "./note-card-layout";
 import { NoteCategoryBadge } from "./note-category-badge";
 import { NoteCharacterChips } from "./note-character-chips";
 import { NoteEntityHeader } from "./note-entity-header";
@@ -42,18 +42,28 @@ export type NoteCardCharacterContext = {
 
 type NoteArchiveCardProps = {
   characterContext?: NoteCardCharacterContext;
+  deleteFocusFallbackRef?: RefObject<Nullable<HTMLElement>>;
   layout: NoteCardLayout;
   note: NoteView;
 };
 
-export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveCardProps) {
+export function NoteArchiveCard({
+  characterContext,
+  deleteFocusFallbackRef,
+  layout,
+  note,
+}: NoteArchiveCardProps) {
   const t = useTranslations("notes");
   const tCategories = useTranslations("notes.categories");
   const [isEditOpen, setEditOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [isUnlinkOpen, setUnlinkOpen] = useState(false);
+  const [hasOpenedHiddenText, setOpenedHiddenText] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<Nullable<HTMLButtonElement>>(null);
   const isUnlinkConfirmedRef = useRef(false);
+  const isDeleteSubmittingRef = useRef(false);
+  const deletedFocusTargetRef = useRef<Nullable<Element>>(null);
   const titleId = useId();
 
   const toggles = useNoteToggles(note);
@@ -69,20 +79,48 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
     characterContext !== undefined && linkedIds.includes(characterContext.characterId);
   const category = noteCategoryLabel(note, (value) => tCategories(value));
   const isTitleBesideActions = !hasEntityHeader && category === null;
+  const isTextHidden = note.isSpoiler && !hasOpenedHiddenText;
+
+  function openHiddenText(trigger: HTMLButtonElement) {
+    setOpenedHiddenText(true);
+    fullView.openFrom(trigger);
+  }
 
   async function onConfirmDelete() {
-    if (deleteNote.isPending) return;
+    if (isDeleteSubmittingRef.current) return;
+    isDeleteSubmittingRef.current = true;
+    deletedFocusTargetRef.current = neighbourNoteControl(articleRef.current);
     try {
       await deleteNote.mutateAsync(note);
       toast.success(t("toast.deleted"));
       setDeleteOpen(false);
     } catch {
+      deletedFocusTargetRef.current = null;
+      isDeleteSubmittingRef.current = false;
       toast.error(t("toast.deleteError"));
     }
   }
 
+  function returnFocusAfterDeleteDialog(event: Event) {
+    event.preventDefault();
+    if (!isDeleteSubmittingRef.current) {
+      menuTriggerRef.current?.focus();
+      return;
+    }
+    const neighbour = deletedFocusTargetRef.current;
+    if (neighbour instanceof HTMLElement && neighbour.isConnected) {
+      neighbour.focus();
+      return;
+    }
+    if (characterContext !== undefined) {
+      characterContext.onLeave();
+      return;
+    }
+    deleteFocusFallbackRef?.current?.focus({ preventScroll: true });
+  }
+
   async function onConfirmUnlink() {
-    if (characterContext === undefined || unlinkNote.isPending) return;
+    if (characterContext === undefined || isUnlinkConfirmedRef.current) return;
     isUnlinkConfirmedRef.current = true;
     try {
       await unlinkNote.mutateAsync({
@@ -121,7 +159,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
   );
 
   return (
-    <article className={NOTE_CARD_LAYOUT[layout].shell}>
+    <article className={NOTE_CARD_LAYOUT[layout].shell} ref={articleRef}>
       <div className="flex min-w-0 items-start gap-2">
         <div className="flex min-h-8 min-w-0 flex-1 flex-col items-start justify-center gap-2">
           {hasEntityHeader ? <NoteEntityHeader entity={entity} placement="card" /> : null}
@@ -168,6 +206,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
             </Button>
           </TooltipHint>
           <NoteActionsMenu
+            isTextHidden={isTextHidden}
             onDelete={() => setDeleteOpen(true)}
             onEdit={entity === null ? null : () => setEditOpen(true)}
             onUnlink={canUnlink ? () => setUnlinkOpen(true) : undefined}
@@ -179,7 +218,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
       {isTitleBesideActions ? null : openTrigger}
 
       {note.isSpoiler ? (
-        <NoteSpoilerGate entityType={note.entityType} layout={layout} onOpen={fullView.openFrom} />
+        <NoteSpoilerGate entityType={note.entityType} layout={layout} onOpen={openHiddenText} />
       ) : (
         <NotePreview
           layout={layout}
@@ -220,6 +259,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
         <NoteFormDialog
           onOpenChange={setEditOpen}
           open={isEditOpen}
+          returnFocusRef={menuTriggerRef}
           target={{
             context:
               characterContext === undefined
@@ -234,6 +274,7 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
 
       <DeleteNoteDialog
         isDeleting={deleteNote.isPending}
+        onCloseAutoFocus={returnFocusAfterDeleteDialog}
         onConfirm={() => void onConfirmDelete()}
         onOpenChange={(open) => {
           if (!open && !deleteNote.isPending) setDeleteOpen(false);
@@ -254,4 +295,10 @@ export function NoteArchiveCard({ characterContext, layout, note }: NoteArchiveC
       )}
     </article>
   );
+}
+
+function neighbourNoteControl(article: Nullable<HTMLElement>): Nullable<Element> {
+  const item = article?.closest("li");
+  const neighbour = item?.nextElementSibling ?? item?.previousElementSibling ?? null;
+  return neighbour?.querySelector(NOTE_CARD_FOCUS_TARGET) ?? null;
 }

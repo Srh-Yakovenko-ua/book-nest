@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { toast } from "sonner";
 
 import { useRestoreCharacter } from "../api/use-restore-character";
@@ -10,6 +11,7 @@ export function useDeleteCharacterWithUndo() {
   const t = useTranslations("characters.toast");
   const softDelete = useSoftDeleteCharacter();
   const restore = useRestoreCharacter();
+  const inFlightRef = useRef(false);
 
   async function restoreWithFeedback(characterId: string) {
     try {
@@ -27,6 +29,8 @@ export function useDeleteCharacterWithUndo() {
     } catch {
       toast.error(t("deleteError"));
       return;
+    } finally {
+      inFlightRef.current = false;
     }
     onDeleted?.();
     toast(t("deleted"), {
@@ -38,6 +42,8 @@ export function useDeleteCharacterWithUndo() {
   }
 
   function deleteWithUndo(characterId: string, onDeleted?: () => void) {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     void softDeleteAndOfferUndo(characterId, onDeleted);
   }
 

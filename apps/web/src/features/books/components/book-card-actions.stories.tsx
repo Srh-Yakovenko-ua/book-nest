@@ -13,15 +13,15 @@ import { BookCardActions } from "./book-card-actions";
 const fallbackStatus = statusEntry(readingStatuses, "not_started", "Не почато");
 
 const noopActions: LibraryActions = {
-  onAddTags: async () => {},
-  onAddToList: async () => {},
-  onAddToQueue: async () => {},
-  onChangeOwnership: async () => {},
-  onChangeReadingStatus: async () => {},
-  onDelete: async () => {},
+  onAddTags: async () => ({ affected: 0 }),
+  onAddToList: async () => ({ affected: 0 }),
+  onAddToQueue: async () => ({ affected: 0 }),
+  onChangeOwnership: async () => ({ affected: 0 }),
+  onChangeReadingStatus: async () => ({ affected: 0 }),
+  onDelete: async () => ({ affected: 0 }),
   onEdit: () => {},
   onRemoveFromQueue: async () => {},
-  onSetFavorite: async () => {},
+  onSetFavorite: async () => ({ affected: 0 }),
   onToggleFavorite: () => {},
 };
 
@@ -65,7 +65,8 @@ export const NotStarted: Story = {
       expect(menu.getByRole("menuitem", { name: "Почати читати" })).toBeVisible(),
     );
     await expect(menu.getByRole("menuitem", { name: "Позначити як прочитану" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Додати в чергу читання" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Змінити статус читання" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Додати до черги читання" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Редагувати" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Видалити" })).toBeVisible();
   },
@@ -76,9 +77,11 @@ export const Reading: Story = {
   play: async ({ canvas }) => {
     const menu = await openMenu(canvas);
     await waitFor(() =>
-      expect(menu.getByRole("menuitem", { name: "Позначити як прочитану" })).toBeVisible(),
+      expect(menu.getByRole("menuitem", { name: "Оновити прогрес" })).toBeVisible(),
     );
+    await expect(menu.getByRole("menuitem", { name: "Позначити як прочитану" })).toBeVisible();
     await expect(menu.queryByRole("menuitem", { name: "Почати читати" })).toBeNull();
+    await expect(menu.queryByRole("menuitem", { name: "Додати до черги читання" })).toBeNull();
   },
 };
 
@@ -86,10 +89,10 @@ export const Finished: Story = {
   args: { book: makeBook({ readingStatus: "finished" }) },
   play: async ({ canvas }) => {
     const menu = await openMenu(canvas);
-    await waitFor(() =>
-      expect(menu.getByRole("menuitem", { name: "Почати читати" })).toBeVisible(),
-    );
+    await waitFor(() => expect(menu.getByRole("menuitem", { name: "Перечитати" })).toBeVisible());
+    await expect(menu.queryByRole("menuitem", { name: "Почати читати" })).toBeNull();
     await expect(menu.queryByRole("menuitem", { name: "Позначити як прочитану" })).toBeNull();
+    await expect(menu.queryByRole("menuitem", { name: "Додати до черги читання" })).toBeNull();
   },
 };
 
@@ -100,7 +103,7 @@ export const InQueue: Story = {
     await waitFor(() =>
       expect(menu.getByRole("menuitem", { name: "Прибрати з черги читання" })).toBeVisible(),
     );
-    await expect(menu.queryByRole("menuitem", { name: "Додати в чергу читання" })).toBeNull();
+    await expect(menu.queryByRole("menuitem", { name: "Додати до черги читання" })).toBeNull();
   },
 };
 

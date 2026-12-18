@@ -20,9 +20,12 @@ import { retryFailedQueries, summaryErrorOwner } from "@/lib/content-state";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 
+import type { TagMenuFocusReturn } from "../model/tag-menu-focus";
+
 import { useTagsCatalog } from "../api/use-tags-catalog";
 import { useTagsFacets } from "../api/use-tags-facets";
 import { useTagsSummary } from "../api/use-tags-summary";
+import { tagMenuFocusReturn, tagMenuFocusTarget } from "../model/tag-menu-focus";
 import { tagsListState } from "../model/tags-list-state";
 import { useTagQuery } from "../model/use-tag-query";
 import { useTagsSummaryCards } from "../model/use-tags-summary-cards";
@@ -41,6 +44,8 @@ type TagDialog =
   | { kind: "delete"; tag: TagCatalogListItem }
   | { kind: "edit"; tag: TagCatalogListItem };
 
+type TagItemDialog = Extract<TagDialog, { tag: TagCatalogListItem }>;
+
 const CLOSED_DIALOG: TagDialog = { kind: "closed" };
 
 export function TagsView() {
@@ -54,6 +59,8 @@ export function TagsView() {
   const summaryStatus = summary.data === undefined ? summary.status : "success";
   const [dialog, setDialog] = useState<TagDialog>(CLOSED_DIALOG);
   const catalogHeadingRef = useRef<HTMLHeadingElement>(null);
+  const catalogSectionRef = useRef<HTMLElement>(null);
+  const tagFocusReturnRef = useRef<Nullable<TagMenuFocusReturn>>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(catalogHeadingRef);
   const { createButtonRef, focusCreateButtonOnClose } = useCreateButtonFocus();
   const searchInputRef = useRef<Nullable<HTMLInputElement>>(null);
@@ -115,6 +122,31 @@ export function TagsView() {
 
   function closeDialog() {
     setDialog(CLOSED_DIALOG);
+  }
+
+  function openTagDialog(next: TagItemDialog) {
+    tagFocusReturnRef.current = tagMenuFocusReturn({
+      section: catalogSectionRef.current,
+      tagId: next.tag.id,
+    });
+    setDialog(next);
+  }
+
+  function markTagDeleted() {
+    const focusReturn = tagFocusReturnRef.current;
+    if (focusReturn === null) return;
+    tagFocusReturnRef.current = { ...focusReturn, outcome: "deleted" };
+  }
+
+  function returnFocusFromTagDialog(event: Event) {
+    event.preventDefault();
+    const focusReturn = tagFocusReturnRef.current;
+    tagFocusReturnRef.current = null;
+    if (focusReturn === null) return;
+    const target =
+      tagMenuFocusTarget({ focusReturn, section: catalogSectionRef.current }) ??
+      catalogHeadingRef.current;
+    target?.focus({ preventScroll: true });
   }
 
   function loadMore() {
@@ -180,6 +212,7 @@ export function TagsView() {
         <section
           aria-labelledby="tags-catalog-title"
           className={cn("flex min-w-0 flex-1 flex-col gap-4", RETRY_FOCUS_RING.aroundHiddenHeading)}
+          ref={catalogSectionRef}
         >
           <h2 className="sr-only" id="tags-catalog-title" ref={catalogHeadingRef} tabIndex={-1}>
             {t("catalog.title")}
@@ -206,8 +239,8 @@ export function TagsView() {
               query.clearSearch();
               searchInputRef.current?.focus();
             }}
-            onDeleteTag={(tag) => setDialog({ kind: "delete", tag })}
-            onEditTag={(tag) => setDialog({ kind: "edit", tag })}
+            onDeleteTag={(tag) => openTagDialog({ kind: "delete", tag })}
+            onEditTag={(tag) => openTagDialog({ kind: "edit", tag })}
             onLoadMore={loadMore}
             onRetry={withRetryFocus(() => retryFailedQueries([catalog, summary]))}
             onShowAll={() => query.setFilter("all")}
@@ -226,8 +259,14 @@ export function TagsView() {
         onOpenChange={(open) => setDialog(open ? { kind: "add" } : CLOSED_DIALOG)}
         open={dialog.kind === "add"}
       />
-      <EditTagDialog onOpenChange={closeDialog} tag={dialog.kind === "edit" ? dialog.tag : null} />
+      <EditTagDialog
+        onCloseAutoFocus={returnFocusFromTagDialog}
+        onOpenChange={closeDialog}
+        tag={dialog.kind === "edit" ? dialog.tag : null}
+      />
       <DeleteTagDialog
+        onCloseAutoFocus={returnFocusFromTagDialog}
+        onDeleted={markTagDeleted}
         onOpenChange={closeDialog}
         tag={dialog.kind === "delete" ? dialog.tag : null}
       />

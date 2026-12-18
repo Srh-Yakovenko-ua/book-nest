@@ -22,6 +22,7 @@ import { toUnlinkFactsImpact, UnlinkFactsImpact } from "./unlink-facts-impact";
 
 type UnlinkCharacterDialogProps = {
   isUnlinking: boolean;
+  names: UnlinkCharacterNames;
   onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
@@ -29,8 +30,14 @@ type UnlinkCharacterDialogProps = {
   scope: CharacterFactsScope;
 };
 
+type UnlinkCharacterNames = {
+  book: string;
+  character: string;
+};
+
 export function UnlinkCharacterDialog({
   isUnlinking,
+  names,
   onCloseAutoFocus,
   onConfirm,
   onOpenChange,
@@ -38,11 +45,18 @@ export function UnlinkCharacterDialog({
   scope,
 }: UnlinkCharacterDialogProps) {
   return (
-    <AlertDialog onOpenChange={onOpenChange} open={open}>
+    <AlertDialog
+      onOpenChange={(next) => {
+        if (!next && isUnlinking) return;
+        onOpenChange(next);
+      }}
+      open={open}
+    >
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
         <UnlinkConfirmation
           isEnabled={open && !isUnlinking}
           isUnlinking={isUnlinking}
+          names={names}
           onConfirm={onConfirm}
           scope={scope}
         />
@@ -54,11 +68,13 @@ export function UnlinkCharacterDialog({
 function UnlinkConfirmation({
   isEnabled,
   isUnlinking,
+  names,
   onConfirm,
   scope,
 }: {
   isEnabled: boolean;
   isUnlinking: boolean;
+  names: UnlinkCharacterNames;
   onConfirm: () => void;
   scope: CharacterFactsScope;
 }) {
@@ -69,9 +85,11 @@ function UnlinkConfirmation({
     <>
       <AlertDialogHeader>
         <AlertDialogMedia>
-          <UiIcon name="link" size={24} />
+          <UiIcon name="book-x" size={24} />
         </AlertDialogMedia>
-        <AlertDialogTitle>{t("title")}</AlertDialogTitle>
+        <AlertDialogTitle className="wrap-anywhere">
+          {t("title", { book: names.book, character: names.character })}
+        </AlertDialogTitle>
         <AlertDialogDescription>{t("description")}</AlertDialogDescription>
       </AlertDialogHeader>
       <UnlinkFactsImpact impact={toUnlinkFactsImpact(factsTotal)} />
@@ -83,6 +101,7 @@ function UnlinkConfirmation({
             event.preventDefault();
             onConfirm();
           }}
+          variant="destructive"
         >
           {isUnlinking ? t("unlinking") : t("confirm")}
         </AlertDialogAction>

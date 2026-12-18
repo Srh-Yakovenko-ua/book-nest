@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import { makeCustomListCard, makeMediaView } from "../model/lists.fixtures";
@@ -13,6 +14,7 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 function renderCard(overrides = {}, handlers = {}) {
@@ -93,6 +95,20 @@ describe("ListCard", () => {
     ]);
   });
 
+  it("offers edit, duplicate and delete in that order", async () => {
+    const menu = messages.lists.manage.menu;
+    renderCard({ name: "Детективи" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Дії списку: Детективи" }));
+
+    expect(await screen.findByRole("menuitem", { name: menu.edit })).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      menu.edit,
+      menu.duplicate,
+      menu.delete,
+    ]);
+  });
+
   it("invokes onEdit when the edit menu action is chosen", async () => {
     const onEdit = vi.fn();
     renderCard({ name: "Детективи" }, { onEdit });
@@ -108,7 +124,9 @@ describe("ListCard", () => {
     renderCard({ name: "Детективи" }, { onDelete });
 
     await userEvent.click(screen.getByRole("button", { name: "Дії списку: Детективи" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: messages.lists.manage.menu.delete }),
+    );
 
     expect(onDelete).toHaveBeenCalledOnce();
   });

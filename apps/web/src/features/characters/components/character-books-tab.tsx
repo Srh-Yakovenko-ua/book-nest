@@ -80,6 +80,7 @@ type CharacterBooksTabContentProps = Omit<
 type CharacterBooksTabProps = {
   appearances: BookCharacterView[];
   characterId: string;
+  characterName: string;
   exploreSummary: CharacterExploreSummaryQuery;
   fallbackFocusRef: RefObject<Nullable<HTMLElement>>;
   layout: CharacterHubLayout;
@@ -92,6 +93,7 @@ type CharacterBooksTabProps = {
 export function CharacterBooksTab({
   appearances,
   characterId,
+  characterName,
   exploreSummary,
   fallbackFocusRef,
   layout,
@@ -149,6 +151,7 @@ export function CharacterBooksTab({
       <CharacterBooksTabContent
         appearances={appearances}
         characterId={characterId}
+        characterName={characterName}
         exploreSummary={exploreSummary}
         fallbackFocusRef={fallbackFocusRef}
         filters={{ impressions, query }}
@@ -421,6 +424,7 @@ function CharacterBooksList({
 function CharacterBooksTabContent({
   appearances,
   characterId,
+  characterName,
   exploreSummary,
   fallbackFocusRef,
   filters,
@@ -459,6 +463,7 @@ function CharacterBooksTabContent({
               )
             }
             characterId={characterId}
+            characterName={characterName}
             exploreSummary={exploreSummary}
             fallbackFocusRef={fallbackFocusRef}
             key={view.appearance.bookId}

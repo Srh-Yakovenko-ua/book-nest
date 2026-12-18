@@ -4,7 +4,7 @@ import type { Nullable, SeriesView } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 import type { PageTabsItem } from "@/components/page-tabs";
@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 
 import type { SeriesListLayout, SeriesTab } from "../model/series-derive";
 
+import { seriesCatalogArrival } from "../model/series-catalog-arrival";
 import { SeriesCard } from "./series-card";
 import { SeriesEmptyState } from "./series-empty-state";
 import { SeriesRow } from "./series-row";
@@ -112,6 +113,10 @@ export function AllSeriesView({
   const showsFirstSeriesState = base.kind === "empty" && base.reason === "initial";
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
+
+  useEffect(() => {
+    if (seriesCatalogArrival.consumeHeadingFocus()) resultsHeadingRef.current?.focus();
+  }, []);
 
   const tabItems: PageTabsItem[] = [
     { label: t("tabs.all"), value: "all" },

@@ -5,6 +5,12 @@ export type RelationshipAction = (relationshipId: string) => void;
 export type RelationshipActions = {
   onDelete?: RelationshipDeleteAction;
   onEdit?: RelationshipAction;
+  onRemoveBookDetails?: RelationshipRemoveBookDetailsAction;
+};
+
+export type RelationshipBookDetails = {
+  bookId: string;
+  bookTitle: string;
 };
 
 export type RelationshipBookOption = {
@@ -28,6 +34,10 @@ export type RelationshipDetailsTarget = {
   relationshipId: string;
   returnFocusTo: Nullable<HTMLElement>;
 };
+
+export type RelationshipRemoveBookDetailsAction = (
+  target: RelationshipBookDetails & { relationshipId: string },
+) => void;
 
 export function hasRelationshipActions(actions: RelationshipActions): boolean {
   return actions.onDelete !== undefined || actions.onEdit !== undefined;

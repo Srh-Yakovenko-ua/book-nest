@@ -115,4 +115,22 @@ describe("DeleteRelationshipDialog", () => {
     expect(onDeleted).toHaveBeenCalledOnce();
     expect(writeRequests()).toEqual([{ method: "DELETE", path: PATHS.relationship }]);
   });
+
+  it("asks to delete the relationship between the characters everywhere", async () => {
+    renderDialog();
+
+    expect(
+      await screen.findByRole("alertdialog", { name: "Видалити зв’язок між персонажами усюди?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sends one delete when the confirmation is clicked twice", async () => {
+    const { onDeleted } = renderDialog();
+
+    const dialog = await screen.findByRole("alertdialog", { name: deleteDialog.title });
+    await userEvent.dblClick(within(dialog).getByRole("button", { name: deleteDialog.confirm }));
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([{ method: "DELETE", path: PATHS.relationship }]);
+  });
 });

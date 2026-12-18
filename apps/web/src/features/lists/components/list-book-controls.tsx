@@ -38,7 +38,7 @@ export function ListBookDragHandle({
 }: ListBookDragHandleProps) {
   const t = useTranslations("lists.details.reorder");
 
-  if (reorder.kind === "locked") return null;
+  if (reorder.kind !== "movable") return null;
 
   return (
     <TooltipHint label={t("handleHint")}>

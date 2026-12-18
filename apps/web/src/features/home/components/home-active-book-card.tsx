@@ -4,6 +4,8 @@ import type { HomeActiveBook, Nullable } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
 
+import type { ReadingIntent } from "@/features/books";
+
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,10 +17,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
+import { primaryReadingIntent, READING_INTENT_PRESENTATION } from "@/features/books";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 
-import type { HomeActiveBookAction } from "../model/home-active-book-dialog";
+import type { HomeActiveBookOpening } from "../model/home-active-book-dialog";
 
 import { activeBookProgress, activeBookUpdate } from "../model/home-active-books";
 import { homeBookHref } from "../model/home-library-links";
@@ -26,13 +29,21 @@ import { HomeBookCover } from "./home-book-cover";
 
 type HomeActiveBookCardProps = {
   book: HomeActiveBook;
-  isOpening: boolean;
-  onAction: (action: HomeActiveBookAction) => void;
+  onAction: (action: ReadingIntent) => void;
+  opening: HomeActiveBookOpening;
   today: string;
 };
 
-export function HomeActiveBookCard({ book, isOpening, onAction, today }: HomeActiveBookCardProps) {
+const ACTIVE_BOOK_MENU_INTENTS = [
+  "pause",
+  "finish",
+  "editStatus",
+] as const satisfies readonly ReadingIntent[];
+
+export function HomeActiveBookCard({ book, onAction, opening, today }: HomeActiveBookCardProps) {
   const t = useTranslations("home.reading");
+  const tIntents = useTranslations("books.details.reading.intents");
+  const primaryIntent = primaryReadingIntent(book.readingStatus);
   const authors = book.authors.map((author) => author.name).join(", ");
 
   return (
@@ -77,18 +88,20 @@ export function HomeActiveBookCard({ book, isOpening, onAction, today }: HomeAct
         <div className="mt-auto flex items-center gap-2 pt-1">
           <Button
             className="min-w-0 flex-1 @md/reading:flex-none"
-            loading={isOpening}
-            onClick={() => onAction("progress")}
+            disabled={opening === "menu"}
+            loading={opening === "primary"}
+            onClick={() => onAction(primaryIntent)}
             size="sm"
           >
-            <UiIcon aria-hidden name="edit" size={14} />
-            <span className="truncate">{t("updateProgress")}</span>
+            <UiIcon aria-hidden name={READING_INTENT_PRESENTATION[primaryIntent].icon} size={14} />
+            <span className="truncate">{tIntents(primaryIntent)}</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t("menu.label", { title: book.title })}
-                disabled={isOpening}
+                disabled={opening === "primary"}
+                loading={opening === "menu"}
                 size="icon-sm"
                 variant="ghost"
               >
@@ -103,14 +116,12 @@ export function HomeActiveBookCard({ book, isOpening, onAction, today }: HomeAct
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onAction("paused")}>
-                <UiIcon aria-hidden name="clock" size={16} />
-                {t("menu.pause")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onAction("finished")}>
-                <UiIcon aria-hidden name="check-circle" size={16} />
-                {t("menu.finish")}
-              </DropdownMenuItem>
+              {ACTIVE_BOOK_MENU_INTENTS.map((intent) => (
+                <DropdownMenuItem key={intent} onSelect={() => onAction(intent)}>
+                  <UiIcon aria-hidden name={READING_INTENT_PRESENTATION[intent].icon} size={16} />
+                  {tIntents(intent)}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

@@ -300,17 +300,7 @@ function ShipmentSection({
   return (
     <OrderShipmentSection
       actions={
-        activeShipment === null ? (
-          <Button
-            aria-label={t("shipmentActionsAria", { title: shipmentTitle })}
-            className={SHIPMENT_HEADER_SLOTS.menu}
-            disabled
-            size="icon"
-            variant="ghost"
-          >
-            <UiIcon name="more" size={18} />
-          </Button>
-        ) : (
+        activeShipment === null ? null : (
           <>
             <Button
               className={SHIPMENT_HEADER_SLOTS.action}
@@ -339,12 +329,11 @@ function ShipmentSection({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-max whitespace-nowrap">
                 <DropdownMenuItem
-                  onSelect={() => onReceiveShipment(activeShipment.id, group.books.length)}
+                  onSelect={() => onManage({ kind: "edit-shipment", shipment: group })}
                 >
-                  <UiIcon name="check-circle" size={16} />
-                  {t("receiveShipmentMenu")}
+                  <UiIcon name="edit" size={16} />
+                  {t("editShipment")}
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
                     <UiIcon name="truck" size={16} />
@@ -368,12 +357,14 @@ function ShipmentSection({
                     </DropdownMenuRadioGroup>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
-                <DropdownMenuItem
-                  onSelect={() => onManage({ kind: "edit-shipment", shipment: group })}
-                >
-                  <UiIcon name="edit" size={16} />
-                  {t("editShipment")}
-                </DropdownMenuItem>
+                {activeShipment.nextStep.kind === "receive" ? null : (
+                  <DropdownMenuItem
+                    onSelect={() => onReceiveShipment(activeShipment.id, group.books.length)}
+                  >
+                    <UiIcon name="check-circle" size={16} />
+                    {t("receiveShipmentMenu")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={() => onManage({ kind: "cancel-shipment", shipment: group })}

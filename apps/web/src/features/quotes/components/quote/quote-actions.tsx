@@ -1,9 +1,9 @@
 "use client";
 
-import type { QuoteView } from "@app/shared";
+import type { Nullable, QuoteView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -12,6 +12,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -22,12 +23,15 @@ import { useDeleteQuote, useUpdateQuote } from "../../api/use-quote-mutations";
 import { DeleteQuoteDialog } from "../delete-quote-dialog";
 import { QuoteDialog } from "../quote-dialog";
 
+const QUOTE_CARD_FOCUS_TARGET = "a[href]:not([tabindex='-1']), button:not([tabindex='-1'])";
+
 type QuoteActionsProps = {
   className?: string;
+  isTextHidden: boolean;
   quote: QuoteView;
 };
 
-export function QuoteActions({ className, quote }: QuoteActionsProps) {
+export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsProps) {
   const tActions = useTranslations("quotes.actions");
   const tCopy = useTranslations("quotes.copy");
   const tDelete = useTranslations("quotes.delete");
@@ -35,6 +39,10 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
 
   const [isEditOpen, setEditOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const isDeleteSubmittingRef = useRef(false);
+  const deletedFocusTargetRef = useRef<Nullable<Element>>(null);
+  const hiddenReasonId = useId();
   const updateQuote = useUpdateQuote();
   const deleteQuote = useDeleteQuote();
 
@@ -61,16 +69,41 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
   }
 
   function removeQuote() {
+    if (isDeleteSubmittingRef.current) return;
+    isDeleteSubmittingRef.current = true;
+    deletedFocusTargetRef.current = neighbourQuoteControl(menuTriggerRef.current);
     deleteQuote.mutate(
       { bookId: quote.bookId, quoteId: quote.id },
       {
-        onError: () => toast.error(tDelete("error")),
+        onError: () => {
+          deletedFocusTargetRef.current = null;
+          isDeleteSubmittingRef.current = false;
+          toast.error(tDelete("error"));
+        },
         onSuccess: () => {
           setDeleteOpen(false);
           toast.success(tDelete("success"));
         },
       },
     );
+  }
+
+  function returnFocusToMenuTrigger(event: Event) {
+    const menuTrigger = menuTriggerRef.current;
+    if (!menuTrigger?.isConnected) return;
+    event.preventDefault();
+    menuTrigger.focus();
+  }
+
+  function returnFocusAfterDeleteDialog(event: Event) {
+    if (!isDeleteSubmittingRef.current) {
+      returnFocusToMenuTrigger(event);
+      return;
+    }
+    const neighbour = deletedFocusTargetRef.current;
+    if (!(neighbour instanceof HTMLElement) || !neighbour.isConnected) return;
+    event.preventDefault();
+    neighbour.focus();
   }
 
   return (
@@ -97,19 +130,31 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={tActions("menuLabel")} size="icon-sm" variant="ghost">
+          <Button
+            aria-describedby={isTextHidden ? hiddenReasonId : undefined}
+            aria-label={tActions("menuLabel")}
+            ref={menuTriggerRef}
+            size="icon-sm"
+            variant="ghost"
+          >
             <UiIcon className="text-muted-foreground" name="more" size={16} />
           </Button>
         </DropdownMenuTrigger>
+        {isTextHidden ? (
+          <span className="sr-only" id={hiddenReasonId}>
+            {tActions("hiddenTextReason")}
+          </span>
+        ) : null}
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setEditOpen(true)}>
+          <DropdownMenuItem disabled={isTextHidden} onSelect={() => setEditOpen(true)}>
             <UiIcon name="edit" size={14} />
-            {tActions("edit")}
+            <QuoteMenuLabel isTextHidden={isTextHidden}>{tActions("edit")}</QuoteMenuLabel>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void copyQuote()}>
+          <DropdownMenuItem disabled={isTextHidden} onSelect={() => void copyQuote()}>
             <UiIcon name="copy" size={14} />
-            {tActions("copy")}
+            <QuoteMenuLabel isTextHidden={isTextHidden}>{tActions("copy")}</QuoteMenuLabel>
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setDeleteOpen(true)} variant="destructive">
             <UiIcon name="trash" size={14} />
             {tActions("delete")}
@@ -125,6 +170,7 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
           title: quote.book.title,
         }}
         mode="edit"
+        onCloseAutoFocus={returnFocusToMenuTrigger}
         onOpenChange={setEditOpen}
         open={isEditOpen}
         quote={quote}
@@ -132,10 +178,30 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
 
       <DeleteQuoteDialog
         isPending={deleteQuote.isPending}
+        onCloseAutoFocus={returnFocusAfterDeleteDialog}
         onConfirm={removeQuote}
         onOpenChange={setDeleteOpen}
         open={isDeleteOpen}
       />
     </div>
+  );
+}
+
+function neighbourQuoteControl(menuTrigger: Nullable<HTMLElement>): Nullable<Element> {
+  const item = menuTrigger?.closest("li");
+  const neighbour = item?.nextElementSibling ?? item?.previousElementSibling ?? null;
+  return neighbour?.querySelector(QUOTE_CARD_FOCUS_TARGET) ?? null;
+}
+
+function QuoteMenuLabel({ children, isTextHidden }: { children: string; isTextHidden: boolean }) {
+  const t = useTranslations("quotes.actions");
+
+  return (
+    <span className="flex flex-col">
+      {children}
+      {isTextHidden ? (
+        <span className="text-xs text-muted-foreground">{t("hiddenTextReason")}</span>
+      ) : null}
+    </span>
   );
 }

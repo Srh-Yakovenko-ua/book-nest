@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeQuote, stubTextMetrics } from "../../model/quotes.fixtures";
@@ -297,6 +298,26 @@ describe("QuoteArchiveCard favorite", () => {
 });
 
 describe("QuoteArchiveCard actions menu", () => {
+  const quoteActions = messages.quotes.actions;
+  const deleteDialog = messages.quotes.delete;
+
+  async function openDeleteConfirmation() {
+    await openMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: quoteActions.delete }));
+    return screen.findByRole("alertdialog");
+  }
+
+  function holdDelete() {
+    let release: () => void = () => undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = () => resolve(new Response(null, { status: 204 }));
+        }),
+    );
+    return () => release();
+  }
+
   it("offers editing, copying and deletion without a book entry", async () => {
     renderCard();
 
@@ -304,8 +325,8 @@ describe("QuoteArchiveCard actions menu", () => {
 
     expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
       "Редагувати",
-      "Скопіювати цитату",
-      "Видалити",
+      "Копіювати цитату",
+      "Видалити цитату",
     ]);
   });
 
@@ -313,20 +334,70 @@ describe("QuoteArchiveCard actions menu", () => {
     renderCard();
 
     await openMenu();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Скопіювати цитату" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Копіювати цитату" }));
 
     expect(writeText).toHaveBeenCalledWith(QUOTE_TEXT);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Цитату скопійовано"));
   });
 
-  it("reports a blocked clipboard", async () => {
+  it("confirms the copy only once the clipboard has accepted the text", async () => {
+    let acceptCopy: () => void = () => undefined;
+    writeText.mockReturnValue(
+      new Promise<void>((resolve) => {
+        acceptCopy = resolve;
+      }),
+    );
+    renderCard();
+
+    await openMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: quoteActions.copy }));
+
+    expect(writeText).toHaveBeenCalledWith(QUOTE_TEXT);
+    expect(toast.success).not.toHaveBeenCalled();
+    acceptCopy();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(messages.quotes.copy.success));
+  });
+
+  it("reports a blocked clipboard with a single error toast", async () => {
     writeText.mockRejectedValue(new Error("blocked"));
     renderCard();
 
     await openMenu();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Скопіювати цитату" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Копіювати цитату" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося скопіювати цитату"));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps editing and copying disabled with the reason shown while a spoiler quote is hidden", async () => {
+    renderCard({ isSpoiler: true });
+
+    await openMenu();
+
+    const edit = await screen.findByRole("menuitem", { name: /^Редагувати/ });
+    const copy = screen.getByRole("menuitem", { name: /^Копіювати цитату/ });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    expect(copy).toHaveAttribute("aria-disabled", "true");
+    expect(within(edit).getByText(quoteActions.hiddenTextReason)).toBeInTheDocument();
+    expect(within(copy).getByText(quoteActions.hiddenTextReason)).toBeInTheDocument();
+  });
+
+  it("enables editing and copying once the full view of a spoiler quote has opened", async () => {
+    renderCard({ isSpoiler: true });
+    await userEvent.click(screen.getByRole("button", { name: "Показати цитату" }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await openMenu();
+
+    expect(await screen.findByRole("menuitem", { name: quoteActions.edit })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+    expect(screen.getByRole("menuitem", { name: quoteActions.copy })).not.toHaveAttribute(
+      "aria-disabled",
+    );
   });
 
   it("opens the edit dialog", async () => {
@@ -359,22 +430,73 @@ describe("QuoteArchiveCard actions menu", () => {
     renderCard();
 
     await openMenu();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити цитату" }));
 
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleName("Видалити цитату?");
     expect(quoteCall("DELETE")).toBeUndefined();
   });
 
+  it("says the quote leaves the active collection and cannot be restored from the interface", async () => {
+    renderCard();
+
+    const confirmation = await openDeleteConfirmation();
+
+    expect(confirmation).toHaveAccessibleDescription(deleteDialog.description);
+    expect(confirmation).not.toHaveTextContent(/кошик|неможливо скасувати/i);
+  });
+
   it("deletes the quote once the confirmation is accepted", async () => {
     renderCard();
 
-    await openMenu();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
-    const confirmation = await screen.findByRole("alertdialog");
-    await userEvent.click(await within(confirmation).findByRole("button", { name: "Видалити" }));
+    const confirmation = await openDeleteConfirmation();
+    await userEvent.click(
+      await within(confirmation).findByRole("button", { name: deleteDialog.confirm }),
+    );
 
     await waitFor(() => expect(quoteCall("DELETE")).toBeDefined());
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Цитату видалено"));
+  });
+
+  it("keeps the confirmation open on Escape while the deletion is pending", async () => {
+    const release = holdDelete();
+    renderCard();
+    const confirmation = await openDeleteConfirmation();
+    const confirm = within(confirmation).getByRole("button", { name: deleteDialog.confirm });
+
+    await userEvent.click(confirm);
+    await waitFor(() => expect(confirm).toHaveTextContent(deleteDialog.pending));
+    await userEvent.keyboard("{Escape}");
+
+    expect(confirmation).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith(deleteDialog.success);
+  });
+
+  it("sends a single DELETE when the confirmation is pressed twice", async () => {
+    const release = holdDelete();
+    renderCard();
+    const confirmation = await openDeleteConfirmation();
+
+    await userEvent
+      .setup({ delay: null })
+      .dblClick(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    release();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(deleteDialog.success));
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("returns focus to the actions menu when the deletion is cancelled", async () => {
+    renderCard();
+    const confirmation = await openDeleteConfirmation();
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.cancel }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: quoteActions.menuLabel })).toHaveFocus(),
+    );
+    expect(quoteCall("DELETE")).toBeUndefined();
   });
 });
 

@@ -18,29 +18,33 @@ import {
 type DeleteSeriesDialogProps = {
   booksCount: number;
   isDeleting: boolean;
+  onCloseAutoFocus: (event: Event) => void;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
+  seriesName: string;
 };
 
 export function DeleteSeriesDialog({
   booksCount,
   isDeleting,
+  onCloseAutoFocus,
   onConfirm,
   onOpenChange,
   open,
+  seriesName,
 }: DeleteSeriesDialogProps) {
   const t = useTranslations("series.deleteDialog");
   const hasBooks = booksCount > 0;
 
   return (
     <AlertDialog onOpenChange={onOpenChange} open={open}>
-      <AlertDialogContent size="sm">
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia>
             <UiIcon name="alert-triangle" size={24} />
           </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
+          <AlertDialogTitle>{t("title", { name: seriesName })}</AlertDialogTitle>
           <AlertDialogDescription>{t("body")}</AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="flex flex-col gap-2">

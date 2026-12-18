@@ -807,8 +807,8 @@ describe("ListDetailsView manual order", () => {
 
   function moveItems() {
     return {
-      down: screen.getByRole("menuitem", { name: "Перемістити нижче" }),
-      up: screen.getByRole("menuitem", { name: "Перемістити вище" }),
+      down: screen.getByRole("menuitem", { name: /^Перемістити нижче/ }),
+      up: screen.getByRole("menuitem", { name: /^Перемістити вище/ }),
     };
   }
 
@@ -823,9 +823,10 @@ describe("ListDetailsView manual order", () => {
 
     expect(moveItems().up).not.toHaveAttribute("aria-disabled", "true");
     expect(moveItems().down).toHaveAttribute("aria-disabled", "true");
+    expect(moveItems().down).toHaveTextContent("Це останній елемент");
   });
 
-  it("locks reordering while a search is active", async () => {
+  it("hides the move actions while a search is active", async () => {
     renderTwoBookList({ searchParams: { q: "толкін" } });
 
     expect(
@@ -834,11 +835,11 @@ describe("ListDetailsView manual order", () => {
 
     await openBookMenu("Друга");
 
-    expect(moveItems().up).toHaveAttribute("aria-disabled", "true");
-    expect(moveItems().down).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("menuitem", { name: "Прибрати зі списку" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Перемістити/ })).not.toBeInTheDocument();
   });
 
-  it("locks reordering while a filter is active", async () => {
+  it("hides the move actions while a filter is active", async () => {
     renderTwoBookList({ searchParams: { genre: "fantasy" } });
 
     expect(
@@ -847,11 +848,11 @@ describe("ListDetailsView manual order", () => {
 
     await openBookMenu("Друга");
 
-    expect(moveItems().up).toHaveAttribute("aria-disabled", "true");
-    expect(moveItems().down).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("menuitem", { name: "Прибрати зі списку" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Перемістити/ })).not.toBeInTheDocument();
   });
 
-  it("locks reordering under any sort other than the position", async () => {
+  it("hides the move actions under any sort other than the position", async () => {
     renderTwoBookList({ searchParams: { sort: "title_asc" } });
 
     expect(
@@ -860,8 +861,8 @@ describe("ListDetailsView manual order", () => {
 
     await openBookMenu("Друга");
 
-    expect(moveItems().up).toHaveAttribute("aria-disabled", "true");
-    expect(moveItems().down).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("menuitem", { name: "Прибрати зі списку" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Перемістити/ })).not.toBeInTheDocument();
   });
 
   it("announces the new position after a move", async () => {

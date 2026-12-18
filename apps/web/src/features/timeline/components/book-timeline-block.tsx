@@ -36,6 +36,7 @@ import { useBookTimelines } from "../api/use-book-timelines";
 import { useTimelineEvents } from "../api/use-timeline-events";
 import { useTimelineOverview } from "../api/use-timeline-overview";
 import { useTimelineSummary } from "../api/use-timeline-summary";
+import { eventMoveTargets } from "../model/event-move-targets";
 import { resolveTimelineEmptyState } from "../model/timeline-empty-state";
 import {
   createFilterState,
@@ -251,6 +252,7 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
     return (
       <EventActionsMenu
         bookId={book.id}
+        canMoveToAnotherTimeline={eventMoveTargets({ event, timelines }).length > 0}
         event={event}
         firstEventId={events[0]?.id ?? null}
         hasMorePages={eventsQuery.hasNextPage}
@@ -525,11 +527,13 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
           setOpenEventId(null);
           setEventDialog({ event, mode: "edit" });
         }}
+        onMove={setMoveTarget}
         onOpenChange={(open) => {
           if (!open) setOpenEventId(null);
         }}
         onRevealEvent={revealEvent}
         revealedEventIds={revealedEventIds}
+        timelines={timelines}
       />
 
       <EventFormDialog

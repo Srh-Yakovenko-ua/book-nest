@@ -1,12 +1,14 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import {
   makeTimelineEventDetailView,
   makeTimelineEventPreview,
   makeTimelineEventRelationEntry,
+  makeTimelineView,
 } from "../model/timeline.fixtures";
 import { EventDetailDialog } from "./event-detail-dialog";
 
@@ -40,9 +42,11 @@ function renderDialog(props: Partial<Parameters<typeof EventDetailDialog>[0]> = 
       guardEnabled={false}
       onDelete={vi.fn()}
       onEdit={vi.fn()}
+      onMove={vi.fn()}
       onOpenChange={vi.fn()}
       onRevealEvent={vi.fn()}
       revealedEventIds={new Set()}
+      timelines={[]}
       {...props}
     />,
   );
@@ -335,5 +339,37 @@ describe("EventDetailDialog navigation stack", () => {
     await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
 
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: "event-2" }));
+  });
+});
+
+describe("EventDetailDialog move", () => {
+  const MAIN_LINE = makeTimelineView({ id: "line-1", isDefault: true, name: "Основна лінія" });
+  const SIDE_LINE = makeTimelineView({ id: "line-2", isDefault: false, name: "Друга лінія" });
+
+  beforeEach(() => {
+    respondWith(
+      makeTimelineEventDetailView({ id: "event-1", timelineId: "line-1", title: "Подія А" }),
+    );
+  });
+
+  it("moves the shown event to another timeline", async () => {
+    const onMove = vi.fn();
+
+    renderDialog({ onMove, timelines: [MAIN_LINE, SIDE_LINE] });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.timeline.actions.moveToLine }),
+    );
+
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "event-1" }));
+  });
+
+  it("offers no move when the event already sits on the only timeline", async () => {
+    renderDialog({ timelines: [MAIN_LINE] });
+
+    expect(await screen.findByRole("heading", { name: "Подія А" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.timeline.actions.moveToLine }),
+    ).not.toBeInTheDocument();
   });
 });

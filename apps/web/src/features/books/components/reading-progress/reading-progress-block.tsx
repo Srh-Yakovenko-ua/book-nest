@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookView, Nullable, ReadingActivityRange, ReadingStatus } from "@app/shared";
+import type { BookView, Nullable, ReadingActivityRange } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -11,7 +11,10 @@ import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 
+import type { ReadingFormIntent } from "../../model/book-reading-action";
+
 import { useReadingHistory } from "../../api/use-reading-history";
+import { primaryReadingIntent, READING_INTENT_PRESENTATION } from "../../model/book-reading-action";
 import { ChangeReadingStatusDialog } from "../change-reading-status-dialog";
 import { FormSection } from "../form-section";
 import { ReadingHistoryError } from "../reading/reading-history-error";
@@ -26,9 +29,6 @@ import { ReadingProgressSkeleton } from "./reading-progress-skeleton";
 import { ReadingProgressStats } from "./reading-progress-stats";
 import { ReadingProgressSummary } from "./reading-progress-summary";
 import { RecentReadingActivity } from "./recent-reading-activity";
-
-const NOT_STARTED_STATUSES: readonly ReadingStatus[] = ["not_started", "want_to_read"];
-const UPDATABLE_STATUSES: readonly ReadingStatus[] = ["reading", "rereading", "paused"];
 
 type ReadingProgressBlockProps = {
   book: BookView;
@@ -45,20 +45,29 @@ type ReadingProgressBodyProps = {
 
 export function ReadingProgressBlock({ book, onViewFullHistory }: ReadingProgressBlockProps) {
   const t = useTranslations("books.details.reading");
+  const tIntents = useTranslations("books.details.reading.intents");
   const [activityRange, setActivityRange] = useState<ReadingActivityRange>("7d");
   const [updateOpen, setUpdateOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
-  const [statusPreset, setStatusPreset] = useState<ReadingStatus | undefined>(undefined);
+  const [statusIntent, setStatusIntent] = useState<ReadingFormIntent>("editStatus");
 
   const query = useReadingHistory(book.id, { activityRange, limit: 3, page: 1, sort: "desc" });
 
   const status = book.readingStatus;
-  const isNotStarted = NOT_STARTED_STATUSES.includes(status);
-  const isUpdatable = UPDATABLE_STATUSES.includes(status);
+  const primaryIntent = primaryReadingIntent(status);
+  const primary = READING_INTENT_PRESENTATION[primaryIntent];
 
-  function openStatus(preset?: ReadingStatus) {
-    setStatusPreset(preset);
+  function openStatus(intent: ReadingFormIntent) {
+    setStatusIntent(intent);
     setStatusOpen(true);
+  }
+
+  function openPrimary() {
+    if (primaryIntent === "progress") {
+      setUpdateOpen(true);
+      return;
+    }
+    openStatus(primaryIntent);
   }
 
   return (
@@ -73,19 +82,16 @@ export function ReadingProgressBlock({ book, onViewFullHistory }: ReadingProgres
         />
 
         <div className="flex flex-col gap-2">
-          {isNotStarted ? (
-            <Button className="w-full" onClick={() => openStatus("reading")}>
-              <UiIcon name="book" size={16} />
-              {t("startCta")}
-            </Button>
-          ) : null}
-          {isUpdatable ? (
-            <Button className="w-full" onClick={() => setUpdateOpen(true)}>
-              <UiIcon name="edit" size={16} />
-              {t("updateCta")}
-            </Button>
-          ) : null}
-          <Button className="w-full" onClick={() => openStatus()} size="sm" variant="ghost">
+          <Button className="w-full" onClick={openPrimary}>
+            <UiIcon name={primary.icon} size={16} />
+            {tIntents(primary.labelKey)}
+          </Button>
+          <Button
+            className="w-full"
+            onClick={() => openStatus("editStatus")}
+            size="sm"
+            variant="ghost"
+          >
             {t("changeStatusCta")}
           </Button>
         </div>
@@ -94,7 +100,7 @@ export function ReadingProgressBlock({ book, onViewFullHistory }: ReadingProgres
       <UpdateReadingProgressDialog book={book} onOpenChange={setUpdateOpen} open={updateOpen} />
       <ChangeReadingStatusDialog
         book={book}
-        defaultStatus={statusPreset}
+        intent={statusIntent}
         onOpenChange={setStatusOpen}
         open={statusOpen}
       />

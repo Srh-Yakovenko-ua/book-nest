@@ -17,6 +17,7 @@ import {
 
 type DeleteNoteDialogProps = {
   isDeleting: boolean;
+  onCloseAutoFocus: (event: Event) => void;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -24,6 +25,7 @@ type DeleteNoteDialogProps = {
 
 export function DeleteNoteDialog({
   isDeleting,
+  onCloseAutoFocus,
   onConfirm,
   onOpenChange,
   open,
@@ -32,7 +34,7 @@ export function DeleteNoteDialog({
 
   return (
     <AlertDialog onOpenChange={onOpenChange} open={open}>
-      <AlertDialogContent size="sm">
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia>
             <UiIcon name="alert-triangle" size={24} />

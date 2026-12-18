@@ -53,6 +53,7 @@ export function CharacterRelationshipGroups({
   onDelete,
   onEdit,
   onOpen,
+  onRemoveBookDetails,
   onShowAllBooks,
   scope,
   unfilteredTotal,
@@ -161,7 +162,7 @@ export function CharacterRelationshipGroups({
           />
         ) : null}
         <CharacterRelationshipGroupsContent
-          actions={{ onDelete, onEdit }}
+          actions={{ onDelete, onEdit, onRemoveBookDetails }}
           content={content}
           emptyTitles={emptyTitles}
           groups={groups}

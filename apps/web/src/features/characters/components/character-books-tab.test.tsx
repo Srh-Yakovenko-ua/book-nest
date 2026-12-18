@@ -116,6 +116,7 @@ function BooksTabHarness({ layout }: { layout: CharacterHubLayout }) {
         <CharacterBooksTab
           appearances={details.data.appearances}
           characterId={CHARACTER_ID}
+          characterName="Цирі"
           exploreSummary={exploreSummary}
           fallbackFocusRef={fallbackFocusRef}
           layout={layout}
@@ -228,7 +229,9 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
 async function unlinkShownBook() {
   await userEvent.click(await screen.findByRole("button", { name: books.actions.menu }));
   await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
-  await userEvent.click(await screen.findByRole("button", { name: "Прибрати" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: messages.characters.unlink.confirm }),
+  );
 }
 
 beforeEach(() => {

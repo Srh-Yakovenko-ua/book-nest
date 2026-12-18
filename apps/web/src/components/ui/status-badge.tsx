@@ -1,8 +1,9 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { useTranslations } from "next-intl";
 import * as React from "react";
 
 import { UiIcon } from "@/components/icons";
-import { type StatusEntry, type StatusTone } from "@/lib/book-status";
+import { isUnknownStatus, type StatusEntry, type StatusTone } from "@/lib/book-status";
 import { cn } from "@/lib/utils";
 
 const statusBadgeVariants = cva(
@@ -31,16 +32,28 @@ type StatusBadgeProps = Omit<React.ComponentProps<"span">, "children"> &
     labelClassName?: string;
   };
 
-function StatusBadge({ className, entry, labelClassName, tone, ...props }: StatusBadgeProps) {
+function StatusBadge({
+  "aria-label": ariaLabel,
+  className,
+  entry,
+  labelClassName,
+  tone,
+  ...props
+}: StatusBadgeProps) {
+  const t = useTranslations("common");
+  const unknown = isUnknownStatus(entry);
+  const label = unknown ? t("statusUnknown") : entry.label;
+
   return (
     <span
+      aria-label={unknown && ariaLabel !== undefined ? label : ariaLabel}
       className={cn(statusBadgeVariants({ tone: tone ?? entry.tone }), className)}
       data-slot="status-badge"
       data-tone={entry.tone}
       {...props}
     >
       <UiIcon name={entry.icon} />
-      <span className={cn("truncate leading-normal", labelClassName)}>{entry.label}</span>
+      <span className={cn("truncate leading-normal", labelClassName)}>{label}</span>
     </span>
   );
 }

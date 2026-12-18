@@ -1,13 +1,9 @@
-import type { BookView, CustomListDetail, ReadingStatus } from "@app/shared";
+import type { CustomListDetail } from "@app/shared";
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
-import { BookViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import {
-  bookReadingControllerChangeReadingStatus,
-  booksControllerUpdate,
-} from "@/shared/api/generated/endpoints/books/books";
+import { booksControllerUpdate } from "@/shared/api/generated/endpoints/books/books";
 
 import { listKeys } from "./list-keys";
 import { useListCacheInvalidation } from "./use-list-cache";
@@ -15,23 +11,6 @@ import { useListCacheInvalidation } from "./use-list-cache";
 type FavoriteContext = {
   snapshot: [QueryKey, InfiniteData<CustomListDetail> | undefined][];
 };
-
-export function useSetListBookReadingStatus(listId: string) {
-  const cache = useListCacheInvalidation(listId);
-
-  return useMutation({
-    mutationFn: async (input: {
-      bookId: string;
-      readingStatus: ReadingStatus;
-    }): Promise<BookView> =>
-      BookViewSchema.parse(
-        await bookReadingControllerChangeReadingStatus(input.bookId, {
-          status: input.readingStatus,
-        }),
-      ),
-    onSuccess: cache.readingStatusChanged,
-  });
-}
 
 export function useToggleListBookFavorite(listId: string) {
   const cache = useListCacheInvalidation(listId);

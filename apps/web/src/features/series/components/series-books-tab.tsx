@@ -9,13 +9,18 @@ import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { useBook } from "@/features/books";
+import { useBook } from "@/features/books/api/use-book";
+import { SingleBookReadingDialog } from "@/features/books/components/single-book-action-dialogs";
 import { StartReadingDialog } from "@/features/books/components/start-reading-dialog";
 import { UpdateReadingProgressDialog } from "@/features/books/components/update-reading-progress-dialog";
 import { cn } from "@/lib/utils";
 
 import type { SeriesSlot } from "../model/series-details-derive";
-import type { SeriesBookRouteState, SeriesStartTarget } from "../model/series-library-book";
+import type {
+  SeriesBookRouteState,
+  SeriesReadingTarget,
+  SeriesStartTarget,
+} from "../model/series-library-book";
 
 import { buildSeriesSlots, duplicatePartNumbers } from "../model/series-details-derive";
 import { seriesBookRouteState } from "../model/series-library-book";
@@ -34,6 +39,7 @@ export function SeriesBooksTab({ details, onAddBook }: SeriesBooksTabProps) {
   const t = useTranslations("series.details");
   const [activeProgressBookId, setActiveProgressBookId] = useState<null | string>(null);
   const [startTarget, setStartTarget] = useState<null | SeriesStartTarget>(null);
+  const [readingTarget, setReadingTarget] = useState<null | SeriesReadingTarget>(null);
 
   if (details.books.length === 0) {
     return (
@@ -87,9 +93,11 @@ export function SeriesBooksTab({ details, onAddBook }: SeriesBooksTabProps) {
                   activeProgressBookId={activeProgressBookId}
                   book={slot.book}
                   isNextInOrder={details.nextBook?.id === slot.book.id}
+                  onChangeReading={setReadingTarget}
                   onStartReading={setStartTarget}
                   onUpdateProgress={setActiveProgressBookId}
                   seriesAuthors={details.authors}
+                  seriesName={details.name}
                   seriesPublishers={details.publishers}
                 />
               )}
@@ -109,6 +117,15 @@ export function SeriesBooksTab({ details, onAddBook }: SeriesBooksTabProps) {
         <SeriesUpdateProgressController
           bookId={activeProgressBookId}
           onClose={() => setActiveProgressBookId(null)}
+        />
+      )}
+
+      {readingTarget === null ? null : (
+        <SingleBookReadingDialog
+          bookId={readingTarget.id}
+          intent={readingTarget.intent}
+          onClose={() => setReadingTarget(null)}
+          title={readingTarget.title}
         />
       )}
 

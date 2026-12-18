@@ -192,3 +192,43 @@ describe("DeliveryBlock history load error", () => {
     expect(screen.queryByText(deliveryMessages.history.error)).not.toBeInTheDocument();
   });
 });
+
+describe("DeliveryBlock in transit without an order", () => {
+  it("explains the missing order and leaves the order command to the ownership block", () => {
+    renderWithProviders(
+      <DeliveryBlock
+        book={makeBookView({
+          delivery: { active: null, latest: null, totalCount: 0 },
+          ownershipStatus: "in_transit",
+        })}
+      />,
+    );
+
+    expect(screen.getByText(deliveryMessages.repair.text)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: deliveryMessages.repair.add }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: messages.books.ownershipActions.commands.startDelivery,
+      }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("DeliveryBlock with deliveries counted but no latest record", () => {
+  it("offers to add the delivery details when the book is not in transit", () => {
+    renderWithProviders(
+      <DeliveryBlock
+        book={makeBookView({
+          delivery: { active: null, latest: null, totalCount: 2 },
+          ownershipStatus: "owned",
+        })}
+      />,
+    );
+
+    expect(screen.getByText(deliveryMessages.repair.addHint)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: deliveryMessages.repair.add })).toBeInTheDocument();
+    expect(screen.queryByText(deliveryMessages.repair.text)).not.toBeInTheDocument();
+  });
+});

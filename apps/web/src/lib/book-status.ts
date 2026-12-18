@@ -1,3 +1,5 @@
+import type { OwnershipStatus, ReadingStatus, SeriesStatus } from "@app/shared";
+
 import type { UiIconName } from "@/components/icons";
 
 export type StatusDefinition = {
@@ -12,6 +14,8 @@ export type StatusEntry = StatusDefinition & { label: string };
 export type StatusTone =
   "accent" | "danger" | "info" | "neutral" | "primary" | "success" | "warning";
 
+type StatusDefinitionOf<TValue extends string> = StatusDefinition & { value: TValue };
+
 export const readingStatuses = [
   { icon: "circle-slash", isDefault: true, tone: "neutral", value: "not_started" },
   { icon: "bookmark", tone: "accent", value: "want_to_read" },
@@ -20,10 +24,27 @@ export const readingStatuses = [
   { icon: "check-circle", tone: "success", value: "finished" },
   { icon: "x-circle", tone: "neutral", value: "dnf" },
   { icon: "refresh", tone: "info", value: "rereading" },
-] as const satisfies readonly StatusDefinition[];
+] as const satisfies readonly StatusDefinitionOf<ReadingStatus>[];
 
-export const FALLBACK_READING_STATUS: StatusDefinition =
-  readingStatuses.find((entry) => entry.value === "not_started") ?? readingStatuses[0];
+const UNKNOWN_STATUS = {
+  icon: "help-circle",
+  tone: "neutral",
+  value: "unknown_status",
+} as const satisfies StatusDefinition;
+
+export function findStatusDefinition({
+  entries,
+  value,
+}: {
+  entries: readonly StatusDefinition[];
+  value: string;
+}): StatusDefinition {
+  return entries.find((entry) => entry.value === value) ?? UNKNOWN_STATUS;
+}
+
+export function isUnknownStatus(definition: StatusDefinition): boolean {
+  return definition.value === UNKNOWN_STATUS.value;
+}
 
 export const ownershipStatuses = [
   { icon: "circle-slash", isDefault: true, tone: "neutral", value: "none" },
@@ -32,7 +53,7 @@ export const ownershipStatuses = [
   { icon: "check-circle", tone: "success", value: "owned" },
   { icon: "arrow-down-circle", tone: "info", value: "borrowed_from_someone" },
   { icon: "arrow-up-right", tone: "neutral", value: "lent_to_someone" },
-] as const satisfies readonly StatusDefinition[];
+] as const satisfies readonly StatusDefinitionOf<OwnershipStatus>[];
 
 export const bookFormats = [
   { icon: "book", tone: "neutral", value: "paper" },
@@ -44,7 +65,7 @@ export const seriesStatuses = [
   { icon: "check-circle", tone: "success", value: "completed" },
   { icon: "clock", tone: "info", value: "ongoing" },
   { icon: "help-circle", isDefault: true, tone: "neutral", value: "unknown" },
-] as const satisfies readonly StatusDefinition[];
+] as const satisfies readonly StatusDefinitionOf<SeriesStatus>[];
 
 export const deliveryStatuses = [
   { icon: "package", isDefault: true, tone: "neutral", value: "ordered" },

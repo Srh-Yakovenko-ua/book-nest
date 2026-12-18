@@ -18,13 +18,15 @@ import {
 import { Link, useRouter } from "@/i18n/navigation";
 
 import { useDeleteBook } from "../api/use-book-actions";
-import { useReadingQueuePosition } from "../api/use-reading-queue";
-import { shouldShowReadingQueue } from "../model/reading-queue-visibility";
+import { canAddToQueue, canRemoveFromQueue } from "../model/book-reading-action";
+import { libraryArrival } from "../model/library-arrival";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { AddToQueueDialog } from "./add-to-queue-dialog";
 import { BookListMembershipDialog } from "./book-list-membership-dialog";
 import { ChangeReadingStatusDialog } from "./change-reading-status-dialog";
 import { DeleteBookDialog } from "./delete-book-dialog";
+import { QueueRemovalConfirmDialog } from "./queue-removal-confirm-dialog";
+import { ReadingIntentMenuItem } from "./reading-intent-menu-item";
 
 type BookDetailsActionsMenuProps = {
   book: BookView;
@@ -38,9 +40,8 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
   const router = useRouter();
 
   const deleteBook = useDeleteBook();
-  const position = useReadingQueuePosition(book);
   const removeFromQueue = useRemoveFromQueueWithUndo();
-  const showQueueAction = shouldShowReadingQueue(book.readingStatus);
+  const queue = { queued: book.isInReadingQueue, status: book.readingStatus };
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -53,7 +54,8 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
       onSuccess: () => {
         toast.success(t("toast.deleted"));
         setDeleteOpen(false);
-        router.push("/books");
+        libraryArrival.requestHeadingFocus();
+        router.replace("/my-library");
       },
     });
   }
@@ -76,26 +78,26 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem onSelect={() => setStatusOpen(true)}>
-            <UiIcon name="swap" size={16} />
-            {t("changeReadingStatus")}
-          </DropdownMenuItem>
+          <ReadingIntentMenuItem intent="editStatus" onOpen={() => setStatusOpen(true)} />
 
-          {showQueueAction &&
-            (book.isInReadingQueue ? (
-              <DropdownMenuItem
-                disabled={removeFromQueue.isPending}
-                onSelect={() => removeFromQueue.remove(book.id, position)}
-              >
-                <UiIcon name="bookmark" size={16} />
-                {t("removeFromQueue")}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onSelect={() => setAddQueueOpen(true)}>
-                <UiIcon name="bookmark" size={16} />
-                {t("addToQueue")}
-              </DropdownMenuItem>
-            ))}
+          <DropdownMenuSeparator />
+
+          {canAddToQueue(queue) ? (
+            <DropdownMenuItem onSelect={() => setAddQueueOpen(true)}>
+              <UiIcon name="bookmark" size={16} />
+              {t("addToQueue")}
+            </DropdownMenuItem>
+          ) : null}
+
+          {canRemoveFromQueue(queue) ? (
+            <DropdownMenuItem
+              disabled={removeFromQueue.isPending}
+              onSelect={() => removeFromQueue.request({ book })}
+            >
+              <UiIcon name="x-circle" size={16} />
+              {t("removeFromQueue")}
+            </DropdownMenuItem>
+          ) : null}
 
           <DropdownMenuItem onSelect={() => setListOpen(true)}>
             <UiIcon name="list" size={16} />
@@ -118,6 +120,7 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
         onOpenChange={setAddQueueOpen}
         open={addQueueOpen}
       />
+      <QueueRemovalConfirmDialog {...removeFromQueue.confirmDialog} />
       <BookListMembershipDialog bookId={book.id} onOpenChange={setListOpen} open={listOpen} />
       <DeleteBookDialog
         cancelLabel={tConfirm("cancel")}

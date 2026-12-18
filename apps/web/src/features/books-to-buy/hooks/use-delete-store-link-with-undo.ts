@@ -3,6 +3,7 @@
 import type { BookStoreLinkView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { toast } from "sonner";
 
 import {
@@ -16,6 +17,7 @@ export function useDeleteStoreLinkWithUndo(bookId: string) {
   const addLink = useAddStoreLink();
   const deleteLink = useDeleteStoreLink();
   const pendingLinkIds = usePendingStoreLinkDeleteIds();
+  const submittingLinkIdsRef = useRef(new Set<string>());
 
   function restoreLink(link: BookStoreLinkView) {
     addLink
@@ -32,13 +34,18 @@ export function useDeleteStoreLinkWithUndo(bookId: string) {
   }
 
   async function deleteAndOfferUndo(link: BookStoreLinkView) {
+    const submittingLinkIds = submittingLinkIdsRef.current;
+    if (submittingLinkIds.has(link.id)) return;
+    submittingLinkIds.add(link.id);
     try {
       await deleteLink.mutateAsync({ bookId, linkId: link.id });
     } catch {
       toast.error(t("deleteError"));
       return;
+    } finally {
+      submittingLinkIds.delete(link.id);
     }
-    toast.success(t("deleted"), {
+    toast.success(t("deleted", { store: link.storeName }), {
       action: {
         label: t("undo"),
         onClick: () => restoreLink(link),

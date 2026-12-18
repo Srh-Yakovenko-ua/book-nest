@@ -105,15 +105,15 @@ const summaryCards: SummaryCard[] = [
 ];
 
 const noopActions: LibraryActions = {
-  onAddTags: async () => {},
-  onAddToList: async () => {},
-  onAddToQueue: async () => {},
-  onChangeOwnership: async () => {},
-  onChangeReadingStatus: async () => {},
-  onDelete: async () => {},
+  onAddTags: async () => ({ affected: 0 }),
+  onAddToList: async () => ({ affected: 0 }),
+  onAddToQueue: async () => ({ affected: 0 }),
+  onChangeOwnership: async () => ({ affected: 0 }),
+  onChangeReadingStatus: async () => ({ affected: 0 }),
+  onDelete: async () => ({ affected: 0 }),
   onEdit: () => {},
   onRemoveFromQueue: async () => {},
-  onSetFavorite: async () => {},
+  onSetFavorite: async () => ({ affected: 0 }),
   onToggleFavorite: () => {},
 };
 

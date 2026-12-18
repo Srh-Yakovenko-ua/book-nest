@@ -28,6 +28,7 @@ type CoordinatorMock = { apply: ReturnType<typeof vi.fn> };
 
 type RepositoryMock = {
   acquireBookLock: ReturnType<typeof vi.fn>;
+  acquireUserQueueLock: ReturnType<typeof vi.fn>;
   applyReadingChange: ReturnType<typeof vi.fn>;
   findOwnedByIdOrThrow: ReturnType<typeof vi.fn>;
   findReadingEvents: ReturnType<typeof vi.fn>;
@@ -79,6 +80,7 @@ function ownedBook(args: {
 function repositoryMock(): RepositoryMock {
   return {
     acquireBookLock: vi.fn().mockResolvedValue(undefined),
+    acquireUserQueueLock: vi.fn().mockResolvedValue(undefined),
     applyReadingChange: vi.fn().mockResolvedValue(undefined),
     findOwnedByIdOrThrow: vi.fn(),
     findReadingEvents: vi.fn(),
@@ -189,5 +191,48 @@ describe("BookReadingService.updateReadingProgress history event", () => {
       expect.objectContaining({ event: { date: EXPECTED_EVENT_DATE, page: 320, pagesRead: 220 } }),
       TRANSACTION_CLIENT,
     );
+  });
+});
+
+describe("BookReadingService.updateReadingProgress lock order", () => {
+  it("takes the user queue lock before the book lock when marking the book as finished", async () => {
+    const repository = repositoryMock();
+    repository.findOwnedByIdOrThrow.mockResolvedValue(
+      ownedBook({ currentPage: 100, pagesCount: 320 }),
+    );
+    const service = buildService({
+      assembler: assemblerMock(),
+      coordinator: coordinatorMock(),
+      repository,
+    });
+
+    await service.updateReadingProgress(USER_ID, BOOK_ID, {
+      currentPage: 150,
+      markAsFinished: true,
+      updateDate: UPDATE_DATE,
+    });
+
+    expect(repository.acquireUserQueueLock).toHaveBeenCalledWith(USER_ID, TRANSACTION_CLIENT);
+    const [queueLockOrder] = repository.acquireUserQueueLock.mock.invocationCallOrder;
+    const [bookLockOrder] = repository.acquireBookLock.mock.invocationCallOrder;
+    expect(queueLockOrder ?? Infinity).toBeLessThan(bookLockOrder ?? 0);
+  });
+
+  it("leaves the user queue unlocked for a plain page update", async () => {
+    const repository = repositoryMock();
+    repository.findOwnedByIdOrThrow.mockResolvedValue(ownedBook({ currentPage: 50 }));
+    const service = buildService({
+      assembler: assemblerMock(),
+      coordinator: coordinatorMock(),
+      repository,
+    });
+
+    await service.updateReadingProgress(USER_ID, BOOK_ID, {
+      currentPage: 120,
+      updateDate: UPDATE_DATE,
+    });
+
+    expect(repository.acquireUserQueueLock).not.toHaveBeenCalled();
+    expect(repository.acquireBookLock).toHaveBeenCalledWith(BOOK_ID, TRANSACTION_CLIENT);
   });
 });

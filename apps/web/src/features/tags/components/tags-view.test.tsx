@@ -589,7 +589,7 @@ describe("TagsView", () => {
       });
       renderTags();
 
-      await openTagAction("slow burn", "Видалити");
+      await openTagAction("slow burn", "Видалити тег");
       const dialog = await screen.findByRole("alertdialog");
       const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
       expect(confirm).toBeDisabled();
@@ -622,7 +622,7 @@ describe("TagsView", () => {
       });
       renderTags("", undefined, productionLikeClient());
       const openDialog = async () => {
-        await openTagAction("slow burn", "Видалити");
+        await openTagAction("slow burn", "Видалити тег");
         return screen.findByRole("alertdialog");
       };
 
@@ -660,7 +660,7 @@ describe("TagsView", () => {
       });
       renderTags();
 
-      await openTagAction("slow burn", "Видалити");
+      await openTagAction("slow burn", "Видалити тег");
       const dialog = await screen.findByRole("alertdialog");
       const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -679,7 +679,7 @@ describe("TagsView", () => {
       });
       renderTags();
 
-      await openTagAction("slow burn", "Видалити");
+      await openTagAction("slow burn", "Видалити тег");
       const dialog = await screen.findByRole("alertdialog");
       const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -809,7 +809,7 @@ describe("TagsView grid and list views", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Дії з тегом «slow burn»" }));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByRole("menuitem", { name: "Видалити" })).toHaveAttribute(
+    expect(within(menu).getByRole("menuitem", { name: "Видалити тег" })).toHaveAttribute(
       "data-variant",
       "destructive",
     );
@@ -820,7 +820,7 @@ describe("TagsView grid and list views", () => {
     await userEvent.click(within(editDialog).getByRole("button", { name: "Скасувати" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    await openTagAction("slow burn", "Видалити");
+    await openTagAction("slow burn", "Видалити тег");
 
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
   });
@@ -1647,7 +1647,7 @@ describe("TagsView mutations refresh the page", () => {
       "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
     });
     renderTags();
-    await openTagAction("slow burn", "Видалити");
+    await openTagAction("slow burn", "Видалити тег");
     const dialog = await screen.findByRole("alertdialog");
     const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
     await waitFor(() => expect(confirm).toBeEnabled());
@@ -1662,6 +1662,130 @@ describe("TagsView mutations refresh the page", () => {
     expect(screen.getByRole("heading", { level: 3, name: "cozy" })).toBeInTheDocument();
     expect(resultsLineAboveCatalog(translateResults("total", { count: 1 }))).toBeInTheDocument();
     await waitFor(() => expect(aggregateRequestCounts()).toEqual([2, 2, 2]));
+  });
+});
+
+describe("TagsView actions menu focus", () => {
+  const FOUND_FAMILY: TagCatalogListItem = {
+    ...COZY,
+    id: "tag-found-family",
+    name: "found family",
+  };
+  const deleteCopy = messages.tags.deleteDialog;
+
+  function menuTrigger(name: string) {
+    return screen.getByRole("button", { name: `Дії з тегом «${name}»` });
+  }
+
+  function mockDeletion(tagId: string, before: TagCatalogListItem[], after: TagCatalogListItem[]) {
+    let deleted = false;
+    mockTagsApi({
+      [`DELETE /api/tags/${tagId}`]: () => {
+        deleted = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+      [`GET /api/tags/${tagId}/deletion-preview`]: () => json(PREVIEW),
+      "GET /api/tags/catalog": () => json(page(deleted ? after : before)),
+    });
+  }
+
+  async function confirmDeletion() {
+    const dialog = await screen.findByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", { name: deleteCopy.confirm });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  }
+
+  it("names the item actions and the deletion after the tag", async () => {
+    mockTagsApi({ "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW) });
+    renderTags();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Дії з тегом «slow burn»" }));
+
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Редагувати",
+      "Видалити тег",
+    ]);
+  });
+
+  it("says the tag is removed from every book and character before it is deleted", async () => {
+    mockTagsApi({ "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW) });
+    renderTags();
+
+    await openTagAction("slow burn", "Видалити тег");
+
+    expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(
+      deleteCopy.description,
+    );
+  });
+
+  it("focuses the name field when the edit dialog opens", async () => {
+    mockTagsApi();
+    renderTags();
+
+    await openTagAction("slow burn", "Редагувати");
+
+    const dialog = await screen.findByRole("dialog", { name: "Редагувати тег" });
+    await waitFor(() => expect(within(dialog).getByLabelText("Назва тегу")).toHaveFocus());
+  });
+
+  it("returns focus to the same tag's menu when the deletion is cancelled", async () => {
+    mockDeletion("tag-found-family", [SLOW_BURN, FOUND_FAMILY, COZY], [SLOW_BURN, COZY]);
+    renderTags();
+
+    await openTagAction("found family", "Видалити тег");
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: deleteCopy.cancel }));
+
+    await waitFor(() => expect(menuTrigger("found family")).toHaveFocus());
+    expect(requestsTo("DELETE /api/tags/tag-found-family")).toHaveLength(0);
+  });
+
+  it("returns focus to the same tag's menu when the edit is dismissed with Escape", async () => {
+    mockTagsApi({ "GET /api/tags/catalog": () => json(page([SLOW_BURN, FOUND_FAMILY, COZY])) });
+    renderTags();
+
+    await openTagAction("found family", "Редагувати");
+    await screen.findByRole("dialog", { name: "Редагувати тег" });
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(menuTrigger("found family")).toHaveFocus());
+  });
+
+  it("moves focus to the next tag's menu after a tag from the middle is deleted", async () => {
+    mockDeletion("tag-found-family", [SLOW_BURN, FOUND_FAMILY, COZY], [SLOW_BURN, COZY]);
+    renderTags();
+
+    await openTagAction("found family", "Видалити тег");
+    await confirmDeletion();
+
+    await waitFor(() => expect(menuTrigger("cozy")).toHaveFocus());
+  });
+
+  it("moves focus to the previous tag's menu after the last tag in the list is deleted", async () => {
+    mockDeletion("tag-cozy", [SLOW_BURN, COZY], [SLOW_BURN]);
+    renderTags();
+
+    await openTagAction("cozy", "Видалити тег");
+    await confirmDeletion();
+
+    await waitFor(() => expect(menuTrigger("slow burn")).toHaveFocus());
+  });
+
+  it("moves focus to the catalog heading after the only tag is deleted", async () => {
+    mockDeletion("tag-cozy", [COZY], []);
+    renderTags();
+
+    await openTagAction("cozy", "Видалити тег");
+    await confirmDeletion();
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 2, name: messages.tags.catalog.title }),
+      ).toHaveFocus(),
+    );
   });
 });
 
@@ -1789,7 +1913,7 @@ async function openOverviewWithFailedSummary() {
   return screen.findByRole("dialog", { name: panel.title });
 }
 
-async function openTagAction(name: string, action: "Видалити" | "Редагувати") {
+async function openTagAction(name: string, action: "Видалити тег" | "Редагувати") {
   await userEvent.click(await screen.findByRole("button", { name: `Дії з тегом «${name}»` }));
   await userEvent.click(await screen.findByRole("menuitem", { name: action }));
 }

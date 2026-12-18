@@ -22,6 +22,7 @@ import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import { useDeleteSeries } from "../api/use-delete-series";
+import { seriesCatalogArrival } from "../model/series-catalog-arrival";
 import { nextAddablePartNumber, suggestedPartNumber } from "../model/series-details-derive";
 import { AddBookToSeriesDialog } from "./add-book-to-series-dialog";
 import { DeleteSeriesDialog } from "./delete-series-dialog";
@@ -52,6 +53,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
   const router = useRouter();
 
   const tabsRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const [tab, setTab] = useQueryState("tab", tabParser);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -80,13 +82,21 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
     tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  function returnFocusToMenuTrigger(event: Event) {
+    event.preventDefault();
+    const trigger = menuTriggerRef.current;
+    if (deleteSeries.isSuccess || trigger === null || !trigger.isConnected) return;
+    trigger.focus({ preventScroll: true });
+  }
+
   function onConfirmDelete() {
     deleteSeries.mutate(undefined, {
       onError: () => toast.error(tToast("error")),
       onSuccess: () => {
         toast.success(tToast("deleted"));
         setDeleteOpen(false);
-        router.push("/series");
+        seriesCatalogArrival.requestHeadingFocus();
+        router.replace("/series");
       },
     });
   }
@@ -97,6 +107,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
         <SeriesDetailsHero
           canAddBook={canAddBook}
           details={details}
+          menuTriggerRef={menuTriggerRef}
           onAddBook={() => openAddBook(null)}
           onDelete={() => setDeleteOpen(true)}
           onEdit={() => setEditOpen(true)}
@@ -164,15 +175,22 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
         <SeriesOrderCheckToggle seriesId={details.id} />
       </aside>
 
-      <EditSeriesDialog onOpenChange={setEditOpen} open={editOpen} series={details} />
+      <EditSeriesDialog
+        onCloseAutoFocus={returnFocusToMenuTrigger}
+        onOpenChange={setEditOpen}
+        open={editOpen}
+        series={details}
+      />
       <DeleteSeriesDialog
         booksCount={details.booksInSeries}
         isDeleting={deleteSeries.isPending}
+        onCloseAutoFocus={returnFocusToMenuTrigger}
         onConfirm={onConfirmDelete}
         onOpenChange={(open) => {
           if (!open && !deleteSeries.isPending) setDeleteOpen(false);
         }}
         open={deleteOpen}
+        seriesName={details.name}
       />
       <AddBookToSeriesDialog
         defaultPartNumber={addPartNumber ?? nextPart ?? suggestedPartNumber(details.books)}

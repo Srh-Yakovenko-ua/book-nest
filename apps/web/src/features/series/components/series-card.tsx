@@ -8,7 +8,7 @@ import { UiIcon } from "@/components/icons";
 import { Progress } from "@/components/ui/progress";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Link } from "@/i18n/navigation";
-import { seriesStatuses } from "@/lib/book-status";
+import { findStatusDefinition, seriesStatuses } from "@/lib/book-status";
 
 import { seriesProgress } from "../model/series-derive";
 import { SeriesCardCover } from "./series-card-cover";
@@ -20,8 +20,7 @@ type SeriesCardProps = {
 export function SeriesCard({ series }: SeriesCardProps) {
   const t = useTranslations("series");
   const progress = seriesProgress(series);
-  const statusBase =
-    seriesStatuses.find((entry) => entry.value === series.status) ?? seriesStatuses[2];
+  const statusBase = findStatusDefinition({ entries: seriesStatuses, value: series.status });
   const authorsLine =
     series.authors.length > 0
       ? series.authors.map((author) => author.name).join(", ")

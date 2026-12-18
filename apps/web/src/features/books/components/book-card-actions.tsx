@@ -14,11 +14,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-import type { LibraryActions, PendingBookAction } from "../model/book-card-actions";
+import type { LibraryActions, PendingBookAction, SingleTarget } from "../model/book-card-actions";
+import type { ReadingIntent } from "../model/book-reading-action";
 import type { LibraryBook } from "../model/library-book";
 
-import { canMarkFinished, canStartReading } from "../model/book-card-actions";
-import { shouldShowReadingQueue } from "../model/reading-queue-visibility";
+import {
+  canAddToQueue,
+  canMarkFinished,
+  canRemoveFromQueue,
+  primaryReadingIntent,
+} from "../model/book-reading-action";
+import { ReadingIntentMenuItem } from "./reading-intent-menu-item";
 
 type BookCardActionsProps = {
   actions: LibraryActions;
@@ -35,8 +41,27 @@ const MOBILE_COMPACT = {
 export function BookCardActions({ actions, book, compact, onOpenDialog }: BookCardActionsProps) {
   const t = useTranslations("books.library");
 
+  const target: SingleTarget = {
+    bookId: book.id,
+    kind: "single",
+    origin: { kind: "catalog" },
+    title: book.title,
+  };
   const favoriteLabel = book.isFavorite ? t("actions.unfavorite") : t("actions.favorite");
   const mobile = compact === true ? MOBILE_COMPACT : null;
+  const queue = { queued: book.isInReadingQueue === true, status: book.readingStatus };
+
+  function openReading(intent: ReadingIntent) {
+    onOpenDialog({ intent, target, type: "reading" });
+  }
+
+  function removeFromQueue() {
+    if (book.hasQueueSettings === true) {
+      onOpenDialog({ target, type: "queueRemoval" });
+      return;
+    }
+    void actions.onRemoveFromQueue(book.id);
+  }
 
   return (
     <div className="flex items-center gap-0.5">
@@ -85,95 +110,45 @@ export function BookCardActions({ actions, book, compact, onOpenDialog }: BookCa
 
           <DropdownMenuSeparator />
 
-          {canStartReading(book.readingStatus) ? (
-            <DropdownMenuItem
-              onSelect={() =>
-                void actions.onChangeReadingStatus({
-                  bookIds: [book.id],
-                  readingStatus: "reading",
-                })
-              }
-            >
-              <UiIcon name="book" size={16} />
-              {t("actions.startReading")}
-            </DropdownMenuItem>
-          ) : null}
-
+          <ReadingIntentMenuItem
+            intent={primaryReadingIntent(book.readingStatus)}
+            onOpen={openReading}
+          />
           {canMarkFinished(book.readingStatus) ? (
-            <DropdownMenuItem
-              onSelect={() =>
-                void actions.onChangeReadingStatus({
-                  bookIds: [book.id],
-                  readingStatus: "finished",
-                })
-              }
-            >
-              <UiIcon name="check-circle" size={16} />
-              {t("actions.markFinished")}
-            </DropdownMenuItem>
+            <ReadingIntentMenuItem intent="finish" onOpen={openReading} />
           ) : null}
+          <ReadingIntentMenuItem intent="editStatus" onOpen={openReading} />
 
-          {shouldShowReadingQueue(book.readingStatus) &&
-            (book.isInReadingQueue ? (
-              <DropdownMenuItem onSelect={() => void actions.onRemoveFromQueue(book.id)}>
-                <UiIcon name="bookmark" size={16} />
-                {t("actions.removeFromQueue")}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onSelect={() => void actions.onAddToQueue([book.id])}>
-                <UiIcon name="bookmark" size={16} />
-                {t("actions.addToQueue")}
-              </DropdownMenuItem>
-            ))}
-
-          <DropdownMenuItem
-            onSelect={() =>
-              onOpenDialog({ bookIds: [book.id], clearSelectionOnSuccess: false, type: "list" })
-            }
-          >
-            <UiIcon name="list" size={16} />
-            {t("actions.addToList")}
-          </DropdownMenuItem>
-
-          <DropdownMenuItem
-            onSelect={() =>
-              onOpenDialog({
-                bookIds: [book.id],
-                clearSelectionOnSuccess: false,
-                defaultReadingStatus: book.readingStatus,
-                type: "readingStatus",
-              })
-            }
-          >
-            <UiIcon name="swap" size={16} />
-            {t("actions.changeReadingStatus")}
-          </DropdownMenuItem>
-
-          <DropdownMenuItem
-            onSelect={() =>
-              onOpenDialog({
-                bookIds: [book.id],
-                clearSelectionOnSuccess: false,
-                defaultOwnershipStatus: book.ownershipStatus,
-                type: "ownership",
-              })
-            }
-          >
+          <DropdownMenuItem onSelect={() => onOpenDialog({ target, type: "ownership" })}>
             <UiIcon name="package" size={16} />
             {t("actions.changeOwnership")}
           </DropdownMenuItem>
 
           <DropdownMenuSeparator />
 
+          {canAddToQueue(queue) ? (
+            <DropdownMenuItem onSelect={() => onOpenDialog({ target, type: "queue" })}>
+              <UiIcon name="bookmark" size={16} />
+              {t("actions.addToQueue")}
+            </DropdownMenuItem>
+          ) : null}
+
+          {canRemoveFromQueue(queue) ? (
+            <DropdownMenuItem onSelect={removeFromQueue}>
+              <UiIcon name="x-circle" size={16} />
+              {t("actions.removeFromQueue")}
+            </DropdownMenuItem>
+          ) : null}
+
+          <DropdownMenuItem onSelect={() => onOpenDialog({ target, type: "list" })}>
+            <UiIcon name="list" size={16} />
+            {t("actions.addToList")}
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
+
           <DropdownMenuItem
-            onSelect={() =>
-              onOpenDialog({
-                bookIds: [book.id],
-                clearSelectionOnSuccess: false,
-                title: book.title,
-                type: "delete",
-              })
-            }
+            onSelect={() => onOpenDialog({ target, type: "delete" })}
             variant="destructive"
           >
             <UiIcon name="trash" size={16} />

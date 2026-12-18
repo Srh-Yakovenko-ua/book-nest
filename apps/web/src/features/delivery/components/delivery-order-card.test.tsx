@@ -356,7 +356,7 @@ describe("DeliveryOrderCard", () => {
   );
 
   it.each(["received", "cancelled"] as const)(
-    "disables shipment management actions for %s",
+    "offers no shipment management actions for %s",
     (status) => {
       renderCard(
         makeDeliveryOrderCardModel({
@@ -365,16 +365,16 @@ describe("DeliveryOrderCard", () => {
       );
 
       expect(screen.queryByRole("button", { name: "Позначити отриманою" })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Дії: Посилка" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Дії: Посилка" })).not.toBeInTheDocument();
       expect(screen.queryByText("Позначити посилку отриманою")).not.toBeInTheDocument();
     },
   );
 
-  it("disables shipment management actions for unassigned books", () => {
+  it("offers no shipment management actions for unassigned books", () => {
     renderCard(deliveryOrderCards.notShipped);
 
     expect(screen.queryByRole("button", { name: "Позначити отриманою" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Дії: Посилка" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Дії: Посилка" })).not.toBeInTheDocument();
     expect(screen.queryByText("Позначити посилку отриманою")).not.toBeInTheDocument();
   });
 

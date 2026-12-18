@@ -7,11 +7,15 @@ import type {
 } from "@app/shared";
 
 import type { UiIconName } from "@/components/icons";
-import type { LibraryBook } from "@/features/books/model/library-book";
+import type { LibraryBook, ReadingFormIntent } from "@/features/books";
 
 import {
+  canStartFromQueue,
+  primaryReadingIntent,
+} from "@/features/books/model/book-reading-action";
+import {
   bookFormats,
-  FALLBACK_READING_STATUS,
+  findStatusDefinition,
   ownershipStatuses,
   readingStatuses,
 } from "@/lib/book-status";
@@ -25,24 +29,11 @@ const READING_NOW_STATUSES: ReadonlySet<ReadingStatus> = new Set<ReadingStatus>(
   "rereading",
 ]);
 
-const UPDATE_PROGRESS_STATUSES: ReadonlySet<ReadingStatus> = new Set<ReadingStatus>([
-  "paused",
-  "reading",
-  "rereading",
-]);
-
-const START_CANDIDATE_STATUSES: ReadonlySet<ReadingStatus> = new Set<ReadingStatus>([
-  "dnf",
-  "not_started",
-  "want_to_read",
-]);
-
-const AVAILABLE_OWNERSHIP_STATUSES: ReadonlySet<OwnershipStatus> = new Set<OwnershipStatus>([
-  "borrowed_from_someone",
-  "owned",
-]);
-
-export type SeriesBookPrimaryAction = "history" | "start" | "updateProgress";
+export type SeriesBookPrimaryAction =
+  | { intent: ReadingFormIntent; kind: "reading" }
+  | { kind: "history" }
+  | { kind: "progress" }
+  | { kind: "queueStart" };
 
 export type SeriesBookRouteState = "next" | "read" | "unread";
 
@@ -82,6 +73,12 @@ export type SeriesPersonalState =
       rereading: boolean;
       startedAt: null | string;
     };
+
+export type SeriesReadingTarget = {
+  id: string;
+  intent: ReadingFormIntent;
+  title: string;
+};
 
 export type SeriesStartTarget = {
   id: string;
@@ -178,24 +175,34 @@ export function seriesBookPersonalState(book: SeriesBookView): SeriesPersonalSta
 }
 
 export function seriesBookPrimaryAction({
+  isInReadingQueue,
   isNextInOrder,
-  ownershipStatus,
   readingStatus,
 }: {
+  isInReadingQueue: boolean;
   isNextInOrder: boolean;
-  ownershipStatus: OwnershipStatus;
   readingStatus: ReadingStatus;
 }): SeriesBookPrimaryAction | undefined {
-  if (readingStatus === "finished") return "history";
-  if (UPDATE_PROGRESS_STATUSES.has(readingStatus)) return "updateProgress";
-  if (
-    START_CANDIDATE_STATUSES.has(readingStatus) &&
-    isNextInOrder &&
-    isAvailableOwnership(ownershipStatus)
-  ) {
-    return "start";
+  const intent = primaryReadingIntent(readingStatus);
+  switch (intent) {
+    case "editStatus":
+    case "finish":
+    case "pause":
+      return undefined;
+    case "progress":
+      return { kind: "progress" };
+    case "reread":
+      return { kind: "history" };
+    case "resume":
+      return { intent, kind: "reading" };
+    case "return":
+    case "start":
+      if (!isNextInOrder) return undefined;
+      if (canStartFromQueue({ queued: isInReadingQueue, status: readingStatus })) {
+        return { kind: "queueStart" };
+      }
+      return { intent, kind: "reading" };
   }
-  return undefined;
 }
 
 export function seriesBookRouteState({
@@ -219,8 +226,7 @@ export function toSeriesLibraryBook({
   labels: SeriesLibraryBookLabels;
   seriesAuthors: SeriesDetailsView["authors"];
 }): LibraryBook {
-  const baseStatus =
-    readingStatuses.find((entry) => entry.value === book.readingStatus) ?? FALLBACK_READING_STATUS;
+  const baseStatus = findStatusDefinition({ entries: readingStatuses, value: book.readingStatus });
   const ownershipBase = ownershipStatuses.find((entry) => entry.value === book.ownershipStatus);
   const rating = book.rating === null || book.rating === 0 ? undefined : book.rating;
 
@@ -257,10 +263,6 @@ function contextAuthors({
   if (!authorsDifferFromSeries({ bookAuthors: book.authors, seriesAuthors })) return [];
   if (book.authors.length === 0) return [labels.authorsUnknown];
   return book.authors.map((author) => author.name);
-}
-
-function isAvailableOwnership(status: OwnershipStatus): boolean {
-  return AVAILABLE_OWNERSHIP_STATUSES.has(status);
 }
 
 function seriesProgressPages(book: SeriesBookView): null | SeriesProgressPages {

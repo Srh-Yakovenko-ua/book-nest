@@ -36,6 +36,7 @@ import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { formatNumber } from "@/lib/format";
 import { ApiError } from "@/lib/http-client";
 import { isHttpsUrl } from "@/lib/is-https-url";
@@ -49,6 +50,7 @@ type WantToBuyBook = Pick<BookView, "id">;
 type WantToBuyDialogProps = {
   book: WantToBuyBook;
   onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
   open: boolean;
 };
 
@@ -70,11 +72,20 @@ type WantToBuyValues = {
   storeUrl: string;
 };
 
-export function WantToBuyDialog({ book, onOpenChange, open }: WantToBuyDialogProps) {
+export function WantToBuyDialog({ book, onOpenChange, onSuccess, open }: WantToBuyDialogProps) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
-        {open ? <WantToBuyForm book={book} onDone={() => onOpenChange(false)} /> : null}
+      <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+        {open ? (
+          <WantToBuyForm
+            book={book}
+            onDone={() => onOpenChange(false)}
+            onSaved={() => {
+              onSuccess?.();
+              onOpenChange(false);
+            }}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -156,7 +167,15 @@ function isStoreLinkLimitReached(error: unknown): boolean {
   return error instanceof ApiError && error.code === STORE_LINK_ERROR_CODES.MAX_LINKS_REACHED;
 }
 
-function WantToBuyForm({ book, onDone }: { book: WantToBuyBook; onDone: () => void }) {
+function WantToBuyForm({
+  book,
+  onDone,
+  onSaved,
+}: {
+  book: WantToBuyBook;
+  onDone: () => void;
+  onSaved: () => void;
+}) {
   const locale = useLocale();
   const t = useTranslations("books.details.ownership.buyDialog");
   const tErrors = useTranslations("books.details.ownership.errors");
@@ -199,7 +218,7 @@ function WantToBuyForm({ book, onDone }: { book: WantToBuyBook; onDone: () => vo
               ? tErrors("maxLinks", { max: MAX_STORE_LINKS_PER_BOOK })
               : tErrors("generic"),
           ),
-        onSuccess: onDone,
+        onSuccess: onSaved,
       },
     );
   });

@@ -58,6 +58,17 @@ export function LoanContactLoansBlock({ contactId, onNavigate, type }: LoanConta
   );
 }
 
+function LoanPreviewMeta({ loan, locale }: { loan: LoanListItemView; locale: string }) {
+  const returnDate = formatLoanDate({ iso: loan.expectedReturnDate, locale });
+
+  return (
+    <>
+      <LoanStatusBadge status={loan.loanUiStatus} />
+      {returnDate === null ? null : <span className="tabular-nums">{returnDate}</span>}
+    </>
+  );
+}
+
 function LoansPreview({
   emptyText,
   isError,
@@ -88,15 +99,7 @@ function LoansPreview({
         <LoanContactPreviewRow
           book={loan.book}
           key={loan.id}
-          meta={
-            <>
-              <LoanStatusBadge status={loan.loanUiStatus} />
-              <span className="tabular-nums">
-                {formatLoanDate({ iso: loan.expectedReturnDate, locale }) ??
-                  t("active.noReturnDate")}
-              </span>
-            </>
-          }
+          meta={<LoanPreviewMeta loan={loan} locale={locale} />}
         />
       ))}
     </ul>

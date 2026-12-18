@@ -11,8 +11,6 @@ import { STATISTICS_METRIC_KIND, statisticsDrilldownDestinationOf } from "@app/s
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
-import type { UiIconName } from "@/components/icons";
-
 import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Link } from "@/i18n/navigation";
@@ -22,6 +20,7 @@ import { cn } from "@/lib/utils";
 import type { StatisticsDrilldownContext } from "../../model/statistics-drilldown";
 import type { LifecycleMode, LifecycleRow } from "../../model/statistics-lifecycle";
 
+import { ORDER_STATUS_BADGE } from "../../model/order-status-badge";
 import { buildStatisticsDrilldown } from "../../model/statistics-drilldown";
 import { formatPercentValue } from "../../model/statistics-format";
 import { LIFECYCLE_MODES, lifecycleBreakdown } from "../../model/statistics-lifecycle";
@@ -31,15 +30,6 @@ import { StatisticsSectionState } from "./statistics-states";
 const PERCENT_MULTIPLIER = 100;
 
 const ROW_SHELL = "flex flex-col gap-1.5 rounded-md px-2 py-1.5";
-
-const STAGE_ICON = {
-  active: "clock",
-  cancelled: "x-circle",
-  partially_received: "package-check",
-  partially_shipped: "boxes",
-  received: "check-circle",
-  shipped: "truck",
-} as const satisfies Record<BookOrderDerivedStatus, UiIconName>;
 
 export function StatisticsLifecycle({
   comparisonLabel,
@@ -188,7 +178,12 @@ function StageLabel({ className, stage }: { className?: string; stage: BookOrder
         className,
       )}
     >
-      <UiIcon aria-hidden className="shrink-0 text-primary" name={STAGE_ICON[stage]} size={14} />
+      <UiIcon
+        aria-hidden
+        className="shrink-0 text-primary"
+        name={ORDER_STATUS_BADGE[stage].icon}
+        size={14}
+      />
       <span className="line-clamp-2">{t(`statuses.${stage}`)}</span>
     </span>
   );

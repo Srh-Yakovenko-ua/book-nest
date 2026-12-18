@@ -41,7 +41,7 @@ export function TagRow({ onDelete, onEdit, tag }: TagRowProps) {
       </div>
 
       <div className="-my-1 shrink-0">
-        <TagActionsMenu name={tag.name} onDelete={onDelete} onEdit={onEdit} />
+        <TagActionsMenu name={tag.name} onDelete={onDelete} onEdit={onEdit} tagId={tag.id} />
       </div>
     </article>
   );

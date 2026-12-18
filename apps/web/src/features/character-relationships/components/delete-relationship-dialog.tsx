@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -43,6 +44,7 @@ export function DeleteRelationshipDialog({
     relationshipId,
   });
   const isDeleting = deleteRelationship.isPending;
+  const submitInFlightRef = useRef(false);
   const relationship = editable.data;
 
   function finish() {
@@ -51,7 +53,8 @@ export function DeleteRelationshipDialog({
   }
 
   function confirmDelete() {
-    if (isDeleting) return;
+    if (submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     deleteRelationship.mutate(relationshipId, {
       onError: (error) => {
         if (!isRelationshipGone(error)) {
@@ -60,6 +63,9 @@ export function DeleteRelationshipDialog({
         }
         toast.warning(tToast("deletedElsewhere"));
         finish();
+      },
+      onSettled: () => {
+        submitInFlightRef.current = false;
       },
       onSuccess: () => {
         toast.success(tToast("deleted"));

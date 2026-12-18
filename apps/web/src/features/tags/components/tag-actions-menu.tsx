@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,23 @@ type TagActionsMenuProps = {
   name: string;
   onDelete: () => void;
   onEdit: () => void;
+  tagId: string;
 };
 
-export function TagActionsMenu({ name, onDelete, onEdit }: TagActionsMenuProps) {
+export function TagActionsMenu({ name, onDelete, onEdit, tagId }: TagActionsMenuProps) {
   const t = useTranslations("tags.item");
+  const opensDialogRef = useRef(false);
+
+  function openDialog(open: () => void) {
+    opensDialogRef.current = true;
+    open();
+  }
+
+  function skipTriggerFocusWhenDialogOpens(event: Event) {
+    if (!opensDialogRef.current) return;
+    opensDialogRef.current = false;
+    event.preventDefault();
+  }
 
   return (
     <DropdownMenu>
@@ -27,19 +41,24 @@ export function TagActionsMenu({ name, onDelete, onEdit }: TagActionsMenuProps) 
         <Button
           aria-label={t("actions", { name })}
           className="text-muted-foreground hover:text-foreground"
+          data-tag-menu-trigger={tagId}
           size="icon-sm"
           variant="ghost"
         >
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem onSelect={onEdit}>
+      <DropdownMenuContent
+        align="end"
+        className="w-44"
+        onCloseAutoFocus={skipTriggerFocusWhenDialogOpens}
+      >
+        <DropdownMenuItem onSelect={() => openDialog(onEdit)}>
           <UiIcon name="edit" size={16} />
           {t("edit")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onDelete} variant="destructive">
+        <DropdownMenuItem onSelect={() => openDialog(onDelete)} variant="destructive">
           <UiIcon name="trash" size={16} />
           {t("delete")}
         </DropdownMenuItem>

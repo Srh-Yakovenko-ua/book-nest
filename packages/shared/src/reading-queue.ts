@@ -10,6 +10,7 @@ import {
   ReadingStatusSchema,
 } from "./book-enums.js";
 import { BookViewSchema, LIBRARY_SEARCH_MAX } from "./books.js";
+import { type ValueOf } from "./common.js";
 import { GenreKeySchema } from "./genres.js";
 import { queryStringArray, ratingBound } from "./internal.js";
 
@@ -101,6 +102,14 @@ export const StartReadingFromQueueInputSchema = z.object({
 });
 
 export type StartReadingFromQueueInput = z.infer<typeof StartReadingFromQueueInputSchema>;
+
+export const READING_QUEUE_ERROR_CODES = {
+  ALREADY_QUEUED: "READING_QUEUE_ALREADY_QUEUED",
+  CLOSED_STATUS: "READING_QUEUE_CLOSED_STATUS",
+  STALE_START: "READING_QUEUE_STALE_START",
+} as const;
+
+export type ReadingQueueErrorCode = ValueOf<typeof READING_QUEUE_ERROR_CODES>;
 
 export const ReadingQueueUnavailableBreakdownSchema = z.object({
   inTransit: z.number().int().nonnegative(),

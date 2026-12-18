@@ -4,6 +4,7 @@ import type { QueuePriority } from "@app/shared";
 import type { LucideIcon } from "lucide-react";
 import type { PointerEvent, ReactNode } from "react";
 
+import { isInProgressReadingStatus } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 
@@ -24,9 +25,11 @@ import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import type { QueueReadingIntent } from "../model/book-reading-action";
 import type { LibraryBook } from "../model/library-book";
 import type { ReadingQueueCard } from "../model/reading-queue-card";
 
+import { queueReadingIntent, READING_INTENT_PRESENTATION } from "../model/book-reading-action";
 import {
   QUEUE_PRIORITY_META,
   QUEUE_PRIORITY_REASON_ICONS,
@@ -40,8 +43,8 @@ type ReadingQueueItemProps = {
   dragHandle: ReactNode;
   onMoveDown?: () => void;
   onMoveUp?: () => void;
+  onReadingAction: (intent: QueueReadingIntent) => void;
   onRemove: () => void;
-  onStartReading: () => void;
   position: number;
   queue: ReadingQueueCard;
 };
@@ -98,13 +101,16 @@ export function ReadingQueueItem({
   dragHandle,
   onMoveDown,
   onMoveUp,
+  onReadingAction,
   onRemove,
-  onStartReading,
   position,
   queue,
 }: ReadingQueueItemProps) {
   const t = useTranslations("readingQueue.item");
-  const isFirst = position === 1;
+  const tIntents = useTranslations("books.details.reading.intents");
+  const readingIntent = queueReadingIntent(book.readingStatus);
+  const primaryIntent = position === 1 ? readingIntent : null;
+  const menuIntent = primaryIntent === null ? readingIntent : null;
 
   return (
     <article className="group/queue-card @container/queue-card relative flex min-h-[9.5rem] items-stretch gap-3 rounded-xl border border-border bg-card p-3 shadow-card transition-[box-shadow,border-color] duration-200 ease-out hover:border-accent-border hover:shadow-hover motion-reduce:transition-none max-sm:min-h-0 max-sm:gap-2 sm:gap-3.5">
@@ -128,12 +134,14 @@ export function ReadingQueueItem({
 
         <div className={dividerClass} />
 
-        <QueuePriorityZone
-          isFirst={isFirst}
-          onStartReading={onStartReading}
-          pagesText={book.pagesText}
-          queue={queue}
-        />
+        <QueuePriorityZone pagesText={book.pagesText} queue={queue}>
+          {primaryIntent === null ? null : (
+            <Button onClick={() => onReadingAction(primaryIntent)} size="sm">
+              <UiIcon name={READING_INTENT_PRESENTATION[primaryIntent].icon} size={15} />
+              {tIntents(READING_INTENT_PRESENTATION[primaryIntent].labelKey)}
+            </Button>
+          )}
+        </QueuePriorityZone>
       </div>
 
       <QueueRail>
@@ -148,11 +156,11 @@ export function ReadingQueueItem({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-44">
-            {isFirst ? null : (
+            {menuIntent === null ? null : (
               <>
-                <DropdownMenuItem onSelect={onStartReading}>
-                  <UiIcon name="book" size={15} />
-                  {t("startReading")}
+                <DropdownMenuItem onSelect={() => onReadingAction(menuIntent)}>
+                  <UiIcon name={READING_INTENT_PRESENTATION[menuIntent].icon} size={15} />
+                  {tIntents(READING_INTENT_PRESENTATION[menuIntent].labelKey)}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
@@ -244,18 +252,15 @@ function QueuePriorityChip({ label, priority }: { label: string; priority: Queue
 }
 
 function QueuePriorityZone({
-  isFirst,
-  onStartReading,
+  children,
   pagesText,
   queue,
 }: {
-  isFirst: boolean;
-  onStartReading: () => void;
+  children: ReactNode;
   pagesText?: string;
   queue: ReadingQueueCard;
 }) {
   const t = useTranslations("books.organization.priority");
-  const tQueue = useTranslations("readingQueue.item");
   const locale = useLocale();
   const { priority, reason, reasonCustomText, targetDate } = queue;
 
@@ -271,12 +276,7 @@ function QueuePriorityZone({
 
   return (
     <div className="flex flex-col items-start gap-2 @2xl/queue-card:w-44 @2xl/queue-card:shrink-0">
-      {isFirst ? (
-        <Button onClick={onStartReading} size="sm">
-          <UiIcon name="book" size={15} />
-          {tQueue("startReading")}
-        </Button>
-      ) : null}
+      {children}
       {priority === null ? null : (
         <QueuePriorityChip label={t(`${priority}.label`)} priority={priority} />
       )}
@@ -329,7 +329,7 @@ function QueueStatuses({
   return (
     <div className="flex shrink-0 flex-col gap-1 max-sm:flex-row max-sm:flex-wrap max-sm:items-center @2xl/queue-card:w-40">
       <StatusBadge className={statusBadgeCompactClass} entry={book.status} />
-      {book.readingStatus === "reading" ? (
+      {isInProgressReadingStatus(book.readingStatus) ? (
         <Badge className="max-sm:h-5 max-sm:px-1.5 max-sm:text-[0.625rem]" variant="info">
           {t("readingNow")}
         </Badge>

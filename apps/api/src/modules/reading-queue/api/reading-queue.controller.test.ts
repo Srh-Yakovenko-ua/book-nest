@@ -450,7 +450,39 @@ describe("POST /api/reading-queue", () => {
     const res = await addToQueue(accessToken, { bookId: bookA, placement: "end" });
 
     expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_ALREADY_QUEUED");
   });
+
+  it.each(["finished", "dnf"])(
+    "returns 409 closed status and leaves the queue empty for a %s book",
+    async (readingStatus) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const bookId = await createOwnedBook(accessToken, { title: "Dune" });
+      await prisma.book.update({ data: { readingStatus }, where: { id: bookId } });
+
+      const res = await addToQueue(accessToken, { bookId, placement: "end" });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("READING_QUEUE_CLOSED_STATUS");
+      const queue = await getQueue(accessToken);
+      expect(queue.body.count).toBe(0);
+    },
+  );
+
+  it.each(["reading", "rereading", "paused"])(
+    "adds a %s book to the end of the queue",
+    async (readingStatus) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const bookId = await createOwnedBook(accessToken, { title: "Dune" });
+      await prisma.book.update({ data: { readingStatus }, where: { id: bookId } });
+
+      const res = await addToQueue(accessToken, { bookId, placement: "end" });
+
+      expect(res.status).toBe(200);
+      expect(positionsByTitle(res)).toEqual([["Dune", 1]]);
+      expect(res.body.items[0].book.readingStatus).toBe(readingStatus);
+    },
+  );
 
   it("inserts a book at the start and shifts the existing book down", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
@@ -943,7 +975,7 @@ describe("POST /api/reading-queue/:bookId/start-reading", () => {
     expect(res.body.readingStatus).toBe("reading");
   });
 
-  it("returns 200 without conflict when start-reading is called again on an already-reading queued book", async () => {
+  it("returns 409 stale start when start-reading is repeated on an already-reading queued book", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createOwnedBook(accessToken, { title: "Dune" });
     expect((await addToQueue(accessToken, { bookId, placement: "end" })).status).toBe(200);
@@ -951,11 +983,14 @@ describe("POST /api/reading-queue/:bookId/start-reading", () => {
 
     const res = await startReading(accessToken, bookId, { removeFromQueue: false });
 
-    expect(res.status).toBe(200);
-    expect(res.body.items[0].book.readingStatus).toBe("reading");
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_STALE_START");
+    const queue = await getQueue(accessToken);
+    expect(positionsByTitle(queue)).toEqual([["Dune", 1]]);
+    expect(queue.body.items[0].book.readingStatus).toBe("reading");
   });
 
-  it("dequeues an already-reading book on a subsequent start-reading with removeFromQueue true", async () => {
+  it("keeps an already-reading book queued when a repeated start-reading asks to dequeue it", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createOwnedBook(accessToken, { title: "Dune" });
     expect((await addToQueue(accessToken, { bookId, placement: "end" })).status).toBe(200);
@@ -963,8 +998,10 @@ describe("POST /api/reading-queue/:bookId/start-reading", () => {
 
     const res = await startReading(accessToken, bookId, { removeFromQueue: true });
 
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ count: 0, items: [], totalCount: 0, totalPagesCount: 0 });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_STALE_START");
+    const queue = await getQueue(accessToken);
+    expect(positionsByTitle(queue)).toEqual([["Dune", 1]]);
   });
 
   it("leaves the ownership status unchanged after starting reading", async () => {
@@ -1002,6 +1039,72 @@ describe("POST /api/reading-queue/:bookId/start-reading", () => {
     expect(res.body.queuePriorityReasonCustomText).toBeNull();
     expect(res.body.queuePriorityTargetDate).toBeNull();
   });
+
+  it("returns 409 stale start for an owned book that is not in the queue and leaves it unread", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createOwnedBook(accessToken, { title: "Dune" });
+
+    const res = await startReading(accessToken, bookId, { removeFromQueue: true });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_STALE_START");
+    const book = await getBook(accessToken, bookId);
+    expect(book.body.readingStatus).toBe("not_started");
+    expect(book.body.isInReadingQueue).toBe(false);
+  });
+
+  it.each(["paused", "reading", "rereading", "finished", "dnf"])(
+    "returns 409 stale start for a queued %s book and changes neither its status nor the queue",
+    async (readingStatus) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const bookId = await createOwnedBook(accessToken, {
+        addToReadingQueue: true,
+        title: "Dune",
+      });
+      await createOwnedBook(accessToken, { addToReadingQueue: true, title: "Emma" });
+      await prisma.book.update({ data: { readingStatus }, where: { id: bookId } });
+
+      const res = await startReading(accessToken, bookId, { removeFromQueue: true });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("READING_QUEUE_STALE_START");
+      const queue = await getQueue(accessToken);
+      expect(positionsByTitle(queue)).toEqual([
+        ["Dune", 1],
+        ["Emma", 2],
+      ]);
+      expect(queue.body.items[0].book.readingStatus).toBe(readingStatus);
+    },
+  );
+
+  it.each([
+    { expectedQueue: [["Emma", 1]], removeFromQueue: true },
+    {
+      expectedQueue: [
+        ["Dune", 1],
+        ["Emma", 2],
+      ],
+      removeFromQueue: false,
+    },
+  ])(
+    "starts a queued want_to_read book with removeFromQueue $removeFromQueue",
+    async ({ expectedQueue, removeFromQueue }) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const bookId = await createOwnedBook(accessToken, {
+        addToReadingQueue: true,
+        readingStatus: "want_to_read",
+        title: "Dune",
+      });
+      await createOwnedBook(accessToken, { addToReadingQueue: true, title: "Emma" });
+
+      const res = await startReading(accessToken, bookId, { removeFromQueue });
+
+      expect(res.status).toBe(200);
+      expect(positionsByTitle(res)).toEqual(expectedQueue);
+      const book = await getBook(accessToken, bookId);
+      expect(book.body.readingStatus).toBe("reading");
+    },
+  );
 });
 
 describe("GET /api/reading-queue/summary", () => {

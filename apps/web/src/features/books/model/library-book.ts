@@ -10,11 +10,13 @@ import type {
 import { type GenreIconName, isGenreIconName, type UiIconName } from "@/components/icons";
 import {
   bookFormats,
-  FALLBACK_READING_STATUS,
+  findStatusDefinition,
   ownershipStatuses,
   readingStatuses,
   type StatusEntry,
 } from "@/lib/book-status";
+
+import { hasQueuePrioritySettings } from "./queue-priority";
 
 export type BookRowBook = Omit<LibraryBook, "isFavorite" | "readingStatus" | "status"> &
   Partial<Pick<LibraryBook, "isFavorite" | "readingStatus" | "status">>;
@@ -26,6 +28,7 @@ export type LibraryBook = {
   coverMedia?: MediaView;
   formats?: LibraryBookFormat[];
   genres?: { icon?: GenreIconName; label: string }[];
+  hasQueueSettings?: boolean;
   href: string;
   id: string;
   isFavorite: boolean;
@@ -87,8 +90,7 @@ export type LibraryBookSeries = {
 const PROGRESS_STATUSES: readonly ReadingStatus[] = ["reading", "paused", "rereading"];
 
 export function toLibraryBook(book: BookView, labels: LibraryBookLabels): LibraryBook {
-  const baseStatus =
-    readingStatuses.find((entry) => entry.value === book.readingStatus) ?? FALLBACK_READING_STATUS;
+  const baseStatus = findStatusDefinition({ entries: readingStatuses, value: book.readingStatus });
   const status: StatusEntry = { ...baseStatus, label: labels.statusLabel(book.readingStatus) };
   const genres = book.genres.map((key) => ({
     icon: isGenreIconName(key) ? key : undefined,
@@ -113,6 +115,7 @@ export function toLibraryBook(book: BookView, labels: LibraryBookLabels): Librar
     coverMedia: book.cover ?? undefined,
     formats,
     genres,
+    hasQueueSettings: hasQueuePrioritySettings(book),
     href: `/books/${book.id}`,
     id: book.id,
     isFavorite: book.isFavorite,

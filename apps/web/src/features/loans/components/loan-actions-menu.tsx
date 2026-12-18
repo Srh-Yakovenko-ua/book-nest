@@ -91,9 +91,11 @@ export function LoanActionsMenu({ loan, onEdit, onReturn }: LoanActionsMenuProps
             onEdit();
           }}
         >
-          <UiIcon name="calendar" size={16} />
-          {hasReturnDate ? t("changeReturnDate") : t("setReturnDate")}
+          <UiIcon name="edit" size={16} />
+          {t("edit")}
         </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
 
         {hasReturnDate
           ? LOAN_QUICK_ACTIONS.extendDays.map((days) => (
@@ -136,17 +138,18 @@ export function LoanActionsMenu({ loan, onEdit, onReturn }: LoanActionsMenuProps
           </DropdownMenuSub>
         ) : null}
 
+        {hasReturnDate ? null : (
+          <DropdownMenuItem disabled>
+            <UiIcon name="bell-off" size={16} />
+            <span className="flex flex-col">
+              {t("reminderSetup")}
+              <span className="text-xs text-muted-foreground">{t("reminderNeedsDate")}</span>
+            </span>
+          </DropdownMenuItem>
+        )}
+
         <DropdownMenuSeparator />
 
-        <DropdownMenuItem
-          onClick={() => {
-            opensDialogRef.current = true;
-            onEdit();
-          }}
-        >
-          <UiIcon name="edit" size={16} />
-          {t("edit")}
-        </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => {
             opensDialogRef.current = true;

@@ -1,4 +1,9 @@
-import type { AddToReadingQueueInput, ReadingQueueItemView } from "@app/shared";
+import type {
+  AddToReadingQueueInput,
+  Nullable,
+  ReadingQueueItemView,
+  ReadingQueueView,
+} from "@app/shared";
 
 export type QueueAddChoice =
   | { placement: "end" }
@@ -97,6 +102,16 @@ export function maxQueuePosition({
   queueLength: number;
 }): number {
   return mode === "add" ? queueLength + 1 : queueLength;
+}
+
+export function queuePositionOf({
+  bookId,
+  view,
+}: {
+  bookId: string;
+  view: ReadingQueueView;
+}): Nullable<number> {
+  return view.items.find((item) => item.book.id === bookId)?.position ?? null;
 }
 
 export function toQueuePickerItems(items: ReadingQueueItemView[]): QueuePickerItem[] {

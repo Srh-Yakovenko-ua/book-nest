@@ -151,14 +151,26 @@ describe("followingNextReadId", () => {
 });
 
 describe("nextReadFlow", () => {
-  it("opens the queue dialog for a book from the reading queue", () => {
-    expect(nextReadFlow(candidate(BOOK_IDS.first, { queue: IN_QUEUE, source: "queue" }))).toBe(
-      "queueDialog",
-    );
+  const queued = candidate(BOOK_IDS.first, { queue: IN_QUEUE, source: "queue" });
+
+  it("opens the queue dialog to start an unread book from the reading queue", () => {
+    expect(nextReadFlow(queued)).toEqual({ kind: "queueDialog" });
   });
 
-  it("changes the reading status for a book outside the queue", () => {
-    expect(nextReadFlow(candidate(BOOK_IDS.first))).toBe("statusChange");
+  it("resumes a paused book from the reading queue through a status change", () => {
+    const pausedInQueue: HomeNextReadCandidate = {
+      ...queued,
+      book: { ...queued.book, readingStatus: "paused" },
+    };
+
+    expect(nextReadFlow(pausedInQueue)).toEqual({ intent: "resume", kind: "statusChange" });
+  });
+
+  it("starts a book outside the queue through a status change", () => {
+    expect(nextReadFlow(candidate(BOOK_IDS.first))).toEqual({
+      intent: "start",
+      kind: "statusChange",
+    });
   });
 });
 

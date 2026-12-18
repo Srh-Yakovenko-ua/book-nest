@@ -27,7 +27,7 @@ import {
   QUEUE_PRIORITY_DEFAULT,
   splitListSelection,
 } from "../model/book-organization-fields";
-import { shouldShowReadingQueue } from "../model/reading-queue-visibility";
+import { canAddToQueue } from "../model/book-reading-action";
 import { LIBRARY_ORGANIZATION_FIELDS } from "../model/section-completeness";
 import { CreateListDialog } from "./create-list-dialog";
 import { FormSection } from "./form-section";
@@ -68,7 +68,7 @@ export function LibraryOrganizationSection({
   const listsErrorMessage =
     typeof errors.listIds?.message === "string" ? errors.listIds.message : undefined;
 
-  const showQueueToggle = !readingStatus || shouldShowReadingQueue(readingStatus);
+  const showQueueToggle = !readingStatus || canAddToQueue({ queued: false, status: readingStatus });
 
   useEffect(() => {
     if (showQueueToggle || !addToReadingQueue) return;

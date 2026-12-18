@@ -1,11 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeCharacterFact } from "../model/characters.fixtures";
 import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 
+const copy = messages.characters.unlink;
 const FACTS_PATH = "/api/books/book-1/characters/char-1/facts";
 
 const MESSAGES = {
@@ -22,7 +24,7 @@ let countRequests: { path: string; query: Record<string, string> }[];
 let respondToCount: () => Promise<Response>;
 
 function confirmButton(): HTMLElement {
-  return screen.getByRole("button", { name: "Прибрати" });
+  return screen.getByRole("button", { name: copy.confirm });
 }
 
 function deferredResponse() {
@@ -50,14 +52,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderDialog(onConfirm: () => void = vi.fn()) {
+function renderDialog(props: Partial<Parameters<typeof UnlinkCharacterDialog>[0]> = {}) {
   renderWithProviders(
     <UnlinkCharacterDialog
       isUnlinking={false}
-      onConfirm={onConfirm}
+      names={{ book: "Відьмак", character: "Цирі" }}
+      onConfirm={vi.fn()}
       onOpenChange={vi.fn()}
       open
       scope={{ bookId: "book-1", characterId: "char-1" }}
+      {...props}
     />,
   );
 }
@@ -132,11 +136,49 @@ describe("UnlinkCharacterDialog facts impact", () => {
   it("still lets the user confirm once counting has failed", async () => {
     respondToCount = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
     const onConfirm = vi.fn();
-    renderDialog(onConfirm);
+    renderDialog({ onConfirm });
     await screen.findByText(MESSAGES.countUnavailable);
 
     await userEvent.click(confirmButton());
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("UnlinkCharacterDialog wording and pending state", () => {
+  it("names both the character and the book in the title", async () => {
+    renderDialog();
+
+    expect(
+      await screen.findByRole("alertdialog", { name: "Відв’язати “Цирі” від книги “Відьмак”?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists what the book profile loses and keeps the global profile", async () => {
+    renderDialog();
+
+    expect(
+      await screen.findByText(
+        "Загальний профіль персонажа залишиться. Буде видалено профіль у цій книзі: ролі, статус, імена та враження для неї.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the pending label on a disabled confirm while unlinking", async () => {
+    renderDialog({ isUnlinking: true });
+
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(within(dialog).getByRole("button", { name: copy.unlinking })).toBeDisabled();
+  });
+
+  it("ignores Escape while unlinking", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog({ isUnlinking: true, onOpenChange });
+    await screen.findByRole("alertdialog");
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

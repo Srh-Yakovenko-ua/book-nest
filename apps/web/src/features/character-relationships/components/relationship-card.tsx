@@ -11,7 +11,7 @@ import { useTranslations } from "next-intl";
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 
-import type { RelationshipActions } from "../model/relationship-adapter";
+import type { RelationshipActions, RelationshipBookDetails } from "../model/relationship-adapter";
 
 import { hasRelationshipActions } from "../model/relationship-adapter";
 import {
@@ -31,6 +31,7 @@ type RelationshipCardProps = {
   focusCharacterId: Nullable<string>;
   item: CharacterRelationshipListItemView;
   onOpen: (relationshipId: string) => void;
+  ownBookDetails?: Nullable<RelationshipBookDetails>;
 };
 
 export function RelationshipCard({
@@ -38,6 +39,7 @@ export function RelationshipCard({
   focusCharacterId,
   item,
   onOpen,
+  ownBookDetails = null,
 }: RelationshipCardProps) {
   const t = useTranslations("relationships.card");
   const { effectiveState, relationship } = item;
@@ -66,6 +68,7 @@ export function RelationshipCard({
         {hasRelationshipActions(actions) ? (
           <RelationshipActionsMenu
             actions={actions}
+            ownBookDetails={ownBookDetails}
             participantNames={participantNames}
             relationshipId={relationship.id}
           />

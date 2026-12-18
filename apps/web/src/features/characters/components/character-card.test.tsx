@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -16,6 +17,8 @@ vi.mock("@/i18n/navigation", () => ({
 
 import { makeCharacterSummary, SPECIES_REFS } from "../model/characters.fixtures";
 import { CharacterCard } from "./character-card";
+
+const bookActions = messages.characters.page.hub.books.actions;
 
 function renderCard(
   character: ReturnType<typeof makeCharacterSummary>,
@@ -74,17 +77,19 @@ describe("CharacterCard roster affordances", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
-  it("offers only edit and unlink in the overflow menu", async () => {
+  it("offers only the book profile edit and the unlink in the overflow menu", async () => {
     renderCard(makeCharacterSummary());
 
     await userEvent.click(screen.getByRole("button", { name: "Дії з персонажем" }));
 
-    expect(await screen.findByRole("menuitem", { name: "Редагувати" })).toHaveAttribute(
+    expect(await screen.findByRole("menuitem", { name: bookActions.edit })).toHaveAttribute(
       "href",
       "/characters/char-1/edit?bookId=book-1",
     );
-    expect(screen.getByRole("menuitem", { name: "Прибрати з цієї книги" })).toBeInTheDocument();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Редагувати профіль у книзі",
+      "Відв’язати від книги",
+    ]);
   });
 });
 

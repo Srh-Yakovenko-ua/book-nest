@@ -6,7 +6,7 @@ import type {
   UpdateBookInput,
 } from "@app/shared";
 
-import { OwnershipStatusSchema, ReadingStatusSchema } from "@app/shared";
+import { isClosedReadingStatus, OwnershipStatusSchema, ReadingStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
@@ -236,6 +236,9 @@ export class BooksService {
     const readingStatus = input.readingStatus ?? ReadingStatusSchema.parse(current.readingStatus);
     const touchesLifecycle =
       input.readingStatus !== undefined || input.readingProgress !== undefined;
+    const touchesQueue =
+      input.addToReadingQueue !== undefined ||
+      (input.readingStatus !== undefined && isClosedReadingStatus(input.readingStatus));
     const today = await this.userSettingsContextService.today(userId);
     const ownershipStatus =
       input.ownershipStatus ?? OwnershipStatusSchema.parse(current.ownershipStatus);
@@ -262,6 +265,9 @@ export class BooksService {
     let book: BookWithRelations;
     try {
       book = await this.transactionRunner.run(async (client) => {
+        if (touchesQueue) {
+          await this.booksRepository.acquireUserQueueLock(userId, client);
+        }
         const locked = touchesLifecycle
           ? await this.lockLifecycle({ bookId, client, userId })
           : null;

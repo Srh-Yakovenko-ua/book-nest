@@ -26,7 +26,12 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  }),
 }));
 
 const fetchMock = vi.fn();
@@ -368,7 +373,7 @@ describe("FavoritesView unfavorite undo", () => {
 });
 
 describe("FavoritesView bulk delete", () => {
-  it("counts the books the server deleted, not the books selected, in the success toast", async () => {
+  it("warns how many of the selected books the server deleted when it deleted only some", async () => {
     favoriteBooks = [
       { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Останнє бажання" },
       { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Меч призначення" },
@@ -391,7 +396,12 @@ describe("FavoritesView bulk delete", () => {
       within(confirmation).getByRole("button", { name: messages.books.deleteConfirm.confirm }),
     );
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("2 книги видалено"));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Видалено 2 із 3"));
+    expect(toast.success).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(
+      within(screen.getByRole("region", { name: bulk.regionLabel })).getByText("Обрано 3 книги"),
+    ).toBeInTheDocument();
     const deleteRequest = fetchMock.mock.calls.find(([input]) =>
       String(input).includes("/api/books/bulk/delete"),
     );
@@ -423,6 +433,38 @@ describe("FavoritesView remove from queue", () => {
     await waitFor(() =>
       expect(mutatingRequests()).toEqual([`DELETE /api/reading-queue/${queuedBookId}`]),
     );
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        messages.readingQueue.remove.toast,
+        expect.objectContaining({
+          action: expect.objectContaining({ label: messages.readingQueue.remove.returnAction }),
+        }),
+      ),
+    );
+  });
+
+  it("asks for confirmation before taking a prioritized favorite out of the queue", async () => {
+    favoriteBooks = [
+      makeBookView({
+        id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        isFavorite: true,
+        isInReadingQueue: true,
+        queuePriority: "high",
+        readingStatus: "want_to_read",
+      }),
+    ];
+    mockApi();
+    renderFavorites();
+
+    await userEvent.click(await screen.findByRole("button", { name: library.menu }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: library.actions.removeFromQueue }),
+    );
+
+    expect(
+      await screen.findByRole("alertdialog", { name: messages.readingQueue.remove.confirm.title }),
+    ).toBeInTheDocument();
+    expect(mutatingRequests()).toEqual([]);
   });
 });
 

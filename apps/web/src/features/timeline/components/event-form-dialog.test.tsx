@@ -419,7 +419,7 @@ describe("EventFormDialog edit", () => {
     expect(screen.queryByRole("combobox", { name: "Часова лінія" })).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "Щоб перенести подію до іншої лінії, скористайся дією «Перенести до лінії».",
+        "Щоб перенести подію до іншої хронології, скористайся дією «Перенести до іншої хронології».",
       ),
     ).toBeInTheDocument();
   });

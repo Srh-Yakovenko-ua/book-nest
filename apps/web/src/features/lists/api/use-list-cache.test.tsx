@@ -5,12 +5,12 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useChangeReadingStatus } from "@/features/books/api/use-reading-progress";
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { genresKeys } from "@/features/genres/api/genres-keys";
 import { queryClientWrapper, staleFlags } from "@/test-query-cache";
 
-import { useSetListBookReadingStatus } from "./use-list-book-actions";
 import { useBulkAddListBooksToQueue } from "./use-list-bulk";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -44,11 +44,11 @@ describe("list mutations and the Genres page", () => {
   it("refreshes Genre analytics after a reading-status change from a list", async () => {
     replyWith(makeBookView({ id: BOOK_ID }));
     const client = seededClient();
-    const { result } = renderHook(() => useSetListBookReadingStatus(LIST_ID), {
+    const { result } = renderHook(() => useChangeReadingStatus(), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ bookId: BOOK_ID, readingStatus: "finished" }));
+    await act(() => result.current.mutateAsync({ id: BOOK_ID, payload: { status: "finished" } }));
 
     expect(derivedInvalidation(client)).toEqual([true, true, true, true]);
   });
@@ -87,11 +87,11 @@ describe("list mutations and the pages a book change feeds", () => {
     ];
     replyWith(makeBookView({ id: BOOK_ID }));
     const client = seededClient(progressKeys);
-    const { result } = renderHook(() => useSetListBookReadingStatus(LIST_ID), {
+    const { result } = renderHook(() => useChangeReadingStatus(), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ bookId: BOOK_ID, readingStatus: "finished" }));
+    await act(() => result.current.mutateAsync({ id: BOOK_ID, payload: { status: "finished" } }));
 
     expect(staleFlags(client, progressKeys)).toEqual([true, true]);
   });
@@ -100,11 +100,13 @@ describe("list mutations and the pages a book change feeds", () => {
     const summaryKey = characterKeys.exploreSummary("char-1");
     replyWith(makeBookView({ id: BOOK_ID }));
     const client = seededClient([summaryKey]);
-    const { result } = renderHook(() => useSetListBookReadingStatus(LIST_ID), {
+    const { result } = renderHook(() => useChangeReadingStatus(), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ bookId: BOOK_ID, readingStatus: "not_started" }));
+    await act(() =>
+      result.current.mutateAsync({ id: BOOK_ID, payload: { status: "not_started" } }),
+    );
 
     expect(client.getQueryData(summaryKey)).toBeUndefined();
   });

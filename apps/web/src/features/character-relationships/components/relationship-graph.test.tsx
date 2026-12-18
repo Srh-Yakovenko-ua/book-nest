@@ -11,10 +11,18 @@ import {
   type SaveCharacterGraphLayout,
   SaveCharacterGraphLayoutSchema,
 } from "@app/shared";
+import { act } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+import {
+  createTestQueryClient,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@/test-utils";
 
 import type { RelationshipGraphScope } from "../model/relationship-graph-scope";
 
@@ -316,6 +324,87 @@ describe("RelationshipGraph edges", () => {
     });
     expect(directed.querySelector("polygon")).not.toBeNull();
     expect(symmetric.querySelector("polygon")).toBeNull();
+  });
+});
+
+describe("RelationshipGraph refresh", () => {
+  const FRIEND_EDGE: EdgeParts = {
+    label: copy.types.friend_of,
+    source: GERALT.name,
+    target: YENNEFER.name,
+  };
+
+  function graphOf({
+    graphVersion,
+    withFriendship,
+    withYennefer,
+  }: {
+    graphVersion: string;
+    withFriendship: boolean;
+    withYennefer: boolean;
+  }): CharacterGraphView {
+    const friendship = makeRelationshipGraphEdge({
+      category: "social",
+      directionality: "symmetric",
+      id: "rel-2",
+      target: YENNEFER.id,
+      type: "friend_of",
+    });
+    return makeRelationshipGraph({
+      edges: [makeRelationshipGraphEdge(), ...(withFriendship ? [friendship] : [])],
+      graphVersion,
+      nodes: [
+        makeRelationshipGraphNode({ degree: withFriendship ? 2 : 1 }),
+        makeRelationshipGraphNode(CIRI),
+        ...(withYennefer ? [makeRelationshipGraphNode(YENNEFER)] : []),
+      ],
+    });
+  }
+
+  async function refreshWith(
+    next: CharacterGraphView,
+    queryClient: ReturnType<typeof createTestQueryClient>,
+  ) {
+    graph = next;
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole("button", { name: edgeName(graphCopy.edge.open, FRIEND_EDGE) }),
+        ).not.toBeInTheDocument(),
+      CANVAS.wait,
+    );
+  }
+
+  it("keeps the canvas mounted when a refresh removes only an edge", async () => {
+    const queryClient = createTestQueryClient();
+    graph = graphOf({ graphVersion: "graph-v1", withFriendship: true, withYennefer: true });
+    renderWithProviders(<RelationshipGraph scope={SCOPES.book} />, { queryClient });
+    await findEdgeLabel(FRIEND_EDGE);
+    const ciriNode = await findNode(CIRI.name);
+
+    await refreshWith(
+      graphOf({ graphVersion: "graph-v2", withFriendship: false, withYennefer: true }),
+      queryClient,
+    );
+
+    expect(ciriNode).toBeInTheDocument();
+  });
+
+  it("mounts a fresh canvas when a refresh changes the set of characters", async () => {
+    const queryClient = createTestQueryClient();
+    graph = graphOf({ graphVersion: "graph-v1", withFriendship: true, withYennefer: true });
+    renderWithProviders(<RelationshipGraph scope={SCOPES.book} />, { queryClient });
+    await findEdgeLabel(FRIEND_EDGE);
+    const ciriNode = await findNode(CIRI.name);
+
+    await refreshWith(
+      graphOf({ graphVersion: "graph-v2", withFriendship: false, withYennefer: false }),
+      queryClient,
+    );
+
+    expect(await findNode(CIRI.name)).not.toBe(ciriNode);
+    expect(ciriNode).not.toBeInTheDocument();
   });
 });
 

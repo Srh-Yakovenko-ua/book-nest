@@ -1,7 +1,7 @@
 import type { BookView, DeliveryView } from "@app/shared";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 
 import { makeBookView } from "./book-details.fixtures";
 import { DeliveryBlock } from "./delivery-block";
@@ -190,9 +190,9 @@ export const Repair: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/запис про доставку відсутній/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Додати інформацію про доставку" }));
-    const body = within(document.body);
-    await waitFor(() => expect(body.getByRole("heading", { name: "Нова доставка" })).toBeVisible());
+    await expect(
+      canvas.queryByRole("button", { name: "Додати інформацію про доставку" }),
+    ).toBeNull();
   },
 };
 

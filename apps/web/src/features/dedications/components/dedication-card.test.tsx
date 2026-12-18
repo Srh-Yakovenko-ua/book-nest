@@ -99,7 +99,7 @@ describe("DedicationCard", () => {
   it("copies the dedication text and confirms it with a toast", async () => {
     renderWithProviders(<DedicationCard book={book} onOpen={vi.fn()} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Скопіювати присвяту" }));
+    await userEvent.click(screen.getByRole("button", { name: "Копіювати присвяту" }));
 
     expect(writeText).toHaveBeenCalledWith("Моїй мамі, яка навчила мене мріяти.");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Присвяту скопійовано"));
@@ -109,7 +109,7 @@ describe("DedicationCard", () => {
     writeText.mockRejectedValue(new Error("blocked"));
     renderWithProviders(<DedicationCard book={book} onOpen={vi.fn()} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Скопіювати присвяту" }));
+    await userEvent.click(screen.getByRole("button", { name: "Копіювати присвяту" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося скопіювати присвяту"));
   });
@@ -129,9 +129,20 @@ describe("DedicationCard", () => {
     const onOpen = vi.fn();
     renderWithProviders(<DedicationCard book={book} onOpen={onOpen} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Скопіювати присвяту" }));
+    await userEvent.click(screen.getByRole("button", { name: "Копіювати присвяту" }));
 
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { dedication: null, kind: "no dedication" },
+    { dedication: "   ", kind: "a blank dedication" },
+  ])("offers no copy action for a book with $kind", ({ dedication }) => {
+    renderWithProviders(
+      <DedicationCard book={makeDedicationBook({ dedication })} onOpen={vi.fn()} />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Копіювати присвяту" })).not.toBeInTheDocument();
   });
 
   it("labels the heart for the dedication, not for the book", () => {

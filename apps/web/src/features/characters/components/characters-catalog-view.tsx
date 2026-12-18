@@ -3,7 +3,7 @@
 import type { CharacterOverviewView } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { SummaryCard } from "@/components/catalog/summary-cards";
@@ -27,6 +27,7 @@ import type { CharactersCatalogPage } from "../api/use-characters-catalog";
 
 import { useCharactersCatalog } from "../api/use-characters-catalog";
 import { useCharactersOverview } from "../api/use-characters-overview";
+import { characterCatalogArrival } from "../model/character-catalog-arrival";
 import { countShownCharacters } from "../model/characters-catalog-shown-count";
 import { useCatalogSpeciesNames } from "../model/use-catalog-species-names";
 import { useCharactersCatalogFilterChips } from "../model/use-characters-catalog-filter-chips";
@@ -44,6 +45,11 @@ export function CharactersCatalogView() {
     query;
   const [searchResetKey, setSearchResetKey] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (characterCatalogArrival.consumeHeadingFocus()) headingRef.current?.focus();
+  }, []);
 
   const overview = useCharactersOverview();
   const catalog = useCharactersCatalog(listParams);
@@ -108,7 +114,11 @@ export function CharactersCatalogView() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-heading text-[clamp(1.875rem,4vw,2.75rem)] leading-tight font-semibold text-ink">
+            <h1
+              className="rounded-md font-heading text-[clamp(1.875rem,4vw,2.75rem)] leading-tight font-semibold text-ink outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              ref={headingRef}
+              tabIndex={-1}
+            >
               {t("title")}
             </h1>
             <TitleLeaf />

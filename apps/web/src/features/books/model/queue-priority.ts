@@ -1,4 +1,4 @@
-import type { Nullable, QueuePriority, QueuePriorityReason } from "@app/shared";
+import type { BookView, Nullable, QueuePriority, QueuePriorityReason } from "@app/shared";
 
 import { queuePriorityReasonSupportsDate } from "@app/shared";
 import {
@@ -30,6 +30,14 @@ export type QueuePriorityFields = {
   queuePriorityReasonCustomText?: Nullable<string>;
   queuePriorityTargetDate?: Nullable<string>;
 };
+
+export type QueuePrioritySettings = Pick<
+  BookView,
+  | "queuePriority"
+  | "queuePriorityReason"
+  | "queuePriorityReasonCustomText"
+  | "queuePriorityTargetDate"
+>;
 
 export const QUEUE_PRIORITY_ORDER = [
   "low",
@@ -115,6 +123,15 @@ export function buildQueuePriorityPayload<T extends QueuePriorityFields>(values:
     queuePriorityReasonCustomText,
     queuePriorityTargetDate,
   };
+}
+
+export function hasQueuePrioritySettings(book: QueuePrioritySettings): boolean {
+  return (
+    (book.queuePriority !== null && book.queuePriority !== QUEUE_PRIORITY_DEFAULT) ||
+    book.queuePriorityReason !== null ||
+    (book.queuePriorityReasonCustomText ?? "").trim().length > 0 ||
+    book.queuePriorityTargetDate !== null
+  );
 }
 
 export function isCustomReasonMissing(value: QueuePriorityFields): boolean {

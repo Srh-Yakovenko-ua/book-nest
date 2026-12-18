@@ -367,7 +367,9 @@ describe("HomeCurrentlyReading progress update", () => {
 
     const secondSlide = screen.getByRole("group", { name: "2 з 3" });
     await userEvent.click(
-      within(secondSlide).getByRole("button", { name: reading.updateProgress }),
+      within(secondSlide).getByRole("button", {
+        name: messages.books.details.reading.intents.progress,
+      }),
     );
 
     expect(await screen.findByRole("dialog", { name: progressDialogTitle })).toBeInTheDocument();
@@ -375,4 +377,33 @@ describe("HomeCurrentlyReading progress update", () => {
     expect(requested.some((url) => url.endsWith(`/api/books/${BOOK_IDS[1]}`))).toBe(true);
     expect(requested.some((url) => url.endsWith(`/api/books/${BOOK_IDS[0]}`))).toBe(false);
   });
+});
+
+describe("HomeCurrentlyReading reading intents from the book menu", () => {
+  const readingForm = messages.books.details.reading;
+
+  it.each(["pause", "finish"] as const)(
+    "opens the %s reading form and sends nothing before it is confirmed",
+    async (intent) => {
+      showBooks({ data: page([activeBook()]), kind: "fresh" });
+
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: reading.menu.label.replace("{title}", "Варта! Варта!"),
+        }),
+      );
+      await userEvent.click(
+        await screen.findByRole("menuitem", { name: readingForm.intents[intent] }),
+      );
+
+      const dialog = await screen.findByRole("dialog", { name: readingForm.intents[intent] });
+      expect(
+        within(dialog).getByRole("button", { name: readingForm.intentSubmit[intent] }),
+      ).toBeInTheDocument();
+      const writes = fetchMock.mock.calls.filter(
+        ([, init]) => String(init?.method ?? "GET").toUpperCase() !== "GET",
+      );
+      expect(writes).toHaveLength(0);
+    },
+  );
 });

@@ -3,6 +3,7 @@
 import type { CharacterFactView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -44,9 +45,11 @@ export function DeleteCharacterFactDialog({
   const tToast = useTranslations("characters.facts.toast");
   const deleteFact = useDeleteCharacterFact();
   const isDeleting = deleteFact.isPending;
+  const submitInFlightRef = useRef(false);
 
   function confirmDelete() {
-    if (isDeleting) return;
+    if (submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     deleteFact.mutate(
       { ...scope, factId: fact.id },
       {
@@ -57,6 +60,9 @@ export function DeleteCharacterFactDialog({
           }
           toast.warning(tToast("deletedElsewhere"));
           onDeleted();
+        },
+        onSettled: () => {
+          submitInFlightRef.current = false;
         },
         onSuccess: () => {
           toast.success(tToast("deleted"));

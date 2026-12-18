@@ -9,10 +9,11 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+import { useDuplicateListCommand } from "../model/use-duplicate-list-command";
+import { ListManageMenuItems } from "./list-manage-menu-items";
 
 type ListCardMenuProps = {
   list: CustomListCard;
@@ -22,6 +23,7 @@ type ListCardMenuProps = {
 
 export function ListCardMenu({ list, onDelete, onEdit }: ListCardMenuProps) {
   const t = useTranslations("lists.catalog.card");
+  const duplicateList = useDuplicateListCommand(list.id);
 
   return (
     <DropdownMenu>
@@ -29,6 +31,7 @@ export function ListCardMenu({ list, onDelete, onEdit }: ListCardMenuProps) {
         <Button
           aria-label={t("menu", { name: list.name })}
           className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand dark:hover:bg-accent"
+          loading={duplicateList.isPending}
           onClick={(event) => event.stopPropagation()}
           size="icon-sm"
           variant="ghost"
@@ -36,16 +39,13 @@ export function ListCardMenu({ list, onDelete, onEdit }: ListCardMenuProps) {
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onSelect={onEdit}>
-          <UiIcon name="edit" size={16} />
-          {t("edit")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onDelete} variant="destructive">
-          <UiIcon name="trash" size={16} />
-          {t("delete")}
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-52">
+        <ListManageMenuItems
+          isDuplicating={duplicateList.isPending}
+          onDelete={onDelete}
+          onDuplicate={duplicateList.duplicate}
+          onEdit={onEdit}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
