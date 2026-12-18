@@ -4,16 +4,9 @@ import type { SeriesStatus } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
-import type { UiIconName } from "@/components/icons";
-
 import { UiIcon } from "@/components/icons";
 import { ChipGroup } from "@/components/ui/chip-group";
-
-const SERIES_STATUS_CONFIG = [
-  { icon: "check-circle", value: "completed" },
-  { icon: "clock", value: "ongoing" },
-  { icon: "help-circle", value: "unknown" },
-] as const satisfies readonly { icon: UiIconName; value: SeriesStatus }[];
+import { seriesStatuses } from "@/lib/book-status";
 
 type SeriesStatusChipsProps = {
   label: string;
@@ -29,7 +22,7 @@ export function SeriesStatusChips({ label, onChange, value }: SeriesStatusChipsP
       label={label}
       mode="single"
       onValueChange={(next) => onChange(next as SeriesStatus)}
-      options={SERIES_STATUS_CONFIG.map((option) => ({
+      options={seriesStatuses.map((option) => ({
         icon: <UiIcon name={option.icon} size={16} />,
         label: tStatus(option.value),
         value: option.value,

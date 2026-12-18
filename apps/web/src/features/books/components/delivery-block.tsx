@@ -37,7 +37,8 @@ export function DeliveryBlock({ book }: DeliveryBlockProps) {
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const { active, latest, totalCount } = book.delivery;
-  const visible = active !== null || totalCount > 0 || book.ownershipStatus === "in_transit";
+  const ownershipOwnsOrderCommand = book.ownershipStatus === "in_transit";
+  const visible = active !== null || totalCount > 0 || ownershipOwnsOrderCommand;
   if (!visible) return null;
 
   function onReceive(deliveryId: string) {
@@ -73,7 +74,7 @@ export function DeliveryBlock({ book }: DeliveryBlockProps) {
           ) : totalCount > 0 && latest !== null ? (
             <HistoryPreview bookId={book.id} latest={latest} totalCount={totalCount} />
           ) : (
-            <RepairState onAdd={() => setCreateOpen(true)} />
+            <RepairState onAdd={ownershipOwnsOrderCommand ? null : () => setCreateOpen(true)} />
           )}
         </CardContent>
       </Card>
@@ -351,12 +352,16 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function RepairState({ onAdd }: { onAdd: () => void }) {
+function RepairState({ onAdd }: { onAdd: Nullable<() => void> }) {
   const t = useTranslations("books.details.delivery");
+
+  if (onAdd === null) {
+    return <p className="text-sm leading-relaxed text-muted-foreground">{t("repair.text")}</p>;
+  }
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm leading-relaxed text-muted-foreground">{t("repair.text")}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t("repair.addHint")}</p>
       <Button className="w-full" onClick={onAdd}>
         <UiIcon name="plus" size={16} />
         {t("repair.add")}

@@ -91,7 +91,9 @@ export class ReadingQueueController {
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: AddToReadingQueueInputDto })
-  @ApiConflictResponse({ description: "Book is already in the reading queue" })
+  @ApiConflictResponse({
+    description: "Book is already in the reading queue, or it is finished or abandoned",
+  })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOkResponse({
     description: "The updated reading queue after the book was inserted",
@@ -131,6 +133,9 @@ export class ReadingQueueController {
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: StartReadingFromQueueInputDto })
+  @ApiConflictResponse({
+    description: "The book is no longer in the reading queue or is no longer unread",
+  })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOkResponse({
     description: "The reading queue after the book was marked as reading",

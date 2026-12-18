@@ -5,6 +5,7 @@ import type {
   TimelineEventDetailView,
   TimelineEventPreview,
   TimelineThreadStatus,
+  TimelineView,
 } from "@app/shared";
 import type { ReactNode } from "react";
 
@@ -28,6 +29,7 @@ import type { EventGuardReason } from "../model/event-guard";
 
 import { useTimelineEvent } from "../api/use-timeline-event";
 import { eventGuardReason, GUARD_REASON_LABEL_KEYS } from "../model/event-guard";
+import { eventMoveTargets } from "../model/event-move-targets";
 import { eventTypeMeta } from "../model/event-type-meta";
 import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
@@ -42,9 +44,11 @@ type EventDetailDialogProps = {
   guardEnabled: boolean;
   onDelete: (event: TimelineEventDetailView) => void;
   onEdit: (event: TimelineEventDetailView) => void;
+  onMove: (event: TimelineEventDetailView) => void;
   onOpenChange: (open: boolean) => void;
   onRevealEvent: (eventId: string) => void;
   revealedEventIds: ReadonlySet<string>;
+  timelines: readonly TimelineView[];
 };
 
 export function EventDetailDialog({
@@ -53,9 +57,11 @@ export function EventDetailDialog({
   guardEnabled,
   onDelete,
   onEdit,
+  onMove,
   onOpenChange,
   onRevealEvent,
   revealedEventIds,
+  timelines,
 }: EventDetailDialogProps) {
   const t = useTranslations("timeline");
   const [rootEventId, setRootEventId] = useState(eventId);
@@ -105,10 +111,12 @@ export function EventDetailDialog({
         ) : (
           <EventDetailBody
             canGoBack={canGoBack}
+            canMove={eventMoveTargets({ event, timelines }).length > 0}
             event={event}
             onBack={goBack}
             onDelete={onDelete}
             onEdit={onEdit}
+            onMove={onMove}
             onNavigate={navigateTo}
           />
         )}
@@ -161,17 +169,21 @@ function DialogPlaceholder({
 
 function EventDetailBody({
   canGoBack,
+  canMove,
   event,
   onBack,
   onDelete,
   onEdit,
+  onMove,
   onNavigate,
 }: {
   canGoBack: boolean;
+  canMove: boolean;
   event: TimelineEventDetailView;
   onBack: () => void;
   onDelete: (event: TimelineEventDetailView) => void;
   onEdit: (event: TimelineEventDetailView) => void;
+  onMove: (event: TimelineEventDetailView) => void;
   onNavigate: (eventId: string) => void;
 }) {
   const t = useTranslations("timeline");
@@ -299,6 +311,12 @@ function EventDetailBody({
             <UiIcon name="trash" size={16} />
             {t("detail.delete")}
           </Button>
+          {canMove ? (
+            <Button onClick={() => onMove(event)} type="button" variant="secondary">
+              <UiIcon name="swap" size={16} />
+              {t("actions.moveToLine")}
+            </Button>
+          ) : null}
           <Button onClick={() => onEdit(event)} type="button">
             <UiIcon name="edit" size={16} />
             {t("detail.edit")}

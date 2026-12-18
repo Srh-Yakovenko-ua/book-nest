@@ -21,6 +21,7 @@ import { useRouter } from "@/i18n/navigation";
 import { isApiErrorCode } from "@/lib/api-errors";
 
 import { useDeletePublisher } from "../api/use-delete-publisher";
+import { publisherArrival } from "../model/publisher-arrival";
 
 type DeleteOutcome = "failed" | "idle" | "linkedBooks";
 
@@ -85,6 +86,7 @@ export function DeletePublisherDialog({
                 onSuccess: () => {
                   toast.success(tToast("deleted"));
                   onOpenChange(false);
+                  publisherArrival.collection.requestHeadingFocus();
                   router.replace("/publishers");
                 },
               });

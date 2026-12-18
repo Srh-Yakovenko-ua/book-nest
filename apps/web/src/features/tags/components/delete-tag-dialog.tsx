@@ -24,11 +24,18 @@ import { useDeleteTag } from "../api/use-delete-tag";
 import { useTagDeletionPreview } from "../api/use-tag-deletion-preview";
 
 type DeleteTagDialogProps = {
+  onCloseAutoFocus: (event: Event) => void;
+  onDeleted: () => void;
   onOpenChange: (open: boolean) => void;
   tag: Nullable<TagCatalogListItem>;
 };
 
-export function DeleteTagDialog({ onOpenChange, tag }: DeleteTagDialogProps) {
+export function DeleteTagDialog({
+  onCloseAutoFocus,
+  onDeleted,
+  onOpenChange,
+  tag,
+}: DeleteTagDialogProps) {
   const deleteTag = useDeleteTag();
 
   return (
@@ -40,12 +47,15 @@ export function DeleteTagDialog({ onOpenChange, tag }: DeleteTagDialogProps) {
       }}
       open={tag !== null}
     >
-      <AlertDialogContent size="sm">
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
         {tag === null ? null : (
           <DeleteTagContent
             deleteTag={deleteTag}
             key={tag.id}
-            onDone={() => onOpenChange(false)}
+            onDeleted={() => {
+              onDeleted();
+              onOpenChange(false);
+            }}
             tagId={tag.id}
             tagName={tag.name}
           />
@@ -57,12 +67,12 @@ export function DeleteTagDialog({ onOpenChange, tag }: DeleteTagDialogProps) {
 
 function DeleteTagContent({
   deleteTag,
-  onDone,
+  onDeleted,
   tagId,
   tagName,
 }: {
   deleteTag: ReturnType<typeof useDeleteTag>;
-  onDone: () => void;
+  onDeleted: () => void;
   tagId: string;
   tagName: string;
 }) {
@@ -75,7 +85,7 @@ function DeleteTagContent({
     deleteTag.mutate(tagId, {
       onSuccess: () => {
         toast.success(t("success"));
-        onDone();
+        onDeleted();
       },
     });
   }

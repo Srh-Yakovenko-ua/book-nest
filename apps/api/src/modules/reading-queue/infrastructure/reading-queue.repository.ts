@@ -83,6 +83,13 @@ const PaceAggregateRowSchema = z.object({
 
 export type ReadingQueuePaceRow = z.infer<typeof PaceAggregateRowSchema>;
 
+const queueSlotSelect = {
+  queuePosition: true,
+  readingStatus: true,
+} satisfies Prisma.BookSelect;
+
+export type ReadingQueueSlotRow = Prisma.BookGetPayload<{ select: typeof queueSlotSelect }>;
+
 @Injectable()
 export class ReadingQueueRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -138,6 +145,16 @@ export class ReadingQueueRepository {
       where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
     });
     return book?.queuePosition ?? null;
+  }
+
+  findQueueSlot(
+    { bookId, userId }: { bookId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<ReadingQueueSlotRow>> {
+    return client.book.findFirst({
+      select: queueSlotSelect,
+      where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
+    });
   }
 
   listQueue(userId: string, query?: ReadingQueueQuery): Promise<BookWithRelations[]> {

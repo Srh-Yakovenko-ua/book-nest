@@ -75,7 +75,7 @@ export function FavoritesUnratedBlock({ unrated }: FavoritesUnratedBlockProps) {
       {ratingBook ? (
         <ChangeReadingStatusDialog
           book={ratingBook}
-          defaultStatus="finished"
+          intent={ratingBook.readingStatus === "finished" ? "editStatus" : "finish"}
           onOpenChange={(open) => {
             if (!open) setRatingBook(null);
           }}

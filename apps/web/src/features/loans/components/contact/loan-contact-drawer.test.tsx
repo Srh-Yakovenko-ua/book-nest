@@ -115,6 +115,24 @@ describe("LoanContactDrawer", () => {
     expect(await within(lent).findByText(copy.active.lent.empty)).toBeInTheDocument();
   });
 
+  it("names a loan without a due date only once in the compact row", async () => {
+    mockApi({
+      lent: [
+        {
+          ...loanItem("lent_to_someone", "Гобіт"),
+          expectedReturnDate: null,
+          loanUiStatus: "no_return_date",
+        },
+      ],
+    });
+
+    renderDrawer();
+
+    const lent = await findSection(copy.active.lent.title);
+    expect(await within(lent).findByText("Гобіт")).toBeInTheDocument();
+    expect(within(lent).getAllByText(messages.loans.status.no_return_date)).toHaveLength(1);
+  });
+
   it("sends the reader to the loans page filtered by this person when there are more books", async () => {
     mockApi({
       lent: [loanItem("lent_to_someone", "Гобіт")],

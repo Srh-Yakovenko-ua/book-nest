@@ -14,6 +14,7 @@ import { Link } from "@/i18n/navigation";
 import type { RelationshipActions } from "../model/relationship-adapter";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
 
+import { ownBookDetailsOf } from "../model/relationship-own-book-details";
 import { RelationshipGroupRow } from "./relationship-group-row";
 
 type RelationshipGroupCardProps = {
@@ -90,6 +91,7 @@ export function RelationshipGroupCard({
             item={item}
             key={item.relationship.id}
             onOpen={onOpen}
+            ownBookDetails={ownBookDetailsOf({ contextBookId: scope.contextBookId, item })}
             showsActiveStatus={showsActiveStatus}
           />
         ))}

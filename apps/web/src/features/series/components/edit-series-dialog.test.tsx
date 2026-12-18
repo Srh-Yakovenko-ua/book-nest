@@ -92,3 +92,11 @@ describe("EditSeriesDialog total books", () => {
     expect(updateBody()).toMatchObject({ totalBooks: 12 });
   });
 });
+
+describe("EditSeriesDialog focus", () => {
+  it("puts the caret in the series name field when the dialog opens", async () => {
+    renderDialog(makeSeriesView({ id: "series-1", name: "Хроніки Дюни" }));
+
+    await waitFor(() => expect(screen.getByLabelText(copy.fields.name)).toHaveFocus());
+  });
+});

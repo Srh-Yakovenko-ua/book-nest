@@ -49,6 +49,7 @@ import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { emptyToNull } from "@/lib/empty-to-null";
 import { formatNumber } from "@/lib/format";
 import { isHttpsUrl } from "@/lib/is-https-url";
@@ -73,6 +74,7 @@ type DeliveryDialogProps =
       book: BookView;
       mode: "create";
       onOpenChange: (open: boolean) => void;
+      onSuccess?: () => void;
       open: boolean;
     };
 
@@ -131,7 +133,11 @@ export function DeliveryDialog(props: DeliveryDialogProps) {
         }}
         open={open}
       >
-        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-md" ref={contentRef}>
+        <DialogContent
+          className="max-h-[88vh] overflow-y-auto sm:max-w-md"
+          onOpenAutoFocus={focusFirstDialogField}
+          ref={contentRef}
+        >
           {open ? (
             props.mode === "edit" ? (
               <DeliveryForm
@@ -145,7 +151,10 @@ export function DeliveryDialog(props: DeliveryDialogProps) {
               <DeliveryForm
                 book={props.book}
                 onCancel={guard.requestClose}
-                onDone={() => onOpenChange(false)}
+                onDone={() => {
+                  props.onSuccess?.();
+                  onOpenChange(false);
+                }}
                 onDraftChange={setDraft}
               />
             )

@@ -162,9 +162,13 @@ describe("BookDetails quotes badge", () => {
     const newCard = screen.getByText("Нова цитата.").closest("article");
     if (newCard === null) throw new Error("no card for the new quote");
     await userEvent.click(within(newCard).getByRole("button", { name: "Дії для цитати" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: messages.quotes.actions.delete }),
+    );
     const confirmation = await screen.findByRole("alertdialog");
-    await userEvent.click(within(confirmation).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: messages.quotes.delete.confirm }),
+    );
 
     expect(await quotesTabNamed(2)).toBeInTheDocument();
   });

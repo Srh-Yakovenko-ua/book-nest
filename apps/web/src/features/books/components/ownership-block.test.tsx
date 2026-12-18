@@ -1,6 +1,7 @@
+import type { LoanInfoView } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { LOAN_ERROR_CODES } from "@app/shared";
+import { defaultUserProfileSettings, LOAN_ERROR_CODES } from "@app/shared";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,11 +23,26 @@ import { makeBookView } from "./book-details.fixtures";
 import { OwnershipBlock } from "./ownership-block";
 
 const ownershipMessages = messages.books.details.ownership;
+const commands = messages.books.ownershipActions.commands;
+const notices = messages.books.ownershipActions.notices;
 const loanErrors = messages.books.details.loan.errors;
 const SERVER_MESSAGES = {
   alreadyOwned: "Book is already owned",
   notOnLoan: "Book is not on loan",
 } as const;
+
+const lentLoan: LoanInfoView = {
+  contact: null,
+  expectedReturnDate: null,
+  loanContactId: "77777777-7777-4777-8777-777777777772",
+  loanDate: null,
+  loanType: "lent_to_someone",
+  loanUiStatus: "on_time",
+  note: null,
+  personName: "Іван",
+  remindBeforeDays: null,
+  remindToReturn: false,
+};
 
 const fetchMock = vi.fn();
 
@@ -48,6 +64,8 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
+    if (url.includes("/api/profile/settings"))
+      return Promise.resolve(jsonResponse(defaultUserProfileSettings));
     if (url.includes("/store-links") && method === "GET")
       return Promise.resolve(jsonResponse({ bestOffer: null, storeLinks: [] }));
     if (url.includes("/loan/return") && method === "POST")
@@ -64,7 +82,7 @@ afterEach(() => {
 });
 
 describe("OwnershipBlock direct action errors", () => {
-  it("explains in Ukrainian that a book nobody lent cannot be returned", async () => {
+  it("explains in Ukrainian that a loan the server no longer knows cannot be returned", async () => {
     respondToReturnLoan = () =>
       jsonResponse(
         { code: LOAN_ERROR_CODES.returnRequiresLoan, message: SERVER_MESSAGES.notOnLoan },
@@ -72,11 +90,11 @@ describe("OwnershipBlock direct action errors", () => {
       );
     renderWithProviders(
       <OwnershipBlock
-        book={makeBookView({ loanInfo: null, ownershipStatus: "lent_to_someone" })}
+        book={makeBookView({ loanInfo: lentLoan, ownershipStatus: "lent_to_someone" })}
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: ownershipMessages.actions.return }));
+    await userEvent.click(screen.getByRole("button", { name: commands.returnLent }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(loanErrors.returnRequiresLoan));
     expect(toast.error).not.toHaveBeenCalledWith(SERVER_MESSAGES.notOnLoan);
@@ -88,11 +106,41 @@ describe("OwnershipBlock direct action errors", () => {
       <OwnershipBlock book={makeBookView({ ownershipStatus: "none", purchaseInfo: null })} />,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: ownershipMessages.actions.markOwned }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: commands.markOwned }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(ownershipMessages.toast.error));
     expect(toast.error).not.toHaveBeenCalledWith(SERVER_MESSAGES.alreadyOwned);
+  });
+});
+
+describe("OwnershipBlock commands by status", () => {
+  it("offers placing the order for a book in transit without an active order", () => {
+    renderWithProviders(
+      <OwnershipBlock
+        book={makeBookView({
+          delivery: { active: null, latest: null, totalCount: 0 },
+          ownershipStatus: "in_transit",
+        })}
+      />,
+    );
+
+    expect(screen.getByText(notices.orderMissing)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: commands.startDelivery })).toBeEnabled();
+    expect(screen.queryByRole("link", { name: commands.openOrder })).not.toBeInTheDocument();
+  });
+
+  it("offers no return for a lent book without a loan record", () => {
+    renderWithProviders(
+      <OwnershipBlock
+        book={makeBookView({ loanInfo: null, ownershipStatus: "lent_to_someone" })}
+      />,
+    );
+
+    expect(screen.getByText(notices.loanMissing)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: commands.returnLent })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: commands.editBook })).toHaveAttribute(
+      "href",
+      "/books/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/edit",
+    );
   });
 });

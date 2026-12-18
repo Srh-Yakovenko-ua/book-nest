@@ -360,8 +360,12 @@ async function unlinkCharacter(name: string) {
     .find((item) => within(item).queryByRole("heading", { name }) !== null);
   if (card === undefined) throw new Error(`no card for ${name}`);
   await userEvent.click(within(card).getByRole("button", { name: characters.card.menu }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: characters.card.unlink }));
-  const confirmation = await screen.findByRole("alertdialog", { name: characters.unlink.title });
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: characters.page.hub.books.actions.unlink }),
+  );
+  const confirmation = await screen.findByRole("alertdialog", {
+    name: new RegExp(`^Відв’язати “${name}” від книги`),
+  });
   const confirm = within(confirmation).getByRole("button", { name: characters.unlink.confirm });
   await waitFor(() => expect(confirm).toBeEnabled());
   await userEvent.click(confirm);

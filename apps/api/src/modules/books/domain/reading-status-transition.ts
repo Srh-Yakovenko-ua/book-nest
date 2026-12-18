@@ -1,5 +1,7 @@
 import type { Nullable, ReadingStatus } from "@app/shared";
 
+import { isClosedReadingStatus } from "@app/shared";
+
 import type {
   CreateReadingProgressData,
   ReadingChangePatch,
@@ -9,6 +11,7 @@ import { parseIsoDate } from "../../../core/iso-date.js";
 
 export type ReadingStatusTransitionInput = {
   currentPage?: number;
+  currentStatus: ReadingStatus;
   date: string;
   existingStartedAt: Nullable<Date>;
   hasExistingProgress: boolean;
@@ -77,11 +80,16 @@ export function computeReadingStatusChange(
       break;
     case "reading":
     case "rereading":
-      progress.startedAt = input.existingStartedAt ?? date;
       progress.pausedAt = null;
       progress.abandonedAt = null;
       progress.finishedAt = null;
       progress.note = null;
+      if (startsNewReadingCycle(input)) {
+        progress.startedAt = date;
+        progress.currentPage = input.currentPage ?? null;
+        break;
+      }
+      progress.startedAt = input.existingStartedAt ?? date;
       if (input.currentPage !== undefined) {
         progress.currentPage = input.currentPage;
       }
@@ -93,4 +101,14 @@ export function computeReadingStatusChange(
   }
 
   return { book: { readingStatus: input.targetStatus }, progress };
+}
+
+export function startsNewReadingCycle({
+  currentStatus,
+  targetStatus,
+}: {
+  currentStatus: ReadingStatus;
+  targetStatus: ReadingStatus;
+}): boolean {
+  return targetStatus === "rereading" && isClosedReadingStatus(currentStatus);
 }

@@ -5,9 +5,11 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { ChangeReadingStatusInputDtoConfirmedLossesItem } from "./changeReadingStatusInputDtoConfirmedLossesItem";
 import type { ChangeReadingStatusInputDtoStatus } from "./changeReadingStatusInputDtoStatus";
 
 export interface ChangeReadingStatusInputDto {
+  confirmedLosses?: ChangeReadingStatusInputDtoConfirmedLossesItem[];
   /**
    * @minimum 0
    * @maximum 100000

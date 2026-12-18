@@ -1,4 +1,9 @@
-import type { BookDetailsView, OwnershipStatus, ReadingStatus } from "@app/shared";
+import type {
+  BookDetailsView,
+  BulkActionResult,
+  OwnershipStatus,
+  ReadingStatus,
+} from "@app/shared";
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
 import { BulkActionResultSchema } from "@app/shared";
@@ -31,9 +36,12 @@ export function useBulkAddTags() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: string[]; tags: string[] }) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerTags(input)),
-    onSuccess: () => {
+    mutationFn: async (input: { bookIds: readonly string[]; tags: string[] }) =>
+      BulkActionResultSchema.parse(
+        await bulkBooksControllerTags({ bookIds: [...input.bookIds], tags: input.tags }),
+      ),
+    onSettled: (result) => {
+      if (!mayHaveChanged(result)) return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["tagged"] });
     },
   });
@@ -43,15 +51,20 @@ export function useBulkAddToList() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: string[]; listIds: string[]; newLists: ListDraft[] }) =>
+    mutationFn: async (input: {
+      bookIds: readonly string[];
+      listIds: string[];
+      newLists: ListDraft[];
+    }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerLists({
-          bookIds: input.bookIds,
+          bookIds: [...input.bookIds],
           listIds: input.listIds,
           newLists: input.newLists,
         }),
       ),
-    onSuccess: () => {
+    onSettled: (result) => {
+      if (!mayHaveChanged(result)) return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["listed"] });
     },
   });
@@ -61,9 +74,12 @@ export function useBulkAddToReadingQueue() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (bookIds: string[]) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerReadingQueue({ bookIds })),
-    onSuccess: () => {
+    mutationFn: async (bookIds: readonly string[]) =>
+      BulkActionResultSchema.parse(
+        await bulkBooksControllerReadingQueue({ bookIds: [...bookIds] }),
+      ),
+    onSettled: (result) => {
+      if (!mayHaveChanged(result)) return;
       void bookChangeEffects.readingQueueChanged(queryClient, { change: "queueChanged" });
     },
   });
@@ -73,10 +89,15 @@ export function useBulkDeleteBooks() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (bookIds: string[]) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerDelete({ bookIds })),
-    onSuccess: (_result, bookIds) => {
-      void bookChangeEffects.booksRemoved(queryClient, bookIds);
+    mutationFn: async (bookIds: readonly string[]) =>
+      BulkActionResultSchema.parse(await bulkBooksControllerDelete({ bookIds: [...bookIds] })),
+    onSettled: (result, _error, bookIds) => {
+      if (!mayHaveChanged(result)) return;
+      if (result !== undefined && result.affected >= new Set(bookIds).size) {
+        void bookChangeEffects.booksRemoved(queryClient, bookIds);
+        return;
+      }
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["removed"] });
     },
   });
 }
@@ -85,9 +106,15 @@ export function useBulkOwnershipStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: string[]; ownershipStatus: OwnershipStatus }) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerOwnershipStatus(input)),
-    onSuccess: () => {
+    mutationFn: async (input: { bookIds: readonly string[]; ownershipStatus: OwnershipStatus }) =>
+      BulkActionResultSchema.parse(
+        await bulkBooksControllerOwnershipStatus({
+          bookIds: [...input.bookIds],
+          ownershipStatus: input.ownershipStatus,
+        }),
+      ),
+    onSettled: (result) => {
+      if (!mayHaveChanged(result)) return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
     },
   });
@@ -97,9 +124,15 @@ export function useBulkReadingStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: string[]; readingStatus: ReadingStatus }) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerReadingStatus(input)),
-    onSuccess: () => {
+    mutationFn: async (input: { bookIds: readonly string[]; readingStatus: ReadingStatus }) =>
+      BulkActionResultSchema.parse(
+        await bulkBooksControllerReadingStatus({
+          bookIds: [...input.bookIds],
+          readingStatus: input.readingStatus,
+        }),
+      ),
+    onSettled: (result) => {
+      if (!mayHaveChanged(result)) return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
       void resetRelationshipReaderViews(queryClient);
     },
@@ -110,9 +143,15 @@ export function useBulkSetFavorite() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: string[]; isFavorite: boolean }) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerFavorite(input)),
-    onSuccess: () => {
+    mutationFn: async (input: { bookIds: readonly string[]; isFavorite: boolean }) =>
+      BulkActionResultSchema.parse(
+        await bulkBooksControllerFavorite({
+          bookIds: [...input.bookIds],
+          isFavorite: input.isFavorite,
+        }),
+      ),
+    onSettled: (result) => {
+      if (!mayHaveChanged(result)) return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["favorited"] });
     },
   });
@@ -168,4 +207,8 @@ export function useToggleFavorite() {
       }
     },
   });
+}
+
+function mayHaveChanged(result: BulkActionResult | undefined): boolean {
+  return result === undefined || result.affected > 0;
 }

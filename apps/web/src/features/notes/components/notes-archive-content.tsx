@@ -1,7 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
-import type { Ref } from "react";
+import type { Ref, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -22,11 +22,12 @@ import type { NoteCardCharacterContext } from "./note-archive-card";
 import type { NoteCardLayout } from "./note-card-layout";
 
 import { NoteArchiveCard } from "./note-archive-card";
+import { NOTE_CARD_FOCUS_TARGET } from "./note-card-layout";
 import { NoteCardSkeleton } from "./note-card-skeleton";
 import { NotesErrorState } from "./notes-error-state";
 
 const NOTES_ARCHIVE_LIST = {
-  firstCardControl: "a[href]:not([tabindex='-1']), button:not([tabindex='-1'])",
+  firstCardControl: NOTE_CARD_FOCUS_TARGET,
   skeletonCount: 6,
 } as const;
 
@@ -40,6 +41,7 @@ type NotesArchiveContentProps = {
   addButtonRef?: Ref<HTMLButtonElement>;
   autoLoad?: boolean;
   characterContext?: NoteCardCharacterContext;
+  deleteFocusFallbackRef?: RefObject<Nullable<HTMLElement>>;
   emptyCopy?: NotesArchiveEmptyCopy;
   loadMoreFocus?: NotesArchiveLoadMoreFocus;
   onAddNote: () => void;
@@ -60,6 +62,7 @@ export function NotesArchiveContent({
   addButtonRef,
   autoLoad = true,
   characterContext,
+  deleteFocusFallbackRef,
   emptyCopy,
   loadMoreFocus = "first-new-note",
   onAddNote,
@@ -98,6 +101,7 @@ export function NotesArchiveContent({
         <NotesArchiveList
           autoLoad={autoLoad}
           characterContext={characterContext}
+          deleteFocusFallbackRef={deleteFocusFallbackRef}
           loadMoreFocus={loadMoreFocus}
           onLoadMore={onLoadMore}
           state={state}
@@ -169,6 +173,7 @@ function NotesArchiveEmpty({
 function NotesArchiveList({
   autoLoad,
   characterContext,
+  deleteFocusFallbackRef,
   loadMoreFocus,
   onLoadMore,
   state,
@@ -176,6 +181,7 @@ function NotesArchiveList({
 }: {
   autoLoad: boolean;
   characterContext: NoteCardCharacterContext | undefined;
+  deleteFocusFallbackRef: RefObject<Nullable<HTMLElement>> | undefined;
   loadMoreFocus: NotesArchiveLoadMoreFocus;
   onLoadMore: () => void;
   state: Extract<NotesArchiveListState, { kind: "ready" }>;
@@ -210,7 +216,12 @@ function NotesArchiveList({
                 key={note.id}
                 ref={index === firstNewNoteIndex ? focusFirstNewNote : undefined}
               >
-                <NoteArchiveCard characterContext={characterContext} layout={view} note={note} />
+                <NoteArchiveCard
+                  characterContext={characterContext}
+                  deleteFocusFallbackRef={deleteFocusFallbackRef}
+                  layout={view}
+                  note={note}
+                />
               </li>
             ))}
           </ul>

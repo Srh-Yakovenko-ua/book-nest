@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { DeletePublisherDialog } from "./delete-publisher-dialog";
@@ -22,6 +23,8 @@ vi.mock("@/i18n/navigation", () => ({
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
+
+const deleteDialog = messages.publishers.details.deleteDialog;
 
 const fetchMock = vi.fn();
 
@@ -69,11 +72,13 @@ describe("DeletePublisherDialog", () => {
   it("deletes a publisher without books and replaces the route with the list", async () => {
     renderDialog();
 
-    expect(screen.getByText("Видалити видавництво?")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Обʼєднати з іншим" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    expect(screen.getByText(deleteDialog.title)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: deleteDialog.merge })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: deleteDialog.confirm }));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Видавництво видалено"));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(messages.publishers.details.toast.deleted),
+    );
     expect(replaceMock).toHaveBeenCalledWith("/publishers");
     expect(pushMock).not.toHaveBeenCalled();
   });
@@ -81,9 +86,9 @@ describe("DeletePublisherDialog", () => {
   it("shows the blocked state for a publisher with books and sends no delete request", () => {
     renderDialog({ booksCount: 3 });
 
-    expect(screen.getByText("Видавництво не можна видалити")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Видалити" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Закрити" })).toBeInTheDocument();
+    expect(screen.getByText(deleteDialog.blockedTitle)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: deleteDialog.confirm })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: deleteDialog.close })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -91,7 +96,7 @@ describe("DeletePublisherDialog", () => {
     const onMerge = vi.fn();
     renderDialog({ booksCount: 3, onMerge });
 
-    await userEvent.click(screen.getByRole("button", { name: "Обʼєднати з іншим" }));
+    await userEvent.click(screen.getByRole("button", { name: deleteDialog.merge }));
 
     expect(onMerge).toHaveBeenCalledOnce();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -102,10 +107,10 @@ describe("DeletePublisherDialog", () => {
 
     renderDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    await userEvent.click(screen.getByRole("button", { name: deleteDialog.confirm }));
 
-    expect(await screen.findByText("Видавництво не можна видалити")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Обʼєднати з іншим" })).toBeInTheDocument();
+    expect(await screen.findByText(deleteDialog.blockedTitle)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: deleteDialog.merge })).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -114,8 +119,8 @@ describe("DeletePublisherDialog", () => {
     const onMerge = vi.fn();
     renderDialog({ onMerge });
 
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Обʼєднати з іншим" }));
+    await userEvent.click(screen.getByRole("button", { name: deleteDialog.confirm }));
+    await userEvent.click(await screen.findByRole("button", { name: deleteDialog.merge }));
 
     expect(onMerge).toHaveBeenCalledOnce();
   });
@@ -125,11 +130,9 @@ describe("DeletePublisherDialog", () => {
 
     renderDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    await userEvent.click(screen.getByRole("button", { name: deleteDialog.confirm }));
 
-    expect(
-      await screen.findByText("Не вдалося видалити видавництво. Спробуй ще раз."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(deleteDialog.genericError)).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 });

@@ -34,6 +34,7 @@ const DELETION_IMPACT_ROWS = [
 
 type DeleteCharacterDialogProps = {
   characterId: null | string;
+  characterName: string;
   isDeleting: boolean;
   onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void;
@@ -43,6 +44,7 @@ type DeleteCharacterDialogProps = {
 
 export function DeleteCharacterDialog({
   characterId,
+  characterName,
   isDeleting,
   onCloseAutoFocus,
   onConfirm,
@@ -53,13 +55,21 @@ export function DeleteCharacterDialog({
   const preview = useDeletionPreview(characterId ?? "", open && characterId !== null);
 
   return (
-    <AlertDialog onOpenChange={onOpenChange} open={open}>
+    <AlertDialog
+      onOpenChange={(next) => {
+        if (!next && isDeleting) return;
+        onOpenChange(next);
+      }}
+      open={open}
+    >
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia>
             <UiIcon name="alert-triangle" size={24} />
           </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">
+            {t("title", { name: characterName })}
+          </AlertDialogTitle>
           <AlertDialogDescription>{t("description")}</AlertDialogDescription>
         </AlertDialogHeader>
 

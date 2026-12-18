@@ -130,7 +130,7 @@ describe("CharacterFactCard", () => {
     const menu = within(card()).getByRole("button", { name: "Дії з фактом «Два мечі»" });
 
     await userEvent.click(menu);
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити факт" }));
 
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(fact, menu);
     expect(screen.queryByRole("dialog", { name: "Два мечі" })).not.toBeInTheDocument();

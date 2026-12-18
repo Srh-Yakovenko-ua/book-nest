@@ -7,8 +7,9 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { seriesCatalogArrival } from "../model/series-catalog-arrival";
 import {
   makeSeriesBookView,
   makeSeriesDetailsView,
@@ -16,11 +17,13 @@ import {
 } from "../model/series.fixtures";
 import { SeriesDetailsView } from "./series-details-view";
 
+const { replaceMock } = vi.hoisted(() => ({ replaceMock: vi.fn() }));
+
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: replaceMock }),
 }));
 
 beforeEach(() => {
@@ -41,7 +44,13 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
+
+const seriesActions = {
+  deleteDialog: messages.series.deleteDialog,
+  details: messages.series.details,
+};
 
 function makeFullyReadSeries(): SeriesDetailsViewModel {
   return makeSeriesDetailsView({
@@ -62,6 +71,14 @@ function makeFullyReadSeries(): SeriesDetailsViewModel {
     status: "completed",
     totalBooks: 2,
   });
+}
+
+async function openDeleteDialog() {
+  await userEvent.click(screen.getByRole("button", { name: seriesActions.details.menu }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: seriesActions.details.delete }),
+  );
+  return screen.findByRole("alertdialog", { name: "Видалити серію «Хроніки Дюни»?" });
 }
 
 function renderView(details: SeriesDetailsViewModel) {
@@ -130,5 +147,63 @@ describe("SeriesDetailsView", () => {
       "aria-selected",
       "false",
     );
+  });
+});
+
+describe("SeriesDetailsView actions", () => {
+  it("offers edit and delete in the hero menu", async () => {
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+
+    await userEvent.click(screen.getByRole("button", { name: seriesActions.details.menu }));
+
+    expect(
+      await screen.findByRole("menuitem", { name: seriesActions.details.edit }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: seriesActions.details.delete }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the series and promises to keep its books in the delete confirmation", async () => {
+    renderView(makeSeriesDetailsView({ booksInSeries: 3, name: "Хроніки Дюни" }));
+
+    const dialog = await openDeleteDialog();
+
+    expect(
+      within(dialog).getByText(
+        "Серію буде видалено з активної колекції. Відновлення через інтерфейс зараз недоступне.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("3 книги залишаться у бібліотеці як окремі, без серії."),
+    ).toBeInTheDocument();
+  });
+
+  it("replaces the route with the series catalog after the series is deleted", async () => {
+    seriesCatalogArrival.consumeHeadingFocus();
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+
+    const dialog = await openDeleteDialog();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: seriesActions.deleteDialog.confirm }),
+    );
+
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/series"));
+    expect(seriesCatalogArrival.consumeHeadingFocus()).toBe(true);
+  });
+
+  it("returns focus to the hero menu when the delete is cancelled", async () => {
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+
+    const dialog = await openDeleteDialog();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: seriesActions.deleteDialog.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: seriesActions.details.menu })).toHaveFocus(),
+    );
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

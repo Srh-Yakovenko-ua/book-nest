@@ -5,8 +5,6 @@ import type { Nullable, ReadingGoalDetail, ReadingGoalStatus } from "@app/shared
 import { useLocale, useTranslations } from "next-intl";
 import { useId } from "react";
 
-import type { UiIconName } from "@/components/icons";
-
 import { UiIcon } from "@/components/icons";
 import { Progress } from "@/components/ui/progress";
 import { useProfileTimeZone } from "@/features/settings";
@@ -15,10 +13,12 @@ import { formatDateLong } from "@/lib/format";
 import { instantToIsoDay } from "@/lib/iso-day";
 import { cn } from "@/lib/utils";
 
+import type { GoalStatusTone } from "../model/goal-status";
 import type { GoalStateIllustrationName } from "./goal-state-illustration";
 
 import { goalDisplayPercent } from "../model/goal-display-percent";
 import { resolveGoalPrimaryAction } from "../model/goal-primary-action";
+import { GOAL_STATUS_BADGE } from "../model/goal-status";
 import { GoalHeroNextStep } from "./goal-hero-next-step";
 import { GoalStateIllustration } from "./goal-state-illustration";
 
@@ -36,15 +36,19 @@ type GoalProgressHeroProps = {
   onShowRemainingBooks: () => void;
 };
 
-const GOAL_HERO_LOOK = {
-  active: { icon: "calendar", illustration: null, tone: "text-icon" },
-  archived: { icon: "inbox", illustration: null, tone: "text-muted-foreground" },
-  completed: { icon: "trophy", illustration: "completed", tone: "text-success" },
-  expired: { icon: "clock", illustration: "expired", tone: "text-warning" },
-} as const satisfies Record<
-  ReadingGoalStatus,
-  { icon: UiIconName; illustration: Nullable<GoalStateIllustrationName>; tone: string }
->;
+const GOAL_HERO_ILLUSTRATION = {
+  active: null,
+  archived: null,
+  completed: "completed",
+  expired: "expired",
+} as const satisfies Record<ReadingGoalStatus, Nullable<GoalStateIllustrationName>>;
+
+const GOAL_STATUS_TEXT_TONE = {
+  info: "text-info",
+  secondary: "text-muted-foreground",
+  success: "text-success",
+  warning: "text-warning",
+} as const satisfies Record<GoalStatusTone, string>;
 
 export function GoalProgressHero({ goal, onShowRemainingBooks }: GoalProgressHeroProps) {
   const t = useTranslations("goals.detail");
@@ -52,7 +56,7 @@ export function GoalProgressHero({ goal, onShowRemainingBooks }: GoalProgressHer
   const percent = goalDisplayPercent(goal);
   const planPercent = goal.status === "active" ? Math.round(goal.elapsedPercent) : null;
   const primaryAction = resolveGoalPrimaryAction(goal);
-  const { illustration } = GOAL_HERO_LOOK[goal.status];
+  const illustration = GOAL_HERO_ILLUSTRATION[goal.status];
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-soft sm:gap-4 sm:p-5">
@@ -174,11 +178,15 @@ function GoalHeroTimeNoteView({ goal }: GoalHeroTimeNoteViewProps) {
 
   if (note === null) return null;
 
-  const look = GOAL_HERO_LOOK[goal.status];
+  const badge = GOAL_STATUS_BADGE[goal.status];
 
   return (
     <div className="flex min-w-0 items-center gap-2 sm:ml-auto sm:gap-2.5">
-      <UiIcon className={cn("size-4 sm:size-5.5", look.tone)} name={look.icon} size={22} />
+      <UiIcon
+        className={cn("size-4 sm:size-5.5", GOAL_STATUS_TEXT_TONE[badge.tone])}
+        name={badge.icon}
+        size={22}
+      />
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:flex-col sm:items-stretch sm:gap-0.5">
         <p className="text-sm font-semibold text-ink tabular-nums sm:font-heading sm:text-lg sm:leading-tight">
           {note.text}

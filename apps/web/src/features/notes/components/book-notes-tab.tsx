@@ -151,6 +151,7 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
 
       <NotesArchiveContent
         autoLoad={activity.canLoadMore}
+        deleteFocusFallbackRef={headingRef}
         emptyCopy={emptyCopy}
         loadMoreFocus="none"
         onAddNote={() => setCreateOpen(true)}

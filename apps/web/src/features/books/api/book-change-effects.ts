@@ -202,6 +202,19 @@ function booksRemoved(queryClient: QueryClient, ids: readonly string[]): Promise
   return booksChanged(queryClient, { changes: ["removed"], keep: [removedBookViews] });
 }
 
+function listRemoved(queryClient: QueryClient, listId: string): Promise<void> {
+  const deletedListViews = matchesAnyKeyPrefix(
+    listKeys.detail(listId),
+    listKeys.overview(listId),
+    listKeys.facets(listId),
+    listKeys.related(listId),
+    goalKeys.forList(listId),
+  );
+  retireQueries(queryClient, deletedListViews);
+
+  return booksChanged(queryClient, { changes: ["listed"], keep: [deletedListViews] });
+}
+
 function readingQueueChanged(
   queryClient: QueryClient,
   { change, view }: { change: BookChange; view?: ReadingQueueView },
@@ -235,6 +248,7 @@ export const bookChangeEffects = {
   bookSaved,
   booksChanged,
   booksRemoved,
+  listRemoved,
   readingQueueChanged,
   seriesOrderChanged,
 };

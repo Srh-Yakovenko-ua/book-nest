@@ -5,18 +5,17 @@ import type { HomeNextReadCandidate, Nullable } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StartReadingDialog, useChangeReadingStatus } from "@/features/books";
+import { SingleBookReadingDialog, StartReadingDialog } from "@/features/books";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { formatDateShort } from "@/lib/format";
 
-import type { HomeNextReadState } from "../model/home-next-read";
+import type { HomeNextReadFlow, HomeNextReadState } from "../model/home-next-read";
 import type { HomeSectionRetry } from "./home-section-error";
 
 import { HOME_CONTEXT_LINKS } from "../model/home-context-links";
@@ -39,7 +38,7 @@ type HomeNextReadProps = {
   state: HomeNextReadState;
 };
 
-type StartTarget = { id: string; title: string };
+type NextReadTarget = HomeNextReadFlow & { id: string; title: string };
 
 const NEXT_READ_ILLUSTRATION = {
   height: 135,
@@ -191,28 +190,18 @@ function NextReadCandidates({
 }) {
   const t = useTranslations("home.nextRead");
   const [selectedId, setSelectedId] = useState<Nullable<string>>(null);
-  const [startTarget, setStartTarget] = useState<Nullable<StartTarget>>(null);
-  const changeStatus = useChangeReadingStatus();
+  const [target, setTarget] = useState<Nullable<NextReadTarget>>(null);
   const candidate = selectNextReadCandidate({ candidates, selectedId });
   if (candidate === null) return null;
 
   const followingId = followingNextReadId({ candidates, currentId: candidate.book.id });
   const actionLabel = nextReadActionLabel(candidate);
 
-  function startReading(target: HomeNextReadCandidate) {
-    if (changeStatus.isPending) return;
-    if (nextReadFlow(target) === "queueDialog") {
-      setStartTarget({ id: target.book.id, title: target.book.title });
-      return;
-    }
-    changeStatus.mutate(
-      { id: target.book.id, payload: { status: "reading" } },
-      {
-        onError: () => toast.error(t("startError")),
-        onSuccess: () => toast.success(t("started", { title: target.book.title })),
-      },
-    );
+  function startReading(next: HomeNextReadCandidate) {
+    setTarget({ ...nextReadFlow(next), id: next.book.id, title: next.book.title });
   }
+
+  const closeTarget = () => setTarget(null);
 
   return (
     <div className="@container/next-read flex flex-1 flex-col gap-3">
@@ -249,17 +238,12 @@ function NextReadCandidates({
         />
       </div>
       <div className="mt-auto flex flex-wrap items-center gap-2">
-        <Button loading={changeStatus.isPending} onClick={() => startReading(candidate)} size="sm">
+        <Button onClick={() => startReading(candidate)} size="sm">
           <UiIcon aria-hidden name={NEXT_READ_ACTION_ICON[actionLabel]} size={14} />
           {t(`action.${actionLabel}`)}
         </Button>
         {followingId === null ? null : (
-          <Button
-            disabled={changeStatus.isPending}
-            onClick={() => setSelectedId(followingId)}
-            size="sm"
-            variant="ghost"
-          >
+          <Button onClick={() => setSelectedId(followingId)} size="sm" variant="ghost">
             <UiIcon aria-hidden name="swap" size={14} />
             {t("another")}
           </Button>
@@ -267,11 +251,20 @@ function NextReadCandidates({
       </div>
 
       <StartReadingDialog
-        book={startTarget}
+        book={target?.kind === "queueDialog" ? { id: target.id, title: target.title } : null}
         onOpenChange={(open) => {
-          if (!open) setStartTarget(null);
+          if (!open) closeTarget();
         }}
       />
+
+      {target?.kind === "statusChange" ? (
+        <SingleBookReadingDialog
+          bookId={target.id}
+          intent={target.intent}
+          onClose={closeTarget}
+          title={target.title}
+        />
+      ) : null}
     </div>
   );
 }

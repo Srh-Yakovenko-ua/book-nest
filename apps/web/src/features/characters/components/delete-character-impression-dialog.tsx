@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -39,13 +40,18 @@ export function DeleteCharacterImpressionDialog({
   const t = useTranslations("characters.page.hub.impressions");
   const updateBookCharacter = useUpdateBookCharacter();
   const isDeleting = updateBookCharacter.isPending;
+  const submitInFlightRef = useRef(false);
 
   function confirmDelete() {
-    if (isDeleting) return;
+    if (submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     updateBookCharacter.mutate(
       { bookId, characterId, input: CLEARED_CHARACTER_IMPRESSION },
       {
-        onError: () => toast.error(t("toast.deleteError")),
+        onError: () => {
+          submitInFlightRef.current = false;
+          toast.error(t("toast.deleteError"));
+        },
         onSuccess: () => {
           toast.success(t("toast.deleted"));
           onDeleted();

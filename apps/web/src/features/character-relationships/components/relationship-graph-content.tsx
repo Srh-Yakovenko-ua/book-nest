@@ -84,6 +84,10 @@ export function RelationshipGraphContent({
   );
 }
 
+function graphNodeSignature(graph: CharacterGraphView): string {
+  return graph.nodes.map((node) => node.id).join(" ");
+}
+
 function RelationshipGraphContentBody({
   canvas,
   canvasKey,
@@ -139,7 +143,7 @@ function RelationshipGraphContentBody({
           <RelationshipGraphCanvasLazy
             {...canvas}
             graph={view.graph}
-            key={`${view.graph.graphVersion}:${view.graph.clusterBy ?? ""}:${canvasKey}`}
+            key={`${graphNodeSignature(view.graph)}:${view.graph.clusterBy ?? ""}:${canvasKey}`}
             savedLayout={view.savedLayout}
           />
           {preview}

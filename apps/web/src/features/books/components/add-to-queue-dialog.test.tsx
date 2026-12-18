@@ -6,7 +6,7 @@ import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { AddToQueueDialog } from "./add-to-queue-dialog";
 import { makeBookView } from "./book-details.fixtures";
@@ -135,5 +135,36 @@ describe("AddToQueueDialog", () => {
     expect(screen.getByText(/вже в черзі/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: item.remove })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: addDialog.move })).toBeInTheDocument();
+  });
+});
+
+describe("AddToQueueDialog removal in move mode", () => {
+  const removeConfirm = messages.readingQueue.remove.confirm;
+
+  function deleteRequests() {
+    return fetchMock.mock.calls.filter(
+      ([, init]) => String(init?.method ?? "GET").toUpperCase() === "DELETE",
+    );
+  }
+
+  it("asks to confirm before removing a queued book with priority settings", async () => {
+    const book = makeBookView({
+      id: "book-1",
+      isInReadingQueue: true,
+      queuePriority: "high",
+      title: "Уже в черзі",
+    });
+    resolveQueueWith(withItems(book, 2));
+    renderDialog(book, "detail");
+
+    await userEvent.click(await screen.findByRole("button", { name: item.remove }));
+
+    const confirm = await screen.findByRole("alertdialog", { name: removeConfirm.title });
+    expect(deleteRequests()).toHaveLength(0);
+
+    await userEvent.click(within(confirm).getByRole("button", { name: removeConfirm.confirm }));
+
+    await waitFor(() => expect(deleteRequests()).toHaveLength(1));
+    expect(String(deleteRequests()[0]?.[0])).toContain("book-1");
   });
 });

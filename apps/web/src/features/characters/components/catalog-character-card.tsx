@@ -4,6 +4,7 @@ import type { CharacterCatalogItemView, Nullable } from "@app/shared";
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ type CatalogCharacterCardProps = {
 export function CatalogCharacterCard({ character, view }: CatalogCharacterCardProps) {
   const t = useTranslations("characters.card");
   const tPage = useTranslations("characters.page");
+  const tToast = useTranslations("characters.toast");
   const speciesLabel = useSpeciesLabel();
   const toggleFavorite = useToggleCatalogCharacterFavorite();
   const deleteCharacter = useDeleteCharacterWithUndo();
@@ -48,6 +50,7 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
   const cardRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const focusAfterDeleteRef = useRef<Nullable<HTMLElement>>(null);
+  const opensDialogRef = useRef(false);
 
   const isGrid = view === "grid";
   const species = speciesLabel(character.species);
@@ -58,7 +61,21 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
 
   function onToggleFavorite() {
     if (toggleFavorite.isPending) return;
-    toggleFavorite.mutate({ characterId: character.id, isFavorite: !character.isFavorite });
+    toggleFavorite.mutate(
+      { characterId: character.id, isFavorite: !character.isFavorite },
+      { onError: () => toast.error(tToast("favoriteError")) },
+    );
+  }
+
+  function openDeleteDialog() {
+    opensDialogRef.current = true;
+    setDeleteOpen(true);
+  }
+
+  function skipTriggerFocusWhenDialogOpens(event: Event) {
+    if (!opensDialogRef.current) return;
+    opensDialogRef.current = false;
+    event.preventDefault();
   }
 
   function confirmDelete() {
@@ -108,7 +125,11 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
                   <UiIcon name="more" size={18} />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuContent
+                align="end"
+                className="w-60"
+                onCloseAutoFocus={skipTriggerFocusWhenDialogOpens}
+              >
                 <DropdownMenuItem asChild>
                   <Link href={getCharacterEditPath({ characterId: character.id })}>
                     <UiIcon name="edit" size={16} />
@@ -116,7 +137,7 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setDeleteOpen(true)} variant="destructive">
+                <DropdownMenuItem onSelect={openDeleteDialog} variant="destructive">
                   <UiIcon name="trash" size={16} />
                   {tPage("deleteAction")}
                 </DropdownMenuItem>
@@ -145,6 +166,7 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
 
       <DeleteCharacterDialog
         characterId={character.id}
+        characterName={character.name}
         isDeleting={deleteCharacter.isPending}
         onCloseAutoFocus={restoreFocusAfterDialog}
         onConfirm={confirmDelete}

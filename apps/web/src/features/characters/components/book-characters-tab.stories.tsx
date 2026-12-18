@@ -28,10 +28,11 @@ const ROSTER = {
 } as const;
 
 const LABELS = {
-  edit: "Редагувати",
+  edit: "Редагувати профіль у книзі",
   favorite: "Додати в улюблені",
   menu: "Дії з персонажем",
-  unlink: "Прибрати з цієї книги",
+  unlink: "Відв’язати від книги",
+  unlinkDialog: /^Відв’язати “Ґеральт” від книги/,
 } as const;
 
 const LAYOUT = {
@@ -392,7 +393,7 @@ export const UnlinkOpensDialog: Story = {
     await pointer.click(await page.findByRole("menuitem", { name: LABELS.unlink }));
 
     await waitFor(() =>
-      expect(page.getByRole("alertdialog", { name: LABELS.unlink })).toBeVisible(),
+      expect(page.getByRole("alertdialog", { name: LABELS.unlinkDialog })).toBeVisible(),
     );
     await expect(recordedNavigations).toEqual([]);
   },

@@ -25,7 +25,11 @@ import {
   within,
 } from "@/test-utils";
 
-import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
+import type {
+  RelationshipAction,
+  RelationshipBookOption,
+  RelationshipRemoveBookDetailsAction,
+} from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
 
 import {
@@ -50,6 +54,7 @@ type GroupsRender = {
   onCreate?: () => void;
   onDelete?: RelationshipAction;
   onEdit?: RelationshipAction;
+  onRemoveBookDetails?: RelationshipRemoveBookDetailsAction;
   onUrlUpdate?: OnUrlUpdateFunction;
   scope?: RelationshipScope;
   search?: string;
@@ -202,6 +207,7 @@ function renderGroups({
   onCreate,
   onDelete,
   onEdit,
+  onRemoveBookDetails,
   onUrlUpdate,
   scope = SCOPES.global,
   search = "",
@@ -216,6 +222,7 @@ function renderGroups({
         onDelete={onDelete}
         onEdit={onEdit}
         onOpen={openDetails}
+        onRemoveBookDetails={onRemoveBookDetails}
         scope={scope}
         unfilteredTotal={unfilteredTotal}
       />
@@ -372,6 +379,64 @@ describe("CharacterRelationshipGroups row actions", () => {
       expect(openDetails).not.toHaveBeenCalled();
     },
   );
+
+  it("offers the book details removal between the edit and the global delete in a book context", async () => {
+    renderGroups({
+      onDelete: vi.fn<RelationshipAction>(),
+      onEdit: vi.fn<RelationshipAction>(),
+      onRemoveBookDetails: vi.fn<RelationshipRemoveBookDetailsAction>(),
+      scope: SCOPES.inBook,
+    });
+
+    const row = await findRow(PEOPLE.ciri.name, 1);
+    await userEvent.click(within(row).getByRole("button", { name: CIRI_MENU_LABEL }));
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Редагувати зв’язок",
+      "Прибрати подробиці з цієї книги",
+      "Видалити зв’язок усюди",
+    ]);
+  });
+
+  it("hands the row relationship and the context book to the book details removal", async () => {
+    const onRemoveBookDetails = vi.fn<RelationshipRemoveBookDetailsAction>();
+    renderGroups({
+      onEdit: vi.fn<RelationshipAction>(),
+      onRemoveBookDetails,
+      scope: SCOPES.inBook,
+    });
+
+    const row = await findRow(PEOPLE.ciri.name, 1);
+    await userEvent.click(within(row).getByRole("button", { name: CIRI_MENU_LABEL }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: copy.card.actions.removeBookDetails }),
+    );
+
+    expect(onRemoveBookDetails).toHaveBeenCalledExactlyOnceWith({
+      bookId: BOOKS.context.id,
+      bookTitle: BOOKS.context.title,
+      relationshipId: ITEMS.ciriRival.relationship.id,
+    });
+    expect(openDetails).not.toHaveBeenCalled();
+  });
+
+  it("offers no book details removal outside a book context", async () => {
+    renderGroups({
+      onDelete: vi.fn<RelationshipAction>(),
+      onEdit: vi.fn<RelationshipAction>(),
+      onRemoveBookDetails: vi.fn<RelationshipRemoveBookDetailsAction>(),
+    });
+
+    const row = await findRow(PEOPLE.ciri.name, 1);
+    await userEvent.click(within(row).getByRole("button", { name: CIRI_MENU_LABEL }));
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Редагувати зв’язок",
+      "Видалити зв’язок усюди",
+    ]);
+  });
 
   it("offers no row menu when the page can neither edit nor delete", async () => {
     renderGroups();

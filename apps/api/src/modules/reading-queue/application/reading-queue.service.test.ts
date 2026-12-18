@@ -1,4 +1,4 @@
-import type { BookView, Nullable, ReadingQueueQuery } from "@app/shared";
+import type { BookView, Nullable, ReadingQueueQuery, ReadingStatus } from "@app/shared";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -128,7 +128,7 @@ function buildAddToQueueService(): {
   acquireUserQueueLock: ReturnType<typeof vi.fn>;
   count: ReturnType<typeof vi.fn>;
   findOwnedByIdOrThrow: ReturnType<typeof vi.fn>;
-  findQueuePosition: ReturnType<typeof vi.fn>;
+  findQueueSlot: ReturnType<typeof vi.fn>;
   listQueue: ReturnType<typeof vi.fn>;
   maxQueuePosition: ReturnType<typeof vi.fn>;
   service: ReadingQueueService;
@@ -140,7 +140,7 @@ function buildAddToQueueService(): {
   const findOwnedByIdOrThrow = vi.fn();
   const maxQueuePosition = vi.fn().mockResolvedValue(0);
   const acquireUserQueueLock = vi.fn().mockResolvedValue(undefined);
-  const findQueuePosition = vi.fn().mockResolvedValue(null);
+  const findQueueSlot = vi.fn().mockResolvedValue(queueSlot(null, "want_to_read"));
   const count = vi.fn().mockResolvedValue(0);
   const shiftDownFrom = vi.fn().mockResolvedValue(undefined);
   const setPosition = vi.fn().mockResolvedValue(undefined);
@@ -155,7 +155,7 @@ function buildAddToQueueService(): {
   const repository = fakeOf<ReadingQueueRepository>({
     acquireUserQueueLock,
     count,
-    findQueuePosition,
+    findQueueSlot,
     listQueue,
     setPosition,
     shiftDownFrom,
@@ -174,7 +174,7 @@ function buildAddToQueueService(): {
     acquireUserQueueLock,
     count,
     findOwnedByIdOrThrow,
-    findQueuePosition,
+    findQueueSlot,
     listQueue,
     maxQueuePosition,
     service,
@@ -188,6 +188,13 @@ function ownedBook(queuePosition: Nullable<number>): BookWithRelations {
   return fakeOf<BookWithRelations>({ queuePosition });
 }
 
+function queueSlot(
+  queuePosition: Nullable<number>,
+  readingStatus: ReadingStatus,
+): { queuePosition: Nullable<number>; readingStatus: ReadingStatus } {
+  return { queuePosition, readingStatus };
+}
+
 describe("ReadingQueueService.addToQueue", () => {
   it("rejects with NotFoundError when the book is not owned by the user", async () => {
     const { findOwnedByIdOrThrow, service } = buildAddToQueueService();
@@ -199,9 +206,9 @@ describe("ReadingQueueService.addToQueue", () => {
   });
 
   it("rejects with ConflictError when the book is already in the queue", async () => {
-    const { findOwnedByIdOrThrow, findQueuePosition, service } = buildAddToQueueService();
+    const { findOwnedByIdOrThrow, findQueueSlot, service } = buildAddToQueueService();
     findOwnedByIdOrThrow.mockResolvedValue(ownedBook(3));
-    findQueuePosition.mockResolvedValue(3);
+    findQueueSlot.mockResolvedValue(queueSlot(3, "want_to_read"));
 
     await expect(
       service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" }),
@@ -209,10 +216,10 @@ describe("ReadingQueueService.addToQueue", () => {
   });
 
   it("does not shift or set positions when the book is already in the queue", async () => {
-    const { findOwnedByIdOrThrow, findQueuePosition, service, setPosition, shiftDownFrom } =
+    const { findOwnedByIdOrThrow, findQueueSlot, service, setPosition, shiftDownFrom } =
       buildAddToQueueService();
     findOwnedByIdOrThrow.mockResolvedValue(ownedBook(3));
-    findQueuePosition.mockResolvedValue(3);
+    findQueueSlot.mockResolvedValue(queueSlot(3, "want_to_read"));
 
     await expect(
       service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" }),
@@ -301,6 +308,75 @@ describe("ReadingQueueService.addToQueue", () => {
       totalPagesCount: 150,
     });
   });
+
+  it("rejects with NotFoundError when the book disappears before the queue slot is read", async () => {
+    const { findOwnedByIdOrThrow, findQueueSlot, service, setPosition } = buildAddToQueueService();
+    findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+    findQueueSlot.mockResolvedValue(null);
+
+    await expect(
+      service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" }),
+    ).rejects.toThrow(NotFoundError);
+    expect(setPosition).not.toHaveBeenCalled();
+  });
+
+  it("tags the already-queued conflict with READING_QUEUE_ALREADY_QUEUED", async () => {
+    const { findOwnedByIdOrThrow, findQueueSlot, service } = buildAddToQueueService();
+    findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+    findQueueSlot.mockResolvedValue(queueSlot(3, "want_to_read"));
+
+    await expect(
+      service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" }),
+    ).rejects.toMatchObject({ code: "READING_QUEUE_ALREADY_QUEUED", status: 409 });
+  });
+
+  it("reads the queue slot only after taking the user queue lock", async () => {
+    const { acquireUserQueueLock, findOwnedByIdOrThrow, findQueueSlot, service, tx } =
+      buildAddToQueueService();
+    findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+
+    await service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" });
+
+    expect(findQueueSlot).toHaveBeenCalledWith({ bookId: BOOK_ID, userId: USER_ID }, tx);
+    const [lockOrder] = acquireUserQueueLock.mock.invocationCallOrder;
+    const [slotOrder] = findQueueSlot.mock.invocationCallOrder;
+    expect(lockOrder ?? Infinity).toBeLessThan(slotOrder ?? 0);
+  });
+
+  it.each(["finished", "dnf"] as const)(
+    "rejects a %s book with 409 READING_QUEUE_CLOSED_STATUS and writes nothing",
+    async (readingStatus) => {
+      const { findOwnedByIdOrThrow, findQueueSlot, service, setPosition, shiftDownFrom } =
+        buildAddToQueueService();
+      findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+      findQueueSlot.mockResolvedValue(queueSlot(null, readingStatus));
+
+      const added = service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" });
+
+      await expect(added).rejects.toBeInstanceOf(ConflictError);
+      await expect(added).rejects.toMatchObject({
+        code: "READING_QUEUE_CLOSED_STATUS",
+        status: 409,
+      });
+      expect(shiftDownFrom).not.toHaveBeenCalled();
+      expect(setPosition).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["not_started", "want_to_read", "reading", "rereading", "paused"] as const)(
+    "queues a %s book",
+    async (readingStatus) => {
+      const { findOwnedByIdOrThrow, findQueueSlot, maxQueuePosition, service, setPosition, tx } =
+        buildAddToQueueService();
+      findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+      findQueueSlot.mockResolvedValue(queueSlot(null, readingStatus));
+      maxQueuePosition.mockResolvedValue(2);
+
+      await service.addToQueue(USER_ID, { bookId: BOOK_ID, placement: "end" });
+
+      expect(setPosition).toHaveBeenCalledWith(USER_ID, BOOK_ID, 3, tx);
+    },
+  );
 });
 
 function buildRemoveFromQueueService(): {
@@ -487,11 +563,12 @@ function buildReorderService(): {
 }
 
 function buildStartReadingService(): {
+  acquireReadingLock: ReturnType<typeof vi.fn>;
   acquireUserQueueLock: ReturnType<typeof vi.fn>;
   clearPosition: ReturnType<typeof vi.fn>;
   count: ReturnType<typeof vi.fn>;
   findOwnedByIdOrThrow: ReturnType<typeof vi.fn>;
-  findQueuePosition: ReturnType<typeof vi.fn>;
+  findQueueSlot: ReturnType<typeof vi.fn>;
   listQueue: ReturnType<typeof vi.fn>;
   service: ReadingQueueService;
   shiftUpAfter: ReturnType<typeof vi.fn>;
@@ -501,7 +578,8 @@ function buildStartReadingService(): {
   const tx = fakeOf<Prisma.TransactionClient>();
   const findOwnedByIdOrThrow = vi.fn();
   const acquireUserQueueLock = vi.fn().mockResolvedValue(undefined);
-  const findQueuePosition = vi.fn().mockResolvedValue(null);
+  const acquireReadingLock = vi.fn().mockResolvedValue(undefined);
+  const findQueueSlot = vi.fn().mockResolvedValue(queueSlot(2, "want_to_read"));
   const startReading = vi.fn().mockResolvedValue(undefined);
   const clearPosition = vi.fn().mockResolvedValue(undefined);
   const shiftUpAfter = vi.fn().mockResolvedValue(undefined);
@@ -512,14 +590,14 @@ function buildStartReadingService(): {
   );
   const run = <T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T> => fn(tx);
 
-  const bookAccess = fakeOf<BookAccessService>({ findOwnedByIdOrThrow });
+  const bookAccess = fakeOf<BookAccessService>({ acquireReadingLock, findOwnedByIdOrThrow });
   const bookReadingService = fakeOf<BookReadingService>({ startReading });
   const assembler = fakeOf<BookViewAssembler>({ forUser: vi.fn().mockResolvedValue(viewOf) });
   const repository = fakeOf<ReadingQueueRepository>({
     acquireUserQueueLock,
     clearPosition,
     count,
-    findQueuePosition,
+    findQueueSlot,
     listQueue,
     shiftUpAfter,
   });
@@ -534,11 +612,12 @@ function buildStartReadingService(): {
     fakeOf<UserSettingsContextService>({ calendarDay: vi.fn() }),
   );
   return {
+    acquireReadingLock,
     acquireUserQueueLock,
     clearPosition,
     count,
     findOwnedByIdOrThrow,
-    findQueuePosition,
+    findQueueSlot,
     listQueue,
     service,
     shiftUpAfter,
@@ -668,10 +747,10 @@ describe("ReadingQueueService.startReading", () => {
   });
 
   it("clears the started book position within the threaded transaction when it is queued and removeFromQueue is true", async () => {
-    const { clearPosition, findOwnedByIdOrThrow, findQueuePosition, service, tx } =
+    const { clearPosition, findOwnedByIdOrThrow, findQueueSlot, service, tx } =
       buildStartReadingService();
     findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
-    findQueuePosition.mockResolvedValue(2);
+    findQueueSlot.mockResolvedValue(queueSlot(2, "want_to_read"));
 
     await service.startReading(USER_ID, BOOK_ID, true);
 
@@ -679,10 +758,10 @@ describe("ReadingQueueService.startReading", () => {
   });
 
   it("shifts up the books positioned after the started one within the threaded transaction", async () => {
-    const { findOwnedByIdOrThrow, findQueuePosition, service, shiftUpAfter, tx } =
+    const { findOwnedByIdOrThrow, findQueueSlot, service, shiftUpAfter, tx } =
       buildStartReadingService();
     findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
-    findQueuePosition.mockResolvedValue(2);
+    findQueueSlot.mockResolvedValue(queueSlot(2, "want_to_read"));
 
     await service.startReading(USER_ID, BOOK_ID, true);
 
@@ -709,22 +788,29 @@ describe("ReadingQueueService.startReading", () => {
     expect(shiftUpAfter).not.toHaveBeenCalled();
   });
 
-  it("marks the book as reading when removeFromQueue is true but the book is not queued", async () => {
-    const { findOwnedByIdOrThrow, service, startReading, tx } = buildStartReadingService();
+  it("rejects with 409 READING_QUEUE_STALE_START when removeFromQueue is true but the book is not queued", async () => {
+    const { findOwnedByIdOrThrow, findQueueSlot, service, startReading } =
+      buildStartReadingService();
     findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+    findQueueSlot.mockResolvedValue(queueSlot(null, "want_to_read"));
 
-    await service.startReading(USER_ID, BOOK_ID, true);
+    const started = service.startReading(USER_ID, BOOK_ID, true);
 
-    expect(startReading).toHaveBeenCalledWith(USER_ID, BOOK_ID, tx);
+    await expect(started).rejects.toBeInstanceOf(ConflictError);
+    await expect(started).rejects.toMatchObject({
+      code: "READING_QUEUE_STALE_START",
+      status: 409,
+    });
+    expect(startReading).not.toHaveBeenCalled();
   });
 
   it("does not dequeue when removeFromQueue is true but the book has no queue position", async () => {
-    const { clearPosition, findOwnedByIdOrThrow, service, shiftUpAfter } =
+    const { clearPosition, findOwnedByIdOrThrow, findQueueSlot, service, shiftUpAfter } =
       buildStartReadingService();
     findOwnedByIdOrThrow.mockResolvedValue(ownedBook(null));
+    findQueueSlot.mockResolvedValue(queueSlot(null, "want_to_read"));
 
-    await service.startReading(USER_ID, BOOK_ID, true);
-
+    await expect(service.startReading(USER_ID, BOOK_ID, true)).rejects.toThrow(ConflictError);
     expect(clearPosition).not.toHaveBeenCalled();
     expect(shiftUpAfter).not.toHaveBeenCalled();
   });
@@ -750,6 +836,76 @@ describe("ReadingQueueService.startReading", () => {
       totalPagesCount: 350,
     });
   });
+
+  it("takes the queue lock, then the book reading lock, before reading the queue slot", async () => {
+    const {
+      acquireReadingLock,
+      acquireUserQueueLock,
+      findOwnedByIdOrThrow,
+      findQueueSlot,
+      service,
+      tx,
+    } = buildStartReadingService();
+    findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
+
+    await service.startReading(USER_ID, BOOK_ID, false);
+
+    expect(acquireUserQueueLock).toHaveBeenCalledWith(USER_ID, tx);
+    expect(acquireReadingLock).toHaveBeenCalledWith({ bookId: BOOK_ID, client: tx });
+    const [queueLockOrder] = acquireUserQueueLock.mock.invocationCallOrder;
+    const [readingLockOrder] = acquireReadingLock.mock.invocationCallOrder;
+    const [slotOrder] = findQueueSlot.mock.invocationCallOrder;
+    expect(queueLockOrder ?? Infinity).toBeLessThan(readingLockOrder ?? 0);
+    expect(readingLockOrder ?? Infinity).toBeLessThan(slotOrder ?? 0);
+  });
+
+  it("rejects with NotFoundError when the book disappears before the queue slot is read", async () => {
+    const { findOwnedByIdOrThrow, findQueueSlot, service, startReading } =
+      buildStartReadingService();
+    findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
+    findQueueSlot.mockResolvedValue(null);
+
+    await expect(service.startReading(USER_ID, BOOK_ID, true)).rejects.toThrow(NotFoundError);
+    expect(startReading).not.toHaveBeenCalled();
+  });
+
+  it.each(["not_started", "want_to_read"] as const)(
+    "starts a queued %s book",
+    async (readingStatus) => {
+      const { findOwnedByIdOrThrow, findQueueSlot, service, startReading, tx } =
+        buildStartReadingService();
+      findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
+      findQueueSlot.mockResolvedValue(queueSlot(2, readingStatus));
+
+      await service.startReading(USER_ID, BOOK_ID, false);
+
+      expect(startReading).toHaveBeenCalledWith(USER_ID, BOOK_ID, tx);
+    },
+  );
+
+  it.each(["reading", "rereading", "paused", "finished", "dnf"] as const)(
+    "rejects a queued %s book with 409 READING_QUEUE_STALE_START and leaves the queue untouched",
+    async (readingStatus) => {
+      const {
+        clearPosition,
+        findOwnedByIdOrThrow,
+        findQueueSlot,
+        service,
+        shiftUpAfter,
+        startReading,
+      } = buildStartReadingService();
+      findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
+      findQueueSlot.mockResolvedValue(queueSlot(2, readingStatus));
+
+      await expect(service.startReading(USER_ID, BOOK_ID, true)).rejects.toMatchObject({
+        code: "READING_QUEUE_STALE_START",
+        status: 409,
+      });
+      expect(startReading).not.toHaveBeenCalled();
+      expect(clearPosition).not.toHaveBeenCalled();
+      expect(shiftUpAfter).not.toHaveBeenCalled();
+    },
+  );
 });
 
 function buildVolumeSummaryService(): {

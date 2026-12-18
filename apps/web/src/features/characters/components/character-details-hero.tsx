@@ -52,7 +52,7 @@ export function CharacterDetailsHero({
   function toggleFavorite() {
     updateCharacter.mutate(
       { characterId: character.id, input: { isFavorite: !isFavorite } },
-      { onError: () => toast.error(tToast("updateError")) },
+      { onError: () => toast.error(tToast("favoriteError")) },
     );
   }
 
@@ -96,9 +96,9 @@ export function CharacterDetailsHero({
             <UiIcon name={isFavorite ? "heart-fill" : "heart"} size={18} />
           </Button>
           <CharacterDetailsActionsMenu
-            characterId={character.id}
             className="max-sm:size-10"
             editHref={editHref}
+            target={{ characterId: character.id, name: character.name }}
           />
         </div>
 

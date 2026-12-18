@@ -66,6 +66,7 @@ type QuoteDialogProps = (
   | { book: BookSelectOption; mode: "edit"; quote: QuoteView }
   | { mode: "createWithBookPicker" }
 ) & {
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
@@ -98,7 +99,7 @@ const QUOTE_BOOK_FIELD = {
 } as const;
 
 export function QuoteDialog(props: QuoteDialogProps) {
-  const { onOpenChange, open } = props;
+  const { onCloseAutoFocus, onOpenChange, open } = props;
   const createQuote = useCreateQuote();
   const updateQuote = useUpdateQuote();
   const [dirty, setDirty] = useState(false);
@@ -127,7 +128,10 @@ export function QuoteDialog(props: QuoteDialogProps) {
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         {open ? (
           <>
             <QuoteForm

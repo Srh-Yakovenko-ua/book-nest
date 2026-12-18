@@ -7,12 +7,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { LibraryBookLabels } from "@/features/books/model/library-book";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import type { ListBookItemProps } from "../model/list-book-item";
 
 import { listBookReorder } from "../model/list-reorder";
-import { makeListBookView } from "../model/lists.fixtures";
+import { makeListBookView, makeListDetailQueryState } from "../model/lists.fixtures";
 import { ListBookCard } from "./list-book-card";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -21,6 +22,8 @@ vi.mock("@/i18n/navigation", () => ({
   ),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
+
+const bookText = messages.lists.details.book;
 
 const labels: LibraryBookLabels = {
   ageBadge18Plus: "18+",
@@ -52,12 +55,16 @@ function renderCard(
       book={book}
       isPending={false}
       labels={labels}
-      onAddToQueue={vi.fn()}
+      listId="list-1"
       onMove={vi.fn()}
       onRemove={vi.fn()}
-      onStartReading={vi.fn()}
       onToggleFavorite={vi.fn()}
-      reorder={listBookReorder({ bookCount, canReorder, position: book.position })}
+      reorder={listBookReorder({
+        bookCount,
+        isFetching: !canReorder,
+        position: book.position,
+        state: makeListDetailQueryState(),
+      })}
       showPosition
       {...overrides}
     />,
@@ -81,42 +88,42 @@ describe("ListBookCard", () => {
   });
 
   it("offers queue, other-list, reorder and remove actions without a view link", async () => {
-    renderCard({ title: "Книга" });
+    renderCard({ position: 2, readingStatus: "not_started", title: "Книга" }, { bookCount: 3 });
 
     await openMenu("Книга");
 
     expect(screen.queryByRole("link", { name: "Переглянути книгу" })).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Додати в чергу" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Додати до іншого списку" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Перемістити вище" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Прибрати зі списку" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.addToQueue })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.addToOtherList })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.moveUp })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.moveDown })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: bookText.remove })).toBeInTheDocument();
   });
 
-  it("disables moving up for the first book in the list", async () => {
+  it("disables moving up for the first book in the list and says why", async () => {
     renderCard({ position: 1, title: "Книга" }, { bookCount: 3 });
 
     await openMenu("Книга");
 
-    expect(screen.getByRole("menuitem", { name: "Перемістити вище" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).not.toHaveAttribute(
+    const moveUp = screen.getByRole("menuitem", { name: new RegExp(`^${bookText.moveUp}`, "u") });
+    expect(moveUp).toHaveAttribute("aria-disabled", "true");
+    expect(moveUp).toHaveTextContent(bookText.firstItem);
+    expect(screen.getByRole("menuitem", { name: bookText.moveDown })).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );
   });
 
-  it("disables moving down for the last book in the list", async () => {
+  it("disables moving down for the last book in the list and says why", async () => {
     renderCard({ position: 3, title: "Книга" }, { bookCount: 3 });
 
     await openMenu("Книга");
 
-    expect(screen.getByRole("menuitem", { name: "Перемістити нижче" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    const moveDown = screen.getByRole("menuitem", {
+      name: new RegExp(`^${bookText.moveDown}`, "u"),
+    });
+    expect(moveDown).toHaveAttribute("aria-disabled", "true");
+    expect(moveDown).toHaveTextContent(bookText.lastItem);
   });
 
   it("hides the drag handle and disables both reorder actions when reordering is unavailable", async () => {
@@ -166,14 +173,24 @@ describe("ListBookCard", () => {
     expect(onRemove).toHaveBeenCalledOnce();
   });
 
-  it("adds an out-of-queue book to the reading queue", async () => {
-    const onAddToQueue = vi.fn();
-    renderCard({ isInReadingQueue: false, title: "Книга" }, { onAddToQueue });
+  it("offers to add an unread out-of-queue book to the reading queue", async () => {
+    renderCard({ isInReadingQueue: false, readingStatus: "not_started", title: "Книга" });
 
     await openMenu("Книга");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Додати в чергу" }));
 
-    expect(onAddToQueue).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("menuitem", { name: messages.lists.details.book.addToQueue }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no queue addition for a finished book", async () => {
+    renderCard({ isInReadingQueue: false, readingStatus: "finished", title: "Книга" });
+
+    await openMenu("Книга");
+
+    expect(
+      screen.queryByRole("menuitem", { name: messages.lists.details.book.addToQueue }),
+    ).not.toBeInTheDocument();
   });
 
   it("marks a queued book and links to the queue instead of adding it", async () => {
@@ -184,20 +201,24 @@ describe("ListBookCard", () => {
     await openMenu("Книга");
 
     expect(screen.getByRole("link", { name: "Перейти до черги" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Додати в чергу" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: bookText.addToQueue })).not.toBeInTheDocument();
   });
 });
 
 describe("ListBookCard reading action", () => {
+  const intents = messages.books.details.reading.intents;
   const withAction: [ReadingStatus, string][] = [
-    ["not_started", "Почати читання"],
-    ["paused", "Відновити читання"],
-    ["want_to_read", "Почати читання"],
+    ["not_started", intents.start],
+    ["want_to_read", intents.start],
+    ["reading", intents.progress],
+    ["rereading", intents.progress],
+    ["paused", intents.resume],
+    ["finished", intents.reread],
+    ["dnf", intents.return],
   ];
-  const withoutAction: ReadingStatus[] = ["dnf", "finished", "reading", "rereading"];
 
   it.each(withAction)(
-    "offers the %s reading action in the menu",
+    "offers the %s book its next reading step in the menu",
     async (readingStatus, expected) => {
       renderCard({ readingStatus, title: "Книга" });
 
@@ -207,28 +228,10 @@ describe("ListBookCard reading action", () => {
     },
   );
 
-  it.each(withoutAction)("offers no reading action for %s", async (readingStatus) => {
-    renderCard({ readingStatus, title: "Книга" });
-
-    await openMenu("Книга");
-
-    expect(screen.queryByRole("menuitem", { name: /читання/ })).not.toBeInTheDocument();
-  });
-
   it.each(withAction)("keeps the %s action out of the card body", (readingStatus, label) => {
     renderCard({ readingStatus, title: "Книга" });
 
     expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
-  });
-
-  it("starts reading from the menu", async () => {
-    const onStartReading = vi.fn();
-    renderCard({ readingStatus: "not_started", title: "Книга" }, { onStartReading });
-
-    await openMenu("Книга");
-    await userEvent.click(screen.getByRole("menuitem", { name: "Почати читання" }));
-
-    expect(onStartReading).toHaveBeenCalledOnce();
   });
 });
 

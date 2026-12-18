@@ -24,6 +24,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRouter } from "@/i18n/navigation";
@@ -158,10 +159,13 @@ export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
             }}
           >
             {isArchived ? null : (
-              <DropdownMenuItem onSelect={() => openArchive("menu")}>
-                <UiIcon name="inbox" size={16} />
-                {t("archive")}
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem onSelect={() => openArchive("menu")}>
+                  <UiIcon name="inbox" size={16} />
+                  {t("archive")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
             )}
             <DropdownMenuItem onSelect={() => openDelete("menu")} variant="destructive">
               <UiIcon name="trash" size={16} />

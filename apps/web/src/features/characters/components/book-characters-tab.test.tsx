@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useRef } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
@@ -45,6 +46,8 @@ type FavoriteGate = {
   promise: Promise<Response>;
 };
 
+const bookActions = messages.characters.page.hub.books.actions;
+const unlinkCopy = messages.characters.unlink;
 const book = makeBookView({ id: "book-1" });
 const geralt = makeCharacterSummary();
 const yennefer = makeCharacterSummary({
@@ -603,6 +606,31 @@ describe("BookCharactersTab favorite", () => {
     expect(screen.getAllByRole("heading", { name: "Єнніфер" })).toHaveLength(1);
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
+
+  it("shows exactly one favorite error toast when a failed flip rolls back", async () => {
+    const gate = favoriteGate();
+    respondToFavorite = () => gate.promise;
+    renderTab();
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    await userEvent.click(
+      within(cardFor("Ґеральт")).getByRole("button", { name: "Додати в улюблені" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(cardFor("Ґеральт")).getByRole("button", { name: "Прибрати з улюблених" }),
+      ).toHaveAttribute("aria-pressed", "true"),
+    );
+    gate.fail(new Error("boom"));
+
+    await waitFor(() =>
+      expect(
+        within(cardFor("Ґеральт")).getByRole("button", { name: "Додати в улюблені" }),
+      ).toHaveAttribute("aria-pressed", "false"),
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith(messages.characters.toast.favoriteError);
+  });
 });
 
 describe("BookCharactersTab invalidation", () => {
@@ -619,8 +647,8 @@ describe("BookCharactersTab invalidation", () => {
     await userEvent.click(
       within(cardFor("Ґеральт")).getByRole("button", { name: "Дії з персонажем" }),
     );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Прибрати з цієї книги" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Прибрати" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: bookActions.unlink }));
+    await userEvent.click(await screen.findByRole("button", { name: unlinkCopy.confirm }));
 
     await waitFor(() => expect(unlinkRequestCount()).toBe(1));
     await waitFor(() => expect(rosterRequestUrls().length).toBeGreaterThan(loadedRequests));
@@ -629,6 +657,25 @@ describe("BookCharactersTab invalidation", () => {
     expect(screen.getAllByRole("heading", { name: "Єнніфер" })).toHaveLength(1);
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
+
+  it("sends one unlink when the confirmation is clicked twice", async () => {
+    renderTab();
+    await screen.findByRole("heading", { name: "Ґеральт" });
+
+    await userEvent.click(
+      within(cardFor("Ґеральт")).getByRole("button", { name: "Дії з персонажем" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: bookActions.unlink }));
+    const confirm = await screen.findByRole("button", { name: unlinkCopy.confirm });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.dblClick(confirm);
+
+    await waitFor(() => expect(unlinkRequestCount()).toBe(1));
+    const deletedUrl = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === "DELETE",
+    )?.[0];
+    expect(String(deletedUrl)).toContain("/api/books/book-1/characters/");
+  });
 });
 
 describe("BookCharactersTab unlink focus", () => {
@@ -636,8 +683,8 @@ describe("BookCharactersTab unlink focus", () => {
     await screen.findByRole("heading", { name });
     const menuTrigger = within(cardFor(name)).getByRole("button", { name: "Дії з персонажем" });
     await userEvent.click(menuTrigger);
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Прибрати з цієї книги" }));
-    await screen.findByRole("alertdialog", { name: "Прибрати з цієї книги" });
+    await userEvent.click(await screen.findByRole("menuitem", { name: bookActions.unlink }));
+    await screen.findByRole("alertdialog", { name: /^Відв’язати “Ґеральт” від книги/ });
     return menuTrigger;
   }
 
@@ -654,7 +701,7 @@ describe("BookCharactersTab unlink focus", () => {
     renderTab();
     await requestUnlinkOf("Ґеральт");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Прибрати" }));
+    await userEvent.click(await screen.findByRole("button", { name: unlinkCopy.confirm }));
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus(),

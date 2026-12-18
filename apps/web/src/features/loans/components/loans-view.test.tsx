@@ -407,12 +407,14 @@ describe("LoansView", () => {
 
     await openLoanMenu("Дюна");
 
-    expect(await screen.findByRole("menuitem", { name: actions.changeReturnDate })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Продовжити на 7 днів" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Продовжити на 14 днів" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: /Нагадування: за 3 дні/ })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: actions.edit })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: actions.markReturned })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: actions.edit })).toBeVisible();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      actions.edit,
+      "Продовжити на 7 днів",
+      "Продовжити на 14 днів",
+      "Нагадування: за 3 дні",
+      actions.markReturned,
+    ]);
   });
 
   it("asks the API to push the return date and names the new one", async () => {
@@ -433,7 +435,7 @@ describe("LoansView", () => {
     });
   });
 
-  it("keeps the extend and reminder actions away from a loan without a return date", async () => {
+  it("keeps extending away from a loan without a return date and offers no date item", async () => {
     mockLoans([
       loanItem("lent_to_someone", "Дюна", {
         expectedReturnDate: null,
@@ -445,10 +447,32 @@ describe("LoansView", () => {
 
     await openLoanMenu("Дюна");
 
-    expect(await screen.findByRole("menuitem", { name: actions.setReturnDate })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: actions.edit })).toBeVisible();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      actions.edit,
+      `${actions.reminderSetup}${actions.reminderNeedsDate}`,
+      actions.markReturned,
+    ]);
     expect(screen.queryByRole("menuitem", { name: /Продовжити/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /Нагадування/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: actions.reminderSetup })).not.toBeInTheDocument();
+  });
+
+  it("disables the reminder of a loan without a return date and says why", async () => {
+    mockLoans([
+      loanItem("lent_to_someone", "Дюна", {
+        expectedReturnDate: null,
+        loanUiStatus: "no_return_date",
+      }),
+    ]);
+
+    renderLoans("lent_to_someone");
+
+    await openLoanMenu("Дюна");
+
+    const reminder = await screen.findByRole("menuitem", {
+      name: new RegExp(`^${actions.reminderSetup}`),
+    });
+    expect(reminder).toHaveAttribute("aria-disabled", "true");
+    expect(reminder).toHaveTextContent(actions.reminderNeedsDate);
   });
 
   it("counts an overdue loan from today instead of offering to extend it", async () => {

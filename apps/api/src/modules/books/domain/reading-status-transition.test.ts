@@ -1,3 +1,5 @@
+import type { ReadingStatus } from "@app/shared";
+
 import { describe, expect, it } from "vitest";
 
 import { computeReadingStatusChange } from "./reading-status-transition.js";
@@ -19,6 +21,7 @@ const CLEARED_MARKERS = {
 describe("computeReadingStatusChange not_started", () => {
   it("produces an empty progress patch when no progress row exists", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: false,
@@ -31,6 +34,7 @@ describe("computeReadingStatusChange not_started", () => {
 
   it("stays empty even with resetProgress when no progress row exists", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: false,
@@ -44,6 +48,7 @@ describe("computeReadingStatusChange not_started", () => {
 
   it("clears every conflicting marker but keeps the current page when resetProgress is false", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -57,6 +62,7 @@ describe("computeReadingStatusChange not_started", () => {
 
   it("also clears the current page when resetProgress is true", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -70,6 +76,7 @@ describe("computeReadingStatusChange not_started", () => {
 
   it("clears the impression when a progress row exists", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -82,6 +89,7 @@ describe("computeReadingStatusChange not_started", () => {
 
   it("leaves the impression untouched when no progress row exists", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: false,
@@ -97,6 +105,7 @@ describe("computeReadingStatusChange want_to_read", () => {
   it("produces an empty progress patch when no progress row exists", () => {
     const patch = computeReadingStatusChange({
       currentPage: 50,
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: false,
@@ -109,6 +118,7 @@ describe("computeReadingStatusChange want_to_read", () => {
 
   it("clears every conflicting marker when a progress row exists", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -121,6 +131,7 @@ describe("computeReadingStatusChange want_to_read", () => {
 
   it("clears the impression when a progress row exists", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -135,6 +146,7 @@ describe("computeReadingStatusChange want_to_read", () => {
 describe("computeReadingStatusChange reading", () => {
   it("keeps the existing started date and clears the other markers", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "paused",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -156,6 +168,7 @@ describe("computeReadingStatusChange reading", () => {
 
   it("uses the request date as the started date when none exists yet", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "paused",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: false,
@@ -169,6 +182,7 @@ describe("computeReadingStatusChange reading", () => {
   it("records the current page when provided", () => {
     const patch = computeReadingStatusChange({
       currentPage: 42,
+      currentStatus: "paused",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -191,6 +205,7 @@ describe("computeReadingStatusChange rereading", () => {
   it("mirrors the reading branch, resolving the started date from the existing one", () => {
     const patch = computeReadingStatusChange({
       currentPage: 10,
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -216,6 +231,7 @@ describe("computeReadingStatusChange paused", () => {
   it("stamps the paused date, carries the current page and note, and clears the rest", () => {
     const patch = computeReadingStatusChange({
       currentPage: 120,
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -238,6 +254,7 @@ describe("computeReadingStatusChange paused", () => {
 
   it("nulls the note when none is provided", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -255,6 +272,7 @@ describe("computeReadingStatusChange paused", () => {
 
   it("passes an explicit null note through to the patch", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -273,6 +291,7 @@ describe("computeReadingStatusChange paused", () => {
 
   it("never touches the impression even when one is supplied", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -288,6 +307,7 @@ describe("computeReadingStatusChange paused", () => {
 describe("computeReadingStatusChange finished", () => {
   it("snaps the current page to the page count and clears conflicting markers", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: EXISTING_START,
       hasExistingProgress: true,
@@ -309,6 +329,7 @@ describe("computeReadingStatusChange finished", () => {
 
   it("omits the current page when the page count is unknown", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -326,6 +347,7 @@ describe("computeReadingStatusChange finished", () => {
 
   it("records the rating when provided", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -346,6 +368,7 @@ describe("computeReadingStatusChange finished", () => {
 
   it("records the impression when provided", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -366,6 +389,7 @@ describe("computeReadingStatusChange finished", () => {
 
   it("omits the impression when none is provided", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -378,6 +402,7 @@ describe("computeReadingStatusChange finished", () => {
 
   it("passes an explicit null impression through to the patch", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -394,6 +419,7 @@ describe("computeReadingStatusChange dnf", () => {
   it("stamps the abandoned date, carries the current page and note, and clears the rest", () => {
     const patch = computeReadingStatusChange({
       currentPage: 75,
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -416,6 +442,7 @@ describe("computeReadingStatusChange dnf", () => {
 
   it("nulls the note when none is provided", () => {
     const patch = computeReadingStatusChange({
+      currentStatus: "reading",
       date: DATE,
       existingStartedAt: null,
       hasExistingProgress: true,
@@ -430,4 +457,61 @@ describe("computeReadingStatusChange dnf", () => {
       pausedAt: null,
     });
   });
+});
+
+describe("computeReadingStatusChange reading cycles", () => {
+  it.each([
+    { currentPage: undefined, currentStatus: "finished", expectedPage: null },
+    { currentPage: 15, currentStatus: "finished", expectedPage: 15 },
+    { currentPage: undefined, currentStatus: "dnf", expectedPage: null },
+    { currentPage: 15, currentStatus: "dnf", expectedPage: 15 },
+  ] as const)(
+    "opens a new cycle on rereading from $currentStatus with page $currentPage",
+    ({ currentPage, currentStatus, expectedPage }) => {
+      const patch = computeReadingStatusChange({
+        currentPage,
+        currentStatus,
+        date: DATE,
+        existingStartedAt: EXISTING_START,
+        hasExistingProgress: true,
+        pagesCount: 300,
+        targetStatus: "rereading",
+      });
+
+      expect(patch).toEqual({
+        book: { readingStatus: "rereading" },
+        progress: {
+          abandonedAt: null,
+          currentPage: expectedPage,
+          finishedAt: null,
+          note: null,
+          pausedAt: null,
+          startedAt: PARSED_DATE,
+        },
+      });
+    },
+  );
+
+  it.each([
+    { currentStatus: "reading", targetStatus: "reading" },
+    { currentStatus: "paused", targetStatus: "reading" },
+    { currentStatus: "reading", targetStatus: "rereading" },
+    { currentStatus: "paused", targetStatus: "rereading" },
+    { currentStatus: "dnf", targetStatus: "reading" },
+  ] satisfies { currentStatus: ReadingStatus; targetStatus: ReadingStatus }[])(
+    "keeps the old start date and page when $currentStatus moves to $targetStatus",
+    ({ currentStatus, targetStatus }) => {
+      const patch = computeReadingStatusChange({
+        currentStatus,
+        date: DATE,
+        existingStartedAt: EXISTING_START,
+        hasExistingProgress: true,
+        pagesCount: 300,
+        targetStatus,
+      });
+
+      expect(patch.progress.startedAt).toEqual(EXISTING_START);
+      expect(patch.progress).not.toHaveProperty("currentPage");
+    },
+  );
 });

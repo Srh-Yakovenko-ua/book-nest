@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 
 import type { TagFormValues } from "../model/tag-form";
 
@@ -25,11 +26,12 @@ import { createTagFormSchema, isDuplicateTagNameError, toTagUpdatePatch } from "
 import { TagFormFields } from "./tag-form-fields";
 
 type EditTagDialogProps = {
+  onCloseAutoFocus: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   tag: Nullable<TagCatalogListItem>;
 };
 
-export function EditTagDialog({ onOpenChange, tag }: EditTagDialogProps) {
+export function EditTagDialog({ onCloseAutoFocus, onOpenChange, tag }: EditTagDialogProps) {
   const t = useTranslations("tags.tagDialog");
   const updateTag = useUpdateTag();
 
@@ -41,7 +43,11 @@ export function EditTagDialog({ onOpenChange, tag }: EditTagDialogProps) {
       }}
       open={tag !== null}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={focusFirstDialogField}
+      >
         <DialogHeader>
           <DialogTitle>{t("editTitle")}</DialogTitle>
           <DialogDescription>{t("editSubtitle")}</DialogDescription>

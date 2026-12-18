@@ -44,6 +44,27 @@ describe("resolveGoalPrimaryAction", () => {
     expect(resolveGoalPrimaryAction(goal)).toEqual({ kind: "books" });
   });
 
+  it("continues a book being reread and passes over a paused one listed before it", () => {
+    const goal = makeReadingGoalDetail({
+      remainingBooks: [
+        remainingBook({ id: "book-paused", status: "paused" }),
+        remainingBook({ id: "book-rereading", status: "rereading" }),
+      ],
+      status: "active",
+    });
+
+    expect(resolveGoalPrimaryAction(goal)).toEqual({ bookId: "book-rereading", kind: "continue" });
+  });
+
+  it("opens the goal's books when the only started book is paused", () => {
+    const goal = makeReadingGoalDetail({
+      remainingBooks: [remainingBook({ id: "book-paused", status: "paused" })],
+      status: "active",
+    });
+
+    expect(resolveGoalPrimaryAction(goal)).toEqual({ kind: "books" });
+  });
+
   it.each(["completed", "expired", "archived"] as const)(
     "offers no action for a %s goal even with a book being read",
     (status) => {

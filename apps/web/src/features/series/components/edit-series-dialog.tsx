@@ -37,6 +37,7 @@ import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 
 import { useUpdateSeries } from "../api/use-update-series";
 
@@ -44,6 +45,7 @@ const NAME_MAX = 120;
 const TOTAL_BOOKS_MIN = 1;
 const TOTAL_BOOKS_MAX = 999;
 type EditSeriesDialogProps = {
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   series: SeriesView;
@@ -52,13 +54,22 @@ type EditSeriesDialogProps = {
 type EditSeriesFormInput = z.input<typeof NewSeriesInputSchema>;
 type EditSeriesFormOutput = z.output<typeof NewSeriesInputSchema>;
 
-export function EditSeriesDialog({ onOpenChange, open, series }: EditSeriesDialogProps) {
+export function EditSeriesDialog({
+  onCloseAutoFocus,
+  onOpenChange,
+  open,
+  series,
+}: EditSeriesDialogProps) {
   const t = useTranslations("series.editDialog");
   const tFields = useTranslations("series.dialog");
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={focusFirstDialogField}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>

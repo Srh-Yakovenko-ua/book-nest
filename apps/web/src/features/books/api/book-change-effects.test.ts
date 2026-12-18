@@ -8,11 +8,13 @@ import { wishlistKeys } from "@/features/books-to-buy/api/wishlist-keys";
 import { relationshipKeys } from "@/features/character-relationships/api/relationship-keys";
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { deliveryKeys } from "@/features/delivery/api/delivery-keys";
+import { listKeys } from "@/features/lists/api/list-keys";
 import { loanKeys } from "@/features/loans/api/loan-keys";
 import { notesKeys } from "@/features/notes/api/notes-keys";
+import { goalKeys } from "@/features/reading-goals/api/goal-keys";
 import { seriesKeys } from "@/features/series/api/series-keys";
 import { statisticsKeys } from "@/features/statistics/api/statistics-keys";
-import { seededClient, staleFlags, watchedQuery } from "@/test-query-cache";
+import { cacheStatuses, seededClient, staleFlags, watchedQuery } from "@/test-query-cache";
 
 import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
 import { bookChangeEffects } from "./book-change-effects";
@@ -339,5 +341,81 @@ describe("bookChangeEffects character notes and facts", () => {
 
     expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.none);
     expect(CHARACTER_VIEW_KEYS.map((key) => client.getQueryData(key))).toEqual([{}, {}, {}, {}]);
+  });
+});
+
+describe("bookChangeEffects.listRemoved", () => {
+  const DELETED_LIST_VIEWS = [
+    listKeys.detail("list-1"),
+    listKeys.overview("list-1"),
+    listKeys.facets("list-1"),
+    listKeys.related("list-1"),
+    goalKeys.forList("list-1"),
+  ] as const satisfies readonly QueryKey[];
+
+  const LISTED_VIEWS = [
+    listKeys.detail("list-2"),
+    KEYS.listIndex,
+    goalKeys.overview,
+    KEYS.bookList,
+    KEYS.homeReading,
+    KEYS.statisticsOverview,
+  ] as const satisfies readonly QueryKey[];
+
+  it("drops the unwatched views of the deleted list", async () => {
+    const client = seededClient(DELETED_LIST_VIEWS);
+
+    await bookChangeEffects.listRemoved(client, "list-1");
+
+    expect(cacheStatuses(client, DELETED_LIST_VIEWS)).toEqual([
+      "removed",
+      "removed",
+      "removed",
+      "removed",
+      "removed",
+    ]);
+  });
+
+  it("marks the other lists, the goals summary, the books, home and statistics stale", async () => {
+    const client = seededClient([...LISTED_VIEWS, KEYS.queue, KEYS.unrelated]);
+
+    await bookChangeEffects.listRemoved(client, "list-1");
+
+    expect(cacheStatuses(client, LISTED_VIEWS)).toEqual([
+      "stale",
+      "stale",
+      "stale",
+      "stale",
+      "stale",
+      "stale",
+    ]);
+    expect(cacheStatuses(client, [KEYS.queue, KEYS.unrelated])).toEqual(["fresh", "fresh"]);
+  });
+
+  it.each([
+    { key: listKeys.detail("list-1"), view: "list detail" },
+    { key: listKeys.overview("list-1"), view: "list overview" },
+    { key: listKeys.facets("list-1"), view: "list facets" },
+    { key: listKeys.related("list-1"), view: "related lists" },
+    { key: goalKeys.forList("list-1"), view: "goal of the list" },
+  ])("retires the watched $view of the deleted list without refetching it", async ({ key }) => {
+    const client = new QueryClient();
+    const watched = await watchedQuery(client, key);
+
+    await bookChangeEffects.listRemoved(client, "list-1");
+    watched.unsubscribe();
+
+    expect(watched.queryFn).toHaveBeenCalledTimes(1);
+    expect(staleFlags(client, [key])).toEqual([true]);
+  });
+
+  it("refetches a watched list index after a list is deleted", async () => {
+    const client = new QueryClient();
+    const watched = await watchedQuery(client, KEYS.listIndex);
+
+    await bookChangeEffects.listRemoved(client, "list-1");
+    watched.unsubscribe();
+
+    expect(watched.queryFn).toHaveBeenCalledTimes(2);
   });
 });

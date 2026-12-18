@@ -4,6 +4,7 @@
     "loadingMore": "Loading more...",
     "updating": "Updating…",
     "retry": "Retry",
+    "statusUnknown": "Status unknown",
     "refetchError": "Could not refresh the data. Showing the last loaded version.",
     "contentState": {
       "search": {
@@ -194,7 +195,6 @@
       "reorderAria": "Reorder “{title}”",
       "dragDisabledTooltip": "Drag-and-drop is unavailable while filtering.",
       "readingNow": "Reading now",
-      "startReading": "Start reading",
       "moreActions": "More actions for “{title}”",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -202,21 +202,34 @@
     },
     "remove": {
       "toast": "Book removed from the queue",
-      "undo": "Undo",
-      "error": "Couldn’t remove the book from the queue"
+      "error": "Couldn’t remove the book from the queue",
+      "returnAction": "Return to queue",
+      "returned": "Book returned to the queue at position {position}",
+      "alreadyQueued": "The book is already in the queue at position {position}",
+      "alreadyQueuedUnknown": "This book is already in your reading queue",
+      "returnClosed": "The book wasn’t returned: finished and abandoned books can’t be added to the queue",
+      "returnError": "Couldn’t return the book to the queue",
+      "confirm": {
+        "title": "Remove from queue?",
+        "description": "Priority settings will be lost",
+        "cancel": "Cancel",
+        "confirm": "Remove from queue"
+      }
     },
     "reorder": {
       "error": "Couldn’t update the reading queue"
     },
     "start": {
-      "title": "Start reading?",
-      "description": "The book’s status will change to “Reading”.",
-      "removeLabel": "Remove the book from the queue after starting",
+      "title": "Start reading",
+      "description": "The status will change to “Reading” with today, {date}, as the start date.",
+      "removeLabel": "Remove from the queue after starting to read",
       "confirm": "Start reading",
       "confirming": "Starting…",
       "cancel": "Cancel",
       "successToast": "Reading started",
-      "error": "Couldn’t start reading the book"
+      "error": "Couldn’t start reading the book",
+      "keepInQueue": "The book will stay in your reading queue",
+      "stale": "Things changed in the meantime: the book was already started or removed from the queue. The queue has been refreshed, close this window and check it."
     },
     "add": {
       "title": "Add a book to the queue",
@@ -236,7 +249,11 @@
       "cancel": "Cancel",
       "successToast": "Book added to the reading queue",
       "duplicateToast": "This book is already in your reading queue",
-      "errorToast": "Couldn’t add the book to the queue"
+      "errorToast": "Couldn’t add the book to the queue",
+      "successToastPosition": "Added to the queue at position {position}",
+      "closedToast": "Finished and abandoned books can’t be added to the queue",
+      "alreadyReading": "Already reading",
+      "unavailableForStatus": "Unavailable for this status"
     },
     "position": {
       "legend": "Where to add the book?",
@@ -630,14 +647,11 @@
       "all": "All ({count})",
       "rereading": "Rereading",
       "seriesPart": "{name}, book {part}",
-      "updateProgress": "Update progress",
       "updated": "Progress updated {when}",
       "staleHint": "No updates for a while. Pick it up whenever you feel like it.",
       "menu": {
         "label": "More actions for “{title}”",
-        "open": "Open book",
-        "pause": "Pause reading",
-        "finish": "Finish reading"
+        "open": "Open book"
       },
       "progress": {
         "percent": "{percent}%",
@@ -722,8 +736,6 @@
     "nextRead": {
       "title": "What to read next",
       "another": "Another book",
-      "startError": "Couldn't start reading. Try again.",
-      "started": "Started reading “{title}”",
       "pages": "{count, plural, one {# page} other {# pages}}",
       "queuePosition": "#{position} in your reading queue",
       "queuePositionWithDate": "#{position} in your reading queue, target {date}",
@@ -1319,26 +1331,35 @@
         "favorite": "Add to favorites",
         "unfavorite": "Remove from favorites",
         "edit": "Edit",
-        "startReading": "Start reading",
-        "markFinished": "Mark as finished",
         "addToQueue": "Add to reading queue",
         "removeFromQueue": "Remove from reading queue",
         "addToList": "Add to list",
-        "changeReadingStatus": "Change reading status",
         "changeOwnership": "Change ownership status",
         "delete": "Delete"
       },
       "toast": {
         "favoriteAdded": "Added to favorites",
         "favoriteRemoved": "Removed from favorites",
-        "queueAdded": "Added to reading queue",
-        "queueRemoved": "Removed from reading queue",
-        "readingStatusChanged": "Reading status updated",
-        "ownershipChanged": "Ownership status updated",
-        "addedToList": "Added to list",
-        "tagsAdded": "Tags added",
         "deleted": "{count, plural, one {# book deleted} other {# books deleted}}",
         "error": "Something went wrong. Please try again."
+      },
+      "bulkResult": {
+        "favoriteAdded": "{count, plural, =1 {Added to favorites} one {# book added to favorites} other {# books added to favorites}}",
+        "favoriteRemoved": "{count, plural, =1 {Removed from favorites} one {# book removed from favorites} other {# books removed from favorites}}",
+        "queueAdded": "{count, plural, =1 {Added to reading queue} one {# book added to the reading queue} other {# books added to the reading queue}}",
+        "readingStatusChanged": "{count, plural, =1 {Reading status updated} one {Reading status updated for # book} other {Reading status updated for # books}}",
+        "ownershipChanged": "{count, plural, =1 {Ownership status updated} one {Ownership status updated for # book} other {Ownership status updated for # books}}",
+        "addedToList": "{count, plural, =1 {Added to list} one {# book added to the list} other {# books added to the list}}",
+        "tagsAdded": "{count, plural, =1 {Tags added} one {Tags added to # book} other {Tags added to # books}}",
+        "partial": "Changed {affected} of {total}",
+        "partialDeleted": "Deleted {affected} of {total}",
+        "none": "No books were changed",
+        "rejected": "Couldn't save the changes. Please try again",
+        "unknown": "Couldn't confirm the result. Refresh the data"
+      },
+      "singleBook": {
+        "loading": "Loading the book…",
+        "loadFailed": "Couldn't load the book. Close this window and try again."
       },
       "bulk": {
         "regionLabel": "Bulk actions",
@@ -1357,18 +1378,35 @@
         "removeFavorite": "Remove from favorites",
         "delete": "Delete",
         "deleteTitle": "Delete selected books?",
-        "deleteDescription": "{count, plural, one {# book} other {# books}} will be deleted permanently. This action can’t be undone."
+        "deleteDescription": "{count, plural, one {# book will be removed from your active collection} other {# books will be removed from your active collection}}. Restoring them from the app isn’t available yet."
       },
       "readingStatusDialog": {
         "title": "Change reading status",
         "description": "Choose a new status for {count, plural, one {# book} other {# books}}.",
+        "date": "Change date: today, {date}",
+        "skipped": "We skip books that already have this status, paused, finished or abandoned books that would go back to reading, and books that would lose their rating or impression.",
         "confirm": "Apply",
         "cancel": "Cancel"
       },
       "ownershipDialog": {
         "title": "Change ownership status",
-        "description": "Choose a new ownership status for {count, plural, one {# book} other {# books}}.",
-        "loanLocked": "This book is on loan, so its status can't be changed here. Manage the loan on the book page, in the Ownership block.",
+        "bulkDescription": "{count, plural, one {# book selected} other {# books selected}}. Choose what to do with them.",
+        "targets": {
+          "want_to_buy": "Want to buy",
+          "owned": "Add to owned",
+          "removeMixed": "Remove from owned / wishlist",
+          "removeOwned": "Remove from owned",
+          "removeWishlist": "Remove from wishlist"
+        },
+        "removeMixedHint": "Owned books: {owned}, on the wishlist: {wanted}. Both groups will be removed.",
+        "eligible": "Will change: {eligible} of {total}",
+        "skippedSame": "{count, plural, one {# book already has} other {# books already have}} this status",
+        "skippedLoan": "{count, plural, one {# book is} other {# books are}} on loan: loans are handled separately",
+        "skippedTransit": "{count, plural, one {# book is} other {# books are}} in transit: deliveries are handled separately",
+        "skippedTransition": "{count, plural, one {# book} other {# books}} can't be changed this way in bulk",
+        "serverCheck": "Each book is checked again on save. Books with purchase details, a loan or an order are skipped.",
+        "unknownSources": "Some statuses aren't known. The server checks each book and skips the ones that can't change.",
+        "blocked": "None of the selected books can be changed in bulk. Loans, purchases with details and deliveries are handled on the book page.",
         "confirm": "Apply",
         "cancel": "Cancel"
       },
@@ -1416,10 +1454,49 @@
     },
     "deleteConfirm": {
       "title": "Delete book?",
-      "description": "“{title}” will be deleted permanently. This action can’t be undone.",
-      "confirm": "Delete",
+      "description": "“{title}” will be removed from your active library. Restoring it from the app isn’t available yet.",
+      "confirm": "Delete book",
       "cancel": "Cancel",
       "deleting": "Deleting…"
+    },
+    "ownershipActions": {
+      "commands": {
+        "wantToBuy": "Want to buy",
+        "markOwned": "Add to owned",
+        "markBought": "Mark as bought",
+        "startDelivery": "Place an order",
+        "loanBorrowed": "Borrow",
+        "loanLent": "Lend",
+        "removeFromWishlist": "Remove from wishlist",
+        "removeOwned": "Remove from owned",
+        "openOrder": "Go to order",
+        "editBook": "Edit book details",
+        "manageLoan": "Manage loan",
+        "returnBorrowed": "Return book",
+        "returnLent": "Mark as returned"
+      },
+      "notices": {
+        "loanMissing": "No active loan was found for this book. Update the book details.",
+        "orderMissing": "This book has no active order. Place an order or update the book details."
+      },
+      "saving": "Saving…",
+      "chooser": {
+        "title": "Change ownership status",
+        "description": "Book “{title}”",
+        "current": "Now: {status}",
+        "checking": "Checking availability…",
+        "loadFailed": "Couldn't check the book's current state.",
+        "retry": "Retry",
+        "cancel": "Cancel"
+      },
+      "removeOwned": {
+        "title": "Remove “{title}” from owned?",
+        "description": "The book stays in your library without an ownership status.",
+        "purchaseLoss": "These purchase details will be deleted",
+        "confirm": "Remove",
+        "removing": "Removing…",
+        "cancel": "Cancel"
+      }
     },
     "delete": {
       "success": "Book deleted",
@@ -1940,7 +2017,7 @@
       "tagsShowAll": "Show all tags",
       "dedicationLabel": "Author's dedication",
       "dedicationAllLink": "All dedications",
-      "dedicationCopy": "Copy",
+      "dedicationCopy": "Copy dedication",
       "dedicationSave": "Save",
       "dedicationSaved": "Saved",
       "lists": "Lists",
@@ -1971,11 +2048,10 @@
       },
       "actions": {
         "menu": "Book actions",
-        "changeReadingStatus": "Change reading status",
         "addToQueue": "Add to reading queue",
         "removeFromQueue": "Remove from reading queue",
         "addToList": "Add to list",
-        "delete": "Delete",
+        "delete": "Delete book",
         "toast": {
           "queueAdded": "Added to reading queue",
           "queueRemoved": "Removed from reading queue",
@@ -2088,16 +2164,60 @@
           "submit": "Save"
         },
         "statusDialog": {
-          "title": "Change reading status",
-          "description": "Choose where you are with this book.",
           "statusLabel": "Reading status",
           "date": "Date",
           "stopPage": "Stopped at page",
           "reason": "Reason",
           "reasonPlaceholder": "Why did you decide to stop?",
-          "resetProgress": "Reset reading progress",
-          "notStartedWarning": "This moves the book back to “Not started”.",
-          "submit": "Save"
+          "saving": "Saving…",
+          "modeRequired": "Choose how to continue reading.",
+          "resumeMode": "How do you want to continue?",
+          "returnMode": "How do you want to return to reading?",
+          "modes": {
+            "reading": "Reading",
+            "rereading": "Rereading",
+            "continue": "Continue",
+            "restart": "Read again"
+          },
+          "lastPage": "Last page: {page}",
+          "queueRemoval": "The book will be removed from your reading queue.",
+          "contextChanged": "The book changed in the meantime. Close this window and open the action again.",
+          "reset": {
+            "cleared": "This will clear:",
+            "currentPage": "Current page: {page}",
+            "resetPage": "Reset current page",
+            "confirmLoss": "I understand this data from the current reading will be deleted",
+            "confirmRequired": "Confirm that this data will be deleted.",
+            "fields": {
+              "startedAt": "Start date",
+              "finishedAt": "Finish date",
+              "pausedAt": "Pause date",
+              "abandonedAt": "Date you stopped reading",
+              "rating": "Rating",
+              "impression": "Impression",
+              "note": "Note"
+            }
+          },
+          "queueKept": "The book will stay in your reading queue"
+        },
+        "intents": {
+          "start": "Start reading",
+          "resume": "Resume reading",
+          "progress": "Update progress",
+          "reread": "Read again",
+          "return": "Return to reading",
+          "finish": "Mark as finished",
+          "pause": "Pause reading",
+          "editStatus": "Change reading status"
+        },
+        "intentSubmit": {
+          "start": "Start reading",
+          "resume": "Resume",
+          "reread": "Start rereading",
+          "return": "Return to reading",
+          "finish": "Mark as finished",
+          "pause": "Save",
+          "editStatus": "Save"
         },
         "errors": {
           "pageBelowSaved": "Progress can’t go below {saved} pp.",
@@ -2129,19 +2249,6 @@
       "ownership": {
         "title": "Ownership",
         "statusLabel": "Status",
-        "actions": {
-          "markOwned": "I own this book",
-          "wantToBuy": "Add to wishlist",
-          "loanBorrowed": "Borrowed from someone",
-          "removeOwned": "Remove from mine",
-          "loanLent": "Lend to someone",
-          "markBought": "Mark as bought",
-          "markOrdered": "Mark as ordered",
-          "return": "Mark as returned",
-          "startDelivery": "Ordered — in transit",
-          "alreadyOwn": "I already have this book",
-          "removeFromWishlist": "Remove from wishlist"
-        },
         "storeLinks": {
           "title": "Stores and prices"
         },
@@ -2327,7 +2434,8 @@
           "error": "Couldn’t load the history."
         },
         "repair": {
-          "text": "This book is marked as in transit, but there’s no delivery record. Add the order details.",
+          "text": "Order details haven’t been added yet. Place an order in the Ownership block.",
+          "addHint": "There’s no delivery record. Add the order details.",
           "add": "Add delivery details"
         },
         "toast": {
@@ -2654,7 +2762,7 @@
       "add": "Add link",
       "edit": "Edit the “{store}” link",
       "delete": "Delete the “{store}” link",
-      "deleted": "Link deleted",
+      "deleted": "The “{store}” link was deleted",
       "undo": "Undo",
       "deleteError": "Could not delete the link",
       "undoError": "Could not restore the link",
@@ -2750,14 +2858,14 @@
       "coverAlt": "Cover of “{title}”",
       "unknownAuthor": "Unknown author",
       "read": "Read the dedication from “{title}”",
-      "copy": "Copy the dedication",
+      "copy": "Copy dedication",
       "addFavorite": "Add the dedication to favorites",
       "removeFavorite": "Remove the dedication from favorites"
     },
     "modal": {
       "addFavorite": "Add to favorites",
       "copied": "Copied",
-      "copy": "Copy",
+      "copy": "Copy dedication",
       "moreTags": "{count, plural, one {# more tag} other {# more tags}}",
       "removeFavorite": "Remove from favorites"
     },
@@ -4861,20 +4969,21 @@
       "genericError": "Could not update the series. Please try again."
     },
     "deleteDialog": {
-      "title": "Delete series?",
-      "body": "The series will be deleted. This can't be undone.",
-      "booksOutcome": "The books ({count}) will stay in your library as standalone, without a series.",
-      "notesWarning": "Notes attached to the series will be permanently deleted.",
+      "title": "Delete series “{name}”?",
+      "body": "The series will be removed from your active collection. Restoring it from the app isn’t available yet.",
+      "booksOutcome": "{count, plural, one {# book stays in your library as a standalone book, without a series.} other {# books stay in your library as standalone books, without a series.}}",
+      "notesWarning": "Notes attached to the series will be deleted with it.",
       "confirm": "Delete series",
       "cancel": "Cancel",
       "deleting": "Deleting…"
     },
     "removeBookDialog": {
-      "title": "Remove book from series?",
-      "body": "The book will stay in your library but will no longer appear in this series.",
+      "title": "Remove “{book}” from the series “{series}”?",
+      "body": "The book will stay in your library.",
       "confirm": "Remove from series",
       "cancel": "Cancel",
-      "removing": "Removing…"
+      "removing": "Removing…",
+      "bodyWithPart": "The book will stay in your library. Volume number {number} will be lost."
     },
     "addBookDialog": {
       "title": "Add a book to the series",
@@ -4971,11 +5080,8 @@
       "header": {
         "addBooks": "Add books",
         "manage": "List actions",
-        "edit": "Edit list",
-        "delete": "Delete list",
         "updated": "Updated {date}",
-        "coverAlt": "Cover of a book from “{name}”",
-        "duplicate": "Duplicate list"
+        "coverAlt": "Cover of a book from “{name}”"
       },
       "book": {
         "actions": "Book actions: {title}",
@@ -4984,27 +5090,23 @@
         "remove": "Remove from list",
         "moveUp": "Move up",
         "moveDown": "Move down",
-        "addToQueue": "Add to queue",
+        "addToQueue": "Add to reading queue",
         "inQueue": "In queue",
         "goToQueue": "Go to queue",
         "addToOtherList": "Add to another list",
-        "cta": {
-          "resume": "Resume reading",
-          "start": "Start reading"
-        },
         "favorite": "Add to favorites",
         "unfavorite": "Remove from favorites",
-        "unknownAuthor": "Unknown author"
+        "unknownAuthor": "Unknown author",
+        "firstItem": "This is the first item",
+        "lastItem": "This is the last item"
       },
       "remove": {
         "toast": "Book removed from the list",
         "undo": "Undo"
       },
       "toast": {
-        "addedToQueue": "Book added to the reading queue",
         "error": "Something went wrong",
-        "moved": "Book “{title}” moved to position {position}",
-        "startedReading": "Reading started"
+        "moved": "Book “{title}” moved to position {position}"
       },
       "noResults": {
         "title": "Nothing matches the current search",
@@ -5274,8 +5376,6 @@
       "card": {
         "books": "{count, plural, one {# book} other {# books}}",
         "emptyPreview": "No books in this list yet",
-        "edit": "Edit",
-        "delete": "Delete",
         "menu": "List actions: {name}",
         "coverAlt": "Cover from {name}"
       },
@@ -5394,6 +5494,11 @@
         "deleted": "List deleted",
         "error": "Couldn't update the list",
         "duplicated": "List duplicated"
+      },
+      "menu": {
+        "edit": "Edit",
+        "duplicate": "Duplicate list",
+        "delete": "Delete list"
       }
     },
     "addBooks": {
@@ -5559,8 +5664,7 @@
           "title": "You owe this person",
           "empty": "You have borrowed nothing from this person."
         },
-        "viewAll": "View all",
-        "noReturnDate": "No return date"
+        "viewAll": "View all"
       },
       "history": {
         "title": "Loan history",
@@ -5798,8 +5902,6 @@
     },
     "actions": {
       "menu": "Loan actions",
-      "setReturnDate": "Set a return date",
-      "changeReturnDate": "Change the return date",
       "extend": "Extend by {days, plural, one {# day} other {# days}}",
       "extendOverdue": "New due date in {days, plural, one {# day} other {# days}}",
       "extendSuccess": "New return date — {date}",
@@ -5812,7 +5914,8 @@
       "reminderOnDone": "Reminder set",
       "reminderOffDone": "Reminder turned off",
       "reminderError": "Couldn’t change the reminder",
-      "markReturned": "Mark the book as returned",
+      "reminderNeedsDate": "Set a return date first",
+      "markReturned": "Mark as returned",
       "edit": "Edit the loan"
     },
     "edit": {
@@ -6560,8 +6663,9 @@
       "edit": "Edit",
       "pin": "Pinned note",
       "favorite": "Favorite note",
-      "delete": "Delete",
-      "unlinkCharacter": "Unlink from character"
+      "delete": "Delete note",
+      "unlinkCharacter": "Unlink from character",
+      "hiddenTextReason": "Open the hidden text first"
     },
     "form": {
       "createTitle": "Add a note",
@@ -6664,10 +6768,10 @@
     },
     "deleteDialog": {
       "title": "Delete note?",
-      "description": "The note will be removed from the book, the archive and every linked character's profile and moved to the trash.",
+      "description": "The entry will be removed from your active collection, including linked characters' profiles. Restoring it from the app is not available yet.",
       "cancel": "Cancel",
-      "confirm": "Delete",
-      "deleting": "Deleting..."
+      "confirm": "Delete note",
+      "deleting": "Deleting…"
     },
     "toast": {
       "created": "Note added.",
@@ -6804,11 +6908,11 @@
       "hiddenCount": "{count, plural, one {# more character} other {# more characters}}"
     },
     "unlinkDialog": {
-      "title": "Unlink the note from this character?",
+      "title": "Unlink from character?",
       "description": "The note stays in the book, the archive and other characters' profiles.",
       "cancel": "Cancel",
-      "confirm": "Unlink",
-      "unlinking": "Unlinking..."
+      "confirm": "Unlink from character",
+      "unlinking": "Unlinking…"
     },
     "characterTab": {
       "title": "Character notes",
@@ -7169,7 +7273,7 @@
       "color": "Colour: {color}",
       "actions": "Actions for tag “{name}”",
       "edit": "Edit",
-      "delete": "Delete"
+      "delete": "Delete tag"
     },
     "tagDialog": {
       "addTitle": "Add tag",
@@ -7191,7 +7295,7 @@
     },
     "deleteDialog": {
       "title": "Delete tag “{name}”?",
-      "description": "The tag will be deleted together with all of its links.",
+      "description": "The tag will be removed from every book and character it is attached to, then deleted.",
       "previewLoading": "Checking where the tag is used…",
       "previewError": "Could not check where the tag is used. Deletion becomes available once the check succeeds.",
       "previewRetry": "Try again",
@@ -7245,10 +7349,11 @@
       "add": "Add quote",
       "cancel": "Cancel",
       "copy": "Copy quote",
-      "delete": "Delete",
+      "delete": "Delete quote",
       "edit": "Edit",
       "menuLabel": "Quote actions",
-      "retry": "Retry"
+      "retry": "Retry",
+      "hiddenTextReason": "Open the hidden text first"
     },
     "bookTab": {
       "tab": "Quotes",
@@ -7281,10 +7386,10 @@
     },
     "delete": {
       "title": "Delete this quote?",
-      "description": "This action cannot be undone. The quote will be removed from the book and from your quote archive.",
+      "description": "The entry will be removed from your active collection: the book and your quote archive. Restoring it from the app is not available yet.",
       "cancel": "Cancel",
-      "confirm": "Delete",
-      "pending": "Deleting...",
+      "confirm": "Delete quote",
+      "pending": "Deleting…",
       "success": "Quote deleted",
       "error": "Could not delete the quote"
     },
@@ -7652,7 +7757,7 @@
       "dirtyCloseCancel": "Keep editing",
       "createDescription": "Log a key story moment — you can fill in the rest later.",
       "editDescription": "Update the event details.",
-      "timelineEditHint": "To move the event to another line, use the “Move to line” action.",
+      "timelineEditHint": "To move the event to another timeline, use the “Move to another timeline” action.",
       "relationTypeLabel": "Relation type",
       "relationTargetPlaceholder": "Search events by title",
       "relationRemove": "Remove relation",
@@ -7780,7 +7885,6 @@
       "eventCount": "{count, plural, one {# event} other {# events}}",
       "rowMenu": "Actions for “{name}”",
       "edit": "Edit",
-      "deleteDefaultHint": "Make another timeline the default first.",
       "deleteEmptyDescription": "This timeline will be deleted. This action cannot be undone.",
       "deleteConfirmCheckbox": "I understand the events will be deleted permanently",
       "lineCount": "{count, plural, one {# timeline} other {# timelines}}",
@@ -7854,9 +7958,12 @@
       "moveDown": "Move down",
       "moveToTop": "Move to top",
       "moveToBottom": "Move to bottom",
-      "moveToLine": "Move to line",
+      "moveToLine": "Move to another timeline",
       "delete": "Delete",
-      "reorderDisabledHint": "Reordering is available only with manual sorting and no active filters."
+      "reorderDisabledHint": "Reordering is available only with manual sorting and no active filters.",
+      "firstItem": "This is the first item",
+      "lastItem": "This is the last item",
+      "loadRemaining": "Load the remaining events"
     },
     "moveDialog": {
       "title": "Move event",
@@ -8098,8 +8205,8 @@
         "addBook": "Add book",
         "menu": "Publisher actions",
         "edit": "Edit",
-        "delete": "Delete",
-        "merge": "Merge into another"
+        "delete": "Delete publisher",
+        "merge": "Merge publishers"
       },
       "states": {
         "loading": "Loading publisher",
@@ -8191,8 +8298,8 @@
         "discardDescription": "Your unsaved changes will be lost."
       },
       "mergeDialog": {
-        "title": "Merge publisher",
-        "description": "All books move to the publisher you pick, and this custom publisher is then removed.",
+        "title": "Merge publishers",
+        "description": "Every book from “{name}” moves to the publisher you pick, and “{name}” itself is then deleted.",
         "sourceLabel": "Merging",
         "sourceBooks": "{count, plural, one {# book in your library} other {# books in your library}}",
         "ownBadge": "Custom",
@@ -8203,7 +8310,7 @@
         "empty": "No publishers found",
         "previewLabel": "After the merge",
         "previewNote": "Every linked book will be reassigned to “{name}”.",
-        "confirm": "Merge",
+        "confirm": "Merge publishers",
         "merging": "Merging…",
         "cancel": "Cancel",
         "errors": {
@@ -8216,15 +8323,15 @@
       },
       "deleteDialog": {
         "title": "Delete publisher?",
-        "description": "The publisher “{name}” will be deleted permanently.",
-        "confirm": "Delete",
+        "description": "The publisher “{name}” will be deleted permanently. No books are linked to it, so your library stays the same.",
+        "confirm": "Delete publisher",
         "cancel": "Cancel",
         "deleting": "Deleting…",
         "blockedTitle": "This publisher can't be deleted",
         "blockedDescription": "Books are still linked to “{name}”. Merge it into another publisher, or reassign those books yourself.",
         "close": "Close",
         "genericError": "Couldn't delete the publisher. Try again.",
-        "merge": "Merge into another"
+        "merge": "Merge publishers"
       },
       "toast": {
         "updated": "Publisher updated",
@@ -8346,8 +8453,7 @@
       "menu": "Character actions",
       "moreRoles": "More roles: {count}",
       "pov": "POV",
-      "unfavorite": "Remove from favorites",
-      "unlink": "Remove from this book"
+      "unfavorite": "Remove from favorites"
     },
     "catalog": {
       "books": {
@@ -8465,9 +8571,9 @@
       "aliases": "Names: {count}",
       "appearances": "Book appearances: {count}",
       "cancel": "Cancel",
-      "confirm": "Delete entirely",
+      "confirm": "Delete character everywhere",
       "deleting": "Deleting…",
-      "description": "The character and all its data will be deleted. You can undo this action for a short time.",
+      "description": "This affects every book the character appears in. You can undo the deletion only right after it, from the notification.",
       "facts": "{count, plural, one {# fact in books} other {# facts in books}}",
       "forms": "Forms and incarnations: {count}",
       "groups": "Group memberships: {count}",
@@ -8478,7 +8584,7 @@
       "roles": "Roles: {count}",
       "tags": "Tags: {count}",
       "theories": "Theories: {count}",
-      "title": "Delete character entirely"
+      "title": "Delete the character “{name}” everywhere?"
     },
     "duplicate": {
       "checkFailed": "We could not check whether this character already exists. Please try again.",
@@ -8591,7 +8697,7 @@
       "add": "Add fact",
       "allShown": "All facts shown",
       "card": {
-        "delete": "Delete",
+        "delete": "Delete fact",
         "edit": "Edit",
         "menu": "Actions for the fact “{title}”",
         "readMore": "Read in full"
@@ -8599,7 +8705,7 @@
       "count": "{count, plural, one {# fact} other {# facts}}",
       "deleteDialog": {
         "cancel": "Cancel",
-        "confirm": "Delete",
+        "confirm": "Delete fact",
         "deleting": "Deleting…",
         "description": "The fact “{title}” will be deleted permanently. This can't be undone.",
         "title": "Delete this fact?"
@@ -8783,7 +8889,7 @@
       "collapse": "Collapse",
       "collapseDescription": "Collapse description",
       "currentBook": "Current book",
-      "deleteAction": "Delete the character entirely",
+      "deleteAction": "Delete character everywhere",
       "descriptionCard": "Description and appearance",
       "descriptionLabel": "Description",
       "edit": "Edit",
@@ -8844,7 +8950,7 @@
           "caption": "Impression in this book",
           "delete": {
             "cancel": "Cancel",
-            "confirm": "Delete",
+            "confirm": "Delete impression",
             "deleting": "Deleting…",
             "description": "Your impression of the character in this book will be deleted. This can't be undone.",
             "menuItem": "Delete impression",
@@ -9164,13 +9270,14 @@
       "createError": "Couldn't create the character",
       "deleted": "Character deleted",
       "deleteError": "Couldn't delete the character",
+      "favoriteError": "Couldn't update favorites. The mark was restored.",
       "fillProfile": "Fill in profile",
       "restored": "Character restored",
       "restoreError": "Couldn't restore the character",
       "revealError": "Couldn't show the hidden content",
       "undo": "Undo",
-      "unlinked": "Character removed from the book",
-      "unlinkError": "Couldn't remove the character",
+      "unlinked": "Character unlinked from the book",
+      "unlinkError": "Couldn't unlink the character",
       "updated": "Changes saved",
       "updateError": "Couldn't save changes"
     },
@@ -9195,13 +9302,13 @@
     },
     "unlink": {
       "cancel": "Cancel",
-      "confirm": "Remove",
-      "description": "The character will be removed from this book. The global profile and data in other books remain.",
+      "confirm": "Unlink from book",
+      "description": "The character's general profile stays. Their profile in this book will be deleted: roles, status, names and impression for it.",
       "factsLoading": "Counting the character's facts in this book…",
       "factsUnavailable": "Couldn't find out how many facts will be deleted. All of the character's facts in this book will be deleted permanently.",
       "factsWarning": "{count, plural, one {# fact} other {# facts}} about the character in this book will be deleted permanently. Adding the character to the book again won't restore them.",
-      "title": "Remove from this book",
-      "unlinking": "Removing…"
+      "title": "Unlink “{character}” from the book “{book}”?",
+      "unlinking": "Unlinking…"
     },
     "viewModes": {
       "graph": "Graph",
@@ -9584,7 +9691,7 @@
       "finishedOn": "finished {date}",
       "edit": "Edit the goal",
       "archive": "Archive",
-      "delete": "Delete",
+      "delete": "Delete the goal",
       "moreActions": "More goal actions",
       "meta": {
         "deadline": "Deadline: {date}",
@@ -10569,9 +10676,10 @@
   "relationships": {
     "card": {
       "actions": {
-        "delete": "Delete",
-        "edit": "Edit",
-        "menu": "Relationship actions: {source} and {target}"
+        "delete": "Delete relationship everywhere",
+        "edit": "Edit relationship",
+        "menu": "Relationship actions: {source} and {target}",
+        "removeBookDetails": "Remove details from this book"
       },
       "canonical": "Canon",
       "descriptionHidden": "Description hidden to avoid spoilers",
@@ -10592,16 +10700,16 @@
     "deleteDialog": {
       "bookStates": "{count, plural, =0 {It has no book details.} one {Its details for # book will be deleted with it.} other {Its details for # books will be deleted with it.}}",
       "cancel": "Cancel",
-      "confirm": "Delete everywhere",
+      "confirm": "Delete relationship everywhere",
       "deleting": "Deleting…",
       "description": "The relationship between {source} and {target} will be deleted from every book and series.",
       "descriptionUnknown": "The relationship will be deleted from every book and series, together with all its details.",
-      "title": "Delete relationship?"
+      "title": "Delete the relationship between the characters everywhere?"
     },
     "details": {
       "actions": {
-        "delete": "Delete",
-        "edit": "Edit"
+        "delete": "Delete relationship everywhere",
+        "edit": "Edit relationship"
       },
       "close": "Close",
       "description": "Details of the relationship between two characters.",
@@ -11301,11 +11409,11 @@
     },
     "removeBookStateDialog": {
       "cancel": "Cancel",
-      "confirm": "Remove from book",
-      "description": "The relationship details for “{book}” will be deleted. The relationship itself and its details for other books stay.",
-      "descriptionUnknown": "The relationship details for this book will be deleted. The relationship itself and its details for other books stay.",
+      "confirm": "Remove details from this book",
+      "description": "The relationship between the characters stays. Only its details for this book will be removed: status, description and story positions.",
       "removing": "Removing…",
-      "title": "Remove details for this book?"
+      "title": "Remove the relationship details from “{book}”?",
+      "titleUnknown": "Remove the relationship details from this book?"
     },
     "results": {
       "characters": {

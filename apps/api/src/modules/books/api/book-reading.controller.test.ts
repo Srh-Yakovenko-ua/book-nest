@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
+import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { defaultUserToday } from "../../../test/user-today.js";
@@ -23,10 +24,12 @@ function daysAgoIso(days: number): string {
 
 let context: AuthTestContext;
 let app: INestApplication;
+let prisma: PrismaService;
 
 beforeAll(async () => {
   context = await createAuthTestContext([AuthModule, BooksModule, ListsModule]);
   app = context.app;
+  prisma = app.get(PrismaService);
 });
 
 beforeEach(() => {
@@ -312,7 +315,7 @@ describe("POST /api/books/:id/reading-status side effects", () => {
     expect(res.body.readingProgress.impression).toBe("A sweeping desert epic");
   });
 
-  it("clears the impression when a finished book is moved to want_to_read", async () => {
+  it("clears the impression when a finished book is moved to want_to_read with the loss confirmed", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const created = await createBook(accessToken, {
       authors: [{ name: "Frank Herbert" }],
@@ -329,6 +332,7 @@ describe("POST /api/books/:id/reading-status side effects", () => {
     expect(finished.body.readingProgress.impression).toBe("A sweeping desert epic");
 
     const res = await changeReadingStatus(accessToken, created.body.id, {
+      confirmedLosses: ["impression"],
       status: "want_to_read",
     });
 
@@ -423,7 +427,7 @@ describe("POST /api/books/:id/reading-status side effects", () => {
     expect(res.body.readingProgress.currentPage).toBeNull();
   });
 
-  it("clears finished markers when a rated finished book is reset to not_started", async () => {
+  it("clears finished markers when a rated finished book is reset to not_started with the loss confirmed", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const created = await createBook(accessToken, {
       authors: [{ name: "Frank Herbert" }],
@@ -440,6 +444,7 @@ describe("POST /api/books/:id/reading-status side effects", () => {
     expect(finished.body.readingProgress).toMatchObject({ finishedAt: TODAY, rating: 9 });
 
     const res = await changeReadingStatus(accessToken, created.body.id, {
+      confirmedLosses: ["rating"],
       resetProgress: true,
       status: "not_started",
     });
@@ -486,6 +491,159 @@ describe("POST /api/books/:id/reading-status side effects", () => {
     expect(res.status).toBe(200);
     expect(res.body.isFavorite).toBe(true);
     expect(res.body.ownershipStatus).toBe("owned");
+  });
+});
+
+describe("POST /api/books/:id/reading-status protected values", () => {
+  it.each([
+    {
+      confirmation: {},
+      saved: { rating: 9 },
+      to: "not_started",
+      unconfirmed: ["rating"],
+    },
+    {
+      confirmation: {},
+      saved: { impression: "A sweeping desert epic" },
+      to: "want_to_read",
+      unconfirmed: ["impression"],
+    },
+    {
+      confirmation: { confirmedLosses: ["rating"] },
+      saved: { impression: "A sweeping desert epic", rating: 9 },
+      to: "want_to_read",
+      unconfirmed: ["impression"],
+    },
+    {
+      confirmation: {},
+      saved: { impression: "A sweeping desert epic", rating: 9 },
+      to: "not_started",
+      unconfirmed: ["rating", "impression"],
+    },
+  ])(
+    "returns 409 listing $unconfirmed when a reset to $to would drop them unconfirmed and keeps the book finished",
+    async ({ confirmation, saved, to, unconfirmed }) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const created = await createBook(accessToken, {
+        authors: [{ name: "Frank Herbert" }],
+        pagesCount: 300,
+        readingProgress: { currentPage: 100 },
+        readingStatus: "reading",
+        title: "Dune",
+      });
+      const finished = await changeReadingStatus(accessToken, created.body.id, {
+        ...saved,
+        status: "finished",
+      });
+      expect(finished.status).toBe(200);
+
+      const res = await changeReadingStatus(accessToken, created.body.id, {
+        ...confirmation,
+        status: to,
+      });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("READING_STATUS_UNCONFIRMED_LOSS");
+      expect(res.body.details).toEqual({ unconfirmedLosses: unconfirmed });
+      const stored = await request(app.getHttpServer())
+        .get(`/api/books/${created.body.id}`)
+        .set("Authorization", `Bearer ${accessToken}`);
+      expect(stored.body.readingStatus).toBe("finished");
+      expect(stored.body.readingProgress).toMatchObject(saved);
+    },
+  );
+
+  it.each([
+    { confirmedLosses: ["rating"], saved: { rating: 9 }, to: "want_to_read" },
+    {
+      confirmedLosses: ["rating", "impression"],
+      saved: { impression: "A sweeping desert epic", rating: 9 },
+      to: "not_started",
+    },
+  ])(
+    "resets to $to and clears the values once $confirmedLosses are confirmed",
+    async ({ confirmedLosses, saved, to }) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const created = await createBook(accessToken, {
+        authors: [{ name: "Frank Herbert" }],
+        pagesCount: 300,
+        readingProgress: { currentPage: 100 },
+        readingStatus: "reading",
+        title: "Dune",
+      });
+      const finished = await changeReadingStatus(accessToken, created.body.id, {
+        ...saved,
+        status: "finished",
+      });
+      expect(finished.status).toBe(200);
+
+      const res = await changeReadingStatus(accessToken, created.body.id, {
+        confirmedLosses,
+        status: to,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.readingStatus).toBe(to);
+      expect(res.body.readingProgress).toMatchObject({ impression: null, rating: null });
+    },
+  );
+
+  it("leaves updatedAt and the progress history untouched when the same status and fields are submitted again", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      pagesCount: 300,
+      readingProgress: { currentPage: 20, startedAt: "2026-01-10" },
+      readingStatus: "reading",
+      title: "Dune",
+    });
+    const bookBefore = await request(app.getHttpServer())
+      .get(`/api/books/${created.body.id}`)
+      .set("Authorization", `Bearer ${accessToken}`);
+    const historyBefore = await getReadingHistory(accessToken, created.body.id);
+
+    const res = await changeReadingStatus(accessToken, created.body.id, {
+      currentPage: 20,
+      status: "reading",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updatedAt).toBe(bookBefore.body.updatedAt);
+    const historyAfter = await getReadingHistory(accessToken, created.body.id);
+    expect(historyAfter.body.summary.updatesCount).toBe(historyBefore.body.summary.updatesCount);
+  });
+
+  it("starts a reread from today with no current page and keeps the finished read", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      pagesCount: 300,
+      title: "Dune",
+    });
+    await changeReadingStatus(accessToken, created.body.id, {
+      date: "2026-01-10",
+      status: "reading",
+    });
+    const finished = await changeReadingStatus(accessToken, created.body.id, {
+      rating: 8,
+      status: "finished",
+    });
+    expect(finished.body.readingProgress).toMatchObject({ currentPage: 300, rating: 8 });
+
+    const res = await changeReadingStatus(accessToken, created.body.id, { status: "rereading" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingStatus).toBe("rereading");
+    expect(res.body.readingProgress).toMatchObject({
+      currentPage: null,
+      finishedAt: null,
+      startedAt: TODAY,
+    });
+    const finishedReads = await prisma.bookReadingCycle.findMany({
+      select: { rating: true, state: true },
+      where: { bookId: created.body.id, state: "finished" },
+    });
+    expect(finishedReads).toEqual([{ rating: 8, state: "finished" }]);
   });
 });
 

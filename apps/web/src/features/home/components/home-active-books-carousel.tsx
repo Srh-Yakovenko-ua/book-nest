@@ -15,6 +15,7 @@ import type { HomeActiveBookDialog } from "../model/home-active-book-dialog";
 import { useHomeActiveBooks } from "../api/use-home-active-books";
 import {
   homeActiveBookDialogTarget,
+  homeActiveBookOpening,
   openHomeActiveBookDialog,
 } from "../model/home-active-book-dialog";
 import { clampCarouselIndex, homeCarouselWindow } from "../model/home-active-books";
@@ -174,9 +175,13 @@ export function HomeActiveBooksCarousel({
               >
                 <HomeActiveBookCard
                   book={book}
-                  isOpening={isOpeningDialog && dialogTarget === book.id}
                   onAction={(action) =>
                     setDialog(openHomeActiveBookDialog({ action, bookId: book.id }))
+                  }
+                  opening={
+                    isOpeningDialog && dialogTarget === book.id
+                      ? homeActiveBookOpening(dialog)
+                      : "none"
                   }
                   today={today}
                 />

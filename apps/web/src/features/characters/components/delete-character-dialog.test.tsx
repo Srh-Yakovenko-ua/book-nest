@@ -1,11 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import { makeDeletionPreview } from "../model/characters.fixtures";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
 
+const copy = messages.characters.delete;
 const fetchMock = vi.fn();
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -19,6 +21,7 @@ function renderDialog(props: Partial<Parameters<typeof DeleteCharacterDialog>[0]
   return renderWithProviders(
     <DeleteCharacterDialog
       characterId="char-1"
+      characterName="Цирі"
       isDeleting={false}
       onConfirm={vi.fn()}
       onOpenChange={vi.fn()}
@@ -56,9 +59,46 @@ describe("DeleteCharacterDialog", () => {
     const onConfirm = vi.fn();
     renderDialog({ onConfirm });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Видалити повністю" }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.confirm }));
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the character in the title", async () => {
+    renderDialog();
+
+    expect(
+      await screen.findByRole("alertdialog", { name: "Видалити персонажа “Цирі” повністю?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the pending label on a disabled confirm while deleting", async () => {
+    renderDialog({ isDeleting: true });
+
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(within(dialog).getByRole("button", { name: copy.deleting })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: copy.cancel })).toBeDisabled();
+  });
+
+  it("ignores Escape while deleting", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog({ isDeleting: true, onOpenChange });
+    await screen.findByRole("alertdialog");
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("closes on Escape when no deletion is pending", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog({ onOpenChange });
+    await screen.findByRole("alertdialog");
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
 
@@ -126,6 +166,6 @@ describe("DeleteCharacterDialog impact truthfulness", () => {
     expect(
       await screen.findByText("Не вдалося порахувати, що саме буде видалено."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Видалити повністю" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: copy.confirm })).toBeEnabled();
   });
 });

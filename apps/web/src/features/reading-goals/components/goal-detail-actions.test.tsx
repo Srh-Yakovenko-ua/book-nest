@@ -73,8 +73,11 @@ describe("GoalDetailActions more-actions menu", () => {
 
     const menu = await openMoreActions();
 
-    expect(within(menu).getByRole("menuitem", { name: detail.archive })).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitem", { name: detail.delete })).toBeInTheDocument();
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([detail.archive, detail.delete]);
   });
 
   it("archives from the menu only once the confirmation is accepted", async () => {

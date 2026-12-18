@@ -33,7 +33,7 @@ export const Default: Story = {
 };
 
 export const ApplySelection: Story = {
-  args: { defaultValue: "want_to_read", onConfirm: fn(async () => {}) },
+  args: { onConfirm: fn(async () => {}) },
   play: async ({ args }) => {
     const body = within(document.body);
     await waitFor(() => expect(body.getByRole("radio", { name: "Прочитано" })).toBeVisible());

@@ -88,6 +88,7 @@ function AppearanceHarness({
         appearance={shown}
         bookSwitcher={null}
         characterId="char-1"
+        characterName="Цирі"
         exploreSummary={exploreSummary}
         fallbackFocusRef={fallbackFocusRef}
         onBack={onBack}
@@ -546,7 +547,9 @@ describe("CharacterBookActionsMenu", () => {
     await userEvent.click(screen.getByRole("button", { name: books.actions.menu }));
     await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
 
-    expect(await screen.findByRole("button", { name: "Прибрати" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: messages.characters.unlink.confirm }),
+    ).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
   });
 

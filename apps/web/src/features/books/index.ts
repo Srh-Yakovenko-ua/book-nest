@@ -6,12 +6,12 @@ export { useCreateDelivery } from "./api/use-delivery";
 export { useLibraryOverview } from "./api/use-library-overview";
 export { type LibraryPresence, useLibraryPresence } from "./api/use-library-presence";
 export { useMarkOwned, useRemoveFromWishlist } from "./api/use-ownership";
-export { useChangeReadingStatus } from "./api/use-reading-progress";
 export { useSelectedTagsLookup } from "./api/use-tags-search";
 export { useUpdateBook } from "./api/use-update-book";
 export { AuthorsField, useAuthorsFieldFocus } from "./components/authors-field";
 export { BookDetails } from "./components/book-details";
 export { BookFormDraftCleanup } from "./components/book-form-draft-cleanup";
+export { BookListMembershipDialog } from "./components/book-list-membership-dialog";
 export { BookRow } from "./components/book-row";
 export { BooksArchive } from "./components/books-archive";
 export { BooksLibrary } from "./components/books-library";
@@ -45,6 +45,10 @@ export { LibraryTagFilter } from "./components/library-tag-filter";
 export { MarkBoughtForm } from "./components/mark-bought-form";
 export { ReadingQueueView } from "./components/reading-queue-view";
 export { SeriesStatusChips } from "./components/series-status-chips";
+export {
+  SingleBookQueueDialog,
+  SingleBookReadingDialog,
+} from "./components/single-book-action-dialogs";
 export { StartReadingDialog } from "./components/start-reading-dialog";
 export { StoreSourceFields } from "./components/store-source-fields";
 export { UpdateReadingProgressDialog } from "./components/update-reading-progress-dialog";
@@ -55,6 +59,14 @@ export {
   bookCreateHref,
   BookCreateOwnershipStatusSchema,
 } from "./model/book-create-href";
+export {
+  canAddToQueue,
+  canStartFromQueue,
+  primaryReadingIntent,
+  READING_INTENT_PRESENTATION,
+  type ReadingFormIntent,
+  type ReadingIntent,
+} from "./model/book-reading-action";
 export { type AuthorSelection, authorSelectionToReference } from "./model/create-book-form";
 export { type LibraryBook, type LibraryBookLabels, toLibraryBook } from "./model/library-book";
 export { LIBRARY_PUBLISHER_PRESENCE_MISSING, libraryQueryParsers } from "./model/library-query";

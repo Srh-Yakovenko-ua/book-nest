@@ -2,11 +2,13 @@ import type { ReadingGoalPace, ReadingGoalRiskLevel, ReadingGoalStatus } from "@
 
 import type { UiIconName } from "@/components/icons";
 
+export type GoalStatusTone = "info" | "secondary" | "success" | "warning";
+
 type GoalSignalTone = "destructive" | "info" | "secondary" | "success" | "warning";
 
 type GoalStatusBadge = {
   icon: UiIconName;
-  tone: "info" | "secondary" | "success" | "warning";
+  tone: GoalStatusTone;
 };
 
 export const GOAL_STATUS_BADGE = {

@@ -1,8 +1,13 @@
 import type { HomeNextReadCandidate, HomeNextReadView, Nullable } from "@app/shared";
 
+import type { ReadingFormIntent } from "@/features/books";
+
+import { canStartFromQueue } from "@/features/books";
+
 export type HomeNextReadActionLabel = "continueSeries" | "resume" | "start";
 
-export type HomeNextReadFlow = "queueDialog" | "statusChange";
+export type HomeNextReadFlow =
+  { intent: ReadingFormIntent; kind: "statusChange" } | { kind: "queueDialog" };
 
 export type HomeNextReadState =
   | { candidates: readonly HomeNextReadCandidate[]; isIncomplete: boolean; kind: "candidates" }
@@ -50,7 +55,11 @@ export function nextReadActionLabel(candidate: HomeNextReadCandidate): HomeNextR
 }
 
 export function nextReadFlow(candidate: HomeNextReadCandidate): HomeNextReadFlow {
-  return candidate.queue === null ? "statusChange" : "queueDialog";
+  const status = candidate.book.readingStatus;
+  if (canStartFromQueue({ queued: candidate.queue !== null, status })) {
+    return { kind: "queueDialog" };
+  }
+  return { intent: status === "paused" ? "resume" : "start", kind: "statusChange" };
 }
 
 export function selectNextReadCandidate({

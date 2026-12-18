@@ -6,6 +6,8 @@ import { TIMELINE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import type { UiIconName } from "@/components/icons";
+
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +26,7 @@ import { useReorderTimelineEvent } from "../api/use-reorder-timeline-event";
 
 type EventActionsMenuProps = {
   bookId: string;
+  canMoveToAnotherTimeline: boolean;
   event: TimelineEventView;
   firstEventId: Nullable<string>;
   hasMorePages: boolean;
@@ -38,10 +41,26 @@ type EventActionsMenuProps = {
   reorderAvailability: TimelineReorderAvailability;
 };
 
+type ReorderBoundary = "first" | "last" | "notLoaded";
+
 type ReorderNeighbor = Pick<ReorderTimelineEventInput, "afterEventId" | "beforeEventId">;
+
+const BOUNDARY_LABEL_KEYS = {
+  first: "firstItem",
+  last: "lastItem",
+  notLoaded: "loadRemaining",
+} as const satisfies Record<ReorderBoundary, string>;
+
+type ReorderItem = {
+  boundary: Nullable<ReorderBoundary>;
+  icon: UiIconName;
+  key: "moveDown" | "moveToBottom" | "moveToTop" | "moveUp";
+  neighbor: Nullable<ReorderNeighbor>;
+};
 
 export function EventActionsMenu({
   bookId,
+  canMoveToAnotherTimeline,
   event,
   firstEventId,
   hasMorePages,
@@ -87,8 +106,39 @@ export function EventActionsMenu({
 
   const busy = reorderEvent.isPending;
   const canReorder = reorderAvailability.kind === "allowed";
-  const isBlockedByCriteria =
-    reorderAvailability.kind === "blocked" && reorderAvailability.reason === "criteria";
+  const showsReorder = !(
+    reorderAvailability.kind === "blocked" && reorderAvailability.reason === "sort"
+  );
+  const isBlockedByFilters =
+    reorderAvailability.kind === "blocked" && reorderAvailability.reason === "filters";
+  const startBoundary: Nullable<ReorderBoundary> = isFirst ? "first" : null;
+
+  const reorderItems: readonly ReorderItem[] = [
+    {
+      boundary: startBoundary,
+      icon: "chevron-up",
+      key: "moveUp",
+      neighbor: neighborUpId === null ? null : { beforeEventId: neighborUpId },
+    },
+    {
+      boundary: endBoundary({ hasMorePages, isLast }),
+      icon: "chevron-down",
+      key: "moveDown",
+      neighbor: neighborDownId === null ? null : { afterEventId: neighborDownId },
+    },
+    {
+      boundary: startBoundary,
+      icon: "arrow-up",
+      key: "moveToTop",
+      neighbor: firstEventId === null ? null : { beforeEventId: firstEventId },
+    },
+    {
+      boundary: hasMorePages ? "notLoaded" : endBoundary({ hasMorePages, isLast }),
+      icon: "arrow-down",
+      key: "moveToBottom",
+      neighbor: lastEventId === null ? null : { afterEventId: lastEventId },
+    },
+  ];
 
   return (
     <DropdownMenu>
@@ -102,62 +152,52 @@ export function EventActionsMenu({
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuItem onSelect={onEdit}>
           <UiIcon name="edit" size={16} />
           {t("edit")}
         </DropdownMenuItem>
 
-        <DropdownMenuSeparator />
+        {showsReorder || canMoveToAnotherTimeline ? <DropdownMenuSeparator /> : null}
 
-        <DropdownMenuItem
-          disabled={busy || !canReorder || isFirst || neighborUpId === null}
-          onSelect={() => {
-            if (neighborUpId !== null) reorder({ beforeEventId: neighborUpId });
-          }}
-        >
-          <UiIcon name="chevron-up" size={16} />
-          {t("moveUp")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={busy || !canReorder || isLast || neighborDownId === null}
-          onSelect={() => {
-            if (neighborDownId !== null) reorder({ afterEventId: neighborDownId });
-          }}
-        >
-          <UiIcon name="chevron-down" size={16} />
-          {t("moveDown")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={busy || !canReorder || isFirst || firstEventId === null}
-          onSelect={() => {
-            if (firstEventId !== null) reorder({ beforeEventId: firstEventId });
-          }}
-        >
-          <UiIcon name="arrow-up" size={16} />
-          {t("moveToTop")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={busy || !canReorder || isLast || hasMorePages || lastEventId === null}
-          onSelect={() => {
-            if (lastEventId !== null) reorder({ afterEventId: lastEventId });
-          }}
-        >
-          <UiIcon name="arrow-down" size={16} />
-          {t("moveToBottom")}
-        </DropdownMenuItem>
-        {isBlockedByCriteria ? (
+        {showsReorder
+          ? reorderItems.map((item) => {
+              const { boundary, neighbor } = item;
+              return (
+                <DropdownMenuItem
+                  disabled={busy || !canReorder || boundary !== null || neighbor === null}
+                  key={item.key}
+                  onSelect={() => {
+                    if (neighbor !== null) reorder(neighbor);
+                  }}
+                >
+                  <UiIcon name={item.icon} size={16} />
+                  <span className="flex flex-col">
+                    {t(item.key)}
+                    {canReorder && boundary !== null ? (
+                      <span className="text-xs text-muted-foreground">
+                        {t(BOUNDARY_LABEL_KEYS[boundary])}
+                      </span>
+                    ) : null}
+                  </span>
+                </DropdownMenuItem>
+              );
+            })
+          : null}
+        {showsReorder && isBlockedByFilters ? (
           <DropdownMenuLabel className="font-normal whitespace-normal">
             {t("reorderDisabledHint")}
           </DropdownMenuLabel>
         ) : null}
+        {canMoveToAnotherTimeline ? (
+          <DropdownMenuItem onSelect={onMove}>
+            <UiIcon name="swap" size={16} />
+            {t("moveToLine")}
+          </DropdownMenuItem>
+        ) : null}
 
         <DropdownMenuSeparator />
 
-        <DropdownMenuItem onSelect={onMove}>
-          <UiIcon name="swap" size={16} />
-          {t("moveToLine")}
-        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onDelete} variant="destructive">
           <UiIcon name="trash" size={16} />
           {t("delete")}
@@ -165,4 +205,15 @@ export function EventActionsMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function endBoundary({
+  hasMorePages,
+  isLast,
+}: {
+  hasMorePages: boolean;
+  isLast: boolean;
+}): Nullable<ReorderBoundary> {
+  if (!isLast) return null;
+  return hasMorePages ? "notLoaded" : "last";
 }

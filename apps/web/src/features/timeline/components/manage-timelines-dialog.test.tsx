@@ -224,21 +224,19 @@ describe("ManageTimelinesDialog", () => {
     );
   });
 
-  it("hides Make default and disables delete on the default line", async () => {
+  it("offers neither Make default nor delete on the default line", async () => {
     mountDialog();
 
     await screen.findByText("Основна лінія");
     const menu = await openRowMenu("Основна лінія");
 
+    expect(within(menu).getByRole("menuitem", { name: "Редагувати" })).toBeInTheDocument();
     expect(
       within(menu).queryByRole("menuitem", { name: "Зробити основною" }),
     ).not.toBeInTheDocument();
-    expect(within(menu).getByRole("menuitem", { name: "Видалити лінію" })).toHaveAttribute(
-      "data-disabled",
-    );
     expect(
-      within(menu).getByText("Спочатку зробіть основною іншу часову лінію."),
-    ).toBeInTheDocument();
+      within(menu).queryByRole("menuitem", { name: "Видалити лінію" }),
+    ).not.toBeInTheDocument();
   });
 
   it("promotes a non-default line without a confirmation step", async () => {

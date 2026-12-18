@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
@@ -12,11 +14,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import type { RelationshipActions } from "../model/relationship-adapter";
+import type { RelationshipActions, RelationshipBookDetails } from "../model/relationship-adapter";
 
 type RelationshipActionsMenuProps = {
   actions: RelationshipActions;
   label?: string;
+  ownBookDetails?: Nullable<RelationshipBookDetails>;
   participantNames: { source: string; target: string };
   relationshipId: string;
 };
@@ -24,11 +27,17 @@ type RelationshipActionsMenuProps = {
 export function RelationshipActionsMenu({
   actions,
   label,
+  ownBookDetails = null,
   participantNames,
   relationshipId,
 }: RelationshipActionsMenuProps) {
   const t = useTranslations("relationships.card.actions");
-  const { onDelete, onEdit } = actions;
+  const { onDelete, onEdit, onRemoveBookDetails } = actions;
+  const removeBookDetails =
+    onRemoveBookDetails === undefined || ownBookDetails === null
+      ? null
+      : () => onRemoveBookDetails({ ...ownBookDetails, relationshipId });
+  const hasRemovals = removeBookDetails !== null || onDelete !== undefined;
 
   return (
     <DropdownMenu>
@@ -49,7 +58,13 @@ export function RelationshipActionsMenu({
             {t("edit")}
           </DropdownMenuItem>
         )}
-        {onEdit === undefined || onDelete === undefined ? null : <DropdownMenuSeparator />}
+        {onEdit === undefined || !hasRemovals ? null : <DropdownMenuSeparator />}
+        {removeBookDetails === null ? null : (
+          <DropdownMenuItem onSelect={removeBookDetails} variant="destructive">
+            <UiIcon name="x-circle" size={14} />
+            {t("removeBookDetails")}
+          </DropdownMenuItem>
+        )}
         {onDelete === undefined ? null : (
           <DropdownMenuItem onSelect={() => onDelete(relationshipId)} variant="destructive">
             <UiIcon name="trash" size={14} />

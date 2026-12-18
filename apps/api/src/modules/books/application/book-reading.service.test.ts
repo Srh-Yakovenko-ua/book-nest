@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
-import type { BookWithRelations } from "../infrastructure/books.repository.js";
+import type {
+  BookWithRelations,
+  CreateReadingProgressData,
+} from "../infrastructure/books.repository.js";
 
-import { NotFoundError } from "../../../core/exceptions/errors.js";
+import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { fakeOf } from "../../../test/fake.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
@@ -35,6 +38,7 @@ type RepositoryMock = {
 
 type StatusRepositoryMock = {
   acquireBookLock: Mock;
+  acquireUserQueueLock: Mock;
   applyReadingChange: Mock;
   findOwnedByIdOrThrow: Mock;
 };
@@ -50,6 +54,21 @@ function buildService(repository: RepositoryMock): BookReadingService {
       today: vi.fn().mockResolvedValue(TODAY_ISO),
     }),
   );
+}
+
+function fullProgressRow(overrides: Partial<CreateReadingProgressData>): ReadingProgressRow {
+  return fakeOf<ReadingProgressRow>({
+    abandonedAt: null,
+    currentPage: null,
+    finishedAt: null,
+    impression: null,
+    lastProgressUpdateAt: null,
+    note: null,
+    pausedAt: null,
+    rating: null,
+    startedAt: null,
+    ...overrides,
+  });
 }
 
 function ownedBook(
@@ -183,11 +202,12 @@ describe("BookReadingService.changeReadingStatus reading-cycle integration", () 
   function statusRepositoryMock(): StatusRepositoryMock {
     return {
       acquireBookLock: vi.fn().mockResolvedValue(undefined),
+      acquireUserQueueLock: vi.fn().mockResolvedValue(undefined),
       applyReadingChange: vi.fn().mockResolvedValue(undefined),
       findOwnedByIdOrThrow: vi.fn().mockResolvedValue(
         fakeOf<BookWithRelations>({
           pagesCount: 320,
-          readingProgress: fakeOf<ReadingProgressRow>({
+          readingProgress: fullProgressRow({
             currentPage: 120,
             rating: 8,
             startedAt: EXISTING_STARTED_AT,
@@ -204,6 +224,7 @@ describe("BookReadingService.changeReadingStatus reading-cycle integration", () 
     const service = buildStatusService({ coordinator, repository });
 
     await service.changeReadingStatus(USER_ID, BOOK_ID, {
+      confirmedLosses: ["rating"],
       resetProgress: true,
       status: "not_started",
     });
@@ -253,4 +274,174 @@ describe("BookReadingService.changeReadingStatus reading-cycle integration", () 
       TRANSACTION_CLIENT,
     );
   });
+});
+
+describe("BookReadingService.changeReadingStatus guards", () => {
+  type GuardHarness = {
+    coordinator: { apply: Mock };
+    readingGoalSync: { syncBooks: Mock };
+    repository: StatusRepositoryMock;
+    service: BookReadingService;
+  };
+
+  function guardHarness(book: BookWithRelations): GuardHarness {
+    const repository: StatusRepositoryMock = {
+      acquireBookLock: vi.fn().mockResolvedValue(undefined),
+      acquireUserQueueLock: vi.fn().mockResolvedValue(undefined),
+      applyReadingChange: vi.fn().mockResolvedValue(undefined),
+      findOwnedByIdOrThrow: vi.fn().mockResolvedValue(book),
+    };
+    const coordinator = { apply: vi.fn().mockResolvedValue(undefined) };
+    const readingGoalSync = { syncBooks: vi.fn().mockResolvedValue(undefined) };
+    const service = new BookReadingService(
+      fakeOf<BooksRepository>(repository),
+      fakeOf<BookViewAssembler>({ loadView: vi.fn().mockResolvedValue(fakeOf<BookView>()) }),
+      transactionRunnerMock(),
+      fakeOf<ReadingGoalSyncService>(readingGoalSync),
+      fakeOf<ReadingLifecycleCoordinator>(coordinator),
+      fakeOf<UserSettingsContextService>({ today: vi.fn().mockResolvedValue(TODAY_ISO) }),
+    );
+    return { coordinator, readingGoalSync, repository, service };
+  }
+
+  function pausedTodayBook(): BookWithRelations {
+    return fakeOf<BookWithRelations>({
+      pagesCount: 320,
+      readingProgress: fullProgressRow({
+        currentPage: 120,
+        pausedAt: TODAY_START,
+        startedAt: EXISTING_STARTED_AT,
+      }),
+      readingStatus: "paused",
+    });
+  }
+
+  function ratedReadingBook(): BookWithRelations {
+    return fakeOf<BookWithRelations>({
+      pagesCount: 320,
+      readingProgress: fullProgressRow({
+        currentPage: 120,
+        impression: "Loved the ending",
+        rating: 8,
+        startedAt: EXISTING_STARTED_AT,
+      }),
+      readingStatus: "reading",
+    });
+  }
+
+  it("writes nothing when the request repeats the saved status and fields", async () => {
+    const { coordinator, readingGoalSync, repository, service } = guardHarness(pausedTodayBook());
+
+    await service.changeReadingStatus(USER_ID, BOOK_ID, { status: "paused" });
+
+    expect(repository.applyReadingChange).not.toHaveBeenCalled();
+    expect(coordinator.apply).not.toHaveBeenCalled();
+    expect(readingGoalSync.syncBooks).not.toHaveBeenCalled();
+  });
+
+  it("applies a same-status request that moves the pause date", async () => {
+    const { repository, service } = guardHarness(pausedTodayBook());
+
+    await service.changeReadingStatus(USER_ID, BOOK_ID, { date: "2026-07-06", status: "paused" });
+
+    expect(repository.applyReadingChange).toHaveBeenCalledWith(
+      USER_ID,
+      BOOK_ID,
+      expect.objectContaining({
+        progress: expect.objectContaining({ pausedAt: new Date("2026-07-06T00:00:00.000Z") }),
+      }),
+      TRANSACTION_CLIENT,
+    );
+  });
+
+  it("rejects with 409 READING_STATUS_UNCONFIRMED_LOSS when a reset would clear a saved rating and impression", async () => {
+    const { coordinator, repository, service } = guardHarness(ratedReadingBook());
+
+    const change = service.changeReadingStatus(USER_ID, BOOK_ID, { status: "want_to_read" });
+
+    await expect(change).rejects.toBeInstanceOf(ConflictError);
+    await expect(change).rejects.toMatchObject({
+      code: "READING_STATUS_UNCONFIRMED_LOSS",
+      status: 409,
+    });
+    expect(repository.applyReadingChange).not.toHaveBeenCalled();
+    expect(coordinator.apply).not.toHaveBeenCalled();
+  });
+
+  it("still rejects and names only the unconfirmed field when the confirmation is partial", async () => {
+    const { repository, service } = guardHarness(ratedReadingBook());
+
+    const change = service.changeReadingStatus(USER_ID, BOOK_ID, {
+      confirmedLosses: ["rating"],
+      status: "want_to_read",
+    });
+
+    await expect(change).rejects.toMatchObject({
+      code: "READING_STATUS_UNCONFIRMED_LOSS",
+      details: { unconfirmedLosses: ["impression"] },
+    });
+    expect(repository.applyReadingChange).not.toHaveBeenCalled();
+  });
+
+  it("applies the reset once every lost field is confirmed", async () => {
+    const { readingGoalSync, repository, service } = guardHarness(ratedReadingBook());
+
+    await service.changeReadingStatus(USER_ID, BOOK_ID, {
+      confirmedLosses: ["impression", "rating"],
+      status: "want_to_read",
+    });
+
+    expect(repository.applyReadingChange).toHaveBeenCalledWith(
+      USER_ID,
+      BOOK_ID,
+      expect.objectContaining({
+        book: { readingStatus: "want_to_read" },
+        progress: expect.objectContaining({ impression: null, rating: null }),
+      }),
+      TRANSACTION_CLIENT,
+    );
+    expect(readingGoalSync.syncBooks).toHaveBeenCalledWith({
+      bookIds: [BOOK_ID],
+      client: TRANSACTION_CLIENT,
+      userId: USER_ID,
+    });
+  });
+
+  it("treats an explicit null rating and impression as a deliberate edit, not a loss", async () => {
+    const { repository, service } = guardHarness(ratedReadingBook());
+
+    await service.changeReadingStatus(USER_ID, BOOK_ID, {
+      impression: null,
+      rating: null,
+      status: "want_to_read",
+    });
+
+    expect(repository.applyReadingChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["finished", "dnf"] as const)(
+    "takes the user queue lock before the book lock when closing the book as %s",
+    async (status) => {
+      const { repository, service } = guardHarness(ratedReadingBook());
+
+      await service.changeReadingStatus(USER_ID, BOOK_ID, { status });
+
+      expect(repository.acquireUserQueueLock).toHaveBeenCalledWith(USER_ID, TRANSACTION_CLIENT);
+      const [queueLockOrder] = repository.acquireUserQueueLock.mock.invocationCallOrder;
+      const [bookLockOrder] = repository.acquireBookLock.mock.invocationCallOrder;
+      expect(queueLockOrder ?? Infinity).toBeLessThan(bookLockOrder ?? 0);
+    },
+  );
+
+  it.each(["paused", "rereading"] as const)(
+    "leaves the user queue unlocked when the target %s keeps the book open",
+    async (status) => {
+      const { repository, service } = guardHarness(ratedReadingBook());
+
+      await service.changeReadingStatus(USER_ID, BOOK_ID, { status });
+
+      expect(repository.acquireUserQueueLock).not.toHaveBeenCalled();
+      expect(repository.acquireBookLock).toHaveBeenCalledWith(BOOK_ID, TRANSACTION_CLIENT);
+    },
+  );
 });

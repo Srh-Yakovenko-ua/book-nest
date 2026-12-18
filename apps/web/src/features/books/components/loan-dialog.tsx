@@ -44,6 +44,7 @@ import {
   useCloseGuard,
 } from "@/hooks/use-close-guard";
 import { assertNever } from "@/lib/assert-never";
+import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { emptyToNull } from "@/lib/empty-to-null";
 import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
 
@@ -63,6 +64,7 @@ type LoanDialogProps = {
   context: LoanDialogContext;
   direction: LoanDirection;
   onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
   open: boolean;
 };
 
@@ -91,7 +93,7 @@ type LoanValues = {
   remindToReturn: boolean;
 };
 
-export function LoanDialog({ context, direction, onOpenChange, open }: LoanDialogProps) {
+export function LoanDialog({ context, direction, onOpenChange, onSuccess, open }: LoanDialogProps) {
   const [draft, setDraft] = useState<CloseGuardDraft>(CLEAN_CLOSE_GUARD_DRAFT);
   const contentRef = useRef<HTMLDivElement>(null);
   const guard = useCloseGuard({
@@ -114,6 +116,7 @@ export function LoanDialog({ context, direction, onOpenChange, open }: LoanDialo
           className={
             context.kind === "book" ? "sm:max-w-md" : "max-h-[92vh] overflow-y-auto sm:max-w-3xl"
           }
+          onOpenAutoFocus={focusFirstDialogField}
           ref={contentRef}
         >
           {open ? (
@@ -121,7 +124,10 @@ export function LoanDialog({ context, direction, onOpenChange, open }: LoanDialo
               context={context}
               direction={direction}
               onCancel={guard.requestClose}
-              onDone={() => onOpenChange(false)}
+              onDone={() => {
+                onSuccess?.();
+                onOpenChange(false);
+              }}
               onDraftChange={setDraft}
             />
           ) : null}

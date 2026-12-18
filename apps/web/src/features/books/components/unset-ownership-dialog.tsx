@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookView, OwnershipStatus } from "@app/shared";
+import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -18,11 +18,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { assertNever } from "@/lib/assert-never";
 import { ownershipStatuses } from "@/lib/book-status";
 import { cn } from "@/lib/utils";
 
+import type { UnsetOwnershipTarget } from "../model/unset-ownership";
+
 import { useBulkOwnershipStatus } from "../api/use-book-actions";
 import { useLibraryBooks } from "../api/use-books";
+import { useMarkOwned, useWantToBuy } from "../api/use-ownership";
 import { UNSET_OWNERSHIP, unsetOwnershipParams } from "../model/unset-ownership";
 import { BOOK_PICKER_SCROLL_AREA, BookPickerResults, BookPickerSelected } from "./book-picker";
 import { StatusChipGroup } from "./status-chip-group";
@@ -57,11 +61,14 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
 
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<BookView[]>([]);
-  const [status, setStatus] = useState<OwnershipStatus>(UNSET_OWNERSHIP.defaultStatus);
+  const [status, setStatus] = useState<UnsetOwnershipTarget>(UNSET_OWNERSHIP.defaultStatus);
   const [isSelectingAll, setIsSelectingAll] = useState(false);
   const debouncedSearch = useDebouncedValue(search, UNSET_OWNERSHIP.searchDebounceMs);
 
   const setOwnership = useBulkOwnershipStatus();
+  const markOwned = useMarkOwned();
+  const wantToBuy = useWantToBuy();
+  const isSaving = setOwnership.isPending || markOwned.isPending || wantToBuy.isPending;
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isPlaceholderData } =
     useLibraryBooks(unsetOwnershipParams(debouncedSearch));
 
@@ -100,7 +107,12 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
   }
 
   function submit() {
-    if (selected.length === 0) return;
+    const [firstBook, ...otherBooks] = selected;
+    if (firstBook === undefined || isSaving) return;
+    if (otherBooks.length === 0) {
+      submitSingle(firstBook.id);
+      return;
+    }
     setOwnership.mutate(
       { bookIds: selected.map((book) => book.id), ownershipStatus: status },
       {
@@ -111,6 +123,26 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
         },
       },
     );
+  }
+
+  function submitSingle(bookId: string) {
+    const callbacks = {
+      onError: () => toast.error(t("error")),
+      onSuccess: () => {
+        toast.success(t("toast", { count: 1 }));
+        onDone();
+      },
+    };
+    switch (status) {
+      case "owned":
+        markOwned.mutate(bookId, callbacks);
+        return;
+      case "want_to_buy":
+        wantToBuy.mutate({ id: bookId, payload: {} }, callbacks);
+        return;
+      default:
+        assertNever(status);
+    }
   }
 
   return (
@@ -199,11 +231,7 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
           options={statusOptions}
           value={status}
         />
-        <Button
-          disabled={selected.length === 0 || setOwnership.isPending}
-          loading={setOwnership.isPending}
-          onClick={submit}
-        >
+        <Button disabled={selected.length === 0 || isSaving} loading={isSaving} onClick={submit}>
           {t("submit")}
         </Button>
       </section>

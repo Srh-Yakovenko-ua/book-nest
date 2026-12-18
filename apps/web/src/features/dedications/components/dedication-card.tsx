@@ -71,19 +71,21 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
       </button>
 
       <div className="relative z-10 flex items-center gap-1 border-t border-border/60 pt-2.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t("copy")}
-              onClick={() => void copy(dedication)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <UiIcon name="copy" size={16} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("copy")}</TooltipContent>
-        </Tooltip>
+        {dedication === "" ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                aria-label={t("copy")}
+                onClick={() => void copy(dedication)}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <UiIcon name="copy" size={16} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("copy")}</TooltipContent>
+          </Tooltip>
+        )}
 
         <Tooltip>
           <TooltipTrigger asChild>

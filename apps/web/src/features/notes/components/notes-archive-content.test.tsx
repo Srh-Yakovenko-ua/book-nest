@@ -2,10 +2,18 @@ import "@testing-library/jest-dom/vitest";
 
 import type { ComponentProps } from "react";
 
-import { describe, expect, it, vi } from "vitest";
+import { createRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { mockIntersectionObserver, renderWithProviders, screen, userEvent } from "@/test-utils";
+import {
+  mockIntersectionObserver,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@/test-utils";
 
 import type { NotesArchiveListState } from "../model/notes-archive-list-state";
 
@@ -472,5 +480,89 @@ describe("NotesArchiveContent in the book notes tab", () => {
 
     expect(handlers.onClearFilters).toHaveBeenCalledOnce();
     expect(handlers.onClearSearch).not.toHaveBeenCalled();
+  });
+});
+
+describe("NotesArchiveContent focus after a deletion", () => {
+  const fetchMock = vi.fn();
+  const RESULTS_HEADING = "Results";
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? Promise.resolve(new Response(null, { status: 204 }))
+        : Promise.reject(new Error(`unexpected fetch: ${String(input)}`)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function showNotes(notes: Extract<NotesArchiveListState, { kind: "ready" }>["notes"]) {
+    const heading = createRef<HTMLHeadingElement>();
+    renderWithProviders(
+      <>
+        <h2 ref={heading} tabIndex={-1}>
+          {RESULTS_HEADING}
+        </h2>
+        <NotesArchiveContent
+          deleteFocusFallbackRef={heading}
+          onAddNote={vi.fn()}
+          onClearFilters={vi.fn()}
+          onClearSearch={vi.fn()}
+          onLoadMore={vi.fn()}
+          onRetry={vi.fn()}
+          state={readyState({ notes })}
+          view="grid"
+        />
+      </>,
+    );
+  }
+
+  async function deleteThrough(actions: HTMLElement | undefined) {
+    if (actions === undefined) throw new Error("no actions menu for this note");
+    await userEvent.click(actions);
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: messages.notes.actions.delete }),
+    );
+    const confirmation = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: messages.notes.deleteDialog.confirm }),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  }
+
+  it("moves focus to the next card once a note is deleted", async () => {
+    showNotes([LOADED_NOTE, NEXT_PAGE_NOTE]);
+    const [firstActions] = screen.getAllByRole("button", { name: messages.notes.card.menu });
+
+    await deleteThrough(firstActions);
+
+    const [, nextCardLink] = screen.getAllByRole("link", { name: "Дюна" });
+    await waitFor(() => expect(nextCardLink).toHaveFocus());
+  });
+
+  it("moves focus to the previous card once the last note in the list is deleted", async () => {
+    showNotes([LOADED_NOTE, NEXT_PAGE_NOTE]);
+    const [, lastActions] = screen.getAllByRole("button", { name: messages.notes.card.menu });
+
+    await deleteThrough(lastActions);
+
+    const [previousCardLink] = screen.getAllByRole("link", { name: "Дюна" });
+    await waitFor(() => expect(previousCardLink).toHaveFocus());
+  });
+
+  it("moves focus to the results heading once the only note is deleted", async () => {
+    showNotes([LOADED_NOTE]);
+    const [onlyActions] = screen.getAllByRole("button", { name: messages.notes.card.menu });
+
+    await deleteThrough(onlyActions);
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: RESULTS_HEADING })).toHaveFocus(),
+    );
   });
 });

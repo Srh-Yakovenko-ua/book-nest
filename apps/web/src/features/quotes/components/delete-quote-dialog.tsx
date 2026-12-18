@@ -17,6 +17,7 @@ import {
 
 type DeleteQuoteDialogProps = {
   isPending: boolean;
+  onCloseAutoFocus: (event: Event) => void;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -24,6 +25,7 @@ type DeleteQuoteDialogProps = {
 
 export function DeleteQuoteDialog({
   isPending,
+  onCloseAutoFocus,
   onConfirm,
   onOpenChange,
   open,
@@ -31,8 +33,14 @@ export function DeleteQuoteDialog({
   const t = useTranslations("quotes.delete");
 
   return (
-    <AlertDialog onOpenChange={onOpenChange} open={open}>
-      <AlertDialogContent size="sm">
+    <AlertDialog
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && isPending) return;
+        onOpenChange(nextOpen);
+      }}
+      open={open}
+    >
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia>
             <UiIcon name="quote" size={24} />

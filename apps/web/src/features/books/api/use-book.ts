@@ -9,10 +9,15 @@ import { bookKeys } from "./book-keys";
 
 type UseBookOptions = {
   enabled?: boolean;
+  refetchOnMount?: "always";
 };
 
 export function useBook(id: string, options: UseBookOptions = {}) {
-  return useQuery({ ...bookQueryOptions(id), enabled: options.enabled ?? true });
+  return useQuery({
+    ...bookQueryOptions(id),
+    enabled: options.enabled ?? true,
+    ...(options.refetchOnMount === undefined ? {} : { refetchOnMount: options.refetchOnMount }),
+  });
 }
 
 export function useBookPagesCount(bookId: Nullable<string>): Nullable<number> {

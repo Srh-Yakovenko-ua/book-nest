@@ -9,10 +9,12 @@ import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
 import { assertNever } from "@/lib/assert-never";
 
 import type {
+  RelationshipBookDetails,
   RelationshipDeleteAction,
   RelationshipDeleteOptions,
   RelationshipDetailsOpener,
   RelationshipDetailsTarget,
+  RelationshipRemoveBookDetailsAction,
 } from "../model/relationship-adapter";
 import type {
   RelationshipAuthoringContext,
@@ -27,6 +29,7 @@ import type { RelationshipEditorDialogProps } from "./relationship-editor-dialog
 import { focusedElement } from "../model/relationship-return-focus";
 import { DeleteRelationshipDialog } from "./delete-relationship-dialog";
 import { RelationshipEditorDialog } from "./relationship-editor-dialog";
+import { RemoveRelationshipBookStateDialog } from "./remove-relationship-book-state-dialog";
 
 export type RelationshipAuthoring = {
   actions: RelationshipAuthoringActions;
@@ -38,6 +41,7 @@ export type RelationshipAuthoringActions = {
   onCreate: () => void;
   onDelete: RelationshipDeleteAction;
   onEdit: (relationshipId: string) => void;
+  onRemoveBookDetails: RelationshipRemoveBookDetailsAction;
 };
 
 type AuthoringArgs = RelationshipAuthoringContext & {
@@ -53,11 +57,13 @@ type AuthoringDialog =
       relationshipId: string;
       session: number;
     }
-  | { kind: "editor"; open: boolean; session: number; target: RelationshipEditorTarget };
+  | { kind: "editor"; open: boolean; session: number; target: RelationshipEditorTarget }
+  | { kind: "removeBookState"; open: boolean; session: number; target: RemoveBookStateTarget };
 
 type AuthoringDialogRequest =
   | { kind: "delete"; options?: RelationshipDeleteOptions; relationshipId: string }
-  | { kind: "editor"; target: RelationshipEditorTarget };
+  | { kind: "editor"; target: RelationshipEditorTarget }
+  | { kind: "removeBookState"; target: RemoveBookStateTarget };
 
 type EditorRequest = {
   returnFocusTo: Nullable<HTMLElement>;
@@ -72,6 +78,10 @@ type ExistingNavigation = {
 type RelationshipEditRequest = {
   relationshipId: string;
   returnFocusTo: Nullable<HTMLElement>;
+};
+
+type RemoveBookStateTarget = RelationshipBookDetails & {
+  relationshipId: string;
 };
 
 export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAuthoring {
@@ -125,6 +135,7 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
         returnFocusTo: focusedElement(),
         target: { mode: "edit", relationshipId },
       }),
+    onRemoveBookDetails: (target) => openDialog({ kind: "removeBookState", target }),
   };
   const onOpenExisting =
     onOpenDetails === undefined
@@ -167,6 +178,19 @@ function renderDialog({
   onOpenExisting: RelationshipExistingActionHandler | undefined;
 }): ReactNode {
   if (dialog === null) return null;
+  if (dialog.kind === "removeBookState") {
+    return (
+      <RemoveRelationshipBookStateDialog
+        bookId={dialog.target.bookId}
+        bookTitle={dialog.target.bookTitle}
+        key={dialog.session}
+        onClose={closeDialog}
+        onRemoved={closeDialog}
+        open={dialog.open}
+        relationshipId={dialog.target.relationshipId}
+      />
+    );
+  }
   if (dialog.kind === "delete") {
     return (
       <DeleteRelationshipDialog

@@ -2,6 +2,7 @@
 
 import type { Nullable, ReadingGoalBookView } from "@app/shared";
 
+import { isInProgressReadingStatus } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 
@@ -149,7 +150,11 @@ function GoalBookStateLine({ state }: { state: GoalBookState }) {
           tone: "secondary",
         };
       case "in-progress":
-        return { label: tStatus(state.status), note: describePages(state.pages), tone: "info" };
+        return {
+          label: tStatus(state.status),
+          note: describePages(state.pages),
+          tone: isInProgressReadingStatus(state.status) ? "info" : "secondary",
+        };
       case "status-only":
         return { label: tStatus(state.status), note: null, tone: "secondary" };
       default:

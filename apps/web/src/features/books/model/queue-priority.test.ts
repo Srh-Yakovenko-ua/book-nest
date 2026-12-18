@@ -8,10 +8,11 @@ import {
 } from "@app/shared";
 import { describe, expect, it } from "vitest";
 
-import type { QueuePriorityFields } from "./queue-priority";
+import type { QueuePriorityFields, QueuePrioritySettings } from "./queue-priority";
 
 import {
   buildQueuePriorityPayload,
+  hasQueuePrioritySettings,
   isCustomReasonMissing,
   QUEUE_PRIORITY_META,
   QUEUE_PRIORITY_ORDER,
@@ -258,5 +259,34 @@ describe("queue priority configuration", () => {
 
   it("offers the other reason last so the free-text option closes the list", () => {
     expect(QUEUE_PRIORITY_REASON_ORDER.at(-1)).toBe<QueuePriorityReason>("other");
+  });
+});
+
+describe("hasQueuePrioritySettings", () => {
+  const UNSET: QueuePrioritySettings = {
+    queuePriority: null,
+    queuePriorityReason: null,
+    queuePriorityReasonCustomText: null,
+    queuePriorityTargetDate: null,
+  };
+
+  it.each<{ expected: boolean; setting: string; settings: Partial<QueuePrioritySettings> }>([
+    { expected: false, setting: "nothing", settings: {} },
+    { expected: false, setting: "a normal priority", settings: { queuePriority: "normal" } },
+    { expected: true, setting: "a high priority", settings: { queuePriority: "high" } },
+    { expected: true, setting: "a low priority", settings: { queuePriority: "low" } },
+    { expected: true, setting: "a reason", settings: { queuePriorityReason: "book_club" } },
+    {
+      expected: true,
+      setting: "a custom reason text",
+      settings: { queuePriorityReasonCustomText: "Подарунок від сестри" },
+    },
+    {
+      expected: true,
+      setting: "a target date",
+      settings: { queuePriorityTargetDate: "2027-01-10" },
+    },
+  ])("answers $expected for a book with $setting", ({ expected, settings }) => {
+    expect(hasQueuePrioritySettings({ ...UNSET, ...settings })).toBe(expected);
   });
 });

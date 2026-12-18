@@ -1,12 +1,12 @@
 "use client";
 
-import type { CharacterRelationshipListItemView } from "@app/shared";
+import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 
-import type { RelationshipActions } from "../model/relationship-adapter";
+import type { RelationshipActions, RelationshipBookDetails } from "../model/relationship-adapter";
 
 import { hasRelationshipActions } from "../model/relationship-adapter";
 import { useRelationshipCounterpartRole } from "../model/use-relationship-counterpart-role";
@@ -25,6 +25,7 @@ type RelationshipGroupRowProps = {
   focusCharacterId: string;
   item: CharacterRelationshipListItemView;
   onOpen: (relationshipId: string) => void;
+  ownBookDetails?: Nullable<RelationshipBookDetails>;
   showsActiveStatus: boolean;
 };
 
@@ -34,6 +35,7 @@ export function RelationshipGroupRow({
   focusCharacterId,
   item,
   onOpen,
+  ownBookDetails = null,
   showsActiveStatus,
 }: RelationshipGroupRowProps) {
   const t = useTranslations("relationships.card");
@@ -91,6 +93,7 @@ export function RelationshipGroupRow({
         <RelationshipActionsMenu
           actions={actions}
           label={tGroups("rowMenu", { name: counterpartName, role: role ?? t("typeHidden") })}
+          ownBookDetails={ownBookDetails}
           participantNames={{ source: relationship.source.name, target: relationship.target.name }}
           relationshipId={relationship.id}
         />

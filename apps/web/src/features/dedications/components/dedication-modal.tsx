@@ -164,10 +164,12 @@ export function DedicationModal({
             <UiIcon name={book.isFavoriteDedication ? "heart-fill" : "heart"} size={16} />
             {book.isFavoriteDedication ? t("modal.removeFavorite") : t("modal.addFavorite")}
           </Button>
-          <Button onClick={() => void onCopy()}>
-            <UiIcon name={copied ? "check" : "copy"} size={16} />
-            {copied ? t("modal.copied") : t("modal.copy")}
-          </Button>
+          {dedication === "" ? null : (
+            <Button onClick={() => void onCopy()}>
+              <UiIcon name={copied ? "check" : "copy"} size={16} />
+              {copied ? t("modal.copied") : t("modal.copy")}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

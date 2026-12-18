@@ -11,6 +11,7 @@ import { queuePriorities } from "@/lib/book-status";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
 import { useBookFilterFacets } from "../api/use-book-filter-facets";
+import { isUnreadReadingStatus } from "../model/book-reading-action";
 import {
   LIBRARY_AGE_CATEGORY_VALUES,
   LIBRARY_BOOK_TYPE_VALUES,
@@ -25,7 +26,6 @@ import {
   QUEUE_PRIORITY_VALUES,
   type QueueFilterState,
 } from "../model/reading-queue-filters";
-import { shouldShowReadingQueue } from "../model/reading-queue-visibility";
 import {
   AuthorFilterField,
   GenreFilterField,
@@ -49,7 +49,9 @@ import {
   ReadingStatusFilterField,
 } from "./filters/status-filter-fields";
 
-const QUEUE_STATUS_VALUES = LIBRARY_STATUS_VALUES.filter(shouldShowReadingQueue);
+const QUEUE_STATUS_VALUES = LIBRARY_STATUS_VALUES.filter(
+  (status) => isUnreadReadingStatus(status) || status === "paused" || status === "dnf",
+);
 
 type ReadingQueueFiltersProps = {
   activeCount: number;

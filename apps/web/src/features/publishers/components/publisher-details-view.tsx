@@ -2,11 +2,12 @@
 
 import type { LibraryPublisherDetail } from "@app/shared";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "@/i18n/navigation";
 
 import { usePublisherOverview } from "../api/use-publisher-overview";
+import { publisherArrival } from "../model/publisher-arrival";
 import { usePublisherDetailUrlCleanup } from "../model/use-publisher-detail-url-cleanup";
 import { DeletePublisherDialog } from "./delete-publisher-dialog";
 import { EditPublisherDialog } from "./edit-publisher-dialog";
@@ -27,10 +28,15 @@ export function PublisherDetailsView({ details }: PublisherDetailsViewProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const actionsMenuRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const hasBooks = details.stats.booksCount > 0;
 
   usePublisherDetailUrlCleanup();
   const overview = usePublisherOverview(details.id, { enabled: hasBooks });
+
+  useEffect(() => {
+    if (publisherArrival.details.consumeHeadingFocus()) headingRef.current?.focus();
+  }, [details.id]);
 
   const restoreActionsMenuFocus = (event: Event) => {
     event.preventDefault();
@@ -46,6 +52,7 @@ export function PublisherDetailsView({ details }: PublisherDetailsViewProps) {
       <PublisherDetailsHero
         actionsMenuRef={actionsMenuRef}
         details={details}
+        headingRef={headingRef}
         onAddBook={onAddBook}
         onDelete={() => setDeleteOpen(true)}
         onEdit={() => setEditOpen(true)}

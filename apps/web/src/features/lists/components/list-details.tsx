@@ -1,5 +1,7 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -16,6 +18,7 @@ import { focusOnMount } from "@/lib/focus-on-mount";
 import { infiniteScrollStateOf } from "@/lib/infinite-scroll-state";
 
 import { useListDetail } from "../api/use-list-detail";
+import { useListHeadingFocusStore } from "../model/list-heading-focus-store";
 import { LIST_QUICK_FILTER_KEYS } from "../model/list-quick-filters";
 import { useListDetailQuery } from "../model/use-list-detail-query";
 import { ListDetailsView } from "./list-details-view";
@@ -30,6 +33,16 @@ export function ListDetails({ id }: ListDetailsProps) {
   const router = useRouter();
   const { params } = useListDetailQuery();
   const [retriedFirstLoad, setRetriedFirstLoad] = useState(false);
+  const isHeadingFocusRequested = useListHeadingFocusStore((state) => state.listId === id);
+  const clearHeadingFocusRequest = useListHeadingFocusStore((state) => state.clear);
+
+  const shouldFocusTitle = retriedFirstLoad || isHeadingFocusRequested;
+
+  function focusTitle(element: Nullable<HTMLHeadingElement>) {
+    if (element === null) return;
+    element.focus();
+    if (isHeadingFocusRequested) clearHeadingFocusRequest();
+  }
 
   const {
     data,
@@ -136,7 +149,7 @@ export function ListDetails({ id }: ListDetailsProps) {
           void fetchNextPage();
         }}
         pages={data?.pages ?? []}
-        titleRef={retriedFirstLoad ? focusOnMount : undefined}
+        titleRef={shouldFocusTitle ? focusTitle : undefined}
       />
     </div>
   );

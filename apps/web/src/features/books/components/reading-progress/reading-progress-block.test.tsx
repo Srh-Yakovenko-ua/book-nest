@@ -547,3 +547,34 @@ describe("ReadingProgressBlock", () => {
     expect(await screen.findByText("1 активний день")).toBeInTheDocument();
   });
 });
+
+describe("ReadingProgressBlock primary action", () => {
+  const intents = messages.books.details.reading.intents;
+
+  it.each([
+    ["want_to_read", intents.start],
+    ["reading", intents.progress],
+    ["paused", intents.resume],
+    ["finished", intents.reread],
+    ["dnf", intents.return],
+  ] as const)("offers a %s book its next reading step", async (readingStatus, label) => {
+    respondWith(makeReadingHistoryView({ summary: makeReadingSummary({ status: readingStatus }) }));
+
+    renderBlock(makeBookView({ readingStatus }));
+
+    expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+  });
+
+  it("opens the reread form from the primary action of a finished book", async () => {
+    respondWith(
+      makeReadingHistoryView({
+        summary: makeReadingSummary({ finishedAt: "2026-02-10", status: "finished" }),
+      }),
+    );
+    renderBlock(makeBookView({ readingStatus: "finished" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: intents.reread }));
+
+    expect(await screen.findByRole("dialog", { name: intents.reread })).toBeInTheDocument();
+  });
+});

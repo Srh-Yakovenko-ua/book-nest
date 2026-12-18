@@ -1,6 +1,6 @@
 "use client";
 
-import type { ListBookView } from "@app/shared";
+import type { ListBookView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -14,38 +14,44 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BookListMembershipDialog } from "@/features/books/components/book-list-membership-dialog";
+import {
+  BookListMembershipDialog,
+  canAddToQueue,
+  primaryReadingIntent,
+  READING_INTENT_PRESENTATION,
+  SingleBookQueueDialog,
+  SingleBookReadingDialog,
+} from "@/features/books";
 import { Link } from "@/i18n/navigation";
 
 import type { ListBookReorder } from "../model/list-reorder";
 
-import { listBookReadingAction } from "../model/list-book-reading-action";
+type ListBookDialog = "closed" | "lists" | "queue" | "reading";
 
 type ListBookMenuProps = {
   book: ListBookView;
   disabled: boolean;
-  onAddToQueue: () => void;
+  listId: string;
   onMove: (direction: "down" | "up") => void;
   onRemove: () => void;
-  onStartReading: () => void;
   reorder: ListBookReorder;
 };
 
 export function ListBookMenu({
   book,
   disabled,
-  onAddToQueue,
+  listId,
   onMove,
   onRemove,
-  onStartReading,
   reorder,
 }: ListBookMenuProps) {
   const t = useTranslations("lists.details.book");
-  const tCta = useTranslations("lists.details.book.cta");
-  const [membershipOpen, setMembershipOpen] = useState(false);
+  const tIntents = useTranslations("books.details.reading.intents");
+  const [dialog, setDialog] = useState<ListBookDialog>("closed");
 
-  const readingAction = listBookReadingAction(book.readingStatus);
-  const isLocked = reorder.kind === "locked";
+  const readingIntent = primaryReadingIntent(book.readingStatus);
+  const readingPresentation = READING_INTENT_PRESENTATION[readingIntent];
+  const closeDialog = () => setDialog("closed");
 
   return (
     <>
@@ -61,13 +67,13 @@ export function ListBookMenu({
             <UiIcon name="more" size={18} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
-          {readingAction === null ? null : (
-            <DropdownMenuItem onSelect={onStartReading}>
-              <UiIcon name="book" size={16} />
-              {tCta(readingAction)}
-            </DropdownMenuItem>
-          )}
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem onSelect={() => setDialog("reading")}>
+            <UiIcon name={readingPresentation.icon} size={16} />
+            {tIntents(readingPresentation.labelKey)}
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
 
           {book.isInReadingQueue ? (
             <DropdownMenuItem asChild>
@@ -76,31 +82,36 @@ export function ListBookMenu({
                 {t("goToQueue")}
               </Link>
             </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onSelect={onAddToQueue}>
+          ) : canAddToQueue({ queued: book.isInReadingQueue, status: book.readingStatus }) ? (
+            <DropdownMenuItem onSelect={() => setDialog("queue")}>
               <UiIcon name="bookmark" size={16} />
               {t("addToQueue")}
             </DropdownMenuItem>
-          )}
+          ) : null}
 
-          <DropdownMenuItem onSelect={() => setMembershipOpen(true)}>
+          <DropdownMenuItem onSelect={() => setDialog("lists")}>
             <UiIcon name="list" size={16} />
             {t("addToOtherList")}
           </DropdownMenuItem>
 
-          <DropdownMenuSeparator />
+          {reorder.kind === "hidden" ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <ListBookMoveItem
+                direction="up"
+                disabledReason={reorder.kind === "movable" && !reorder.canMoveUp ? "first" : null}
+                isLocked={reorder.kind === "locked"}
+                onMove={onMove}
+              />
+              <ListBookMoveItem
+                direction="down"
+                disabledReason={reorder.kind === "movable" && !reorder.canMoveDown ? "last" : null}
+                isLocked={reorder.kind === "locked"}
+                onMove={onMove}
+              />
+            </>
+          )}
 
-          <DropdownMenuItem disabled={isLocked || !reorder.canMoveUp} onSelect={() => onMove("up")}>
-            <UiIcon name="arrow-up" size={16} />
-            {t("moveUp")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={isLocked || !reorder.canMoveDown}
-            onSelect={() => onMove("down")}
-          >
-            <UiIcon name="arrow-down" size={16} />
-            {t("moveDown")}
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
 
           <DropdownMenuItem onSelect={onRemove} variant="destructive">
@@ -110,11 +121,56 @@ export function ListBookMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {dialog === "reading" ? (
+        <SingleBookReadingDialog
+          bookId={book.id}
+          intent={readingIntent}
+          onClose={closeDialog}
+          title={book.title}
+        />
+      ) : null}
+
+      {dialog === "queue" ? (
+        <SingleBookQueueDialog bookId={book.id} onClose={closeDialog} title={book.title} />
+      ) : null}
+
       <BookListMembershipDialog
         bookId={book.id}
-        onOpenChange={setMembershipOpen}
-        open={membershipOpen}
+        excludeListId={listId}
+        onOpenChange={(open) => setDialog(open ? "lists" : "closed")}
+        open={dialog === "lists"}
       />
     </>
+  );
+}
+
+function ListBookMoveItem({
+  direction,
+  disabledReason,
+  isLocked,
+  onMove,
+}: {
+  direction: "down" | "up";
+  disabledReason: Nullable<"first" | "last">;
+  isLocked: boolean;
+  onMove: (direction: "down" | "up") => void;
+}) {
+  const t = useTranslations("lists.details.book");
+
+  return (
+    <DropdownMenuItem
+      disabled={isLocked || disabledReason !== null}
+      onSelect={() => onMove(direction)}
+    >
+      <UiIcon name={direction === "up" ? "arrow-up" : "arrow-down"} size={16} />
+      <span className="flex flex-col">
+        {direction === "up" ? t("moveUp") : t("moveDown")}
+        {disabledReason === null ? null : (
+          <span className="text-xs text-muted-foreground">
+            {disabledReason === "first" ? t("firstItem") : t("lastItem")}
+          </span>
+        )}
+      </span>
+    </DropdownMenuItem>
   );
 }

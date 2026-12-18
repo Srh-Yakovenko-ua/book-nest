@@ -898,3 +898,91 @@ describe("BookTimelineBlock event reorder errors", () => {
     );
   });
 });
+
+describe("BookTimelineBlock event menu", () => {
+  const ACTIONS = messages.timeline.actions;
+  const EVENTS = [
+    makeTimelineEventView({ id: "e1", title: "Пролог" }),
+    makeTimelineEventView({ id: "e2", title: "Зав’язка" }),
+    makeTimelineEventView({ id: "e3", title: "Кульмінація" }),
+  ];
+
+  function menuItem(label: string): HTMLElement {
+    return screen.getByRole("menuitem", { name: new RegExp(`^${label}`) });
+  }
+
+  async function openEventMenu(title: string) {
+    await screen.findByRole("button", { name: title });
+    await userEvent.click(screen.getByRole("button", { name: `Дії події «${title}»` }));
+    await screen.findByRole("menuitem", { name: ACTIONS.delete });
+  }
+
+  beforeEach(() => {
+    eventsResponder = () => jsonResponse(makeEventsPage(EVENTS));
+  });
+
+  it("orders edit, the reorder moves, the timeline move and delete", async () => {
+    timelinesResponder = () =>
+      jsonResponse(
+        makeTimelineListView({
+          timelines: [
+            makeTimelineView({ id: "line-1", name: "Лінія А" }),
+            makeTimelineView({ id: "line-2", isDefault: false, name: "Лінія Б" }),
+          ],
+        }),
+      );
+
+    renderBlock();
+    await openEventMenu("Зав’язка");
+
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      ACTIONS.edit,
+      ACTIONS.moveUp,
+      ACTIONS.moveDown,
+      ACTIONS.moveToTop,
+      ACTIONS.moveToBottom,
+      ACTIONS.moveToLine,
+      ACTIONS.delete,
+    ]);
+  });
+
+  it("keeps the first event from moving up and says it is already first", async () => {
+    renderBlock();
+    await openEventMenu("Пролог");
+
+    for (const label of [ACTIONS.moveUp, ACTIONS.moveToTop]) {
+      expect(menuItem(label)).toHaveAttribute("aria-disabled", "true");
+      expect(menuItem(label)).toHaveTextContent(ACTIONS.firstItem);
+    }
+    expect(menuItem(ACTIONS.moveDown)).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("keeps the last event from moving down and says it is already last", async () => {
+    renderBlock();
+    await openEventMenu("Кульмінація");
+
+    for (const label of [ACTIONS.moveDown, ACTIONS.moveToBottom]) {
+      expect(menuItem(label)).toHaveAttribute("aria-disabled", "true");
+      expect(menuItem(label)).toHaveTextContent(ACTIONS.lastItem);
+    }
+    expect(menuItem(ACTIONS.moveUp)).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("asks to load the remaining events before moving one to the end", async () => {
+    eventsResponder = () => jsonResponse(makeEventsPage(EVENTS, { pagesCount: 2, totalCount: 6 }));
+
+    renderBlock();
+    await openEventMenu("Пролог");
+
+    expect(menuItem(ACTIONS.moveToBottom)).toHaveAttribute("aria-disabled", "true");
+    expect(menuItem(ACTIONS.moveToBottom)).toHaveTextContent(ACTIONS.loadRemaining);
+    expect(menuItem(ACTIONS.moveDown)).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers no move to another timeline while the book has a single timeline", async () => {
+    renderBlock();
+    await openEventMenu("Пролог");
+
+    expect(screen.queryByRole("menuitem", { name: ACTIONS.moveToLine })).not.toBeInTheDocument();
+  });
+});

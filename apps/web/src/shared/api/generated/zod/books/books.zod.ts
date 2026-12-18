@@ -5702,6 +5702,7 @@ export const bookReadingControllerChangeReadingStatusBodyRatingMax = 10;
 export const bookReadingControllerChangeReadingStatusBodyRatingMultipleOf = 0.5;
 
 export const BookReadingControllerChangeReadingStatusBody = zod.object({
+  confirmedLosses: zod.array(zod.enum(["rating", "impression"])).optional(),
   currentPage: zod
     .int()
     .min(bookReadingControllerChangeReadingStatusBodyCurrentPageMin)

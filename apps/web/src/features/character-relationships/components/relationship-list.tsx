@@ -17,7 +17,11 @@ import { collectionChrome } from "@/lib/collection-chrome";
 import { contentResultsStatus } from "@/lib/collection-results";
 import { resolveContentState, toContentRequest } from "@/lib/content-state";
 
-import type { RelationshipAction, RelationshipBookOption } from "../model/relationship-adapter";
+import type {
+  RelationshipAction,
+  RelationshipBookOption,
+  RelationshipRemoveBookDetailsAction,
+} from "../model/relationship-adapter";
 import type { BookOrSeriesRelationshipScope, RelationshipScope } from "../model/relationship-scope";
 import type { RelationshipEmptyScope } from "./relationship-list-content";
 
@@ -49,6 +53,7 @@ type RelationshipListProps = {
   onDelete?: RelationshipAction;
   onEdit?: RelationshipAction;
   onOpen: RelationshipAction;
+  onRemoveBookDetails?: RelationshipRemoveBookDetailsAction;
   scope: RelationshipScope;
   unfilteredTotal?: Nullable<number>;
   visibility?: ContentVisibility;
@@ -63,6 +68,7 @@ export function RelationshipList({
   onDelete,
   onEdit,
   onOpen,
+  onRemoveBookDetails,
   scope,
   unfilteredTotal = null,
   visibility,
@@ -75,6 +81,7 @@ export function RelationshipList({
         {...listProps}
         bookOptions={bookOptions ?? []}
         contextControl={contextControl}
+        onRemoveBookDetails={onRemoveBookDetails}
         scope={scope}
         unfilteredTotal={unfilteredTotal}
       />
@@ -85,6 +92,7 @@ export function RelationshipList({
       {...listProps}
       banner={banner}
       emptyScope={emptyScope}
+      onRemoveBookDetails={onRemoveBookDetails}
       scope={scope}
       visibility={visibility}
     />
@@ -98,6 +106,7 @@ function FlatRelationshipList({
   onDelete,
   onEdit,
   onOpen,
+  onRemoveBookDetails,
   scope,
   visibility = "visible",
 }: FlatRelationshipListProps) {
@@ -132,7 +141,7 @@ function FlatRelationshipList({
     state.base.kind === "ready" || (state.base.kind === "empty" && !isScopeEmpty);
   const isCurrentResults =
     state.base.kind === "ready" && state.activity.update !== "updating-criteria";
-  const actions = { onDelete, onEdit };
+  const actions = { onDelete, onEdit, onRemoveBookDetails };
   const listRefetchError: Nullable<RefetchErrorState> = state.activity.refetchFailed
     ? { isRetrying: state.activity.update === "refreshing", onRetry: () => void list.refetch() }
     : null;

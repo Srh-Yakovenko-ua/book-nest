@@ -69,9 +69,15 @@ export class BulkBooksController {
     return this.bulkBooksService.setReadingStatus({ input: body, userId: user.id });
   }
 
-  @ApiBadRequestResponse({ description: "Validation failed" })
+  @ApiBadRequestResponse({
+    description: "Validation failed, or the target is not want_to_buy, owned or none",
+  })
   @ApiBody({ type: BulkOwnershipStatusInputDto })
-  @ApiOkResponse({ description: "Number of affected books", type: BulkActionResultDto })
+  @ApiOkResponse({
+    description:
+      "Number of books changed; books with an active loan or order, a disallowed source status or purchase data the change would delete are skipped",
+    type: BulkActionResultDto,
+  })
   @ApiOperation({ summary: "Change the ownership status of the selected books" })
   @Patch("ownership-status")
   ownershipStatus(

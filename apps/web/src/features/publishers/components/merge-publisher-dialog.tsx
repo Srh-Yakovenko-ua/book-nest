@@ -34,6 +34,7 @@ import { useRouter } from "@/i18n/navigation";
 import { HTTP_STATUS, isApiErrorCode, isApiErrorStatus } from "@/lib/api-errors";
 
 import { useMergePublisher } from "../api/use-merge-publisher";
+import { publisherArrival } from "../model/publisher-arrival";
 
 const MERGE_DIALOG = {
   searchDebounceMs: 250,
@@ -92,6 +93,7 @@ export function MergePublisherDialog({
         onSuccess: (result) => {
           toast.success(tToast("merged", { count: result.movedBooksCount }));
           close();
+          publisherArrival.details.requestHeadingFocus();
           router.replace(`/publishers/${result.targetPublisherId}`);
         },
       },
@@ -120,7 +122,7 @@ export function MergePublisherDialog({
       >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
+          <DialogDescription>{t("description", { name: publisherName })}</DialogDescription>
         </DialogHeader>
 
         {open ? (

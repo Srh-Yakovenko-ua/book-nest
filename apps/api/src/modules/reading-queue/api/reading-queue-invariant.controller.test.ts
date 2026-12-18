@@ -96,6 +96,17 @@ function positionsByTitle(res: request.Response): Array<[string, number]> {
   return items.map((item) => [item.book.title, item.position]);
 }
 
+function startFromQueue(
+  accessToken: string,
+  bookId: string,
+  body: Record<string, unknown>,
+): request.Test {
+  return request(app.getHttpServer())
+    .post(`/api/reading-queue/${bookId}/start-reading`)
+    .set("Authorization", `Bearer ${accessToken}`)
+    .send(body);
+}
+
 function statusesInQueue(res: request.Response): string[] {
   const items = res.body.items as Array<{ book: { readingStatus: string } }>;
   return items.map((item) => item.book.readingStatus);
@@ -390,6 +401,34 @@ describe("reading-queue invariant — edge cases", () => {
       ["A", 1],
       ["C", 2],
       ["D", 3],
+    ]);
+  });
+});
+
+describe("reading-queue invariant — concurrent finish and queue start", () => {
+  it("settles a finish racing a queue start without a server error and leaves a gap-free queue", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueOfFour(accessToken);
+
+    const [finish, start] = await Promise.all([
+      changeReadingStatus(accessToken, bookB, { status: "finished" }),
+      startFromQueue(accessToken, bookB, { removeFromQueue: false }),
+    ]);
+
+    expect(finish.status).toBe(200);
+    const startOutcome = start.status === 200 ? "started" : `${start.status} ${start.body.code}`;
+    expect(["started", "409 READING_QUEUE_STALE_START"]).toContain(startOutcome);
+    const finishedBook = await prisma.book.findUniqueOrThrow({ where: { id: bookB } });
+    expect(finishedBook).toMatchObject({ queuePosition: null, readingStatus: "finished" });
+    const queued = await prisma.book.findMany({
+      orderBy: { queuePosition: "asc" },
+      select: { queuePosition: true, title: true },
+      where: { queuePosition: { not: null }, userId },
+    });
+    expect(queued).toEqual([
+      { queuePosition: 1, title: "A" },
+      { queuePosition: 2, title: "C" },
+      { queuePosition: 3, title: "D" },
     ]);
   });
 });

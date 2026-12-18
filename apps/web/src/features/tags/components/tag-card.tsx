@@ -35,7 +35,7 @@ export function TagCard({ onDelete, onEdit, tag }: TagCardProps) {
           </Badge>
         </div>
         <div className="-mr-1.5 shrink-0 self-start">
-          <TagActionsMenu name={tag.name} onDelete={onDelete} onEdit={onEdit} />
+          <TagActionsMenu name={tag.name} onDelete={onDelete} onEdit={onEdit} tagId={tag.id} />
         </div>
       </div>
 

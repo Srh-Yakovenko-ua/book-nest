@@ -91,7 +91,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 async function openDeleteFor(title: string): Promise<HTMLElement> {
   await userEvent.click(await screen.findByRole("button", { name: `Дії з фактом «${title}»` }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити факт" }));
   return screen.findByRole("alertdialog", { name: "Видалити факт?" });
 }
 
@@ -189,7 +189,7 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     await renderList();
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(deleteRequests).toEqual(["fact-2"]);
@@ -200,11 +200,21 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     );
   });
 
+  it("sends one delete when the confirmation is clicked twice", async () => {
+    await renderList();
+    const dialog = await openDeleteFor("Медальйон школи Вовка");
+
+    await userEvent.dblClick(within(dialog).getByRole("button", { name: "Видалити факт" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(deleteRequests).toEqual(["fact-2"]);
+  });
+
   it("deletes a fact through the book it belongs to", async () => {
     await renderList();
     const dialog = await openDeleteFor("Плотва");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
 
     await waitFor(() => expect(deleteRequests).toEqual(["fact-3"]));
     expect(deletedFromBooks).toEqual(["book-2"]);
@@ -219,7 +229,7 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     });
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
 
     await waitFor(() => expect(deleteRequests).toEqual(["fact-2"]));
     expect(deletedFromBooks).toEqual(["book-1"]);
@@ -231,9 +241,9 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     await renderList();
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
 
-    expect(await within(dialog).findByRole("button", { name: "Видалення…" })).toBeDisabled();
+    expect(await within(dialog).findByRole("button", { name: "Видаляємо…" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Скасувати" })).toBeDisabled();
     pendingDelete.release(new Response(null, { status: 204 }));
   });
@@ -243,10 +253,10 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     await renderList();
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
 
     await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Видалити" })).toBeEnabled(),
+      expect(within(dialog).getByRole("button", { name: "Видалити факт" })).toBeEnabled(),
     );
     expect(deleteRequests).toEqual(["fact-2"]);
     expect(screen.getByRole("alertdialog", { name: "Видалити факт?" })).toBeInTheDocument();
@@ -263,7 +273,7 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     await renderList();
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
 
     await waitFor(() => expect(listRequestCount).toBe(2));
     await waitFor(() =>

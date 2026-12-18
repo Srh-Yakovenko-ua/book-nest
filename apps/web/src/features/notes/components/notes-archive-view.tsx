@@ -218,6 +218,7 @@ function NotesArchive({
           />
           <NotesArchiveContent
             autoLoad={activity.canLoadMore}
+            deleteFocusFallbackRef={resultsHeadingRef}
             emptyCopy={emptyCopy}
             onAddNote={addFromEmptyLibrary}
             onClearFilters={clearAllFromNoResults}

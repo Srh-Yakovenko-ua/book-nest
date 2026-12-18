@@ -7,7 +7,6 @@ import type {
   PublisherOverviewReadingProgress,
   PublisherOverviewSeries,
   PublisherOverviewWishlistBook,
-  SeriesStatus,
 } from "@app/shared";
 import type { ReactNode } from "react";
 
@@ -21,6 +20,8 @@ import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { MobilePageOverviewLink } from "@/components/ui/mobile-page-overview-panel";
 import { Progress } from "@/components/ui/progress";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { findStatusDefinition, seriesStatuses } from "@/lib/book-status";
 import { formatDate } from "@/lib/format";
 import { formatStorePrice } from "@/lib/format-price";
 import { cn } from "@/lib/utils";
@@ -39,12 +40,6 @@ const OVERVIEW_BLOCK = {
   coverSizes: "48px",
   row: "-mx-1.5 flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-1.5 no-underline transition-colors outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50",
 } as const;
-
-const SERIES_STATUS_BADGE_VARIANT = {
-  completed: "success",
-  ongoing: "info",
-  unknown: "secondary",
-} as const satisfies Record<SeriesStatus, "info" | "secondary" | "success">;
 
 export function hasPublisherOverviewBlocks(overview: LibraryPublisherOverview): boolean {
   return (
@@ -239,9 +234,12 @@ function SeriesRow({ series }: { series: PublisherOverviewSeries }) {
           {`${t("seriesBooks", { count: series.booksCount })} · ${readCopy()}`}
         </span>
       </span>
-      <Badge className="shrink-0" variant={SERIES_STATUS_BADGE_VARIANT[series.status]}>
-        {tStatus(series.status)}
-      </Badge>
+      <StatusBadge
+        entry={{
+          ...findStatusDefinition({ entries: seriesStatuses, value: series.status }),
+          label: tStatus(series.status),
+        }}
+      />
     </MobilePageOverviewLink>
   );
 }

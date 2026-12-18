@@ -17,6 +17,7 @@ import { CharacterBooksTab } from "./character-books-tab";
 
 const STORY = {
   characterId: "0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+  characterName: "Ґеральт",
   counts: { belowSearch: 14, withSearch: 15 },
   idTails: {
     appearance: "-0000-4000-9000-000000000000",
@@ -85,6 +86,7 @@ function CharacterBooksTabStory({ appearances, layout }: BooksTabStoryArgs) {
       <CharacterBooksTab
         appearances={appearances}
         characterId={STORY.characterId}
+        characterName={STORY.characterName}
         exploreSummary={exploreSummaryOf(appearances)}
         fallbackFocusRef={panelRef}
         layout={layout}

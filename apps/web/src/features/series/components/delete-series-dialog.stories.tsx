@@ -8,9 +8,11 @@ const meta = {
   args: {
     booksCount: 5,
     isDeleting: false,
+    onCloseAutoFocus: fn(),
     onConfirm: fn(),
     onOpenChange: fn(),
     open: true,
+    seriesName: "Хроніки Дюни",
   },
   component: DeleteSeriesDialog,
   parameters: { layout: "fullscreen" },
@@ -26,9 +28,11 @@ export const WithBooks: Story = {
   play: async () => {
     const body = within(document.body);
     await waitFor(() =>
-      expect(body.getByRole("heading", { name: "Видалити серію?" })).toBeVisible(),
+      expect(body.getByRole("heading", { name: "Видалити серію «Хроніки Дюни»?" })).toBeVisible(),
     );
-    await expect(body.getByText(/Книги \(5\) залишаться у бібліотеці/)).toBeVisible();
+    await expect(
+      body.getByText("5 книг залишаться у бібліотеці як окремі, без серії."),
+    ).toBeVisible();
     await expect(body.getByText(/Нотатки, прикріплені до серії/)).toBeVisible();
   },
 };
@@ -38,7 +42,11 @@ export const EmptySeries: Story = {
   play: async () => {
     const body = within(document.body);
     await waitFor(() =>
-      expect(body.getByText("Серію буде видалено. Дію не можна скасувати.")).toBeVisible(),
+      expect(
+        body.getByText(
+          "Серію буде видалено з активної колекції. Відновлення через інтерфейс зараз недоступне.",
+        ),
+      ).toBeVisible(),
     );
     await expect(body.queryByText(/залишаться у бібліотеці/)).toBeNull();
     await expect(body.getByText(/Нотатки, прикріплені до серії/)).toBeVisible();

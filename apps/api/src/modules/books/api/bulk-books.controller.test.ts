@@ -286,7 +286,7 @@ describe("PATCH /api/books/bulk/reading-status", () => {
     expect(row.readingStatus).toBe("finished");
   });
 
-  it("deletes the reading progress when the new status does not use progress", async () => {
+  it("keeps the progress row with its page and clears the cycle markers when moving to want_to_read", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await seedAuthor({ name: "Frank Herbert", userId });
     const book = await seedBook({
@@ -295,15 +295,24 @@ describe("PATCH /api/books/bulk/reading-status", () => {
       title: "A",
       userId,
     });
-    await prisma.bookReadingProgress.create({ data: { bookId: book.id, currentPage: 42 } });
+    await prisma.bookReadingProgress.create({
+      data: { bookId: book.id, currentPage: 42, startedAt: new Date("2026-01-05T00:00:00.000Z") },
+    });
 
-    await patch(accessToken, "reading-status", {
+    const res = await patch(accessToken, "reading-status", {
       bookIds: [book.id],
       readingStatus: "want_to_read",
     });
 
+    expect(res.body).toEqual({ affected: 1 });
     const progress = await prisma.bookReadingProgress.findUnique({ where: { bookId: book.id } });
-    expect(progress).toBeNull();
+    expect(progress).toMatchObject({
+      abandonedAt: null,
+      currentPage: 42,
+      finishedAt: null,
+      pausedAt: null,
+      startedAt: null,
+    });
   });
 
   it("keeps the reading progress when the new status still uses progress", async () => {
@@ -322,10 +331,118 @@ describe("PATCH /api/books/bulk/reading-status", () => {
     const progress = await prisma.bookReadingProgress.findUnique({ where: { bookId: book.id } });
     expect(progress?.currentPage).toBe(42);
   });
+
+  it.each([
+    { from: "reading", to: "reading" },
+    { from: "paused", to: "reading" },
+    { from: "paused", to: "rereading" },
+    { from: "finished", to: "rereading" },
+    { from: "finished", to: "reading" },
+    { from: "dnf", to: "reading" },
+    { from: "dnf", to: "rereading" },
+  ])("skips a $from book bulk-set to $to and leaves its status alone", async ({ from, to }) => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({ authorId: author.id, readingStatus: from, title: "A", userId });
+
+    const res = await patch(accessToken, "reading-status", {
+      bookIds: [book.id],
+      readingStatus: to,
+    });
+
+    expect(res.body).toEqual({ affected: 0 });
+    const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(row.readingStatus).toBe(from);
+  });
+
+  it.each([
+    { impression: null, rating: 8, savedField: "rating", to: "want_to_read" },
+    { impression: null, rating: 8, savedField: "rating", to: "not_started" },
+    { impression: "Unforgettable", rating: null, savedField: "impression", to: "want_to_read" },
+    { impression: "Unforgettable", rating: null, savedField: "impression", to: "not_started" },
+  ])(
+    "skips a finished book with a saved $savedField when bulk-reset to $to and keeps the value",
+    async ({ impression, rating, to }) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      const book = await seedBook({
+        authorId: author.id,
+        readingStatus: "finished",
+        title: "A",
+        userId,
+      });
+      await prisma.bookReadingProgress.create({
+        data: { bookId: book.id, currentPage: 300, impression, rating },
+      });
+
+      const res = await patch(accessToken, "reading-status", {
+        bookIds: [book.id],
+        readingStatus: to,
+      });
+
+      expect(res.body).toEqual({ affected: 0 });
+      const row = await prisma.book.findUniqueOrThrow({
+        include: { readingProgress: true },
+        where: { id: book.id },
+      });
+      expect(row.readingStatus).toBe("finished");
+      expect(row.readingProgress).toMatchObject({ impression, rating });
+    },
+  );
+
+  it("counts only the books whose status change was applied", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const fresh = await seedBook({
+      authorId: author.id,
+      readingStatus: "not_started",
+      title: "Fresh",
+      userId,
+    });
+    const alreadyThere = await seedBook({
+      authorId: author.id,
+      readingStatus: "want_to_read",
+      title: "Already there",
+      userId,
+    });
+    const unratedFinished = await seedBook({
+      authorId: author.id,
+      readingStatus: "finished",
+      title: "Unrated",
+      userId,
+    });
+    const ratedFinished = await seedBook({
+      authorId: author.id,
+      readingStatus: "finished",
+      title: "Rated",
+      userId,
+    });
+    await prisma.bookReadingProgress.create({
+      data: { bookId: ratedFinished.id, currentPage: 300, rating: 9 },
+    });
+
+    const res = await patch(accessToken, "reading-status", {
+      bookIds: [fresh.id, alreadyThere.id, unratedFinished.id, ratedFinished.id],
+      readingStatus: "want_to_read",
+    });
+
+    expect(res.body).toEqual({ affected: 2 });
+    const rows = await prisma.book.findMany({
+      orderBy: { title: "asc" },
+      select: { readingStatus: true, title: true },
+      where: { userId },
+    });
+    expect(rows).toEqual([
+      { readingStatus: "want_to_read", title: "Already there" },
+      { readingStatus: "want_to_read", title: "Fresh" },
+      { readingStatus: "finished", title: "Rated" },
+      { readingStatus: "want_to_read", title: "Unrated" },
+    ]);
+  });
 });
 
 describe("PATCH /api/books/bulk/ownership-status", () => {
-  it("marks the loan returned and clears its reminder when ownership moves away from a loan status", async () => {
+  it("skips a borrowed book and keeps its loan active with the reminder", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await seedAuthor({ name: "Frank Herbert", userId });
     const book = await seedBook({
@@ -354,12 +471,16 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "owned",
     });
 
-    expect(res.body).toEqual({ affected: 1 });
-    const loan = await prisma.bookLoan.findFirst({ where: { bookId: book.id } });
-    expect(loan?.status).toBe("returned");
-    expect(loan?.returnedAt).not.toBeNull();
-    expect(loan?.remindToReturn).toBe(false);
-    expect(loan?.remindBeforeDays).toBeNull();
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(stored.ownershipStatus).toBe("borrowed_from_someone");
+    const loan = await prisma.bookLoan.findFirstOrThrow({ where: { bookId: book.id } });
+    expect(loan).toMatchObject({
+      remindBeforeDays: 3,
+      remindToReturn: true,
+      returnedAt: null,
+      status: "active",
+    });
   });
 
   it("rejects bulk-setting a loan ownership status and leaves books unchanged", async () => {
@@ -384,7 +505,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
     expect(loans).toHaveLength(0);
   });
 
-  it("cancels the active delivery when ownership moves away from in_transit", async () => {
+  it("skips an in_transit book and leaves its delivery active", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await seedAuthor({ name: "Frank Herbert", userId });
     const book = await seedBook({
@@ -410,19 +531,24 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ],
     });
 
-    await patch(accessToken, "ownership-status", { bookIds: [book.id], ownershipStatus: "owned" });
-
-    const cancelled = await prisma.bookOrderItem.findFirstOrThrow({ where: { bookId: book.id } });
-    expect(cancelled.cancelledAt).not.toBeNull();
-    const untouched = await prisma.bookOrderItem.findFirstOrThrow({
-      where: { bookId: sibling.id },
+    const res = await patch(accessToken, "ownership-status", {
+      bookIds: [book.id],
+      ownershipStatus: "owned",
     });
-    expect(untouched.cancelledAt).toBeNull();
+
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(stored.ownershipStatus).toBe("in_transit");
+    const items = await prisma.bookOrderItem.findMany({
+      select: { cancelledAt: true },
+      where: { bookId: { in: [book.id, sibling.id] } },
+    });
+    expect(items).toEqual([{ cancelledAt: null }, { cancelledAt: null }]);
     const stillActive = await prisma.shipment.findUniqueOrThrow({ where: { id: shipment.id } });
     expect(stillActive.status).toBe("ordered");
   });
 
-  it("keeps the purchase block when ownership moves from want_to_buy to owned", async () => {
+  it("skips a want_to_buy book with a purchase block bulk-set to owned and keeps the block", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await seedAuthor({ name: "Frank Herbert", userId });
     const book = await seedBook({
@@ -433,13 +559,19 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
     });
     await prisma.bookPurchaseInfo.create({ data: { bookId: book.id, storeName: "Yakaboo" } });
 
-    await patch(accessToken, "ownership-status", { bookIds: [book.id], ownershipStatus: "owned" });
+    const res = await patch(accessToken, "ownership-status", {
+      bookIds: [book.id],
+      ownershipStatus: "owned",
+    });
 
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(stored.ownershipStatus).toBe("want_to_buy");
     const purchase = await prisma.bookPurchaseInfo.findUnique({ where: { bookId: book.id } });
     expect(purchase?.storeName).toBe("Yakaboo");
   });
 
-  it("deletes the purchase block when ownership moves to a status without purchase", async () => {
+  it("skips a want_to_buy book with a purchase block bulk-set to none and keeps the block", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await seedAuthor({ name: "Frank Herbert", userId });
     const book = await seedBook({
@@ -450,10 +582,16 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
     });
     await prisma.bookPurchaseInfo.create({ data: { bookId: book.id, storeName: "Yakaboo" } });
 
-    await patch(accessToken, "ownership-status", { bookIds: [book.id], ownershipStatus: "none" });
+    const res = await patch(accessToken, "ownership-status", {
+      bookIds: [book.id],
+      ownershipStatus: "none",
+    });
 
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(stored.ownershipStatus).toBe("want_to_buy");
     const purchase = await prisma.bookPurchaseInfo.findUnique({ where: { bookId: book.id } });
-    expect(purchase).toBeNull();
+    expect(purchase?.storeName).toBe("Yakaboo");
   });
 
   it("leaves the entry date alone for a book already on the wishlist and stamps only the newcomer", async () => {
@@ -503,6 +641,259 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
 
     const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(stored.wishlistAddedAt).toBeNull();
+  });
+
+  it.each(["in_transit", "lent_to_someone"])(
+    "rejects bulk-setting %s with 400 and writes nothing",
+    async (target) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      const book = await seedBook({ authorId: author.id, title: "A", userId });
+
+      const res = await patch(accessToken, "ownership-status", {
+        bookIds: [book.id],
+        ownershipStatus: target,
+      });
+
+      expect(res.status).toBe(400);
+      const stored = await prisma.book.findUniqueOrThrow({
+        include: { loans: true, orderItems: true },
+        where: { id: book.id },
+      });
+      expect(stored).toMatchObject({ loans: [], orderItems: [], ownershipStatus: "none" });
+    },
+  );
+
+  it.each([
+    { from: "none", to: "want_to_buy", wishlisted: true },
+    { from: "none", to: "owned", wishlisted: false },
+    { from: "want_to_buy", to: "owned", wishlisted: false },
+    { from: "want_to_buy", to: "none", wishlisted: false },
+    { from: "owned", to: "none", wishlisted: false },
+  ])(
+    "applies $from to $to without blockers and reports one affected book",
+    async ({ from, to, wishlisted }) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      const book = await seedBook({
+        authorId: author.id,
+        ownershipStatus: from,
+        title: "A",
+        userId,
+        wishlistAddedAt: from === "want_to_buy" ? new Date("2026-01-01T00:00:00.000Z") : null,
+      });
+
+      const res = await patch(accessToken, "ownership-status", {
+        bookIds: [book.id],
+        ownershipStatus: to,
+      });
+
+      expect(res.body).toEqual({ affected: 1 });
+      const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+      expect(stored.ownershipStatus).toBe(to);
+      expect(stored.wishlistAddedAt !== null).toBe(wishlisted);
+    },
+  );
+
+  it.each([
+    { status: "none", wishlistAddedAt: null },
+    { status: "owned", wishlistAddedAt: null },
+    { status: "want_to_buy", wishlistAddedAt: new Date("2026-01-01T00:00:00.000Z") },
+  ])(
+    "does not count a book that is already $status and keeps its wishlist date",
+    async ({ status, wishlistAddedAt }) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      const book = await seedBook({
+        authorId: author.id,
+        ownershipStatus: status,
+        title: "A",
+        userId,
+        wishlistAddedAt,
+      });
+
+      const res = await patch(accessToken, "ownership-status", {
+        bookIds: [book.id],
+        ownershipStatus: status,
+      });
+
+      expect(res.body).toEqual({ affected: 0 });
+      const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+      expect(stored.ownershipStatus).toBe(status);
+      expect(stored.wishlistAddedAt).toEqual(wishlistAddedAt);
+    },
+  );
+
+  it("skips an owned book with a purchase block bulk-set to none and keeps the block", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({
+      authorId: author.id,
+      ownershipStatus: "owned",
+      title: "A",
+      userId,
+    });
+    await prisma.bookPurchaseInfo.create({ data: { bookId: book.id, storeName: "Yakaboo" } });
+
+    const res = await patch(accessToken, "ownership-status", {
+      bookIds: [book.id],
+      ownershipStatus: "none",
+    });
+
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({
+      include: { purchaseInfo: true },
+      where: { id: book.id },
+    });
+    expect(stored.ownershipStatus).toBe("owned");
+    expect(stored.purchaseInfo?.storeName).toBe("Yakaboo");
+  });
+
+  it("skips an owned book with an active loan bulk-set to none and keeps the loan active", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({
+      authorId: author.id,
+      ownershipStatus: "owned",
+      title: "A",
+      userId,
+    });
+    const loanContact = await prisma.loanContact.create({
+      data: { name: "Olha", normalizedName: "olha", userId },
+    });
+    await prisma.bookLoan.create({
+      data: {
+        bookId: book.id,
+        loanContactId: loanContact.id,
+        personName: "Olha",
+        type: "lent_to_someone",
+        userId,
+      },
+    });
+
+    const res = await patch(accessToken, "ownership-status", {
+      bookIds: [book.id],
+      ownershipStatus: "none",
+    });
+
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({
+      include: { loans: true },
+      where: { id: book.id },
+    });
+    expect(stored.ownershipStatus).toBe("owned");
+    expect(stored.loans).toEqual([expect.objectContaining({ returnedAt: null, status: "active" })]);
+  });
+
+  it("skips a book with an active order item bulk-set to owned and keeps the item open", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({
+      authorId: author.id,
+      ownershipStatus: "want_to_buy",
+      title: "A",
+      userId,
+    });
+    const order = await prisma.bookOrder.create({ data: { storeName: "Yakaboo", userId } });
+    await prisma.bookOrderItem.create({ data: { bookId: book.id, orderId: order.id } });
+
+    const res = await patch(accessToken, "ownership-status", {
+      bookIds: [book.id],
+      ownershipStatus: "owned",
+    });
+
+    expect(res.body).toEqual({ affected: 0 });
+    const stored = await prisma.book.findUniqueOrThrow({
+      include: { orderItems: true },
+      where: { id: book.id },
+    });
+    expect(stored.ownershipStatus).toBe("want_to_buy");
+    expect(stored.orderItems).toEqual([
+      expect.objectContaining({ cancelledAt: null, receivedAt: null }),
+    ]);
+  });
+
+  it.each([
+    {
+      cancelledAt: null,
+      itemState: "received",
+      receivedAt: new Date("2026-02-01T00:00:00.000Z"),
+    },
+    {
+      cancelledAt: new Date("2026-02-01T00:00:00.000Z"),
+      itemState: "cancelled",
+      receivedAt: null,
+    },
+  ])(
+    "applies want_to_buy to owned when the only order item is already $itemState",
+    async ({ cancelledAt, receivedAt }) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      const book = await seedBook({
+        authorId: author.id,
+        ownershipStatus: "want_to_buy",
+        title: "A",
+        userId,
+      });
+      const order = await prisma.bookOrder.create({ data: { storeName: "Yakaboo", userId } });
+      await prisma.bookOrderItem.create({
+        data: { bookId: book.id, cancelledAt, orderId: order.id, receivedAt },
+      });
+
+      const res = await patch(accessToken, "ownership-status", {
+        bookIds: [book.id],
+        ownershipStatus: "owned",
+      });
+
+      expect(res.body).toEqual({ affected: 1 });
+      const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+      expect(stored.ownershipStatus).toBe("owned");
+    },
+  );
+
+  it("counts a repeated id once and ignores foreign and trashed books", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const ownerAuthor = await seedAuthor({ name: "Frank Herbert", userId: owner.userId });
+    const strangerAuthor = await seedAuthor({ name: "Isaac Asimov", userId: stranger.userId });
+    const mine = await seedBook({ authorId: ownerAuthor.id, title: "Mine", userId: owner.userId });
+    const trashed = await seedBook({
+      authorId: ownerAuthor.id,
+      title: "Trashed",
+      userId: owner.userId,
+    });
+    await prisma.book.update({
+      data: {
+        deletedAt: new Date("2026-02-01T00:00:00.000Z"),
+        purgeAt: new Date("2026-03-03T00:00:00.000Z"),
+      },
+      where: { id: trashed.id },
+    });
+    const theirs = await seedBook({
+      authorId: strangerAuthor.id,
+      title: "Theirs",
+      userId: stranger.userId,
+    });
+
+    const res = await patch(owner.accessToken, "ownership-status", {
+      bookIds: [mine.id, mine.id, trashed.id, theirs.id],
+      ownershipStatus: "owned",
+    });
+
+    expect(res.body).toEqual({ affected: 1 });
+    const rows = await prisma.book.findMany({
+      orderBy: { title: "asc" },
+      select: { ownershipStatus: true, title: true },
+      where: { id: { in: [mine.id, trashed.id, theirs.id] } },
+    });
+    expect(rows).toEqual([
+      { ownershipStatus: "owned", title: "Mine" },
+      { ownershipStatus: "none", title: "Theirs" },
+      { ownershipStatus: "none", title: "Trashed" },
+    ]);
   });
 });
 
@@ -698,6 +1089,97 @@ describe("POST /api/books/bulk/reading-queue", () => {
     const fresh1Row = await prisma.book.findUniqueOrThrow({ where: { id: fresh1.id } });
     expect(fresh2Row.queuePosition).toBe(4);
     expect(fresh1Row.queuePosition).toBe(5);
+  });
+
+  it.each(["finished", "dnf", "reading", "rereading"])(
+    "leaves a %s book out of the queue and reports nothing affected",
+    async (readingStatus) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      const book = await seedBook({ authorId: author.id, readingStatus, title: "A", userId });
+
+      const res = await post(accessToken, "reading-queue", { bookIds: [book.id] });
+
+      expect(res.body).toEqual({ affected: 0 });
+      const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+      expect(row.queuePosition).toBeNull();
+    },
+  );
+
+  it.each(["paused", "not_started", "want_to_read"])(
+    "appends a %s book after the current last position",
+    async (readingStatus) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const author = await seedAuthor({ name: "Frank Herbert", userId });
+      await seedBook({
+        authorId: author.id,
+        queuePosition: 1,
+        queuePriority: "normal",
+        title: "Queued",
+        userId,
+      });
+      const book = await seedBook({ authorId: author.id, readingStatus, title: "A", userId });
+
+      const res = await post(accessToken, "reading-queue", { bookIds: [book.id] });
+
+      expect(res.body).toEqual({ affected: 1 });
+      const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+      expect(row.queuePosition).toBe(2);
+    },
+  );
+
+  it("appends the eligible books in input order without holes and counts a repeated id once", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    await seedBook({
+      authorId: author.id,
+      queuePosition: 1,
+      queuePriority: "normal",
+      title: "Queued",
+      userId,
+    });
+    const paused = await seedBook({
+      authorId: author.id,
+      readingStatus: "paused",
+      title: "Paused",
+      userId,
+    });
+    const finished = await seedBook({
+      authorId: author.id,
+      readingStatus: "finished",
+      title: "Finished",
+      userId,
+    });
+    const wanted = await seedBook({
+      authorId: author.id,
+      readingStatus: "want_to_read",
+      title: "Wanted",
+      userId,
+    });
+    const reading = await seedBook({
+      authorId: author.id,
+      readingStatus: "reading",
+      title: "Reading",
+      userId,
+    });
+    const fresh = await seedBook({ authorId: author.id, title: "Fresh", userId });
+
+    const res = await post(accessToken, "reading-queue", {
+      bookIds: [wanted.id, finished.id, paused.id, reading.id, wanted.id, fresh.id],
+    });
+
+    expect(res.body).toEqual({ affected: 3 });
+    const rows = await prisma.book.findMany({
+      orderBy: { queuePosition: "asc" },
+      select: { queuePosition: true, title: true },
+      where: { queuePosition: { not: null }, userId },
+    });
+    expect(rows).toEqual([
+      { queuePosition: 1, title: "Queued" },
+      { queuePosition: 2, title: "Wanted" },
+      { queuePosition: 3, title: "Paused" },
+      { queuePosition: 4, title: "Fresh" },
+    ]);
   });
 });
 

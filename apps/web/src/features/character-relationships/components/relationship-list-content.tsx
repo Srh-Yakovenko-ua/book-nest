@@ -16,6 +16,7 @@ import type { RelationshipActions } from "../model/relationship-adapter";
 import type { BookOrSeriesRelationshipScope } from "../model/relationship-scope";
 import type { RelationshipNoResultsReset } from "../model/use-relationship-list-reset";
 
+import { ownBookDetailsOf } from "../model/relationship-own-book-details";
 import { useRelationshipNoResultsAction } from "../model/use-relationship-no-results-action";
 import { RelationshipCard } from "./relationship-card";
 import { RelationshipCardSkeleton } from "./relationship-card-skeleton";
@@ -103,6 +104,10 @@ export function RelationshipListContent({
                     focusCharacterId={null}
                     item={item}
                     onOpen={onOpen}
+                    ownBookDetails={ownBookDetailsOf({
+                      contextBookId: scope.kind === "book" ? scope.bookId : scope.contextBookId,
+                      item,
+                    })}
                   />
                 </li>
               ))}

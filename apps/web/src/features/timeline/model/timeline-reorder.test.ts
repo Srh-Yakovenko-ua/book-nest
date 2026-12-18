@@ -36,12 +36,17 @@ describe("timelineReorderAvailability", () => {
     expect(staleLine).toEqual({ kind: "blocked", reason: "stale" });
   });
 
-  it("blocks a sort that is not a manual order", () => {
-    expect(availability({ sort: "newest" })).toEqual({ kind: "blocked", reason: "criteria" });
-  });
+  it.each([["newest"], ["oldest"], ["importance"]] as const)(
+    "blocks the %s sort because it is not a manual order",
+    (sort) => {
+      expect(availability({ sort })).toEqual({ kind: "blocked", reason: "sort" });
+    },
+  );
 
-  it("blocks a filtered or searched list", () => {
-    expect(availability({ recap: true })).toEqual({ kind: "blocked", reason: "criteria" });
-    expect(availability({ search: "дракон" })).toEqual({ kind: "blocked", reason: "criteria" });
+  it.each<{ filter: string; overrides: Partial<TimelineEventsFilterState> }>([
+    { filter: "a recap filter", overrides: { recap: true } },
+    { filter: "a search", overrides: { search: "дракон" } },
+  ])("blocks the book order narrowed by $filter because of the filters", ({ overrides }) => {
+    expect(availability(overrides)).toEqual({ kind: "blocked", reason: "filters" });
   });
 });

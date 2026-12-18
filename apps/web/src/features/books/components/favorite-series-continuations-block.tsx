@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { assertNever } from "@/lib/assert-never";
 import {
-  FALLBACK_READING_STATUS,
+  findStatusDefinition,
   ownershipStatuses,
   readingStatuses,
   type StatusDefinition,
@@ -102,6 +102,18 @@ export function FavoriteSeriesContinuationsBlock() {
   );
 }
 
+function buildStatusEntry({
+  entries,
+  label,
+  value,
+}: {
+  entries: readonly StatusDefinition[];
+  label: string;
+  value: string;
+}): StatusEntry {
+  return { ...findStatusDefinition({ entries, value }), label };
+}
+
 function ContinuationCover({
   cover,
   seed,
@@ -145,13 +157,11 @@ function ContinuationRow({
   const statusEntry = isReadingReason
     ? buildStatusEntry({
         entries: readingStatuses,
-        fallback: FALLBACK_READING_STATUS,
         label: tReading(nextBook.readingStatus),
         value: nextBook.readingStatus,
       })
     : buildStatusEntry({
         entries: ownershipStatuses,
-        fallback: FALLBACK_OWNERSHIP_STATUS,
         label: tOwnership(nextBook.ownershipStatus),
         value: nextBook.ownershipStatus,
       });
@@ -341,22 +351,4 @@ function resolveCta(
     default:
       return assertNever(rankReason);
   }
-}
-
-const FALLBACK_OWNERSHIP_STATUS: StatusDefinition =
-  ownershipStatuses.find((entry) => entry.value === "none") ?? ownershipStatuses[0];
-
-function buildStatusEntry({
-  entries,
-  fallback,
-  label,
-  value,
-}: {
-  entries: readonly StatusDefinition[];
-  fallback: StatusDefinition;
-  label: string;
-  value: string;
-}): StatusEntry {
-  const base = entries.find((entry) => entry.value === value) ?? fallback;
-  return { ...base, label };
 }

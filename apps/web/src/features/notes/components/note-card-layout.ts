@@ -16,6 +16,8 @@ type NoteCardTriggerRadius = {
 
 export const NOTE_CARD_HINT_LAYER = "pointer-events-none relative z-10";
 
+export const NOTE_CARD_FOCUS_TARGET = "a[href]:not([tabindex='-1']), button:not([tabindex='-1'])";
+
 const NOTE_CARD_SHELL =
   "relative isolate flex w-full min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-4 shadow-card transition-[box-shadow,border-color] duration-200 ease-out focus-within:border-accent-border focus-within:shadow-hover hover:border-accent-border hover:shadow-hover motion-reduce:transition-none";
 

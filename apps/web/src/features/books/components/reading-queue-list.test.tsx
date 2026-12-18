@@ -21,6 +21,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const item = messages.readingQueue.item;
+const intents = messages.books.details.reading.intents;
 const priority = messages.books.organization.priority;
 
 const labels: LibraryBookLabels = {
@@ -61,9 +62,9 @@ function renderList(items: ReadingQueueItemView[], overrides: Record<string, unk
       labels={labels}
       onDragCommit={vi.fn()}
       onMove={vi.fn()}
+      onReadingAction={vi.fn()}
       onRemove={vi.fn()}
       onReorderLocal={vi.fn()}
-      onStartReading={vi.fn()}
       {...overrides}
     />,
   );
@@ -71,9 +72,24 @@ function renderList(items: ReadingQueueItemView[], overrides: Record<string, unk
 
 function threeItems(): ReadingQueueItemView[] {
   return [
-    queueItem(1, { authors: [{ id: "a-1", name: "Перший Автор" }], id: "book-1", title: "Перша" }),
-    queueItem(2, { authors: [{ id: "a-2", name: "Другий Автор" }], id: "book-2", title: "Друга" }),
-    queueItem(3, { authors: [{ id: "a-3", name: "Третій Автор" }], id: "book-3", title: "Третя" }),
+    queueItem(1, {
+      authors: [{ id: "a-1", name: "Перший Автор" }],
+      id: "book-1",
+      readingStatus: "not_started",
+      title: "Перша",
+    }),
+    queueItem(2, {
+      authors: [{ id: "a-2", name: "Другий Автор" }],
+      id: "book-2",
+      readingStatus: "not_started",
+      title: "Друга",
+    }),
+    queueItem(3, {
+      authors: [{ id: "a-3", name: "Третій Автор" }],
+      id: "book-3",
+      readingStatus: "not_started",
+      title: "Третя",
+    }),
   ];
 }
 
@@ -106,23 +122,21 @@ describe("ReadingQueueList", () => {
     renderList(threeItems());
 
     const first = articleAt(0);
-    expect(within(first).getByRole("button", { name: item.startReading })).toBeInTheDocument();
+    expect(within(first).getByRole("button", { name: intents.start })).toBeInTheDocument();
   });
 
   it("shows the inline start-reading button only for the first item", async () => {
     renderList(threeItems());
 
     const first = articleAt(0);
-    expect(within(first).getByRole("button", { name: item.startReading })).toHaveTextContent(
-      item.startReading,
+    expect(within(first).getByRole("button", { name: intents.start })).toHaveTextContent(
+      intents.start,
     );
 
     const second = articleAt(1);
-    expect(
-      within(second).queryByRole("button", { name: item.startReading }),
-    ).not.toBeInTheDocument();
+    expect(within(second).queryByRole("button", { name: intents.start })).not.toBeInTheDocument();
     await userEvent.click(within(second).getByRole("button", { name: /Більше дій/ }));
-    expect(await screen.findByRole("menuitem", { name: item.startReading })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: intents.start })).toBeInTheDocument();
   });
 
   it("shows the priority reason for a high-priority book", () => {
@@ -147,16 +161,42 @@ describe("ReadingQueueList", () => {
     expect(badge).toHaveAttribute("data-tone", "info");
   });
 
-  it("calls onStartReading with the chosen item", async () => {
-    const onStartReading = vi.fn();
+  it("asks to start reading the chosen item", async () => {
+    const onReadingAction = vi.fn();
     const items = threeItems();
-    renderList(items, { onStartReading });
+    renderList(items, { onReadingAction });
 
     const second = articleAt(1);
     await userEvent.click(within(second).getByRole("button", { name: /Більше дій/ }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: item.startReading }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: intents.start }));
 
-    expect(onStartReading).toHaveBeenCalledWith(items[1]);
+    expect(onReadingAction).toHaveBeenCalledWith(items[1], "start");
+  });
+
+  it("offers a progress update instead of a start for a queued book already being read", () => {
+    renderList([queueItem(1, { id: "book-1", readingStatus: "reading", title: "Перша" })]);
+
+    const first = articleAt(0);
+    expect(within(first).getByRole("button", { name: intents.progress })).toBeInTheDocument();
+    expect(within(first).queryByRole("button", { name: intents.start })).not.toBeInTheDocument();
+  });
+
+  it("offers to resume a paused queued book", async () => {
+    const onReadingAction = vi.fn();
+    const items = [queueItem(1, { id: "book-1", readingStatus: "paused", title: "Перша" })];
+    renderList(items, { onReadingAction });
+
+    await userEvent.click(within(articleAt(0)).getByRole("button", { name: intents.resume }));
+
+    expect(onReadingAction).toHaveBeenCalledWith(items[0], "resume");
+  });
+
+  it("offers no reading action for a finished book left in the queue", () => {
+    renderList([queueItem(1, { id: "book-1", readingStatus: "finished", title: "Перша" })]);
+
+    const first = articleAt(0);
+    expect(within(first).queryByRole("button", { name: intents.start })).not.toBeInTheDocument();
+    expect(within(first).queryByRole("button", { name: intents.reread })).not.toBeInTheDocument();
   });
 
   it("disables moving the first item up", async () => {

@@ -445,6 +445,7 @@ export function CharacterHub({
               <CharacterBooksTab
                 appearances={appearances}
                 characterId={character.id}
+                characterName={character.name}
                 exploreSummary={exploreSummary}
                 fallbackFocusRef={activePanelRef}
                 key={contentSession}

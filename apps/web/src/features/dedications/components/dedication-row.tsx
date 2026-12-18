@@ -69,19 +69,21 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
       </div>
 
       <div className="relative z-10 flex shrink-0 items-center gap-1">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t("copy")}
-              onClick={() => void copy(dedication)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <UiIcon name="copy" size={16} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("copy")}</TooltipContent>
-        </Tooltip>
+        {dedication === "" ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                aria-label={t("copy")}
+                onClick={() => void copy(dedication)}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <UiIcon name="copy" size={16} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("copy")}</TooltipContent>
+          </Tooltip>
+        )}
 
         <Tooltip>
           <TooltipTrigger asChild>

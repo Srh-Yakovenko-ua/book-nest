@@ -1,10 +1,12 @@
-import type { HomeNextReadCandidate, HomeNextReadView } from "@app/shared";
+import type { HomeNextReadCandidate, HomeNextReadView, ReadingStatus } from "@app/shared";
 import type { ComponentProps } from "react";
 
+import { defaultUserProfileSettings } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { homeNextReadState } from "../model/home-next-read";
 import { HomeNextRead } from "./home-next-read";
@@ -23,6 +25,7 @@ vi.mock("sonner", () => ({
 
 const nextRead = messages.home.nextRead;
 const startDialog = messages.readingQueue.start;
+const reading = messages.books.details.reading;
 const BOOK_IDS = [
   "cccccccc-0000-4000-8000-000000000001",
   "cccccccc-0000-4000-8000-000000000002",
@@ -35,6 +38,7 @@ const FIRST_BOOK: CandidateBook = { id: BOOK_IDS[0], title: "Нейромант"
 
 const fetchMock = vi.fn();
 let respondToStatusChange: () => Promise<Response>;
+let serverReadingStatus: ReadingStatus;
 
 function candidate(
   { id, title }: CandidateBook = FIRST_BOOK,
@@ -59,6 +63,22 @@ function candidate(
     series: null,
     source: "library",
     ...overrides,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "Content-Type": "application/json" },
+    status,
+  });
+}
+
+function pausedQueueCandidate(): HomeNextReadCandidate {
+  const queued = queueCandidate();
+  return {
+    ...queued,
+    action: "resume",
+    book: { ...queued.book, currentPage: 128, progressPercent: 40, readingStatus: "paused" },
   };
 }
 
@@ -87,11 +107,28 @@ function statusChangeCalls() {
 
 beforeEach(() => {
   respondToStatusChange = () => new Promise<Response>(() => {});
+  serverReadingStatus = "want_to_read";
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.includes("/reading-status") && method === "POST") return respondToStatusChange();
+    if (url.includes("/api/profile/settings")) {
+      return Promise.resolve(jsonResponse(defaultUserProfileSettings));
+    }
+    const requestedBook = BOOK_IDS.find((id) => url.endsWith(`/api/books/${id}`));
+    if (requestedBook !== undefined && method === "GET") {
+      return Promise.resolve(
+        jsonResponse(
+          makeBookDetailsView({
+            id: requestedBook,
+            readingProgress: null,
+            readingStatus: serverReadingStatus,
+            title: requestedBook === BOOK_IDS[0] ? FIRST_BOOK.title : "Дюна",
+          }),
+        ),
+      );
+    }
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -114,31 +151,57 @@ describe("HomeNextRead queue candidate", () => {
   });
 });
 
+describe("HomeNextRead paused queue candidate", () => {
+  it("opens the resume form that waits for an explicit mode before it can be saved", async () => {
+    serverReadingStatus = "paused";
+    showNextRead({ candidates: [pausedQueueCandidate()], unavailableSources: [] });
+
+    await userEvent.click(screen.getByRole("button", { name: nextRead.action.resume }));
+
+    const modes = await screen.findByRole("radiogroup", { name: reading.statusDialog.resumeMode });
+    expect(screen.getByRole("dialog", { name: reading.intents.resume })).toBeInTheDocument();
+    expect(
+      within(modes).getByRole("radio", { name: reading.statusDialog.modes.reading }),
+    ).not.toBeChecked();
+    expect(
+      within(modes).getByRole("radio", { name: reading.statusDialog.modes.rereading }),
+    ).not.toBeChecked();
+    const save = screen.getByRole("button", { name: reading.intentSubmit.resume });
+    expect(save).toBeDisabled();
+
+    await userEvent.click(
+      within(modes).getByRole("radio", { name: reading.statusDialog.modes.reading }),
+    );
+
+    expect(save).toBeEnabled();
+    expect(statusChangeCalls()).toHaveLength(0);
+  });
+});
+
 describe("HomeNextRead library candidate", () => {
-  it("starts reading through the reading status request", async () => {
+  it("opens the start reading form instead of changing the status at once", async () => {
     showNextRead({ candidates: [candidate()], unavailableSources: [] });
 
     await userEvent.click(screen.getByRole("button", { name: nextRead.action.start }));
 
+    expect(await screen.findByRole("dialog", { name: reading.intents.start })).toBeInTheDocument();
+    expect(statusChangeCalls()).toHaveLength(0);
+  });
+
+  it("starts reading through the reading status request once the form is confirmed", async () => {
+    showNextRead({ candidates: [candidate()], unavailableSources: [] });
+
+    await userEvent.click(screen.getByRole("button", { name: nextRead.action.start }));
+    const dialog = await screen.findByRole("dialog", { name: reading.intents.start });
+    await userEvent.click(within(dialog).getByRole("button", { name: reading.intentSubmit.start }));
+
     await waitFor(() => expect(statusChangeCalls()).toHaveLength(1));
     const [url, init] = statusChangeCalls()[0] ?? [];
     expect(String(url)).toContain(`/api/books/${BOOK_IDS[0]}/reading-status`);
-    expect(JSON.parse(String(init?.body))).toEqual({ status: "reading" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(JSON.parse(String(init?.body))).toMatchObject({ status: "reading" });
   });
 
-  it("disables the start while the request is pending and sends nothing on a second click", async () => {
-    showNextRead({ candidates: [candidate()], unavailableSources: [] });
-
-    const start = screen.getByRole("button", { name: nextRead.action.start });
-    await userEvent.click(start);
-    await waitFor(() => expect(start).toBeDisabled());
-    await userEvent.click(start);
-
-    expect(statusChangeCalls()).toHaveLength(1);
-  });
-
-  it("keeps the same candidate and reports the error when starting fails", async () => {
+  it("keeps the start form open with an error when starting fails", async () => {
     respondToStatusChange = () =>
       Promise.resolve(
         new Response(JSON.stringify({ message: "boom" }), {
@@ -152,10 +215,12 @@ describe("HomeNextRead library candidate", () => {
     });
 
     await userEvent.click(screen.getByRole("button", { name: nextRead.action.start }));
+    const dialog = await screen.findByRole("dialog", { name: reading.intents.start });
+    await userEvent.click(within(dialog).getByRole("button", { name: reading.intentSubmit.start }));
 
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith(nextRead.startError));
+    expect(await within(dialog).findByText(reading.errors.generic)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: reading.intents.start })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Нейромант" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: nextRead.action.start })).toBeEnabled();
   });
 });
 

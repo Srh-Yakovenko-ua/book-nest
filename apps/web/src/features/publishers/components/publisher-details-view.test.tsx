@@ -7,8 +7,10 @@ import type { ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import { publisherArrival } from "../model/publisher-arrival";
 import { makePublisherDetail, makePublisherDetailStats } from "../model/publisher.fixtures";
 import { PublisherDetailsView } from "./publisher-details-view";
 
@@ -21,6 +23,8 @@ vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/publishers/publisher-1",
   useRouter: () => ({ push: pushMock, replace: vi.fn() }),
 }));
+
+const hero = messages.publishers.details.hero;
 
 const fetchMock = vi.fn();
 
@@ -133,26 +137,31 @@ describe("PublisherDetailsView", () => {
     it("keeps edit, merge and delete in the overflow menu of a custom publisher", async () => {
       renderView(makePublisherDetail({ isCustom: true }));
 
-      expect(screen.queryByRole("button", { name: "Редагувати" })).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole("button", { name: "Дії з видавництвом" }));
+      expect(screen.queryByRole("button", { name: hero.edit })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: hero.menu }));
 
-      expect(await screen.findByRole("menuitem", { name: "Редагувати" })).toBeInTheDocument();
-      expect(screen.getByRole("menuitem", { name: "Обʼєднати з іншим" })).toBeInTheDocument();
-      expect(screen.getByRole("menuitem", { name: "Видалити" })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: hero.edit })).toBeInTheDocument();
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        hero.edit,
+        hero.merge,
+        hero.delete,
+      ]);
     });
 
     it("opens the merge dialog from the overflow menu", async () => {
       renderView(makePublisherDetail({ isCustom: true }));
 
       await userEvent.click(screen.getByRole("button", { name: "Дії з видавництвом" }));
-      await userEvent.click(await screen.findByRole("menuitem", { name: "Обʼєднати з іншим" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: hero.merge }));
 
-      expect(await screen.findByRole("dialog", { name: "Обʼєднати видавництво" })).toBeVisible();
+      expect(
+        await screen.findByRole("dialog", { name: messages.publishers.details.mergeDialog.title }),
+      ).toBeVisible();
     });
 
     it.each([
-      { dialog: "dialog", item: "Редагувати" },
-      { dialog: "alertdialog", item: "Видалити" },
+      { dialog: "dialog", item: hero.edit },
+      { dialog: "alertdialog", item: hero.delete },
     ] as const)(
       "returns focus to the actions menu when the $item dialog is cancelled",
       async ({ dialog, item }) => {
@@ -173,7 +182,7 @@ describe("PublisherDetailsView", () => {
       renderView(makePublisherDetail({ isCustom: false }));
 
       expect(screen.queryByRole("button", { name: "Дії з видавництвом" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("menuitem", { name: "Обʼєднати з іншим" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: hero.merge })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Додати книгу" })).toBeInTheDocument();
     });
 
@@ -197,6 +206,22 @@ describe("PublisherDetailsView", () => {
       );
       expect(screen.queryByText("Власне")).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Усі видавництва" })).not.toBeInTheDocument();
+    });
+
+    it("focuses the publisher heading when arriving from a merge", async () => {
+      publisherArrival.details.requestHeadingFocus();
+
+      renderView(makePublisherDetail({ name: "Vivat" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { level: 1, name: "Vivat" })).toHaveFocus(),
+      );
+    });
+
+    it("leaves focus alone on a plain visit to the publisher", () => {
+      renderView(makePublisherDetail({ name: "Vivat" }));
+
+      expect(screen.getByRole("heading", { level: 1, name: "Vivat" })).not.toHaveFocus();
     });
 
     it("omits a missing country, founded year and website", () => {

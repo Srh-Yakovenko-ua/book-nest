@@ -7,8 +7,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import { publisherArrival } from "../model/publisher-arrival";
 import { MergePublisherDialog } from "./merge-publisher-dialog";
 
 const { replaceMock } = vi.hoisted(() => ({ replaceMock: vi.fn() }));
@@ -27,13 +29,17 @@ vi.mock("sonner", () => ({
 
 const SOURCE = { id: "publisher-1", name: "Vivat" };
 
+const mergeDialog = messages.publishers.details.mergeDialog;
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let respondToMerge: () => Promise<Response>;
 let searchResults: PublisherView[];
 
 function confirmButton(): HTMLElement {
-  return screen.getByRole("button", { name: /^Обʼєдна/ });
+  return screen.getByRole("button", {
+    name: (name) => name === mergeDialog.confirm || name === mergeDialog.merging,
+  });
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -89,6 +95,7 @@ function renderDialog() {
 }
 
 beforeEach(() => {
+  publisherArrival.details.consumeHeadingFocus();
   searchResults = [
     makePublisherView(),
     makePublisherView({ id: SOURCE.id, isCustom: true, name: SOURCE.name }),
@@ -177,6 +184,7 @@ describe("MergePublisherDialog", () => {
     );
     expect(mergeRequestBodies()).toEqual([{ targetPublisherId: "publisher-2" }]);
     expect(replaceMock).toHaveBeenCalledWith("/publishers/publisher-2");
+    expect(publisherArrival.details.consumeHeadingFocus()).toBe(true);
   });
 
   it.each([
@@ -218,5 +226,6 @@ describe("MergePublisherDialog", () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
+    expect(publisherArrival.details.consumeHeadingFocus()).toBe(false);
   });
 });

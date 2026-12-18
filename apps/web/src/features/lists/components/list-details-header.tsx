@@ -11,24 +11,24 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BOOK_CREATE_PATH, useLibraryPresence } from "@/features/books";
 import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/format";
 
+import { useDuplicateListCommand } from "../model/use-duplicate-list-command";
+import { ListManageMenuItems } from "./list-manage-menu-items";
+
 const HERO_COVERS_LIMIT = 4;
 
 type ListDetailsHeaderProps = {
   description: null | string;
-  isDuplicating: boolean;
   isListEmpty: boolean;
+  listId: string;
   name: string;
   onAddBooks: () => void;
   onDelete: () => void;
-  onDuplicate: () => void;
   onEdit: () => void;
   previewCovers: MediaView[];
   titleRef?: Ref<HTMLHeadingElement>;
@@ -37,12 +37,11 @@ type ListDetailsHeaderProps = {
 
 export function ListDetailsHeader({
   description,
-  isDuplicating,
   isListEmpty,
+  listId,
   name,
   onAddBooks,
   onDelete,
-  onDuplicate,
   onEdit,
   previewCovers,
   titleRef,
@@ -51,6 +50,7 @@ export function ListDetailsHeader({
   const tHeader = useTranslations("lists.details.header");
   const locale = useLocale();
   const library = useLibraryPresence();
+  const duplicateList = useDuplicateListCommand(listId);
   const hasNoLibraryBooks = library.kind === "ready" && library.total === 0;
   const covers = previewCovers.slice(0, HERO_COVERS_LIMIT);
 
@@ -104,6 +104,7 @@ export function ListDetailsHeader({
                 <Button
                   aria-label={tHeader("manage")}
                   className="max-sm:absolute max-sm:top-4 max-sm:right-4"
+                  loading={duplicateList.isPending}
                   size="icon"
                   variant="outline"
                 >
@@ -111,19 +112,12 @@ export function ListDetailsHeader({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onSelect={onEdit}>
-                  <UiIcon name="edit" size={16} />
-                  {tHeader("edit")}
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={isDuplicating} onSelect={onDuplicate}>
-                  <UiIcon name="copy" size={16} />
-                  {tHeader("duplicate")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onDelete} variant="destructive">
-                  <UiIcon name="trash" size={16} />
-                  {tHeader("delete")}
-                </DropdownMenuItem>
+                <ListManageMenuItems
+                  isDuplicating={duplicateList.isPending}
+                  onDelete={onDelete}
+                  onDuplicate={duplicateList.duplicate}
+                  onEdit={onEdit}
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
