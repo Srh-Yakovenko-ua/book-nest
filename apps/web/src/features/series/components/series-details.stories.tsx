@@ -89,6 +89,6 @@ export const NotFound: Story = {
     await waitFor(async () => {
       await expect(canvas.getByRole("heading", { name: "Серію не знайдено" })).toBeVisible();
     });
-    await expect(canvas.getByRole("button", { name: "Повернутися до серій" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Повернутися до серій" })).toBeVisible();
   },
 };

@@ -31,14 +31,9 @@ export function NotesSummaryCards({
     <div className="flex flex-col gap-2.5">
       <RefetchErrorBanner className="py-1.5" state={refetchError} />
       <SummaryError state={isError ? { onRetry } : null}>
-        <SummaryCards
-          cards={cards}
-          isLoading={isLoading}
-          mobileAction={mobileAction}
-          mobileLayout="compact"
-        />
+        <SummaryCards cards={cards} isLoading={isLoading} mobileLayout="compact" />
       </SummaryError>
-      {isError ? <div className="empty:hidden sm:hidden">{mobileAction}</div> : null}
+      <div className="empty:hidden sm:hidden">{mobileAction}</div>
     </div>
   );
 }
