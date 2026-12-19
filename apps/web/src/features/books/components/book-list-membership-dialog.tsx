@@ -3,7 +3,7 @@
 import type { BookListMembershipView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -19,6 +19,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Multiselect } from "@/components/ui/multiselect";
 import { Skeleton } from "@/components/ui/skeleton";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import type { ListDraft } from "../model/book-organization-fields";
 
@@ -34,26 +35,37 @@ import { CreateListDialog } from "./create-list-dialog";
 type BookListMembershipDialogProps = {
   bookId: string;
   excludeListId?: string;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
   open: boolean;
 };
 
 type BookListMembershipFormProps = {
-  bookId: string;
   initialListIds: string[];
+  isSaving: boolean;
   lists: BookListMembershipView[];
   onClose: () => void;
+  onSave: (input: MembershipInput) => void;
   retainedListIds: string[];
 };
+
+type MembershipInput = { listIds: string[]; newLists: ListDraft[] };
 
 export function BookListMembershipDialog({
   bookId,
   excludeListId,
+  onCloseAutoFocus,
   onOpenChange,
+  onSuccess,
   open,
 }: BookListMembershipDialogProps) {
   const t = useTranslations("books.library.listDialog");
+  const tToast = useTranslations("books.details.actions.toast");
   const { data } = useBookLists(bookId, { enabled: open });
+  const setLists = useSetBookLists(bookId);
+  const saving = useRef(false);
+  const isSaving = setLists.isPending;
   const allLists = data?.lists ?? [];
   const lists = allLists.filter((list) => list.id !== excludeListId);
   const memberIds = lists.filter((list) => list.isMember).map((list) => list.id);
@@ -61,9 +73,43 @@ export function BookListMembershipDialog({
     .filter((list) => list.id === excludeListId && list.isMember)
     .map((list) => list.id);
 
+  function close() {
+    if (saving.current) return;
+    onOpenChange(false);
+  }
+
+  function save(input: MembershipInput) {
+    if (saving.current) return;
+    saving.current = true;
+    void setLists.mutateAsync(input).then(
+      () => {
+        saving.current = false;
+        toast.success(tToast("listsUpdated"));
+        onSuccess?.();
+        onOpenChange(false);
+      },
+      () => {
+        saving.current = false;
+        toast.error(tToast("error"));
+      },
+    );
+  }
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      onOpenChange={(next) => {
+        if (next) onOpenChange(true);
+        else close();
+      }}
+      open={open}
+    >
+      <DialogContent
+        aria-busy={isSaving}
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={focusDialogContent}
+        showCloseButton={!isSaving}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("membershipDescription")}</DialogDescription>
@@ -77,11 +123,12 @@ export function BookListMembershipDialog({
           </div>
         ) : (
           <BookListMembershipForm
-            bookId={bookId}
             initialListIds={memberIds}
+            isSaving={isSaving}
             key={memberIds.join(",")}
             lists={lists}
-            onClose={() => onOpenChange(false)}
+            onClose={close}
+            onSave={save}
             retainedListIds={retainedListIds}
           />
         )}
@@ -91,16 +138,15 @@ export function BookListMembershipDialog({
 }
 
 function BookListMembershipForm({
-  bookId,
   initialListIds,
+  isSaving,
   lists,
   onClose,
+  onSave,
   retainedListIds,
 }: BookListMembershipFormProps) {
   const t = useTranslations("books.library.listDialog");
-  const tToast = useTranslations("books.details.actions.toast");
   const listFieldId = useId();
-  const setLists = useSetBookLists(bookId);
   const [listIds, setListIds] = useState(initialListIds);
   const [drafts, setDrafts] = useState<ListDraft[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -108,19 +154,15 @@ function BookListMembershipForm({
   const listIdsLimit = BOOK_LIST_IDS_MAX - retainedListIds.length;
   const atMax = listIds.length + drafts.length >= listIdsLimit;
   const atDraftsMax = drafts.length >= BOOK_NEW_LISTS_MAX;
-  const isSubmitting = setLists.isPending;
+  const initialIdSet = new Set(initialListIds);
+  const hasChanges =
+    drafts.length > 0 ||
+    listIds.length !== initialIdSet.size ||
+    listIds.some((id) => !initialIdSet.has(id));
 
   function handleConfirm() {
-    setLists.mutate(
-      { listIds: [...retainedListIds, ...listIds], newLists: drafts },
-      {
-        onError: () => toast.error(tToast("error")),
-        onSuccess: () => {
-          toast.success(tToast("listsUpdated"));
-          onClose();
-        },
-      },
-    );
+    if (!hasChanges) return;
+    onSave({ listIds: [...retainedListIds, ...listIds], newLists: drafts });
   }
 
   return (
@@ -128,6 +170,7 @@ function BookListMembershipForm({
       <div className="flex flex-col gap-3">
         <Label htmlFor={listFieldId}>{t("listsLabel")}</Label>
         <Multiselect
+          disabled={isSaving}
           emptyText={t("empty")}
           id={listFieldId}
           onValueChange={(next) => {
@@ -151,7 +194,7 @@ function BookListMembershipForm({
 
         <Button
           className="self-start"
-          disabled={atMax || atDraftsMax}
+          disabled={atMax || atDraftsMax || isSaving}
           onClick={() => setCreateOpen(true)}
           size="sm"
           type="button"
@@ -163,10 +206,10 @@ function BookListMembershipForm({
       </div>
 
       <DialogFooter>
-        <Button disabled={isSubmitting} onClick={onClose} variant="secondary">
+        <Button disabled={isSaving} onClick={onClose} variant="secondary">
           {t("cancel")}
         </Button>
-        <Button loading={isSubmitting} onClick={handleConfirm}>
+        <Button disabled={!hasChanges} loading={isSaving} onClick={handleConfirm}>
           {t("save")}
         </Button>
       </DialogFooter>

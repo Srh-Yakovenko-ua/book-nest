@@ -105,6 +105,7 @@ const summaryCards: SummaryCard[] = [
 ];
 
 const noopActions: LibraryActions = {
+  isBookPending: () => false,
   onAddTags: async () => ({ affected: 0 }),
   onAddToList: async () => ({ affected: 0 }),
   onAddToQueue: async () => ({ affected: 0 }),
@@ -112,7 +113,7 @@ const noopActions: LibraryActions = {
   onChangeReadingStatus: async () => ({ affected: 0 }),
   onDelete: async () => ({ affected: 0 }),
   onEdit: () => {},
-  onRemoveFromQueue: async () => {},
+  onRemoveFromQueue: async () => true,
   onSetFavorite: async () => ({ affected: 0 }),
   onToggleFavorite: () => {},
 };
@@ -244,7 +245,11 @@ export const WithCardMenu: Story = {
     if (firstTrigger === undefined) throw new Error("expected a card menu trigger");
     await userEvent.click(firstTrigger);
     const menu = within(document.body);
-    await waitFor(() => expect(menu.getByRole("menuitem", { name: "Видалити" })).toBeVisible());
+    await waitFor(() =>
+      expect(
+        menu.getByRole("menuitem", { name: messages.books.library.actions.delete }),
+      ).toBeVisible(),
+    );
   },
 };
 

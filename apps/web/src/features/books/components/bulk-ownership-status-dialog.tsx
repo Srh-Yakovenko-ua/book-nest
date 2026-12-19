@@ -17,7 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ownershipStatuses } from "@/lib/book-status";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 import type { BulkOwnershipSkipReason } from "../model/bulk-ownership-eligibility";
 
@@ -91,7 +91,14 @@ export function BulkOwnershipStatusDialog({
 
   return (
     <Dialog onOpenChange={(next) => !isSubmitting && onOpenChange(next)} open={open}>
-      <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+      <DialogContent
+        aria-busy={isSubmitting}
+        className="sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          keepFocusInDialogWhileDisabled(event);
+          focusFirstDialogField(event);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("bulkDescription", { count: bookCount })}</DialogDescription>

@@ -259,6 +259,9 @@ beforeEach(() => {
     if (method === "GET" && url.pathname === "/api/books/book-1") {
       return json({ ...BOOK, notesCount: 0, quotesCount: 1 });
     }
+    if (method === "DELETE" && url.pathname.startsWith("/api/books/book-1/quotes/")) {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -564,6 +567,58 @@ describe("BookQuotesTab add quote", () => {
     const dialog = await screen.findByRole("dialog", { name: COPY.addQuote });
     expect(within(dialog).getByRole("group", { name: "Книга" })).toHaveTextContent(BOOK.title);
     expect(within(dialog).queryByRole("combobox", { name: /Книга/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("BookQuotesTab quote deletion", () => {
+  function wasDeleted(quoteId: string): boolean {
+    return requests(`/api/books/book-1/quotes/${quoteId}`).length > 0;
+  }
+
+  function serveUntilDeleted(quotes: QuoteView[]) {
+    respondToList = () => json(quotesPage(quotes.filter((quote) => !wasDeleted(quote.id))));
+  }
+
+  async function deleteQuoteIn(card: HTMLElement) {
+    await userEvent.click(
+      within(card).getByRole("button", { name: messages.quotes.actions.menuLabel }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: messages.quotes.actions.delete }),
+    );
+    const confirmation = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: messages.quotes.delete.confirm }),
+    );
+  }
+
+  it("moves focus to the section heading when the only quote is deleted", async () => {
+    serveUntilDeleted([makeQuote({ text: QUOTE_TEXT })]);
+    renderTab();
+
+    await deleteQuoteIn(await screen.findByRole("article"));
+
+    await waitFor(() => expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: COPY.tabHeading })).toHaveFocus(),
+    );
+  });
+
+  it("moves focus to the next quote's first control when a quote with a neighbour is deleted", async () => {
+    serveUntilDeleted([
+      makeQuote({ id: "quote-1", text: "Перша цитата" }),
+      makeQuote({ id: "quote-2", isFavorite: true, text: "Друга цитата" }),
+    ]);
+    renderTab();
+    const [deletedCard] = await screen.findAllByRole("article");
+    if (deletedCard === undefined) throw new Error("no quote card");
+
+    await deleteQuoteIn(deletedCard);
+
+    await waitFor(() => expect(screen.queryByText("Перша цитата")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.quotes.favorite.remove })).toHaveFocus(),
+    );
   });
 });
 

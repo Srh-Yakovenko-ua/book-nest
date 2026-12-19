@@ -1,5 +1,6 @@
 import { defaultUserProfileSettings } from "@app/shared";
 import { parseISO } from "date-fns";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -31,6 +32,7 @@ const book = makeBookView({
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let profileTimeZone: string = defaultUserProfileSettings.timezone;
+let respondToProgress: () => Promise<Response> | Response;
 
 function dateTriggerName(day: string) {
   return `${reading.updateDialog.updateDate}, ${day}`;
@@ -44,16 +46,21 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function progressPayload(): unknown {
-  const call = fetchMock.mock.calls.find(
+  const [call] = progressPosts();
+  return call === undefined ? undefined : JSON.parse(String(call[1]?.body));
+}
+
+function progressPosts() {
+  return fetchMock.mock.calls.filter(
     ([url, init]) =>
       String(url).includes(`/api/books/${book.id}/reading-progress`) &&
       (init?.method ?? "GET").toUpperCase() === "POST",
   );
-  return call === undefined ? undefined : JSON.parse(String(call[1]?.body));
 }
 
 beforeEach(() => {
   profileTimeZone = defaultUserProfileSettings.timezone;
+  respondToProgress = () => jsonResponse({ message: SERVER_MESSAGE }, 422);
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -64,7 +71,7 @@ beforeEach(() => {
         jsonResponse({ ...defaultUserProfileSettings, timezone: profileTimeZone }),
       );
     if (url.includes(`/api/books/${book.id}/reading-progress`) && method === "POST")
-      return Promise.resolve(jsonResponse({ message: SERVER_MESSAGE }, 422));
+      return Promise.resolve(respondToProgress());
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
 });
@@ -117,5 +124,75 @@ describe("UpdateReadingProgressDialog date in the profile time zone", () => {
     );
 
     expect(await screen.findByRole("button", { name: /16-е листопада 2026/ })).toBeDisabled();
+  });
+});
+
+describe("UpdateReadingProgressDialog busy state", () => {
+  it("marks the dialog busy while the save is held and clears it once the rejected save returns", async () => {
+    let releaseProgress: (response: Response) => void = () => undefined;
+    respondToProgress = () =>
+      new Promise<Response>((resolve) => {
+        releaseProgress = resolve;
+      });
+    renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
+    const dialog = screen.getByRole("dialog", { name: reading.updateDialog.title });
+
+    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await waitFor(() => expect(progressPayload()).toBeDefined());
+
+    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "true"));
+
+    await act(async () => {
+      releaseProgress(jsonResponse({ message: SERVER_MESSAGE }, 422));
+    });
+
+    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "false"));
+  });
+
+  it("reopens without the busy state after the dialog was cancelled mid-save", async () => {
+    respondToProgress = () => new Promise<Response>(() => undefined);
+    const onOpenChange = vi.fn();
+    const { rerender } = renderWithProviders(
+      <UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open />,
+    );
+    const dialog = screen.getByRole("dialog", { name: reading.updateDialog.title });
+    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "true"));
+
+    await userEvent.click(screen.getByRole("button", { name: messages.books.actions.cancel }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    rerender(<UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open={false} />);
+    rerender(<UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open />);
+
+    const reopened = await screen.findByRole("dialog", { name: reading.updateDialog.title });
+    expect(reopened).toHaveAttribute("aria-busy", "false");
+  });
+});
+
+describe("UpdateReadingProgressDialog repeated submit", () => {
+  it("sends one progress update when the save is double-clicked before it settles", async () => {
+    respondToProgress = () => new Promise<Response>(() => undefined);
+    const user = userEvent.setup({ delay: null });
+    renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
+    const submit = screen.getByRole("button", { name: reading.updateDialog.submit });
+
+    await user.dblClick(submit);
+    await waitFor(() => expect(progressPosts()).toHaveLength(1));
+    await waitFor(() => expect(submit).toBeDisabled());
+
+    expect(progressPosts()).toHaveLength(1);
+  });
+
+  it("sends the progress update again when the save is retried after a 500", async () => {
+    respondToProgress = () => jsonResponse({ message: "Internal server error" }, 500);
+    renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
+    const submit = screen.getByRole("button", { name: reading.updateDialog.submit });
+
+    await userEvent.click(submit);
+    expect(await screen.findByText(reading.errors.generic)).toBeInTheDocument();
+    await waitFor(() => expect(submit).toBeEnabled());
+    await userEvent.click(submit);
+
+    await waitFor(() => expect(progressPosts()).toHaveLength(2));
   });
 });

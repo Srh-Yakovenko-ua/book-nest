@@ -44,6 +44,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -312,6 +313,10 @@ export class BooksController {
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: UpdateBookInputDto })
+  @ApiConflictResponse({
+    description:
+      "A reading status change would clear a rating or impression missing from confirmedLosses",
+  })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOkResponse({ description: "The updated book", type: BookViewDto })
   @ApiOperation({ summary: "Update a book in the current user library" })

@@ -14,20 +14,32 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 import type { QueueRemovalConfirm } from "../model/use-remove-from-queue-with-undo";
 
-export function QueueRemovalConfirmDialog({ onCancel, onConfirm, open }: QueueRemovalConfirm) {
+export function QueueRemovalConfirmDialog({
+  isPending,
+  onCancel,
+  onCloseAutoFocus,
+  onConfirm,
+  open,
+}: QueueRemovalConfirm & { onCloseAutoFocus?: (event: Event) => void }) {
   const t = useTranslations("readingQueue.remove.confirm");
 
   return (
     <AlertDialog
       onOpenChange={(next) => {
-        if (!next) onCancel();
+        if (!next && !isPending) onCancel();
       }}
       open={open}
     >
-      <AlertDialogContent size="sm">
+      <AlertDialogContent
+        aria-busy={isPending}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
+        size="sm"
+      >
         <AlertDialogHeader>
           <AlertDialogMedia>
             <UiIcon name="x-circle" size={24} />
@@ -36,9 +48,16 @@ export function QueueRemovalConfirmDialog({ onCancel, onConfirm, open }: QueueRe
           <AlertDialogDescription>{t("description")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} variant="destructive">
-            {t("confirm")}
+          <AlertDialogCancel disabled={isPending}>{t("cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={isPending}
+            onClick={(event) => {
+              event.preventDefault();
+              onConfirm();
+            }}
+            variant="destructive"
+          >
+            {isPending ? t("removing") : t("confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -1,6 +1,10 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+import type { KeyboardEvent, PointerEvent } from "react";
+
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -12,21 +16,30 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+type OpenFromBar = (opener: Nullable<HTMLElement>) => void;
+
+const BULK_BAR_CONTROL = {
+  busy: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+  menuOpeningKeys: new Set([" ", "ArrowDown", "Enter"]),
+} as const;
+
 type LibraryBulkBarProps = {
+  busy: boolean;
   count: number;
   disabled: boolean;
   onAddFavorite: () => void;
-  onAddTags: () => void;
-  onAddToList: () => void;
-  onAddToQueue: () => void;
-  onChangeOwnership: () => void;
-  onChangeReadingStatus: () => void;
+  onAddTags: OpenFromBar;
+  onAddToList: OpenFromBar;
+  onAddToQueue: OpenFromBar;
+  onChangeOwnership: OpenFromBar;
+  onChangeReadingStatus: OpenFromBar;
   onClear: () => void;
-  onDelete: () => void;
+  onDelete: OpenFromBar;
   onRemoveFavorite: () => void;
 };
 
 export function LibraryBulkBar({
+  busy,
   count,
   disabled,
   onAddFavorite,
@@ -40,6 +53,28 @@ export function LibraryBulkBar({
   onRemoveFavorite,
 }: LibraryBulkBarProps) {
   const t = useTranslations("books.library.bulk");
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const dialogAfterMenuRef = useRef<Nullable<OpenFromBar>>(null);
+
+  function openDialogOnceMenuCloses(open: OpenFromBar) {
+    dialogAfterMenuRef.current = open;
+  }
+
+  function keepMenuClosedOnPointerWhileBusy(event: PointerEvent<HTMLButtonElement>) {
+    if (busy) event.preventDefault();
+  }
+
+  function keepMenuClosedOnKeyWhileBusy(event: KeyboardEvent<HTMLButtonElement>) {
+    if (busy && BULK_BAR_CONTROL.menuOpeningKeys.has(event.key)) event.preventDefault();
+  }
+
+  function openDialogInsteadOfTriggerFocus(event: Event) {
+    const open = dialogAfterMenuRef.current;
+    if (open === null) return;
+    dialogAfterMenuRef.current = null;
+    event.preventDefault();
+    open(moreTriggerRef.current);
+  }
 
   return (
     <div className="sticky inset-x-0 bottom-3 z-30 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-bottom-3">
@@ -62,32 +97,68 @@ export function LibraryBulkBar({
         </div>
 
         <div className="-mx-1 flex flex-wrap items-center gap-1.5 px-1 sm:flex-nowrap">
-          <Button disabled={disabled} onClick={onAddToList} size="sm" variant="secondary">
+          <Button
+            aria-disabled={busy || undefined}
+            className={BULK_BAR_CONTROL.busy}
+            disabled={disabled}
+            onClick={(event) => onAddToList(event.currentTarget)}
+            size="sm"
+            variant="secondary"
+          >
             <UiIcon name="list" size={16} />
             {t("addToList")}
           </Button>
-          <Button disabled={disabled} onClick={onAddToQueue} size="sm" variant="secondary">
+          <Button
+            aria-disabled={busy || undefined}
+            className={BULK_BAR_CONTROL.busy}
+            disabled={disabled}
+            onClick={(event) => onAddToQueue(event.currentTarget)}
+            size="sm"
+            variant="secondary"
+          >
             <UiIcon name="bookmark" size={16} />
             {t("addToQueue")}
           </Button>
-          <Button disabled={disabled} onClick={onChangeReadingStatus} size="sm" variant="secondary">
+          <Button
+            aria-disabled={busy || undefined}
+            className={BULK_BAR_CONTROL.busy}
+            disabled={disabled}
+            onClick={(event) => onChangeReadingStatus(event.currentTarget)}
+            size="sm"
+            variant="secondary"
+          >
             <UiIcon name="swap" size={16} />
             {t("changeReadingStatus")}
           </Button>
 
           <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={disabled}>
-              <Button size="sm" variant="secondary">
+            <DropdownMenuTrigger
+              asChild
+              disabled={disabled}
+              onKeyDown={keepMenuClosedOnKeyWhileBusy}
+              onPointerDown={keepMenuClosedOnPointerWhileBusy}
+            >
+              <Button
+                aria-disabled={busy || undefined}
+                className={BULK_BAR_CONTROL.busy}
+                ref={moreTriggerRef}
+                size="sm"
+                variant="secondary"
+              >
                 <UiIcon name="more" size={16} />
                 {t("more")}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onSelect={onChangeOwnership}>
+            <DropdownMenuContent
+              align="end"
+              className="w-56"
+              onCloseAutoFocus={openDialogInsteadOfTriggerFocus}
+            >
+              <DropdownMenuItem onSelect={() => openDialogOnceMenuCloses(onChangeOwnership)}>
                 <UiIcon name="package" size={16} />
                 {t("changeOwnership")}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onAddTags}>
+              <DropdownMenuItem onSelect={() => openDialogOnceMenuCloses(onAddTags)}>
                 <UiIcon name="tag" size={16} />
                 {t("addTags")}
               </DropdownMenuItem>
@@ -103,7 +174,14 @@ export function LibraryBulkBar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <Button disabled={disabled} onClick={onDelete} size="sm" variant="destructive">
+          <Button
+            aria-disabled={busy || undefined}
+            className={BULK_BAR_CONTROL.busy}
+            disabled={disabled}
+            onClick={(event) => onDelete(event.currentTarget)}
+            size="sm"
+            variant="destructive"
+          >
             <UiIcon name="trash" size={16} />
             {t("delete")}
           </Button>

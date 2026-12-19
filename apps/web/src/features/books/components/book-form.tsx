@@ -5,8 +5,10 @@ import type {
   BookView,
   OwnershipStatus,
   PublisherDuplicateCandidate,
+  ReadingLossField,
   ReadingStatus,
   TagColor,
+  UpdateBookInput,
 } from "@app/shared";
 
 import {
@@ -21,7 +23,7 @@ import {
 } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -90,6 +92,7 @@ import {
   UpdateBookFormSchema,
 } from "../model/create-book-form";
 import { buildQueuePriorityPayload } from "../model/queue-priority";
+import { readingLossesToConfirm, unconfirmedReadingLosses } from "../model/reading-loss-conflict";
 import { BASIC_INFO_FIELDS } from "../model/section-completeness";
 import {
   resolveSeriesGenresSuggestion,
@@ -132,6 +135,11 @@ type PendingDiscard = {
 type PublisherSubmitGate =
   { kind: "blocked" } | { kind: "ready" } | { kind: "resolved"; publisherId: string };
 
+type UpdateSubmission = {
+  dedicationEntered: boolean;
+  payload: UpdateBookInput;
+};
+
 const LOAN_PERSON_FIELD_PATHS = ["loanInfo.loanContactId", "loanInfo.personName"] as const;
 
 const PUBLISHER_FIELD = {
@@ -153,6 +161,7 @@ export function BookForm(props: BookFormProps) {
   const t = useTranslations("books");
   const tDedications = useTranslations("dedications");
   const tDiscardChanges = useTranslations("common.discardChanges");
+  const format = useFormatter();
   const router = useRouter();
   const searchParams = useSearchParams();
   const focusDedication = searchParams.get("focus") === "dedication";
@@ -711,20 +720,9 @@ export function BookForm(props: BookFormProps) {
     }
 
     if (props.mode === "edit") {
-      updateBook.mutate(payload, {
-        onError: (error) => handleMutationError(error),
-        onSuccess: () => {
-          clearBookFormDraft(draftKey);
-          if (fromDedications) {
-            const dedicationEntered =
-              typeof values.dedication === "string" && values.dedication.trim() !== "";
-            if (dedicationEntered) toast.success(tDedications("added"));
-            router.push("/dedications");
-            return;
-          }
-          toast.success(t("submit.editSuccess"));
-          router.push(`/books/${bookId}`);
-        },
+      submitUpdate({
+        dedicationEntered: typeof values.dedication === "string" && values.dedication.trim() !== "",
+        payload,
       });
       return;
     }
@@ -746,6 +744,53 @@ export function BookForm(props: BookFormProps) {
       },
     });
   });
+
+  function submitUpdate({ dedicationEntered, payload }: UpdateSubmission) {
+    updateBook.mutate(payload, {
+      onError: (error) => {
+        const unconfirmed = unconfirmedReadingLosses(error);
+        if (unconfirmed === null) {
+          handleMutationError(error);
+          return;
+        }
+        requestReadingLossConfirmation({
+          dedicationEntered,
+          losses: readingLossesToConfirm({
+            alreadyConfirmed: payload.confirmedLosses ?? [],
+            unconfirmed,
+          }),
+          payload,
+        });
+      },
+      onSuccess: () => {
+        clearBookFormDraft(draftKey);
+        if (fromDedications) {
+          if (dedicationEntered) toast.success(tDedications("added"));
+          router.push("/dedications");
+          return;
+        }
+        toast.success(t("submit.editSuccess"));
+        router.push(`/books/${bookId}`);
+      },
+    });
+  }
+
+  function requestReadingLossConfirmation({
+    dedicationEntered,
+    losses,
+    payload,
+  }: UpdateSubmission & { losses: ReadingLossField[] }) {
+    const fields = format.list(
+      losses.map((field) => t(`editConfirm.readingLoss.fields.${field}`)),
+      { type: "conjunction" },
+    );
+    setPendingDiscard({
+      apply: () =>
+        submitUpdate({ dedicationEntered, payload: { ...payload, confirmedLosses: losses } }),
+      description: t("editConfirm.readingLoss.description", { fields }),
+      title: t("editConfirm.readingLoss.title"),
+    });
+  }
 
   function handleMutationError(error: unknown) {
     if (error instanceof ApiError && error.code === PUBLISHER_NAME_ERROR_CODES.ambiguousName) {

@@ -9,7 +9,7 @@ import type {
 } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { assertNever } from "@/lib/assert-never";
 
@@ -47,9 +47,12 @@ export function BookActionDialogs({
   onClose,
   pending,
 }: BookActionDialogsProps) {
+  const applying = useRef<Nullable<{ attempt: Promise<void>; pending: PendingBookAction }>>(null);
+
   if (pending === null) return null;
 
-  const { target } = pending;
+  const action = pending;
+  const { target } = action;
 
   function closeOnDismiss(open: boolean) {
     if (!open) onClose();
@@ -59,11 +62,20 @@ export function BookActionDialogs({
     if (isSelectionTarget(target)) onClearSelection();
   }
 
-  async function apply(run: RunOnTarget) {
+  function apply(run: RunOnTarget): Promise<void> {
+    const inFlight = applying.current;
+    if (inFlight !== null && inFlight.pending === action) return inFlight.attempt;
     const bookIds = targetBookIds(target);
-    const result = await run(bookIds);
-    const outcome = bulkActionOutcome({ requested: bookIds.length, result });
-    if (outcome === "all") clearProcessedSelection();
+    const attempt = run(bookIds)
+      .then((result) => {
+        const outcome = bulkActionOutcome({ requested: bookIds.length, result });
+        if (outcome === "all") clearProcessedSelection();
+      })
+      .finally(() => {
+        if (applying.current?.attempt === attempt) applying.current = null;
+      });
+    applying.current = { attempt, pending: action };
+    return attempt;
   }
 
   switch (pending.type) {
@@ -78,7 +90,12 @@ export function BookActionDialogs({
     case "list":
       if (target.kind === "single") {
         return (
-          <BookListMembershipDialog bookId={target.bookId} onOpenChange={closeOnDismiss} open />
+          <BookListMembershipDialog
+            bookId={target.bookId}
+            onOpenChange={closeOnDismiss}
+            onSuccess={clearProcessedSelection}
+            open
+          />
         );
       }
       return (
@@ -115,19 +132,16 @@ export function BookActionDialogs({
         <SingleBookQueueDialog
           bookId={pending.target.bookId}
           onClose={onClose}
+          onSuccess={clearProcessedSelection}
           title={pending.target.title}
         />
       );
     case "queueRemoval": {
       const { bookId } = pending.target;
       return (
-        <QueueRemovalConfirmDialog
-          onCancel={onClose}
-          onConfirm={() => {
-            void actions.onRemoveFromQueue(bookId);
-            onClose();
-          }}
-          open
+        <PendingQueueRemovalDialog
+          onClose={onClose}
+          onConfirm={() => actions.onRemoveFromQueue(bookId)}
         />
       );
     }
@@ -220,6 +234,40 @@ function PendingDeleteDialog({
       }}
       open
       title={target.kind === "single" ? tConfirm("title") : t("deleteTitle")}
+    />
+  );
+}
+
+function PendingQueueRemovalDialog({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: () => Promise<boolean>;
+}) {
+  const removing = useRef(false);
+  const [isRemoving, setIsRemoving] = useState(false);
+
+  return (
+    <QueueRemovalConfirmDialog
+      isPending={isRemoving}
+      onCancel={() => {
+        if (!removing.current) onClose();
+      }}
+      onConfirm={() => {
+        if (removing.current) return;
+        removing.current = true;
+        setIsRemoving(true);
+        void onConfirm()
+          .then((removed) => {
+            if (removed) onClose();
+          })
+          .finally(() => {
+            removing.current = false;
+            setIsRemoving(false);
+          });
+      }}
+      open
     />
   );
 }

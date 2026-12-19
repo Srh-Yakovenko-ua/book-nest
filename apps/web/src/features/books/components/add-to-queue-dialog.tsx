@@ -4,6 +4,7 @@ import type { BookView } from "@app/shared";
 import type { FormEvent } from "react";
 
 import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -17,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Link } from "@/i18n/navigation";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 import {
   useAddToReadingQueue,
@@ -37,6 +38,8 @@ type AddToQueueDialogContext = "detail" | "list";
 type AddToQueueDialogProps = {
   book: BookView;
   context?: AddToQueueDialogContext;
+  onAdded?: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
@@ -44,20 +47,33 @@ type AddToQueueDialogProps = {
 export function AddToQueueDialog({
   book,
   context = "list",
+  onAdded,
+  onCloseAutoFocus,
   onOpenChange,
   open,
 }: AddToQueueDialogProps) {
   const removal = useRemoveFromQueueWithUndo();
+  const [isSaving, setIsSaving] = useState(false);
 
   return (
     <>
       <Dialog onOpenChange={onOpenChange} open={open}>
-        <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+        <DialogContent
+          aria-busy={isSaving}
+          className="sm:max-w-md"
+          onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={(event) => {
+            keepFocusInDialogWhileDisabled(event);
+            focusFirstDialogField(event);
+          }}
+        >
           {open ? (
             <AddToQueueForm
               book={book}
               context={context}
+              onAdded={onAdded}
               onDone={() => onOpenChange(false)}
+              onPendingChange={setIsSaving}
               onRemove={() => removal.request({ book, onProceed: () => onOpenChange(false) })}
             />
           ) : null}
@@ -71,12 +87,16 @@ export function AddToQueueDialog({
 function AddToQueueForm({
   book,
   context,
+  onAdded,
   onDone,
+  onPendingChange,
   onRemove,
 }: {
   book: BookView;
   context: AddToQueueDialogContext;
+  onAdded?: () => void;
   onDone: () => void;
+  onPendingChange: (isPending: boolean) => void;
   onRemove: () => void;
 }) {
   const t = useTranslations("books.details.queue.addDialog");
@@ -96,9 +116,11 @@ function AddToQueueForm({
   const reorder = useReorderReadingQueue();
   const isMove = form.mode === "move";
   const isBusy = queue.isPending || add.isPending || reorder.isPending;
+  const inFlight = useRef(false);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current || isBusy) return;
     if (isMove) return submitMove();
     submitAdd();
   }
@@ -106,28 +128,45 @@ function AddToQueueForm({
   function submitAdd() {
     const input = form.buildInput(book.id);
     if (input === null) return;
-    add.mutate(input, {
-      onError: (error) => toast.error(tAdd(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
-      onSuccess: (view) => {
-        const position = queuePositionOf({ bookId: book.id, view });
-        toast.success(
-          position === null ? tAdd("successToast") : tAdd("successToastPosition", { position }),
-        );
-        onDone();
-      },
-    });
+    inFlight.current = true;
+    onPendingChange(true);
+    void add
+      .mutateAsync(input)
+      .then(
+        (view) => {
+          const position = queuePositionOf({ bookId: book.id, view });
+          toast.success(
+            position === null ? tAdd("successToast") : tAdd("successToastPosition", { position }),
+          );
+          onAdded?.();
+          onDone();
+        },
+        (error: unknown) => toast.error(tAdd(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
+      )
+      .finally(() => {
+        inFlight.current = false;
+        onPendingChange(false);
+      });
   }
 
   function submitMove() {
     const order = form.buildOrder();
     if (order === null) return;
-    reorder.mutate(order, {
-      onError: () => toast.error(tQueue("reorder.error")),
-      onSuccess: () => {
-        toast.success(t("moveToast"));
-        onDone();
-      },
-    });
+    inFlight.current = true;
+    onPendingChange(true);
+    void reorder
+      .mutateAsync(order)
+      .then(
+        () => {
+          toast.success(t("moveToast"));
+          onDone();
+        },
+        () => toast.error(tQueue("reorder.error")),
+      )
+      .finally(() => {
+        inFlight.current = false;
+        onPendingChange(false);
+      });
   }
 
   return (

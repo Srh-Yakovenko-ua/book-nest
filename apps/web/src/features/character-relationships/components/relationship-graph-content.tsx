@@ -15,9 +15,9 @@ import { resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { useRelationshipGraph } from "../api/use-relationship-graph";
 import type { useRelationshipGraphLayout } from "../api/use-relationship-graph-layout";
-import type { RelationshipGraphCanvasProps } from "./relationship-graph-canvas";
+import type { RelationshipGraphCameraScopeProps } from "./relationship-graph-camera-scope";
 
-import { RelationshipGraphCanvasLazy } from "./relationship-graph-canvas-lazy";
+import { RelationshipGraphCameraScope } from "./relationship-graph-camera-scope";
 import { RelationshipsErrorState } from "./relationships-error-state";
 
 const GRAPH_FRAME =
@@ -35,8 +35,9 @@ type RelationshipGraphContentBodyProps = Omit<
 };
 
 type RelationshipGraphContentProps = {
-  canvas: Omit<RelationshipGraphCanvasProps, "graph" | "savedLayout">;
+  canvas: RelationshipGraphCameraScopeProps["canvas"];
   canvasKey: string;
+  criteriaKey: string;
   graph: ReturnType<typeof useRelationshipGraph>;
   hasFilters: boolean;
   layout: ReturnType<typeof useRelationshipGraphLayout>["layout"];
@@ -84,13 +85,10 @@ export function RelationshipGraphContent({
   );
 }
 
-function graphNodeSignature(graph: CharacterGraphView): string {
-  return graph.nodes.map((node) => node.id).join(" ");
-}
-
 function RelationshipGraphContentBody({
   canvas,
   canvasKey,
+  criteriaKey,
   graph,
   onClearFilters,
   preview,
@@ -140,11 +138,12 @@ function RelationshipGraphContentBody({
     case "ready":
       return (
         <div aria-label={t("canvasLabel")} className={GRAPH_FRAME} role="group">
-          <RelationshipGraphCanvasLazy
-            {...canvas}
+          <RelationshipGraphCameraScope
+            canvas={canvas}
             graph={view.graph}
-            key={`${graphNodeSignature(view.graph)}:${view.graph.clusterBy ?? ""}:${canvasKey}`}
+            key={`${view.graph.clusterBy ?? ""}:${canvasKey}`}
             savedLayout={view.savedLayout}
+            shownCriteriaKey={graph.isPlaceholderData ? null : criteriaKey}
           />
           {preview}
         </div>

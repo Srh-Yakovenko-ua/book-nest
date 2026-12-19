@@ -2,7 +2,9 @@ import "@testing-library/jest-dom/vitest";
 import type { BookView } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { READING_QUEUE_ERROR_CODES } from "@app/shared";
 import { act } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -18,10 +20,21 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
+vi.mock("sonner", () => ({
+  toast: Object.assign(vi.fn(), {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  }),
+}));
+
 const add = messages.readingQueue.add;
 const addDialog = messages.books.details.queue.addDialog;
 const item = messages.readingQueue.item;
 const fetchMock = vi.fn();
+const onAdded = vi.fn();
+const onOpenChange = vi.fn();
 
 let resolveQueue: (response: Response) => void;
 
@@ -49,7 +62,13 @@ function queueView(items: { book: BookView; position: number }[]) {
 
 function renderDialog(book: BookView, context: "detail" | "list" = "list") {
   return renderWithProviders(
-    <AddToQueueDialog book={book} context={context} onOpenChange={vi.fn()} open />,
+    <AddToQueueDialog
+      book={book}
+      context={context}
+      onAdded={onAdded}
+      onOpenChange={onOpenChange}
+      open
+    />,
   );
 }
 
@@ -166,5 +185,169 @@ describe("AddToQueueDialog removal in move mode", () => {
 
     await waitFor(() => expect(deleteRequests()).toHaveLength(1));
     expect(String(deleteRequests()[0]?.[0])).toContain("book-1");
+  });
+});
+
+describe("AddToQueueDialog completion", () => {
+  const book = makeBookView({
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    isInReadingQueue: false,
+    title: "Хрещений батько",
+  });
+  const queuedBook = makeBookView({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Дюна" });
+  const queueAfterAdd = queueView([
+    { book: queuedBook, position: 1 },
+    { book, position: 2 },
+  ]);
+
+  let releaseAdd: (response: Response) => void;
+  let respondToAdd: () => Promise<Response> | Response;
+
+  async function readySubmitButton(name: string) {
+    const submit = await screen.findByRole("button", { name });
+    await waitFor(() => expect(submit).toBeEnabled());
+    return submit;
+  }
+
+  function routeQueue(items: { book: BookView; position: number }[]) {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input), "http://localhost");
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (pathname === "/api/reading-queue" && method === "GET")
+        return Promise.resolve(jsonResponse(queueView(items)));
+      if (pathname === "/api/reading-queue" && method === "POST")
+        return Promise.resolve(respondToAdd());
+      if (pathname === "/api/reading-queue/reorder" && method === "PUT")
+        return Promise.resolve(jsonResponse(queueAfterAdd));
+      return Promise.reject(new Error(`unexpected ${method} ${pathname}`));
+    });
+  }
+
+  function writeRequests(): { body: unknown; method: string; path: string }[] {
+    return fetchMock.mock.calls
+      .filter(([, init]) => String(init?.method ?? "GET").toUpperCase() !== "GET")
+      .map(([input, init]) => ({
+        body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+        method: String(init?.method).toUpperCase(),
+        path: new URL(String(input), "http://localhost").pathname,
+      }));
+  }
+
+  beforeEach(() => {
+    respondToAdd = () => jsonResponse(queueAfterAdd);
+  });
+
+  it("reports the book as added once after a successful add", async () => {
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+
+    await userEvent.click(await readySubmitButton(add.submit));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onAdded).toHaveBeenCalledOnce();
+    expect(writeRequests()).toEqual([
+      { body: { bookId: book.id, placement: "end" }, method: "POST", path: "/api/reading-queue" },
+    ]);
+  });
+
+  it("does not report the book as added when it only moves within the queue", async () => {
+    const movedBook = { ...book, isInReadingQueue: true };
+    routeQueue([
+      { book: movedBook, position: 1 },
+      { book: queuedBook, position: 2 },
+    ]);
+    renderDialog(movedBook);
+
+    await userEvent.click(await readySubmitButton(addDialog.move));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(writeRequests()).toEqual([
+      {
+        body: { order: [queuedBook.id, movedBook.id] },
+        method: "PUT",
+        path: "/api/reading-queue/reorder",
+      },
+    ]);
+  });
+
+  it("does not report the book as added when the queue already holds it", async () => {
+    respondToAdd = () =>
+      jsonResponse(
+        { code: READING_QUEUE_ERROR_CODES.ALREADY_QUEUED, message: "Book is already queued" },
+        409,
+      );
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+
+    await userEvent.click(await readySubmitButton(add.submit));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.duplicateToast));
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("sends one add request and reports the book once when submit is double-clicked", async () => {
+    respondToAdd = () =>
+      new Promise<Response>((resolve) => {
+        releaseAdd = resolve;
+      });
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+
+    await userEvent.dblClick(await readySubmitButton(add.submit));
+    await waitFor(() => expect(writeRequests()).toHaveLength(1));
+
+    await act(async () => {
+      releaseAdd(jsonResponse(queueAfterAdd));
+    });
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onAdded).toHaveBeenCalledOnce();
+    expect(writeRequests()).toHaveLength(1);
+  });
+
+  it("parks focus on the dialog while the add is held, then returns it to the submit button after a 500", async () => {
+    respondToAdd = () =>
+      new Promise<Response>((resolve) => {
+        releaseAdd = resolve;
+      });
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+    const dialog = screen.getByRole("dialog", { name: addDialog.title });
+
+    await userEvent.click(await readySubmitButton(add.submit));
+    await waitFor(() => expect(writeRequests()).toHaveLength(1));
+
+    await waitFor(() => expect(dialog).toHaveFocus());
+
+    await act(async () => {
+      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+    });
+
+    await waitFor(() => expect(screen.getByRole("button", { name: add.submit })).toHaveFocus());
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
+  });
+
+  it("marks the dialog busy while the add is held and clears it once the failed add returns", async () => {
+    respondToAdd = () =>
+      new Promise<Response>((resolve) => {
+        releaseAdd = resolve;
+      });
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+    const dialog = screen.getByRole("dialog", { name: addDialog.title });
+
+    await userEvent.click(await readySubmitButton(add.submit));
+    await waitFor(() => expect(writeRequests()).toHaveLength(1));
+
+    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "true"));
+
+    await act(async () => {
+      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+    });
+
+    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "false"));
   });
 });

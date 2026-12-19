@@ -48,6 +48,7 @@ afterEach(() => {
 });
 
 const seriesActions = {
+  addBookDialog: messages.series.addBookDialog,
   deleteDialog: messages.series.deleteDialog,
   details: messages.series.details,
 };
@@ -205,5 +206,37 @@ describe("SeriesDetailsView actions", () => {
       expect(screen.getByRole("button", { name: seriesActions.details.menu })).toHaveFocus(),
     );
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the hero menu when adding a book is cancelled", async () => {
+    const { addBookDialog } = seriesActions;
+    const searchOption = new RegExp(`^${addBookDialog.optionSearchTitle}`);
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+
+    await userEvent.click(screen.getByRole("button", { name: seriesActions.details.menu }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: seriesActions.details.addBook }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: addBookDialog.chooseTitle });
+    await userEvent.click(within(dialog).getByRole("button", { name: searchOption }));
+    await userEvent.click(within(dialog).getByRole("button", { name: addBookDialog.cancel }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: seriesActions.details.menu })).toHaveFocus(),
+    );
+  });
+
+  it("focuses the add-book dialog itself when it opens from the hero menu", async () => {
+    const { addBookDialog } = seriesActions;
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+
+    await userEvent.click(screen.getByRole("button", { name: seriesActions.details.menu }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: seriesActions.details.addBook }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: addBookDialog.chooseTitle });
+
+    await waitFor(() => expect(dialog).toHaveFocus());
   });
 });

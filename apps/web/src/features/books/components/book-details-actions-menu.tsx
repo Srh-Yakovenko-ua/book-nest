@@ -3,10 +3,11 @@
 import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,11 +43,20 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
   const deleteBook = useDeleteBook();
   const removeFromQueue = useRemoveFromQueueWithUndo();
   const queue = { queued: book.isInReadingQueue, status: book.readingStatus };
+  const isBusy = removeFromQueue.isPending || deleteBook.isPending;
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addQueueOpen, setAddQueueOpen] = useState(false);
+
+  function returnFocusToMenuTrigger(event: Event) {
+    event.preventDefault();
+    const trigger = menuTriggerRef.current;
+    if (deleteBook.isSuccess || trigger === null || !trigger.isConnected) return;
+    trigger.focus({ preventScroll: true });
+  }
 
   function onConfirmDelete() {
     deleteBook.mutate(book.id, {
@@ -64,8 +74,15 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={t("menu")} className={className} size="icon" variant="outline">
-            <UiIcon name="more" size={18} />
+          <Button
+            aria-busy={isBusy || undefined}
+            aria-label={t("menu")}
+            className={className}
+            ref={menuTriggerRef}
+            size="icon"
+            variant="outline"
+          >
+            {isBusy ? <Spinner /> : <UiIcon name="more" size={18} />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
@@ -78,22 +95,23 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
 
           <DropdownMenuSeparator />
 
-          <ReadingIntentMenuItem intent="editStatus" onOpen={() => setStatusOpen(true)} />
+          <ReadingIntentMenuItem
+            disabled={isBusy}
+            intent="editStatus"
+            onOpen={() => setStatusOpen(true)}
+          />
 
           <DropdownMenuSeparator />
 
           {canAddToQueue(queue) ? (
-            <DropdownMenuItem onSelect={() => setAddQueueOpen(true)}>
+            <DropdownMenuItem disabled={isBusy} onSelect={() => setAddQueueOpen(true)}>
               <UiIcon name="bookmark" size={16} />
               {t("addToQueue")}
             </DropdownMenuItem>
           ) : null}
 
           {canRemoveFromQueue(queue) ? (
-            <DropdownMenuItem
-              disabled={removeFromQueue.isPending}
-              onSelect={() => removeFromQueue.request({ book })}
-            >
+            <DropdownMenuItem disabled={isBusy} onSelect={() => removeFromQueue.request({ book })}>
               <UiIcon name="x-circle" size={16} />
               {t("removeFromQueue")}
             </DropdownMenuItem>
@@ -113,21 +131,36 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <ChangeReadingStatusDialog book={book} onOpenChange={setStatusOpen} open={statusOpen} />
+      <ChangeReadingStatusDialog
+        book={book}
+        onCloseAutoFocus={returnFocusToMenuTrigger}
+        onOpenChange={setStatusOpen}
+        open={statusOpen}
+      />
       <AddToQueueDialog
         book={book}
         context="detail"
+        onCloseAutoFocus={returnFocusToMenuTrigger}
         onOpenChange={setAddQueueOpen}
         open={addQueueOpen}
       />
-      <QueueRemovalConfirmDialog {...removeFromQueue.confirmDialog} />
-      <BookListMembershipDialog bookId={book.id} onOpenChange={setListOpen} open={listOpen} />
+      <QueueRemovalConfirmDialog
+        {...removeFromQueue.confirmDialog}
+        onCloseAutoFocus={returnFocusToMenuTrigger}
+      />
+      <BookListMembershipDialog
+        bookId={book.id}
+        onCloseAutoFocus={returnFocusToMenuTrigger}
+        onOpenChange={setListOpen}
+        open={listOpen}
+      />
       <DeleteBookDialog
         cancelLabel={tConfirm("cancel")}
         confirmLabel={tConfirm("confirm")}
         deletingLabel={tConfirm("deleting")}
         description={tConfirm("description", { title: book.title })}
         isDeleting={deleteBook.isPending}
+        onCloseAutoFocus={returnFocusToMenuTrigger}
         onConfirm={onConfirmDelete}
         onOpenChange={(open) => {
           if (!open && !deleteBook.isPending) setDeleteOpen(false);

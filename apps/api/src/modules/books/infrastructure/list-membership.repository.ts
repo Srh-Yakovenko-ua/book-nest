@@ -99,9 +99,9 @@ export class ListMembershipRepository {
   async appendMany(
     client: Prisma.TransactionClient,
     { bookIds, listId }: AppendManyInput,
-  ): Promise<number> {
+  ): Promise<string[]> {
     if (bookIds.length === 0) {
-      return 0;
+      return [];
     }
 
     const existing = await client.bookListItem.findMany({
@@ -111,7 +111,7 @@ export class ListMembershipRepository {
     const existingIds = new Set(existing.map((item) => item.bookId));
     const toAppend = bookIds.filter((bookId) => !existingIds.has(bookId));
     if (toAppend.length === 0) {
-      return 0;
+      return [];
     }
 
     const aggregate = await client.bookListItem.aggregate({
@@ -128,7 +128,7 @@ export class ListMembershipRepository {
       })),
     });
 
-    return toAppend.length;
+    return toAppend;
   }
 
   async applyPositions(

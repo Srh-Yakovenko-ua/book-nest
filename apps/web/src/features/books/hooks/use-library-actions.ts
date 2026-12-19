@@ -1,8 +1,9 @@
 "use client";
 
-import type { BulkActionResult } from "@app/shared";
+import type { BulkActionResult, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
@@ -29,7 +30,15 @@ type BulkFeedback = {
   success: (count: number) => string;
 };
 
-export function useLibraryActions(): LibraryActions {
+type FavoriteToggle = { id: string; isFavorite: boolean };
+
+type LibraryActionsOptions = {
+  onFavoriteToggled?: (toggle: FavoriteToggle) => void;
+};
+
+export function useLibraryActions({
+  onFavoriteToggled,
+}: LibraryActionsOptions = {}): LibraryActions {
   const t = useTranslations("books.library");
   const tResult = useTranslations("books.library.bulkResult");
   const router = useRouter();
@@ -43,6 +52,25 @@ export function useLibraryActions(): LibraryActions {
   const addToQueue = useBulkAddToReadingQueue();
   const removeFromQueue = useRemoveFromQueueWithUndo();
   const deleteBooks = useBulkDeleteBooks();
+  const heldBookIds = useRef(new Set<string>());
+  const [pendingBookIds, setPendingBookIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  function holdBooks(bookIds: readonly string[]): Nullable<() => void> {
+    const held = heldBookIds.current;
+    const ids = [...new Set(bookIds)];
+    if (ids.some((id) => held.has(id))) return null;
+    for (const id of ids) held.add(id);
+    setPendingBookIds(new Set(held));
+    return () => {
+      for (const id of ids) held.delete(id);
+      setPendingBookIds(new Set(held));
+    };
+  }
+
+  const announceFavoriteToggled =
+    onFavoriteToggled ??
+    (({ isFavorite }: FavoriteToggle) =>
+      toast.success(isFavorite ? t("toast.favoriteAdded") : t("toast.favoriteRemoved")));
 
   const changedFeedback = (success: (count: number) => string): BulkFeedback => ({
     partial: (counts) => tResult("partial", counts),
@@ -58,10 +86,14 @@ export function useLibraryActions(): LibraryActions {
     feedback: BulkFeedback;
     run: () => Promise<BulkActionResult>;
   }): Promise<BulkActionResult> {
-    const result = await run().catch((error: unknown) => {
-      toast.error(error instanceof ApiError ? tResult("rejected") : tResult("unknown"));
-      throw error;
-    });
+    const release = holdBooks(bookIds);
+    if (release === null) throw new Error("Another change to these books is still running");
+    const result = await run()
+      .catch((error: unknown) => {
+        toast.error(error instanceof ApiError ? tResult("rejected") : tResult("unknown"));
+        throw error;
+      })
+      .finally(release);
     const total = new Set(bookIds).size;
     const outcome = bulkActionOutcome({ requested: total, result });
     switch (outcome) {
@@ -80,6 +112,7 @@ export function useLibraryActions(): LibraryActions {
   }
 
   return {
+    isBookPending: (bookId) => pendingBookIds.has(bookId),
     onAddTags: (input) =>
       runBulk({
         bookIds: input.bookIds,
@@ -120,7 +153,11 @@ export function useLibraryActions(): LibraryActions {
         run: () => deleteBooks.mutateAsync(bookIds),
       }),
     onEdit: (bookId) => router.push(`/books/${bookId}/edit`),
-    onRemoveFromQueue: (id) => removeFromQueue.remove(id),
+    onRemoveFromQueue: async (id) => {
+      const release = holdBooks([id]);
+      if (release === null) return false;
+      return removeFromQueue.remove(id).finally(release);
+    },
     onSetFavorite: (input) =>
       runBulk({
         bookIds: input.bookIds,
@@ -131,14 +168,16 @@ export function useLibraryActions(): LibraryActions {
         ),
         run: () => setFavorite.mutateAsync(input),
       }),
-    onToggleFavorite: ({ id, isFavorite }) =>
-      toggleFavorite.mutate(
-        { id, isFavorite },
-        {
-          onError: () => toast.error(t("toast.error")),
-          onSuccess: () =>
-            toast.success(isFavorite ? t("toast.favoriteAdded") : t("toast.favoriteRemoved")),
-        },
-      ),
+    onToggleFavorite: ({ id, isFavorite }) => {
+      const release = holdBooks([id]);
+      if (release === null) return;
+      void toggleFavorite
+        .mutateAsync({ id, isFavorite })
+        .then(
+          () => announceFavoriteToggled({ id, isFavorite }),
+          () => toast.error(t("toast.error")),
+        )
+        .finally(release);
+    },
   };
 }

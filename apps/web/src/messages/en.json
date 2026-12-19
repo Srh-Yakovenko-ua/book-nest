@@ -213,7 +213,8 @@
         "title": "Remove from queue?",
         "description": "Priority settings will be lost",
         "cancel": "Cancel",
-        "confirm": "Remove from queue"
+        "confirm": "Remove from queue",
+        "removing": "Removing…"
       }
     },
     "reorder": {
@@ -1330,12 +1331,13 @@
       "actions": {
         "favorite": "Add to favorites",
         "unfavorite": "Remove from favorites",
+        "favoriteName": "In favorites: {title}",
         "edit": "Edit",
         "addToQueue": "Add to reading queue",
         "removeFromQueue": "Remove from reading queue",
         "addToList": "Add to list",
         "changeOwnership": "Change ownership status",
-        "delete": "Delete"
+        "delete": "Delete book"
       },
       "toast": {
         "favoriteAdded": "Added to favorites",
@@ -1948,6 +1950,14 @@
       "queue": {
         "title": "Remove the book from the queue?",
         "description": "The book will no longer appear in your reading queue. You can add it back later."
+      },
+      "readingLoss": {
+        "title": "Delete reading data?",
+        "description": "Nothing has been saved yet. The new reading status will permanently delete this book’s saved {fields}. Save anyway?",
+        "fields": {
+          "rating": "rating",
+          "impression": "impression"
+        }
       }
     },
     "cancelConfirm": {
@@ -2182,6 +2192,15 @@
           "lastPage": "Last page: {page}",
           "queueRemoval": "The book will be removed from your reading queue.",
           "contextChanged": "The book changed in the meantime. Close this window and open the action again.",
+          "conflict": {
+            "description": "The book changed while this window was open, so this change would also delete: {fields}. Nothing was saved. Load the current data and confirm the change again.",
+            "refresh": "Load current data",
+            "refreshed": "The form now shows the current book data. Resetting reading will now also delete: {fields}. Review the change and confirm it again.",
+            "fields": {
+              "rating": "rating",
+              "impression": "impression"
+            }
+          },
           "reset": {
             "cleared": "This will clear:",
             "currentPage": "Current page: {page}",

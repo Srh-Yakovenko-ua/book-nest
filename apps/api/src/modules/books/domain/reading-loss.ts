@@ -1,8 +1,13 @@
 import type { Nullable, ReadingLossField } from "@app/shared";
 
-import { ReadingLossFieldSchema } from "@app/shared";
+import { READING_STATUS_ERROR_CODES, ReadingLossFieldSchema } from "@app/shared";
 
 import type { ReadingChangePatch } from "../infrastructure/books.repository.js";
+
+import { ConflictError } from "../../../core/exceptions/errors.js";
+
+const UNCONFIRMED_LOSS_MESSAGE =
+  "This reading status change clears a saved rating or impression that was not confirmed";
 
 export type ProtectedReadingValues = {
   impression: Nullable<string>;
@@ -13,6 +18,23 @@ export type RequestedReadingValues = {
   impression?: Nullable<string>;
   rating?: Nullable<number>;
 };
+
+export function assertLossesConfirmed({
+  confirmed,
+  losses,
+}: {
+  confirmed: readonly ReadingLossField[];
+  losses: readonly ReadingLossField[];
+}): void {
+  const unconfirmedLosses = listUnconfirmedLosses({ confirmed, losses });
+  if (unconfirmedLosses.length === 0) {
+    return;
+  }
+  throw new ConflictError(UNCONFIRMED_LOSS_MESSAGE, {
+    code: READING_STATUS_ERROR_CODES.UNCONFIRMED_LOSS,
+    details: { unconfirmedLosses },
+  });
+}
 
 export function listReadingLosses({
   existing,

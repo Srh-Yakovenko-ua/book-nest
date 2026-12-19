@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Multiselect } from "@/components/ui/multiselect";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import type { ListDraft } from "../model/book-organization-fields";
 
@@ -74,7 +75,11 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
       }}
       open={open}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        aria-busy={isSubmitting}
+        className="sm:max-w-md"
+        onOpenAutoFocus={focusDialogContent}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description", { count: bookCount })}</DialogDescription>

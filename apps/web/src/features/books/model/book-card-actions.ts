@@ -5,7 +5,13 @@ import type { ReadingIntent } from "./book-reading-action";
 
 export type BookActionTarget = BulkTarget | SingleTarget;
 
+export type BookDialogRequest = {
+  action: PendingBookAction;
+  opener: Nullable<HTMLElement>;
+};
+
 export type LibraryActions = {
+  isBookPending: (bookId: string) => boolean;
   onAddTags: (input: { bookIds: readonly string[]; tags: string[] }) => Promise<BulkActionResult>;
   onAddToList: (input: {
     bookIds: readonly string[];
@@ -23,7 +29,7 @@ export type LibraryActions = {
   }) => Promise<BulkActionResult>;
   onDelete: (bookIds: readonly string[]) => Promise<BulkActionResult>;
   onEdit: (bookId: string) => void;
-  onRemoveFromQueue: (bookId: string) => Promise<void>;
+  onRemoveFromQueue: (bookId: string) => Promise<boolean>;
   onSetFavorite: (input: {
     bookIds: readonly string[];
     isFavorite: boolean;

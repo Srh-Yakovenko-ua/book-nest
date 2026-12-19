@@ -64,11 +64,70 @@ afterAll(async () => {
   await context.close();
 });
 
+function changeReadingStatus(
+  accessToken: string,
+  id: string,
+  body: Record<string, unknown>,
+): request.Test {
+  return request(app.getHttpServer())
+    .post(`/api/books/${id}/reading-status`)
+    .set("Authorization", `Bearer ${accessToken}`)
+    .send(body);
+}
+
+async function countReadingHistory(bookId: string): Promise<{ cycles: number; events: number }> {
+  const [cycles, events] = await Promise.all([
+    prisma.bookReadingCycle.count({ where: { bookId } }),
+    prisma.bookReadingProgressEvent.count({ where: { bookId } }),
+  ]);
+  return { cycles, events };
+}
+
 function createBook(accessToken: string, body: Record<string, unknown>): request.Test {
   return request(app.getHttpServer())
     .post("/api/books")
     .set("Authorization", `Bearer ${accessToken}`)
     .send(body);
+}
+
+async function createFinishedBookWithReview(accessToken: string): Promise<string> {
+  const created = await createBook(accessToken, {
+    authors: [{ name: "Frank Herbert" }],
+    pagesCount: 300,
+    readingProgress: { currentPage: 100 },
+    readingStatus: "reading",
+    title: "Dune",
+  });
+  const finished = await changeReadingStatus(accessToken, created.body.id, {
+    impression: "loved it",
+    rating: 8,
+    status: "finished",
+  });
+  expect(finished.status).toBe(200);
+  expect(finished.body.readingProgress).toMatchObject({
+    currentPage: 300,
+    impression: "loved it",
+    rating: 8,
+  });
+  return created.body.id;
+}
+
+async function createShelvedBookWithPage(
+  accessToken: string,
+  status: "not_started" | "want_to_read",
+): Promise<string> {
+  const created = await createBook(accessToken, {
+    authors: [{ name: "Frank Herbert" }],
+    pagesCount: 300,
+    readingProgress: { currentPage: 120 },
+    readingStatus: "reading",
+    title: "Dune",
+  });
+  const shelved = await changeReadingStatus(accessToken, created.body.id, { status });
+  expect(shelved.status).toBe(200);
+  expect(shelved.body.readingStatus).toBe(status);
+  expect(shelved.body.readingProgress).toMatchObject({ currentPage: 120 });
+  return created.body.id;
 }
 
 function readQueuePositions(
@@ -78,6 +137,23 @@ function readQueuePositions(
     orderBy: { queuePosition: "asc" },
     select: { id: true, queuePosition: true },
     where: { queuePosition: { not: null }, userId },
+  });
+}
+
+function readStoredReading(bookId: string): Promise<{
+  readingProgress: Nullable<{
+    currentPage: Nullable<number>;
+    impression: Nullable<string>;
+    rating: Nullable<number>;
+  }>;
+  readingStatus: string;
+}> {
+  return prisma.book.findUniqueOrThrow({
+    select: {
+      readingProgress: { select: { currentPage: true, impression: true, rating: true } },
+      readingStatus: true,
+    },
+    where: { id: bookId },
   });
 }
 
@@ -280,11 +356,11 @@ describe("PATCH /api/books/:id status to block transitions", () => {
     });
   });
 
-  it("deletes the reading-progress row when the status moves back to not_started", async () => {
+  it("keeps the reading-progress row with its page and clears the cycle fields when the status moves back to not_started", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const created = await createBook(accessToken, {
       authors: [{ name: "Frank Herbert" }],
-      readingProgress: { currentPage: 80 },
+      readingProgress: { currentPage: 80, startedAt: "2026-02-01" },
       readingStatus: "reading",
       title: "Dune",
     });
@@ -292,9 +368,19 @@ describe("PATCH /api/books/:id status to block transitions", () => {
     const res = await updateBook(accessToken, created.body.id, { readingStatus: "not_started" });
 
     expect(res.status).toBe(200);
-    expect(res.body.readingProgress).toBeNull();
+    expect(res.body.readingProgress).toMatchObject({ currentPage: 80, startedAt: null });
     const rows = await prisma.bookReadingProgress.findMany({ where: { bookId: created.body.id } });
-    expect(rows).toHaveLength(0);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      abandonedAt: null,
+      currentPage: 80,
+      finishedAt: null,
+      impression: null,
+      note: null,
+      pausedAt: null,
+      rating: null,
+      startedAt: null,
+    });
   });
 
   it("marks the loan returned and clears its reminder when ownership moves away from borrowed", async () => {
@@ -413,6 +499,143 @@ describe("PATCH /api/books/:id status to block transitions", () => {
     expect(res.body.delivery.totalCount).toBe(1);
     const rows = await prisma.bookOrderItem.findMany({ where: { bookId: created.body.id } });
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("PATCH /api/books/:id keeps saved reading progress", () => {
+  it("keeps the saved page and the reading history through title and favorite edits after the book moves to want_to_read", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createShelvedBookWithPage(accessToken, "want_to_read");
+    const historyBefore = await countReadingHistory(bookId);
+
+    const renamed = await updateBook(accessToken, bookId, { title: "Dune Messiah" });
+
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.readingProgress).toMatchObject({ currentPage: 120 });
+    expect(await readStoredReading(bookId)).toMatchObject({
+      readingProgress: { currentPage: 120 },
+      readingStatus: "want_to_read",
+    });
+
+    const favorited = await updateBook(accessToken, bookId, { isFavorite: true });
+
+    expect(favorited.status).toBe(200);
+    expect(favorited.body.readingProgress).toMatchObject({ currentPage: 120 });
+    expect(await readStoredReading(bookId)).toMatchObject({
+      readingProgress: { currentPage: 120 },
+      readingStatus: "want_to_read",
+    });
+    expect(await countReadingHistory(bookId)).toEqual(historyBefore);
+  });
+
+  it("keeps the saved page and records no history when a full edit resubmits not_started with an empty progress block", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createShelvedBookWithPage(accessToken, "not_started");
+    const historyBefore = await countReadingHistory(bookId);
+
+    const res = await updateBook(accessToken, bookId, {
+      readingProgress: {},
+      readingStatus: "not_started",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingProgress).toMatchObject({ currentPage: 120 });
+    expect(await readStoredReading(bookId)).toMatchObject({
+      readingProgress: { currentPage: 120 },
+      readingStatus: "not_started",
+    });
+    expect(await countReadingHistory(bookId)).toEqual(historyBefore);
+  });
+
+  it("clears the saved page through an explicit reset on the reading-status endpoint", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createShelvedBookWithPage(accessToken, "not_started");
+
+    const res = await changeReadingStatus(accessToken, bookId, {
+      resetProgress: true,
+      status: "not_started",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingProgress).toMatchObject({ currentPage: null });
+    expect(await readStoredReading(bookId)).toMatchObject({
+      readingProgress: { currentPage: null },
+      readingStatus: "not_started",
+    });
+  });
+
+  it("returns 409 listing rating and impression when a move to not_started would clear them unconfirmed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createFinishedBookWithReview(accessToken);
+
+    const res = await updateBook(accessToken, bookId, { readingStatus: "not_started" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_STATUS_UNCONFIRMED_LOSS");
+    expect(res.body.details).toEqual({ unconfirmedLosses: ["rating", "impression"] });
+    expect(await readStoredReading(bookId)).toEqual({
+      readingProgress: { currentPage: 300, impression: "loved it", rating: 8 },
+      readingStatus: "finished",
+    });
+  });
+
+  it("returns 409 listing only impression when just the rating loss is confirmed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createFinishedBookWithReview(accessToken);
+
+    const res = await updateBook(accessToken, bookId, {
+      confirmedLosses: ["rating"],
+      readingStatus: "not_started",
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_STATUS_UNCONFIRMED_LOSS");
+    expect(res.body.details).toEqual({ unconfirmedLosses: ["impression"] });
+    expect(await readStoredReading(bookId)).toEqual({
+      readingProgress: { currentPage: 300, impression: "loved it", rating: 8 },
+      readingStatus: "finished",
+    });
+  });
+
+  it("clears rating and impression and keeps the page once both losses are confirmed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createFinishedBookWithReview(accessToken);
+
+    const res = await updateBook(accessToken, bookId, {
+      confirmedLosses: ["rating", "impression"],
+      readingStatus: "not_started",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingStatus).toBe("not_started");
+    expect(res.body.readingProgress).toMatchObject({
+      currentPage: 300,
+      impression: null,
+      rating: null,
+    });
+    expect(await readStoredReading(bookId)).toEqual({
+      readingProgress: { currentPage: 300, impression: null, rating: null },
+      readingStatus: "not_started",
+    });
+  });
+
+  it("moves a reading book without a rating or impression to want_to_read without confirmation and keeps its page", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      readingProgress: { currentPage: 50 },
+      readingStatus: "reading",
+      title: "Dune",
+    });
+
+    const res = await updateBook(accessToken, created.body.id, { readingStatus: "want_to_read" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingProgress).toMatchObject({ currentPage: 50 });
+    expect(await readStoredReading(created.body.id)).toMatchObject({
+      readingProgress: { currentPage: 50 },
+      readingStatus: "want_to_read",
+    });
   });
 });
 
