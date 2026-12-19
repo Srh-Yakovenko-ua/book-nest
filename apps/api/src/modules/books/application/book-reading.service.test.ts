@@ -407,16 +407,38 @@ describe("BookReadingService.changeReadingStatus guards", () => {
     });
   });
 
-  it("treats an explicit null rating and impression as a deliberate edit, not a loss", async () => {
+  it("rejects a reset to want_to_read with 409 even when it sends an explicit null rating and impression unconfirmed", async () => {
     const { repository, service } = guardHarness(ratedReadingBook());
 
-    await service.changeReadingStatus(USER_ID, BOOK_ID, {
+    const change = service.changeReadingStatus(USER_ID, BOOK_ID, {
       impression: null,
       rating: null,
       status: "want_to_read",
     });
 
+    await expect(change).rejects.toBeInstanceOf(ConflictError);
+    await expect(change).rejects.toMatchObject({
+      code: "READING_STATUS_UNCONFIRMED_LOSS",
+      details: { unconfirmedLosses: ["rating", "impression"] },
+    });
+    expect(repository.applyReadingChange).not.toHaveBeenCalled();
+  });
+
+  it("treats an explicit null rating on a move to finished as a deliberate edit, not a loss", async () => {
+    const { repository, service } = guardHarness(ratedReadingBook());
+
+    await service.changeReadingStatus(USER_ID, BOOK_ID, { rating: null, status: "finished" });
+
     expect(repository.applyReadingChange).toHaveBeenCalledTimes(1);
+    expect(repository.applyReadingChange).toHaveBeenCalledWith(
+      USER_ID,
+      BOOK_ID,
+      expect.objectContaining({
+        book: { readingStatus: "finished" },
+        progress: expect.objectContaining({ rating: null }),
+      }),
+      TRANSACTION_CLIENT,
+    );
   });
 
   it.each(["finished", "dnf"] as const)(
