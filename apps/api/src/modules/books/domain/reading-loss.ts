@@ -1,6 +1,10 @@
-import type { Nullable, ReadingLossField } from "@app/shared";
+import type { Nullable, ReadingLossField, ReadingStatus } from "@app/shared";
 
-import { READING_STATUS_ERROR_CODES, ReadingLossFieldSchema } from "@app/shared";
+import {
+  READING_STATUS_ERROR_CODES,
+  ReadingLossFieldSchema,
+  UNREAD_READING_STATUSES,
+} from "@app/shared";
 
 import type { ReadingChangePatch } from "../infrastructure/books.repository.js";
 
@@ -8,6 +12,8 @@ import { ConflictError } from "../../../core/exceptions/errors.js";
 
 const UNCONFIRMED_LOSS_MESSAGE =
   "This reading status change clears a saved rating or impression that was not confirmed";
+
+const UNREAD_TARGET_STATUSES: ReadonlySet<ReadingStatus> = new Set(UNREAD_READING_STATUSES);
 
 export type ProtectedReadingValues = {
   impression: Nullable<string>;
@@ -49,10 +55,18 @@ export function listReadingLosses({
     return [];
   }
 
-  return ReadingLossFieldSchema.options.filter(
-    (field) =>
-      existing[field] !== null && patch.progress[field] === null && requested[field] !== null,
-  );
+  const targetStatus = patch.book?.readingStatus;
+  const resetsToUnread = targetStatus !== undefined && UNREAD_TARGET_STATUSES.has(targetStatus);
+
+  return ReadingLossFieldSchema.options.filter((field) => {
+    if (existing[field] === null || patch.progress[field] !== null) {
+      return false;
+    }
+    if (resetsToUnread) {
+      return true;
+    }
+    return requested[field] !== null;
+  });
 }
 
 export function listUnconfirmedLosses({

@@ -140,6 +140,7 @@ export function QueuePositionField({
           />
           <Segmented
             className="self-start"
+            disabled={disabled}
             label={t("relativeSideLabel")}
             onValueChange={(value) => {
               if (isQueueRelativeSide(value)) onRelativeSideChange(value);
