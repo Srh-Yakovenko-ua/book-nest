@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BookCoverFallback } from "@/components/book-cover-fallback";
@@ -24,7 +24,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { cn } from "@/lib/utils";
 import { BooksControllerListSort } from "@/shared/api/generated/model";
 
@@ -64,15 +64,32 @@ export function AddBookToQueueDialog({
   open,
   queueItems,
 }: AddBookToQueueDialogProps) {
+  const [isSaving, setIsSaving] = useState(false);
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog
+      onOpenChange={(next) => {
+        if (!next && isSaving) return;
+        onOpenChange(next);
+      }}
+      open={open}
+    >
       <DialogContent
+        aria-busy={isSaving}
         className="sm:max-w-lg"
         onCloseAutoFocus={onCloseAutoFocus}
-        onOpenAutoFocus={focusFirstDialogField}
+        onOpenAutoFocus={(event) => {
+          keepFocusInDialogWhileDisabled(event);
+          focusFirstDialogField(event);
+        }}
+        showCloseButton={!isSaving}
       >
         {open ? (
-          <AddBookToQueueForm onDone={() => onOpenChange(false)} queueItems={queueItems} />
+          <AddBookToQueueForm
+            onDone={() => onOpenChange(false)}
+            onPendingChange={setIsSaving}
+            queueItems={queueItems}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -81,9 +98,11 @@ export function AddBookToQueueDialog({
 
 function AddBookToQueueForm({
   onDone,
+  onPendingChange,
   queueItems,
 }: {
   onDone: () => void;
+  onPendingChange: (isPending: boolean) => void;
   queueItems: QueuePickerItem[];
 }) {
   const t = useTranslations("readingQueue.add");
@@ -92,6 +111,7 @@ function AddBookToQueueForm({
   const add = useAddToReadingQueue();
   const queueSummary = useReadingQueueSummary();
   const form = useAddToQueueForm({ queueItems });
+  const inFlight = useRef(false);
 
   const [selectedBookId, setSelectedBookId] = useState<null | string>(null);
   const [search, setSearch] = useState("");
@@ -117,19 +137,28 @@ function AddBookToQueueForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current || add.isPending) return;
     if (selectedBookId === null) return;
     const input = form.buildInput(selectedBookId);
     if (input === null) return;
-    add.mutate(input, {
-      onError: (error) => toast.error(t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
-      onSuccess: (view) => {
-        const position = queuePositionOf({ bookId: selectedBookId, view });
-        toast.success(
-          position === null ? t("successToast") : t("successToastPosition", { position }),
-        );
-        onDone();
-      },
-    });
+    inFlight.current = true;
+    onPendingChange(true);
+    void add
+      .mutateAsync(input)
+      .then(
+        (view) => {
+          const position = queuePositionOf({ bookId: selectedBookId, view });
+          toast.success(
+            position === null ? t("successToast") : t("successToastPosition", { position }),
+          );
+          onDone();
+        },
+        (error: unknown) => toast.error(t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
+      )
+      .finally(() => {
+        inFlight.current = false;
+        onPendingChange(false);
+      });
   }
 
   return (
@@ -141,7 +170,8 @@ function AddBookToQueueForm({
 
       <Input
         aria-label={t("searchLabel")}
-        isClearable
+        disabled={add.isPending}
+        isClearable={!add.isPending}
         onChange={(event) => setSearch(event.target.value)}
         onClear={() => setSearch("")}
         placeholder={t("searchPlaceholder")}
@@ -155,6 +185,7 @@ function AddBookToQueueForm({
             closedStatus: t("unavailableForStatus"),
             readingNow: t("alreadyReading"),
           }}
+          disabled={add.isPending}
           emptyLabel={t("empty")}
           errorLabel={t("loadError")}
           isError={books.isError}
@@ -186,6 +217,7 @@ function AddBookToQueueForm({
       {selectedBookId === null ? null : (
         <QueuePositionField
           candidates={form.relativeCandidates}
+          disabled={add.isPending}
           error={form.error}
           idPrefix="add-queue-position"
           maxPosition={form.maxPosition}
@@ -234,6 +266,7 @@ function PickerCover({ alt, seed, src }: { alt: string; seed: string; src?: stri
 
 function PickerList({
   blockLabels,
+  disabled,
   emptyLabel,
   errorLabel,
   isError,
@@ -246,6 +279,7 @@ function PickerList({
   selectedBookId,
 }: {
   blockLabels: Record<QueueAddBlock, string>;
+  disabled: boolean;
   emptyLabel: string;
   errorLabel: string;
   isError: boolean;
@@ -301,7 +335,7 @@ function PickerList({
   }
 
   return (
-    <RadioGroup onValueChange={onSelect} value={selectedBookId ?? ""}>
+    <RadioGroup disabled={disabled} onValueChange={onSelect} value={selectedBookId ?? ""}>
       {items.map((book) => {
         const block = queueAddBlock({ queued: book.isInReadingQueue, status: book.readingStatus });
         return (

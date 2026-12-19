@@ -597,6 +597,42 @@ describe("PATCH /api/books/:id keeps saved reading progress", () => {
     });
   });
 
+  it("returns 409 listing rating and impression when a move to want_to_read sends them as explicit nulls unconfirmed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createFinishedBookWithReview(accessToken);
+
+    const res = await updateBook(accessToken, bookId, {
+      readingProgress: { impression: null, rating: null },
+      readingStatus: "want_to_read",
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_STATUS_UNCONFIRMED_LOSS");
+    expect(res.body.details).toEqual({ unconfirmedLosses: ["rating", "impression"] });
+    expect(await readStoredReading(bookId)).toEqual({
+      readingProgress: { currentPage: 300, impression: "loved it", rating: 8 },
+      readingStatus: "finished",
+    });
+  });
+
+  it("clears rating and impression and keeps the page when a move to want_to_read sends explicit nulls with both losses confirmed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createFinishedBookWithReview(accessToken);
+
+    const res = await updateBook(accessToken, bookId, {
+      confirmedLosses: ["rating", "impression"],
+      readingProgress: { impression: null, rating: null },
+      readingStatus: "want_to_read",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingStatus).toBe("want_to_read");
+    expect(await readStoredReading(bookId)).toEqual({
+      readingProgress: { currentPage: 300, impression: null, rating: null },
+      readingStatus: "want_to_read",
+    });
+  });
+
   it("clears rating and impression and keeps the page once both losses are confirmed", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createFinishedBookWithReview(accessToken);

@@ -520,6 +520,12 @@ describe("POST /api/books/:id/reading-status protected values", () => {
       to: "not_started",
       unconfirmed: ["rating", "impression"],
     },
+    {
+      confirmation: { impression: null, rating: null },
+      saved: { impression: "A sweeping desert epic", rating: 9 },
+      to: "want_to_read",
+      unconfirmed: ["rating", "impression"],
+    },
   ])(
     "returns 409 listing $unconfirmed when a reset to $to would drop them unconfirmed and keeps the book finished",
     async ({ confirmation, saved, to, unconfirmed }) => {
@@ -587,6 +593,38 @@ describe("POST /api/books/:id/reading-status protected values", () => {
       expect(res.body.readingProgress).toMatchObject({ impression: null, rating: null });
     },
   );
+
+  it("resets to not_started, clears both values and keeps the page when confirmed losses come with explicit nulls", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      pagesCount: 300,
+      readingProgress: { currentPage: 100 },
+      readingStatus: "reading",
+      title: "Dune",
+    });
+    const finished = await changeReadingStatus(accessToken, created.body.id, {
+      impression: "A sweeping desert epic",
+      rating: 9,
+      status: "finished",
+    });
+    expect(finished.status).toBe(200);
+
+    const res = await changeReadingStatus(accessToken, created.body.id, {
+      confirmedLosses: ["rating", "impression"],
+      impression: null,
+      rating: null,
+      status: "not_started",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.readingStatus).toBe("not_started");
+    expect(res.body.readingProgress).toMatchObject({
+      currentPage: 300,
+      impression: null,
+      rating: null,
+    });
+  });
 
   it("leaves updatedAt and the progress history untouched when the same status and fields are submitted again", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();

@@ -57,7 +57,13 @@ export function AddToQueueDialog({
 
   return (
     <>
-      <Dialog onOpenChange={onOpenChange} open={open}>
+      <Dialog
+        onOpenChange={(next) => {
+          if (!next && isSaving) return;
+          onOpenChange(next);
+        }}
+        open={open}
+      >
         <DialogContent
           aria-busy={isSaving}
           className="sm:max-w-md"
@@ -66,6 +72,7 @@ export function AddToQueueDialog({
             keepFocusInDialogWhileDisabled(event);
             focusFirstDialogField(event);
           }}
+          showCloseButton={!isSaving}
         >
           {open ? (
             <AddToQueueForm
@@ -190,7 +197,7 @@ function AddToQueueForm({
 
       <QueuePositionField
         candidates={form.relativeCandidates}
-        disabled={queue.isPending}
+        disabled={isBusy}
         error={form.error}
         idPrefix="details-add-queue-position"
         maxPosition={form.maxPosition}

@@ -3,11 +3,12 @@ import "@testing-library/jest-dom/vitest";
 import type { ReadingQueueSummaryView } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { act } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { AddBookToQueueDialog } from "./add-book-to-queue-dialog";
 import { makeBookView } from "./book-details.fixtures";
@@ -25,18 +26,24 @@ vi.mock("sonner", () => ({
 const add = messages.readingQueue.add;
 const position = messages.readingQueue.position;
 const fetchMock = vi.fn();
+const onOpenChange = vi.fn();
 
-let respondToAdd: () => Response;
+let releaseAdd: (response: Response) => void;
+let respondToAdd: () => Promise<Response> | Response;
 let respondToBooks: (url: URL) => unknown;
 let queuedCount: number;
 
 function addRequestBody() {
-  const call = fetchMock.mock.calls.find(
+  const call = addRequests()[0] as [string, RequestInit] | undefined;
+  return JSON.parse(String(call?.[1].body));
+}
+
+function addRequests() {
+  return fetchMock.mock.calls.filter(
     ([url, init]) =>
       String(url).includes("/api/reading-queue") &&
       (init?.method ?? "GET").toUpperCase() === "POST",
-  ) as [string, RequestInit] | undefined;
-  return JSON.parse(String(call?.[1].body));
+  );
 }
 
 function booksPage() {
@@ -93,7 +100,7 @@ const QUEUE_ITEMS = [
 
 function renderDialog(queueItems = QUEUE_ITEMS) {
   return renderWithProviders(
-    <AddBookToQueueDialog onOpenChange={vi.fn()} open queueItems={queueItems} />,
+    <AddBookToQueueDialog onOpenChange={onOpenChange} open queueItems={queueItems} />,
   );
 }
 
@@ -277,5 +284,64 @@ describe("AddBookToQueueDialog notices", () => {
 
     expect(await screen.findByText(add.empty)).toBeInTheDocument();
     expect(screen.queryByText(add.allQueued)).not.toBeInTheDocument();
+  });
+});
+
+describe("AddBookToQueueDialog while the add is pending", () => {
+  beforeEach(() => {
+    respondToAdd = () =>
+      new Promise<Response>((resolve) => {
+        releaseAdd = resolve;
+      });
+  });
+
+  async function submitSpecificPosition() {
+    await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
+    await userEvent.click(screen.getByRole("radio", { name: position.specific }));
+    await userEvent.clear(screen.getByRole("textbox", { name: position.positionLabel }));
+    await userEvent.type(screen.getByRole("textbox", { name: position.positionLabel }), "2");
+    const submit = screen.getByRole("button", { name: add.submit });
+    await userEvent.click(submit);
+    await waitFor(() => expect(addRequests()).toHaveLength(1));
+    return submit;
+  }
+
+  it("locks every control, keeps the dialog open and sends one request", async () => {
+    renderDialog();
+    const submit = await submitSpecificPosition();
+
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true"));
+    await userEvent.click(submit);
+    await userEvent.keyboard("{Escape}");
+
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: add.searchLabel })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Доступна книга/ })).toBeDisabled();
+    const placements = within(
+      screen.getByRole("radiogroup", { name: position.legend }),
+    ).getAllByRole("radio");
+    for (const placement of placements) {
+      expect(placement).toBeDisabled();
+    }
+    expect(screen.getByRole("textbox", { name: position.positionLabel })).toBeDisabled();
+    expect(addRequests()).toHaveLength(1);
+  });
+
+  it("unlocks with the chosen book and position kept after a failed add", async () => {
+    renderDialog();
+    await submitSpecificPosition();
+
+    await act(async () => {
+      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+    });
+
+    expect(await screen.findByRole("button", { name: add.submit })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /Доступна книга/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: position.specific })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: position.positionLabel })).toHaveValue("2");
+    expect(screen.getByRole("textbox", { name: add.searchLabel })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
