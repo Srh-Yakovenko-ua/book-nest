@@ -207,7 +207,7 @@ describe("SeriesDetailsView actions", () => {
     expect(seriesCatalogArrival.consumeHeadingFocus()).toBe(true);
   });
 
-  it("stays on the page without a heading focus request when the reader signs out while the delete is pending", async () => {
+  it("stays on the page with focus back on the hero menu and no heading focus request when the reader signs out while the delete is pending", async () => {
     const answerFetch = fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "DELETE") clearRecoveryFeedback();
@@ -222,6 +222,9 @@ describe("SeriesDetailsView actions", () => {
     );
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: seriesActions.details.menu })).toHaveFocus(),
+    );
     expect(replaceMock).not.toHaveBeenCalled();
     expect(seriesCatalogArrival.consumeHeadingFocus()).toBe(false);
   });
