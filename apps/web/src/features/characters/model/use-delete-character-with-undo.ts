@@ -8,7 +8,11 @@ import { useTranslations } from "next-intl";
 import type { FeedbackMessage, FeedbackSession } from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
-import { captureFeedbackSession, showRecoveryToast } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showRecoveryToast,
+} from "@/lib/recovery-feedback";
 
 import type { SoftDeleteCharacterInput } from "../api/use-soft-delete-character";
 
@@ -94,6 +98,7 @@ export function useDeleteCharacterWithUndo() {
   }: DeleteWithUndoRequest): Promise<void> {
     const session = captureFeedbackSession();
     const receipt = await softDelete.mutateAsync({ characterId, expectedImpact });
+    if (!isFeedbackSessionCurrent(session)) return;
     onDeleted();
     announceDeleted({ name, receipt, session });
   }

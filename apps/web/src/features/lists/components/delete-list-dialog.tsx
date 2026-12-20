@@ -12,7 +12,11 @@ import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { ApiError } from "@/lib/http-client";
-import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useDeleteList } from "../api/use-delete-list";
 import { useListDeletionPreview } from "../api/use-list-deletion-preview";
@@ -72,6 +76,10 @@ export function DeleteListDialog({ list, onDeleted, onOpenChange }: DeleteListDi
     const session = captureFeedbackSession();
     try {
       const receipt = await deleteList.mutateAsync(list.id);
+      if (!isFeedbackSessionCurrent(session)) {
+        onOpenChange(false);
+        return;
+      }
       feedback.announceListDeleted({ name: list.name, receipt, session });
       onDeleted();
     } catch (error) {

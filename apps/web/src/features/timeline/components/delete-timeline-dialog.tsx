@@ -12,7 +12,11 @@ import type { FeedbackSession } from "@/lib/recovery-feedback";
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { TimelineDeletionOutcome } from "../model/use-timeline-deletion-feedback";
 import type { TimelineDeleteChoice } from "./delete-timeline-strategy-fields";
@@ -150,6 +154,10 @@ export function DeleteTimelineDialog({
         return null;
       });
     if (receipt === null) return;
+    if (!isFeedbackSessionCurrent(session)) {
+      onClose();
+      return;
+    }
     onDeleted(timeline.id);
     announceTimelineDeleted({ bookId, name: timeline.name, outcome, receipt, session });
   }

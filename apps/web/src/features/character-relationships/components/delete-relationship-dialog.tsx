@@ -57,15 +57,15 @@ export function DeleteRelationshipDialog({
     onClose();
   }
 
-  function finishDeleted() {
-    onDeleted?.();
+  function finishDeleted(session: FeedbackSession) {
+    if (isFeedbackSessionCurrent(session)) onDeleted?.();
     onClose();
   }
 
   function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     if (isRelationshipGone(error)) {
       if (isFeedbackSessionCurrent(session)) toast.warning(tToast("deletedElsewhere"));
-      finishDeleted();
+      finishDeleted(session);
       return;
     }
     if (classifyMutationError(error).kind === "rejected") {
@@ -90,7 +90,7 @@ export function DeleteRelationshipDialog({
       return;
     }
     if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
-    finishDeleted();
+    finishDeleted(session);
   }
 
   return (

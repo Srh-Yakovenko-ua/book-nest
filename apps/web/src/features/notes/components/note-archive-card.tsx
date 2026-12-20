@@ -107,6 +107,12 @@ export function NoteArchiveCard({
     const session = captureFeedbackSession();
     try {
       const receipt = await deleteNote.mutateAsync(note);
+      if (!isFeedbackSessionCurrent(session)) {
+        deletedFocusTargetRef.current = null;
+        isDeleteSubmittingRef.current = false;
+        setDeleteOpen(false);
+        return;
+      }
       deletionFeedback.announceNoteDeleted({ note, receipt, session });
       setDeleteOpen(false);
     } catch (error) {
@@ -161,7 +167,12 @@ export function NoteArchiveCard({
         },
         noteId: note.id,
       });
-      if (isFeedbackSessionCurrent(session)) toast.success(t("toast.unlinked"));
+      if (!isFeedbackSessionCurrent(session)) {
+        isUnlinkConfirmedRef.current = false;
+        setUnlinkOpen(false);
+        return;
+      }
+      toast.success(t("toast.unlinked"));
       setUnlinkOpen(false);
     } catch (error) {
       isUnlinkConfirmedRef.current = false;

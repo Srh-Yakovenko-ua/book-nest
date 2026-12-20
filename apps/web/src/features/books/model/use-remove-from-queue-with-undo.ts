@@ -18,6 +18,7 @@ import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
   reserveTransientRecovery,
+  showRecoveryCapacityReached,
   showRecoveryToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
@@ -164,7 +165,7 @@ export function useRemoveFromQueueWithUndo() {
     const session = captureFeedbackSession();
     const undo = removalUndo({ session, settingsLoss: target.settingsLoss });
     if (undo === null) {
-      toast.info(tCommon("recovery.capacityReached"));
+      showRecoveryCapacityReached(tCommon("recovery.capacityReached"));
       return false;
     }
     removingBookIds.current.add(bookId);

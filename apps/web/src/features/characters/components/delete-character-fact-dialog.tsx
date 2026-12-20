@@ -57,10 +57,18 @@ export function DeleteCharacterFactDialog({
     onClose();
   }
 
+  function finishDeleted(session: FeedbackSession) {
+    if (!isFeedbackSessionCurrent(session)) {
+      onClose();
+      return;
+    }
+    onDeleted();
+  }
+
   function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     if (isCharacterFactGone(error)) {
       if (isFeedbackSessionCurrent(session)) toast.warning(tToast("deletedElsewhere"));
-      onDeleted();
+      finishDeleted(session);
       return;
     }
     if (classifyMutationError(error).kind === "rejected") {
@@ -85,7 +93,7 @@ export function DeleteCharacterFactDialog({
       return;
     }
     if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
-    onDeleted();
+    finishDeleted(session);
   }
 
   return (

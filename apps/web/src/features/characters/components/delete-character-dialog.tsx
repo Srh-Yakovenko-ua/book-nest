@@ -110,12 +110,12 @@ export function DeleteCharacterDialog({
         characterId,
         expectedImpact: consented.expectedImpact,
         name: characterName,
-        onDeleted: () => {
-          onDeleted();
-          changeOpen(false);
-        },
+        onDeleted,
       })
-      .catch((error: unknown) => settleFailure({ error, session }));
+      .then(
+        () => changeOpen(false),
+        (error: unknown) => settleFailure({ error, session }),
+      );
   }
 
   return (

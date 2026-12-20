@@ -20,7 +20,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { classifyMutationError } from "@/lib/api-errors";
 import { copyText } from "@/lib/copy-text";
-import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useDeleteQuote, useUpdateQuote } from "../../api/use-quote-mutations";
@@ -86,6 +90,12 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
     const session = captureFeedbackSession();
     try {
       const receipt = await deleteQuote.mutateAsync({ bookId: quote.bookId, quoteId: quote.id });
+      if (!isFeedbackSessionCurrent(session)) {
+        deletedFocusTargetRef.current = null;
+        isDeleteSubmittingRef.current = false;
+        setDeleteOpen(false);
+        return;
+      }
       deletionFeedback.announceQuoteDeleted({ bookId: quote.bookId, receipt, session });
       setDeleteOpen(false);
     } catch (error) {

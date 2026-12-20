@@ -21,6 +21,7 @@ import { classifyMutationError } from "@/lib/api-errors";
 import {
   FEEDBACK_DURATION,
   isFeedbackSessionCurrent,
+  showRecoveryCapacityReached,
   showRecoveryToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
@@ -198,7 +199,7 @@ export function useListRemovalFeedback(listId: string) {
   }
 
   function announceCapacityReached() {
-    toast.info(tCommon("recovery.capacityReached"));
+    showRecoveryCapacityReached(tCommon("recovery.capacityReached"));
   }
 
   return {
