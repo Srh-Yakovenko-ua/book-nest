@@ -29,6 +29,7 @@ import type {
   TimelineViewDto,
   TimelinesControllerDeleteTimelineParams,
   TimelinesControllerListTrashParams,
+  TimelinesControllerRestoreTimelineParams,
   UpdateTimelineInputDto,
 } from "../../model";
 
@@ -1304,8 +1305,23 @@ export function useTimelinesControllerListTrash<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getTimelinesControllerRestoreTimelineUrl = (timelineId: string) => {
-  return `/api/timelines/${timelineId}/restore`;
+export const getTimelinesControllerRestoreTimelineUrl = (
+  timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/timelines/${timelineId}/restore?${stringifiedParams}`
+    : `/api/timelines/${timelineId}/restore`;
 };
 
 /**
@@ -1313,16 +1329,20 @@ export const getTimelinesControllerRestoreTimelineUrl = (timelineId: string) => 
  */
 export const timelinesControllerRestoreTimeline = async (
   timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<void> => {
-  return customInstance<void>(getTimelinesControllerRestoreTimelineUrl(timelineId), {
+  return customInstance<void>(getTimelinesControllerRestoreTimelineUrl(timelineId, params), {
     ...options,
     method: "POST",
   });
 };
 
-export const getTimelinesControllerRestoreTimelineQueryKey = (timelineId: string) => {
-  return ["POST", `/api/timelines/${timelineId}/restore`] as const;
+export const getTimelinesControllerRestoreTimelineQueryKey = (
+  timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
+) => {
+  return ["POST", `/api/timelines/${timelineId}/restore`, ...(params ? [params] : [])] as const;
 };
 
 export const getTimelinesControllerRestoreTimelineQueryOptions = <
@@ -1330,6 +1350,7 @@ export const getTimelinesControllerRestoreTimelineQueryOptions = <
   TError = void,
 >(
   timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerRestoreTimeline>>, TError, TData>
@@ -1340,11 +1361,11 @@ export const getTimelinesControllerRestoreTimelineQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getTimelinesControllerRestoreTimelineQueryKey(timelineId);
+    queryOptions?.queryKey ?? getTimelinesControllerRestoreTimelineQueryKey(timelineId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof timelinesControllerRestoreTimeline>>> = ({
     signal,
-  }) => timelinesControllerRestoreTimeline(timelineId, { signal, ...requestOptions });
+  }) => timelinesControllerRestoreTimeline(timelineId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -1368,6 +1389,7 @@ export function useTimelinesControllerRestoreTimeline<
   TError = void,
 >(
   timelineId: string,
+  params: undefined | TimelinesControllerRestoreTimelineParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerRestoreTimeline>>, TError, TData>
@@ -1389,6 +1411,7 @@ export function useTimelinesControllerRestoreTimeline<
   TError = void,
 >(
   timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerRestoreTimeline>>, TError, TData>
@@ -1410,6 +1433,7 @@ export function useTimelinesControllerRestoreTimeline<
   TError = void,
 >(
   timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerRestoreTimeline>>, TError, TData>
@@ -1427,6 +1451,7 @@ export function useTimelinesControllerRestoreTimeline<
   TError = void,
 >(
   timelineId: string,
+  params?: TimelinesControllerRestoreTimelineParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerRestoreTimeline>>, TError, TData>
@@ -1435,7 +1460,11 @@ export function useTimelinesControllerRestoreTimeline<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getTimelinesControllerRestoreTimelineQueryOptions(timelineId, options);
+  const queryOptions = getTimelinesControllerRestoreTimelineQueryOptions(
+    timelineId,
+    params,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -107,7 +107,13 @@ describe("publisher cache freshness after related mutations", () => {
   });
 
   it("invalidates publishers after a book delete", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        bookId: makeBookView().id,
+        deletedAt: "2026-12-19T10:00:00.000Z",
+        purgeAt: "2027-01-18T10:00:00.000Z",
+      }),
+    );
     const client = seededClient();
 
     const { result } = renderHook(() => useDeleteBook(), { wrapper: queryClientWrapper(client) });
@@ -117,7 +123,14 @@ describe("publisher cache freshness after related mutations", () => {
   });
 
   it("invalidates publishers after a store link is removed", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        bookId: makeBookView().id,
+        generation: 1,
+        linkId: "link-1",
+        payload: { currency: "UAH", price: 320, storeName: "Yakaboo", url: "https://yakaboo.ua" },
+      }),
+    );
     const client = seededClient();
 
     const { result } = renderHook(() => useDeleteStoreLink(), {
@@ -129,7 +142,13 @@ describe("publisher cache freshness after related mutations", () => {
   });
 
   it("invalidates publishers after a series is deleted", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        deletedAt: "2026-12-19T10:00:00.000Z",
+        purgeAt: "2027-01-18T10:00:00.000Z",
+        seriesId: "series-1",
+      }),
+    );
     const client = seededClient();
 
     const { result } = renderHook(() => useDeleteSeries("series-1"), {

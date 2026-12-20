@@ -73,10 +73,27 @@ function editStoreLink(
     .send(body);
 }
 
+function getBook(accessToken: string, bookId: string): request.Test {
+  return request(app.getHttpServer())
+    .get(`/api/books/${bookId}`)
+    .set("Authorization", `Bearer ${accessToken}`);
+}
+
 function listStoreLinks(accessToken: string, bookId: string): request.Test {
   return request(app.getHttpServer())
     .get(`/api/books/${bookId}/store-links`)
     .set("Authorization", `Bearer ${accessToken}`);
+}
+
+function ownershipWantToBuy(
+  accessToken: string,
+  bookId: string,
+  body: Record<string, unknown>,
+): request.Test {
+  return request(app.getHttpServer())
+    .post(`/api/books/${bookId}/ownership/want-to-buy`)
+    .set("Authorization", `Bearer ${accessToken}`)
+    .send(body);
 }
 
 function removeStoreLink(accessToken: string, bookId: string, linkId: string): request.Test {
@@ -401,20 +418,127 @@ describe("PATCH /api/books/:id/store-links/:linkId", () => {
 });
 
 describe("DELETE /api/books/:id/store-links/:linkId", () => {
-  it("removes a store link and returns 204", async () => {
+  it("removes a store link and returns 200 with the removal receipt", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createDune(accessToken);
     const created = await addStoreLink(accessToken, bookId, {
+      currency: "EUR",
+      price: 12.5,
       storeName: "Yakaboo",
       url: "https://yakaboo.ua/dune",
     });
 
     const res = await removeStoreLink(accessToken, bookId, created.body.id);
 
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      bookId,
+      generation: 2,
+      linkId: created.body.id,
+      payload: {
+        currency: "EUR",
+        price: 12.5,
+        storeName: "Yakaboo",
+        url: "https://yakaboo.ua/dune",
+      },
+    });
 
     const after = await listStoreLinks(accessToken, bookId);
     expect(after.body.storeLinks).toHaveLength(0);
+  });
+
+  it("counts an edit between the add and the delete in the receipt generation", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createDune(accessToken);
+    const created = await addStoreLink(accessToken, bookId, {
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+    await editStoreLink(accessToken, bookId, created.body.id, { storeName: "Yakaboo UA" });
+
+    const res = await removeStoreLink(accessToken, bookId, created.body.id);
+
+    expect(res.body).toMatchObject({ generation: 3, payload: { storeName: "Yakaboo UA" } });
+  });
+
+  it("counts a link created by the want-to-buy action in the receipt generation", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      title: "Dune",
+    });
+    await ownershipWantToBuy(accessToken, created.body.id, {
+      storeLink: { storeName: "Yakaboo", url: "https://yakaboo.ua/dune" },
+    });
+    const links = await listStoreLinks(accessToken, created.body.id);
+
+    const res = await removeStoreLink(accessToken, created.body.id, links.body.storeLinks[0].id);
+
+    expect(res.body.generation).toBe(2);
+  });
+
+  it("counts a want-to-buy update of an existing link in the receipt generation", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      title: "Dune",
+    });
+    const link = await addStoreLink(accessToken, created.body.id, {
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+    await ownershipWantToBuy(accessToken, created.body.id, {
+      storeLink: { price: 300, storeName: "Yakaboo", url: "https://yakaboo.ua/dune" },
+    });
+
+    const res = await removeStoreLink(accessToken, created.body.id, link.body.id);
+
+    expect(res.body).toMatchObject({ generation: 3, payload: { currency: "UAH", price: 300 } });
+  });
+
+  it("leaves the book updatedAt untouched across store link add, edit and delete", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createDune(accessToken);
+    const before = await getBook(accessToken, bookId);
+    const created = await addStoreLink(accessToken, bookId, {
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+    await editStoreLink(accessToken, bookId, created.body.id, { price: 99 });
+    await removeStoreLink(accessToken, bookId, created.body.id);
+
+    const after = await getBook(accessToken, bookId);
+
+    expect(after.body.updatedAt).toBe(before.body.updatedAt);
+  });
+
+  it("returns 404 when the link id belongs to another book of the same user", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const duneId = await createDune(accessToken);
+    const otherBook = await createBook(accessToken, {
+      authors: [{ name: "Ursula K. Le Guin" }],
+      title: "The Dispossessed",
+    });
+    const created = await addStoreLink(accessToken, duneId, {
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+
+    const res = await removeStoreLink(accessToken, otherBook.body.id, created.body.id);
+
+    expect(res.status).toBe(404);
+    const after = await listStoreLinks(accessToken, duneId);
+    expect(after.body.storeLinks).toHaveLength(1);
+  });
+
+  it("returns 404 for a link id that does not exist", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createDune(accessToken);
+
+    const res = await removeStoreLink(accessToken, bookId, MISSING_UUID);
+
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe("LINK_NOT_FOUND");
   });
 
   it("returns 404 for a store link that belongs to another user", async () => {
@@ -435,5 +559,139 @@ describe("DELETE /api/books/:id/store-links/:linkId", () => {
 
     const after = await listStoreLinks(owner.accessToken, bookId);
     expect(after.body.storeLinks).toHaveLength(1);
+  });
+});
+
+describe("POST /api/books/:id/store-links with expectedGeneration", () => {
+  async function removeYakabooLink(
+    accessToken: string,
+  ): Promise<{ bookId: string; receipt: request.Response }> {
+    const bookId = await createDune(accessToken);
+    const created = await addStoreLink(accessToken, bookId, {
+      currency: "UAH",
+      price: 299.99,
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+    const receipt = await removeStoreLink(accessToken, bookId, created.body.id);
+    return { bookId, receipt };
+  }
+
+  it("marks an unguarded add as created", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createDune(accessToken);
+
+    const res = await addStoreLink(accessToken, bookId, {
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+
+    expect(res.body.outcome).toBe("created");
+  });
+
+  it("returns the removed link as a new link with outcome created", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, receipt } = await removeYakabooLink(accessToken);
+
+    const res = await addStoreLink(accessToken, bookId, {
+      ...receipt.body.payload,
+      expectedGeneration: receipt.body.generation,
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      bookId,
+      currency: "UAH",
+      outcome: "created",
+      price: 299.99,
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+    expect(res.body.id).not.toBe(receipt.body.linkId);
+  });
+
+  it("answers a repeated return with already_present and keeps a single link", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, receipt } = await removeYakabooLink(accessToken);
+    const returnBody = { ...receipt.body.payload, expectedGeneration: receipt.body.generation };
+    const first = await addStoreLink(accessToken, bookId, returnBody);
+
+    const second = await addStoreLink(accessToken, bookId, returnBody);
+
+    expect(second.body).toMatchObject({ id: first.body.id, outcome: "already_present" });
+    const after = await listStoreLinks(accessToken, bookId);
+    expect(after.body.storeLinks).toHaveLength(1);
+  });
+
+  it("returns 409 STORE_LINK_RETURN_STALE when another link was added after the removal", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, receipt } = await removeYakabooLink(accessToken);
+    await addStoreLink(accessToken, bookId, {
+      storeName: "Book Club",
+      url: "https://bookclub.ua/dune",
+    });
+
+    const res = await addStoreLink(accessToken, bookId, {
+      ...receipt.body.payload,
+      expectedGeneration: receipt.body.generation,
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("STORE_LINK_RETURN_STALE");
+    const after = await listStoreLinks(accessToken, bookId);
+    expect(after.body.storeLinks.map((link: { storeName: string }) => link.storeName)).toEqual([
+      "Book Club",
+    ]);
+  });
+
+  it("returns 409 DUPLICATE_URL when the same URL was re-added with a different price", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, receipt } = await removeYakabooLink(accessToken);
+    await addStoreLink(accessToken, bookId, {
+      currency: "UAH",
+      price: 150,
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+
+    const res = await addStoreLink(accessToken, bookId, {
+      ...receipt.body.payload,
+      expectedGeneration: 3,
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("DUPLICATE_URL");
+  });
+
+  it("returns 404 for a guarded return into a book of another user", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const { bookId, receipt } = await removeYakabooLink(owner.accessToken);
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+
+    const res = await addStoreLink(stranger.accessToken, bookId, {
+      ...receipt.body.payload,
+      expectedGeneration: receipt.body.generation,
+    });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 400 for a negative expectedGeneration", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createDune(accessToken);
+
+    const res = await addStoreLink(accessToken, bookId, {
+      expectedGeneration: -1,
+      storeName: "Yakaboo",
+      url: "https://yakaboo.ua/dune",
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: "expectedGeneration" })]),
+    );
   });
 });

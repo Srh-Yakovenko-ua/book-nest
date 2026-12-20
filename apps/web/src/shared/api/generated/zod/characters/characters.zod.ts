@@ -4763,8 +4763,18 @@ export const CharactersControllerSoftDeleteParams = zod.object({
   characterId: zod.string().describe("Character id"),
 });
 
+export const charactersControllerSoftDeleteQueryExpectedImpactMax = 128;
+
 export const CharactersControllerSoftDeleteQueryParams = zod.object({
   confirm: zod.enum(["true"]).describe("Must be true to confirm the delete"),
+  expectedImpact: zod
+    .string()
+    .min(1)
+    .max(charactersControllerSoftDeleteQueryExpectedImpactMax)
+    .optional()
+    .describe(
+      "The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the impact changed",
+    ),
 });
 
 export const charactersControllerSoftDeleteResponseCharacterIdRegExp = new RegExp(
@@ -4800,6 +4810,8 @@ export const charactersControllerDeletionPreviewResponseAliasCountMax = 90071992
 export const charactersControllerDeletionPreviewResponseAppearanceCountMin = -9007199254740991;
 export const charactersControllerDeletionPreviewResponseAppearanceCountMax = 9007199254740991;
 
+export const charactersControllerDeletionPreviewResponseExpectedImpactMax = 128;
+
 export const charactersControllerDeletionPreviewResponseFactCountMin = -9007199254740991;
 export const charactersControllerDeletionPreviewResponseFactCountMax = 9007199254740991;
 
@@ -4808,6 +4820,10 @@ export const charactersControllerDeletionPreviewResponseFormCountMax = 900719925
 
 export const charactersControllerDeletionPreviewResponseGroupCountMin = -9007199254740991;
 export const charactersControllerDeletionPreviewResponseGroupCountMax = 9007199254740991;
+
+export const charactersControllerDeletionPreviewResponseRelationshipBookStateCountMin =
+  -9007199254740991;
+export const charactersControllerDeletionPreviewResponseRelationshipBookStateCountMax = 9007199254740991;
 
 export const charactersControllerDeletionPreviewResponseRelationshipCountMin = -9007199254740991;
 export const charactersControllerDeletionPreviewResponseRelationshipCountMax = 9007199254740991;
@@ -4821,6 +4837,9 @@ export const charactersControllerDeletionPreviewResponseTagCountMax = 9007199254
 export const charactersControllerDeletionPreviewResponseTheoryCountMin = -9007199254740991;
 export const charactersControllerDeletionPreviewResponseTheoryCountMax = 9007199254740991;
 
+export const charactersControllerDeletionPreviewResponseUnlinkedNoteCountMin = -9007199254740991;
+export const charactersControllerDeletionPreviewResponseUnlinkedNoteCountMax = 9007199254740991;
+
 export const CharactersControllerDeletionPreviewResponse = zod.object({
   aliasCount: zod
     .int()
@@ -4830,6 +4849,10 @@ export const CharactersControllerDeletionPreviewResponse = zod.object({
     .int()
     .min(charactersControllerDeletionPreviewResponseAppearanceCountMin)
     .max(charactersControllerDeletionPreviewResponseAppearanceCountMax),
+  expectedImpact: zod
+    .string()
+    .min(1)
+    .max(charactersControllerDeletionPreviewResponseExpectedImpactMax),
   factCount: zod
     .int()
     .min(charactersControllerDeletionPreviewResponseFactCountMin)
@@ -4842,6 +4865,11 @@ export const CharactersControllerDeletionPreviewResponse = zod.object({
     .int()
     .min(charactersControllerDeletionPreviewResponseGroupCountMin)
     .max(charactersControllerDeletionPreviewResponseGroupCountMax),
+  hiddenScope: zod.enum(["included_uncounted"]),
+  relationshipBookStateCount: zod
+    .int()
+    .min(charactersControllerDeletionPreviewResponseRelationshipBookStateCountMin)
+    .max(charactersControllerDeletionPreviewResponseRelationshipBookStateCountMax),
   relationshipCount: zod
     .int()
     .min(charactersControllerDeletionPreviewResponseRelationshipCountMin)
@@ -4858,6 +4886,10 @@ export const CharactersControllerDeletionPreviewResponse = zod.object({
     .int()
     .min(charactersControllerDeletionPreviewResponseTheoryCountMin)
     .max(charactersControllerDeletionPreviewResponseTheoryCountMax),
+  unlinkedNoteCount: zod
+    .int()
+    .min(charactersControllerDeletionPreviewResponseUnlinkedNoteCountMin)
+    .max(charactersControllerDeletionPreviewResponseUnlinkedNoteCountMax),
 });
 
 /**
@@ -4959,6 +4991,15 @@ export const CharactersControllerListBooksResponse = zod.object({
  */
 export const CharactersControllerRestoreParams = zod.object({
   characterId: zod.string().describe("Character id"),
+});
+
+export const CharactersControllerRestoreQueryParams = zod.object({
+  expectedDeletedAt: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "The deletedAt stamp of the deletion being undone; when sent, only that deletion is restored",
+    ),
 });
 
 export const charactersControllerRestoreResponseAliasesItemPositionMin = -9007199254740991;
@@ -7940,6 +7981,54 @@ export const BookCharactersControllerUnlinkParams = zod.object({
 });
 
 export const BookCharactersControllerUnlinkResponse = zod.void();
+
+/**
+ * @summary Preview the impact of unlinking a character from a book
+ */
+export const BookCharactersControllerUnlinkPreviewParams = zod.object({
+  bookId: zod.string().describe("Book id"),
+  characterId: zod.string().describe("Character id"),
+});
+
+export const bookCharactersControllerUnlinkPreviewResponseAliasCountMin = -9007199254740991;
+export const bookCharactersControllerUnlinkPreviewResponseAliasCountMax = 9007199254740991;
+
+export const bookCharactersControllerUnlinkPreviewResponseFactCountMin = -9007199254740991;
+export const bookCharactersControllerUnlinkPreviewResponseFactCountMax = 9007199254740991;
+
+export const bookCharactersControllerUnlinkPreviewResponseRetainedRelationshipBookStateCountMin =
+  -9007199254740991;
+export const bookCharactersControllerUnlinkPreviewResponseRetainedRelationshipBookStateCountMax = 9007199254740991;
+
+export const bookCharactersControllerUnlinkPreviewResponseRoleCountMin = -9007199254740991;
+export const bookCharactersControllerUnlinkPreviewResponseRoleCountMax = 9007199254740991;
+
+export const bookCharactersControllerUnlinkPreviewResponseUnlinkedNoteCountMin = -9007199254740991;
+export const bookCharactersControllerUnlinkPreviewResponseUnlinkedNoteCountMax = 9007199254740991;
+
+export const BookCharactersControllerUnlinkPreviewResponse = zod.object({
+  aliasCount: zod
+    .int()
+    .min(bookCharactersControllerUnlinkPreviewResponseAliasCountMin)
+    .max(bookCharactersControllerUnlinkPreviewResponseAliasCountMax),
+  factCount: zod
+    .int()
+    .min(bookCharactersControllerUnlinkPreviewResponseFactCountMin)
+    .max(bookCharactersControllerUnlinkPreviewResponseFactCountMax),
+  hiddenScope: zod.enum(["included_uncounted"]),
+  retainedRelationshipBookStateCount: zod
+    .int()
+    .min(bookCharactersControllerUnlinkPreviewResponseRetainedRelationshipBookStateCountMin)
+    .max(bookCharactersControllerUnlinkPreviewResponseRetainedRelationshipBookStateCountMax),
+  roleCount: zod
+    .int()
+    .min(bookCharactersControllerUnlinkPreviewResponseRoleCountMin)
+    .max(bookCharactersControllerUnlinkPreviewResponseRoleCountMax),
+  unlinkedNoteCount: zod
+    .int()
+    .min(bookCharactersControllerUnlinkPreviewResponseUnlinkedNoteCountMin)
+    .max(bookCharactersControllerUnlinkPreviewResponseUnlinkedNoteCountMax),
+});
 
 /**
  * @summary Suggest existing characters to add to a book

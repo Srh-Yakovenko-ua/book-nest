@@ -394,7 +394,7 @@ function buildRemoveFromQueueService(): {
   const findOwnedByIdOrThrow = vi.fn();
   const acquireUserQueueLock = vi.fn().mockResolvedValue(undefined);
   const findQueuePosition = vi.fn().mockResolvedValue(null);
-  const clearPosition = vi.fn().mockResolvedValue(undefined);
+  const clearPosition = vi.fn().mockResolvedValue(7);
   const shiftUpAfter = vi.fn().mockResolvedValue(undefined);
   const count = vi.fn().mockResolvedValue(0);
   const listQueue = vi.fn().mockResolvedValue([]);
@@ -514,9 +514,21 @@ describe("ReadingQueueService.removeFromQueue", () => {
         { book: { id: "book-a", pagesCount: 100 }, position: 1 },
         { book: { id: "book-c", pagesCount: 50 }, position: 2 },
       ],
+      removed: { bookId: BOOK_ID, guardVersion: 7, previousPosition: 2 },
       totalCount: 2,
       totalPagesCount: 150,
     });
+  });
+
+  it("rejects with NotFoundError and does not shift when the book vanished before its position was cleared", async () => {
+    const { clearPosition, findOwnedByIdOrThrow, findQueuePosition, service, shiftUpAfter } =
+      buildRemoveFromQueueService();
+    findOwnedByIdOrThrow.mockResolvedValue(ownedBook(2));
+    findQueuePosition.mockResolvedValue(2);
+    clearPosition.mockResolvedValue(null);
+
+    await expect(service.removeFromQueue(USER_ID, BOOK_ID)).rejects.toThrow(NotFoundError);
+    expect(shiftUpAfter).not.toHaveBeenCalled();
   });
 });
 

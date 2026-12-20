@@ -20,6 +20,19 @@ export const ReadingGoalStatusSchema = z.enum(["active", "completed", "expired",
 
 export type ReadingGoalStatus = z.infer<typeof ReadingGoalStatusSchema>;
 
+export const ReadingGoalSourceListStateSchema = z.enum([
+  "active",
+  "trashed",
+  "missing",
+  "unavailable",
+]);
+
+export type ReadingGoalSourceListState = z.infer<typeof ReadingGoalSourceListStateSchema>;
+
+export const READING_GOAL_ERROR_CODES = {
+  sourceListInactive: "reading_goal_source_list_inactive",
+} as const;
+
 export const ReadingGoalResultSchema = z.enum(["completed", "expired"]);
 
 export type ReadingGoalResult = z.infer<typeof ReadingGoalResultSchema>;
@@ -190,6 +203,7 @@ export const ReadingGoalViewSchema = z.object({
     .nullable(),
   name: z.string().nullable(),
   result: ReadingGoalResultSchema.nullable(),
+  sourceListState: ReadingGoalSourceListStateSchema.optional(),
   status: ReadingGoalStatusSchema,
   targetCount: z.number().int().positive(),
 });
@@ -349,7 +363,7 @@ export const ReadingGoalDetailSchema = z.object({
   activityPreview: z.array(ReadingGoalActivityViewSchema),
   checkpoints: z.array(ReadingGoalCheckpointSchema),
   countedBooks: z.array(ReadingGoalBookViewSchema),
-  listBookCount: z.number().int().nonnegative(),
+  listBookCount: z.number().int().nonnegative().nullable(),
   remainingBooks: z.array(ReadingGoalBookViewSchema),
   snapshotBookCount: z.number().int().nonnegative(),
 });

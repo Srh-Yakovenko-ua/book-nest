@@ -16,7 +16,9 @@ import {
   type StatusEntry,
 } from "@/lib/book-status";
 
-import { hasQueuePrioritySettings } from "./queue-priority";
+import type { QueueSetting } from "./queue-priority";
+
+import { queueSettingsLoss } from "./queue-priority";
 
 export type BookRowBook = Omit<LibraryBook, "isFavorite" | "readingStatus" | "status"> &
   Partial<Pick<LibraryBook, "isFavorite" | "readingStatus" | "status">>;
@@ -28,7 +30,6 @@ export type LibraryBook = {
   coverMedia?: MediaView;
   formats?: LibraryBookFormat[];
   genres?: { icon?: GenreIconName; label: string }[];
-  hasQueueSettings?: boolean;
   href: string;
   id: string;
   isFavorite: boolean;
@@ -40,6 +41,7 @@ export type LibraryBook = {
   pagesText?: string;
   progress?: { ariaLabel: string; current: number; total: number; unit: string };
   publisher?: string;
+  queueSettingsLoss?: readonly QueueSetting[];
   rating?: number;
   ratingLabel?: string;
   readingStatus: ReadingStatus;
@@ -115,7 +117,6 @@ export function toLibraryBook(book: BookView, labels: LibraryBookLabels): Librar
     coverMedia: book.cover ?? undefined,
     formats,
     genres,
-    hasQueueSettings: hasQueuePrioritySettings(book),
     href: `/books/${book.id}`,
     id: book.id,
     isFavorite: book.isFavorite,
@@ -133,6 +134,7 @@ export function toLibraryBook(book: BookView, labels: LibraryBookLabels): Librar
             unit: labels.progressUnit,
           },
     publisher: book.publisher === null ? undefined : book.publisher.name,
+    queueSettingsLoss: queueSettingsLoss(book),
     rating,
     ratingLabel: rating === undefined ? undefined : labels.ratingLabel(rating),
     readingStatus: book.readingStatus,

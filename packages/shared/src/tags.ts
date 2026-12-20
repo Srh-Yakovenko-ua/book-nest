@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   collapseSpaces,
   createPaginatedSchema,
+  ExpectedImpactSchema,
   normalizeName,
   type Nullable,
   paginationQueryFields,
@@ -276,9 +277,26 @@ export const TagsSummaryViewSchema = z.object({
 
 export type TagsSummaryView = z.infer<typeof TagsSummaryViewSchema>;
 
+export const TAG_ERROR_CODES = {
+  impactChanged: "tag_impact_changed",
+} as const;
+
 export const TagDeletionPreviewViewSchema = z.object({
   bookLinksCount: CountSchema,
   characterLinksCount: CountSchema,
+  expectedImpact: ExpectedImpactSchema,
 });
 
 export type TagDeletionPreviewView = z.infer<typeof TagDeletionPreviewViewSchema>;
+
+export const TagImpactChangedDetailsSchema = z.object({
+  preview: TagDeletionPreviewViewSchema,
+});
+
+export type TagImpactChangedDetails = z.infer<typeof TagImpactChangedDetailsSchema>;
+
+export const DeleteTagQuerySchema = z.object({
+  expectedImpact: ExpectedImpactSchema.optional(),
+});
+
+export type DeleteTagQuery = z.infer<typeof DeleteTagQuerySchema>;

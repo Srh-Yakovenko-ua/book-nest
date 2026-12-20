@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { keepToastsAbove } from "@/lib/toast-clearance";
 
 type OpenFromBar = (opener: Nullable<HTMLElement>) => void;
 
@@ -77,7 +78,10 @@ export function LibraryBulkBar({
   }
 
   return (
-    <div className="sticky inset-x-0 bottom-3 z-30 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-bottom-3">
+    <div
+      className="sticky inset-x-0 bottom-3 z-30 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-bottom-3"
+      ref={keepToastsAbove}
+    >
       <div
         aria-label={t("regionLabel")}
         className="flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-pop backdrop-blur-sm supports-[backdrop-filter]:bg-card/80 sm:flex-row sm:items-center sm:justify-between"

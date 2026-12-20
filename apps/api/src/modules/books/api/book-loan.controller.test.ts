@@ -101,6 +101,7 @@ describe("POST /api/books/:id/loan authorization", () => {
     });
 
     expect(res.status).toBe(404);
+    expect(res.body.code).toBe(LOAN_ERROR_CODES.bookNotFound);
   });
 
   it("returns 404 when the book belongs to another user", async () => {

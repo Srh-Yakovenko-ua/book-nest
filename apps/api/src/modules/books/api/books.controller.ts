@@ -26,6 +26,7 @@ import {
   LibraryQuickCountsQuerySchema,
   OwnershipStatusSchema,
   RecentPurchaseStoresQuerySchema,
+  RestoreTrashItemQuerySchema,
   TrashedBooksQuerySchema,
   UpdateBookInputSchema,
   WishlistQuerySchema,
@@ -60,6 +61,7 @@ import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE, READ_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { BookFacetsService } from "../application/book-facets.service.js";
 import { BookLibraryReadService } from "../application/book-library-read.service.js";
 import { BookLifecycleService } from "../application/book-lifecycle.service.js";
@@ -330,6 +332,10 @@ export class BooksController {
   ): Promise<BookView> {
     return this.booksService.update(user.id, id, body);
   }
+  @ApiConflictResponse({
+    description:
+      "code book_delete_blocked: the book has an active loan or an active delivery; details.reasons lists active_loan and/or active_delivery",
+  })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOkResponse({
     description: "The book was moved to the trash and scheduled for purge",
@@ -349,13 +355,19 @@ export class BooksController {
   @ApiNotFoundResponse({ description: "Book not found in the trash" })
   @ApiOkResponse({ description: "The restored book", type: BookViewDto })
   @ApiOperation({ summary: "Restore a book from the trash" })
+  @ApiTrashRestore()
   @JwtProtected()
   @Post(":id/restore")
   @Throttle(MUTATION_THROTTLE)
   restore(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<BookView> {
-    return this.lifecycleService.restore({ bookId: id, userId: user.id });
+    return this.lifecycleService.restore({
+      bookId: id,
+      expectedDeletedAt: query.expectedDeletedAt,
+      userId: user.id,
+    });
   }
 }

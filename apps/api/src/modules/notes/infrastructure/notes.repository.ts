@@ -207,6 +207,23 @@ export class NotesRepository {
     return client.note.create({ data: { ...data, characterLinks }, ...noteEntityArgs });
   }
 
+  findDeletionState({ noteId, userId }: { noteId: string; userId: string }): Promise<
+    Nullable<{
+      book: Nullable<{ deletedAt: Nullable<Date> }>;
+      deletedAt: Nullable<Date>;
+      series: Nullable<{ deletedAt: Nullable<Date> }>;
+    }>
+  > {
+    return this.prisma.note.findFirst({
+      select: {
+        book: { select: { deletedAt: true } },
+        deletedAt: true,
+        series: { select: { deletedAt: true } },
+      },
+      where: { id: noteId, userId },
+    });
+  }
+
   findForPurge({
     noteId,
     userId,
@@ -382,10 +399,23 @@ export class NotesRepository {
     return rows.filter(isTrashed);
   }
 
-  async restore({ noteId, userId }: { noteId: string; userId: string }): Promise<number> {
+  async restore({
+    expectedDeletedAt,
+    noteId,
+    userId,
+  }: {
+    expectedDeletedAt?: Date;
+    noteId: string;
+    userId: string;
+  }): Promise<number> {
     const restored = await this.prisma.note.updateMany({
       data: SOFT_DELETE_SCOPE.restored,
-      where: { AND: [{ ...SOFT_DELETE_SCOPE.trashed, id: noteId, userId }, NOTE_ON_ACTIVE_ENTITY] },
+      where: {
+        AND: [
+          { ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt), id: noteId, userId },
+          NOTE_ON_ACTIVE_ENTITY,
+        ],
+      },
     });
     return restored.count;
   }

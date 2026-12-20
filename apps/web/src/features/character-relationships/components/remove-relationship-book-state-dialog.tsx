@@ -3,21 +3,14 @@
 import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useRemoveRelationshipBookState } from "../api/use-remove-relationship-book-state";
 import { isRelationshipGone } from "../model/relationship-save-error";
@@ -43,66 +36,69 @@ export function RemoveRelationshipBookStateDialog({
 }: RemoveRelationshipBookStateDialogProps) {
   const t = useTranslations("relationships.removeBookStateDialog");
   const tToast = useTranslations("relationships.toast");
+  const tCommon = useTranslations("common");
   const removeBookState = useRemoveRelationshipBookState();
-  const isRemoving = removeBookState.isPending;
-  const submitInFlightRef = useRef(false);
+  const [rejected, setRejected] = useState(false);
 
-  function confirmRemove() {
-    if (submitInFlightRef.current) return;
-    submitInFlightRef.current = true;
-    removeBookState.mutate(
-      { bookId, relationshipId },
-      {
-        onError: (error) => {
-          if (!isRelationshipGone(error)) {
-            submitInFlightRef.current = false;
-            toast.error(tToast("removeBookStateError"));
-            return;
-          }
-          toast.warning(tToast("bookStateGone"));
-          onRemoved();
-        },
-        onSuccess: () => {
-          toast.success(tToast("bookStateRemoved"));
-          onRemoved();
-        },
-      },
-    );
+  function currentPhase(): ConfirmationPhase {
+    if (removeBookState.isPending) return { kind: "pending" };
+    if (rejected) return { kind: "error", message: tToast("removeBookStateError") };
+    return { kind: "ready" };
+  }
+
+  function changeOpen(next: boolean) {
+    if (next) return;
+    setRejected(false);
+    onClose();
+  }
+
+  function settleFailure(error: unknown) {
+    if (isRelationshipGone(error)) {
+      toast.warning(tToast("bookStateGone"));
+      onRemoved();
+      return;
+    }
+    if (classifyMutationError(error).kind === "rejected") {
+      setRejected(true);
+      return;
+    }
+    changeOpen(false);
+    showUnknownOutcome({
+      description: tCommon("outcome.unknownDescription"),
+      title: tCommon("outcome.unknownTitle"),
+    });
+  }
+
+  async function confirmRemove() {
+    setRejected(false);
+    try {
+      await removeBookState.mutateAsync({ bookId, relationshipId });
+    } catch (error) {
+      settleFailure(error);
+      return;
+    }
+    toast.success(tToast("bookStateRemoved"));
+    onRemoved();
   }
 
   return (
-    <AlertDialog
-      onOpenChange={(next) => {
-        if (!next && !isRemoving) onClose();
-      }}
+    <DestructiveConfirmation
+      confirmLabel={t("confirmAction")}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={confirmRemove}
+      onOpenChange={changeOpen}
       open={open}
+      pendingLabel={t("removing")}
+      phase={currentPhase()}
+      title={t("confirmTitle")}
     >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="alert-triangle" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle className="wrap-anywhere">
-            {bookTitle === null ? t("titleUnknown") : t("title", { book: bookTitle })}
-          </AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">
-            {t("description")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isRemoving}>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={isRemoving}
-            onClick={(event) => {
-              event.preventDefault();
-              confirmRemove();
-            }}
-            variant="destructive"
-          >
-            {isRemoving ? t("removing") : t("confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <div className="flex flex-col gap-2 text-sm">
+        {bookTitle === null ? null : (
+          <p className="wrap-break-word text-foreground">{t("bookScope", { book: bookTitle })}</p>
+        )}
+        <p className="font-medium text-foreground">{t("irreversible")}</p>
+      </div>
+    </DestructiveConfirmation>
   );
 }

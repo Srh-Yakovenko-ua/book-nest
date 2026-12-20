@@ -3,8 +3,9 @@ import type { NoteDeletionResult, PaginatedTrashedNotes, TrashedNotesQuery } fro
 import { NOTE_ERROR_CODES } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
-import { NotFoundError } from "../../../core/exceptions/errors.js";
+import { type HttpError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
+import { parseRestoreGeneration, toRestoreMissError } from "../../../core/trash-restore.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { toTrashedNoteView } from "../domain/trashed-note.mapper.js";
 import { NotesRepository } from "../infrastructure/notes.repository.js";
@@ -53,10 +54,23 @@ export class NoteLifecycleService {
     });
   }
 
-  async restore({ noteId, userId }: { noteId: string; userId: string }): Promise<void> {
-    const restored = await this.notesRepository.restore({ noteId, userId });
+  async restore({
+    expectedDeletedAt,
+    noteId,
+    userId,
+  }: {
+    expectedDeletedAt?: string;
+    noteId: string;
+    userId: string;
+  }): Promise<void> {
+    const generation = parseRestoreGeneration(expectedDeletedAt);
+    const restored = await this.notesRepository.restore({
+      expectedDeletedAt: generation,
+      noteId,
+      userId,
+    });
     if (restored === 0) {
-      throw new NotFoundError(NOTE_NOT_FOUND_MESSAGE, { code: NOTE_ERROR_CODES.noteNotFound });
+      throw await this.restoreMissError({ generation, noteId, userId });
     }
 
     await this.purgeScheduler.cancel(noteId);
@@ -82,5 +96,31 @@ export class NoteLifecycleService {
       noteId,
       purgeAt: stamp.purgeAt.toISOString(),
     };
+  }
+
+  private async restoreMissError({
+    generation,
+    noteId,
+    userId,
+  }: {
+    generation: Date | undefined;
+    noteId: string;
+    userId: string;
+  }): Promise<HttpError> {
+    if (generation === undefined) {
+      return new NotFoundError(NOTE_NOT_FOUND_MESSAGE, { code: NOTE_ERROR_CODES.noteNotFound });
+    }
+    const row = await this.notesRepository.findDeletionState({ noteId, userId });
+    return toRestoreMissError({
+      expectedDeletedAt: generation,
+      state:
+        row === null
+          ? null
+          : {
+              deletedAt: row.deletedAt,
+              isParentActive:
+                (row.book?.deletedAt ?? null) === null && (row.series?.deletedAt ?? null) === null,
+            },
+    });
   }
 }

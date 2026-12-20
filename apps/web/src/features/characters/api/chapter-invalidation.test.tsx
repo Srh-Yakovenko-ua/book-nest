@@ -1,3 +1,4 @@
+import { CHARACTER_ERROR_CODES } from "@app/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import { bookKeys } from "@/features/books/api/book-keys";
 import { queryClientWrapper } from "@/test-query-cache";
 
 import { makeCharacterDetails, makeDeletionResult } from "../model/characters.fixtures";
+import { characterKeys } from "./character-keys";
 import { useRestoreCharacter } from "./use-restore-character";
 import { useSoftDeleteCharacter } from "./use-soft-delete-character";
 import { useUnlinkCharacter } from "./use-unlink-character";
@@ -17,6 +19,7 @@ const CHARACTER_ID = "11111111-1111-4111-8111-111111111111";
 const SEEDED_KEYS = {
   bookChapters: bookKeys.chapters(BOOK_ID),
   bookDetail: bookKeys.detail(BOOK_ID),
+  characterSearch: characterKeys.search({}),
   otherBookChapters: bookKeys.chapters(OTHER_BOOK_ID),
 } as const;
 
@@ -55,13 +58,57 @@ describe("character mutations refresh the chapter suggestions", () => {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync(CHARACTER_ID));
+    await act(() =>
+      result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+    );
 
     expect(invalidation(client)).toEqual({
       bookChapters: true,
       bookDetail: false,
       otherBookChapters: true,
     });
+  });
+
+  it("refreshes the chapters of every book and the character lists after a delete fails with a 500", async () => {
+    replyWith({ message: "Internal server error" }, 500);
+    const client = seededClient();
+    const { result } = renderHook(() => useSoftDeleteCharacter(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+      ).rejects.toMatchObject({ status: 500 }),
+    );
+
+    expect(invalidation(client)).toEqual({
+      bookChapters: true,
+      bookDetail: false,
+      otherBookChapters: true,
+    });
+    expect(isInvalidated(client, SEEDED_KEYS.characterSearch)).toBe(true);
+  });
+
+  it("refreshes nothing after a delete is rejected with a 404 that is not an impact change", async () => {
+    replyWith({ code: CHARACTER_ERROR_CODES.notFound, message: "Character not found" }, 404);
+    const client = seededClient();
+    const { result } = renderHook(() => useSoftDeleteCharacter(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+      ).rejects.toMatchObject({ code: CHARACTER_ERROR_CODES.notFound, status: 404 }),
+    );
+
+    expect(invalidation(client)).toEqual({
+      bookChapters: false,
+      bookDetail: false,
+      otherBookChapters: false,
+    });
+    expect(isInvalidated(client, SEEDED_KEYS.characterSearch)).toBe(false);
   });
 
   it("refreshes the chapters of every book after a deleted character is restored", async () => {
@@ -71,7 +118,7 @@ describe("character mutations refresh the chapter suggestions", () => {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync(CHARACTER_ID));
+    await act(() => result.current.mutateAsync({ characterId: CHARACTER_ID }));
 
     expect(invalidation(client)).toEqual({
       bookChapters: true,
@@ -93,10 +140,13 @@ function isInvalidated(client: QueryClient, queryKey: readonly unknown[]): boole
   return client.getQueryState(queryKey)?.isInvalidated ?? false;
 }
 
-function replyWith(body: unknown) {
+function replyWith(body: unknown, status = 200) {
   fetchMock.mockImplementation(() =>
     Promise.resolve(
-      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }),
+      new Response(JSON.stringify(body), {
+        headers: { "Content-Type": "application/json" },
+        status,
+      }),
     ),
   );
 }

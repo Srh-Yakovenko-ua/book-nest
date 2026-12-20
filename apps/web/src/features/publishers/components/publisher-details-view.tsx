@@ -43,8 +43,6 @@ export function PublisherDetailsView({ details }: PublisherDetailsViewProps) {
     actionsMenuRef.current?.focus();
   };
 
-  const keepFocusForMergeDialog = (event: Event) => event.preventDefault();
-
   const onAddBook = () => router.push(`/books/new?publisherId=${details.id}`);
 
   return (
@@ -78,8 +76,8 @@ export function PublisherDetailsView({ details }: PublisherDetailsViewProps) {
           />
           <DeletePublisherDialog
             booksCount={details.stats.booksCount}
-            onCloseAutoFocus={mergeOpen ? keepFocusForMergeDialog : restoreActionsMenuFocus}
-            onMerge={() => setMergeOpen(true)}
+            linkedBookCounts={details.linkedBookCounts}
+            onCloseAutoFocus={restoreActionsMenuFocus}
             onOpenChange={setDeleteOpen}
             open={deleteOpen}
             publisherId={details.id}

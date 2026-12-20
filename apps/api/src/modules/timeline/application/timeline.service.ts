@@ -5,6 +5,7 @@ import type {
   ReorderTimelinesInput,
   SetDefaultTimelineInput,
   TimelineDeletionResult,
+  TimelineImpactChangedDetails,
   TimelineListView,
   TimelineSummaryView,
   TimelineView,
@@ -101,6 +102,9 @@ export class TimelineService {
       }
 
       const eventCount = await this.timelineEventRepository.countInTimeline(timelineId, tx);
+      if (query.expectedEventCount !== undefined && query.expectedEventCount !== eventCount) {
+        throw timelineImpactChangedError({ eventCount });
+      }
       if (eventCount === 0) {
         await this.timelineRepository.softDelete({ stamp, timelineId, userId }, tx);
         return;
@@ -401,4 +405,11 @@ export class TimelineService {
       code: TIMELINE_ERROR_CODES.reorderConflict,
     });
   }
+}
+
+function timelineImpactChangedError(details: TimelineImpactChangedDetails): ConflictError {
+  return new ConflictError("The timeline events changed since the deletion was confirmed", {
+    code: TIMELINE_ERROR_CODES.impactChanged,
+    details,
+  });
 }

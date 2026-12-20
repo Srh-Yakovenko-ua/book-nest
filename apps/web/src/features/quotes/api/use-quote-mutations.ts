@@ -1,11 +1,19 @@
-import type { CreateQuoteInput, QuoteView, UpdateQuoteInput } from "@app/shared";
+import type {
+  CreateQuoteInput,
+  QuoteDeletionResult,
+  QuoteView,
+  UpdateQuoteInput,
+} from "@app/shared";
 
-import { QuoteViewSchema } from "@app/shared";
+import { QuoteDeletionResultSchema, QuoteViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { classifyMutationError } from "@/lib/api-errors";
+import { matchesApiRoot } from "@/lib/query-keys";
 import {
   bookQuotesControllerCreateQuote,
   bookQuotesControllerDeleteQuote,
+  bookQuotesControllerRestoreQuote,
   bookQuotesControllerUpdateQuote,
 } from "@/shared/api/generated/endpoints/quotes/quotes";
 
@@ -19,6 +27,11 @@ type CreateQuoteVariables = {
 type DeleteQuoteVariables = {
   bookId: string;
   quoteId: string;
+};
+
+type RestoreQuoteVariables = {
+  bookId: string;
+  receipt: QuoteDeletionResult;
 };
 
 type UpdateQuoteVariables = {
@@ -43,11 +56,31 @@ export function useDeleteQuote() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ bookId, quoteId }: DeleteQuoteVariables): Promise<void> => {
-      await bookQuotesControllerDeleteQuote(bookId, quoteId);
+    mutationFn: async ({ bookId, quoteId }: DeleteQuoteVariables): Promise<QuoteDeletionResult> =>
+      QuoteDeletionResultSchema.parse(await bookQuotesControllerDeleteQuote(bookId, quoteId)),
+    onError: (error, { bookId }) => {
+      if (classifyMutationError(error).kind === "rejected") return;
+      void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "deleted" });
+      void queryClient.invalidateQueries({ predicate: matchesApiRoot("/api/trash") });
     },
     onSuccess: (_result, { bookId }) => {
       void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "deleted" });
+      void queryClient.invalidateQueries({ predicate: matchesApiRoot("/api/trash") });
+    },
+  });
+}
+
+export function useRestoreQuote() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ bookId, receipt }: RestoreQuoteVariables) =>
+      bookQuotesControllerRestoreQuote(bookId, receipt.quoteId, {
+        expectedDeletedAt: receipt.deletedAt,
+      }),
+    onSettled: (_result, _error, { bookId }) => {
+      void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "created" });
+      void queryClient.invalidateQueries({ predicate: matchesApiRoot("/api/trash") });
     },
   });
 }

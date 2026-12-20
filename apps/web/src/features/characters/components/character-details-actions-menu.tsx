@@ -15,7 +15,6 @@ import {
 import { Link, useRouter } from "@/i18n/navigation";
 
 import { characterCatalogArrival } from "../model/character-catalog-arrival";
-import { useDeleteCharacterWithUndo } from "../model/use-delete-character-with-undo";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
 
 const CHARACTER_COLLECTION_PATH = "/characters";
@@ -39,7 +38,6 @@ export function CharacterDetailsActionsMenu({
   const t = useTranslations("characters.page");
   const tCard = useTranslations("characters.card");
   const router = useRouter();
-  const deleteCharacter = useDeleteCharacterWithUndo();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const opensDialogRef = useRef(false);
@@ -105,9 +103,8 @@ export function CharacterDetailsActionsMenu({
       <DeleteCharacterDialog
         characterId={target.characterId}
         characterName={target.name}
-        isDeleting={deleteCharacter.isPending}
         onCloseAutoFocus={returnFocusToTrigger}
-        onConfirm={() => deleteCharacter.deleteWithUndo(target.characterId, leaveDeletedDetails)}
+        onDeleted={leaveDeletedDetails}
         onOpenChange={setDeleteOpen}
         open={deleteOpen}
       />

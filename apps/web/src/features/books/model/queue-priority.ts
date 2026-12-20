@@ -31,6 +31,8 @@ export type QueuePriorityFields = {
   queuePriorityTargetDate?: Nullable<string>;
 };
 
+export const QUEUE_SETTING_ORDER = ["priority", "reason", "date"] as const;
+
 export type QueuePrioritySettings = Pick<
   BookView,
   | "queuePriority"
@@ -38,6 +40,8 @@ export type QueuePrioritySettings = Pick<
   | "queuePriorityReasonCustomText"
   | "queuePriorityTargetDate"
 >;
+
+export type QueueSetting = (typeof QUEUE_SETTING_ORDER)[number];
 
 export const QUEUE_PRIORITY_ORDER = [
   "low",
@@ -126,12 +130,7 @@ export function buildQueuePriorityPayload<T extends QueuePriorityFields>(values:
 }
 
 export function hasQueuePrioritySettings(book: QueuePrioritySettings): boolean {
-  return (
-    (book.queuePriority !== null && book.queuePriority !== QUEUE_PRIORITY_DEFAULT) ||
-    book.queuePriorityReason !== null ||
-    (book.queuePriorityReasonCustomText ?? "").trim().length > 0 ||
-    book.queuePriorityTargetDate !== null
-  );
+  return queueSettingsLoss(book).length > 0;
 }
 
 export function isCustomReasonMissing(value: QueuePriorityFields): boolean {
@@ -141,6 +140,17 @@ export function isCustomReasonMissing(value: QueuePriorityFields): boolean {
     value.queuePriorityReason === "other" &&
     (value.queuePriorityReasonCustomText ?? "").trim().length === 0
   );
+}
+
+export function queueSettingsLoss(book: QueuePrioritySettings): QueueSetting[] {
+  const lost = {
+    date: book.queuePriorityTargetDate !== null,
+    priority: book.queuePriority !== null && book.queuePriority !== QUEUE_PRIORITY_DEFAULT,
+    reason:
+      book.queuePriorityReason !== null ||
+      (book.queuePriorityReasonCustomText ?? "").trim().length > 0,
+  } satisfies Record<QueueSetting, boolean>;
+  return QUEUE_SETTING_ORDER.filter((setting) => lost[setting]);
 }
 
 export function reasonSupportsDate(reason: QueuePriorityReason): boolean {

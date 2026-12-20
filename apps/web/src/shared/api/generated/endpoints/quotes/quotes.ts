@@ -19,6 +19,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  BookQuotesControllerRestoreQuoteParams,
   CreateQuoteInputDto,
   PaginatedQuotesDto,
   PaginatedTrashedQuotesDto,
@@ -527,8 +528,24 @@ export function useBookQuotesControllerDeleteQuote<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getBookQuotesControllerRestoreQuoteUrl = (bookId: string, quoteId: string) => {
-  return `/api/books/${bookId}/quotes/${quoteId}/restore`;
+export const getBookQuotesControllerRestoreQuoteUrl = (
+  bookId: string,
+  quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/books/${bookId}/quotes/${quoteId}/restore?${stringifiedParams}`
+    : `/api/books/${bookId}/quotes/${quoteId}/restore`;
 };
 
 /**
@@ -537,16 +554,25 @@ export const getBookQuotesControllerRestoreQuoteUrl = (bookId: string, quoteId: 
 export const bookQuotesControllerRestoreQuote = async (
   bookId: string,
   quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<void> => {
-  return customInstance<void>(getBookQuotesControllerRestoreQuoteUrl(bookId, quoteId), {
+  return customInstance<void>(getBookQuotesControllerRestoreQuoteUrl(bookId, quoteId, params), {
     ...options,
     method: "POST",
   });
 };
 
-export const getBookQuotesControllerRestoreQuoteQueryKey = (bookId: string, quoteId: string) => {
-  return ["POST", `/api/books/${bookId}/quotes/${quoteId}/restore`] as const;
+export const getBookQuotesControllerRestoreQuoteQueryKey = (
+  bookId: string,
+  quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
+) => {
+  return [
+    "POST",
+    `/api/books/${bookId}/quotes/${quoteId}/restore`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getBookQuotesControllerRestoreQuoteQueryOptions = <
@@ -555,6 +581,7 @@ export const getBookQuotesControllerRestoreQuoteQueryOptions = <
 >(
   bookId: string,
   quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookQuotesControllerRestoreQuote>>, TError, TData>
@@ -565,11 +592,11 @@ export const getBookQuotesControllerRestoreQuoteQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getBookQuotesControllerRestoreQuoteQueryKey(bookId, quoteId);
+    queryOptions?.queryKey ?? getBookQuotesControllerRestoreQuoteQueryKey(bookId, quoteId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof bookQuotesControllerRestoreQuote>>> = ({
     signal,
-  }) => bookQuotesControllerRestoreQuote(bookId, quoteId, { signal, ...requestOptions });
+  }) => bookQuotesControllerRestoreQuote(bookId, quoteId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -594,6 +621,7 @@ export function useBookQuotesControllerRestoreQuote<
 >(
   bookId: string,
   quoteId: string,
+  params: undefined | BookQuotesControllerRestoreQuoteParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookQuotesControllerRestoreQuote>>, TError, TData>
@@ -616,6 +644,7 @@ export function useBookQuotesControllerRestoreQuote<
 >(
   bookId: string,
   quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookQuotesControllerRestoreQuote>>, TError, TData>
@@ -638,6 +667,7 @@ export function useBookQuotesControllerRestoreQuote<
 >(
   bookId: string,
   quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookQuotesControllerRestoreQuote>>, TError, TData>
@@ -656,6 +686,7 @@ export function useBookQuotesControllerRestoreQuote<
 >(
   bookId: string,
   quoteId: string,
+  params?: BookQuotesControllerRestoreQuoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookQuotesControllerRestoreQuote>>, TError, TData>
@@ -664,7 +695,12 @@ export function useBookQuotesControllerRestoreQuote<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBookQuotesControllerRestoreQuoteQueryOptions(bookId, quoteId, options);
+  const queryOptions = getBookQuotesControllerRestoreQuoteQueryOptions(
+    bookId,
+    quoteId,
+    params,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -519,6 +519,12 @@ export const PublishersControllerLibraryDetailQueryParams = zod.object({
 export const publishersControllerLibraryDetailResponseFoundedYearMin = -9007199254740991;
 export const publishersControllerLibraryDetailResponseFoundedYearMax = 9007199254740991;
 
+export const publishersControllerLibraryDetailResponseLinkedBookCountsActiveBookCountMin = 0;
+export const publishersControllerLibraryDetailResponseLinkedBookCountsActiveBookCountMax = 9007199254740991;
+
+export const publishersControllerLibraryDetailResponseLinkedBookCountsTrashedBookCountMin = 0;
+export const publishersControllerLibraryDetailResponseLinkedBookCountsTrashedBookCountMax = 9007199254740991;
+
 export const publishersControllerLibraryDetailResponseStatsBooksCountMin = -9007199254740991;
 export const publishersControllerLibraryDetailResponseStatsBooksCountMax = 9007199254740991;
 
@@ -556,6 +562,18 @@ export const PublishersControllerLibraryDetailResponse = zod.object({
     .nullable(),
   id: zod.string(),
   isCustom: zod.boolean(),
+  linkedBookCounts: zod
+    .object({
+      activeBookCount: zod
+        .int()
+        .min(publishersControllerLibraryDetailResponseLinkedBookCountsActiveBookCountMin)
+        .max(publishersControllerLibraryDetailResponseLinkedBookCountsActiveBookCountMax),
+      trashedBookCount: zod
+        .int()
+        .min(publishersControllerLibraryDetailResponseLinkedBookCountsTrashedBookCountMin)
+        .max(publishersControllerLibraryDetailResponseLinkedBookCountsTrashedBookCountMax),
+    })
+    .optional(),
   name: zod.string(),
   stats: zod.object({
     averageRating: zod.number().nullable(),
@@ -868,6 +886,12 @@ export const PublishersControllerUpdateCustomBody = zod.object({
 export const publishersControllerUpdateCustomResponseFoundedYearMin = -9007199254740991;
 export const publishersControllerUpdateCustomResponseFoundedYearMax = 9007199254740991;
 
+export const publishersControllerUpdateCustomResponseLinkedBookCountsActiveBookCountMin = 0;
+export const publishersControllerUpdateCustomResponseLinkedBookCountsActiveBookCountMax = 9007199254740991;
+
+export const publishersControllerUpdateCustomResponseLinkedBookCountsTrashedBookCountMin = 0;
+export const publishersControllerUpdateCustomResponseLinkedBookCountsTrashedBookCountMax = 9007199254740991;
+
 export const publishersControllerUpdateCustomResponseStatsBooksCountMin = -9007199254740991;
 export const publishersControllerUpdateCustomResponseStatsBooksCountMax = 9007199254740991;
 
@@ -905,6 +929,18 @@ export const PublishersControllerUpdateCustomResponse = zod.object({
     .nullable(),
   id: zod.string(),
   isCustom: zod.boolean(),
+  linkedBookCounts: zod
+    .object({
+      activeBookCount: zod
+        .int()
+        .min(publishersControllerUpdateCustomResponseLinkedBookCountsActiveBookCountMin)
+        .max(publishersControllerUpdateCustomResponseLinkedBookCountsActiveBookCountMax),
+      trashedBookCount: zod
+        .int()
+        .min(publishersControllerUpdateCustomResponseLinkedBookCountsTrashedBookCountMin)
+        .max(publishersControllerUpdateCustomResponseLinkedBookCountsTrashedBookCountMax),
+    })
+    .optional(),
   name: zod.string(),
   stats: zod.object({
     averageRating: zod.number().nullable(),

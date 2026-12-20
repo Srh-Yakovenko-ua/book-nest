@@ -39,6 +39,8 @@ const BOOK_IDS = [
 ] as const;
 const [FIRST_BOOK_ID] = BOOK_IDS;
 const BULK_DELETE_PATH = "/api/books/bulk/delete";
+const DELETE_PREVIEW_PATH = "/api/books/bulk/delete-preview";
+const FIRST_BOOK_PATH = `/api/books/${FIRST_BOOK_ID}`;
 const BULK_OWNERSHIP_PATH = "/api/books/bulk/ownership-status";
 const MARK_OWNED_PATH = `/api/books/${FIRST_BOOK_ID}/ownership/mark-owned`;
 const KNOWN_OWNERSHIP: ReadonlyMap<string, OwnershipStatus> = new Map(
@@ -79,7 +81,9 @@ const fetchMock = vi.fn();
 const onClearSelection = vi.fn();
 const onClose = vi.fn();
 
+let respondToBookDelete: () => Promise<Response> | Response;
 let respondToBulkDelete: () => Promise<Response> | Response;
+let respondToDeletePreview: () => Promise<Response> | Response;
 let respondToBulkOwnership: () => Promise<Response> | Response;
 let respondToQueueRemoval: () => Promise<Response> | Response;
 let respondToSetLists: () => Promise<Response> | Response;
@@ -99,15 +103,12 @@ async function applyOwnedToSelection() {
 
 async function confirmBookDeletion() {
   const deletion = deferredResponse();
-  respondToBulkDelete = () => deletion.response;
-  renderWithProviders(
-    <LibraryActionDialogs
-      pending={{ target: singleTarget({ kind: "catalog" }), type: "delete" }}
-    />,
-  );
-  const confirm = await screen.findByRole("alertdialog", { name: deleteConfirm.title });
-  await userEvent.click(within(confirm).getByRole("button", { name: deleteConfirm.confirm }));
-  await waitFor(() => expect(writePaths()).toEqual([BULK_DELETE_PATH]));
+  respondToBookDelete = () => deletion.response;
+  const confirm = await openBookDeletion();
+  const confirmButton = within(confirm).getByRole("button", { name: deleteConfirm.confirm });
+  await waitFor(() => expect(confirmButton).toBeEnabled());
+  await userEvent.click(confirmButton);
+  await waitFor(() => expect(writePaths()).toEqual([DELETE_PREVIEW_PATH, FIRST_BOOK_PATH]));
   return { confirm, release: deletion.release };
 }
 
@@ -116,7 +117,11 @@ async function confirmQueueRemoval() {
   respondToQueueRemoval = () => removal.response;
   renderWithProviders(
     <LibraryActionDialogs
-      pending={{ target: singleTarget({ kind: "catalog" }), type: "queueRemoval" }}
+      pending={{
+        settingsLoss: ["priority"],
+        target: singleTarget({ kind: "catalog" }),
+        type: "queueRemoval",
+      }}
     />,
   );
   const confirm = await screen.findByRole("alertdialog", { name: removeConfirm.title });
@@ -145,6 +150,7 @@ function LibraryActionDialogs({ pending }: { pending: PendingBookAction }) {
   return (
     <BookActionDialogs
       actions={actions}
+      knownBooks={new Map()}
       knownOwnership={KNOWN_OWNERSHIP}
       onClearSelection={onClearSelection}
       onClose={onClose}
@@ -166,6 +172,22 @@ async function markFirstBookOwned(origin: SingleTarget["origin"]) {
     await screen.findByRole("button", { name: messages.books.ownershipActions.commands.markOwned }),
   );
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+}
+
+async function openBookDeletion() {
+  renderWithProviders(
+    <LibraryActionDialogs
+      pending={{ target: singleTarget({ kind: "catalog" }), type: "delete" }}
+    />,
+  );
+  return screen.findByRole("alertdialog", { name: deleteConfirm.title });
+}
+
+function queueRemovalView(bookIds: readonly string[]) {
+  return {
+    ...queueView(bookIds),
+    removed: { bookId: FIRST_BOOK_ID, guardVersion: 1, previousPosition: 1 },
+  };
 }
 
 function queueView(bookIds: readonly string[]) {
@@ -209,9 +231,17 @@ function writeRequests(): { body: unknown; path: string }[] {
 }
 
 beforeEach(() => {
-  respondToBulkDelete = () => jsonResponse({ affected: 1 });
+  respondToBookDelete = () =>
+    jsonResponse({
+      bookId: FIRST_BOOK_ID,
+      deletedAt: "2026-12-19T10:00:00.000Z",
+      purgeAt: "2027-01-18T10:00:00.000Z",
+    });
+  respondToBulkDelete = () => jsonResponse({ affected: 0, items: [] });
+  respondToDeletePreview = () =>
+    jsonResponse({ items: [{ bookId: FIRST_BOOK_ID, status: "eligible" }] });
   respondToBulkOwnership = () => jsonResponse({ affected: BOOK_IDS.length });
-  respondToQueueRemoval = () => jsonResponse(queueView([QUEUED_BOOK_ID]));
+  respondToQueueRemoval = () => jsonResponse(queueRemovalView([QUEUED_BOOK_ID]));
   respondToSetLists = () =>
     jsonResponse({ lists: [{ ...FANTASY_LIST, isMember: false }, REREAD_LIST] });
   vi.stubGlobal("fetch", fetchMock);
@@ -223,6 +253,10 @@ beforeEach(() => {
       return Promise.resolve(jsonResponse(defaultUserProfileSettings));
     if (url.pathname === BULK_DELETE_PATH && method === "POST")
       return Promise.resolve(respondToBulkDelete());
+    if (url.pathname === DELETE_PREVIEW_PATH && method === "POST")
+      return Promise.resolve(respondToDeletePreview());
+    if (url.pathname === FIRST_BOOK_PATH && method === "DELETE")
+      return Promise.resolve(respondToBookDelete());
     if (url.pathname === BULK_OWNERSHIP_PATH && method === "PATCH")
       return Promise.resolve(respondToBulkOwnership());
     if (url.pathname === `/api/books/${FIRST_BOOK_ID}` && method === "GET")
@@ -436,7 +470,7 @@ describe("BookActionDialogs queue removal confirm", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     await act(async () => {
-      release(jsonResponse(queueView([QUEUED_BOOK_ID])));
+      release(jsonResponse(queueRemovalView([QUEUED_BOOK_ID])));
     });
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -444,13 +478,13 @@ describe("BookActionDialogs queue removal confirm", () => {
 });
 
 describe("BookActionDialogs failed write keeps focus in the dialog", () => {
-  it("parks focus on the delete confirm while the delete is held, then returns it to the confirm button after a 500", async () => {
+  it("parks focus on the delete confirm while the delete is held, then returns it to the confirm button after a rejection", async () => {
     const { confirm, release } = await confirmBookDeletion();
 
     await waitFor(() => expect(confirm).toHaveFocus());
 
     await act(async () => {
-      release(jsonResponse({ message: "Internal server error" }, 500));
+      release(jsonResponse({ message: "Rejected" }, 422));
     });
 
     await waitFor(() =>
@@ -483,9 +517,92 @@ describe("BookActionDialogs failed write keeps focus in the dialog", () => {
 });
 
 describe("BookActionDialogs delete confirm", () => {
-  it("marks the confirm busy while the delete is held", async () => {
+  it("marks the delete action busy while the delete is held", async () => {
     const { confirm } = await confirmBookDeletion();
 
-    expect(confirm).toHaveAttribute("aria-busy", "true");
+    expect(
+      within(confirm).getByRole("button", { name: messages.common.pending.deleting }),
+    ).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("keeps the delete disabled while the preview fails and enables it once a retry succeeds", async () => {
+    respondToDeletePreview = () => jsonResponse({ message: "boom" }, 500);
+    const confirm = await openBookDeletion();
+    const retry = await within(confirm).findByRole("button", {
+      name: messages.common.confirmation.retryPreview,
+    });
+
+    expect(within(confirm).getByRole("button", { name: deleteConfirm.confirm })).toBeDisabled();
+
+    respondToDeletePreview = () =>
+      jsonResponse({ items: [{ bookId: FIRST_BOOK_ID, status: "eligible" }] });
+    await userEvent.click(retry);
+
+    await waitFor(() =>
+      expect(within(confirm).getByRole("button", { name: deleteConfirm.confirm })).toBeEnabled(),
+    );
+    expect(writePaths()).toEqual([DELETE_PREVIEW_PATH, DELETE_PREVIEW_PATH]);
+  });
+
+  it("swaps to the blocked view with a way to the loan when the delete answers 409", async () => {
+    respondToBookDelete = () =>
+      jsonResponse(
+        {
+          code: "book_delete_blocked",
+          details: { reasons: ["active_loan"] },
+          message: "Book has an active loan",
+        },
+        409,
+      );
+    const confirm = await openBookDeletion();
+    const confirmButton = within(confirm).getByRole("button", { name: deleteConfirm.confirm });
+    await waitFor(() => expect(confirmButton).toBeEnabled());
+
+    await userEvent.click(confirmButton);
+
+    const blocked = await screen.findByRole("alertdialog", { name: deleteConfirm.blocked.title });
+    expect(within(blocked).getByText(deleteConfirm.blocked.activeLoan)).toBeInTheDocument();
+    expect(
+      within(blocked).queryByRole("button", { name: deleteConfirm.confirm }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(blocked).getByRole("link", { name: deleteConfirm.blocked.viewLoan }),
+    ).toHaveAttribute("href", "/loans");
+  });
+
+  it("shows the blocked view with a way to the delivery when the preview blocks the book", async () => {
+    respondToDeletePreview = () =>
+      jsonResponse({
+        items: [{ bookId: FIRST_BOOK_ID, reasons: ["active_delivery"], status: "blocked" }],
+      });
+    renderWithProviders(
+      <LibraryActionDialogs
+        pending={{ target: singleTarget({ kind: "catalog" }), type: "delete" }}
+      />,
+    );
+
+    const blocked = await screen.findByRole("alertdialog", { name: deleteConfirm.blocked.title });
+    expect(
+      within(blocked).getByRole("link", { name: deleteConfirm.blocked.viewDelivery }),
+    ).toHaveAttribute("href", "/delivery/in-transit");
+    expect(
+      within(blocked).queryByRole("button", { name: deleteConfirm.confirm }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes the dialog with an unknown outcome when the delete answers 500", async () => {
+    const { release } = await confirmBookDeletion();
+
+    await act(async () => {
+      release(jsonResponse({ message: "Internal server error" }, 500));
+    });
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        messages.common.outcome.unknownTitle,
+        expect.objectContaining({ description: messages.common.outcome.unknownDescription }),
+      ),
+    );
+    expect(onClose).toHaveBeenCalled();
   });
 });

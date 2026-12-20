@@ -61,7 +61,7 @@ export const Default: Story = {
     await expect(body.getByRole("checkbox")).toHaveAccessibleDescription(
       "Книга залишиться у списку бажань, щоб замовити її знову",
     );
-    await expect(body.getByRole("button", { name: "Підтвердити" })).toBeVisible();
+    await expect(body.getByRole("button", { name: "Скасувати доставку" })).toBeVisible();
   },
   render: () => <Harness />,
 };
@@ -84,7 +84,7 @@ export const ServerErrorKeepsOpen: Story = {
   play: async () => {
     mockFetch(409, { message: "Доставку вже завершено" });
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Підтвердити" }));
+    await userEvent.click(body.getByRole("button", { name: "Скасувати доставку" }));
     await waitFor(() => expect(body.getByText("Доставку вже завершено")).toBeVisible());
     await expect(body.getByTestId("open-state")).toHaveTextContent("open");
   },
@@ -95,7 +95,7 @@ export const SubmitSuccessCloses: Story = {
   play: async () => {
     mockFetch(200, makeBookView({ ownershipStatus: "want_to_buy" }));
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Підтвердити" }));
+    await userEvent.click(body.getByRole("button", { name: "Скасувати доставку" }));
     await waitFor(() => expect(body.getByTestId("open-state")).toHaveTextContent("closed"));
   },
   render: () => <Harness />,
@@ -111,7 +111,7 @@ export const SubmitsCancelReason: Story = {
 
     const body = within(document.body);
     await userEvent.type(body.getByRole("textbox"), "Замовлення втрачено поштою");
-    await userEvent.click(body.getByRole("button", { name: "Підтвердити" }));
+    await userEvent.click(body.getByRole("button", { name: "Скасувати доставку" }));
     await waitFor(() => expect(body.getByTestId("open-state")).toHaveTextContent("closed"));
     await expect(capturedBody).toMatchObject({ cancelReason: "Замовлення втрачено поштою" });
   },

@@ -21,12 +21,15 @@ import { Injectable } from "@nestjs/common";
 import { subDays, subMonths } from "date-fns";
 import { z } from "zod";
 
-import type { TrashStamp } from "../../../core/trash-retention.js";
 import type {
   DedicationsQuickCountFilters,
   DedicationsQuickCountTotals,
 } from "../domain/dedications-quick-counts.js";
 
+import {
+  lockActiveOwnedBooks,
+  lockOwnedBookDeletionState,
+} from "../../../core/database/active-book-lock.js";
 import { ACTIVE_BOOK_SQL } from "../../../core/database/active-book-sql.js";
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
@@ -42,19 +45,12 @@ import { placeWishlistBookInSeries } from "../domain/wishlist-counts.js";
 import { buildBookSearchConditions } from "./book-search.js";
 import { buildLibraryWhere } from "./book-where.js";
 import { ListMembershipRepository } from "./list-membership.repository.js";
-import { enforceQueueInvariant, resequenceQueue } from "./queue-invariant.js";
+import { enforceQueueInvariant } from "./queue-invariant.js";
 
 const log = createLogger("books.repository");
 
-const CLEARED_QUEUE_PLACEMENT = {
-  queuePosition: null,
-  queuePriority: null,
-  queuePriorityReason: null,
-  queuePriorityReasonCustomText: null,
-  queuePriorityTargetDate: null,
-} satisfies Prisma.BookUncheckedUpdateManyInput;
-
 const WISHLIST_MAX_BOOKS = 1000;
+const LIST_NOT_FOUND_MESSAGE = "List not found";
 const READING_STATUS_FINISHED = "finished";
 
 const WISHLIST_ORDER_SQL: Record<WishlistSort, Prisma.Sql> = {
@@ -719,10 +715,7 @@ export class BooksRepository {
     });
 
     if (listIds.length > 0) {
-      const sortedListIds = [...new Set(listIds)].sort();
-      for (const listId of sortedListIds) {
-        await this.membershipRepository.acquireListLock(client, { listId });
-      }
+      const sortedListIds = await this.lockActiveTargetLists(client, { listIds, userId });
       for (const listId of sortedListIds) {
         await this.membershipRepository.append(client, { bookId: created.id, listId });
       }
@@ -1111,6 +1104,20 @@ export class BooksRepository {
     return z.array(WishlistStoreFacetRowSchema).parse(rows);
   }
 
+  lockActiveOwnedBooks(
+    { bookIds, userId }: { bookIds: string[]; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    return lockActiveOwnedBooks({ bookIds, userId }, client);
+  }
+
+  lockDeletionState(
+    { bookId, userId }: { bookId: string; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<Nullable<{ deletedAt: Nullable<Date> }>> {
+    return lockOwnedBookDeletionState({ bookId, userId }, client);
+  }
+
   async maxQueuePosition(
     userId: string,
     client: Prisma.TransactionClient = this.prisma,
@@ -1144,13 +1151,29 @@ export class BooksRepository {
   }
 
   async restore(
-    { bookId, userId }: { bookId: string; userId: string },
+    {
+      bookId,
+      expectedDeletedAt,
+      userId,
+    }: { bookId: string; expectedDeletedAt?: Date; userId: string },
     client?: Prisma.TransactionClient,
   ): Promise<number> {
     const restored = await runInClient({ client, prisma: this.prisma }, (tx) =>
       tx.book.updateMany({
-        data: SOFT_DELETE_SCOPE.restored,
-        where: { ...SOFT_DELETE_SCOPE.trashed, id: bookId, userId },
+        data: {
+          ...SOFT_DELETE_SCOPE.restored,
+          queueGeneration: { increment: 1 },
+          queuePosition: null,
+          queuePriority: null,
+          queuePriorityReason: null,
+          queuePriorityReasonCustomText: null,
+          queuePriorityTargetDate: null,
+        },
+        where: {
+          ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt),
+          id: bookId,
+          userId,
+        },
       }),
     );
     return restored.count;
@@ -1164,31 +1187,6 @@ export class BooksRepository {
     await client.book.updateMany({
       data: { queuePosition: { decrement: 1 } },
       where: { ...SOFT_DELETE_SCOPE.active, queuePosition: { gt: position }, userId },
-    });
-  }
-
-  softDelete(
-    {
-      bookId,
-      stamp,
-      userId,
-    }: {
-      bookId: string;
-      stamp: TrashStamp;
-      userId: string;
-    },
-    client?: Prisma.TransactionClient,
-  ): Promise<number> {
-    return runInClient({ client, prisma: this.prisma }, async (tx) => {
-      await acquireUserQueueLock(userId, tx);
-      const deleted = await tx.book.updateMany({
-        data: { ...stamp, ...CLEARED_QUEUE_PLACEMENT },
-        where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
-      });
-      if (deleted.count > 0) {
-        await resequenceQueue(tx, userId);
-      }
-      return deleted.count;
     });
   }
 
@@ -1230,7 +1228,10 @@ export class BooksRepository {
       }
 
       const updated = await tx.book.updateMany({
-        data: data.fields,
+        data:
+          data.fields.queuePosition === undefined
+            ? data.fields
+            : { ...data.fields, queueGeneration: { increment: 1 } },
         where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
       });
       if (updated.count === 0) {
@@ -1273,16 +1274,23 @@ export class BooksRepository {
         });
         const currentListIds = new Set(current.map((item) => item.listId));
 
-        const toRemove = current
+        const removalCandidateIds = current
           .map((item) => item.listId)
           .filter((listId) => !targetListIds.has(listId));
-        const toAdd = data.listIds.filter((listId) => !currentListIds.has(listId));
+        const toAdd = [...targetListIds].filter((listId) => !currentListIds.has(listId));
 
-        if (toAdd.length > 0 || toRemove.length > 0) {
-          const affectedListIds = [...new Set([...toAdd, ...toRemove])].sort();
-          for (const listId of affectedListIds) {
-            await this.membershipRepository.acquireListLock(tx, { listId });
+        if (toAdd.length > 0 || removalCandidateIds.length > 0) {
+          const activeListIds = new Set(
+            await this.membershipRepository.lockOwnedActiveLists(tx, {
+              listIds: [...toAdd, ...removalCandidateIds],
+              userId,
+            }),
+          );
+          if (toAdd.some((listId) => !activeListIds.has(listId))) {
+            throw new NotFoundError(LIST_NOT_FOUND_MESSAGE);
           }
+          const toRemove = removalCandidateIds.filter((listId) => activeListIds.has(listId));
+          const affectedListIds = [...activeListIds];
 
           for (const listId of toRemove) {
             const membership = await this.membershipRepository.findMembership(tx, {
@@ -1348,6 +1356,20 @@ export class BooksRepository {
       where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
     });
     return exists === null ? "not-found" : "status-conflict";
+  }
+
+  private async lockActiveTargetLists(
+    client: Prisma.TransactionClient,
+    { listIds, userId }: { listIds: string[]; userId: string },
+  ): Promise<string[]> {
+    const activeListIds = await this.membershipRepository.lockOwnedActiveLists(client, {
+      listIds,
+      userId,
+    });
+    if (activeListIds.length !== new Set(listIds).size) {
+      throw new NotFoundError(LIST_NOT_FOUND_MESSAGE);
+    }
+    return activeListIds;
   }
 
   private async orderWishlistIds({

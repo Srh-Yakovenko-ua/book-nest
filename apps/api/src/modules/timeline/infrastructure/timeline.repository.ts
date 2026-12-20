@@ -137,6 +137,19 @@ export class TimelineRepository {
     });
   }
 
+  findDeletionState({
+    timelineId,
+    userId,
+  }: {
+    timelineId: string;
+    userId: string;
+  }): Promise<Nullable<{ book: { deletedAt: Nullable<Date> }; deletedAt: Nullable<Date> }>> {
+    return this.prisma.bookTimeline.findFirst({
+      select: { book: { select: { deletedAt: true } }, deletedAt: true },
+      where: { book: { userId }, id: timelineId },
+    });
+  }
+
   findForPurge({
     timelineId,
     userId,
@@ -272,11 +285,19 @@ export class TimelineRepository {
     `;
   }
 
-  async restore({ timelineId, userId }: { timelineId: string; userId: string }): Promise<number> {
+  async restore({
+    expectedDeletedAt,
+    timelineId,
+    userId,
+  }: {
+    expectedDeletedAt?: Date;
+    timelineId: string;
+    userId: string;
+  }): Promise<number> {
     const restored = await this.prisma.bookTimeline.updateMany({
       data: SOFT_DELETE_SCOPE.restored,
       where: {
-        ...SOFT_DELETE_SCOPE.trashed,
+        ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt),
         book: { ...SOFT_DELETE_SCOPE.active, userId },
         id: timelineId,
       },

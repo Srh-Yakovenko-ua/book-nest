@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   Tags,
   Target,
+  Trash2,
   Truck,
   UsersRound,
 } from "lucide-react";
@@ -87,7 +88,8 @@ type NavMessageKey =
   | "nav.series"
   | "nav.settings"
   | "nav.statistics"
-  | "nav.tags";
+  | "nav.tags"
+  | "nav.trash";
 
 export const APP_NAV = {
   groups: [
@@ -220,7 +222,13 @@ export const APP_NAV = {
     match: "prefix",
     to: "/settings",
   },
-} satisfies { groups: readonly [NavGroup, ...NavGroup[]]; home: NavLink; settings: NavLink };
+  trash: { icon: Trash2, kind: "link", labelKey: "nav.trash", match: "prefix", to: "/trash" },
+} satisfies {
+  groups: readonly [NavGroup, ...NavGroup[]];
+  home: NavLink;
+  settings: NavLink;
+  trash: NavLink;
+};
 
 export function isNavChildActive(child: NavSectionChild, pathname: string): boolean {
   return isPathWithin(child.to, pathname);

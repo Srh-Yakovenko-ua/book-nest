@@ -3,17 +3,15 @@ import "@testing-library/jest-dom/vitest";
 import type { BestOfferView, BookStoreLinkView, Nullable } from "@app/shared";
 
 import { MAX_STORE_LINKS_PER_BOOK, UpdateBookStoreLinkInputSchema } from "@app/shared";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeStoreLink, makeWishlistBook } from "../model/books-to-buy.fixtures";
 import { StoreLinkManageDialog } from "./store-link-manage-dialog";
-
-vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
-}));
 
 const book = makeWishlistBook({ title: "Це зіткане королівство" });
 const fetchMock = vi.fn();
@@ -28,6 +26,21 @@ function deferred() {
     resolve = settle;
   });
   return { promise, resolve };
+}
+
+function deletedReceipt(linkId: string): Response {
+  const link = storeLinks.find((candidate) => candidate.id === linkId) ?? tracked({ id: linkId });
+  return jsonResponse({
+    bookId: book.id,
+    generation: 1,
+    linkId,
+    payload: {
+      currency: link.currency,
+      price: link.price,
+      storeName: link.storeName,
+      url: link.url,
+    },
+  });
 }
 
 function deleteRequestCount(): number {
@@ -57,7 +70,10 @@ function linksAtLimit(): BookStoreLinkView[] {
 
 function renderDialog(onOpenChange = vi.fn()) {
   return renderWithProviders(
-    <StoreLinkManageDialog book={book} onOpenChange={onOpenChange} open />,
+    <>
+      <StoreLinkManageDialog book={book} onOpenChange={onOpenChange} open />
+      <Toaster />
+    </>,
   );
 }
 
@@ -105,8 +121,9 @@ beforeEach(() => {
 
     if (method === "DELETE") {
       const linkId = linkIdOf(url);
+      const receipt = deletedReceipt(linkId);
       storeLinks = storeLinks.filter((link) => link.id !== linkId);
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return Promise.resolve(receipt);
     }
 
     if (method === "PATCH") {
@@ -118,12 +135,20 @@ beforeEach(() => {
 
     const created = tracked({ id: "created", storeName: "Новий магазин" });
     storeLinks = [...storeLinks, created];
-    return Promise.resolve(jsonResponse(created));
+    return Promise.resolve(jsonResponse({ ...created, outcome: "created" }));
   });
   vi.stubGlobal("fetch", fetchMock);
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.reject(new Error("no refresh")),
+  });
 });
 
 afterEach(() => {
+  clearRecoveryFeedback();
+  toast.dismiss();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -340,10 +365,13 @@ describe("StoreLinkManageDialog", () => {
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: /Наш Формат/ })).not.toBeInTheDocument(),
     );
-    expect(toast.success).toHaveBeenCalledWith(
-      "Посилання «Наш Формат» видалено",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
-    );
+    expect(await screen.findByText("Посилання «Наш Формат» видалено")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        hidden: true,
+        name: "Скасувати видалення посилання «Наш Формат»",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("moves focus to the next row after a deletion", async () => {
@@ -381,7 +409,7 @@ describe("StoreLinkManageDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Видалити посилання «Наш Формат»" }));
     expect(deleteRequestCount()).toBe(1);
 
-    deletion.resolve(new Response(null, { status: 204 }));
+    deletion.resolve(deletedReceipt("nf"));
     refetch.resolve(
       jsonResponse({ bestOffer, storeLinks: storeLinks.filter((link) => link.id !== "nf") }),
     );
@@ -389,11 +417,13 @@ describe("StoreLinkManageDialog", () => {
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: /Наш Формат/ })).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
-    expect(toast.success).toHaveBeenCalledWith(
-      "Посилання «Наш Формат» видалено",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
-    );
+    expect(await screen.findByText("Посилання «Наш Формат» видалено")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", {
+        hidden: true,
+        name: "Скасувати видалення посилання «Наш Формат»",
+      }),
+    ).toHaveLength(1);
   });
 
   it("sends a single DELETE when the delete button is double-clicked", async () => {
@@ -413,14 +443,9 @@ describe("StoreLinkManageDialog", () => {
     await userEvent.setup({ delay: null }).dblClick(deleteButton);
 
     expect(deleteRequestCount()).toBe(1);
-    deletion.resolve(new Response(null, { status: 204 }));
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        "Посилання «Наш Формат» видалено",
-        expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
-      ),
-    );
-    expect(toast.success).toHaveBeenCalledOnce();
+    deletion.resolve(deletedReceipt("nf"));
+    expect(await screen.findByText("Посилання «Наш Формат» видалено")).toBeInTheDocument();
+    expect(screen.getAllByText("Посилання «Наш Формат» видалено")).toHaveLength(1);
     expect(deleteRequestCount()).toBe(1);
   });
 

@@ -1,10 +1,16 @@
 "use client";
 
-import type { BookStoreLinkView } from "@app/shared";
+import type { BookStoreLinkView, DeletedBookStoreLinkView } from "@app/shared";
 
+import { MAX_STORE_LINKS_PER_BOOK, STORE_LINK_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { toast } from "sonner";
+
+import type { FeedbackMessage } from "@/lib/recovery-feedback";
+
+import { classifyMutationError } from "@/lib/api-errors";
+import { showRecoveryToast, showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import {
   useAddStoreLink,
@@ -14,43 +20,91 @@ import {
 
 export function useDeleteStoreLinkWithUndo(bookId: string) {
   const t = useTranslations("booksToBuy.storeLinks");
+  const tCommon = useTranslations("common");
   const addLink = useAddStoreLink();
   const deleteLink = useDeleteStoreLink();
   const pendingLinkIds = usePendingStoreLinkDeleteIds();
   const submittingLinkIdsRef = useRef(new Set<string>());
 
-  function restoreLink(link: BookStoreLinkView) {
-    addLink
-      .mutateAsync({
-        bookId,
-        payload: {
-          currency: link.currency,
-          price: link.price,
-          storeName: link.storeName,
-          url: link.url,
-        },
-      })
-      .catch(() => toast.error(t("undoError")));
+  const unknownOutcome = {
+    description: tCommon("outcome.unknownDescription"),
+    title: tCommon("outcome.unknownTitle"),
+  };
+
+  async function restoreLink(receipt: DeletedBookStoreLinkView): Promise<FeedbackMessage> {
+    try {
+      const link = await addLink.mutateAsync({
+        bookId: receipt.bookId,
+        payload: { ...receipt.payload, expectedGeneration: receipt.generation },
+      });
+      return link.outcome === "created"
+        ? { title: t("restored"), tone: "success" }
+        : { title: t("alreadyPresent"), tone: "info" };
+    } catch (error) {
+      return restoreFailureMessage(error);
+    }
+  }
+
+  function restoreFailureMessage(error: unknown): FeedbackMessage {
+    const failure = classifyMutationError(error);
+    if (failure.kind === "unknown") return { ...unknownOutcome, tone: "warning" };
+    switch (failure.error.code) {
+      case STORE_LINK_ERROR_CODES.DUPLICATE_URL:
+        return { description: t("restoreDuplicate"), title: t("undoError"), tone: "error" };
+      case STORE_LINK_ERROR_CODES.MAX_LINKS_REACHED:
+        return {
+          description: t("restoreMaxLinks", { max: MAX_STORE_LINKS_PER_BOOK }),
+          title: t("undoError"),
+          tone: "error",
+        };
+      case STORE_LINK_ERROR_CODES.RETURN_STALE:
+        return { description: t("restoreStaleHint"), title: t("restoreStale"), tone: "warning" };
+      default:
+        return { title: t("undoError"), tone: "error" };
+    }
+  }
+
+  function announceDeleted({
+    link,
+    receipt,
+  }: {
+    link: BookStoreLinkView;
+    receipt: DeletedBookStoreLinkView;
+  }) {
+    showRecoveryToast({
+      action: {
+        accessibleLabel: t("undoLink", { store: link.storeName }),
+        label: t("undo"),
+        pendingTitle: tCommon("pending.returning"),
+        run: () => restoreLink(receipt),
+      },
+      durability: { kind: "transient" },
+      message: { title: t("deleted", { store: link.storeName }), tone: "success" },
+      targetKey: `store-link:${receipt.bookId}:${receipt.linkId}`,
+    });
+  }
+
+  function announceDeleteFailure(error: unknown) {
+    if (classifyMutationError(error).kind === "unknown") {
+      showUnknownOutcome(unknownOutcome);
+      return;
+    }
+    toast.error(t("deleteError"));
   }
 
   async function deleteAndOfferUndo(link: BookStoreLinkView) {
     const submittingLinkIds = submittingLinkIdsRef.current;
     if (submittingLinkIds.has(link.id)) return;
     submittingLinkIds.add(link.id);
-    try {
-      await deleteLink.mutateAsync({ bookId, linkId: link.id });
-    } catch {
-      toast.error(t("deleteError"));
-      return;
-    } finally {
-      submittingLinkIds.delete(link.id);
-    }
-    toast.success(t("deleted", { store: link.storeName }), {
-      action: {
-        label: t("undo"),
-        onClick: () => restoreLink(link),
-      },
-    });
+    const receipt = await deleteLink
+      .mutateAsync({ bookId, linkId: link.id })
+      .catch((error: unknown) => {
+        announceDeleteFailure(error);
+        return null;
+      })
+      .finally(() => submittingLinkIds.delete(link.id));
+    if (receipt === null) return;
+    announceDeleted({ link, receipt });
   }
 
   return {

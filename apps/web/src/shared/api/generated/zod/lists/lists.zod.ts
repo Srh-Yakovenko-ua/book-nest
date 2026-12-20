@@ -169,6 +169,77 @@ export const ListsControllerSummaryResponse = zod.object({
 });
 
 /**
+ * @summary Preview the reading goal impact of moving a book list to the trash
+ */
+export const ListsControllerDeletionPreviewParams = zod.object({
+  listId: zod.string(),
+});
+
+export const listsControllerDeletionPreviewResponseOneRetainedGoalsArchivedMin = 0;
+export const listsControllerDeletionPreviewResponseOneRetainedGoalsArchivedMax = 9007199254740991;
+
+export const listsControllerDeletionPreviewResponseOneRetainedGoalsCompletedMin = 0;
+export const listsControllerDeletionPreviewResponseOneRetainedGoalsCompletedMax = 9007199254740991;
+
+export const listsControllerDeletionPreviewResponseOneRetainedGoalsExpiredMin = 0;
+export const listsControllerDeletionPreviewResponseOneRetainedGoalsExpiredMax = 9007199254740991;
+
+export const listsControllerDeletionPreviewResponseTwoRetainedGoalsArchivedMin = 0;
+export const listsControllerDeletionPreviewResponseTwoRetainedGoalsArchivedMax = 9007199254740991;
+
+export const listsControllerDeletionPreviewResponseTwoRetainedGoalsCompletedMin = 0;
+export const listsControllerDeletionPreviewResponseTwoRetainedGoalsCompletedMax = 9007199254740991;
+
+export const listsControllerDeletionPreviewResponseTwoRetainedGoalsExpiredMin = 0;
+export const listsControllerDeletionPreviewResponseTwoRetainedGoalsExpiredMax = 9007199254740991;
+
+export const ListsControllerDeletionPreviewResponse = zod.union([
+  zod.object({
+    eligibility: zod.enum(["eligible"]),
+    listId: zod.string(),
+    retainedGoals: zod.object({
+      archived: zod
+        .int()
+        .min(listsControllerDeletionPreviewResponseOneRetainedGoalsArchivedMin)
+        .max(listsControllerDeletionPreviewResponseOneRetainedGoalsArchivedMax),
+      completed: zod
+        .int()
+        .min(listsControllerDeletionPreviewResponseOneRetainedGoalsCompletedMin)
+        .max(listsControllerDeletionPreviewResponseOneRetainedGoalsCompletedMax),
+      expired: zod
+        .int()
+        .min(listsControllerDeletionPreviewResponseOneRetainedGoalsExpiredMin)
+        .max(listsControllerDeletionPreviewResponseOneRetainedGoalsExpiredMax),
+    }),
+  }),
+  zod.object({
+    activeGoalId: zod.string(),
+    code: zod.enum(["list_delete_active_goal"]),
+    eligibility: zod.enum(["blocked"]),
+    listId: zod.string(),
+    retainedGoals: zod.object({
+      archived: zod
+        .int()
+        .min(listsControllerDeletionPreviewResponseTwoRetainedGoalsArchivedMin)
+        .max(listsControllerDeletionPreviewResponseTwoRetainedGoalsArchivedMax),
+      completed: zod
+        .int()
+        .min(listsControllerDeletionPreviewResponseTwoRetainedGoalsCompletedMin)
+        .max(listsControllerDeletionPreviewResponseTwoRetainedGoalsCompletedMax),
+      expired: zod
+        .int()
+        .min(listsControllerDeletionPreviewResponseTwoRetainedGoalsExpiredMin)
+        .max(listsControllerDeletionPreviewResponseTwoRetainedGoalsExpiredMax),
+    }),
+  }),
+  zod.object({
+    code: zod.enum(["list_delete_goal_status_unavailable"]),
+    eligibility: zod.enum(["unavailable"]),
+    listId: zod.string(),
+  }),
+]);
+
+/**
  * @summary Duplicate a book list with its books and their order
  */
 export const ListsControllerDuplicateParams = zod.object({
@@ -206,6 +277,15 @@ export const ListsControllerDuplicateResponse = zod.object({
  */
 export const ListsControllerRestoreParams = zod.object({
   listId: zod.string(),
+});
+
+export const ListsControllerRestoreQueryParams = zod.object({
+  expectedDeletedAt: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "The deletedAt stamp of the deletion being undone; when sent, only that deletion is restored",
+    ),
 });
 
 export const ListsControllerRestoreResponse = zod.object({
@@ -2049,6 +2129,9 @@ export const listMembershipControllerRemoveBooksResponseBookCountMax = 900719925
 export const listMembershipControllerRemoveBooksResponseRemovedMin = 0;
 export const listMembershipControllerRemoveBooksResponseRemovedMax = 9007199254740991;
 
+export const listMembershipControllerRemoveBooksResponseRemovedItemsItemPositionExclusiveMin = 0;
+export const listMembershipControllerRemoveBooksResponseRemovedItemsItemPositionMax = 9007199254740991;
+
 export const ListMembershipControllerRemoveBooksResponse = zod.object({
   bookCount: zod
     .int()
@@ -2058,6 +2141,84 @@ export const ListMembershipControllerRemoveBooksResponse = zod.object({
     .int()
     .min(listMembershipControllerRemoveBooksResponseRemovedMin)
     .max(listMembershipControllerRemoveBooksResponseRemovedMax),
+  removedItems: zod.array(
+    zod.object({
+      bookId: zod.string(),
+      position: zod
+        .int()
+        .gt(listMembershipControllerRemoveBooksResponseRemovedItemsItemPositionExclusiveMin)
+        .max(listMembershipControllerRemoveBooksResponseRemovedItemsItemPositionMax),
+      returnToken: zod.string(),
+    }),
+  ),
+  unchanged: zod.array(
+    zod.object({
+      bookId: zod.string(),
+      reason: zod.enum(["already_absent", "unavailable"]),
+    }),
+  ),
+});
+
+/**
+ * @summary Return books removed from a custom list to their former positions
+ */
+export const ListMembershipControllerReturnBooksParams = zod.object({
+  listId: zod.string(),
+});
+
+export const listMembershipControllerReturnBooksBodyItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const listMembershipControllerReturnBooksBodyItemsItemReturnTokenMax = 128;
+
+export const listMembershipControllerReturnBooksBodyItemsMax = 100;
+
+export const ListMembershipControllerReturnBooksBody = zod.object({
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(listMembershipControllerReturnBooksBodyItemsItemBookIdRegExp),
+        returnToken: zod
+          .string()
+          .min(1)
+          .max(listMembershipControllerReturnBooksBodyItemsItemReturnTokenMax),
+      }),
+    )
+    .min(1)
+    .max(listMembershipControllerReturnBooksBodyItemsMax),
+});
+
+export const listMembershipControllerReturnBooksResponseBookCountMin = 0;
+export const listMembershipControllerReturnBooksResponseBookCountMax = 9007199254740991;
+
+export const listMembershipControllerReturnBooksResponseReturnedItemPositionExclusiveMin = 0;
+export const listMembershipControllerReturnBooksResponseReturnedItemPositionMax = 9007199254740991;
+
+export const ListMembershipControllerReturnBooksResponse = zod.object({
+  alreadyPresent: zod.array(
+    zod.object({
+      bookId: zod.string(),
+    }),
+  ),
+  bookCount: zod
+    .int()
+    .min(listMembershipControllerReturnBooksResponseBookCountMin)
+    .max(listMembershipControllerReturnBooksResponseBookCountMax),
+  rejected: zod.array(
+    zod.object({
+      bookId: zod.string(),
+      reason: zod.enum(["capacity", "consumed", "expired", "stale", "unavailable"]),
+    }),
+  ),
+  returned: zod.array(
+    zod.object({
+      bookId: zod.string(),
+      position: zod
+        .int()
+        .gt(listMembershipControllerReturnBooksResponseReturnedItemPositionExclusiveMin)
+        .max(listMembershipControllerReturnBooksResponseReturnedItemPositionMax),
+    }),
+  ),
 });
 
 /**

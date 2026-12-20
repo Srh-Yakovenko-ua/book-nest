@@ -345,7 +345,6 @@ export class BookRelationsResolver {
     };
 
     if (input.addToReadingQueue === false) {
-      fields.queuePosition = null;
       fields.queuePriority = null;
       this.assignQueuePriorityDetails({
         current,
@@ -353,7 +352,11 @@ export class BookRelationsResolver {
         input: detailsInput,
         resolvedPriority: null,
       });
-      return current.queuePosition === null ? null : { fromPosition: current.queuePosition };
+      if (current.queuePosition === null) {
+        return null;
+      }
+      fields.queuePosition = null;
+      return { fromPosition: current.queuePosition };
     }
 
     if (input.addToReadingQueue === true && !isQueued) {

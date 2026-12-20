@@ -19,4 +19,9 @@ export interface CreateBookStoreLinkInputDto {
   storeName: string;
   /** @maxLength 300 */
   url: string;
+  /**
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
+  expectedGeneration?: number;
 }

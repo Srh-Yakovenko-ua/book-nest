@@ -1,5 +1,6 @@
 import type {
   ReadingQueueQuery,
+  ReadingQueueRemovalView,
   ReadingQueueSummaryView,
   ReadingQueueView,
   ReadingQueueVolumeSummaryView,
@@ -47,6 +48,7 @@ import { AddToReadingQueueInputDto } from "./input-dto/add-to-reading-queue.inpu
 import { ReadingQueueQueryDto } from "./input-dto/reading-queue-query.input-dto.js";
 import { ReorderReadingQueueInputDto } from "./input-dto/reorder-reading-queue.input-dto.js";
 import { StartReadingFromQueueInputDto } from "./input-dto/start-reading-from-queue.input-dto.js";
+import { ReadingQueueRemovalViewDto } from "./view-dto/reading-queue-removal.view-dto.js";
 import { ReadingQueueSummaryViewDto } from "./view-dto/reading-queue-summary.view-dto.js";
 import { ReadingQueueVolumeSummaryViewDto } from "./view-dto/reading-queue-volume-summary.view-dto.js";
 import { ReadingQueueViewDto } from "./view-dto/reading-queue.view-dto.js";
@@ -92,11 +94,13 @@ export class ReadingQueueController {
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: AddToReadingQueueInputDto })
   @ApiConflictResponse({
-    description: "Book is already in the reading queue, or it is finished or abandoned",
+    description:
+      "Book is already in the reading queue, it is finished or abandoned, or expectedGuardVersion no longer matches the book's queue placement",
   })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOkResponse({
-    description: "The updated reading queue after the book was inserted",
+    description:
+      "The updated reading queue after the book was inserted; a guarded return clamps a specific position to the current queue length",
     type: ReadingQueueViewDto,
   })
   @ApiOperation({ summary: "Add an owned book to the reading queue with placement" })
@@ -157,8 +161,9 @@ export class ReadingQueueController {
   }
   @ApiNotFoundResponse({ description: "Book not found or not in the reading queue" })
   @ApiOkResponse({
-    description: "The updated reading queue after the book was removed",
-    type: ReadingQueueViewDto,
+    description:
+      "The updated reading queue after the book was removed, with the removed position and the guard version a guarded return must send back",
+    type: ReadingQueueRemovalViewDto,
   })
   @ApiOperation({ summary: "Remove a book from the reading queue and re-sequence positions" })
   @Delete(":bookId")
@@ -168,7 +173,7 @@ export class ReadingQueueController {
   removeFromQueue(
     @CurrentUser() user: AuthenticatedUser,
     @Param("bookId", ParseUUIDPipe) bookId: string,
-  ): Promise<ReadingQueueView> {
+  ): Promise<ReadingQueueRemovalView> {
     return this.readingQueueService.removeFromQueue(user.id, bookId);
   }
 }

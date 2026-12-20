@@ -22,6 +22,7 @@ import type {
   AddToReadingQueueInputDto,
   ApplySeriesOrderFixResponseDto,
   ReadingQueueControllerGetQueueParams,
+  ReadingQueueRemovalViewDto,
   ReadingQueueSummaryViewDto,
   ReadingQueueViewDto,
   ReadingQueueVolumeSummaryViewDto,
@@ -952,11 +953,14 @@ export const getReadingQueueControllerRemoveFromQueueUrl = (bookId: string) => {
 export const readingQueueControllerRemoveFromQueue = async (
   bookId: string,
   options?: Parameters<typeof customInstance>[1],
-): Promise<ReadingQueueViewDto> => {
-  return customInstance<ReadingQueueViewDto>(getReadingQueueControllerRemoveFromQueueUrl(bookId), {
-    ...options,
-    method: "DELETE",
-  });
+): Promise<ReadingQueueRemovalViewDto> => {
+  return customInstance<ReadingQueueRemovalViewDto>(
+    getReadingQueueControllerRemoveFromQueueUrl(bookId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
 };
 
 export const getReadingQueueControllerRemoveFromQueueQueryKey = (bookId: string) => {

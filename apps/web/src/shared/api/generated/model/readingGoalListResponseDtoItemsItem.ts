@@ -11,6 +11,7 @@ import type { ReadingGoalListResponseDtoItemsItemProjectionConfidence } from "./
 import type { ReadingGoalListResponseDtoItemsItemResult } from "./readingGoalListResponseDtoItemsItemResult";
 import type { ReadingGoalListResponseDtoItemsItemRiskLevel } from "./readingGoalListResponseDtoItemsItemRiskLevel";
 import type { ReadingGoalListResponseDtoItemsItemRiskReasonsItem } from "./readingGoalListResponseDtoItemsItemRiskReasonsItem";
+import type { ReadingGoalListResponseDtoItemsItemSourceListState } from "./readingGoalListResponseDtoItemsItemSourceListState";
 import type { ReadingGoalListResponseDtoItemsItemStatus } from "./readingGoalListResponseDtoItemsItemStatus";
 
 export type ReadingGoalListResponseDtoItemsItem = {
@@ -51,6 +52,7 @@ export type ReadingGoalListResponseDtoItemsItem = {
   name: string | null;
   /** @nullable */
   result: ReadingGoalListResponseDtoItemsItemResult;
+  sourceListState?: ReadingGoalListResponseDtoItemsItemSourceListState;
   status: ReadingGoalListResponseDtoItemsItemStatus;
   /**
    * @maximum 9007199254740991

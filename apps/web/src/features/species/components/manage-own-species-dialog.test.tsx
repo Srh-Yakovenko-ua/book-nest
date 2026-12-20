@@ -603,7 +603,9 @@ describe("ManageOwnSpeciesDialog delete", () => {
     await openRowAction("Відьмак", "Видалити");
 
     expect(within(dialog()).getByText("Перевіряємо, де використовується вид…")).toBeInTheDocument();
-    expect(within(dialog()).queryByRole("button", { name: "Видалити" })).not.toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Видалити вид" }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers a retry and no delete when the usage check fails", async () => {
@@ -616,7 +618,9 @@ describe("ManageOwnSpeciesDialog delete", () => {
       await within(dialog()).findByText("Не вдалося перевірити, де використовується вид."),
     ).toBeInTheDocument();
     expect(within(dialog()).getByRole("button", { name: "Повторити" })).toBeInTheDocument();
-    expect(within(dialog()).queryByRole("button", { name: "Видалити" })).not.toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Видалити вид" }),
+    ).not.toBeInTheDocument();
   });
 
   it("blocks deleting a species in use, counting trashed links within the totals and offering only back or merge", async () => {
@@ -632,18 +636,47 @@ describe("ManageOwnSpeciesDialog delete", () => {
 
     await openRowAction("Шаї-Хулуд", "Видалити");
 
-    expect(await within(dialog()).findByText("Вид використовується")).toBeInTheDocument();
+    expect(await within(dialog()).findByText("Неможливо видалити вид")).toBeInTheDocument();
     expect(
-      within(dialog()).getByText("Персонажів: 4 · Призначень у книгах: 2"),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog()).getByText("Із них пов’язані з кошиком: 2 персонажі · 1 призначення"),
-    ).toBeInTheDocument();
+      within(dialog())
+        .getAllByRole("definition")
+        .map((count) => count.textContent),
+    ).toEqual(["2", "1", "3"]);
+    expect(within(dialog()).getByRole("link", { name: /До кошика/ })).toBeInTheDocument();
     expect(
       within(dialog())
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Назад", "Об’єднати з іншим видом", "Close"]);
+  });
+
+  it("blocks a species used only by trashed characters, pointing to Trash and not to a merge", async () => {
+    server.preview = previewResponse({
+      bookOverrides: 0,
+      canDelete: false,
+      characters: 2,
+      trashed: 2,
+      trashedBookOverrides: 0,
+      trashedCharacters: 2,
+    });
+    setupDialog();
+
+    await openRowAction("Шаї-Хулуд", "Видалити");
+
+    expect(await within(dialog()).findByText("Неможливо видалити вид")).toBeInTheDocument();
+    expect(
+      within(dialog())
+        .getAllByRole("definition")
+        .map((count) => count.textContent),
+    ).toEqual(["0", "0", "2"]);
+    expect(within(dialog()).getByRole("link", { name: /До кошика/ })).toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Об’єднати з іншим видом" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Видалити вид" }),
+    ).not.toBeInTheDocument();
+    expect(requestsMatching("DELETE", /^\/api\/species\//)).toEqual([]);
   });
 
   it("moves from a blocked delete to merging that same species with no target chosen", async () => {
@@ -680,7 +713,7 @@ describe("ManageOwnSpeciesDialog delete", () => {
     expect(within(dialog()).getByRole("button", { name: "Скасувати" })).toBeEnabled();
     expect(requestsMatching("DELETE", /^\/api\/species\//)).toEqual([]);
 
-    const confirm = within(dialog()).getByRole("button", { name: "Видалити" });
+    const confirm = within(dialog()).getByRole("button", { name: "Видалити вид" });
     expect(confirm).toHaveAttribute("data-variant", "destructive");
     fireEvent.click(confirm);
     fireEvent.click(confirm);
@@ -717,12 +750,16 @@ describe("ManageOwnSpeciesDialog delete", () => {
     await openRowAction("Шаї-Хулуд", "Видалити");
 
     expect(within(dialog()).getByText("Перевіряємо, де використовується вид…")).toBeInTheDocument();
-    expect(within(dialog()).queryByRole("button", { name: "Видалити" })).not.toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Видалити вид" }),
+    ).not.toBeInTheDocument();
 
     finishPreview(jsonResponse({ ...UNUSED, canDelete: false, characters: 2 }));
 
-    expect(await within(dialog()).findByText("Вид використовується")).toBeInTheDocument();
-    expect(within(dialog()).queryByRole("button", { name: "Видалити" })).not.toBeInTheDocument();
+    expect(await within(dialog()).findByText("Неможливо видалити вид")).toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Видалити вид" }),
+    ).not.toBeInTheDocument();
     expect(requestsMatching("GET", /\/deletion-preview$/)).toHaveLength(2);
   });
 
@@ -735,7 +772,7 @@ describe("ManageOwnSpeciesDialog delete", () => {
     await openFromTrigger();
 
     await openRowAction("Шаї-Хулуд", "Видалити");
-    const confirm = await within(dialog()).findByRole("button", { name: "Видалити" });
+    const confirm = await within(dialog()).findByRole("button", { name: "Видалити вид" });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await waitFor(() => expect(requestsMatching("DELETE", /^\/api\/species\//)).toHaveLength(1));
@@ -770,18 +807,26 @@ describe("ManageOwnSpeciesDialog delete", () => {
     await within(dialog()).findByText(
       "Вид «Шаї-Хулуд» ніде не використовується. Видалити назавжди?",
     );
-    await userEvent.click(within(dialog()).getByRole("button", { name: "Видалити" }));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Видалити вид" }));
 
     const refusal = await within(dialog()).findByRole("alert");
-    expect(refusal).toHaveTextContent("Вид використовується");
+    expect(refusal).toHaveTextContent("Неможливо видалити вид");
     expect(refusal).toHaveTextContent("Шаї-Хулуд");
-    expect(refusal).toHaveTextContent("Персонажів: 1 · Призначень у книгах: 0");
-    expect(refusal).toHaveTextContent("Із них пов’язані з кошиком: 1 персонаж");
-    expect(within(dialog()).queryByText("Вид іще використовується.")).not.toBeInTheDocument();
-    expect(within(dialog()).queryByRole("button", { name: "Видалити" })).not.toBeInTheDocument();
     expect(
-      within(dialog()).getByRole("button", { name: "Об’єднати з іншим видом" }),
-    ).toBeInTheDocument();
+      within(refusal)
+        .getAllByRole("term")
+        .map((label) => label.textContent),
+    ).toEqual(["Активні персонажі", "Активні призначення в книгах", "Пов’язано з кошиком"]);
+    expect(
+      within(refusal)
+        .getAllByRole("definition")
+        .map((count) => count.textContent),
+    ).toEqual(["0", "0", "1"]);
+    expect(within(dialog()).queryByText("Вид іще використовується.")).not.toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("button", { name: "Видалити вид" }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog()).getByRole("link", { name: /До кошика/ })).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
   });
 });

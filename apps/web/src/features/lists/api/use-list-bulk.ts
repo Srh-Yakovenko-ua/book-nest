@@ -1,6 +1,6 @@
-import type { BulkActionResult, NewListInput, RemoveBooksFromListResult } from "@app/shared";
+import type { BulkActionResult, NewListInput } from "@app/shared";
 
-import { BulkActionResultSchema, RemoveBooksFromListResultSchema } from "@app/shared";
+import { BulkActionResultSchema } from "@app/shared";
 import { useMutation } from "@tanstack/react-query";
 
 import {
@@ -8,7 +8,6 @@ import {
   bulkBooksControllerLists,
   bulkBooksControllerReadingQueue,
 } from "@/shared/api/generated/endpoints/books/books";
-import { listMembershipControllerRemoveBooks } from "@/shared/api/generated/endpoints/lists/lists";
 
 import { useListCacheInvalidation } from "./use-list-cache";
 
@@ -33,18 +32,6 @@ export function useBulkAddListBooksToQueue(listId: string) {
     mutationFn: async (bookIds: string[]): Promise<BulkActionResult> =>
       BulkActionResultSchema.parse(await bulkBooksControllerReadingQueue({ bookIds })),
     onSuccess: cache.queueChanged,
-  });
-}
-
-export function useBulkRemoveBooksFromList(listId: string) {
-  const cache = useListCacheInvalidation(listId);
-
-  return useMutation({
-    mutationFn: async (bookIds: string[]): Promise<RemoveBooksFromListResult> =>
-      RemoveBooksFromListResultSchema.parse(
-        await listMembershipControllerRemoveBooks(listId, { bookIds }),
-      ),
-    onSuccess: cache.booksChanged,
   });
 }
 

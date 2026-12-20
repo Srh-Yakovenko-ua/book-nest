@@ -152,6 +152,7 @@ describe("StoreLinkDialog payload", () => {
   });
 
   it("confirms a saved link with a toast and closes the dialog", async () => {
+    respondToSave = () => jsonResponse({ ...makeStoreLink(), outcome: "created" });
     const onOpenChange = vi.fn();
     renderCreateDialog(onOpenChange);
 

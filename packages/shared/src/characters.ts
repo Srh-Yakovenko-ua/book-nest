@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { createPaginatedSchema, paginationQueryFields } from "./common.js";
+import {
+  createPaginatedSchema,
+  ExpectedImpactSchema,
+  ImpactHiddenScopeSchema,
+  paginationQueryFields,
+} from "./common.js";
 import { CountSchema, queryStringArray } from "./internal.js";
 import { MediaViewSchema } from "./media.js";
 import { SpeciesRefViewSchema } from "./species.js";
@@ -34,6 +39,7 @@ export const CHARACTER_CUSTOM_LABELS_MAX = {
 export const CHARACTER_ERROR_CODES = {
   alreadyLinkedToBook: "character_already_linked_to_book",
   bookNotFound: "character_book_not_found",
+  impactChanged: "character_impact_changed",
   mediaOwnershipMismatch: "media_ownership_mismatch",
   notFound: "character_not_found",
   ownershipMismatch: "character_ownership_mismatch",
@@ -386,6 +392,7 @@ export type BookCharacterSummaryQuery = z.infer<typeof BookCharacterSummaryQuery
 
 export const DeleteCharacterQuerySchema = z.object({
   confirm: z.literal("true"),
+  expectedImpact: ExpectedImpactSchema.optional(),
 });
 
 export type DeleteCharacterQuery = z.infer<typeof DeleteCharacterQuerySchema>;
@@ -401,16 +408,37 @@ export type CharacterDeletionResult = z.infer<typeof CharacterDeletionResultSche
 export const CharacterDeletionPreviewSchema = z.object({
   aliasCount: z.number().int(),
   appearanceCount: z.number().int(),
+  expectedImpact: ExpectedImpactSchema,
   factCount: z.number().int(),
   formCount: z.number().int(),
   groupCount: z.number().int(),
+  hiddenScope: ImpactHiddenScopeSchema,
+  relationshipBookStateCount: z.number().int(),
   relationshipCount: z.number().int(),
   roleCount: z.number().int(),
   tagCount: z.number().int(),
   theoryCount: z.number().int(),
+  unlinkedNoteCount: z.number().int(),
 });
 
 export type CharacterDeletionPreview = z.infer<typeof CharacterDeletionPreviewSchema>;
+
+export const CharacterImpactChangedDetailsSchema = z.object({
+  preview: CharacterDeletionPreviewSchema,
+});
+
+export type CharacterImpactChangedDetails = z.infer<typeof CharacterImpactChangedDetailsSchema>;
+
+export const BookCharacterUnlinkPreviewSchema = z.object({
+  aliasCount: z.number().int(),
+  factCount: z.number().int(),
+  hiddenScope: ImpactHiddenScopeSchema,
+  retainedRelationshipBookStateCount: z.number().int(),
+  roleCount: z.number().int(),
+  unlinkedNoteCount: z.number().int(),
+});
+
+export type BookCharacterUnlinkPreview = z.infer<typeof BookCharacterUnlinkPreviewSchema>;
 
 export const CharacterAliasViewSchema = z.object({
   bookId: z.string().nullable(),

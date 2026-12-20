@@ -77,7 +77,18 @@ describe("quote mutations refresh the chapter suggestions and the quote count", 
   });
 
   it("marks the quoted book's detail and chapters stale after a quote is deleted", async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            deletedAt: "2026-12-19T10:00:00.000Z",
+            purgeAt: "2027-01-18T10:00:00.000Z",
+            quoteId: "quote-1",
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
     const client = seededClient();
     const { result } = renderHook(() => useDeleteQuote(), { wrapper: queryClientWrapper(client) });
 

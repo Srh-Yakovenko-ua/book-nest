@@ -28,6 +28,7 @@ import { ListMembershipController } from "./api/list-membership.controller.js";
 import { BookAccessService } from "./application/book-access.service.js";
 import { BookChaptersService } from "./application/book-chapters.service.js";
 import { BookCoverCleanup } from "./application/book-cover-cleanup.js";
+import { BookDeletionService } from "./application/book-deletion.service.js";
 import { BookDeliveryService } from "./application/book-delivery.service.js";
 import { BookFacetsService } from "./application/book-facets.service.js";
 import { BookLibraryReadService } from "./application/book-library-read.service.js";
@@ -50,6 +51,7 @@ import { ListDetailsService } from "./application/list-details.service.js";
 import { ListFacetsService } from "./application/list-facets.service.js";
 import { ListMembershipService } from "./application/list-membership.service.js";
 import { ListOverviewService } from "./application/list-overview.service.js";
+import { ListReturnMarkerReconciler } from "./application/list-return-marker.reconciler.js";
 import { ReadingHistoryCorrectionService } from "./application/reading-history-correction.service.js";
 import { ReadingHistoryProvenanceService } from "./application/reading-history-provenance.service.js";
 import { ReadingLifecycleCoordinator } from "./application/reading-lifecycle.coordinator.js";
@@ -109,6 +111,7 @@ import { ReadingHistoryStateRepository } from "./infrastructure/reading-history-
     BooksService,
     BookAccessService,
     BookLibraryReadService,
+    BookDeletionService,
     BookLifecycleService,
     BookPurgeScheduler,
     BookPurgeProcessor,
@@ -144,6 +147,7 @@ import { ReadingHistoryStateRepository } from "./infrastructure/reading-history-
     ListOverviewRepository,
     ListMembershipService,
     ListMembershipRepository,
+    ListReturnMarkerReconciler,
     BookListsService,
     BookListsRepository,
     BookChaptersService,

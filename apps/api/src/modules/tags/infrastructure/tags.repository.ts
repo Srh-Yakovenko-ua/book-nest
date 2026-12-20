@@ -1,12 +1,15 @@
 import type { Nullable, TagType } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
+import { z } from "zod";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { TagModel } from "../../../generated/prisma/models.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
+
+const LockedTagRowsSchema = z.array(z.object({ id: z.uuid() }));
 
 type CountTagsInput = {
   ids?: string[];
@@ -62,16 +65,13 @@ export class TagsRepository {
     );
   }
 
-  async countLinks({
-    tagId,
-    userId,
-  }: {
-    tagId: string;
-    userId: string;
-  }): Promise<{ bookLinksCount: number; characterLinksCount: number }> {
+  async countLinks(
+    { tagId, userId }: { tagId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ bookLinksCount: number; characterLinksCount: number }> {
     const [bookLinksCount, characterLinksCount] = await Promise.all([
-      this.prisma.bookTag.count({ where: { tag: { userId }, tagId } }),
-      this.prisma.characterTag.count({ where: { tag: { userId }, tagId } }),
+      client.bookTag.count({ where: { tag: { userId }, tagId } }),
+      client.characterTag.count({ where: { tag: { userId }, tagId } }),
     ]);
     return { bookLinksCount, characterLinksCount };
   }
@@ -92,8 +92,12 @@ export class TagsRepository {
     return client.tag.create({ data: { ...data, userId } });
   }
 
-  deleteOwned(userId: string, id: string): Promise<number> {
-    return this.prisma.tag.deleteMany({ where: { id, userId } }).then((result) => result.count);
+  deleteOwned(
+    userId: string,
+    id: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    return client.tag.deleteMany({ where: { id, userId } }).then((result) => result.count);
   }
 
   findByNormalized(
@@ -121,6 +125,21 @@ export class TagsRepository {
     client: Prisma.TransactionClient = this.prisma,
   ): Promise<Nullable<TagModel>> {
     return client.tag.findFirst({ where: { id, userId } });
+  }
+
+  async lockOwnedForDeletion(
+    { tagId, userId }: { tagId: string; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    await this.acquireCreateLock(userId, client);
+    const lockedRows = await client.$queryRaw`
+      SELECT tag.id::text AS "id"
+      FROM tags tag
+      WHERE tag.id = ${tagId}::uuid
+        AND tag.user_id = ${userId}::uuid
+      FOR UPDATE
+    `;
+    return LockedTagRowsSchema.parse(lockedRows).length > 0;
   }
 
   searchOwned({ ids, query, skip, take, userId }: SearchTagsInput): Promise<TagModel[]> {

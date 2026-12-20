@@ -1061,7 +1061,7 @@ describe("CharacterEditPage inheritance", () => {
       );
       await userEvent.click(await screen.findByRole("menuitem", { name: "Видалити" }));
       await within(dialog).findByText("Вид «Мутант» ніде не використовується. Видалити назавжди?");
-      await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Видалити вид" }));
 
       expect(await within(species).findByText("Відьмак")).toBeInTheDocument();
       expect(within(species).queryByRole("combobox")).not.toBeInTheDocument();

@@ -88,17 +88,20 @@ export class ReadingGoalViewBuilder {
   }
 
   async calculateAll({
+    client,
     goals,
     timeZone,
     today,
   }: {
+    client?: Prisma.TransactionClient;
     goals: ReadingGoalWithList[];
     timeZone: string;
     today: Date;
   }): Promise<ReadingGoalCalculationEntry[]> {
-    const rows = await this.readingGoalBooksRepository.findSnapshotQualifications({
-      goalIds: goals.map((goal) => goal.id),
-    });
+    const rows = await this.readingGoalBooksRepository.findSnapshotQualifications(
+      { goalIds: goals.map((goal) => goal.id) },
+      client,
+    );
     const snapshotsByGoal = new Map<string, ReadingGoalSnapshotBook[]>();
     for (const row of rows) {
       const snapshot = snapshotsByGoal.get(row.goalId) ?? [];

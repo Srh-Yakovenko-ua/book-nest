@@ -47,16 +47,26 @@ const resolveCurrency = (fields: {
 }): Nullable<Currency> | undefined =>
   fields.price != null && fields.currency == null ? DEFAULT_CURRENCY : fields.currency;
 
+const createStoreLinkFields = {
+  currency: CurrencySchema.nullable().optional(),
+  price: OwnershipPriceSchema.nullable().optional(),
+  storeName: StoreLinkStoreNameSchema,
+  url: OwnershipStoreUrlSchema,
+};
+
 export const CreateBookStoreLinkInputSchema = z
-  .object({
-    currency: CurrencySchema.nullable().optional(),
-    price: OwnershipPriceSchema.nullable().optional(),
-    storeName: StoreLinkStoreNameSchema,
-    url: OwnershipStoreUrlSchema,
-  })
+  .object(createStoreLinkFields)
   .transform((value) => ({ ...value, currency: resolveCurrency(value) }));
 
 export type CreateBookStoreLinkInput = z.infer<typeof CreateBookStoreLinkInputSchema>;
+
+export const StoreLinksGenerationSchema = z.number().int().nonnegative();
+
+export const CreateBookStoreLinkRequestSchema = z
+  .object({ ...createStoreLinkFields, expectedGeneration: StoreLinksGenerationSchema.optional() })
+  .transform((value) => ({ ...value, currency: resolveCurrency(value) }));
+
+export type CreateBookStoreLinkRequest = z.infer<typeof CreateBookStoreLinkRequestSchema>;
 
 export const WantToBuyInputSchema = z.object({
   storeLink: CreateBookStoreLinkInputSchema.optional(),
@@ -85,6 +95,34 @@ export const BookStoreLinkViewSchema = z.object({
 });
 
 export type BookStoreLinkView = z.infer<typeof BookStoreLinkViewSchema>;
+
+export const StoreLinkAddOutcomeSchema = z.enum(["created", "already_present"]);
+
+export type StoreLinkAddOutcome = z.infer<typeof StoreLinkAddOutcomeSchema>;
+
+export const AddedBookStoreLinkViewSchema = BookStoreLinkViewSchema.extend({
+  outcome: StoreLinkAddOutcomeSchema,
+});
+
+export type AddedBookStoreLinkView = z.infer<typeof AddedBookStoreLinkViewSchema>;
+
+export const StoreLinkReturnPayloadSchema = z.object({
+  currency: CurrencySchema.nullable(),
+  price: z.number().nullable(),
+  storeName: z.string(),
+  url: z.string(),
+});
+
+export type StoreLinkReturnPayload = z.infer<typeof StoreLinkReturnPayloadSchema>;
+
+export const DeletedBookStoreLinkViewSchema = z.object({
+  bookId: z.string(),
+  generation: StoreLinksGenerationSchema,
+  linkId: z.string(),
+  payload: StoreLinkReturnPayloadSchema,
+});
+
+export type DeletedBookStoreLinkView = z.infer<typeof DeletedBookStoreLinkViewSchema>;
 
 export const BestOfferViewSchema = z.object({
   currency: CurrencySchema,
@@ -267,6 +305,7 @@ export const STORE_LINK_ERROR_CODES = {
   LINK_NOT_FOUND: "LINK_NOT_FOUND",
   MAX_LINKS_REACHED: "MAX_LINKS_REACHED",
   NOT_IN_WISHLIST: "NOT_IN_WISHLIST",
+  RETURN_STALE: "STORE_LINK_RETURN_STALE",
 } as const;
 
 export type StoreLinkErrorCode = ValueOf<typeof STORE_LINK_ERROR_CODES>;

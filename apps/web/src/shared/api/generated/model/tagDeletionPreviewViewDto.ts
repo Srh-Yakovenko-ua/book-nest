@@ -17,4 +17,9 @@ export interface TagDeletionPreviewViewDto {
    * @maximum 9007199254740991
    */
   characterLinksCount: number;
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
+  expectedImpact: string;
 }

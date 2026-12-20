@@ -403,10 +403,12 @@ describe("useRelationshipListAuthoring focus after the details close", () => {
     await userEvent.click(
       await within(details).findByRole("button", { name: copy.details.actions.delete }),
     );
-    const confirmation = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
+    const confirmation = await screen.findByRole("alertdialog", {
+      name: copy.deleteDialog.confirmTitle,
+    });
 
     await userEvent.click(
-      within(confirmation).getByRole("button", { name: copy.deleteDialog.cancel }),
+      within(confirmation).getByRole("button", { name: messages.common.confirmation.cancel }),
     );
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

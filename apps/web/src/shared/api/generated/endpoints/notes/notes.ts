@@ -25,6 +25,7 @@ import type {
   CreateNoteInputDto,
   CreateSeriesNoteInputDto,
   EntityNotesViewDto,
+  NoteControllerRestoreNoteParams,
   NoteDeletionResultDto,
   NotePostFinishReviewInputDto,
   NoteRediscoveryImpressionInputDto,
@@ -926,8 +927,23 @@ export function useNoteControllerDeleteNote<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getNoteControllerRestoreNoteUrl = (noteId: string) => {
-  return `/api/notes/${noteId}/restore`;
+export const getNoteControllerRestoreNoteUrl = (
+  noteId: string,
+  params?: NoteControllerRestoreNoteParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/notes/${noteId}/restore?${stringifiedParams}`
+    : `/api/notes/${noteId}/restore`;
 };
 
 /**
@@ -935,16 +951,20 @@ export const getNoteControllerRestoreNoteUrl = (noteId: string) => {
  */
 export const noteControllerRestoreNote = async (
   noteId: string,
+  params?: NoteControllerRestoreNoteParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<void> => {
-  return customInstance<void>(getNoteControllerRestoreNoteUrl(noteId), {
+  return customInstance<void>(getNoteControllerRestoreNoteUrl(noteId, params), {
     ...options,
     method: "POST",
   });
 };
 
-export const getNoteControllerRestoreNoteQueryKey = (noteId: string) => {
-  return ["POST", `/api/notes/${noteId}/restore`] as const;
+export const getNoteControllerRestoreNoteQueryKey = (
+  noteId: string,
+  params?: NoteControllerRestoreNoteParams,
+) => {
+  return ["POST", `/api/notes/${noteId}/restore`, ...(params ? [params] : [])] as const;
 };
 
 export const getNoteControllerRestoreNoteQueryOptions = <
@@ -952,6 +972,7 @@ export const getNoteControllerRestoreNoteQueryOptions = <
   TError = void,
 >(
   noteId: string,
+  params?: NoteControllerRestoreNoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof noteControllerRestoreNote>>, TError, TData>
@@ -961,11 +982,11 @@ export const getNoteControllerRestoreNoteQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getNoteControllerRestoreNoteQueryKey(noteId);
+  const queryKey = queryOptions?.queryKey ?? getNoteControllerRestoreNoteQueryKey(noteId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof noteControllerRestoreNote>>> = ({
     signal,
-  }) => noteControllerRestoreNote(noteId, { signal, ...requestOptions });
+  }) => noteControllerRestoreNote(noteId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -987,6 +1008,7 @@ export function useNoteControllerRestoreNote<
   TError = void,
 >(
   noteId: string,
+  params: undefined | NoteControllerRestoreNoteParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof noteControllerRestoreNote>>, TError, TData>
@@ -1008,6 +1030,7 @@ export function useNoteControllerRestoreNote<
   TError = void,
 >(
   noteId: string,
+  params?: NoteControllerRestoreNoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof noteControllerRestoreNote>>, TError, TData>
@@ -1029,6 +1052,7 @@ export function useNoteControllerRestoreNote<
   TError = void,
 >(
   noteId: string,
+  params?: NoteControllerRestoreNoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof noteControllerRestoreNote>>, TError, TData>
@@ -1046,6 +1070,7 @@ export function useNoteControllerRestoreNote<
   TError = void,
 >(
   noteId: string,
+  params?: NoteControllerRestoreNoteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof noteControllerRestoreNote>>, TError, TData>
@@ -1054,7 +1079,7 @@ export function useNoteControllerRestoreNote<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getNoteControllerRestoreNoteQueryOptions(noteId, options);
+  const queryOptions = getNoteControllerRestoreNoteQueryOptions(noteId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -25,6 +25,7 @@ import type {
   PaginatedTrashedSeriesDto,
   SeriesControllerFavoriteContinuationsParams,
   SeriesControllerListTrashParams,
+  SeriesControllerRestoreParams,
   SeriesControllerSearchParams,
   SeriesDeletionResultDto,
   SeriesDetailsViewDto,
@@ -1208,8 +1209,23 @@ export function useSeriesControllerDelete<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getSeriesControllerRestoreUrl = (id: string) => {
-  return `/api/series/${id}/restore`;
+export const getSeriesControllerRestoreUrl = (
+  id: string,
+  params?: SeriesControllerRestoreParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/series/${id}/restore?${stringifiedParams}`
+    : `/api/series/${id}/restore`;
 };
 
 /**
@@ -1217,16 +1233,20 @@ export const getSeriesControllerRestoreUrl = (id: string) => {
  */
 export const seriesControllerRestore = async (
   id: string,
+  params?: SeriesControllerRestoreParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<SeriesDetailsViewDto> => {
-  return customInstance<SeriesDetailsViewDto>(getSeriesControllerRestoreUrl(id), {
+  return customInstance<SeriesDetailsViewDto>(getSeriesControllerRestoreUrl(id, params), {
     ...options,
     method: "POST",
   });
 };
 
-export const getSeriesControllerRestoreQueryKey = (id: string) => {
-  return ["POST", `/api/series/${id}/restore`] as const;
+export const getSeriesControllerRestoreQueryKey = (
+  id: string,
+  params?: SeriesControllerRestoreParams,
+) => {
+  return ["POST", `/api/series/${id}/restore`, ...(params ? [params] : [])] as const;
 };
 
 export const getSeriesControllerRestoreQueryOptions = <
@@ -1234,6 +1254,7 @@ export const getSeriesControllerRestoreQueryOptions = <
   TError = void,
 >(
   id: string,
+  params?: SeriesControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof seriesControllerRestore>>, TError, TData>
@@ -1243,11 +1264,11 @@ export const getSeriesControllerRestoreQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getSeriesControllerRestoreQueryKey(id);
+  const queryKey = queryOptions?.queryKey ?? getSeriesControllerRestoreQueryKey(id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof seriesControllerRestore>>> = ({
     signal,
-  }) => seriesControllerRestore(id, { signal, ...requestOptions });
+  }) => seriesControllerRestore(id, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -1269,6 +1290,7 @@ export function useSeriesControllerRestore<
   TError = void,
 >(
   id: string,
+  params: undefined | SeriesControllerRestoreParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof seriesControllerRestore>>, TError, TData>
@@ -1290,6 +1312,7 @@ export function useSeriesControllerRestore<
   TError = void,
 >(
   id: string,
+  params?: SeriesControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof seriesControllerRestore>>, TError, TData>
@@ -1311,6 +1334,7 @@ export function useSeriesControllerRestore<
   TError = void,
 >(
   id: string,
+  params?: SeriesControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof seriesControllerRestore>>, TError, TData>
@@ -1328,6 +1352,7 @@ export function useSeriesControllerRestore<
   TError = void,
 >(
   id: string,
+  params?: SeriesControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof seriesControllerRestore>>, TError, TData>
@@ -1336,7 +1361,7 @@ export function useSeriesControllerRestore<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getSeriesControllerRestoreQueryOptions(id, options);
+  const queryOptions = getSeriesControllerRestoreQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -23,12 +23,14 @@ import type {
   AddBooksToListResultDto,
   CustomListCardDto,
   CustomListDetailDto,
+  ListDeletionPreviewDto,
   ListDeletionResultDto,
   ListDetailsControllerDetailParams,
   ListFacetsViewDto,
   ListOverviewViewDto,
   ListRelatedViewDto,
   ListsControllerListTrashParams,
+  ListsControllerRestoreParams,
   ListsControllerSearchParams,
   ListsSummaryViewDto,
   MoveListBookInputDto,
@@ -37,6 +39,8 @@ import type {
   PaginatedTrashedListsDto,
   RemoveBooksFromListInputDto,
   RemoveBooksFromListResultDto,
+  ReturnBooksToListInputDto,
+  ReturnBooksToListResultDto,
   UpdateListInputDto,
 } from "../../model";
 
@@ -330,6 +334,145 @@ export function useListsControllerSummary<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getListsControllerDeletionPreviewUrl = (listId: string) => {
+  return `/api/lists/${listId}/deletion-preview`;
+};
+
+/**
+ * @summary Preview the reading goal impact of moving a book list to the trash
+ */
+export const listsControllerDeletionPreview = async (
+  listId: string,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<ListDeletionPreviewDto> => {
+  return customInstance<ListDeletionPreviewDto>(getListsControllerDeletionPreviewUrl(listId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListsControllerDeletionPreviewQueryKey = (listId: string) => {
+  return [`/api/lists/${listId}/deletion-preview`] as const;
+};
+
+export const getListsControllerDeletionPreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+  TError = void,
+>(
+  listId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listsControllerDeletionPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListsControllerDeletionPreviewQueryKey(listId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listsControllerDeletionPreview>>> = ({
+    signal,
+  }) => listsControllerDeletionPreview(listId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: listId !== null && listId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListsControllerDeletionPreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listsControllerDeletionPreview>>
+>;
+export type ListsControllerDeletionPreviewQueryError = void;
+
+export function useListsControllerDeletionPreview<
+  TData = Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+  TError = void,
+>(
+  listId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listsControllerDeletionPreview>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+          TError,
+          Awaited<ReturnType<typeof listsControllerDeletionPreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListsControllerDeletionPreview<
+  TData = Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+  TError = void,
+>(
+  listId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listsControllerDeletionPreview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+          TError,
+          Awaited<ReturnType<typeof listsControllerDeletionPreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListsControllerDeletionPreview<
+  TData = Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+  TError = void,
+>(
+  listId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listsControllerDeletionPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview the reading goal impact of moving a book list to the trash
+ */
+
+export function useListsControllerDeletionPreview<
+  TData = Awaited<ReturnType<typeof listsControllerDeletionPreview>>,
+  TError = void,
+>(
+  listId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listsControllerDeletionPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListsControllerDeletionPreviewQueryOptions(listId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getListsControllerDuplicateUrl = (listId: string) => {
   return `/api/lists/${listId}/duplicate`;
 };
@@ -467,8 +610,23 @@ export function useListsControllerDuplicate<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getListsControllerRestoreUrl = (listId: string) => {
-  return `/api/lists/${listId}/restore`;
+export const getListsControllerRestoreUrl = (
+  listId: string,
+  params?: ListsControllerRestoreParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/lists/${listId}/restore?${stringifiedParams}`
+    : `/api/lists/${listId}/restore`;
 };
 
 /**
@@ -476,16 +634,20 @@ export const getListsControllerRestoreUrl = (listId: string) => {
  */
 export const listsControllerRestore = async (
   listId: string,
+  params?: ListsControllerRestoreParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<CustomListCardDto> => {
-  return customInstance<CustomListCardDto>(getListsControllerRestoreUrl(listId), {
+  return customInstance<CustomListCardDto>(getListsControllerRestoreUrl(listId, params), {
     ...options,
     method: "POST",
   });
 };
 
-export const getListsControllerRestoreQueryKey = (listId: string) => {
-  return ["POST", `/api/lists/${listId}/restore`] as const;
+export const getListsControllerRestoreQueryKey = (
+  listId: string,
+  params?: ListsControllerRestoreParams,
+) => {
+  return ["POST", `/api/lists/${listId}/restore`, ...(params ? [params] : [])] as const;
 };
 
 export const getListsControllerRestoreQueryOptions = <
@@ -493,6 +655,7 @@ export const getListsControllerRestoreQueryOptions = <
   TError = void,
 >(
   listId: string,
+  params?: ListsControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listsControllerRestore>>, TError, TData>
@@ -502,10 +665,10 @@ export const getListsControllerRestoreQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListsControllerRestoreQueryKey(listId);
+  const queryKey = queryOptions?.queryKey ?? getListsControllerRestoreQueryKey(listId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listsControllerRestore>>> = ({ signal }) =>
-    listsControllerRestore(listId, { signal, ...requestOptions });
+    listsControllerRestore(listId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -527,6 +690,7 @@ export function useListsControllerRestore<
   TError = void,
 >(
   listId: string,
+  params: undefined | ListsControllerRestoreParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listsControllerRestore>>, TError, TData>
@@ -548,6 +712,7 @@ export function useListsControllerRestore<
   TError = void,
 >(
   listId: string,
+  params?: ListsControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listsControllerRestore>>, TError, TData>
@@ -569,6 +734,7 @@ export function useListsControllerRestore<
   TError = void,
 >(
   listId: string,
+  params?: ListsControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listsControllerRestore>>, TError, TData>
@@ -586,6 +752,7 @@ export function useListsControllerRestore<
   TError = void,
 >(
   listId: string,
+  params?: ListsControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listsControllerRestore>>, TError, TData>
@@ -594,7 +761,7 @@ export function useListsControllerRestore<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getListsControllerRestoreQueryOptions(listId, options);
+  const queryOptions = getListsControllerRestoreQueryOptions(listId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -2085,6 +2252,189 @@ export function useListMembershipControllerRemoveBooks<
   const queryOptions = getListMembershipControllerRemoveBooksQueryOptions(
     listId,
     removeBooksFromListInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListMembershipControllerReturnBooksUrl = (listId: string) => {
+  return `/api/lists/${listId}/books/return`;
+};
+
+/**
+ * @summary Return books removed from a custom list to their former positions
+ */
+export const listMembershipControllerReturnBooks = async (
+  listId: string,
+  returnBooksToListInputDto: ReturnBooksToListInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<ReturnBooksToListResultDto> => {
+  return customInstance<ReturnBooksToListResultDto>(
+    getListMembershipControllerReturnBooksUrl(listId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(returnBooksToListInputDto),
+    },
+  );
+};
+
+export const getListMembershipControllerReturnBooksQueryKey = (
+  listId: string,
+  returnBooksToListInputDto?: ReturnBooksToListInputDto,
+) => {
+  return ["POST", `/api/lists/${listId}/books/return`, returnBooksToListInputDto] as const;
+};
+
+export const getListMembershipControllerReturnBooksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+  TError = void,
+>(
+  listId: string,
+  returnBooksToListInputDto: ReturnBooksToListInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListMembershipControllerReturnBooksQueryKey(listId, returnBooksToListInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>> = ({
+    signal,
+  }) =>
+    listMembershipControllerReturnBooks(listId, returnBooksToListInputDto, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: listId !== null && listId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListMembershipControllerReturnBooksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>
+>;
+export type ListMembershipControllerReturnBooksQueryError = void;
+
+export function useListMembershipControllerReturnBooks<
+  TData = Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+  TError = void,
+>(
+  listId: string,
+  returnBooksToListInputDto: ReturnBooksToListInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+          TError,
+          Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListMembershipControllerReturnBooks<
+  TData = Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+  TError = void,
+>(
+  listId: string,
+  returnBooksToListInputDto: ReturnBooksToListInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+          TError,
+          Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListMembershipControllerReturnBooks<
+  TData = Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+  TError = void,
+>(
+  listId: string,
+  returnBooksToListInputDto: ReturnBooksToListInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Return books removed from a custom list to their former positions
+ */
+
+export function useListMembershipControllerReturnBooks<
+  TData = Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+  TError = void,
+>(
+  listId: string,
+  returnBooksToListInputDto: ReturnBooksToListInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listMembershipControllerReturnBooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListMembershipControllerReturnBooksQueryOptions(
+    listId,
+    returnBooksToListInputDto,
     options,
   );
 

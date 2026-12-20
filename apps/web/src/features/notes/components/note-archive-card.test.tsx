@@ -22,12 +22,18 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }));
 
 type CharacterViewport = "phone" | "wide";
 
 const fetchMock = vi.fn();
+
+const NOTE_DELETION_RECEIPT = {
+  deletedAt: "2026-12-19T10:00:00.000Z",
+  noteId: "note-1",
+  purgeAt: "2027-01-18T10:00:00.000Z",
+};
 
 let restoreMetrics: () => void = () => undefined;
 
@@ -116,7 +122,7 @@ beforeEach(() => {
       return Promise.resolve(jsonResponse(makeBookNote(body)));
     }
     if (url.includes("/api/notes/note-1") && method === "DELETE") {
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return Promise.resolve(jsonResponse(NOTE_DELETION_RECEIPT));
     }
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
@@ -612,7 +618,7 @@ describe("NoteArchiveCard actions menu", () => {
     fetchMock.mockImplementation(
       () =>
         new Promise<Response>((resolve) => {
-          release = () => resolve(new Response(null, { status: 204 }));
+          release = () => resolve(jsonResponse(NOTE_DELETION_RECEIPT));
         }),
     );
     return () => release();
@@ -638,23 +644,57 @@ describe("NoteArchiveCard actions menu", () => {
     expect(noteCall("DELETE")).toBeUndefined();
   });
 
-  it("says the note leaves the active collection and cannot be restored from the interface", async () => {
+  it("says the note moves to the trash, where it can be restored", async () => {
     renderCard(makeBookNote());
 
     const { confirmation } = await openDeleteConfirmation();
 
     expect(confirmation).toHaveAccessibleDescription(deleteDialog.description);
-    expect(confirmation).not.toHaveTextContent(/кошик|неможливо скасувати/i);
+    expect(confirmation).not.toHaveTextContent(/неможливо скасувати/i);
   });
 
-  it("deletes the note once the confirmation is accepted", async () => {
+  it("deletes the note once the confirmation is accepted and confirms it with a title only", async () => {
     renderCard(makeBookNote());
 
     const { confirmation } = await openDeleteConfirmation();
     await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
 
     await waitFor(() => expect(noteCall("DELETE")).toBeDefined());
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Нотатку видалено."));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Нотатку видалено.",
+        expect.objectContaining({ description: undefined }),
+      ),
+    );
+  });
+
+  it("keeps the confirmation open with an inline error when the server rejects the delete", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "nope" }, 404)));
+    renderCard(makeBookNote());
+    const { confirmation } = await openDeleteConfirmation();
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    expect(await within(confirmation).findByRole("alert")).toHaveTextContent(
+      messages.notes.toast.deleteError,
+    );
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("closes and admits an unknown outcome when the delete fails on the server", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+    renderCard(makeBookNote());
+    const { confirmation } = await openDeleteConfirmation();
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(toast.warning).toHaveBeenCalledWith(
+      messages.common.outcome.unknownTitle,
+      expect.anything(),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("sends a single DELETE when the confirmation is pressed twice", async () => {
@@ -667,14 +707,18 @@ describe("NoteArchiveCard actions menu", () => {
       .dblClick(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
 
     release();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(messages.notes.toast.deleted));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(messages.notes.toast.deleted, expect.anything()),
+    );
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);
   });
 
   it.each([
     {
       cancel: (confirmation: HTMLElement) =>
-        userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.cancel })),
+        userEvent.click(
+          within(confirmation).getByRole("button", { name: messages.common.confirmation.cancel }),
+        ),
       how: "Скасувати",
     },
     { cancel: () => userEvent.keyboard("{Escape}"), how: "Escape" },
@@ -843,6 +887,10 @@ describe("NoteArchiveCard linked characters", () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
   }
 
+  function rejectUnlinkPatch() {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "conflict" }, 409)));
+  }
+
   it("links each character to its profile in the note book and folds the rest into +N", async () => {
     renderCard(makeBookNote({ characters: CHARACTERS }));
 
@@ -902,7 +950,9 @@ describe("NoteArchiveCard linked characters", () => {
     );
     const confirmation = await screen.findByRole("alertdialog");
     expect(noteCall("PATCH")).toBeUndefined();
-    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction }),
+    );
 
     await waitFor(() => expect(onLeave).toHaveBeenCalled());
     expect(patchBody()).toEqual({ characterIds: ["character-1"] });
@@ -940,32 +990,63 @@ describe("NoteArchiveCard linked characters", () => {
     const onLeave = vi.fn();
     const { actions, confirmation } = await openUnlinkConfirmation(onLeave);
 
-    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction }),
+    );
 
     await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
     expect(actions).not.toHaveFocus();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
-  it("keeps the confirmation open and stays in the context when the unlink fails", async () => {
-    failUnlinkPatch();
+  it("keeps the confirmation open with an inline error when the server rejects the unlink", async () => {
+    rejectUnlinkPatch();
     const onLeave = vi.fn();
     const { confirmation } = await openUnlinkConfirmation(onLeave);
 
-    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction }),
+    );
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.unlinkError));
+    expect(await within(confirmation).findByRole("alert")).toHaveTextContent(
+      messages.notes.toast.unlinkError,
+    );
     expect(confirmation).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(onLeave).not.toHaveBeenCalled();
   });
 
-  it("returns focus to the actions menu when a failed unlink is cancelled", async () => {
+  it("closes the confirmation and admits an unknown outcome when the server fails", async () => {
     failUnlinkPatch();
     const onLeave = vi.fn();
     const { actions, confirmation } = await openUnlinkConfirmation(onLeave);
-    await userEvent.click(within(confirmation).getByRole("button", { name: unlinkDialog.confirm }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.unlinkError));
-    const cancelButton = within(confirmation).getByRole("button", { name: unlinkDialog.cancel });
+
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(toast.warning).toHaveBeenCalledWith(
+      messages.common.outcome.unknownTitle,
+      expect.anything(),
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    await waitFor(() => expect(actions).toHaveFocus());
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the actions menu when a rejected unlink is cancelled", async () => {
+    rejectUnlinkPatch();
+    const onLeave = vi.fn();
+    const { actions, confirmation } = await openUnlinkConfirmation(onLeave);
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction }),
+    );
+    await within(confirmation).findByRole("alert");
+    const cancelButton = within(confirmation).getByRole("button", {
+      name: messages.common.confirmation.cancel,
+    });
     await waitFor(() => expect(cancelButton).toBeEnabled());
 
     await userEvent.click(cancelButton);
@@ -975,17 +1056,16 @@ describe("NoteArchiveCard linked characters", () => {
     expect(onLeave).not.toHaveBeenCalled();
   });
 
-  it("keeps focus on the unlink confirm button while the request is pending", async () => {
+  it("parks focus on the unlink confirmation while the request is pending", async () => {
     const release = holdUnlinkPatch();
     const { confirmation } = await openUnlinkConfirmation(vi.fn());
-    const confirm = within(confirmation).getByRole("button", { name: unlinkDialog.confirm });
+    const confirm = within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction });
 
     await userEvent.click(confirm);
 
     await waitFor(() => expect(confirm).toHaveTextContent(unlinkDialog.unlinking));
-    expect(confirm).toHaveFocus();
-    expect(confirm).toHaveAttribute("aria-disabled", "true");
-    expect(confirm).not.toBeDisabled();
+    expect(confirm).toBeDisabled();
+    await waitFor(() => expect(confirmation).toHaveFocus());
     release();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
@@ -993,10 +1073,10 @@ describe("NoteArchiveCard linked characters", () => {
   it("sends a single PATCH when the unlink is confirmed again while pending", async () => {
     const release = holdUnlinkPatch();
     const { confirmation } = await openUnlinkConfirmation(vi.fn());
-    const confirm = within(confirmation).getByRole("button", { name: unlinkDialog.confirm });
+    const confirm = within(confirmation).getByRole("button", { name: unlinkDialog.confirmAction });
 
     await userEvent.click(confirm);
-    await waitFor(() => expect(confirm).toHaveAttribute("aria-disabled", "true"));
+    await waitFor(() => expect(confirm).toBeDisabled());
     await userEvent.click(confirm);
 
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);

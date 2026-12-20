@@ -5,15 +5,22 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
+const TOASTER_OFFSET = {
+  desktop: { bottom: "calc(var(--toast-bottom-offset, 0px) + 24px)" },
+  mobile: { bottom: "calc(var(--toast-bottom-offset, env(safe-area-inset-bottom)) + 1rem)" },
+} as const;
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
+  const t = useTranslations("common");
 
   return (
     <Sonner
-      className="toaster group"
+      className="toaster group pointer-events-auto"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
@@ -21,6 +28,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: <OctagonXIcon className="size-4" />,
         loading: <Loader2Icon className="size-4 animate-spin" />,
       }}
+      mobileOffset={TOASTER_OFFSET.mobile}
+      offset={TOASTER_OFFSET.desktop}
       style={
         {
           "--normal-bg": "var(--popover)",
@@ -31,6 +40,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }
       theme={theme as ToasterProps["theme"]}
       toastOptions={{
+        closeButtonAriaLabel: t("close"),
         classNames: {
           toast: "cn-toast",
         },

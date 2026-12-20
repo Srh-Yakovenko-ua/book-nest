@@ -7,7 +7,11 @@ import type {
 } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
-import { LOAN_CONTACT_ERROR_CODES, LoanContactsViewSchema } from "@app/shared";
+import {
+  BOOK_DELETE_ERROR_CODES,
+  LOAN_CONTACT_ERROR_CODES,
+  LoanContactsViewSchema,
+} from "@app/shared";
 import { formatInTimeZone } from "date-fns-tz";
 import request, { type Response } from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -15,6 +19,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -123,11 +128,10 @@ async function createNamedContact(accessToken: string, name: string): Promise<st
   return contactId;
 }
 
-async function deleteBook(accessToken: string, bookId: string): Promise<void> {
-  const res = await request(app.getHttpServer())
+function deleteBookRequest(accessToken: string, bookId: string): request.Test {
+  return request(app.getHttpServer())
     .delete(`/api/books/${bookId}`)
     .set("Authorization", `Bearer ${accessToken}`);
-  expect(res.status).toBe(200);
 }
 
 function getContact(accessToken: string, contactId: string): request.Test {
@@ -179,6 +183,10 @@ async function returnBook(accessToken: string, bookId: string): Promise<void> {
     .post(`/api/books/${bookId}/loan/return`)
     .set("Authorization", `Bearer ${accessToken}`);
   expect(res.status).toBe(200);
+}
+
+async function trashBookPastTheDeleteGuard(bookId: string): Promise<void> {
+  await prisma.book.update({ data: TRASH_RETENTION.stamp(), where: { id: bookId } });
 }
 
 function updateContact(
@@ -487,11 +495,23 @@ describe("GET /api/loans/contacts loan count", () => {
       loanContactId: contactId,
       title: "Trashed",
     });
-    await deleteBook(accessToken, trashedBookId);
+    await trashBookPastTheDeleteGuard(trashedBookId);
 
     const res = await listContacts(accessToken);
 
     expect(contactItems(res)[0]?.loanCount).toBe(1);
+  });
+
+  it("refuses to trash a lent book and keeps its loan in the loan count", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const contactId = await createNamedContact(accessToken, "Ihor");
+    const bookId = await lendBookTo(accessToken, { loanContactId: contactId, title: "Lent" });
+
+    const deleted = await deleteBookRequest(accessToken, bookId);
+
+    expect(deleted.status).toBe(409);
+    expect(deleted.body.code).toBe(BOOK_DELETE_ERROR_CODES.blocked);
+    expect(contactItems(await listContacts(accessToken))[0]?.loanCount).toBe(1);
   });
 
   it("reports a zero loan count for a contact nobody has borrowed from yet", async () => {
@@ -558,7 +578,7 @@ describe("GET /api/loans/contacts active loan counts", () => {
       loanContactId: contactId,
       title: "Trashed",
     });
-    await deleteBook(accessToken, trashedBookId);
+    await trashBookPastTheDeleteGuard(trashedBookId);
 
     const res = await listContacts(accessToken);
 

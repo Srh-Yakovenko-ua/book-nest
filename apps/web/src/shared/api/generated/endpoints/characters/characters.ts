@@ -22,6 +22,7 @@ import type {
   BookCharacterSuggestionsControllerListParams,
   BookCharacterSummaryControllerGetParams,
   BookCharacterSummaryViewDto,
+  BookCharacterUnlinkPreviewDto,
   BookCharactersControllerGetByIdParams,
   BookCharactersControllerListParams,
   CharacterAggregateFactsControllerListParams,
@@ -49,6 +50,7 @@ import type {
   CharactersControllerGetByIdParams,
   CharactersControllerListBooksParams,
   CharactersControllerListParams,
+  CharactersControllerRestoreParams,
   CharactersControllerSoftDeleteParams,
   CreateCharacterFactInputDto,
   CreateCharacterInBookDto,
@@ -2041,8 +2043,23 @@ export function useCharactersControllerListBooks<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getCharactersControllerRestoreUrl = (characterId: string) => {
-  return `/api/characters/${characterId}/restore`;
+export const getCharactersControllerRestoreUrl = (
+  characterId: string,
+  params?: CharactersControllerRestoreParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/characters/${characterId}/restore?${stringifiedParams}`
+    : `/api/characters/${characterId}/restore`;
 };
 
 /**
@@ -2050,16 +2067,23 @@ export const getCharactersControllerRestoreUrl = (characterId: string) => {
  */
 export const charactersControllerRestore = async (
   characterId: string,
+  params?: CharactersControllerRestoreParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<CharacterDetailsViewDto> => {
-  return customInstance<CharacterDetailsViewDto>(getCharactersControllerRestoreUrl(characterId), {
-    ...options,
-    method: "POST",
-  });
+  return customInstance<CharacterDetailsViewDto>(
+    getCharactersControllerRestoreUrl(characterId, params),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
 };
 
-export const getCharactersControllerRestoreQueryKey = (characterId: string) => {
-  return ["POST", `/api/characters/${characterId}/restore`] as const;
+export const getCharactersControllerRestoreQueryKey = (
+  characterId: string,
+  params?: CharactersControllerRestoreParams,
+) => {
+  return ["POST", `/api/characters/${characterId}/restore`, ...(params ? [params] : [])] as const;
 };
 
 export const getCharactersControllerRestoreQueryOptions = <
@@ -2067,6 +2091,7 @@ export const getCharactersControllerRestoreQueryOptions = <
   TError = void,
 >(
   characterId: string,
+  params?: CharactersControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof charactersControllerRestore>>, TError, TData>
@@ -2076,11 +2101,12 @@ export const getCharactersControllerRestoreQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getCharactersControllerRestoreQueryKey(characterId);
+  const queryKey =
+    queryOptions?.queryKey ?? getCharactersControllerRestoreQueryKey(characterId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof charactersControllerRestore>>> = ({
     signal,
-  }) => charactersControllerRestore(characterId, { signal, ...requestOptions });
+  }) => charactersControllerRestore(characterId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -2102,6 +2128,7 @@ export function useCharactersControllerRestore<
   TError = void,
 >(
   characterId: string,
+  params: undefined | CharactersControllerRestoreParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof charactersControllerRestore>>, TError, TData>
@@ -2123,6 +2150,7 @@ export function useCharactersControllerRestore<
   TError = void,
 >(
   characterId: string,
+  params?: CharactersControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof charactersControllerRestore>>, TError, TData>
@@ -2144,6 +2172,7 @@ export function useCharactersControllerRestore<
   TError = void,
 >(
   characterId: string,
+  params?: CharactersControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof charactersControllerRestore>>, TError, TData>
@@ -2161,6 +2190,7 @@ export function useCharactersControllerRestore<
   TError = void,
 >(
   characterId: string,
+  params?: CharactersControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof charactersControllerRestore>>, TError, TData>
@@ -2169,7 +2199,7 @@ export function useCharactersControllerRestore<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getCharactersControllerRestoreQueryOptions(characterId, options);
+  const queryOptions = getCharactersControllerRestoreQueryOptions(characterId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -4589,6 +4619,187 @@ export function useBookCharactersControllerUnlink<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getBookCharactersControllerUnlinkQueryOptions(bookId, characterId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBookCharactersControllerUnlinkPreviewUrl = (
+  bookId: string,
+  characterId: string,
+) => {
+  return `/api/books/${bookId}/characters/${characterId}/unlink-preview`;
+};
+
+/**
+ * @summary Preview the impact of unlinking a character from a book
+ */
+export const bookCharactersControllerUnlinkPreview = async (
+  bookId: string,
+  characterId: string,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BookCharacterUnlinkPreviewDto> => {
+  return customInstance<BookCharacterUnlinkPreviewDto>(
+    getBookCharactersControllerUnlinkPreviewUrl(bookId, characterId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getBookCharactersControllerUnlinkPreviewQueryKey = (
+  bookId: string,
+  characterId: string,
+) => {
+  return [`/api/books/${bookId}/characters/${characterId}/unlink-preview`] as const;
+};
+
+export const getBookCharactersControllerUnlinkPreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+  TError = void,
+>(
+  bookId: string,
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBookCharactersControllerUnlinkPreviewQueryKey(bookId, characterId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>
+  > = ({ signal }) =>
+    bookCharactersControllerUnlinkPreview(bookId, characterId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      bookId !== null && bookId !== undefined && characterId !== null && characterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BookCharactersControllerUnlinkPreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>
+>;
+export type BookCharactersControllerUnlinkPreviewQueryError = void;
+
+export function useBookCharactersControllerUnlinkPreview<
+  TData = Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+  TError = void,
+>(
+  bookId: string,
+  characterId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+          TError,
+          Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBookCharactersControllerUnlinkPreview<
+  TData = Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+  TError = void,
+>(
+  bookId: string,
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+          TError,
+          Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBookCharactersControllerUnlinkPreview<
+  TData = Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+  TError = void,
+>(
+  bookId: string,
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview the impact of unlinking a character from a book
+ */
+
+export function useBookCharactersControllerUnlinkPreview<
+  TData = Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+  TError = void,
+>(
+  bookId: string,
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookCharactersControllerUnlinkPreview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBookCharactersControllerUnlinkPreviewQueryOptions(
+    bookId,
+    characterId,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

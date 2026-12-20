@@ -12,7 +12,12 @@ const GROUP_ITEMS: readonly NavItem[] = APP_NAV.groups.flatMap((group): NavItem[
   ...group.items,
 ]);
 
-const ALL_ITEMS: readonly NavItem[] = [APP_NAV.home, ...GROUP_ITEMS, APP_NAV.settings];
+const ALL_ITEMS: readonly NavItem[] = [
+  APP_NAV.home,
+  ...GROUP_ITEMS,
+  APP_NAV.trash,
+  APP_NAV.settings,
+];
 
 function childOf(pathPrefix: string, to: string): NavSectionChild {
   const section = navItem(pathPrefix);
@@ -73,6 +78,11 @@ describe("APP_NAV", () => {
   it("keeps settings out of the scrollable groups", () => {
     expect(APP_NAV.settings.to).toBe("/settings");
     expect(GROUP_ITEMS).not.toContain(APP_NAV.settings);
+  });
+
+  it("keeps trash out of the scrollable groups", () => {
+    expect(APP_NAV.trash.to).toBe("/trash");
+    expect(GROUP_ITEMS).not.toContain(APP_NAV.trash);
   });
 
   it("labels every group", () => {

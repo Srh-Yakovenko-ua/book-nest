@@ -548,7 +548,7 @@ describe("CharacterBookActionsMenu", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
 
     expect(
-      await screen.findByRole("button", { name: messages.characters.unlink.confirm }),
+      await screen.findByRole("button", { name: messages.characters.unlink.confirmAction }),
     ).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
   });
@@ -560,7 +560,7 @@ describe("CharacterBookActionsMenu", () => {
     await userEvent.click(menu);
     await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
     await userEvent.click(
-      await screen.findByRole("button", { name: messages.characters.unlink.cancel }),
+      await screen.findByRole("button", { name: messages.common.confirmation.cancel }),
     );
 
     await waitFor(() => expect(menu).toHaveFocus());

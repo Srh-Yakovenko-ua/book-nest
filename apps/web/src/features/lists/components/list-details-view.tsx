@@ -26,21 +26,18 @@ import { cn } from "@/lib/utils";
 import type { ListBookItemProps } from "../model/list-book-item";
 import type { ListDetailEmptyReason, ListDetailQueryState } from "../model/list-detail-query";
 
-import { useDeleteList } from "../api/use-delete-list";
 import { useToggleListBookFavorite } from "../api/use-list-book-actions";
 import { useListFacets } from "../api/use-list-facets";
-import {
-  useAddBooksToList,
-  useMoveListBook,
-  useMoveListBookToPosition,
-  useRemoveBookFromList,
-} from "../api/use-list-membership";
+import { useMoveListBook, useMoveListBookToPosition } from "../api/use-list-membership";
 import { useListOverview } from "../api/use-list-overview";
 import { useListRelated } from "../api/use-list-related";
 import { LIST_BOOK_SORT_DEFAULT } from "../model/list-book-sort";
+import { useListHeadingFocusStore } from "../model/list-heading-focus-store";
 import { listBookReorder } from "../model/list-reorder";
 import { useListSelectionStore } from "../model/list-selection-store";
+import { listsCollectionArrival } from "../model/lists-collection-arrival";
 import { useListBookDrag } from "../model/use-list-book-drag";
+import { useListBookRemoval } from "../model/use-list-book-removal";
 import { useListDetailChips } from "../model/use-list-detail-chips";
 import { useListDetailQuery } from "../model/use-list-detail-query";
 import { AddBooksToListDialog } from "./add-books-to-list-dialog";
@@ -48,6 +45,7 @@ import { DeleteListDialog } from "./delete-list-dialog";
 import { EditListDialog } from "./edit-list-dialog";
 import { ListAboutCard } from "./list-about-card";
 import { ListBookCard } from "./list-book-card";
+import { LIST_BOOK_ACTIONS_SELECTOR } from "./list-book-menu";
 import { ListBookRow } from "./list-book-row";
 import { ListBulkActions } from "./list-bulk-actions";
 import { ListCurrentlyReadingCard } from "./list-currently-reading-card";
@@ -86,7 +84,6 @@ export function ListDetailsView({
   titleRef,
 }: ListDetailsViewProps) {
   const t = useTranslations("lists.details");
-  const tManage = useTranslations("lists.manage.toast");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
   const tLibrary = useTranslations("books.library");
@@ -120,12 +117,11 @@ export function ListDetailsView({
     state: listQuery.state,
   });
 
-  const addBooks = useAddBooksToList(id);
-  const removeBook = useRemoveBookFromList(id);
+  const removal = useListBookRemoval(id);
   const moveBook = useMoveListBook(id);
   const moveBookToPosition = useMoveListBookToPosition(id);
   const toggleFavorite = useToggleListBookFavorite(id);
-  const deleteList = useDeleteList(id);
+  const requestHeadingFocus = useListHeadingFocusStore((state) => state.request);
 
   const [addBooksOpen, setAddBooksOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -133,6 +129,7 @@ export function ListDetailsView({
   const [moveAnnouncement, setMoveAnnouncement] = useState("");
   const [searchResetKey, setSearchResetKey] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const enterSelection = useListSelectionStore((state) => state.enterSelection);
   const exitSelection = useListSelectionStore((state) => state.exitSelection);
@@ -202,12 +199,10 @@ export function ListDetailsView({
   const isTrueEmpty = isListEmpty && !listQuery.hasActiveCriteria;
   const isListView = listQuery.state.view === "list";
   const showPosition = listQuery.state.sort === LIST_BOOK_SORT_DEFAULT;
-  const pendingBookIds = new Set(
-    [
-      removeBook.isPending ? removeBook.variables : undefined,
-      moveBookToPosition.isPending ? moveBookToPosition.variables.bookId : undefined,
-    ].flatMap((bookId) => (bookId === undefined ? [] : [bookId])),
-  );
+  const pendingBookIds = new Set([
+    ...removal.pendingBookIds,
+    ...(moveBookToPosition.isPending ? [moveBookToPosition.variables.bookId] : []),
+  ]);
   const editListCard: CustomListCard = {
     bookCount,
     createdAt: firstPage.createdAt,
@@ -234,24 +229,20 @@ export function ListDetailsView({
   }
 
   function handleRemove(book: ListBookView) {
-    removeBook.mutate(book.id, {
-      onError: () => toast.error(t("toast.error")),
-      onSuccess: () => {
-        toast(t("remove.toast"), {
-          action: {
-            label: t("remove.undo"),
-            onClick: () =>
-              addBooks.mutate(
-                {
-                  bookIds: [book.id],
-                  positions: [{ bookId: book.id, position: book.position }],
-                },
-                { onError: () => toast.error(t("toast.error")) },
-              ),
-          },
-        });
-      },
-    });
+    void removal.remove({ bookIds: [book.id], title: book.title });
+  }
+
+  function focusAfterRemoval(index: number) {
+    if (rootRef.current?.isConnected !== true) return;
+    const actions = Array.from(
+      rootRef.current.querySelectorAll<HTMLElement>(LIST_BOOK_ACTIONS_SELECTOR),
+    );
+    const neighbour = actions.at(index) ?? actions.at(index - 1);
+    if (neighbour === undefined) {
+      requestHeadingFocus(id);
+      return;
+    }
+    neighbour.focus();
   }
 
   function handleMove(book: ListBookView, direction: "down" | "up") {
@@ -265,17 +256,14 @@ export function ListDetailsView({
     );
   }
 
-  function handleDelete() {
-    deleteList.mutate(undefined, {
-      onError: () => toast.error(tManage("error")),
-      onSuccess: () => {
-        toast.success(tManage("deleted"));
-        router.push("/lists");
-      },
-    });
+  function leaveDeletedList() {
+    setDeleteOpen(false);
+    if (rootRef.current?.isConnected !== true) return;
+    listsCollectionArrival.requestHeadingFocus();
+    router.replace("/lists");
   }
 
-  function itemProps(book: ListBookView): ListBookItemProps {
+  function itemProps({ book, index }: { book: ListBookView; index: number }): ListBookItemProps {
     const reorder = listBookReorder({
       bookCount,
       isFetching,
@@ -290,6 +278,7 @@ export function ListDetailsView({
       listId: id,
       onMove: (direction) => handleMove(book, direction),
       onRemove: () => handleRemove(book),
+      onRemovedWhileFocused: () => focusAfterRemoval(index),
       onToggleFavorite: () =>
         toggleFavorite.mutate(
           { bookId: book.id, isFavorite: !book.isFavorite },
@@ -337,11 +326,11 @@ export function ListDetailsView({
           )}
           isRefreshing={isRefreshing}
         >
-          {books.map((book) =>
+          {books.map((book, index) =>
             isListView ? (
-              <ListBookRow key={book.id} {...itemProps(book)} />
+              <ListBookRow key={book.id} {...itemProps({ book, index })} />
             ) : (
-              <ListBookCard key={book.id} {...itemProps(book)} />
+              <ListBookCard key={book.id} {...itemProps({ book, index })} />
             ),
           )}
         </RefreshingRegion>
@@ -356,7 +345,10 @@ export function ListDetailsView({
   }
 
   return (
-    <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2 lg:gap-8">
+    <div
+      className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:fill-mode-both motion-safe:fade-in motion-safe:slide-in-from-bottom-2 lg:gap-8"
+      ref={rootRef}
+    >
       <ListDetailsHeader
         description={firstPage.description}
         isListEmpty={isListEmpty}
@@ -445,14 +437,13 @@ export function ListDetailsView({
         />
       ) : null}
 
-      <DeleteListDialog
-        isDeleting={deleteList.isPending}
-        onConfirm={handleDelete}
-        onOpenChange={(open) => {
-          if (!open && !deleteList.isPending) setDeleteOpen(false);
-        }}
-        open={deleteOpen}
-      />
+      {deleteOpen ? (
+        <DeleteListDialog
+          list={{ id, name: firstPage.name }}
+          onDeleted={leaveDeletedList}
+          onOpenChange={setDeleteOpen}
+        />
+      ) : null}
     </div>
   );
 }

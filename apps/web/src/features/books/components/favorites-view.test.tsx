@@ -39,6 +39,7 @@ const fetchMock = vi.fn();
 
 let respondToBookUpdate: () => Promise<Response> | Response;
 let respondToBulkDelete: () => Response;
+let respondToDeletePreview: (bookIds: string[]) => Response;
 let favoriteBooks: BookView[];
 let libraryTotal: number;
 let respondToOverview: () => Response;
@@ -158,10 +159,24 @@ function mockApi(favoritesSummary: () => Response = () => jsonResponse(FAVORITES
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "PATCH") return Promise.resolve(respondToBookUpdate());
     const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/api/books/bulk/delete-preview") {
+      const { bookIds } = JSON.parse(String(init?.body)) as { bookIds: string[] };
+      return Promise.resolve(respondToDeletePreview(bookIds));
+    }
     if (url.pathname === "/api/books/bulk/delete") return Promise.resolve(respondToBulkDelete());
     if (init?.method === "DELETE" && url.pathname.startsWith("/api/reading-queue/")) {
       return Promise.resolve(
-        jsonResponse({ count: 0, items: [], totalCount: 0, totalPagesCount: 0 }),
+        jsonResponse({
+          count: 0,
+          items: [],
+          removed: {
+            bookId: url.pathname.split("/").at(-1),
+            guardVersion: 1,
+            previousPosition: 1,
+          },
+          totalCount: 0,
+          totalPagesCount: 0,
+        }),
       );
     }
     if (url.pathname === "/api/books/quick-counts")
@@ -226,6 +241,7 @@ function renderFavorites(searchParams = "") {
 beforeEach(() => {
   respondToBookUpdate = () => jsonResponse(makeBookView({ isFavorite: false }));
   respondToBulkDelete = () => jsonResponse({ message: "unexpected bulk delete" }, 500);
+  respondToDeletePreview = () => jsonResponse({ message: "unexpected delete preview" }, 500);
   favoriteBooks = [makeBookView({ isFavorite: true, title: FAVORITE_TITLE })];
   libraryTotal = 3;
   respondToOverview = () => jsonResponse(libraryOverview(libraryTotal));
@@ -483,16 +499,46 @@ describe("FavoritesView unfavorite undo", () => {
 });
 
 describe("FavoritesView bulk delete", () => {
-  it("warns how many of the selected books the server deleted when it deleted only some", async () => {
-    favoriteBooks = [
-      { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Останнє бажання" },
-      { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Меч призначення" },
-      { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", title: "Кров ельфів" },
-    ].map((book) => makeBookView({ ...book, isFavorite: true }));
-    respondToBulkDelete = () => jsonResponse({ affected: 2 });
+  const BULK_BOOKS = [
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Останнє бажання" },
+    { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Меч призначення" },
+    { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", title: "Кров ельфів" },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", title: "Час погорди" },
+    { id: "ffffffff-ffff-4fff-8fff-fffffffffff1", title: "Хрещення вогнем" },
+  ] as const;
+  const BLOCKED_REASONS = new Map<string, string>([
+    [BULK_BOOKS[3].id, "active_loan"],
+    [BULK_BOOKS[4].id, "active_delivery"],
+  ]);
+  const THREE_ELIGIBLE = "Видалити 3 книги";
+
+  let previewBlocks: boolean;
+
+  function favoritesOf(count: number): BookView[] {
+    return BULK_BOOKS.slice(0, count).map((book) => makeBookView({ ...book, isFavorite: true }));
+  }
+
+  function deleted(bookId: string) {
+    return {
+      bookId,
+      deletedAt: "2026-12-19T10:00:00.000Z",
+      purgeAt: "2027-01-18T10:00:00.000Z",
+      status: "deleted",
+    };
+  }
+
+  function bulkDeleteIds(): string[] {
+    const request = fetchMock.mock.calls.find(
+      ([input]) => new URL(String(input), "http://localhost").pathname === "/api/books/bulk/delete",
+    );
+    if (request === undefined) return [];
+    const { bookIds } = JSON.parse(String(request[1]?.body)) as { bookIds: string[] };
+    return [...bookIds].sort();
+  }
+
+  async function selectAllAndConfirm() {
     mockApi();
     renderFavorites();
-
     const { bulk } = library;
     await userEvent.click(await screen.findByRole("button", { name: bulk.enterSelection }));
     for (const book of favoriteBooks) {
@@ -502,22 +548,99 @@ describe("FavoritesView bulk delete", () => {
     const bulkBar = screen.getByRole("region", { name: bulk.regionLabel });
     await userEvent.click(within(bulkBar).getByRole("button", { name: bulk.delete }));
     const confirmation = await screen.findByRole("alertdialog");
-    await userEvent.click(
-      within(confirmation).getByRole("button", { name: messages.books.deleteConfirm.confirm }),
-    );
+    const confirm = await within(confirmation).findByRole("button", { name: THREE_ELIGIBLE });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    return { bulkBar, confirmation };
+  }
 
-    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Видалено 2 із 3"));
-    expect(toast.success).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(
-      within(screen.getByRole("region", { name: bulk.regionLabel })).getByText("Обрано 3 книги"),
-    ).toBeInTheDocument();
-    const deleteRequest = fetchMock.mock.calls.find(([input]) =>
-      String(input).includes("/api/books/bulk/delete"),
+  beforeEach(() => {
+    previewBlocks = false;
+    respondToDeletePreview = (bookIds) =>
+      jsonResponse({
+        items: bookIds.map((bookId) => {
+          const reason = previewBlocks ? BLOCKED_REASONS.get(bookId) : undefined;
+          return reason === undefined
+            ? { bookId, status: "eligible" }
+            : { bookId, reasons: [reason], status: "blocked" };
+        }),
+      });
+  });
+
+  it("sends only the eligible books and reports the blocked ones with their reasons", async () => {
+    favoriteBooks = favoritesOf(5);
+    previewBlocks = true;
+    respondToBulkDelete = () =>
+      jsonResponse({ affected: 3, items: BULK_BOOKS.slice(0, 3).map((book) => deleted(book.id)) });
+
+    await selectAllAndConfirm();
+
+    await waitFor(() =>
+      expect(bulkDeleteIds()).toEqual(BULK_BOOKS.slice(0, 3).map((book) => book.id)),
     );
-    expect(JSON.parse(String(deleteRequest?.[1]?.body))).toEqual({
-      bookIds: favoriteBooks.map((book) => book.id),
-    });
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        "Видалено 3 з 5 книг",
+        expect.objectContaining({
+          description: "2 книги не видалено: активна позика і активна доставка.",
+        }),
+      ),
+    );
+  });
+
+  it("keeps the blocked books selected after the eligible ones are deleted", async () => {
+    favoriteBooks = favoritesOf(5);
+    previewBlocks = true;
+    respondToBulkDelete = () =>
+      jsonResponse({ affected: 3, items: BULK_BOOKS.slice(0, 3).map((book) => deleted(book.id)) });
+
+    const { bulkBar } = await selectAllAndConfirm();
+
+    expect(await within(bulkBar).findByText("Обрано 2 книги")).toBeInTheDocument();
+  });
+
+  it("drops deleted and already trashed books from the selection but keeps a blocked one", async () => {
+    favoriteBooks = favoritesOf(3);
+    respondToBulkDelete = () =>
+      jsonResponse({
+        affected: 1,
+        items: [
+          deleted(BULK_BOOKS[0].id),
+          { bookId: BULK_BOOKS[1].id, status: "already_trashed" },
+          { bookId: BULK_BOOKS[2].id, reasons: ["active_loan"], status: "blocked" },
+        ],
+      });
+
+    const { bulkBar } = await selectAllAndConfirm();
+
+    expect(await within(bulkBar).findByText("Обрано 1 книгу")).toBeInTheDocument();
+  });
+
+  it("keeps the dialog and the whole selection with an inline error when the server rejects the delete", async () => {
+    favoriteBooks = favoritesOf(3);
+    respondToBulkDelete = () => jsonResponse({ message: "Rejected" }, 422);
+
+    const { bulkBar, confirmation } = await selectAllAndConfirm();
+
+    expect(
+      await within(confirmation).findByText(messages.books.deleteConfirm.bulk.error),
+    ).toBeInTheDocument();
+    expect(within(bulkBar).getByText("Обрано 3 книги")).toBeInTheDocument();
+  });
+
+  it("reports an unknown outcome and keeps the selection when the delete answers 500", async () => {
+    favoriteBooks = favoritesOf(3);
+    respondToBulkDelete = () => jsonResponse({ message: "boom" }, 500);
+
+    const { bulkBar } = await selectAllAndConfirm();
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        messages.common.outcome.unknownTitle,
+        expect.objectContaining({ description: messages.common.outcome.unknownDescription }),
+      ),
+    );
+    expect(within(bulkBar).getByText("Обрано 3 книги")).toBeInTheDocument();
   });
 });
 
@@ -544,11 +667,9 @@ describe("FavoritesView remove from queue", () => {
       expect(mutatingRequests()).toEqual([`DELETE /api/reading-queue/${queuedBookId}`]),
     );
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
+      expect(toast.success).toHaveBeenCalledWith(
         messages.readingQueue.remove.toast,
-        expect.objectContaining({
-          action: expect.objectContaining({ label: messages.readingQueue.remove.returnAction }),
-        }),
+        expect.anything(),
       ),
     );
   });

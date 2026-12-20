@@ -65,7 +65,6 @@ function CancelForm({
 }) {
   const t = useTranslations("books.details.delivery.cancelDialog");
   const deliveryErrorText = useDeliveryErrorText();
-  const tActions = useTranslations("books.actions");
   const cancelDelivery = useCancelDelivery();
   const [keepAsWantToBuy, setKeepAsWantToBuy] = useState(true);
   const [cancelReason, setCancelReason] = useState("");
@@ -137,7 +136,7 @@ function CancelForm({
 
       <DialogFooter>
         <Button onClick={onDone} type="button" variant="secondary">
-          {tActions("cancel")}
+          {t("keep")}
         </Button>
         <Button
           disabled={cancelDelivery.isPending}

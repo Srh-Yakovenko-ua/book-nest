@@ -1,4 +1,4 @@
-import { CreateBookStoreLinkInputSchema } from "@app/shared";
+import { CreateBookStoreLinkRequestSchema } from "@app/shared";
 import { createZodDto } from "nestjs-zod";
 
-export class CreateBookStoreLinkInputDto extends createZodDto(CreateBookStoreLinkInputSchema) {}
+export class CreateBookStoreLinkInputDto extends createZodDto(CreateBookStoreLinkRequestSchema) {}

@@ -5,6 +5,7 @@ import { characterRelationshipsControllerRemoveBookState } from "@/shared/api/ge
 import {
   refreshRelationships,
   refreshRelationshipsWhenGone,
+  refreshRelationshipsWhenOutcomeUnknown,
 } from "./relationship-mutation-effects";
 
 type RemoveRelationshipBookStateVariables = {
@@ -22,7 +23,10 @@ export function useRemoveRelationshipBookState() {
     }: RemoveRelationshipBookStateVariables): Promise<void> => {
       await characterRelationshipsControllerRemoveBookState(relationshipId, bookId);
     },
-    onError: (error) => refreshRelationshipsWhenGone({ error, queryClient }),
+    onError: (error) => {
+      refreshRelationshipsWhenOutcomeUnknown({ error, queryClient });
+      return refreshRelationshipsWhenGone({ error, queryClient });
+    },
     onSuccess: () => refreshRelationships(queryClient),
   });
 }

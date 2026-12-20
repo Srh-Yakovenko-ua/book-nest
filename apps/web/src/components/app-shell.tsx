@@ -156,7 +156,8 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="gap-0 border-t border-border/60 p-0">
-        <SidebarMenu className="p-2">
+        <SidebarMenu className="gap-1 p-2">
+          <NavMenuLink item={APP_NAV.trash} pathname={pathname} />
           <NavMenuLink item={APP_NAV.settings} pathname={pathname} />
         </SidebarMenu>
         <div className="flex items-center justify-end gap-2 px-3 pb-3 group-data-[state=collapsed]:flex-col group-data-[state=collapsed]:justify-center">

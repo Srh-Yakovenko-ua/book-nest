@@ -3,16 +3,24 @@ import type {
   AddBooksToListResult,
   CustomListDetail,
   MoveListBookDirection,
+  RemoveBooksFromListResult,
+  ReturnBooksToListResult,
+  ReturnBookToListItem,
 } from "@app/shared";
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
-import { AddBooksToListResultSchema } from "@app/shared";
+import {
+  AddBooksToListResultSchema,
+  RemoveBooksFromListResultSchema,
+  ReturnBooksToListResultSchema,
+} from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   listMembershipControllerAddBooks,
   listMembershipControllerMoveBook,
-  listMembershipControllerRemoveBook,
+  listMembershipControllerRemoveBooks,
+  listMembershipControllerReturnBooks,
 } from "@/shared/api/generated/endpoints/lists/lists";
 
 import { listKeys } from "./list-keys";
@@ -75,12 +83,27 @@ export function useMoveListBookToPosition(listId: string) {
   });
 }
 
-export function useRemoveBookFromList(listId: string) {
+export function useRemoveBooksFromList(listId: string) {
   const cache = useListCacheInvalidation(listId);
 
   return useMutation({
-    mutationFn: (bookId: string) => listMembershipControllerRemoveBook(listId, bookId),
-    onSuccess: cache.booksChanged,
+    mutationFn: async (bookIds: readonly string[]): Promise<RemoveBooksFromListResult> =>
+      RemoveBooksFromListResultSchema.parse(
+        await listMembershipControllerRemoveBooks(listId, { bookIds: [...bookIds] }),
+      ),
+    onSettled: cache.booksChanged,
+  });
+}
+
+export function useReturnBooksToList(listId: string) {
+  const cache = useListCacheInvalidation(listId);
+
+  return useMutation({
+    mutationFn: async (items: readonly ReturnBookToListItem[]): Promise<ReturnBooksToListResult> =>
+      ReturnBooksToListResultSchema.parse(
+        await listMembershipControllerReturnBooks(listId, { items: [...items] }),
+      ),
+    onSettled: cache.booksChanged,
   });
 }
 

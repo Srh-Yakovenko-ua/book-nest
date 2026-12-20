@@ -58,6 +58,7 @@ function renderCard(
       listId="list-1"
       onMove={vi.fn()}
       onRemove={vi.fn()}
+      onRemovedWhileFocused={vi.fn()}
       onToggleFavorite={vi.fn()}
       reorder={listBookReorder({
         bookCount,

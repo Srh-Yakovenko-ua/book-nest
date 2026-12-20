@@ -430,3 +430,60 @@ async function createEventInTimeline(
   expect(res.status).toBe(HttpStatus.CREATED);
   return res.body.id;
 }
+
+describe("timeline deletion with expectedEventCount", () => {
+  it("returns 409 with the current count and keeps the line and its events when the count changed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const source = await createTimeline(accessToken, bookId, { name: "Flashbacks" });
+    const target = await createTimeline(accessToken, bookId, { name: "Future" });
+    const eventId = await createEventInTimeline(accessToken, bookId, source.body.id, "One");
+    await createEventInTimeline(accessToken, bookId, source.body.id, "Two");
+
+    const res = await authed("delete", `/api/timelines/${source.body.id}`, accessToken).query({
+      expectedEventCount: 1,
+      strategy: "move",
+      targetTimelineId: target.body.id,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("timeline_impact_changed");
+    expect(res.body.details).toEqual({ eventCount: 2 });
+    const list = await listTimelines(accessToken, bookId);
+    expect(list.body.timelines.map((line: { id: string }) => line.id)).toContain(source.body.id);
+    const event = await authed("get", `/api/timeline-events/${eventId}`, accessToken);
+    expect(event.body.timelineId).toBe(source.body.id);
+  });
+
+  it("deletes the line when the expected count still matches", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const source = await createTimeline(accessToken, bookId, { name: "Flashbacks" });
+    const target = await createTimeline(accessToken, bookId, { name: "Future" });
+    const eventId = await createEventInTimeline(accessToken, bookId, source.body.id, "One");
+
+    const res = await authed("delete", `/api/timelines/${source.body.id}`, accessToken).query({
+      expectedEventCount: 1,
+      strategy: "move",
+      targetTimelineId: target.body.id,
+    });
+
+    expect(res.status).toBe(HttpStatus.OK);
+    const event = await authed("get", `/api/timeline-events/${eventId}`, accessToken);
+    expect(event.body.timelineId).toBe(target.body.id);
+  });
+
+  it.each(["-1", "abc"])("rejects expectedEventCount=%s with 400", async (expectedEventCount) => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const line = await createTimeline(accessToken, bookId, { name: "Flashbacks" });
+
+    const res = await authed("delete", `/api/timelines/${line.body.id}`, accessToken).query({
+      expectedEventCount,
+    });
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    const list = await listTimelines(accessToken, bookId);
+    expect(list.body.timelines.map((item: { id: string }) => item.id)).toContain(line.body.id);
+  });
+});

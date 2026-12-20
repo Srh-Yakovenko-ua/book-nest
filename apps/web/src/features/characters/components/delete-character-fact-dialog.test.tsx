@@ -6,6 +6,9 @@ import { CHARACTER_FACT_ERROR_CODES } from "@app/shared";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import messages from "@/messages/uk.json";
 import {
   mockIntersectionObserver,
   renderWithProviders,
@@ -113,6 +116,7 @@ async function renderList({
         onSelectBook={vi.fn()}
         unfilteredTotal={null}
       />
+      <Toaster />
     </NuqsTestingAdapter>,
   );
   await screen.findByRole("heading", { level: 3, name: "Срібний меч" });
@@ -156,6 +160,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearRecoveryFeedback();
   vi.unstubAllGlobals();
 });
 
@@ -248,8 +253,8 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     pendingDelete.release(new Response(null, { status: 204 }));
   });
 
-  it("keeps the dialog and the card when the delete fails", async () => {
-    respondToDelete = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+  it("keeps the dialog and the card when the server rejects the delete", async () => {
+    respondToDelete = () => Promise.resolve(jsonResponse({ message: "conflict" }, 409));
     await renderList();
     const dialog = await openDeleteFor("Медальйон школи Вовка");
 
@@ -261,6 +266,44 @@ describe("DeleteCharacterFactDialog in the facts list", () => {
     expect(deleteRequests).toEqual(["fact-2"]);
     expect(screen.getByRole("alertdialog", { name: "Видалити факт?" })).toBeInTheDocument();
     expect(factHeading("Медальйон школи Вовка")).toBeInTheDocument();
+  });
+
+  it("explains a rejected delete inside the dialog", async () => {
+    respondToDelete = () => Promise.resolve(jsonResponse({ message: "conflict" }, 409));
+    await renderList();
+    const dialog = await openDeleteFor("Медальйон школи Вовка");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Не вдалося видалити факт");
+  });
+
+  it("closes, admits an unknown outcome and refreshes the list when the server fails", async () => {
+    respondToDelete = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    await renderList();
+    const dialog = await openDeleteFor("Медальйон школи Вовка");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
+
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(listRequestCount).toBe(2));
+    expect(screen.queryByText("Не вдалося видалити факт")).not.toBeInTheDocument();
+    expect(factHeading("Медальйон школи Вовка")).toBeInTheDocument();
+  });
+
+  it("clears the inline error when the dialog is reopened", async () => {
+    respondToDelete = () => Promise.resolve(jsonResponse({ message: "conflict" }, 409));
+    await renderList();
+    const dialog = await openDeleteFor("Медальйон школи Вовка");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Видалити факт" }));
+    await within(dialog).findByRole("alert");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Скасувати" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    const reopened = await openDeleteFor("Медальйон школи Вовка");
+
+    expect(within(reopened).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("refreshes the list when the fact was already deleted elsewhere", async () => {

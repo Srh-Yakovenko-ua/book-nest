@@ -23,13 +23,25 @@ export const TrashEntityTypeSchema = z.enum([
 
 export type TrashEntityType = z.infer<typeof TrashEntityTypeSchema>;
 
+export const TrashParentTypeSchema = z.enum(["book", "series"]);
+
+export type TrashParentType = z.infer<typeof TrashParentTypeSchema>;
+
+export const TrashParentLocatorSchema = z.object({
+  id: z.string(),
+  type: TrashParentTypeSchema,
+});
+
+export type TrashParentLocator = z.infer<typeof TrashParentLocatorSchema>;
+
 export const TrashItemViewSchema = z.object({
   context: z.string().nullable(),
   deletedAt: z.iso.datetime(),
   entityType: TrashEntityTypeSchema,
   id: z.string(),
+  parent: TrashParentLocatorSchema.nullable(),
   purgeAt: z.iso.datetime(),
-  title: z.string(),
+  title: z.string().nullable(),
 });
 
 export type TrashItemView = z.infer<typeof TrashItemViewSchema>;
@@ -52,3 +64,17 @@ export const TrashSummaryViewSchema = z.object({
 });
 
 export type TrashSummaryView = z.infer<typeof TrashSummaryViewSchema>;
+
+export const TRASH_RESTORE_ERROR_CODES = {
+  alreadyActive: "trash_restore_already_active",
+  nameConflict: "trash_restore_name_conflict",
+  parentInactive: "trash_restore_parent_inactive",
+  stale: "trash_restore_stale",
+  unavailable: "trash_restore_unavailable",
+} as const;
+
+export const RestoreTrashItemQuerySchema = z.object({
+  expectedDeletedAt: z.iso.datetime().optional(),
+});
+
+export type RestoreTrashItemQuery = z.infer<typeof RestoreTrashItemQuerySchema>;

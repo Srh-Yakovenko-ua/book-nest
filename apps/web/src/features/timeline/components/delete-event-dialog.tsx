@@ -3,20 +3,14 @@
 import type { Nullable, TimelineEventView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useDeleteTimelineEvent } from "../api/use-delete-timeline-event";
 
@@ -29,46 +23,56 @@ type DeleteEventDialogProps = {
 export function DeleteEventDialog({ bookId, event, onOpenChange }: DeleteEventDialogProps) {
   const t = useTranslations("timeline.deleteDialog");
   const tToast = useTranslations("timeline.toast");
+  const tCommon = useTranslations("common");
   const deleteEvent = useDeleteTimelineEvent();
+  const [rejected, setRejected] = useState(false);
 
-  function confirm() {
+  function currentPhase(): ConfirmationPhase {
+    if (deleteEvent.isPending) return { kind: "pending" };
+    if (rejected) return { kind: "error", message: tToast("deleteError") };
+    return { kind: "ready" };
+  }
+
+  function changeOpen(next: boolean) {
+    if (!next) setRejected(false);
+    onOpenChange(next);
+  }
+
+  function settleFailure(error: unknown) {
+    if (classifyMutationError(error).kind === "rejected") {
+      setRejected(true);
+      return;
+    }
+    changeOpen(false);
+    showUnknownOutcome({
+      description: tCommon("outcome.unknownDescription"),
+      title: tCommon("outcome.unknownTitle"),
+    });
+  }
+
+  async function confirmDelete() {
     if (event === null) return;
-    deleteEvent.mutate(
-      { bookId, eventId: event.id },
-      {
-        onError: () => toast.error(tToast("deleteError")),
-        onSuccess: () => {
-          toast.success(tToast("deleted"));
-          onOpenChange(false);
-        },
-      },
-    );
+    setRejected(false);
+    try {
+      await deleteEvent.mutateAsync({ bookId, eventId: event.id });
+    } catch (error) {
+      settleFailure(error);
+      return;
+    }
+    toast.success(tToast("deleted"));
+    changeOpen(false);
   }
 
   return (
-    <AlertDialog onOpenChange={onOpenChange} open={event !== null}>
-      <AlertDialogContent size="sm">
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="alert-triangle" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("description")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleteEvent.isPending}>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={deleteEvent.isPending}
-            onClick={(clickEvent) => {
-              clickEvent.preventDefault();
-              confirm();
-            }}
-            variant="destructive"
-          >
-            {deleteEvent.isPending ? t("deleting") : t("confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <DestructiveConfirmation
+      confirmLabel={t("confirmAction")}
+      description={t("namedDescription", { title: event?.title ?? "" })}
+      onConfirm={confirmDelete}
+      onOpenChange={changeOpen}
+      open={event !== null}
+      pendingLabel={tCommon("pending.deleting")}
+      phase={currentPhase()}
+      title={t("title")}
+    />
   );
 }

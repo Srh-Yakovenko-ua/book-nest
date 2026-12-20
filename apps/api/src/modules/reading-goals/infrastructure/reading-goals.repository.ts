@@ -10,7 +10,7 @@ import { toIsoDate } from "../../../core/iso-date.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
 const goalWithListArgs = {
-  include: { list: { select: { id: true, name: true } } },
+  include: { list: { select: { deletedAt: true, id: true, name: true } } },
 } satisfies Prisma.ReadingGoalDefaultArgs;
 
 export type ReadingGoalListCandidate = {
@@ -60,11 +60,11 @@ type ExpirationCandidatesQuery = {
 export class ReadingGoalsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async acquireCreateLock(listId: string, client: Prisma.TransactionClient): Promise<void> {
-    await acquireAdvisoryLock(
-      { classId: ADVISORY_LOCK_CLASS.readingGoals, key: `reading-goal:create:${listId}` },
-      client,
-    );
+  async acquireSourceListLock(
+    { listId }: { listId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await acquireAdvisoryLock({ classId: ADVISORY_LOCK_CLASS.listMembership, key: listId }, client);
   }
 
   archive(
@@ -141,6 +141,17 @@ export class ReadingGoalsRepository {
       where: { book: { ...SOFT_DELETE_SCOPE.active, userId }, listId },
     });
     return rows.map((row) => ({ bookId: row.bookId, position: row.position }));
+  }
+
+  findByListId(
+    { listId, userId }: { listId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<ReadingGoalWithList[]> {
+    return client.readingGoal.findMany({
+      orderBy: { id: "asc" },
+      where: { listId, userId },
+      ...goalWithListArgs,
+    });
   }
 
   findCatalogPage({ limit, listId, sort, userId }: CatalogQuery): Promise<ReadingGoalWithList[]> {
@@ -220,6 +231,17 @@ export class ReadingGoalsRepository {
       where: { archivedAt: null, userId },
       ...goalWithListArgs,
     });
+  }
+
+  async findOwnedActiveSourceListId(
+    { listId, userId }: { listId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<string>> {
+    const list = await client.bookList.findFirst({
+      select: { id: true },
+      where: { ...SOFT_DELETE_SCOPE.active, id: listId, userId },
+    });
+    return list?.id ?? null;
   }
 
   findOwnedById(

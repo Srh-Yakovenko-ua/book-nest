@@ -32,6 +32,22 @@ export const ReadingQueueViewSchema = z.object({
 
 export type ReadingQueueView = z.infer<typeof ReadingQueueViewSchema>;
 
+export const ReadingQueueGuardVersionSchema = z.number().int().nonnegative();
+
+export const ReadingQueueRemovedEntrySchema = z.object({
+  bookId: z.uuid(),
+  guardVersion: ReadingQueueGuardVersionSchema,
+  previousPosition: z.number().int().positive(),
+});
+
+export type ReadingQueueRemovedEntry = z.infer<typeof ReadingQueueRemovedEntrySchema>;
+
+export const ReadingQueueRemovalViewSchema = ReadingQueueViewSchema.extend({
+  removed: ReadingQueueRemovedEntrySchema,
+});
+
+export type ReadingQueueRemovalView = z.infer<typeof ReadingQueueRemovalViewSchema>;
+
 export const ReadingQueueQuerySchema = z
   .object({
     ageCategory: queryStringArray(AgeCategorySchema),
@@ -79,6 +95,7 @@ export type ReadingQueuePlacement = z.infer<typeof ReadingQueuePlacementSchema>;
 export const AddToReadingQueueInputSchema = z
   .object({
     bookId: z.uuid(),
+    expectedGuardVersion: ReadingQueueGuardVersionSchema.optional(),
     placement: ReadingQueuePlacementSchema,
     position: z.number().int().positive().optional(),
   })
@@ -106,6 +123,7 @@ export type StartReadingFromQueueInput = z.infer<typeof StartReadingFromQueueInp
 export const READING_QUEUE_ERROR_CODES = {
   ALREADY_QUEUED: "READING_QUEUE_ALREADY_QUEUED",
   CLOSED_STATUS: "READING_QUEUE_CLOSED_STATUS",
+  RETURN_STALE: "READING_QUEUE_RETURN_STALE",
   STALE_START: "READING_QUEUE_STALE_START",
 } as const;
 

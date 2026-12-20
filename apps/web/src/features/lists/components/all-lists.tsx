@@ -4,7 +4,6 @@ import type { CustomListCard, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 
@@ -22,7 +21,6 @@ import {
   toContentRequest,
 } from "@/lib/content-state";
 
-import { useDeleteList } from "../api/use-delete-list";
 import { useLists } from "../api/use-lists";
 import { useListsSummary } from "../api/use-lists-summary";
 import { useListsQuery } from "../model/use-lists-query";
@@ -36,7 +34,6 @@ import { ListsSummaryCards, useListsSummaryCards } from "./lists-summary-cards";
 import { ListsToolbar } from "./lists-toolbar";
 
 export function AllLists() {
-  const t = useTranslations("lists.manage.toast");
   const tCatalog = useTranslations("lists.catalog");
   const router = useRouter();
   const lists = useListsQuery();
@@ -52,8 +49,6 @@ export function AllLists() {
   const [deleting, setDeleting] = useState<Nullable<CustomListCard>>(null);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  const deleteList = useDeleteList(deleting?.id ?? "");
 
   const summaryData = summary.data;
   const pages = data?.pages ?? [];
@@ -106,16 +101,6 @@ export function AllLists() {
   function clearSearchFromNoResults() {
     lists.setSearch("");
     searchInputRef.current?.focus();
-  }
-
-  function confirmDelete() {
-    deleteList.mutate(undefined, {
-      onError: () => toast.error(t("error")),
-      onSuccess: () => {
-        toast.success(t("deleted"));
-        setDeleting(null);
-      },
-    });
   }
 
   return (
@@ -213,15 +198,15 @@ export function AllLists() {
         />
       )}
 
-      <DeleteListDialog
-        isDeleting={deleteList.isPending}
-        onConfirm={confirmDelete}
-        onOpenChange={(open) => {
-          if (deleteList.isPending) return;
-          if (!open) setDeleting(null);
-        }}
-        open={deleting !== null}
-      />
+      {deleting === null ? null : (
+        <DeleteListDialog
+          list={deleting}
+          onDeleted={() => setDeleting(null)}
+          onOpenChange={(open) => {
+            if (!open) setDeleting(null);
+          }}
+        />
+      )}
     </>
   );
 }

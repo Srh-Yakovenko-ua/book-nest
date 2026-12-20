@@ -423,6 +423,8 @@ export const tagsControllerDeletionPreviewResponseBookLinksCountMax = 9007199254
 export const tagsControllerDeletionPreviewResponseCharacterLinksCountMin = 0;
 export const tagsControllerDeletionPreviewResponseCharacterLinksCountMax = 9007199254740991;
 
+export const tagsControllerDeletionPreviewResponseExpectedImpactMax = 128;
+
 export const TagsControllerDeletionPreviewResponse = zod.object({
   bookLinksCount: zod
     .int()
@@ -432,6 +434,7 @@ export const TagsControllerDeletionPreviewResponse = zod.object({
     .int()
     .min(tagsControllerDeletionPreviewResponseCharacterLinksCountMin)
     .max(tagsControllerDeletionPreviewResponseCharacterLinksCountMax),
+  expectedImpact: zod.string().min(1).max(tagsControllerDeletionPreviewResponseExpectedImpactMax),
 });
 
 /**
@@ -477,6 +480,19 @@ export const TagsControllerUpdateResponse = zod.object({
  */
 export const TagsControllerDeleteParams = zod.object({
   id: zod.string(),
+});
+
+export const tagsControllerDeleteQueryExpectedImpactMax = 128;
+
+export const TagsControllerDeleteQueryParams = zod.object({
+  expectedImpact: zod
+    .string()
+    .min(1)
+    .max(tagsControllerDeleteQueryExpectedImpactMax)
+    .optional()
+    .describe(
+      "The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the links changed",
+    ),
 });
 
 export const TagsControllerDeleteResponse = zod.void();

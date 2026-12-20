@@ -1,6 +1,7 @@
 import type {
   BookCharacterRosterItem,
   BookCharacterSummaryView,
+  BookCharacterUnlinkPreview,
   BookCharacterView,
   CharacterAppearanceBook,
   CharacterBookExploreSummaryView,
@@ -235,13 +236,17 @@ export function makeDeletionPreview(
   return {
     aliasCount: 2,
     appearanceCount: 3,
+    expectedImpact: "impact-fingerprint",
     factCount: 0,
     formCount: 0,
     groupCount: 0,
+    hiddenScope: "included_uncounted",
+    relationshipBookStateCount: 0,
     relationshipCount: 0,
     roleCount: 1,
     tagCount: 0,
     theoryCount: 0,
+    unlinkedNoteCount: 0,
     ...overrides,
   };
 }
@@ -274,5 +279,19 @@ export function makeRelationshipCategoryCounts(
   return {
     all: Object.values(byCategory).reduce((total, count) => total + count, 0),
     byCategory,
+  };
+}
+
+export function makeUnlinkPreview(
+  overrides: Partial<BookCharacterUnlinkPreview> = {},
+): BookCharacterUnlinkPreview {
+  return {
+    aliasCount: 0,
+    factCount: 0,
+    hiddenScope: "included_uncounted",
+    retainedRelationshipBookStateCount: 0,
+    roleCount: 0,
+    unlinkedNoteCount: 0,
+    ...overrides,
   };
 }

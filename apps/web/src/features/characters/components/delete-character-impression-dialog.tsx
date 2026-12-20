@@ -1,24 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 
-import { useUpdateBookCharacter } from "../api/use-update-book-character";
-import { CLEARED_CHARACTER_IMPRESSION } from "../model/character-impression-form";
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
+
+import { useDeleteCharacterImpression } from "../api/use-delete-character-impression";
 
 type DeleteCharacterImpressionDialogProps = {
   bookId: string;
@@ -38,57 +30,57 @@ export function DeleteCharacterImpressionDialog({
   open,
 }: DeleteCharacterImpressionDialogProps) {
   const t = useTranslations("characters.page.hub.impressions");
-  const updateBookCharacter = useUpdateBookCharacter();
-  const isDeleting = updateBookCharacter.isPending;
-  const submitInFlightRef = useRef(false);
+  const tCommon = useTranslations("common");
+  const deleteImpression = useDeleteCharacterImpression();
+  const [rejected, setRejected] = useState(false);
 
-  function confirmDelete() {
-    if (submitInFlightRef.current) return;
-    submitInFlightRef.current = true;
-    updateBookCharacter.mutate(
-      { bookId, characterId, input: CLEARED_CHARACTER_IMPRESSION },
-      {
-        onError: () => {
-          submitInFlightRef.current = false;
-          toast.error(t("toast.deleteError"));
-        },
-        onSuccess: () => {
-          toast.success(t("toast.deleted"));
-          onDeleted();
-        },
-      },
-    );
+  function currentPhase(): ConfirmationPhase {
+    if (deleteImpression.isPending) return { kind: "pending" };
+    if (rejected) return { kind: "error", message: t("toast.deleteError") };
+    return { kind: "ready" };
+  }
+
+  function changeOpen(next: boolean) {
+    if (next) return;
+    setRejected(false);
+    onClose();
+  }
+
+  function settleFailure(error: unknown) {
+    if (classifyMutationError(error).kind === "rejected") {
+      setRejected(true);
+      return;
+    }
+    changeOpen(false);
+    showUnknownOutcome({
+      description: tCommon("outcome.unknownDescription"),
+      title: tCommon("outcome.unknownTitle"),
+    });
+  }
+
+  async function confirmDelete() {
+    setRejected(false);
+    try {
+      await deleteImpression.mutateAsync({ bookId, characterId });
+    } catch (error) {
+      settleFailure(error);
+      return;
+    }
+    toast.success(t("toast.deleted"));
+    onDeleted();
   }
 
   return (
-    <AlertDialog
-      onOpenChange={(next) => {
-        if (!next && !isDeleting) onClose();
-      }}
+    <DestructiveConfirmation
+      confirmLabel={t("delete.confirm")}
+      description={t("delete.description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={confirmDelete}
+      onOpenChange={changeOpen}
       open={open}
-    >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="alert-triangle" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle>{t("delete.title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("delete.description")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>{t("delete.cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={isDeleting}
-            onClick={(event) => {
-              event.preventDefault();
-              confirmDelete();
-            }}
-            variant="destructive"
-          >
-            {isDeleting ? t("delete.deleting") : t("delete.confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      pendingLabel={t("delete.deleting")}
+      phase={currentPhase()}
+      title={t("delete.title")}
+    />
   );
 }

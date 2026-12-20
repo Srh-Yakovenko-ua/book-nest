@@ -4,6 +4,7 @@ import { Dialog as SheetPrimitive } from "radix-ui";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { keepOpenForToasts } from "@/components/ui/keep-open-for-toasts";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -24,6 +25,7 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -39,6 +41,7 @@ function SheetContent({
         )}
         data-side={side}
         data-slot="sheet-content"
+        onInteractOutside={keepOpenForToasts(onInteractOutside)}
         {...props}
       >
         {children}

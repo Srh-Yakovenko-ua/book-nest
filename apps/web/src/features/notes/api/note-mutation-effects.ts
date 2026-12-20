@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { bookKeys } from "@/features/books/api/book-keys";
 import { characterKeys } from "@/features/characters/api/character-keys";
+import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
@@ -13,7 +14,7 @@ import type { NotesArchivePart } from "./notes-keys";
 import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { NOTES_ARCHIVE_SCOPE_BY_ENTITY } from "../model/notes-archive-config";
-import { notesKeys } from "./notes-keys";
+import { matchesNotesKey, notesKeys } from "./notes-keys";
 
 export type NoteRefreshTiming = "awaited" | "background";
 
@@ -98,6 +99,18 @@ export async function refreshAfterNoteMutation(
     ...keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     ...exactKeys.map((queryKey) => queryClient.invalidateQueries({ exact: true, queryKey })),
   ]);
+}
+
+export function refreshNotesWhenOutcomeUnknown({
+  error,
+  queryClient,
+}: {
+  error: unknown;
+  queryClient: QueryClient;
+}): void {
+  if (classifyMutationError(error).kind !== "unknown") return;
+  void queryClient.invalidateQueries({ predicate: matchesNotesKey });
+  void queryClient.invalidateQueries({ queryKey: characterKeys.exploreSummaryScope() });
 }
 
 export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void {

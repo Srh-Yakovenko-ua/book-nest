@@ -215,7 +215,15 @@ describe("POST /api/lists/:listId/books/remove", () => {
     const res = await removeBooks(accessToken, listId, [dune, hyperion]);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ bookCount: 1, removed: 2 });
+    expect(res.body).toEqual({
+      bookCount: 1,
+      removed: 2,
+      removedItems: [
+        { bookId: dune, position: 1, returnToken: expect.any(String) },
+        { bookId: hyperion, position: 3, returnToken: expect.any(String) },
+      ],
+      unchanged: [],
+    });
   });
 
   it("leaves only the books that were not removed in the list", async () => {
@@ -259,7 +267,15 @@ describe("POST /api/lists/:listId/books/remove", () => {
     const res = await removeBooks(accessToken, listId, [inList, neverAdded, MISSING_UUID]);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ bookCount: 0, removed: 1 });
+    expect(res.body).toEqual({
+      bookCount: 0,
+      removed: 1,
+      removedItems: [{ bookId: inList, position: 1, returnToken: expect.any(String) }],
+      unchanged: [
+        { bookId: neverAdded, reason: "already_absent" },
+        { bookId: MISSING_UUID, reason: "unavailable" },
+      ],
+    });
   });
 
   it("removes nothing and stays successful when the same request is repeated", async () => {
@@ -273,7 +289,12 @@ describe("POST /api/lists/:listId/books/remove", () => {
     const res = await removeBooks(accessToken, listId, [dune]);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ bookCount: 1, removed: 0 });
+    expect(res.body).toEqual({
+      bookCount: 1,
+      removed: 0,
+      removedItems: [],
+      unchanged: [{ bookId: dune, reason: "already_absent" }],
+    });
   });
 
   it("returns 400 when the body carries no book ids", async () => {

@@ -4,7 +4,7 @@ import type { CustomListCard, Nullable } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
 import type { ContentActivity, ContentBase, ResolvedContentState } from "@/lib/content-state";
@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 
 import type { ListViewMode } from "../model/lists-query";
 
+import { listsCollectionArrival } from "../model/lists-collection-arrival";
 import { ListCard } from "./list-card";
 import { LIST_CARD_COVERS_ROW } from "./list-card-covers";
 import { ListRow } from "./list-row";
@@ -105,6 +106,10 @@ export function AllListsView({
   const showsFirstListState = base.kind === "empty" && base.reason === "initial";
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(resultsHeadingRef);
+
+  useEffect(() => {
+    if (listsCollectionArrival.consumeHeadingFocus()) resultsHeadingRef.current?.focus();
+  }, []);
 
   return (
     <div className="flex flex-col gap-6">

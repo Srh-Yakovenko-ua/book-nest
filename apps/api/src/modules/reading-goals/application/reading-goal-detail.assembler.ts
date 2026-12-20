@@ -8,6 +8,7 @@ import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { ListsService } from "../../lists/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { buildReadingGoalCheckpoints } from "../domain/reading-goal-checkpoints.js";
+import { isReadingGoalSourceListActive } from "../domain/reading-goal-source-list.js";
 import { READING_GOAL_LIMITS, READING_GOAL_MESSAGE } from "../domain/reading-goal.constants.js";
 import { ReadingGoalsRepository } from "../infrastructure/reading-goals.repository.js";
 import { ReadingGoalActivityService } from "./reading-goal-activity.service.js";
@@ -91,10 +92,10 @@ export class ReadingGoalDetailAssembler {
     };
   }
 
-  private countListBooks({ listId }: ReadingGoalWithList): Promise<number> {
-    if (listId === null) {
-      return Promise.resolve(0);
+  private countListBooks(goal: ReadingGoalWithList): Promise<Nullable<number>> {
+    if (goal.listId === null || !isReadingGoalSourceListActive(goal)) {
+      return Promise.resolve(null);
     }
-    return this.listsService.countActiveBooks({ listId });
+    return this.listsService.countActiveBooks({ listId: goal.listId });
   }
 }

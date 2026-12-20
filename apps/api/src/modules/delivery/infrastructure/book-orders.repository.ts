@@ -3,6 +3,7 @@ import type { Currency, Nullable, ShipmentStatus } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 
+import { lockActiveOwnedBooks } from "../../../core/database/active-book-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { runInClient } from "../../../core/database/run-in-client.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
@@ -90,10 +91,8 @@ export class BookOrdersRepository {
   ): Promise<Nullable<BookOrderWithRelations>> {
     return runInClient({ client, prisma: this.prisma }, async (tx) => {
       const bookIds = [...new Set(items.map((item) => item.bookId))];
-      const ownedBooksCount = await tx.book.count({
-        where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
-      });
-      if (ownedBooksCount !== bookIds.length) {
+      const lockedBookIds = await lockActiveOwnedBooks({ bookIds, userId }, tx);
+      if (lockedBookIds.length !== bookIds.length) {
         return null;
       }
 

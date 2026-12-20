@@ -6,6 +6,7 @@ import type {
 } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
+import { z } from "zod";
 
 import type { TrashStamp } from "../../../core/trash-retention.js";
 import type {
@@ -16,11 +17,13 @@ import type {
 import type { RosterVisibility } from "../domain/reading-context-window.js";
 import type { SuggestionExclusions } from "../domain/suggestion-exclusions.js";
 
+import { acquireAdvisoryLock } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { SPECIES_REF_ARGS } from "../../species/index.js";
 import { bookCharacterImportanceRank } from "../domain/character-importance-order.js";
+import { characterMergeLockFor } from "./character-merge-lock.js";
 
 const CHARACTER_IMPORTANCE_CENTRAL = "central";
 const CHARACTER_IMPORTANCE_MAJOR = "major";
@@ -225,10 +228,10 @@ export type CharacterDeletionImpact = {
   factCount: number;
   formCount: number;
   groupCount: number;
-  relationshipCount: number;
   roleCount: number;
   tagCount: number;
   theoryCount: number;
+  unlinkedNoteCount: number;
 };
 
 export type CharacterDetailsRow = Prisma.CharacterGetPayload<{ include: typeof detailsInclude }>;
@@ -259,6 +262,13 @@ export type CharacterScopedAppearanceRow = Prisma.BookCharacterGetPayload<{
 export type CharacterSeriesProfileRow = Prisma.CharacterGetPayload<{
   include: typeof seriesProfileInclude;
 }>;
+
+export type CharacterUnlinkImpact = {
+  aliasCount: number;
+  factCount: number;
+  roleCount: number;
+  unlinkedNoteCount: number;
+};
 
 export type CreateAliasData = {
   bookId: Nullable<string>;
@@ -511,21 +521,34 @@ export class CharactersRepository {
       tagCount,
       formCount,
       groupCount,
-      relationshipCount,
       theoryCount,
       factCount,
+      unlinkedNoteCount,
     ] = await Promise.all([
       client.bookCharacter.count({ where: { characterId } }),
-      client.bookCharacterRole.count({ where: { bookCharacter: { characterId } } }),
-      client.characterAlias.count({ where: { characterId } }),
-      client.characterTag.count({ where: { characterId } }),
-      client.characterForm.count({ where: { characterId } }),
-      client.characterGroupMembership.count({ where: { characterId } }),
-      client.characterRelationship.count({
-        where: { OR: [{ sourceCharacterId: characterId }, { targetCharacterId: characterId }] },
+      client.bookCharacterRole.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, bookCharacter: { characterId } },
       }),
-      client.characterTheory.count({ where: { characterId } }),
+      client.characterAlias.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+      }),
+      client.characterTag.count({ where: { characterId } }),
+      client.characterForm.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+      }),
+      client.characterGroupMembership.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+      }),
+      client.characterTheory.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+      }),
       client.characterFact.count({ where: { bookCharacter: { characterId } } }),
+      client.note.count({
+        where: {
+          ...READER_SAFE_IMPACT_SCOPE.note,
+          characterLinks: { some: { bookCharacter: { characterId } } },
+        },
+      }),
     ]);
     return {
       aliasCount,
@@ -533,10 +556,10 @@ export class CharactersRepository {
       factCount,
       formCount,
       groupCount,
-      relationshipCount,
       roleCount,
       tagCount,
       theoryCount,
+      unlinkedNoteCount,
     };
   }
 
@@ -559,6 +582,29 @@ export class CharactersRepository {
 
   countRoster(filter: RosterFilter): Promise<number> {
     return this.prisma.bookCharacter.count({ where: buildRosterWhere(filter) });
+  }
+
+  async countUnlinkImpact(
+    {
+      bookCharacterId,
+      bookId,
+      characterId,
+    }: { bookCharacterId: string; bookId: string; characterId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<CharacterUnlinkImpact> {
+    const [roleCount, aliasCount, factCount, unlinkedNoteCount] = await Promise.all([
+      client.bookCharacterRole.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, bookCharacterId },
+      }),
+      client.characterAlias.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, bookId, characterId },
+      }),
+      client.characterFact.count({ where: { bookCharacterId } }),
+      client.note.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.note, characterLinks: { some: { bookCharacterId } } },
+      }),
+    ]);
+    return { aliasCount, factCount, roleCount, unlinkedNoteCount };
   }
 
   createBookCharacter(
@@ -664,6 +710,19 @@ export class CharactersRepository {
         normalizedName: true,
       },
       where: { deletedAt: null, id: characterId, userId },
+    });
+  }
+
+  findDeletionState({
+    characterId,
+    userId,
+  }: {
+    characterId: string;
+    userId: string;
+  }): Promise<Nullable<{ deletedAt: Nullable<Date> }>> {
+    return this.prisma.character.findFirst({
+      select: { deletedAt: true },
+      where: { id: characterId, userId },
     });
   }
 
@@ -1196,6 +1255,22 @@ export class CharactersRepository {
     });
   }
 
+  async lockActiveOwnedForDeletion(
+    { characterId, userId }: { characterId: string; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    await acquireAdvisoryLock(characterMergeLockFor(userId), client);
+    const lockedRows = await client.$queryRaw`
+      SELECT owned_character.id::text AS "id"
+      FROM characters owned_character
+      WHERE owned_character.id = ${characterId}::uuid
+        AND owned_character.user_id = ${userId}::uuid
+        AND owned_character.deleted_at IS NULL
+      FOR UPDATE
+    `;
+    return LockedCharacterRowsSchema.parse(lockedRows).length > 0;
+  }
+
   async replaceAliases(
     {
       aliases,
@@ -1237,12 +1312,20 @@ export class CharactersRepository {
   }
 
   async restore(
-    { characterId, userId }: { characterId: string; userId: string },
+    {
+      characterId,
+      expectedDeletedAt,
+      userId,
+    }: { characterId: string; expectedDeletedAt?: Date; userId: string },
     client: Prisma.TransactionClient = this.prisma,
   ): Promise<number> {
     const result = await client.character.updateMany({
       data: SOFT_DELETE_SCOPE.restored,
-      where: { ...SOFT_DELETE_SCOPE.trashed, id: characterId, userId },
+      where: {
+        ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt),
+        id: characterId,
+        userId,
+      },
     });
     return result.count;
   }
@@ -1283,6 +1366,13 @@ export class CharactersRepository {
 function catalogCharacterScope(userId: string): Prisma.CharacterWhereInput {
   return { archivedAt: null, deletedAt: null, userId };
 }
+
+const LockedCharacterRowsSchema = z.array(z.object({ id: z.uuid() }));
+
+const READER_SAFE_IMPACT_SCOPE = {
+  note: { ...SOFT_DELETE_SCOPE.active, isSpoiler: false },
+  unmarkedSpoiler: { isSpoiler: false },
+} as const;
 
 const PERSONAL_IMPRESSION_APPEARANCE = {
   AND: [{ personalImpression: { not: null } }, { personalImpression: { not: "" } }],

@@ -6,17 +6,32 @@ import type {
   MoveListBookInput,
   RemoveBooksFromListInput,
   RemoveBooksFromListResult,
+  RemovedListMembership,
+  ReturnBooksToListInput,
+  ReturnBooksToListResult,
+  UnchangedListMembership,
 } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
+import { addHours } from "date-fns";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type {
+  ListMembership,
+  ReturnMarkerWrite,
+} from "../infrastructure/list-membership.repository.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { isForeignKeyConstraintError } from "../../../core/prisma-errors.js";
 import { ListsService } from "../../lists/index.js";
 import { buildRestoredListOrder } from "../domain/list-restore-order.js";
+import {
+  hashReturnToken,
+  issueReturnToken,
+  LIST_RETURN_MARKER,
+} from "../domain/list-return-marker.js";
+import { classifyReturnItems } from "../domain/list-return-plan.js";
 import {
   LIST_LIMITS,
   ListMembershipRepository,
@@ -79,6 +94,26 @@ type RemoveBooksInput = {
   userId: string;
 };
 
+type RemoveMembershipsInput = {
+  bookIds: string[];
+  listId: string;
+  now: Date;
+  tx: Prisma.TransactionClient;
+  userId: string;
+};
+
+type ReturnBooksInput = {
+  input: ReturnBooksToListInput;
+  listId: string;
+  userId: string;
+};
+
+type ReturnCandidatesInput = {
+  candidates: ListBookRestorePosition[];
+  listId: string;
+  tx: Prisma.TransactionClient;
+};
+
 @Injectable()
 export class ListMembershipService {
   constructor(
@@ -92,7 +127,7 @@ export class ListMembershipService {
     const now = new Date();
 
     return this.transactionRunner.run(async (tx) => {
-      await this.membershipRepository.acquireListLock(tx, { listId });
+      await this.lockActiveList({ listId, tx, userId });
 
       const ownedIds = new Set(
         await this.membershipRepository.findOwnedBookIds(tx, { bookIds: input.bookIds, userId }),
@@ -140,19 +175,13 @@ export class ListMembershipService {
     await this.listsService.assertOwned({ listId, userId });
     const now = new Date();
 
-    await this.transactionRunner.run(async (tx) => {
-      await this.membershipRepository.acquireListLock(tx, { listId });
-
-      const membership = await this.membershipRepository.findMembership(tx, { bookId, listId });
-      if (membership === null) {
-        throw new NotFoundError(BOOK_NOT_IN_LIST_MESSAGE);
-      }
-
-      await this.membershipRepository.deleteMembership(tx, { bookId, listId });
-      await this.membershipRepository.shiftUpAfter(tx, { listId, position: membership.position });
-
-      await this.membershipRepository.touchList(tx, { listId, now, userId });
+    const result = await this.transactionRunner.run(async (tx) => {
+      await this.lockActiveList({ listId, tx, userId });
+      return this.removeMemberships({ bookIds: [bookId], listId, now, tx, userId });
     });
+    if (result.removed === 0) {
+      throw new NotFoundError(BOOK_NOT_IN_LIST_MESSAGE);
+    }
   }
 
   async removeBooks({
@@ -162,21 +191,69 @@ export class ListMembershipService {
   }: RemoveBooksInput): Promise<RemoveBooksFromListResult> {
     await this.listsService.assertOwned({ listId, userId });
     const now = new Date();
+    const bookIds = dedupeInOrder(input.bookIds);
 
     return this.transactionRunner.run(async (tx) => {
-      await this.membershipRepository.acquireListLock(tx, { listId });
+      await this.lockActiveList({ listId, tx, userId });
+      return this.removeMemberships({ bookIds, listId, now, tx, userId });
+    });
+  }
 
-      const removed = await this.membershipRepository.deleteMemberships(tx, {
-        bookIds: dedupeInOrder(input.bookIds),
-        listId,
+  async returnBooks({ input, listId, userId }: ReturnBooksInput): Promise<ReturnBooksToListResult> {
+    await this.listsService.assertOwned({ listId, userId });
+    const now = new Date();
+    const items = input.items.map((item) => ({
+      bookId: item.bookId,
+      tokenHash: hashReturnToken(item.returnToken),
+    }));
+    const bookIds = items.map((item) => item.bookId);
+
+    return this.transactionRunner.run(async (tx) => {
+      await this.lockActiveList({ listId, tx, userId });
+
+      const ownedBookIds = await this.membershipRepository.findOwnedBookIds(tx, {
+        bookIds,
         userId,
       });
-      if (removed > 0) {
-        await this.membershipRepository.resequence(tx, { listId });
+      const memberBookIds = await this.membershipRepository.findMemberBookIds(tx, {
+        bookIds,
+        listId,
+      });
+      const markers = await this.membershipRepository.findReturnMarkers(tx, { bookIds, listId });
+      const plan = classifyReturnItems({
+        items,
+        markerByBookId: new Map(markers.map((marker) => [marker.bookId, marker])),
+        memberBookIds: new Set(memberBookIds),
+        now,
+        ownedBookIds: new Set(ownedBookIds),
+      });
+
+      const returned = await this.returnCandidates({
+        candidates: plan.candidates,
+        listId,
+        tx,
+      });
+      const expiredBookIds = plan.rejected
+        .filter((rejection) => rejection.reason === "expired")
+        .map((rejection) => rejection.bookId);
+      await this.membershipRepository.deleteReturnMarkers(tx, {
+        bookIds: [
+          ...returned.map((membership) => membership.bookId),
+          ...plan.alreadyPresentBookIds,
+          ...expiredBookIds,
+        ],
+        listId,
+      });
+      if (returned.length > 0) {
         await this.membershipRepository.touchList(tx, { listId, now, userId });
       }
 
-      return { bookCount: await this.membershipRepository.countItems(tx, { listId }), removed };
+      return {
+        alreadyPresent: plan.alreadyPresentBookIds.map((bookId) => ({ bookId })),
+        bookCount: await this.membershipRepository.countItems(tx, { listId }),
+        rejected: plan.rejected,
+        returned,
+      };
     });
   }
 
@@ -218,6 +295,25 @@ export class ListMembershipService {
     });
   }
 
+  private async lockActiveList({
+    listId,
+    tx,
+    userId,
+  }: {
+    listId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    await this.membershipRepository.acquireListLock(tx, { listId });
+    const activeListId = await this.membershipRepository.findOwnedActiveListId(tx, {
+      listId,
+      userId,
+    });
+    if (activeListId === null) {
+      throw new NotFoundError(LIST_NOT_FOUND_MESSAGE);
+    }
+  }
+
   private async moveByStep({
     bookId,
     direction,
@@ -226,7 +322,7 @@ export class ListMembershipService {
     userId,
   }: MoveByStepInput): Promise<void> {
     await this.transactionRunner.run(async (tx) => {
-      await this.membershipRepository.acquireListLock(tx, { listId });
+      await this.lockActiveList({ listId, tx, userId });
 
       const membership = await this.membershipRepository.findMembership(tx, { bookId, listId });
       if (membership === null) {
@@ -267,7 +363,7 @@ export class ListMembershipService {
     userId,
   }: MoveToIndexInput): Promise<void> {
     await this.transactionRunner.run(async (tx) => {
-      await this.membershipRepository.acquireListLock(tx, { listId });
+      await this.lockActiveList({ listId, tx, userId });
 
       const memberships = await this.membershipRepository.findActiveMemberships(tx, { listId });
       if (memberships.length > LIST_LIMITS.reorderMax) {
@@ -293,6 +389,101 @@ export class ListMembershipService {
       });
 
       await this.membershipRepository.touchList(tx, { listId, now, userId });
+    });
+  }
+
+  private async removeMemberships({
+    bookIds,
+    listId,
+    now,
+    tx,
+    userId,
+  }: RemoveMembershipsInput): Promise<RemoveBooksFromListResult> {
+    const ownedBookIds = new Set(
+      await this.membershipRepository.findOwnedBookIds(tx, { bookIds, userId }),
+    );
+    const removedMemberships = await this.membershipRepository.deleteActiveMemberships(tx, {
+      bookIds: bookIds.filter((bookId) => ownedBookIds.has(bookId)),
+      listId,
+    });
+    const positionByBookId = new Map(
+      removedMemberships.map((membership) => [membership.bookId, membership.position]),
+    );
+
+    const removedItems: RemovedListMembership[] = [];
+    const unchanged: UnchangedListMembership[] = [];
+    const markers: ReturnMarkerWrite[] = [];
+    for (const bookId of bookIds) {
+      const position = positionByBookId.get(bookId);
+      if (position === undefined) {
+        unchanged.push({
+          bookId,
+          reason: ownedBookIds.has(bookId) ? "already_absent" : "unavailable",
+        });
+        continue;
+      }
+      const { returnToken, tokenHash } = issueReturnToken();
+      removedItems.push({ bookId, position, returnToken });
+      markers.push({ bookId, position, tokenHash });
+    }
+
+    if (removedItems.length > 0) {
+      await this.membershipRepository.resequence(tx, { listId });
+      await this.membershipRepository.touchList(tx, { listId, now, userId });
+      await this.membershipRepository.upsertReturnMarkers(tx, {
+        expiresAt: addHours(now, LIST_RETURN_MARKER.ttlHours),
+        listId,
+        markers,
+        now,
+      });
+    }
+
+    return {
+      bookCount: await this.membershipRepository.countItems(tx, { listId }),
+      removed: removedItems.length,
+      removedItems,
+      unchanged,
+    };
+  }
+
+  private async returnCandidates({
+    candidates,
+    listId,
+    tx,
+  }: ReturnCandidatesInput): Promise<ListMembership[]> {
+    if (candidates.length === 0) {
+      return [];
+    }
+
+    const addedBookIds = candidates.map((candidate) => candidate.bookId);
+    const memberships = await this.membershipRepository.findActiveMemberships(tx, { listId });
+    if (memberships.length > LIST_LIMITS.reorderMax) {
+      const activeCountBefore = await this.membershipRepository.countItems(tx, { listId });
+      const appendedBookIds = await this.membershipRepository.appendMany(tx, {
+        bookIds: addedBookIds,
+        listId,
+      });
+      return appendedBookIds.map((bookId, index) => ({
+        bookId,
+        position: activeCountBefore + index + 1,
+      }));
+    }
+
+    await this.membershipRepository.appendMany(tx, { bookIds: addedBookIds, listId });
+    const order = buildRestoredListOrder({
+      addedBookIds,
+      currentBookIds: memberships.map((membership) => membership.bookId),
+      restorePositions: candidates,
+    });
+    await this.membershipRepository.applyPositions(tx, {
+      listId,
+      positions: order.map((bookId, index) => ({ bookId, position: index + 1 })),
+    });
+
+    const positionByBookId = new Map(order.map((bookId, index) => [bookId, index + 1]));
+    return addedBookIds.flatMap((bookId) => {
+      const position = positionByBookId.get(bookId);
+      return position === undefined ? [] : [{ bookId, position }];
     });
   }
 }

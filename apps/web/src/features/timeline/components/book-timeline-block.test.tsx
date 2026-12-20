@@ -786,6 +786,14 @@ describe("BookTimelineBlock timeline management", () => {
 
   it("falls back to all lines when the selected line is deleted, not to the move target", async () => {
     const { events, onUrlUpdate } = trackUrl();
+    mutationResponder = (_url, method) =>
+      method === "DELETE"
+        ? jsonResponse({
+            deletedAt: "2026-07-23T10:00:00.000Z",
+            purgeAt: "2026-07-30T10:00:00.000Z",
+            timelineId: "line-2",
+          })
+        : jsonResponse(makeTimelineView());
 
     renderBlock("?timelineId=line-2", onUrlUpdate);
 
@@ -795,11 +803,11 @@ describe("BookTimelineBlock timeline management", () => {
     );
 
     expect(
-      await screen.findByRole("dialog", { name: "Видалити часову лінію?" }),
+      await screen.findByRole("alertdialog", { name: "Видалити лінію хронології?" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Перемістити події/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Перенести події до іншої лінії" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Перенести й видалити" }));
 
     await waitFor(() => expect(events.at(-1)?.searchParams.get("timelineId")).toBeNull());
     expect(await screen.findByRole("dialog", { name: "Керування лініями" })).toBeInTheDocument();

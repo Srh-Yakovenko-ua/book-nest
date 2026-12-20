@@ -346,6 +346,38 @@ describe("PUT /api/books/:bookId/lists", () => {
     expect((await updatedAtOf(affected)).getTime()).toBeGreaterThan(affectedBefore.getTime());
     expect((await updatedAtOf(untouched)).getTime()).toBe(untouchedBefore.getTime());
   });
+
+  it("skips a list in the trash and still adds the book to the active one", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const book = await createBook(userId, "Target");
+    const active = await createList(userId, "Active");
+    const trashed = await createList(userId, "Trashed");
+    await prisma.bookList.update({ data: TRASH_RETENTION.stamp(), where: { id: trashed } });
+
+    const res = await setLists(accessToken, book, [active, trashed]);
+
+    expect(res.status).toBe(200);
+    expect(await positionsOf(active)).toEqual([{ bookId: book, position: 1 }]);
+    expect(await positionsOf(trashed)).toEqual([]);
+  });
+
+  it("clears the return marker of a book it adds back to a list", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const book = await createBook(userId, "Target");
+    const listId = await createList(userId, "Undo shelf");
+    await seedItem(listId, book, 1);
+    await request(app.getHttpServer())
+      .post(`/api/lists/${listId}/books/remove`)
+      .set("Authorization", `Bearer ${accessToken}`)
+      .send({ bookIds: [book] })
+      .expect(200);
+    const markersBefore = await prisma.listMembershipReturnMarker.count({ where: { listId } });
+
+    await setLists(accessToken, book, [listId]).expect(200);
+
+    expect(markersBefore).toBe(1);
+    expect(await prisma.listMembershipReturnMarker.count({ where: { listId } })).toBe(0);
+  });
 });
 
 describe("PUT /api/books/:bookId/lists with newLists", () => {

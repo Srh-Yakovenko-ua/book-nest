@@ -10,6 +10,7 @@ import type {
 
 import {
   CreateTagSchema,
+  DeleteTagQuerySchema,
   TAG_COLORS,
   TagQuickFilterSchema,
   TagsCatalogFacetsQuerySchema,
@@ -55,6 +56,7 @@ import { CurrentUser, JwtProtected } from "../../auth/index.js";
 import { TagsCatalogService } from "../application/tags-catalog.service.js";
 import { TagsService } from "../application/tags.service.js";
 import { CreateTagDto } from "./input-dto/create-tag.input-dto.js";
+import { DeleteTagQueryDto } from "./input-dto/delete-tag-query.input-dto.js";
 import { TagsCatalogFacetsQueryDto } from "./input-dto/tags-catalog-facets-query.input-dto.js";
 import { TagsCatalogQueryDto } from "./input-dto/tags-catalog-query.input-dto.js";
 import { TagsSearchQueryDto } from "./input-dto/tags-search-query.input-dto.js";
@@ -170,7 +172,8 @@ export class TagsController {
 
   @ApiNotFoundResponse({ description: "Tag not found" })
   @ApiOkResponse({
-    description: "How many Book and Character links deleting the tag would remove",
+    description:
+      "How many Book and Character links deleting the tag would remove, plus the expectedImpact fingerprint to send with the delete. Books and characters themselves stay",
     type: TagDeletionPreviewViewDto,
   })
   @ApiOperation({ summary: "Preview the links removed by deleting a tag of the current user" })
@@ -200,16 +203,35 @@ export class TagsController {
   ): Promise<TagCatalogView> {
     return this.tagsService.update(user.id, id, body);
   }
-  @ApiNoContentResponse({ description: "The tag was deleted" })
+
+  @ApiBadRequestResponse({ description: "expectedImpact is malformed" })
+  @ApiConflictResponse({
+    description:
+      "tag_impact_changed: the links the delete would remove no longer match expectedImpact, details.preview carries the fresh preview",
+  })
+  @ApiNoContentResponse({
+    description: "The tag and its links were deleted, books and characters stay",
+  })
   @ApiNotFoundResponse({ description: "Tag not found" })
   @ApiOperation({ summary: "Delete a tag of the current user" })
+  @ApiQuery({
+    description:
+      "The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the links changed",
+    name: "expectedImpact",
+    required: false,
+  })
   @Delete(":id")
   @HttpCode(HTTP_STATUS.NO_CONTENT)
   @JwtProtected()
   delete(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Query(new ZodQueryPipe(DeleteTagQuerySchema)) query: DeleteTagQueryDto,
   ): Promise<void> {
-    return this.tagsService.delete(user.id, id);
+    return this.tagsService.deleteWithConsent({
+      expectedImpact: query.expectedImpact,
+      tagId: id,
+      userId: user.id,
+    });
   }
 }

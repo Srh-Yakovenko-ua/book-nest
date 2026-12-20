@@ -34,6 +34,7 @@ export const TIMELINE_ERROR_CODES = {
   duplicateName: "timeline_duplicate_name",
   duplicateRelation: "timeline_duplicate_relation",
   eventNotFound: "timeline_event_not_found",
+  impactChanged: "timeline_impact_changed",
   invalidNeighbor: "timeline_invalid_neighbor",
   invalidResolvedBy: "timeline_invalid_resolved_by",
   invalidTargetTimeline: "timeline_invalid_target_timeline",
@@ -161,11 +162,18 @@ export const SetDefaultTimelineInputSchema = z.object({
 export type SetDefaultTimelineInput = z.infer<typeof SetDefaultTimelineInputSchema>;
 
 export const DeleteTimelineQuerySchema = z.object({
+  expectedEventCount: z.coerce.number().int().nonnegative().optional(),
   strategy: TimelineDeleteStrategySchema.optional(),
   targetTimelineId: z.string().uuid().optional(),
 });
 
 export type DeleteTimelineQuery = z.infer<typeof DeleteTimelineQuerySchema>;
+
+export const TimelineImpactChangedDetailsSchema = z.object({
+  eventCount: CountSchema,
+});
+
+export type TimelineImpactChangedDetails = z.infer<typeof TimelineImpactChangedDetailsSchema>;
 
 export const CreateTimelineEventInputSchema = z.object({
   chapter: z.string().trim().max(EVENT_CHAPTER_MAX).nullish(),

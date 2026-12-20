@@ -1,4 +1,9 @@
-import type { BulkActionResult, BulkPagesCountResult } from "@app/shared";
+import type {
+  BookDeletePreview,
+  BulkActionResult,
+  BulkBookDeleteResult,
+  BulkPagesCountResult,
+} from "@app/shared";
 
 import {
   BulkBookIdsSchema,
@@ -25,6 +30,7 @@ import type { AuthenticatedUser } from "../../auth/index.js";
 import { HTTP_STATUS } from "../../../core/http-status.js";
 import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { BookDeletionService } from "../application/book-deletion.service.js";
 import { BulkBooksService } from "../application/bulk-books.service.js";
 import { BulkBookIdsDto } from "./input-dto/bulk-book-ids.input-dto.js";
 import { BulkFavoriteInputDto } from "./input-dto/bulk-favorite.input-dto.js";
@@ -33,7 +39,9 @@ import { BulkOwnershipStatusInputDto } from "./input-dto/bulk-ownership-status.i
 import { BulkPagesCountInputDto } from "./input-dto/bulk-pages-count.input-dto.js";
 import { BulkReadingStatusInputDto } from "./input-dto/bulk-reading-status.input-dto.js";
 import { BulkTagsInputDto } from "./input-dto/bulk-tags.input-dto.js";
+import { BookDeletePreviewDto } from "./view-dto/book-delete-preview.view-dto.js";
 import { BulkActionResultDto } from "./view-dto/bulk-action-result.view-dto.js";
+import { BulkBookDeleteResultDto } from "./view-dto/bulk-book-delete-result.view-dto.js";
 import { BulkPagesCountResultDto } from "./view-dto/bulk-pages-count-result.view-dto.js";
 
 const BULK_ACTION_TTL_SECONDS = 60;
@@ -43,7 +51,10 @@ const BULK_ACTION_LIMIT = 30;
 @JwtProtected()
 @Throttle({ default: { limit: BULK_ACTION_LIMIT, ttl: seconds(BULK_ACTION_TTL_SECONDS) } })
 export class BulkBooksController {
-  constructor(private readonly bulkBooksService: BulkBooksService) {}
+  constructor(
+    private readonly bulkBooksService: BulkBooksService,
+    private readonly bookDeletionService: BookDeletionService,
+  ) {}
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: BulkFavoriteInputDto })
@@ -144,14 +155,35 @@ export class BulkBooksController {
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: BulkBookIdsDto })
-  @ApiOkResponse({ description: "Number of deleted books", type: BulkActionResultDto })
-  @ApiOperation({ summary: "Delete the selected books" })
+  @ApiOkResponse({
+    description:
+      "Delete eligibility per requested book, in request order with duplicates removed; missing, foreign and trashed books are unavailable, books with an active loan or delivery are blocked with reasons",
+    type: BookDeletePreviewDto,
+  })
+  @ApiOperation({ summary: "Preview which of the selected books can be moved to the trash" })
+  @HttpCode(HTTP_STATUS.OK)
+  @Post("delete-preview")
+  deletePreview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodBodyPipe(BulkBookIdsSchema)) body: BulkBookIdsDto,
+  ): Promise<BookDeletePreview> {
+    return this.bookDeletionService.preview({ bookIds: body.bookIds, userId: user.id });
+  }
+
+  @ApiBadRequestResponse({ description: "Validation failed" })
+  @ApiBody({ type: BulkBookIdsDto })
+  @ApiOkResponse({
+    description:
+      "affected counts the books actually moved to the trash; items reports each requested book as deleted (with deletedAt and purgeAt), blocked (active loan or delivery), already_trashed or unavailable",
+    type: BulkBookDeleteResultDto,
+  })
+  @ApiOperation({ summary: "Move the selected books to the trash" })
   @HttpCode(HTTP_STATUS.OK)
   @Post("delete")
   delete(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodBodyPipe(BulkBookIdsSchema)) body: BulkBookIdsDto,
-  ): Promise<BulkActionResult> {
-    return this.bulkBooksService.delete({ input: body, userId: user.id });
+  ): Promise<BulkBookDeleteResult> {
+    return this.bookDeletionService.deleteBooks({ bookIds: body.bookIds, userId: user.id });
   }
 }

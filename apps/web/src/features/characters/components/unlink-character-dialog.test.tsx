@@ -1,30 +1,42 @@
 import "@testing-library/jest-dom/vitest";
+
+import type { ReactNode } from "react";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+import { Toaster } from "@/components/ui/sonner";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
-import { makeCharacterFact } from "../model/characters.fixtures";
+import { characterKeys } from "../api/character-keys";
+import { makeUnlinkPreview } from "../model/characters.fixtures";
 import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 
+const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const CHARACTER_ID = "11111111-1111-4111-8111-111111111111";
+const PREVIEW_PATH = `/api/books/${BOOK_ID}/characters/${CHARACTER_ID}/unlink-preview`;
+const UNLINK_PATH = `/api/books/${BOOK_ID}/characters/${CHARACTER_ID}`;
 const copy = messages.characters.unlink;
-const FACTS_PATH = "/api/books/book-1/characters/char-1/facts";
+const confirmationCopy = messages.common.confirmation;
+const toastCopy = messages.characters.toast;
+const CHARACTER_DETAILS_PROBE = [...characterKeys.detailsScope(CHARACTER_ID), "probe"];
 
-const MESSAGES = {
-  counting: "Рахуємо факти персонажа в цій книзі…",
-  countUnavailable:
-    "Не вдалося дізнатися, скільки фактів буде видалено. Усі факти персонажа в цій книзі буде видалено назавжди.",
-  sevenFactsLost:
-    "7 фактів про персонажа в цій книзі буде видалено назавжди. Якщо знову додати персонажа до книги, факти не відновляться.",
-} as const;
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
-const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
-
-let countRequests: { path: string; query: Record<string, string> }[];
-let respondToCount: () => Promise<Response>;
+let previewRequests: string[];
+let respondToPreview: () => Promise<Response>;
+let respondToUnlink: () => Promise<Response>;
+let unlinkRequests: number;
 
 function confirmButton(): HTMLElement {
-  return screen.getByRole("button", { name: copy.confirm });
+  return screen.getByRole("button", { name: copy.confirmAction });
 }
 
 function deferredResponse() {
@@ -35,16 +47,6 @@ function deferredResponse() {
   return { promise, release };
 }
 
-function factsCount(totalCount: number): Response {
-  return jsonResponse({
-    items: totalCount === 0 ? [] : [makeCharacterFact()],
-    page: 1,
-    pagesCount: totalCount,
-    pageSize: 1,
-    totalCount,
-  });
-}
-
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
@@ -53,132 +55,253 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderDialog(props: Partial<Parameters<typeof UnlinkCharacterDialog>[0]> = {}) {
-  renderWithProviders(
-    <UnlinkCharacterDialog
-      isUnlinking={false}
-      names={{ book: "Відьмак", character: "Цирі" }}
-      onConfirm={vi.fn()}
-      onOpenChange={vi.fn()}
-      open
-      scope={{ bookId: "book-1", characterId: "char-1" }}
-      {...props}
-    />,
+  return renderWithProviders(
+    <>
+      <UnlinkCharacterDialog
+        names={{ book: "Відьмак", character: "Цирі" }}
+        onOpenChange={vi.fn()}
+        onUnlinked={vi.fn()}
+        open
+        scope={{ bookId: BOOK_ID, characterId: CHARACTER_ID }}
+        {...props}
+      />
+      <Toaster />
+    </>,
   );
 }
 
 beforeEach(() => {
-  countRequests = [];
-  respondToCount = () => Promise.resolve(factsCount(7));
+  previewRequests = [];
+  respondToPreview = () =>
+    Promise.resolve(jsonResponse(makeUnlinkPreview({ aliasCount: 1, factCount: 7, roleCount: 2 })));
+  unlinkRequests = 0;
+  respondToUnlink = () => Promise.resolve(new Response(null, { status: 204 }));
   fetchMock.mockReset();
-  fetchMock.mockImplementation((input) => {
+  fetchMock.mockImplementation((input, init) => {
     const url = new URL(String(input), "http://localhost");
-    if (url.pathname !== FACTS_PATH) {
+    if (url.pathname === UNLINK_PATH && init?.method === "DELETE") {
+      unlinkRequests += 1;
+      return respondToUnlink();
+    }
+    if (url.pathname !== PREVIEW_PATH) {
       return Promise.reject(new Error(`unexpected ${url.pathname}`));
     }
-    countRequests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
-    return respondToCount();
+    previewRequests.push(url.pathname);
+    return respondToPreview();
   });
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  clearRecoveryFeedback();
   vi.unstubAllGlobals();
 });
 
-describe("UnlinkCharacterDialog facts impact", () => {
-  it("warns how many facts of this book the unlink deletes, counted by the server", async () => {
+describe("UnlinkCharacterDialog impact", () => {
+  it("lists the facts, roles and names this book loses, counted by the server", async () => {
     renderDialog();
 
-    expect(await screen.findByText(MESSAGES.sevenFactsLost)).toBeInTheDocument();
+    expect(await screen.findByText("7 фактів")).toBeInTheDocument();
+    expect(screen.getByText("2 ролі")).toBeInTheDocument();
+    expect(screen.getByText("1 ім’я")).toBeInTheDocument();
   });
 
-  it("counts with a single-item request for the facts of that character in that book", async () => {
+  it("asks for the unlink preview of that character in that book", async () => {
     renderDialog();
 
-    await screen.findByText(MESSAGES.sevenFactsLost);
+    await screen.findByText("7 фактів");
 
-    expect(countRequests).toEqual([
-      { path: FACTS_PATH, query: { pageNumber: "1", pageSize: "1" } },
-    ]);
+    expect(previewRequests).toEqual([PREVIEW_PATH]);
   });
 
-  it("says nothing about facts when the character has none in this book", async () => {
-    respondToCount = () => Promise.resolve(factsCount(0));
+  it("omits the categories the book does not lose", async () => {
+    respondToPreview = () => Promise.resolve(jsonResponse(makeUnlinkPreview({ factCount: 7 })));
     renderDialog();
 
-    await waitFor(() => expect(confirmButton()).toBeEnabled());
+    await screen.findByText("7 фактів");
 
-    expect(screen.queryByText(/назавжди/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/рол/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ім’я|імен/)).not.toBeInTheDocument();
   });
 
-  it("explains that the count is unknown instead of claiming zero when counting fails", async () => {
-    respondToCount = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+  it("says plainly that nothing is lost when every count is zero", async () => {
+    respondToPreview = () => Promise.resolve(jsonResponse(makeUnlinkPreview()));
     renderDialog();
 
-    expect(await screen.findByText(MESSAGES.countUnavailable)).toBeInTheDocument();
+    expect(await screen.findByText(copy.nothingLost)).toBeInTheDocument();
     expect(screen.queryByText(/^0 /)).not.toBeInTheDocument();
   });
 
-  it("keeps Confirm disabled until the facts are counted", async () => {
-    const count = deferredResponse();
-    respondToCount = () => count.promise;
+  it("always warns about uncounted hidden records without giving a number", async () => {
+    respondToPreview = () => Promise.resolve(jsonResponse(makeUnlinkPreview()));
     renderDialog();
 
-    expect(await screen.findByText(MESSAGES.counting)).toBeInTheDocument();
-    expect(confirmButton()).toBeDisabled();
-
-    count.release(factsCount(7));
-
-    await waitFor(() => expect(confirmButton()).toBeEnabled());
+    expect(await screen.findByText(copy.hiddenScope)).toBeInTheDocument();
   });
 
-  it("still lets the user confirm once counting has failed", async () => {
-    respondToCount = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
-    const onConfirm = vi.fn();
-    renderDialog({ onConfirm });
-    await screen.findByText(MESSAGES.countUnavailable);
-
-    await userEvent.click(confirmButton());
-
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("UnlinkCharacterDialog wording and pending state", () => {
-  it("names both the character and the book in the title", async () => {
-    renderDialog();
-
-    expect(
-      await screen.findByRole("alertdialog", { name: "Відв’язати “Цирі” від книги “Відьмак”?" }),
-    ).toBeInTheDocument();
-  });
-
-  it("lists what the book profile loses and keeps the global profile", async () => {
+  it("says how many notes stay but lose their link to the character in this book", async () => {
+    respondToPreview = () =>
+      Promise.resolve(jsonResponse(makeUnlinkPreview({ unlinkedNoteCount: 1 })));
     renderDialog();
 
     expect(
       await screen.findByText(
-        "Загальний профіль персонажа залишиться. Буде видалено профіль у цій книзі: ролі, статус, імена та враження для неї.",
+        "1 нотатка залишиться, але більше не буде пов’язана з персонажем у цій книзі.",
       ),
     ).toBeInTheDocument();
   });
 
+  it("says the relationship details of this book are kept", async () => {
+    respondToPreview = () =>
+      Promise.resolve(jsonResponse(makeUnlinkPreview({ retainedRelationshipBookStateCount: 3 })));
+    renderDialog();
+
+    expect(
+      await screen.findByText(
+        "Подробиці 3 стосунків для цієї книги збережуться, їх можна буде редагувати.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("mentions neither notes nor relationship details when none is kept", async () => {
+    respondToPreview = () => Promise.resolve(jsonResponse(makeUnlinkPreview()));
+    renderDialog();
+
+    await screen.findByText(copy.nothingLost);
+
+    expect(screen.queryByText(/нотат/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/стосунк/)).not.toBeInTheDocument();
+  });
+
+  it("keeps Confirm disabled until the preview is loaded", async () => {
+    const preview = deferredResponse();
+    respondToPreview = () => preview.promise;
+    renderDialog();
+
+    expect(await screen.findByText(confirmationCopy.previewLoading)).toBeInTheDocument();
+    expect(confirmButton()).toBeDisabled();
+
+    preview.release(jsonResponse(makeUnlinkPreview({ factCount: 7 })));
+
+    await waitFor(() => expect(confirmButton()).toBeEnabled());
+  });
+
+  it("keeps Confirm disabled when the preview fails instead of claiming nothing is lost", async () => {
+    respondToPreview = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    renderDialog();
+
+    expect(
+      await screen.findByRole("button", { name: confirmationCopy.retryPreview }),
+    ).toBeInTheDocument();
+    expect(confirmButton()).toBeDisabled();
+    expect(screen.queryByText(copy.nothingLost)).not.toBeInTheDocument();
+  });
+
+  it("lets the user confirm once a retried preview loads", async () => {
+    respondToPreview = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    const onUnlinked = vi.fn();
+    renderDialog({ onUnlinked });
+    const retry = await screen.findByRole("button", { name: confirmationCopy.retryPreview });
+    respondToPreview = () => Promise.resolve(jsonResponse(makeUnlinkPreview({ factCount: 7 })));
+
+    await userEvent.click(retry);
+    await screen.findByText("7 фактів");
+    expect(previewRequests).toHaveLength(2);
+    await userEvent.click(confirmButton());
+
+    await waitFor(() => expect(onUnlinked).toHaveBeenCalledTimes(1));
+    expect(unlinkRequests).toBe(1);
+  });
+});
+
+describe("UnlinkCharacterDialog wording and pending state", () => {
+  it("asks about unlinking in the title and names the character and the book", async () => {
+    renderDialog();
+
+    const dialog = await screen.findByRole("alertdialog", { name: copy.confirmTitle });
+
+    expect(within(dialog).getByText(/«Цирі».*«Відьмак»/)).toBeInTheDocument();
+  });
+
+  it("says the character and its global profile stay", async () => {
+    renderDialog();
+
+    expect(await screen.findByText(copy.characterKept)).toBeInTheDocument();
+  });
+
   it("shows the pending label on a disabled confirm while unlinking", async () => {
-    renderDialog({ isUnlinking: true });
+    const unlink = deferredResponse();
+    respondToUnlink = () => unlink.promise;
+    renderDialog();
+    await screen.findByText("7 фактів");
 
-    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(confirmButton());
 
-    expect(within(dialog).getByRole("button", { name: copy.unlinking })).toBeDisabled();
+    const dialog = screen.getByRole("alertdialog");
+    expect(await within(dialog).findByRole("button", { name: copy.unlinking })).toBeDisabled();
+    unlink.release(new Response(null, { status: 204 }));
   });
 
   it("ignores Escape while unlinking", async () => {
+    const unlink = deferredResponse();
+    respondToUnlink = () => unlink.promise;
     const onOpenChange = vi.fn();
-    renderDialog({ isUnlinking: true, onOpenChange });
-    await screen.findByRole("alertdialog");
+    renderDialog({ onOpenChange });
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    await screen.findByRole("button", { name: copy.unlinking });
 
     await userEvent.keyboard("{Escape}");
 
     expect(onOpenChange).not.toHaveBeenCalled();
+    unlink.release(new Response(null, { status: 204 }));
+  });
+});
+
+describe("UnlinkCharacterDialog outcome", () => {
+  it("confirms the unlink with a success toast and hands control back", async () => {
+    const onUnlinked = vi.fn();
+    renderDialog({ onUnlinked });
+    await screen.findByText("7 фактів");
+
+    await userEvent.click(confirmButton());
+
+    expect(await screen.findByText(toastCopy.unlinked)).toBeInTheDocument();
+    expect(onUnlinked).toHaveBeenCalledTimes(1);
+    expect(unlinkRequests).toBe(1);
+  });
+
+  it("keeps the dialog open with an inline error when the server rejects the unlink", async () => {
+    respondToUnlink = () => Promise.resolve(jsonResponse({ message: "conflict" }, 409));
+    const onOpenChange = vi.fn();
+    const onUnlinked = vi.fn();
+    renderDialog({ onOpenChange, onUnlinked });
+    await screen.findByText("7 фактів");
+
+    await userEvent.click(confirmButton());
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(toastCopy.unlinkError);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onUnlinked).not.toHaveBeenCalled();
+    expect(confirmButton()).toBeEnabled();
+  });
+
+  it("closes, admits an unknown outcome and refreshes the character when the server fails", async () => {
+    respondToUnlink = () => Promise.resolve(jsonResponse({ message: "boom" }, 502));
+    const onOpenChange = vi.fn();
+    const onUnlinked = vi.fn();
+    const { queryClient } = renderDialog({ onOpenChange, onUnlinked });
+    queryClient.setQueryDefaults(CHARACTER_DETAILS_PROBE, { gcTime: Infinity });
+    queryClient.setQueryData(CHARACTER_DETAILS_PROBE, { marker: "character" });
+    await screen.findByText("7 фактів");
+
+    await userEvent.click(confirmButton());
+
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onUnlinked).not.toHaveBeenCalled();
+    expect(screen.queryByText(toastCopy.unlinkError)).not.toBeInTheDocument();
+    expect(queryClient.getQueryState(CHARACTER_DETAILS_PROBE)?.isInvalidated).toBe(true);
   });
 });

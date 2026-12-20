@@ -337,24 +337,32 @@ describe("GET /api/characters/:characterId/deletion-preview", () => {
     expect(preview.body).toEqual({
       aliasCount: 1,
       appearanceCount: 1,
+      expectedImpact: expect.any(String),
       factCount: 0,
       formCount: 0,
       groupCount: 0,
+      hiddenScope: "included_uncounted",
+      relationshipBookStateCount: 0,
       relationshipCount: 0,
       roleCount: 2,
       tagCount: 1,
       theoryCount: 0,
+      unlinkedNoteCount: 0,
     });
     expect(Object.keys(preview.body).sort()).toEqual([
       "aliasCount",
       "appearanceCount",
+      "expectedImpact",
       "factCount",
       "formCount",
       "groupCount",
+      "hiddenScope",
+      "relationshipBookStateCount",
       "relationshipCount",
       "roleCount",
       "tagCount",
       "theoryCount",
+      "unlinkedNoteCount",
     ]);
     expect(JSON.stringify(preview.body)).not.toContain("Paul Atreides");
     expect(JSON.stringify(preview.body)).not.toContain("Usul");
@@ -508,5 +516,338 @@ describe("character purge", () => {
     expect(await prisma.character.count({ where: { id: characterId } })).toBe(0);
     expect(await prisma.mediaAsset.count({ where: { id: orphanMediaId } })).toBe(0);
     expect(await prisma.mediaAsset.count({ where: { id: sharedMediaId } })).toBe(1);
+  });
+});
+
+async function createAndTrashCharacter(
+  token: string,
+  name: string,
+): Promise<{ characterId: string; deletedAt: string }> {
+  const bookId = await createBook(token);
+  const created = await createNewInBook(token, bookId, { name });
+  expect(created.status).toBe(HttpStatus.CREATED);
+  const deletedAt = await trashCharacter(token, created.body.id);
+  return { characterId: created.body.id, deletedAt };
+}
+
+function restoreCharacter(token: string, characterId: string): request.Test {
+  return authed("post", `/api/characters/${characterId}/restore`, token);
+}
+
+async function trashCharacter(token: string, characterId: string): Promise<string> {
+  const res = await authed("delete", `/api/characters/${characterId}?confirm=true`, token);
+  expect(res.status).toBe(HttpStatus.OK);
+  return res.body.deletedAt;
+}
+
+describe("POST /api/characters/:characterId/restore with expectedDeletedAt", () => {
+  it("restores the character deleted at exactly that time", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId, deletedAt } = await createAndTrashCharacter(accessToken, "Stamped");
+
+    const res = await restoreCharacter(accessToken, characterId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.id).toBe(characterId);
+  });
+
+  it("answers a missing and a foreign character with the same 404 unavailable", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const { characterId, deletedAt } = await createAndTrashCharacter(owner.accessToken, "Private");
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+
+    const foreign = await restoreCharacter(stranger.accessToken, characterId).query({
+      expectedDeletedAt: deletedAt,
+    });
+    const missing = await restoreCharacter(stranger.accessToken, MISSING_ID).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(foreign.status).toBe(HttpStatus.NOT_FOUND);
+    expect(foreign.body.code).toBe("trash_restore_unavailable");
+    expect(missing.status).toBe(HttpStatus.NOT_FOUND);
+    expect({ code: missing.body.code, message: missing.body.message }).toEqual({
+      code: foreign.body.code,
+      message: foreign.body.message,
+    });
+  });
+
+  it("returns 404 unavailable once the character has been purged", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { characterId, deletedAt } = await createAndTrashCharacter(accessToken, "Gone");
+    await backdatePurgeWindow(characterId);
+    await service.purge({ characterId, userId });
+
+    const res = await restoreCharacter(accessToken, characterId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("trash_restore_unavailable");
+  });
+
+  it("returns 409 already active when the character was restored in the meantime", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId, deletedAt } = await createAndTrashCharacter(accessToken, "Twice");
+    await restoreCharacter(accessToken, characterId).expect(HttpStatus.OK);
+
+    const res = await restoreCharacter(accessToken, characterId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_already_active");
+  });
+
+  it("returns 409 stale and keeps the character trashed when it was deleted again later", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId, deletedAt } = await createAndTrashCharacter(accessToken, "Again");
+    await restoreCharacter(accessToken, characterId).expect(HttpStatus.OK);
+    const secondDeletedAt = await trashCharacter(accessToken, characterId);
+    expect(secondDeletedAt).not.toBe(deletedAt);
+
+    const res = await restoreCharacter(accessToken, characterId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_stale");
+    const stored = await prisma.character.findUniqueOrThrow({
+      select: { deletedAt: true },
+      where: { id: characterId },
+    });
+    expect(stored.deletedAt).toEqual(new Date(secondDeletedAt));
+  });
+
+  it("rejects a malformed stamp with 400", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createAndTrashCharacter(accessToken, "Malformed");
+
+    const res = await restoreCharacter(accessToken, characterId).query({
+      expectedDeletedAt: "soon",
+    });
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+  });
+});
+
+type CharacterInBook = { bookCharacterId: string; bookId: string; characterId: string };
+
+async function createCharacterInBook(token: string): Promise<CharacterInBook> {
+  const bookId = await createBook(token);
+  const created = await createNewInBook(token, bookId, { name: "Paul Atreides" });
+  expect(created.status).toBe(HttpStatus.CREATED);
+  const characterId: string = created.body.id;
+  const link = await prisma.bookCharacter.findFirstOrThrow({ where: { bookId, characterId } });
+  return { bookCharacterId: link.id, bookId, characterId };
+}
+
+function deleteWithImpact(
+  token: string,
+  characterId: string,
+  expectedImpact: string,
+): request.Test {
+  return authed("delete", `/api/characters/${characterId}`, token).query({
+    confirm: "true",
+    expectedImpact,
+  });
+}
+
+function getDeletionPreview(token: string, characterId: string): request.Test {
+  return authed("get", `/api/characters/${characterId}/deletion-preview`, token);
+}
+
+async function seedSpoilerAlias(characterId: string): Promise<void> {
+  await prisma.characterAlias.create({
+    data: {
+      characterId,
+      isSpoiler: true,
+      name: "Kwisatz Haderach",
+      normalizedName: "kwisatz haderach",
+    },
+  });
+}
+
+async function seedVisibleFact(bookCharacterId: string, title = "Sandrider"): Promise<void> {
+  await prisma.characterFact.create({
+    data: { bookCharacterId, text: "Rides the sandworm", title },
+  });
+}
+
+const NOTE_TRASHED_AT = new Date("2026-03-01T10:00:00.000Z");
+
+async function seedLinkedNote({
+  bookCharacterId,
+  bookId,
+  kind,
+  userId,
+}: {
+  bookCharacterId: string;
+  bookId: string;
+  kind: "spoiler" | "trashed" | "visible";
+  userId: string;
+}): Promise<void> {
+  const trashStamp =
+    kind === "trashed" ? { deletedAt: NOTE_TRASHED_AT, purgeAt: NOTE_TRASHED_AT } : {};
+  await prisma.note.create({
+    data: {
+      bookId,
+      characterLinks: { create: { bookCharacterId } },
+      entityType: "book",
+      isSpoiler: kind === "spoiler",
+      text: "Paul drinks the Water of Life",
+      userId,
+      ...trashStamp,
+    },
+  });
+}
+
+describe("GET /api/characters/:characterId/deletion-preview reader safety", () => {
+  it("counts only unmarked aliases and roles while counting every fact", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookCharacterId, characterId } = await createCharacterInBook(accessToken);
+    await prisma.characterAlias.create({
+      data: { characterId, name: "Usul", normalizedName: "usul" },
+    });
+    await seedSpoilerAlias(characterId);
+    await prisma.bookCharacterRole.create({ data: { bookCharacterId, roleType: "protagonist" } });
+    await prisma.bookCharacterRole.create({
+      data: { bookCharacterId, isSpoiler: true, roleType: "supporting" },
+    });
+    await seedVisibleFact(bookCharacterId);
+    await seedVisibleFact(bookCharacterId, "Fremen");
+
+    const preview = await getDeletionPreview(accessToken, characterId);
+
+    expect(preview.body).toMatchObject({ aliasCount: 1, factCount: 2, roleCount: 1 });
+  });
+
+  it("counts only active non-spoiler notes linked to the character", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { bookCharacterId, bookId, characterId } = await createCharacterInBook(accessToken);
+    await seedLinkedNote({ bookCharacterId, bookId, kind: "visible", userId });
+    await seedLinkedNote({ bookCharacterId, bookId, kind: "spoiler", userId });
+    await seedLinkedNote({ bookCharacterId, bookId, kind: "trashed", userId });
+
+    const preview = await getDeletionPreview(accessToken, characterId);
+
+    expect(preview.body.unlinkedNoteCount).toBe(1);
+  });
+
+  it("keeps the fingerprint when only a spoiler alias is added", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createCharacterInBook(accessToken);
+    const before = await getDeletionPreview(accessToken, characterId);
+    await seedSpoilerAlias(characterId);
+
+    const after = await getDeletionPreview(accessToken, characterId);
+
+    expect(after.body.expectedImpact).toBe(before.body.expectedImpact);
+  });
+});
+
+describe("DELETE /api/characters/:characterId with expectedImpact", () => {
+  it("trashes the character when the impact matches the preview", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createCharacterInBook(accessToken);
+    const preview = await getDeletionPreview(accessToken, characterId);
+
+    const res = await deleteWithImpact(accessToken, characterId, preview.body.expectedImpact);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    const stored = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+    expect(stored.deletedAt).not.toBeNull();
+  });
+
+  it("returns 409 character_impact_changed with the fresh preview after a visible fact was added", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookCharacterId, characterId } = await createCharacterInBook(accessToken);
+    const preview = await getDeletionPreview(accessToken, characterId);
+    await seedVisibleFact(bookCharacterId);
+
+    const res = await deleteWithImpact(accessToken, characterId, preview.body.expectedImpact);
+    const fresh = await getDeletionPreview(accessToken, characterId);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("character_impact_changed");
+    expect(res.body.details.preview).toEqual(fresh.body);
+    expect(fresh.body.factCount).toBe(1);
+  });
+
+  it("keeps the character active when the delete is rejected as changed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookCharacterId, characterId } = await createCharacterInBook(accessToken);
+    const preview = await getDeletionPreview(accessToken, characterId);
+    await seedVisibleFact(bookCharacterId);
+
+    await deleteWithImpact(accessToken, characterId, preview.body.expectedImpact);
+
+    const details = await authed("get", `/api/characters/${characterId}`, accessToken);
+    expect(details.status).toBe(HttpStatus.OK);
+  });
+
+  it("trashes the character when only a spoiler alias changed after the preview", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createCharacterInBook(accessToken);
+    const preview = await getDeletionPreview(accessToken, characterId);
+    await seedSpoilerAlias(characterId);
+
+    const res = await deleteWithImpact(accessToken, characterId, preview.body.expectedImpact);
+
+    expect(res.status).toBe(HttpStatus.OK);
+  });
+
+  it("trashes the character without a fingerprint even after a visible change", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookCharacterId, characterId } = await createCharacterInBook(accessToken);
+    await seedVisibleFact(bookCharacterId);
+
+    const res = await authed("delete", `/api/characters/${characterId}?confirm=true`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+  });
+
+  it.each([
+    ["an empty", ""],
+    ["a 129 character", "a".repeat(129)],
+  ])("returns 400 for %s expectedImpact and keeps the character", async (_label, value) => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createCharacterInBook(accessToken);
+
+    const res = await deleteWithImpact(accessToken, characterId, value);
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    const stored = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+    expect(stored.deletedAt).toBeNull();
+  });
+
+  it("returns 404 for another user's character even with its own fingerprint", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const intruder = await context.registerVerifyAndLogin({ email: "intruder@example.com" });
+    const { characterId } = await createCharacterInBook(owner.accessToken);
+    const preview = await getDeletionPreview(owner.accessToken, characterId);
+
+    const res = await deleteWithImpact(
+      intruder.accessToken,
+      characterId,
+      preview.body.expectedImpact,
+    );
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    const stored = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+    expect(stored.deletedAt).toBeNull();
+  });
+
+  it("returns 404 for a missing character with an expectedImpact", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+
+    const res = await deleteWithImpact(accessToken, MISSING_ID, "fingerprint");
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
   });
 });

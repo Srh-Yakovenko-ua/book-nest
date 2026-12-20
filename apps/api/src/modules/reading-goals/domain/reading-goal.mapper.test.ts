@@ -12,9 +12,10 @@ const goal = {
   createdAt: new Date("2026-08-01T09:15:00.000Z"),
   deadline: parseIsoDate("2026-08-20"),
   id: "6a1d0a4c-6f3a-4a26-9a4c-2d9b0b9f6f11",
-  list: { id: "0f7b1f2a-6a1e-4a9e-8f61-9a1d3b6e2c44", name: "Summer reading" },
+  list: { deletedAt: null, id: "0f7b1f2a-6a1e-4a9e-8f61-9a1d3b6e2c44", name: "Summer reading" },
   listId: "0f7b1f2a-6a1e-4a9e-8f61-9a1d3b6e2c44",
   name: "Five books before autumn",
+  sourceListPurgedAt: null,
   targetCount: 5,
   updatedAt: new Date("2026-08-09T09:15:00.000Z"),
   userId: "3b2f1c0d-9e8a-4b7c-8d6e-5f4a3b2c1d0e",
@@ -81,6 +82,48 @@ describe("toReadingGoalView", () => {
     });
 
     expect(view.list).toBeNull();
+  });
+
+  it("marks the source list active while the list is present and not deleted", () => {
+    const view = toReadingGoalView({ goal, progress: calculation.progress });
+
+    expect(view.sourceListState).toBe("active");
+  });
+
+  it("marks the source list trashed and keeps its name while the list sits in the trash", () => {
+    const view = toReadingGoalView({
+      goal: {
+        ...goal,
+        list: { ...goal.list, deletedAt: new Date("2026-08-09T08:00:00.000Z") },
+      },
+      progress: calculation.progress,
+    });
+
+    expect(view.sourceListState).toBe("trashed");
+    expect(view.list).toEqual({ id: goal.listId, name: "Summer reading" });
+  });
+
+  it("marks the source list missing once the purge stamped the goal", () => {
+    const view = toReadingGoalView({
+      goal: {
+        ...goal,
+        list: null,
+        listId: null,
+        sourceListPurgedAt: new Date("2026-08-09T08:00:00.000Z"),
+      },
+      progress: calculation.progress,
+    });
+
+    expect(view.sourceListState).toBe("missing");
+  });
+
+  it("marks the source list unavailable for a legacy goal detached without a purge stamp", () => {
+    const view = toReadingGoalView({
+      goal: { ...goal, list: null, listId: null, sourceListPurgedAt: null },
+      progress: calculation.progress,
+    });
+
+    expect(view.sourceListState).toBe("unavailable");
   });
 });
 

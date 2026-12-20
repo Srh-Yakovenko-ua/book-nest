@@ -5,6 +5,10 @@ export const SOFT_DELETE_SCOPE = {
   overdue: (now: Date) => ({ purgeAt: { lt: now } }),
   restored: { deletedAt: null, purgeAt: null },
   trashed: { deletedAt: { not: null } },
+  trashedGeneration: (expectedDeletedAt: Date | undefined) =>
+    expectedDeletedAt === undefined
+      ? { deletedAt: { not: null } }
+      : { deletedAt: expectedDeletedAt },
 } as const;
 
 export type SoftDeletable = { deletedAt: Nullable<Date>; purgeAt: Nullable<Date> };

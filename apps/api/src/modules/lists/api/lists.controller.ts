@@ -1,5 +1,6 @@
 import type {
   CustomListCard,
+  ListDeletionPreview,
   ListDeletionResult,
   ListsSummaryView,
   PaginatedTrashedLists,
@@ -9,6 +10,7 @@ import type {
 import {
   CustomListsQuerySchema,
   NewListInputSchema,
+  RestoreTrashItemQuerySchema,
   TrashedListsQuerySchema,
   UpdateListInputSchema,
 } from "@app/shared";
@@ -43,6 +45,7 @@ import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE, READ_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { ListLifecycleService } from "../application/list-lifecycle.service.js";
 import { ListsService } from "../application/lists.service.js";
 import { CustomListsQueryDto } from "./input-dto/custom-lists-query.input-dto.js";
@@ -50,6 +53,7 @@ import { NewListInputDto } from "./input-dto/new-list.input-dto.js";
 import { TrashedListsQueryDto } from "./input-dto/trashed-lists-query.input-dto.js";
 import { UpdateListInputDto } from "./input-dto/update-list.input-dto.js";
 import { CustomListCardDto } from "./view-dto/custom-list-card.view-dto.js";
+import { ListDeletionPreviewDto } from "./view-dto/list-deletion-preview.view-dto.js";
 import { ListDeletionResultDto } from "./view-dto/list-deletion-result.view-dto.js";
 import { ListsSummaryViewDto } from "./view-dto/lists-summary.view-dto.js";
 import { PaginatedCustomListsDto } from "./view-dto/paginated-custom-lists.view-dto.js";
@@ -90,6 +94,24 @@ export class ListsController {
     return this.listsService.getSummary({ userId: user.id });
   }
 
+  @ApiNotFoundResponse({ description: "List not found" })
+  @ApiOkResponse({
+    description:
+      "Whether the list can be moved to the trash: an active reading goal blocks it, finished goals stay in history",
+    type: ListDeletionPreviewDto,
+  })
+  @ApiOperation({ summary: "Preview the reading goal impact of moving a book list to the trash" })
+  @ApiParam({ name: "listId", required: true })
+  @Get(":listId/deletion-preview")
+  @JwtProtected()
+  @Throttle(READ_THROTTLE)
+  deletionPreview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("listId", ParseUUIDPipe) listId: string,
+  ): Promise<ListDeletionPreview> {
+    return this.lifecycleService.previewDeletion({ listId, userId: user.id });
+  }
+
   @ApiConflictResponse({ description: "Too many copies of this list already exist" })
   @ApiCreatedResponse({ description: "The duplicated list", type: CustomListCardDto })
   @ApiNotFoundResponse({ description: "List not found" })
@@ -108,14 +130,20 @@ export class ListsController {
   @ApiNotFoundResponse({ description: "List not found in the trash" })
   @ApiOkResponse({ description: "The restored list", type: CustomListCardDto })
   @ApiOperation({ summary: "Restore a book list from the trash" })
+  @ApiTrashRestore()
   @JwtProtected()
   @Post(":listId/restore")
   @Throttle(MUTATION_THROTTLE)
   restore(
     @CurrentUser() user: AuthenticatedUser,
     @Param("listId", ParseUUIDPipe) listId: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<CustomListCard> {
-    return this.lifecycleService.restore({ listId, userId: user.id });
+    return this.lifecycleService.restore({
+      expectedDeletedAt: query.expectedDeletedAt,
+      listId,
+      userId: user.id,
+    });
   }
 
   @ApiBadRequestResponse({ description: "Validation failed" })
@@ -165,6 +193,10 @@ export class ListsController {
   ): Promise<CustomListCard> {
     return this.listsService.update({ input: body, listId, userId: user.id });
   }
+
+  @ApiConflictResponse({
+    description: "An active reading goal uses the list, or its goals could not be checked",
+  })
   @ApiNotFoundResponse({ description: "List not found" })
   @ApiOkResponse({
     description: "The list was moved to the trash and scheduled for purge",

@@ -10,6 +10,7 @@ import {
   CreateTimelineInputSchema,
   DeleteTimelineQuerySchema,
   ReorderTimelinesInputSchema,
+  RestoreTrashItemQuerySchema,
   SetDefaultTimelineInputSchema,
   TrashedTimelinesQuerySchema,
   UpdateTimelineInputSchema,
@@ -49,6 +50,7 @@ import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { TimelineLifecycleService } from "../application/timeline-lifecycle.service.js";
 import { TimelineService } from "../application/timeline.service.js";
 import { CreateTimelineInputDto } from "./input-dto/create-timeline.input-dto.js";
@@ -174,7 +176,10 @@ export class TimelinesController {
     return this.timelineService.setDefault(user.id, timelineId, body);
   }
 
-  @ApiConflictResponse({ description: "The default timeline cannot be deleted" })
+  @ApiConflictResponse({
+    description:
+      "The default timeline cannot be deleted, or its event count no longer matches expectedEventCount",
+  })
   @ApiNotFoundResponse({ description: "Timeline not found" })
   @ApiOkResponse({
     description: "The timeline was moved to the trash and scheduled for purge",
@@ -184,6 +189,12 @@ export class TimelinesController {
     summary: "Move a timeline to the trash, optionally moving its events elsewhere first",
   })
   @ApiParam({ description: "Timeline id", name: "timelineId" })
+  @ApiQuery({
+    description: "The event count the user confirmed; a mismatch is rejected with the fresh count",
+    name: "expectedEventCount",
+    required: false,
+    type: Number,
+  })
   @ApiQuery({ name: "strategy", required: false })
   @ApiQuery({ name: "targetTimelineId", required: false })
   @ApiUnprocessableEntityResponse({
@@ -216,13 +227,19 @@ export class TimelinesController {
   @ApiNotFoundResponse({ description: "Timeline not found in the trash" })
   @ApiOperation({ summary: "Restore a timeline from the trash" })
   @ApiParam({ description: "Timeline id", name: "timelineId" })
+  @ApiTrashRestore()
   @HttpCode(HTTP_STATUS.NO_CONTENT)
   @Post("api/timelines/:timelineId/restore")
   @Throttle(MUTATION_THROTTLE)
   restoreTimeline(
     @CurrentUser() user: AuthenticatedUser,
     @Param("timelineId", ParseUUIDPipe) timelineId: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<void> {
-    return this.lifecycleService.restore({ timelineId, userId: user.id });
+    return this.lifecycleService.restore({
+      expectedDeletedAt: query.expectedDeletedAt,
+      timelineId,
+      userId: user.id,
+    });
   }
 }

@@ -934,6 +934,15 @@ export const NoteControllerRestoreNoteParams = zod.object({
   noteId: zod.string().describe("Note id"),
 });
 
+export const NoteControllerRestoreNoteQueryParams = zod.object({
+  expectedDeletedAt: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "The deletedAt stamp of the deletion being undone; when sent, only that deletion is restored",
+    ),
+});
+
 export const NoteControllerRestoreNoteResponse = zod.void();
 
 /**

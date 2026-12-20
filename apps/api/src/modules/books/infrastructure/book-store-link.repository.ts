@@ -1,12 +1,16 @@
 import type { Nullable } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
+import { z } from "zod";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { BookStoreLinkModel } from "../../../generated/prisma/models.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
+
+export type DeletedStoreLink = { generation: number; link: BookStoreLinkModel };
 
 export type StoreLinkUpdateData = Partial<StoreLinkWriteData>;
 
@@ -19,11 +23,13 @@ export type StoreLinkWriteData = {
 
 type AcquireLockArgs = { bookId: string; client: Prisma.TransactionClient };
 
+type BookScopeArgs = { bookId: string; client: Prisma.TransactionClient; userId: string };
+
 type CountByBookArgs = WithClient & { bookId: string; userId: string };
 
-type CreateArgs = WithClient & { bookId: string; data: StoreLinkWriteData; userId: string };
+type CreateArgs = BookScopeArgs & { data: StoreLinkWriteData };
 
-type DeleteByIdArgs = WithClient & { id: string; userId: string };
+type DeleteInBookArgs = BookScopeArgs & { id: string };
 
 type FindByBookAndUrlArgs = WithClient & { bookId: string; url: string };
 
@@ -31,9 +37,16 @@ type FindOwnedByIdArgs = WithClient & { id: string; userId: string };
 
 type ListByBookArgs = WithClient & { bookId: string; userId: string };
 
-type UpdateArgs = WithClient & { data: StoreLinkUpdateData; id: string; userId: string };
+type UpdateArgs = {
+  client: Prisma.TransactionClient;
+  data: StoreLinkUpdateData;
+  id: string;
+  userId: string;
+};
 
 type WithClient = { client?: Prisma.TransactionClient };
+
+const StoreLinksGenerationRowSchema = z.object({ generation: z.number().int().nonnegative() });
 
 @Injectable()
 export class BookStoreLinkRepository {
@@ -48,15 +61,28 @@ export class BookStoreLinkRepository {
     return db.bookStoreLink.count({ where: { bookId, userId } });
   }
 
-  create({ bookId, client, data, userId }: CreateArgs): Promise<BookStoreLinkModel> {
-    const db = client ?? this.prisma;
-    return db.bookStoreLink.create({ data: { ...data, bookId, userId } });
+  async create({ bookId, client, data, userId }: CreateArgs): Promise<BookStoreLinkModel> {
+    const created = await client.bookStoreLink.create({ data: { ...data, bookId, userId } });
+    await this.bumpStoreLinksGeneration({ bookId, client, userId });
+    return created;
   }
 
-  async deleteById({ client, id, userId }: DeleteByIdArgs): Promise<number> {
-    const db = client ?? this.prisma;
-    const result = await db.bookStoreLink.deleteMany({ where: { id, userId } });
-    return result.count;
+  async deleteInBook({
+    bookId,
+    client,
+    id,
+    userId,
+  }: DeleteInBookArgs): Promise<Nullable<DeletedStoreLink>> {
+    const link = await client.bookStoreLink.findFirst({ where: { bookId, id, userId } });
+    if (link === null) {
+      return null;
+    }
+    const removed = await client.bookStoreLink.deleteMany({ where: { bookId, id, userId } });
+    if (removed.count === 0) {
+      return null;
+    }
+    const generation = await this.bumpStoreLinksGeneration({ bookId, client, userId });
+    return generation === null ? null : { generation, link };
   }
 
   findByBookAndUrl({
@@ -73,6 +99,18 @@ export class BookStoreLinkRepository {
     return db.bookStoreLink.findFirst({ where: { id, userId } });
   }
 
+  async findStoreLinksGeneration({
+    bookId,
+    client,
+    userId,
+  }: BookScopeArgs): Promise<Nullable<number>> {
+    const book = await client.book.findFirst({
+      select: { storeLinksGeneration: true },
+      where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
+    });
+    return book?.storeLinksGeneration ?? null;
+  }
+
   listByBook({ bookId, client, userId }: ListByBookArgs): Promise<BookStoreLinkModel[]> {
     const db = client ?? this.prisma;
     return db.bookStoreLink.findMany({
@@ -81,8 +119,24 @@ export class BookStoreLinkRepository {
     });
   }
 
-  update({ client, data, id, userId }: UpdateArgs): Promise<BookStoreLinkModel> {
-    const db = client ?? this.prisma;
-    return db.bookStoreLink.update({ data, where: { id, userId } });
+  async update({ client, data, id, userId }: UpdateArgs): Promise<BookStoreLinkModel> {
+    const updated = await client.bookStoreLink.update({ data, where: { id, userId } });
+    await this.bumpStoreLinksGeneration({ bookId: updated.bookId, client, userId });
+    return updated;
+  }
+
+  private async bumpStoreLinksGeneration({
+    bookId,
+    client,
+    userId,
+  }: BookScopeArgs): Promise<Nullable<number>> {
+    const rows = await client.$queryRaw`
+      UPDATE books
+      SET store_links_generation = store_links_generation + 1
+      WHERE id = ${bookId}::uuid AND user_id = ${userId}::uuid
+      RETURNING store_links_generation AS "generation"
+    `;
+    const [row] = z.array(StoreLinksGenerationRowSchema).parse(rows);
+    return row?.generation ?? null;
   }
 }

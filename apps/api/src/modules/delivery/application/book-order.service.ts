@@ -75,6 +75,7 @@ export class BookOrderService {
 
     try {
       return await this.transactionRunner.run(async (tx) => {
+        await this.orderBooksRepository.lockActive({ bookIds, userId }, tx);
         await this.assertBooksCanBeOrdered({ bookIds, client: tx, userId });
 
         const order = await this.bookOrdersRepository.create(
@@ -93,10 +94,13 @@ export class BookOrderService {
           throw new NotFoundError(DELIVERY_WRITE_MESSAGES.bookNotFound);
         }
 
-        await this.orderBooksRepository.applyOwnership(
+        const orderedBooksCount = await this.orderBooksRepository.applyOwnership(
           { bookIds, now, ownershipStatus: ORDERED_BOOK_OWNERSHIP, userId },
           tx,
         );
+        if (orderedBooksCount !== new Set(bookIds).size) {
+          throw new NotFoundError(DELIVERY_WRITE_MESSAGES.bookNotFound);
+        }
 
         return toBookOrderView(order);
       });

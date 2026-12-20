@@ -7,8 +7,10 @@ import { tagsControllerDeletionPreview } from "@/shared/api/generated/endpoints/
 
 import { tagsKeys } from "./tags-keys";
 
-export function useTagDeletionPreview(tagId: string) {
+export function useTagDeletionPreview({ enabled, tagId }: { enabled: boolean; tagId: string }) {
   return useQuery({
+    enabled,
+    gcTime: 0,
     queryFn: async ({ signal }): Promise<TagDeletionPreviewView> =>
       TagDeletionPreviewViewSchema.parse(await tagsControllerDeletionPreview(tagId, { signal })),
     queryKey: tagsKeys.deletionPreview(tagId),

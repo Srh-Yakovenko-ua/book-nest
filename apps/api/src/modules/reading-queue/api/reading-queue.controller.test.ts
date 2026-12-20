@@ -691,7 +691,8 @@ describe("DELETE /api/reading-queue/:bookId", () => {
     expect((await removeFromQueue(accessToken, bookC)).status).toBe(200);
     const afterD = await removeFromQueue(accessToken, bookD);
     expect(afterD.status).toBe(200);
-    expect(afterD.body).toEqual({ count: 0, items: [], totalCount: 0, totalPagesCount: 0 });
+    expect(afterD.body).toMatchObject({ count: 0, items: [], totalCount: 0, totalPagesCount: 0 });
+    expect(afterD.body.removed).toMatchObject({ bookId: bookD, previousPosition: 1 });
   });
 
   it("keeps the book in the library with its reading and ownership statuses after queue removal", async () => {
@@ -1316,5 +1317,328 @@ describe("GET /api/reading-queue/volume-summary", () => {
     expect(res.body).toHaveProperty("queueBooksCount");
     expect(res.body).toHaveProperty("coverage");
     expect(res.body).toHaveProperty("estimate");
+  });
+});
+
+type RemovalReceipt = { bookId: string; guardVersion: number; previousPosition: number };
+
+function bulkAddToQueue(accessToken: string, bookIds: string[]): request.Test {
+  return request(app.getHttpServer())
+    .post("/api/books/bulk/reading-queue")
+    .set("Authorization", `Bearer ${accessToken}`)
+    .send({ bookIds });
+}
+
+async function removeWithReceipt(accessToken: string, bookId: string): Promise<RemovalReceipt> {
+  const res = await removeFromQueue(accessToken, bookId);
+  expect(res.status).toBe(200);
+  return res.body.removed;
+}
+
+function restoreBook(accessToken: string, bookId: string): request.Test {
+  return request(app.getHttpServer())
+    .post(`/api/books/${bookId}/restore`)
+    .set("Authorization", `Bearer ${accessToken}`);
+}
+
+function returnToQueue(accessToken: string, receipt: RemovalReceipt): request.Test {
+  return addToQueue(accessToken, {
+    bookId: receipt.bookId,
+    expectedGuardVersion: receipt.guardVersion,
+    placement: "specific",
+    position: receipt.previousPosition,
+  });
+}
+
+function trashBook(accessToken: string, bookId: string): request.Test {
+  return request(app.getHttpServer())
+    .delete(`/api/books/${bookId}`)
+    .set("Authorization", `Bearer ${accessToken}`);
+}
+
+describe("DELETE /api/reading-queue/:bookId removal receipt", () => {
+  it("reports the removed book with its real position and a bumped guard version", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookC } = await buildQueueABCD(accessToken);
+
+    const res = await removeFromQueue(accessToken, bookC);
+
+    expect(res.status).toBe(200);
+    expect(res.body.removed).toEqual({ bookId: bookC, guardVersion: 2, previousPosition: 3 });
+    expect(positionsByTitle(res)).toEqual([
+      ["A", 1],
+      ["B", 2],
+      ["D", 3],
+    ]);
+  });
+
+  it("bumps the guard version for every further add and remove of the same book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+    await addToQueue(accessToken, { bookId: bookA, placement: "end" });
+    await removeFromQueue(accessToken, bookA);
+    await addToQueue(accessToken, { bookId: bookA, placement: "end" });
+
+    const receipt = await removeWithReceipt(accessToken, bookA);
+
+    expect(receipt.guardVersion).toBe(4);
+  });
+
+  it("counts a bulk queue add in the guard version", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+    expect((await bulkAddToQueue(accessToken, [bookA])).body).toEqual({ affected: 1 });
+
+    const receipt = await removeWithReceipt(accessToken, bookA);
+
+    expect(receipt).toEqual({ bookId: bookA, guardVersion: 2, previousPosition: 1 });
+  });
+
+  it("counts a book form add in the guard version", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+    expect((await updateBook(accessToken, bookA, { addToReadingQueue: true })).status).toBe(200);
+
+    const receipt = await removeWithReceipt(accessToken, bookA);
+
+    expect(receipt.guardVersion).toBe(2);
+  });
+
+  it("counts a book form removal in the guard version", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+    await addToQueue(accessToken, { bookId: bookA, placement: "end" });
+    expect((await updateBook(accessToken, bookA, { addToReadingQueue: false })).status).toBe(200);
+    await addToQueue(accessToken, { bookId: bookA, placement: "end" });
+
+    const receipt = await removeWithReceipt(accessToken, bookA);
+
+    expect(receipt.guardVersion).toBe(4);
+  });
+
+  it("leaves the guard version unchanged when a book form edit keeps an unqueued book out of the queue", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+
+    const res = await updateBook(accessToken, bookA, { addToReadingQueue: false, title: "A2" });
+
+    expect(res.status).toBe(200);
+    const stored = await prisma.book.findUniqueOrThrow({
+      select: { queueGeneration: true, queuePosition: true },
+      where: { id: bookA },
+    });
+    expect(stored).toEqual({ queueGeneration: 0, queuePosition: null });
+  });
+
+  it("counts a closing reading status that drops the book from the queue in the guard version", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+    await addToQueue(accessToken, { bookId: bookA, placement: "end" });
+    expect((await updateBook(accessToken, bookA, { readingStatus: "finished" })).status).toBe(200);
+    await prisma.book.update({ data: { readingStatus: "want_to_read" }, where: { id: bookA } });
+    await addToQueue(accessToken, { bookId: bookA, placement: "end" });
+
+    const receipt = await removeWithReceipt(accessToken, bookA);
+
+    expect(receipt.guardVersion).toBe(4);
+  });
+});
+
+describe("POST /api/reading-queue guarded return", () => {
+  it("returns the removed book to its previous position", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(200);
+    expect(positionsByTitle(res)).toEqual([
+      ["A", 1],
+      ["B", 2],
+      ["C", 3],
+      ["D", 4],
+    ]);
+  });
+
+  it("clamps the returned position to the end of a queue that got shorter", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookA, bookB, bookD } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookD);
+    await removeFromQueue(accessToken, bookA);
+    await removeFromQueue(accessToken, bookB);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(200);
+    expect(positionsByTitle(res)).toEqual([
+      ["C", 1],
+      ["D", 2],
+    ]);
+  });
+
+  it("still rejects an out-of-range position on an unguarded add after a removal", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookA, bookB, bookD } = await buildQueueABCD(accessToken);
+    await removeFromQueue(accessToken, bookD);
+    await removeFromQueue(accessToken, bookA);
+    await removeFromQueue(accessToken, bookB);
+
+    const res = await addToQueue(accessToken, {
+      bookId: bookD,
+      placement: "specific",
+      position: 4,
+    });
+
+    expect(res.status).toBe(422);
+    expect(positionsByTitle(await getQueue(accessToken))).toEqual([["C", 1]]);
+  });
+
+  it("allows the return after the other books were reordered", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookA, bookB, bookC, bookD } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    expect((await reorder(accessToken, [bookD, bookC, bookA])).status).toBe(200);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(200);
+    expect(positionsByTitle(res)).toEqual([
+      ["D", 1],
+      ["B", 2],
+      ["C", 3],
+      ["A", 4],
+    ]);
+  });
+
+  it("returns the removed book after a book form edit that keeps it out of the queue", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    expect(
+      (await updateBook(accessToken, bookB, { addToReadingQueue: false, pagesCount: 320 })).status,
+    ).toBe(200);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(200);
+    expect(positionsByTitle(res)).toEqual([
+      ["A", 1],
+      ["B", 2],
+      ["C", 3],
+      ["D", 4],
+    ]);
+  });
+
+  it("rejects with RETURN_STALE when the book was re-added and removed after the receipt", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    await addToQueue(accessToken, { bookId: bookB, placement: "end" });
+    await removeFromQueue(accessToken, bookB);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_RETURN_STALE");
+    expect(positionsByTitle(await getQueue(accessToken))).toEqual([
+      ["A", 1],
+      ["C", 2],
+      ["D", 3],
+    ]);
+  });
+
+  it("rejects with RETURN_STALE after a bulk queue add and removal", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    await bulkAddToQueue(accessToken, [bookB]);
+    await removeFromQueue(accessToken, bookB);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.body.code).toBe("READING_QUEUE_RETURN_STALE");
+  });
+
+  it("rejects with RETURN_STALE after a book form add and removal", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    await updateBook(accessToken, bookB, { addToReadingQueue: true });
+    await updateBook(accessToken, bookB, { addToReadingQueue: false });
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.body.code).toBe("READING_QUEUE_RETURN_STALE");
+  });
+
+  it("rejects with RETURN_STALE after the book was deleted and restored", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    expect((await trashBook(accessToken, bookB)).status).toBe(200);
+    expect((await restoreBook(accessToken, bookB)).status).toBe(201);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_RETURN_STALE");
+  });
+
+  it("rejects with ALREADY_QUEUED and keeps the book where it was re-added", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    await addToQueue(accessToken, { bookId: bookB, placement: "end" });
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_ALREADY_QUEUED");
+    expect(positionsByTitle(await getQueue(accessToken))).toEqual([
+      ["A", 1],
+      ["C", 2],
+      ["D", 3],
+      ["B", 4],
+    ]);
+  });
+
+  it("rejects with CLOSED_STATUS when the book was finished after its removal", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    expect((await updateBook(accessToken, bookB, { readingStatus: "finished" })).status).toBe(200);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("READING_QUEUE_CLOSED_STATUS");
+  });
+
+  it("returns 404 when the removed book was moved to the trash", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookB } = await buildQueueABCD(accessToken);
+    const receipt = await removeWithReceipt(accessToken, bookB);
+    expect((await trashBook(accessToken, bookB)).status).toBe(200);
+
+    const res = await returnToQueue(accessToken, receipt);
+
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 400 for a negative expectedGuardVersion", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookA = await createOwnedBook(accessToken, { title: "A" });
+
+    const res = await addToQueue(accessToken, {
+      bookId: bookA,
+      expectedGuardVersion: -1,
+      placement: "end",
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: "expectedGuardVersion" })]),
+    );
   });
 });

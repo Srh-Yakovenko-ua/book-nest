@@ -37,7 +37,11 @@ import {
 } from "@/test-utils";
 
 import { characterKeys } from "../api/character-keys";
-import { makeBookCharacterSummary, makeCharacterDetails } from "../model/characters.fixtures";
+import {
+  makeBookCharacterSummary,
+  makeCharacterDetails,
+  makeUnlinkPreview,
+} from "../model/characters.fixtures";
 import { BookCharactersPanel } from "./book-characters-panel";
 
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -132,7 +136,9 @@ let server: BookServer;
 mockIntersectionObserver();
 
 async function answerDeletion(answer: string) {
-  const confirmation = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
+  const confirmation = await screen.findByRole("alertdialog", {
+    name: copy.deleteDialog.confirmTitle,
+  });
   await userEvent.click(within(confirmation).getByRole("button", { name: answer }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 }
@@ -309,6 +315,9 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
   if (route.startsWith(`GET ${API.roster}/`) && route.endsWith("/facts")) {
     return json(makeCharacterPage([]));
   }
+  if (route.startsWith(`GET ${API.roster}/`) && route.endsWith("/unlink-preview")) {
+    return json(makeUnlinkPreview());
+  }
   switch (route) {
     case `DELETE ${API.details}`:
       return deleteRelationship();
@@ -364,9 +373,12 @@ async function unlinkCharacter(name: string) {
     await screen.findByRole("menuitem", { name: characters.page.hub.books.actions.unlink }),
   );
   const confirmation = await screen.findByRole("alertdialog", {
-    name: new RegExp(`^Відв’язати “${name}” від книги`),
+    name: characters.unlink.confirmTitle,
   });
-  const confirm = within(confirmation).getByRole("button", { name: characters.unlink.confirm });
+  expect(within(confirmation).getByText(new RegExp(`«${name}»`))).toBeInTheDocument();
+  const confirm = within(confirmation).getByRole("button", {
+    name: characters.unlink.confirmAction,
+  });
   await waitFor(() => expect(confirm).toBeEnabled());
   await userEvent.click(confirm);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -881,7 +893,7 @@ describe("BookCharactersPanel after the last relationship of a book without char
       const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
 
       await requestDeletion();
-      await answerDeletion(copy.deleteDialog.confirm);
+      await answerDeletion(copy.deleteDialog.confirmAction);
       const emptyTitle = await screen.findByRole("heading", {
         name: characters.empty.readingScope.title,
       });
@@ -899,7 +911,7 @@ describe("BookCharactersPanel relationship deletion that leaves relationships be
     const { queryClient } = renderPanel({ search: RELATIONSHIPS_SEARCH });
 
     await requestDeletionFromDetails();
-    await answerDeletion(copy.deleteDialog.confirm);
+    await answerDeletion(copy.deleteDialog.confirmAction);
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { name: openLabel(RELATIONSHIP) }),
@@ -920,7 +932,7 @@ describe("BookCharactersPanel relationship deletion that leaves relationships be
     const { container } = renderPanel({ search: RELATIONSHIPS_SEARCH });
 
     await requestDeletionFromCardMenu();
-    await answerDeletion(copy.deleteDialog.cancel);
+    await answerDeletion(messages.common.confirmation.cancel);
 
     await waitFor(() => expect(container).toContainElement(focusedElement()));
     expect(screen.getByRole("button", { name: openLabel(RELATIONSHIP) })).toBeInTheDocument();

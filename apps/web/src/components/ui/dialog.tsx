@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { keepOpenForToasts } from "@/components/ui/keep-open-for-toasts";
 import { cn } from "@/lib/utils";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -20,6 +21,7 @@ function DialogContent({
   children,
   closeLabel = "Close",
   showCloseButton = true,
+  onInteractOutside,
   onOpenAutoFocus = (event) => event.preventDefault(),
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -35,6 +37,7 @@ function DialogContent({
           className,
         )}
         data-slot="dialog-content"
+        onInteractOutside={keepOpenForToasts(onInteractOutside)}
         onOpenAutoFocus={onOpenAutoFocus}
         {...props}
       >

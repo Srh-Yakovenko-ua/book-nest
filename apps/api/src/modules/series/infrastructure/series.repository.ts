@@ -1,6 +1,7 @@
 import type { Nullable, SeriesSearchQuery } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
+import { isBefore } from "date-fns";
 import { z } from "zod";
 
 import type { TrashStamp } from "../../../core/trash-retention.js";
@@ -149,6 +150,19 @@ export type TrashedSeriesRow = Trashed<TrashedSeriesSelection>;
 
 type TrashedSeriesSelection = Prisma.SeriesGetPayload<{ select: typeof trashedSeriesSelect }>;
 
+const LockedSeriesRowsSchema = z.array(
+  z.object({ deletedAt: z.date().nullable(), purgeAt: z.date().nullable() }),
+);
+
+type LockedSeriesRow = z.infer<typeof LockedSeriesRowsSchema>[number];
+
+class SeriesPurgeLostToRestoreError extends Error {
+  constructor() {
+    super("Series purge lost the race to a restore");
+    this.name = "SeriesPurgeLostToRestoreError";
+  }
+}
+
 @Injectable()
 export class SeriesRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -221,6 +235,19 @@ export class SeriesRepository {
     });
   }
 
+  findDeletionState({
+    seriesId,
+    userId,
+  }: {
+    seriesId: string;
+    userId: string;
+  }): Promise<Nullable<{ deletedAt: Nullable<Date> }>> {
+    return this.prisma.series.findFirst({
+      select: { deletedAt: true },
+      where: { id: seriesId, userId },
+    });
+  }
+
   findFavoriteContinuationBooks(userId: string): Promise<FavoriteContinuationBookRow[]> {
     return this.prisma.book.findMany({
       where: {
@@ -283,27 +310,25 @@ export class SeriesRepository {
     });
   }
 
-  hardDeleteIfTrashed(
-    { now, seriesId, userId }: { now: Date; seriesId: string; userId: string },
-    client?: Prisma.TransactionClient,
-  ): Promise<number> {
-    return runInClient({ client, prisma: this.prisma }, async (tx) => {
-      const purgeable = await tx.series.findFirst({
-        select: { id: true },
-        where: { ...SOFT_DELETE_SCOPE.overdue(now), id: seriesId, userId },
-      });
-      if (purgeable === null) {
+  async hardDeleteIfTrashed({
+    now,
+    seriesId,
+    userId,
+  }: {
+    now: Date;
+    seriesId: string;
+    userId: string;
+  }): Promise<number> {
+    try {
+      return await this.prisma.$transaction((tx) =>
+        this.purgeUnderSeriesRowLock({ now, seriesId, userId }, tx),
+      );
+    } catch (error) {
+      if (error instanceof SeriesPurgeLostToRestoreError) {
         return 0;
       }
-      await tx.book.updateMany({
-        data: { partNumber: null, seriesId: null },
-        where: { seriesId, userId },
-      });
-      const purged = await tx.series.deleteMany({
-        where: { ...SOFT_DELETE_SCOPE.overdue(now), id: seriesId, userId },
-      });
-      return purged.count;
-    });
+      throw error;
+    }
   }
 
   async listTrashed({
@@ -325,10 +350,22 @@ export class SeriesRepository {
     return rows.filter(isTrashed);
   }
 
-  async restore({ seriesId, userId }: { seriesId: string; userId: string }): Promise<number> {
+  async restore({
+    expectedDeletedAt,
+    seriesId,
+    userId,
+  }: {
+    expectedDeletedAt?: Date;
+    seriesId: string;
+    userId: string;
+  }): Promise<number> {
     const restored = await this.prisma.series.updateMany({
       data: SOFT_DELETE_SCOPE.restored,
-      where: { ...SOFT_DELETE_SCOPE.trashed, id: seriesId, userId },
+      where: {
+        ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt),
+        id: seriesId,
+        userId,
+      },
     });
     return restored.count;
   }
@@ -406,4 +443,48 @@ export class SeriesRepository {
       });
     });
   }
+
+  private async purgeUnderSeriesRowLock(
+    { now, seriesId, userId }: { now: Date; seriesId: string; userId: string },
+    tx: Prisma.TransactionClient,
+  ): Promise<number> {
+    const lockedRow = await lockOwnedSeriesRow({ seriesId, userId }, tx);
+    if (lockedRow === undefined || !isOverdueTrashedSeries({ now, row: lockedRow })) {
+      return 0;
+    }
+    await tx.book.updateMany({
+      data: { partNumber: null, seriesId: null },
+      where: { seriesId, userId },
+    });
+    const purged = await tx.series.deleteMany({
+      where: {
+        ...SOFT_DELETE_SCOPE.trashed,
+        ...SOFT_DELETE_SCOPE.overdue(now),
+        id: seriesId,
+        userId,
+      },
+    });
+    if (purged.count === 0) {
+      throw new SeriesPurgeLostToRestoreError();
+    }
+    return purged.count;
+  }
+}
+
+function isOverdueTrashedSeries({ now, row }: { now: Date; row: LockedSeriesRow }): boolean {
+  return row.deletedAt !== null && row.purgeAt !== null && isBefore(row.purgeAt, now);
+}
+
+async function lockOwnedSeriesRow(
+  { seriesId, userId }: { seriesId: string; userId: string },
+  tx: Prisma.TransactionClient,
+): Promise<LockedSeriesRow | undefined> {
+  const lockedRows = await tx.$queryRaw`
+    SELECT series.deleted_at AS "deletedAt", series.purge_at AS "purgeAt"
+    FROM series
+    WHERE series.id = ${seriesId}::uuid
+      AND series.user_id = ${userId}::uuid
+    FOR UPDATE
+  `;
+  return LockedSeriesRowsSchema.parse(lockedRows)[0];
 }

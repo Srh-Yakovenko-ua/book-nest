@@ -84,6 +84,7 @@ const PaceAggregateRowSchema = z.object({
 export type ReadingQueuePaceRow = z.infer<typeof PaceAggregateRowSchema>;
 
 const queueSlotSelect = {
+  queueGeneration: true,
   queuePosition: true,
   readingStatus: true,
 } satisfies Prisma.BookSelect;
@@ -105,17 +106,20 @@ export class ReadingQueueRepository {
     userId: string,
     bookId: string,
     client: Prisma.TransactionClient = this.prisma,
-  ): Promise<void> {
-    await client.book.updateMany({
+  ): Promise<Nullable<number>> {
+    const [cleared] = await client.book.updateManyAndReturn({
       data: {
+        queueGeneration: { increment: 1 },
         queuePosition: null,
         queuePriority: null,
         queuePriorityReason: null,
         queuePriorityReasonCustomText: null,
         queuePriorityTargetDate: null,
       },
+      select: { queueGeneration: true },
       where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
     });
+    return cleared?.queueGeneration ?? null;
   }
 
   count(userId: string, client: Prisma.TransactionClient = this.prisma): Promise<number> {
@@ -219,7 +223,7 @@ export class ReadingQueueRepository {
     client: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     await client.book.updateMany({
-      data: { queuePosition: position },
+      data: { queueGeneration: { increment: 1 }, queuePosition: position },
       where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
     });
   }

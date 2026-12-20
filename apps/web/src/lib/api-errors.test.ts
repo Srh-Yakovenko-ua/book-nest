@@ -1,7 +1,8 @@
 import { PUBLISHER_NAME_ERROR_CODES, TIMELINE_ERROR_CODES } from "@app/shared";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
-import { HTTP_STATUS, isApiErrorCode, isApiErrorStatus } from "./api-errors";
+import { classifyMutationError, HTTP_STATUS, isApiErrorCode, isApiErrorStatus } from "./api-errors";
 import { ApiError } from "./http-client";
 
 const duplicateNameError = new ApiError(
@@ -55,5 +56,55 @@ describe("isApiErrorStatus", () => {
     ["undefined", undefined],
   ])("rejects %s", (_label, error) => {
     expect(isApiErrorStatus(error, HTTP_STATUS.conflict)).toBe(false);
+  });
+});
+
+function abortError(): DOMException {
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
+function malformedJsonError(): unknown {
+  try {
+    JSON.parse("{not json");
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+function schemaMismatchError(): unknown {
+  const result = z.object({ id: z.string() }).safeParse({ id: 7 });
+  return result.success ? undefined : result.error;
+}
+
+describe("classifyMutationError", () => {
+  it.each([
+    ["400 without a code", new ApiError(400, "bad request")],
+    ["400 with a code", new ApiError(400, "bad request", undefined, "BOOK_INVALID")],
+    ["409 without a code", new ApiError(409, "conflict")],
+    ["409 with a code", duplicateNameError],
+    ["422 without a code", new ApiError(422, "invalid")],
+    ["422 with a code", new ApiError(422, "invalid", undefined, "trash_restore_stale")],
+    ["429 without a code", new ApiError(429, "slow down")],
+    ["429 with a code", new ApiError(429, "slow down", undefined, "RATE_LIMITED")],
+  ])("classifies %s as a definitive rejection", (_label, error) => {
+    expect(classifyMutationError(error)).toEqual({ error, kind: "rejected" });
+  });
+
+  it.each([
+    ["a 408 timeout", new ApiError(408, "timeout")],
+    ["a 500", new ApiError(500, "server error")],
+    ["a 502", new ApiError(502, "bad gateway")],
+    ["a 503", new ApiError(503, "unavailable")],
+    ["a network TypeError", new TypeError("Failed to fetch")],
+    ["an AbortError", abortError()],
+    ["a malformed JSON SyntaxError", malformedJsonError()],
+    ["a response schema ZodError", schemaMismatchError()],
+  ])("classifies %s as an unknown outcome", (_label, error) => {
+    expect(classifyMutationError(error)).toEqual({ error, kind: "unknown" });
+  });
+
+  it("keeps a 409 that only looks like an API error unknown", () => {
+    expect(classifyMutationError(lookalikeError).kind).toBe("unknown");
   });
 });

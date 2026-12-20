@@ -376,6 +376,13 @@ async function createList(userId: string, name = "Autumn reads"): Promise<string
   return created.id;
 }
 
+async function expireGoal(goalId: string): Promise<void> {
+  await prisma.readingGoal.update({
+    data: { deadline: parseIsoDate(YESTERDAY) },
+    where: { id: goalId },
+  });
+}
+
 function getGoal({ accessToken, goalId }: { accessToken: string; goalId: string }) {
   return request(app.getHttpServer())
     .get(`/api/goals/${goalId}`)
@@ -1778,7 +1785,12 @@ describe("reading goal activity on archive", () => {
 describe("list and user lifecycle", () => {
   it("keeps the goal row while its list only sits in the trash", async () => {
     const listId = await seedList({ bookCount: 2, user: owner });
-    await createGoalOrThrow({ accessToken: owner.accessToken, listId, targetCount: 2 });
+    const goalId = await createGoalOrThrow({
+      accessToken: owner.accessToken,
+      listId,
+      targetCount: 2,
+    });
+    await expireGoal(goalId);
 
     await lifecycle.softDelete({ listId, userId: owner.userId });
 
@@ -1792,6 +1804,7 @@ describe("list and user lifecycle", () => {
       listId,
       targetCount: 2,
     });
+    await expireGoal(goalId);
     await lifecycle.softDelete({ listId, userId: owner.userId });
 
     await lifecycle.restore({ listId, userId: owner.userId });
@@ -1801,9 +1814,14 @@ describe("list and user lifecycle", () => {
     expect(response.body.id).toBe(goalId);
   });
 
-  it("purges the goal together with its list", async () => {
+  it("detaches the goal from its purged list instead of deleting it", async () => {
     const listId = await seedList({ bookCount: 2, user: owner });
-    await createGoalOrThrow({ accessToken: owner.accessToken, listId, targetCount: 2 });
+    const goalId = await createGoalOrThrow({
+      accessToken: owner.accessToken,
+      listId,
+      targetCount: 2,
+    });
+    await expireGoal(goalId);
     await lifecycle.softDelete({ listId, userId: owner.userId });
     await prisma.bookList.update({
       data: { purgeAt: subDays(new Date(), 1) },
@@ -1812,7 +1830,9 @@ describe("list and user lifecycle", () => {
 
     await lifecycle.purge({ listId, userId: owner.userId });
 
-    expect(await prisma.readingGoal.count({ where: { listId } })).toBe(0);
+    const response = await getGoal({ accessToken: owner.accessToken, goalId });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: goalId, list: null, sourceListState: "missing" });
   });
 
   it("removes the goals of a deleted user", async () => {

@@ -51,6 +51,7 @@ export class BookLoanBatchService {
 
     try {
       await this.transactionRunner.run(async (client) => {
+        await this.booksRepository.lockActiveOwnedBooks({ bookIds, userId }, client);
         const targets = await this.booksRepository.findLoanCreateTargets(
           { bookIds, userId },
           client,

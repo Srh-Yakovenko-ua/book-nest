@@ -304,6 +304,7 @@ describe("DELETE /api/publishers/:id own custom publisher", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("PUBLISHER_HAS_BOOKS");
+    expect(res.body.details).toEqual({ activeBookCount: 0, trashedBookCount: 1 });
     const remaining = await prisma.publisher.findUnique({ where: { id: publisher.id } });
     const trashedBook = await prisma.book.findUnique({
       select: { publisherId: true },
@@ -328,10 +329,53 @@ describe("DELETE /api/publishers/:id own custom publisher", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("PUBLISHER_HAS_BOOKS");
+    expect(res.body.details).toEqual({ activeBookCount: 1, trashedBookCount: 0 });
     const remaining = await prisma.publisher.findUnique({ where: { id: publisher.id } });
     const names = await prisma.publisherName.count({ where: { publisherId: publisher.id } });
     expect(remaining).not.toBeNull();
     expect(names).toBe(1);
+  });
+
+  it("reports both the active and the trashed linked books in the conflict details", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const publisher = await seedPublisher({
+      name: "Mixed",
+      normalizedName: "mixed",
+      prisma,
+      userId,
+    });
+    await seedBook({ prisma, publisherId: publisher.id, userId });
+    const trashed = await seedBook({ prisma, publisherId: publisher.id, userId });
+    await prisma.book.update({
+      data: { deletedAt: TRASHED_AT, purgeAt: TRASHED_AT },
+      where: { id: trashed.id },
+    });
+
+    const res = await deletePublisher(accessToken, publisher.id);
+
+    expect(res.status).toBe(409);
+    expect(res.body.details).toEqual({ activeBookCount: 1, trashedBookCount: 1 });
+  });
+
+  it("counts only the reader's own books in the conflict details", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const publisher = await seedPublisher({
+      name: "Shared shelf",
+      normalizedName: "shared shelf",
+      prisma,
+      userId,
+    });
+    await seedBook({ prisma, publisherId: publisher.id, userId });
+    await seedBook({ prisma, publisherId: publisher.id, userId: stranger.userId });
+
+    const res = await deletePublisher(accessToken, publisher.id);
+
+    expect(res.status).toBe(409);
+    expect(res.body.details).toEqual({ activeBookCount: 1, trashedBookCount: 0 });
   });
 });
 

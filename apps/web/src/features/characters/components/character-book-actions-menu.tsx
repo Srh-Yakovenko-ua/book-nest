@@ -5,7 +5,6 @@ import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -18,7 +17,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link } from "@/i18n/navigation";
 
-import { useUnlinkCharacter } from "../api/use-unlink-character";
 import { getCharacterEditPath } from "../model/character-routes";
 import { UnlinkCharacterDialog } from "./unlink-character-dialog";
 
@@ -42,12 +40,9 @@ export function CharacterBookActionsMenu({
 }: CharacterBookActionsMenuProps) {
   const { bookId, characterId } = target;
   const t = useTranslations("characters.page.hub.books.actions");
-  const tToast = useTranslations("characters.toast");
-  const unlinkCharacter = useUnlinkCharacter();
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const opensDialogRef = useRef(false);
-  const unlinkInFlightRef = useRef(false);
 
   function openUnlinkDialog() {
     opensDialogRef.current = true;
@@ -67,23 +62,9 @@ export function CharacterBookActionsMenu({
     focusTarget?.focus({ preventScroll: true });
   }
 
-  function confirmUnlink() {
-    if (unlinkInFlightRef.current) return;
-    unlinkInFlightRef.current = true;
-    unlinkCharacter.mutate(
-      { bookId, characterId },
-      {
-        onError: () => toast.error(tToast("unlinkError")),
-        onSettled: () => {
-          unlinkInFlightRef.current = false;
-        },
-        onSuccess: () => {
-          toast.success(tToast("unlinked"));
-          setUnlinkOpen(false);
-          onUnlinked();
-        },
-      },
-    );
+  function finishUnlink() {
+    setUnlinkOpen(false);
+    onUnlinked();
   }
 
   return (
@@ -120,11 +101,10 @@ export function CharacterBookActionsMenu({
       </DropdownMenu>
 
       <UnlinkCharacterDialog
-        isUnlinking={unlinkCharacter.isPending}
         names={{ book: target.bookTitle, character: target.characterName }}
         onCloseAutoFocus={returnFocusAfterDialog}
-        onConfirm={confirmUnlink}
         onOpenChange={setUnlinkOpen}
+        onUnlinked={finishUnlink}
         open={unlinkOpen}
         scope={{ bookId, characterId }}
       />

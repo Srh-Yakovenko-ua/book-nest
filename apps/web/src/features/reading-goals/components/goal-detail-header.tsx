@@ -8,8 +8,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 import { formatDateLong } from "@/lib/format";
 
+import type { GoalListSource } from "../model/goal-source-list";
+
+import { GOAL_SOURCE_TRASH_HREF, goalSourceList } from "../model/goal-source-list";
 import { GOAL_STATUS_BADGE } from "../model/goal-status";
 import { useGoalsCatalogHref } from "../model/use-goal-catalog-links";
 import { useGoalTitle } from "../model/use-goal-title";
@@ -68,7 +72,7 @@ function GoalBackLink() {
 function GoalMeta({ goal }: GoalDetailPartProps) {
   const t = useTranslations("goals.detail.meta");
   const locale = useLocale();
-  const { list } = goal;
+  const source = goalSourceList(goal);
 
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
@@ -76,26 +80,50 @@ function GoalMeta({ goal }: GoalDetailPartProps) {
         <UiIcon className="text-icon" name="calendar" size={16} />
         {t("deadline", { date: formatDateLong(goal.deadline, locale) })}
       </li>
-      {list === null ? null : (
+      {source.kind === "none" ? null : (
         <li className="inline-flex min-w-0 items-center gap-1.5">
           <UiIcon className="text-icon" name="list" size={16} />
           <span className="min-w-0 break-words">
-            {t.rich("list", {
-              link: (chunks) => (
-                <Link
-                  className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
-                  href={`/lists/${list.id}`}
-                >
-                  {chunks}
-                </Link>
-              ),
-              name: list.name,
-            })}
+            <GoalSourceMeta source={source} />
           </span>
         </li>
       )}
     </ul>
   );
+}
+
+const GOAL_META_LINK =
+  "rounded-sm font-medium text-foreground underline underline-offset-4 outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50";
+
+function GoalSourceMeta({ source }: { source: Exclude<GoalListSource, { kind: "none" }> }) {
+  const t = useTranslations("goals.detail.meta");
+
+  switch (source.kind) {
+    case "active":
+      return t.rich("list", {
+        link: (chunks) => (
+          <Link className={GOAL_META_LINK} href={`/lists/${source.id}`}>
+            {chunks}
+          </Link>
+        ),
+        name: source.name,
+      });
+    case "missing":
+      return t("sourceMissing");
+    case "named":
+      return t("listName", { name: source.name });
+    case "trashed":
+      return (
+        <>
+          {source.name === undefined ? null : `${t("listName", { name: source.name })} · `}
+          <Link className={GOAL_META_LINK} href={GOAL_SOURCE_TRASH_HREF}>
+            {t("sourceInTrash")}
+          </Link>
+        </>
+      );
+    default:
+      return assertNever(source);
+  }
 }
 
 function GoalStatusLabels({ goal }: GoalDetailPartProps) {

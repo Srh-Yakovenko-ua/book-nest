@@ -1,18 +1,22 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { CustomListDetail } from "@app/shared";
+import type { CustomListDetail, ListBookView } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
 
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { listKeys } from "../api/list-keys";
+import { useListHeadingFocusStore } from "../model/list-heading-focus-store";
 import {
   makeCustomListDetail,
   makeListBookView,
@@ -28,10 +32,6 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
-}));
-
 const FILTER_COPY = messages.common.filters;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 const SEARCH_CLEAR = messages.common.collection.search.clear;
@@ -42,6 +42,8 @@ const SELECTION_COPY = messages.lists.details.selection;
 const fetchMock = vi.fn();
 
 let respondToRemove: () => Response;
+let respondToRemoval: (bookIds: string[]) => unknown;
+let respondToReturn: () => Response;
 let respondToOverview: () => Response;
 let respondToRelated: () => Response;
 let respondToMove: () => Response;
@@ -60,15 +62,6 @@ type RenderViewOptions = {
 };
 
 type ViewProps = Parameters<typeof ListDetailsView>[0];
-
-function isClickable(value: unknown): value is { onClick: () => void } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "onClick" in value &&
-    typeof value.onClick === "function"
-  );
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -103,12 +96,6 @@ function libraryOverview(total: number) {
   };
 }
 
-function pressUndoOnLastToast() {
-  const undo: unknown = vi.mocked(toast).mock.lastCall?.[1]?.action;
-  if (!isClickable(undo)) throw new Error("the removed toast offers no undo");
-  undo.onClick();
-}
-
 function quickCounts(
   overrides: Partial<CustomListDetail["quickCounts"]> = {},
 ): CustomListDetail["quickCounts"] {
@@ -122,6 +109,15 @@ function quickCounts(
     series: 0,
     ...overrides,
   };
+}
+
+function removeRequestBodies(): unknown[] {
+  return fetchMock.mock.calls
+    .filter(
+      ([input, init]) =>
+        String(input).endsWith("/api/lists/list-1/books/remove") && init?.method === "POST",
+    )
+    .map(([, init]) => JSON.parse(String(init?.body)));
 }
 
 function renderPopulatedList(options: RenderViewOptions = {}) {
@@ -203,11 +199,11 @@ function renderView(pages: CustomListDetail[], options: RenderViewOptions = {}) 
   );
 }
 
-function restoreRequestBodies(): unknown[] {
+function returnRequestBodies(): unknown[] {
   return fetchMock.mock.calls
     .filter(
       ([input, init]) =>
-        String(input).endsWith("/api/lists/list-1/books") && init?.method === "POST",
+        String(input).endsWith("/api/lists/list-1/books/return") && init?.method === "POST",
     )
     .map(([, init]) => JSON.parse(String(init?.body)));
 }
@@ -238,6 +234,15 @@ beforeEach(() => {
   respondToOverview = () => jsonResponse(makeListOverviewView());
   respondToRelated = () => jsonResponse({ lists: [] });
   respondToAddBooks = () => jsonResponse({ added: 2, bookCount: 2 });
+  respondToRemoval = removalReceipts;
+  respondToReturn = () =>
+    jsonResponse({ alreadyPresent: [], bookCount: 1, rejected: [], returned: [] });
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => "99999999-9999-4999-8999-999999999999",
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.reject(new Error("no refresh")),
+  });
   libraryTotal = 3;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -252,8 +257,14 @@ beforeEach(() => {
     if (url.includes("/related")) return Promise.resolve(respondToRelated());
     if (url.includes("/goal")) return Promise.resolve(new Response(null, { status: 204 }));
     if (url.includes("/position") && method === "PATCH") return Promise.resolve(respondToMove());
-    if (url.endsWith("/api/lists/list-1/books/remove") && method === "POST")
-      return Promise.resolve(jsonResponse({ bookCount: 0, removed: 2 }));
+    if (url.endsWith("/api/lists/list-1/books/remove") && method === "POST") {
+      const { bookIds } = z
+        .object({ bookIds: z.array(z.string()) })
+        .parse(JSON.parse(String(init?.body)));
+      return Promise.resolve(jsonResponse(respondToRemoval(bookIds)));
+    }
+    if (url.endsWith("/api/lists/list-1/books/return") && method === "POST")
+      return Promise.resolve(respondToReturn());
     if (url.endsWith("/api/lists/list-1/books") && method === "POST")
       return Promise.resolve(respondToAddBooks());
     if (url.includes("/api/lists") && method === "DELETE")
@@ -263,7 +274,22 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 
+function removalReceipts(bookIds: string[]) {
+  return {
+    bookCount: 0,
+    removed: bookIds.length,
+    removedItems: bookIds.map((bookId, index) => ({
+      bookId,
+      position: index + 1,
+      returnToken: `return-${bookId}`,
+    })),
+    unchanged: [],
+  };
+}
+
 afterEach(() => {
+  clearRecoveryFeedback();
+  toast.dismiss();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -335,7 +361,8 @@ describe("ListDetailsView", () => {
     ).toHaveLength(1);
   });
 
-  it("removes a book and offers an undo action through a toast", async () => {
+  it("removes a single book by id and offers a return naming its title", async () => {
+    renderWithProviders(<Toaster />);
     renderView([
       makeCustomListDetail({
         books: { items: [makeListBookView({ id: "b1", position: 1, title: "Перша" })] },
@@ -345,12 +372,11 @@ describe("ListDetailsView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Дії з книгою: Перша" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Прибрати зі списку" }));
 
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        "Книгу прибрано зі списку",
-        expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
-      ),
-    );
+    expect(await screen.findByText("Книгу прибрано зі списку")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Повернути книгу «Перша» до списку" }),
+    ).toHaveTextContent("Повернути");
+    expect(removeRequestBodies()).toEqual([{ bookIds: ["b1"] }]);
   });
 
   it("renders quick filter counts from quickCounts instead of the loaded books", () => {
@@ -938,8 +964,9 @@ describe("ListDetailsView bulk selection", () => {
     );
   });
 
-  it("reports a failed undo after the bulk remove has closed the selection bar", async () => {
-    respondToAddBooks = () => jsonResponse({ message: "boom" }, 500);
+  it("reports a failed return after the bulk remove has closed the selection bar", async () => {
+    respondToReturn = () => jsonResponse({ message: "boom" }, 500);
+    renderWithProviders(<Toaster />);
     renderTwoBookList({ hasMemory: true });
 
     await enterSelection();
@@ -951,92 +978,233 @@ describe("ListDetailsView bulk selection", () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        "2 книги прибрано зі списку",
-        expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
-      ),
-    );
+    expect(await screen.findByText("2 книги прибрано зі списку")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Масові дії" })).not.toBeInTheDocument(),
     );
-    expect(toast.error).not.toHaveBeenCalled();
 
-    pressUndoOnLastToast();
+    await userEvent.click(screen.getByRole("button", { name: "Повернути 2 книги до списку" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Щось пішло не так"));
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
   });
 });
 
-describe("ListDetailsView undo after removal", () => {
-  function renderThreeBookList() {
+describe("ListDetailsView return after removal", () => {
+  const FIVE_TITLES = ["Перша", "Друга", "Третя", "Четверта", "П’ята"] as const;
+
+  function renderListOf(titles: readonly string[]) {
     return renderView(
       [
         makeCustomListDetail({
-          bookCount: 3,
+          bookCount: titles.length,
           books: {
-            items: [
-              makeListBookView({ id: "b1", position: 1, title: "Перша" }),
-              makeListBookView({ id: "b2", position: 2, title: "Друга" }),
-              makeListBookView({ id: "b3", position: 3, title: "Третя" }),
-            ],
-            totalCount: 3,
+            items: titles.map((title, index) =>
+              makeListBookView({ id: `b${index + 1}`, position: index + 1, title }),
+            ),
+            totalCount: titles.length,
           },
-          quickCounts: quickCounts({ all: 3, not_started: 3 }),
+          quickCounts: quickCounts({ all: titles.length, not_started: titles.length }),
         }),
       ],
       { hasMemory: true },
     );
   }
 
-  async function waitForUndoToast() {
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ action: expect.objectContaining({ label: "Скасувати" }) }),
-      ),
+  async function removeSecondBookAndReturn() {
+    respondToRemoval = () => ({
+      bookCount: 2,
+      removed: 1,
+      removedItems: [{ bookId: "b2", position: 2, returnToken: "return-b2" }],
+      unchanged: [],
+    });
+    renderWithProviders(<Toaster />);
+    renderListOf(FIVE_TITLES.slice(0, 3));
+    await userEvent.click(screen.getByRole("button", { name: "Дії з книгою: Друга" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Прибрати зі списку" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Повернути книгу «Друга» до списку" }),
     );
   }
 
-  it("puts a removed book back at the position it held", async () => {
-    renderThreeBookList();
+  function returnResult(overrides: Record<string, unknown>) {
+    return jsonResponse({
+      alreadyPresent: [],
+      bookCount: 3,
+      rejected: [],
+      returned: [],
+      ...overrides,
+    });
+  }
 
-    await userEvent.click(screen.getByRole("button", { name: "Дії з книгою: Друга" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Прибрати зі списку" }));
-    await waitForUndoToast();
-    pressUndoOnLastToast();
-
-    await waitFor(() =>
-      expect(restoreRequestBodies()).toEqual([
-        { bookIds: ["b2"], positions: [{ bookId: "b2", position: 2 }] },
-      ]),
-    );
-  });
-
-  it("puts every bulk-removed book back at the position it held", async () => {
-    renderThreeBookList();
-
+  async function removeSelected(titles: readonly string[]) {
     await userEvent.click(screen.getByRole("button", { name: "Вибрати" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Третя»" }));
+    for (const title of titles) {
+      await userEvent.click(screen.getByRole("checkbox", { name: `Вибрати книгу «${title}»` }));
+    }
     await userEvent.click(
       within(screen.getByRole("region", { name: "Масові дії" })).getByRole("button", {
         name: "Прибрати зі списку",
       }),
     );
-    await waitForUndoToast();
-    pressUndoOnLastToast();
+  }
+
+  it("returns exactly the removed items with their tokens", async () => {
+    await removeSecondBookAndReturn();
 
     await waitFor(() =>
-      expect(restoreRequestBodies()).toEqual([
-        {
-          bookIds: ["b1", "b3"],
-          positions: [
-            { bookId: "b1", position: 1 },
-            { bookId: "b3", position: 3 },
-          ],
-        },
+      expect(returnRequestBodies()).toEqual([
+        { items: [{ bookId: "b2", returnToken: "return-b2" }] },
       ]),
     );
+  });
+
+  it("confirms the return without a position note when the book is back where it was", async () => {
+    respondToReturn = () => returnResult({ returned: [{ bookId: "b2", position: 2 }] });
+
+    await removeSecondBookAndReturn();
+
+    expect(await screen.findByText("Книгу повернуто до списку")).toBeInTheDocument();
+    expect(screen.queryByText(/Тепер вона на позиції/)).not.toBeInTheDocument();
+  });
+
+  it("names the new position when the list changed before the return", async () => {
+    respondToReturn = () => returnResult({ returned: [{ bookId: "b2", position: 1 }] });
+
+    await removeSecondBookAndReturn();
+
+    expect(await screen.findByText("Книгу повернуто до списку")).toBeInTheDocument();
+    expect(screen.getByText("Тепер вона на позиції 1, бо список змінився")).toBeInTheDocument();
+  });
+
+  it("says the book is already in the list when someone added it back meanwhile", async () => {
+    respondToReturn = () => returnResult({ alreadyPresent: [{ bookId: "b2" }] });
+
+    await removeSecondBookAndReturn();
+
+    expect(await screen.findByText("Книга вже є у списку")).toBeInTheDocument();
+  });
+
+  it.each(["expired", "stale", "consumed"])(
+    "says the book can no longer be returned when its token is %s",
+    async (reason) => {
+      respondToReturn = () => returnResult({ rejected: [{ bookId: "b2", reason }] });
+
+      await removeSecondBookAndReturn();
+
+      expect(await screen.findByText("Книгу вже не можна повернути")).toBeInTheDocument();
+    },
+  );
+
+  it("reports an unknown outcome when the return answers 500", async () => {
+    respondToReturn = () => jsonResponse({ message: "boom" }, 500);
+
+    await removeSecondBookAndReturn();
+
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
+  });
+
+  it("reports a partial bulk removal and keeps only the unavailable book selected", async () => {
+    respondToRemoval = () => ({
+      bookCount: 2,
+      removed: 3,
+      removedItems: ["b1", "b2", "b3"].map((bookId, index) => ({
+        bookId,
+        position: index + 1,
+        returnToken: `return-${bookId}`,
+      })),
+      unchanged: [
+        { bookId: "b4", reason: "already_absent" },
+        { bookId: "b5", reason: "unavailable" },
+      ],
+    });
+    renderWithProviders(<Toaster />);
+    renderListOf(FIVE_TITLES);
+
+    await removeSelected(FIVE_TITLES);
+
+    expect(await screen.findByText("Прибрано 3 з 5 книг")).toBeInTheDocument();
+    expect(await screen.findByText(/^Вибрано 1 із/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу «П’ята»" })).toBeChecked();
+  });
+
+  it("offers no return when the bulk removal removed nothing", async () => {
+    respondToRemoval = (bookIds) => ({
+      bookCount: 2,
+      removed: 0,
+      removedItems: [],
+      unchanged: bookIds.map((bookId) => ({ bookId, reason: "already_absent" })),
+    });
+    renderWithProviders(<Toaster />);
+    renderListOf(FIVE_TITLES.slice(0, 2));
+
+    await removeSelected(FIVE_TITLES.slice(0, 2));
+
+    expect(await screen.findByText("Жодної книги не прибрано")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Повернути/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("ListDetailsView focus after a single removal", () => {
+  const books = {
+    first: makeListBookView({ id: "b1", position: 1, title: "Перша" }),
+    second: makeListBookView({ id: "b2", position: 2, title: "Друга" }),
+  };
+
+  function actionsOf(title: string) {
+    return screen.getByRole("button", { name: `Дії з книгою: ${title}` });
+  }
+
+  function viewOf(items: ListBookView[]) {
+    return (
+      <NuqsTestingAdapter>
+        <ListDetailsView
+          id="list-1"
+          isFetching={false}
+          isRefreshing={false}
+          loadMoreState="none"
+          onLoadMore={vi.fn()}
+          pages={[makeCustomListDetail({ books: { items, totalCount: items.length } })]}
+        />
+      </NuqsTestingAdapter>
+    );
+  }
+
+  async function removeThroughMenu(title: string) {
+    await userEvent.click(actionsOf(title));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Прибрати зі списку" }));
+    await waitFor(() => expect(removeRequestBodies()).toHaveLength(1));
+    await waitFor(() => expect(actionsOf(title)).toHaveFocus());
+  }
+
+  afterEach(() => {
+    useListHeadingFocusStore.setState({ listId: null });
+  });
+
+  it("moves focus to the actions of the next book", async () => {
+    const view = renderWithProviders(viewOf([books.first, books.second]));
+
+    await removeThroughMenu("Перша");
+    view.rerender(viewOf([books.second]));
+
+    await waitFor(() => expect(actionsOf("Друга")).toHaveFocus());
+    expect(useListHeadingFocusStore.getState().listId).toBeNull();
+  });
+
+  it("moves focus to the actions of the previous book when the last one is removed", async () => {
+    const view = renderWithProviders(viewOf([books.first, books.second]));
+
+    await removeThroughMenu("Друга");
+    view.rerender(viewOf([books.first]));
+
+    await waitFor(() => expect(actionsOf("Перша")).toHaveFocus());
+  });
+
+  it("asks for the list heading when the only book is removed", async () => {
+    const view = renderWithProviders(viewOf([books.first]));
+
+    await removeThroughMenu("Перша");
+    view.rerender(viewOf([]));
+
+    await waitFor(() => expect(useListHeadingFocusStore.getState().listId).toBe("list-1"));
   });
 });

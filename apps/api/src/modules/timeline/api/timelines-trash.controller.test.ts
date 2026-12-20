@@ -226,6 +226,7 @@ describe("timeline names while trashed", () => {
     const res = await authed("post", `/api/timelines/${timelineId}/restore`, accessToken);
 
     expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("timeline_duplicate_name");
   });
 });
 
@@ -252,5 +253,171 @@ describe("timeline trash tenant isolation", () => {
     expect(
       await prisma.bookTimeline.findUniqueOrThrow({ where: { id: timelineId } }),
     ).toMatchObject({ deletedAt: expect.any(Date) });
+  });
+});
+
+const MISSING_TIMELINE_ID = "99999999-9999-4999-8999-999999999999";
+
+function restoreTimeline(token: string, timelineId: string): request.Test {
+  return authed("post", `/api/timelines/${timelineId}/restore`, token);
+}
+
+async function trashTimeline(token: string, timelineId: string): Promise<string> {
+  const res = await authed("delete", `/api/timelines/${timelineId}`, token);
+  expect(res.status).toBe(HttpStatus.OK);
+  return res.body.deletedAt;
+}
+
+describe("POST /api/timelines/:timelineId/restore with expectedDeletedAt", () => {
+  it("restores the timeline deleted at exactly that time", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, timelineId } = await createBookWithTimeline(accessToken, "Stamped");
+    const deletedAt = await trashTimeline(accessToken, timelineId);
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.NO_CONTENT);
+    const listing = await authed("get", `/api/books/${bookId}/timelines`, accessToken);
+    expect(listing.body.timelines.map((line: { id: string }) => line.id)).toContain(timelineId);
+  });
+
+  it("answers a missing and a foreign timeline with the same 404 unavailable", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const { timelineId } = await createBookWithTimeline(owner.accessToken, "Private");
+    const deletedAt = await trashTimeline(owner.accessToken, timelineId);
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+
+    const foreign = await restoreTimeline(stranger.accessToken, timelineId).query({
+      expectedDeletedAt: deletedAt,
+    });
+    const missing = await restoreTimeline(stranger.accessToken, MISSING_TIMELINE_ID).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(foreign.status).toBe(HttpStatus.NOT_FOUND);
+    expect(foreign.body.code).toBe("trash_restore_unavailable");
+    expect(missing.status).toBe(HttpStatus.NOT_FOUND);
+    expect({ code: missing.body.code, message: missing.body.message }).toEqual({
+      code: foreign.body.code,
+      message: foreign.body.message,
+    });
+  });
+
+  it("returns 404 unavailable once the timeline has been purged", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { timelineId } = await createBookWithTimeline(accessToken, "Gone");
+    const deletedAt = await trashTimeline(accessToken, timelineId);
+    await backdateDeletion(timelineId, TRASH_RETENTION.days + 1);
+    await lifecycleService.purge({ timelineId, userId });
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("trash_restore_unavailable");
+  });
+
+  it("returns 409 already active when the timeline was restored in the meantime", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { timelineId } = await createBookWithTimeline(accessToken, "Twice");
+    const deletedAt = await trashTimeline(accessToken, timelineId);
+    await restoreTimeline(accessToken, timelineId).expect(HttpStatus.NO_CONTENT);
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_already_active");
+  });
+
+  it("returns 409 stale and keeps the timeline trashed when it was deleted again later", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { timelineId } = await createBookWithTimeline(accessToken, "Again");
+    const firstDeletedAt = await trashTimeline(accessToken, timelineId);
+    await restoreTimeline(accessToken, timelineId).expect(HttpStatus.NO_CONTENT);
+    const secondDeletedAt = await trashTimeline(accessToken, timelineId);
+    expect(secondDeletedAt).not.toBe(firstDeletedAt);
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: firstDeletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_stale");
+    const trash = await authed("get", "/api/timelines/trash", accessToken);
+    expect(trash.body.totalCount).toBe(1);
+  });
+
+  it("returns 409 parent inactive when the timeline's book is in the trash", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, timelineId } = await createBookWithTimeline(accessToken, "Orphaned");
+    const deletedAt = await trashTimeline(accessToken, timelineId);
+    await authed("delete", `/api/books/${bookId}`, accessToken).expect(HttpStatus.OK);
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_parent_inactive");
+  });
+
+  it("rejects a malformed stamp with 400", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { timelineId } = await createBookWithTimeline(accessToken, "Malformed");
+    await trashTimeline(accessToken, timelineId);
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: "2026-13-45",
+    });
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+  });
+
+  it("keeps the timeline_duplicate_name code when a stamped restore hits a taken name", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, timelineId } = await createBookWithTimeline(accessToken, "Contested");
+    const deletedAt = await trashTimeline(accessToken, timelineId);
+    await authed("post", `/api/books/${bookId}/timelines`, accessToken)
+      .send({ name: "Contested" })
+      .expect(HttpStatus.CREATED);
+
+    const res = await restoreTimeline(accessToken, timelineId).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("timeline_duplicate_name");
+  });
+});
+
+describe("restoring a timeline whose events were moved away on delete", () => {
+  it("brings the line back empty and leaves the moved events on the target", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, timelineId } = await createBookWithTimeline(accessToken, "Source");
+    const target = await authed("post", `/api/books/${bookId}/timelines`, accessToken).send({
+      name: "Target",
+    });
+    expect(target.status).toBe(HttpStatus.CREATED);
+    await authed("post", `/api/books/${bookId}/timeline-events`, accessToken)
+      .send({ timelineId, title: "The duel" })
+      .expect(HttpStatus.CREATED);
+
+    await authed("delete", `/api/timelines/${timelineId}`, accessToken)
+      .query({ strategy: "move", targetTimelineId: target.body.id })
+      .expect(HttpStatus.OK);
+    await restoreTimeline(accessToken, timelineId).expect(HttpStatus.NO_CONTENT);
+
+    const listing = await authed("get", `/api/books/${bookId}/timelines`, accessToken);
+    expect(listing.body.timelines.map((line: { id: string }) => line.id)).toContain(timelineId);
+    expect(await prisma.bookTimelineEvent.count({ where: { timelineId } })).toBe(0);
+    expect(await prisma.bookTimelineEvent.count({ where: { timelineId: target.body.id } })).toBe(1);
   });
 });

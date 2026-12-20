@@ -7,12 +7,22 @@ import { charactersControllerRestore } from "@/shared/api/generated/endpoints/ch
 
 import { characterChangeEffects } from "./character-change-effects";
 
+export type RestoreCharacterInput = {
+  characterId: string;
+  expectedDeletedAt?: string;
+};
+
 export function useRestoreCharacter() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (characterId: string): Promise<CharacterDetailsView> =>
-      CharacterDetailsViewSchema.parse(await charactersControllerRestore(characterId)),
+    mutationFn: async ({
+      characterId,
+      expectedDeletedAt,
+    }: RestoreCharacterInput): Promise<CharacterDetailsView> =>
+      CharacterDetailsViewSchema.parse(
+        await charactersControllerRestore(characterId, { expectedDeletedAt }),
+      ),
     onSuccess: () => {
       void characterChangeEffects.charactersChanged(queryClient, { change: "restored" });
     },

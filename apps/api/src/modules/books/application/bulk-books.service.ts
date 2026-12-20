@@ -20,7 +20,6 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError } from "../../../core/exceptions/errors.js";
-import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { ListsService } from "../../lists/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
@@ -31,7 +30,6 @@ import { decideBulkReadingChange } from "../domain/bulk-reading-decision.js";
 import { buildProgressEvent } from "../domain/reading-progress-event.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
 import { BulkBooksRepository } from "../infrastructure/bulk-books.repository.js";
-import { BookPurgeScheduler } from "./book-purge.scheduler.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
 
 const DEFAULT_QUEUE_PRIORITY: QueuePriority = "normal";
@@ -44,7 +42,6 @@ export class BulkBooksService {
     private readonly bulkBooksRepository: BulkBooksRepository,
     private readonly tagsService: TagsService,
     private readonly listsService: ListsService,
-    private readonly purgeScheduler: BookPurgeScheduler,
     private readonly transactionRunner: TransactionRunner,
     private readonly readingGoalSyncService: ReadingGoalSyncService,
     private readonly booksRepository: BooksRepository,
@@ -141,25 +138,6 @@ export class BulkBooksService {
       );
     });
     return { affected };
-  }
-
-  async delete({
-    input,
-    userId,
-  }: {
-    input: BulkBookIds;
-    userId: string;
-  }): Promise<BulkActionResult> {
-    const deletedIds = await this.transactionRunner.run(async (tx) => {
-      const softDeleted = await this.bulkBooksRepository.softDelete(
-        { bookIds: input.bookIds, stamp: TRASH_RETENTION.stamp(), userId },
-        tx,
-      );
-      await this.readingGoalSyncService.syncBooks({ bookIds: softDeleted, client: tx, userId });
-      return softDeleted;
-    });
-    await this.purgeScheduler.scheduleMany({ bookIds: deletedIds, userId });
-    return { affected: deletedIds.length };
   }
 
   async setFavorite({

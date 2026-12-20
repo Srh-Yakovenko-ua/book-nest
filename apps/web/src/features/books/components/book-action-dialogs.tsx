@@ -8,16 +8,13 @@ import type {
   ReadingStatus,
 } from "@app/shared";
 
-import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { assertNever } from "@/lib/assert-never";
 
-import type {
-  BookActionTarget,
-  LibraryActions,
-  PendingBookAction,
-} from "../model/book-card-actions";
+import type { LibraryActions, PendingBookAction } from "../model/book-card-actions";
+import type { QueueSetting } from "../model/queue-priority";
+import type { KnownBook } from "./delete-books-dialog";
 
 import { bulkActionOutcome, isSelectionTarget, targetBookIds } from "../model/book-card-actions";
 import { BookListDialog } from "./book-list-dialog";
@@ -27,11 +24,13 @@ import { BookReadingStatusDialog } from "./book-reading-status-dialog";
 import { BookTagsDialog } from "./book-tags-dialog";
 import { BulkOwnershipStatusDialog } from "./bulk-ownership-status-dialog";
 import { DeleteBookDialog } from "./delete-book-dialog";
+import { DeleteBooksDialog } from "./delete-books-dialog";
 import { QueueRemovalConfirmDialog } from "./queue-removal-confirm-dialog";
 import { SingleBookQueueDialog, SingleBookReadingDialog } from "./single-book-action-dialogs";
 
 type BookActionDialogsProps = {
   actions: LibraryActions;
+  knownBooks: ReadonlyMap<string, KnownBook>;
   knownOwnership: ReadonlyMap<string, OwnershipStatus>;
   onClearSelection: () => void;
   onClose: () => void;
@@ -42,6 +41,7 @@ type RunOnTarget = (bookIds: readonly string[]) => Promise<BulkActionResult>;
 
 export function BookActionDialogs({
   actions,
+  knownBooks,
   knownOwnership,
   onClearSelection,
   onClose,
@@ -80,11 +80,26 @@ export function BookActionDialogs({
 
   switch (pending.type) {
     case "delete":
+      if (target.kind === "single") {
+        return (
+          <DeleteBookDialog
+            book={{
+              id: target.bookId,
+              inReadingQueue: knownBooks.get(target.bookId)?.isInReadingQueue === true,
+              title: target.title,
+            }}
+            onDeleted={clearProcessedSelection}
+            onOpenChange={closeOnDismiss}
+            open
+          />
+        );
+      }
       return (
-        <PendingDeleteDialog
+        <DeleteBooksDialog
+          bookIds={target.bookIds}
+          knownBooks={knownBooks}
           onClose={onClose}
-          onConfirm={() => apply(actions.onDelete)}
-          target={target}
+          onConfirm={actions.onDelete}
         />
       );
     case "list":
@@ -137,11 +152,13 @@ export function BookActionDialogs({
         />
       );
     case "queueRemoval": {
+      const { settingsLoss } = pending;
       const { bookId } = pending.target;
       return (
         <PendingQueueRemovalDialog
+          loss={settingsLoss}
           onClose={onClose}
-          onConfirm={() => actions.onRemoveFromQueue(bookId)}
+          onConfirm={() => actions.onRemoveFromQueue({ bookId, settingsLoss })}
         />
       );
     }
@@ -197,51 +214,12 @@ function knownSourceStatuses({
   return statuses;
 }
 
-function PendingDeleteDialog({
-  onClose,
-  onConfirm,
-  target,
-}: {
-  onClose: () => void;
-  onConfirm: () => Promise<void>;
-  target: BookActionTarget;
-}) {
-  const t = useTranslations("books.library.bulk");
-  const tConfirm = useTranslations("books.deleteConfirm");
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  const description =
-    target.kind === "single"
-      ? tConfirm("description", { title: target.title })
-      : t("deleteDescription", { count: target.bookIds.length });
-
-  return (
-    <DeleteBookDialog
-      cancelLabel={tConfirm("cancel")}
-      confirmLabel={tConfirm("confirm")}
-      deletingLabel={tConfirm("deleting")}
-      description={description}
-      isDeleting={isDeleting}
-      onConfirm={() => {
-        setIsDeleting(true);
-        void onConfirm()
-          .then(() => onClose())
-          .catch(() => {})
-          .finally(() => setIsDeleting(false));
-      }}
-      onOpenChange={(open) => {
-        if (!open && !isDeleting) onClose();
-      }}
-      open
-      title={target.kind === "single" ? tConfirm("title") : t("deleteTitle")}
-    />
-  );
-}
-
 function PendingQueueRemovalDialog({
+  loss,
   onClose,
   onConfirm,
 }: {
+  loss: readonly QueueSetting[];
   onClose: () => void;
   onConfirm: () => Promise<boolean>;
 }) {
@@ -251,6 +229,7 @@ function PendingQueueRemovalDialog({
   return (
     <QueueRemovalConfirmDialog
       isPending={isRemoving}
+      loss={loss}
       onCancel={() => {
         if (!removing.current) onClose();
       }}

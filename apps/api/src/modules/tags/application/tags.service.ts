@@ -10,7 +10,7 @@ import type {
   UpdateTagInput,
 } from "@app/shared";
 
-import { normalizeName, toTagView } from "@app/shared";
+import { normalizeName, TAG_ERROR_CODES, toTagView } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
@@ -18,6 +18,7 @@ import type { TagModel } from "../../../generated/prisma/models.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { fingerprintImpact } from "../../../core/impact-fingerprint.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
 import { toTagCatalogView } from "../domain/tag.mapper.js";
@@ -94,6 +95,35 @@ export class TagsService {
     }
   }
 
+  async deleteWithConsent({
+    expectedImpact,
+    tagId,
+    userId,
+  }: {
+    expectedImpact?: string;
+    tagId: string;
+    userId: string;
+  }): Promise<void> {
+    if (expectedImpact === undefined) {
+      await this.delete(userId, tagId);
+      return;
+    }
+    await this.transactionRunner.run(async (tx) => {
+      const locked = await this.tagsRepository.lockOwnedForDeletion({ tagId, userId }, tx);
+      if (!locked) {
+        throw new NotFoundError("Tag not found");
+      }
+      const preview = await this.assessDeletion({ tagId, userId }, tx);
+      if (preview.expectedImpact !== expectedImpact) {
+        throw new ConflictError("The tag deletion impact changed", {
+          code: TAG_ERROR_CODES.impactChanged,
+          details: { preview },
+        });
+      }
+      await this.tagsRepository.deleteOwned(userId, tagId, tx);
+    });
+  }
+
   async deletionPreview({
     tagId,
     userId,
@@ -105,7 +135,7 @@ export class TagsService {
     if (tag === null) {
       throw new NotFoundError("Tag not found");
     }
-    return this.tagsRepository.countLinks({ tagId: tag.id, userId });
+    return this.assessDeletion({ tagId: tag.id, userId });
   }
 
   async resolveOrCreateMany(
@@ -170,6 +200,14 @@ export class TagsService {
         toError: () => new ConflictError(TAG_ALREADY_EXISTS_MESSAGE),
       });
     }
+  }
+
+  private async assessDeletion(
+    { tagId, userId }: { tagId: string; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<TagDeletionPreviewView> {
+    const links = await this.tagsRepository.countLinks({ tagId, userId }, client);
+    return { ...links, expectedImpact: fingerprintImpact(links) };
   }
 
   private async buildUpdateData({

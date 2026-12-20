@@ -133,6 +133,13 @@ export class ListsRepository {
     );
   }
 
+  async acquireMembershipLock(
+    { listId }: { listId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await acquireAdvisoryLock({ classId: ADVISORY_LOCK_CLASS.listMembership, key: listId }, client);
+  }
+
   async copyItems(
     { sourceListId, targetListId }: { sourceListId: string; targetListId: string },
     client: Prisma.TransactionClient = this.prisma,
@@ -209,7 +216,7 @@ export class ListsRepository {
     });
   }
 
-  findForPurge({
+  findDeletionState({
     listId,
     userId,
   }: {
@@ -222,8 +229,21 @@ export class ListsRepository {
     });
   }
 
-  findOwnedById({ id, userId }: { id: string; userId: string }): Promise<Nullable<BookListModel>> {
-    return this.prisma.bookList.findFirst({ where: { ...SOFT_DELETE_SCOPE.active, id, userId } });
+  findForPurge(
+    { listId, userId }: { listId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<{ deletedAt: Nullable<Date> }>> {
+    return client.bookList.findFirst({
+      select: { deletedAt: true },
+      where: { id: listId, userId },
+    });
+  }
+
+  findOwnedById(
+    { id, userId }: { id: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<BookListModel>> {
+    return client.bookList.findFirst({ where: { ...SOFT_DELETE_SCOPE.active, id, userId } });
   }
 
   findOwnedByIds(
@@ -266,16 +286,11 @@ export class ListsRepository {
     });
   }
 
-  async hardDeleteIfTrashed({
-    listId,
-    now,
-    userId,
-  }: {
-    listId: string;
-    now: Date;
-    userId: string;
-  }): Promise<number> {
-    const purged = await this.prisma.bookList.deleteMany({
+  async hardDeleteIfTrashed(
+    { listId, now, userId }: { listId: string; now: Date; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const purged = await client.bookList.deleteMany({
       where: { ...SOFT_DELETE_SCOPE.overdue(now), id: listId, userId },
     });
     return purged.count;
@@ -300,10 +315,32 @@ export class ListsRepository {
     return rows.filter(isTrashed);
   }
 
-  async restore({ listId, userId }: { listId: string; userId: string }): Promise<number> {
-    const restored = await this.prisma.bookList.updateMany({
+  async markGoalSourcesPurged(
+    { listId, now, userId }: { listId: string; now: Date; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<number> {
+    const marked = await client.readingGoal.updateMany({
+      data: { sourceListPurgedAt: now },
+      where: { list: { ...SOFT_DELETE_SCOPE.overdue(now), userId }, listId, userId },
+    });
+    return marked.count;
+  }
+
+  async restore(
+    {
+      expectedDeletedAt,
+      listId,
+      userId,
+    }: { expectedDeletedAt?: Date; listId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const restored = await client.bookList.updateMany({
       data: SOFT_DELETE_SCOPE.restored,
-      where: { ...SOFT_DELETE_SCOPE.trashed, id: listId, userId },
+      where: {
+        ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt),
+        id: listId,
+        userId,
+      },
     });
     return restored.count;
   }
@@ -338,16 +375,11 @@ export class ListsRepository {
     });
   }
 
-  async softDelete({
-    listId,
-    stamp,
-    userId,
-  }: {
-    listId: string;
-    stamp: TrashStamp;
-    userId: string;
-  }): Promise<number> {
-    const deleted = await this.prisma.bookList.updateMany({
+  async softDelete(
+    { listId, stamp, userId }: { listId: string; stamp: TrashStamp; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const deleted = await client.bookList.updateMany({
       data: stamp,
       where: { ...SOFT_DELETE_SCOPE.active, id: listId, userId },
     });

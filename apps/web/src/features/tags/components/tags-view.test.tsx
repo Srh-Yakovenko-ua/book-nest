@@ -37,7 +37,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }));
 
 type RecordedRequest = {
@@ -96,7 +96,11 @@ const SUMMARY: TagsSummaryView = {
   usageDistribution: { booksOnly: 0, both: 1, charactersOnly: 0, unused: 1 },
 };
 
-const PREVIEW: TagDeletionPreviewView = { bookLinksCount: 3, characterLinksCount: 0 };
+const PREVIEW: TagDeletionPreviewView = {
+  bookLinksCount: 3,
+  characterLinksCount: 0,
+  expectedImpact: "tag-impact-1",
+};
 
 const translateResults = createTranslator({ locale: "uk", messages, namespace: "tags.results" });
 
@@ -595,12 +599,14 @@ describe("TagsView", () => {
       expect(confirm).toBeDisabled();
 
       expect(
-        await within(dialog).findByText(/Не вдалося перевірити, де використовується тег/),
+        await within(dialog).findByText(messages.common.confirmation.previewError),
       ).toBeInTheDocument();
       expect(confirm).toBeDisabled();
       expect(within(dialog).queryByText(/Буде прибрано/)).not.toBeInTheDocument();
 
-      await userEvent.click(within(dialog).getByRole("button", { name: "Спробувати знову" }));
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: messages.common.confirmation.retryPreview }),
+      );
 
       expect(
         await within(dialog).findByText("Буде прибрано звʼязки з 3 книгами"),
@@ -641,9 +647,14 @@ describe("TagsView", () => {
       expect(confirm).toBeDisabled();
 
       freshPreview.resolve(
-        new Response(JSON.stringify({ bookLinksCount: 1, characterLinksCount: 0 }), {
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            bookLinksCount: 1,
+            characterLinksCount: 0,
+            expectedImpact: "tag-impact-2",
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
       );
 
       expect(
@@ -672,7 +683,48 @@ describe("TagsView", () => {
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     });
 
-    it("keeps the dialog open with an error when deletion fails", async () => {
+    it("deletes with the impact the reader consented to", async () => {
+      mockTagsApi({
+        "DELETE /api/tags/tag-slow-burn": () =>
+          Promise.resolve(new Response(null, { status: 204 })),
+        "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
+      });
+      renderTags();
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+      const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
+      await waitFor(() => expect(confirm).toBeEnabled());
+
+      await userEvent.click(confirm);
+
+      await waitFor(() => expect(requestsTo("DELETE /api/tags/tag-slow-burn")).toHaveLength(1));
+      expect(
+        requestsTo("DELETE /api/tags/tag-slow-burn")[0]?.searchParams.get("expectedImpact"),
+      ).toBe("tag-impact-1");
+    });
+
+    it("keeps the dialog open with an inline error when the server rejects the delete", async () => {
+      mockTagsApi({
+        "DELETE /api/tags/tag-slow-burn": () =>
+          json({ code: "tag_not_found", message: "gone" }, 404),
+        "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
+      });
+      renderTags();
+
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+      const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      await userEvent.click(confirm);
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Не вдалося видалити тег. Спробуйте ще раз.",
+      );
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    });
+
+    it("closes and admits an unknown outcome when the server fails", async () => {
       mockTagsApi({
         "DELETE /api/tags/tag-slow-burn": failure(500),
         "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
@@ -685,11 +737,85 @@ describe("TagsView", () => {
       await waitFor(() => expect(confirm).toBeEnabled());
       await userEvent.click(confirm);
 
-      expect(
-        await within(dialog).findByText("Не вдалося видалити тег. Спробуйте ще раз."),
-      ).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(toast.warning).toHaveBeenCalledWith(
+        messages.common.outcome.unknownTitle,
+        expect.anything(),
+      );
       expect(toast.success).not.toHaveBeenCalled();
-      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    });
+
+    it("replaces the counts with the changed impact and warns inline without retrying", async () => {
+      mockTagsApi({
+        "DELETE /api/tags/tag-slow-burn": () =>
+          json(
+            {
+              code: "tag_impact_changed",
+              details: {
+                preview: {
+                  bookLinksCount: 2,
+                  characterLinksCount: 1,
+                  expectedImpact: "tag-impact-2",
+                },
+              },
+              message: "changed",
+            },
+            409,
+          ),
+        "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
+      });
+      renderTags();
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+      await within(dialog).findByText("Буде прибрано звʼязки з 3 книгами");
+
+      await userEvent.click(within(dialog).getByRole("button", { name: "Видалити тег" }));
+
+      expect(
+        await within(dialog).findByText("Буде прибрано звʼязки з 2 книгами"),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByText("Буде прибрано звʼязок із 1 персонажем")).toBeInTheDocument();
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        messages.tags.deleteDialog.impactChanged,
+      );
+      expect(requestsTo("DELETE /api/tags/tag-slow-burn")).toHaveLength(1);
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it("consents to the changed impact on the next confirmation", async () => {
+      mockTagsApi({
+        "DELETE /api/tags/tag-slow-burn": () =>
+          requestsTo("DELETE /api/tags/tag-slow-burn").length === 1
+            ? json(
+                {
+                  code: "tag_impact_changed",
+                  details: {
+                    preview: {
+                      bookLinksCount: 2,
+                      characterLinksCount: 1,
+                      expectedImpact: "tag-impact-2",
+                    },
+                  },
+                  message: "changed",
+                },
+                409,
+              )
+            : Promise.resolve(new Response(null, { status: 204 })),
+        "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
+      });
+      renderTags();
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+      await within(dialog).findByText("Буде прибрано звʼязки з 3 книгами");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Видалити тег" }));
+      await within(dialog).findByText("Буде прибрано звʼязки з 2 книгами");
+
+      await userEvent.click(within(dialog).getByRole("button", { name: "Видалити тег" }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Тег видалено"));
+      expect(
+        requestsTo("DELETE /api/tags/tag-slow-burn")[1]?.searchParams.get("expectedImpact"),
+      ).toBe("tag-impact-2");
     });
   });
 });
@@ -1716,7 +1842,7 @@ describe("TagsView actions menu focus", () => {
     await openTagAction("slow burn", "Видалити тег");
 
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(
-      deleteCopy.description,
+      deleteCopy.scope.replace("{name}", "slow burn"),
     );
   });
 
@@ -1736,7 +1862,9 @@ describe("TagsView actions menu focus", () => {
 
     await openTagAction("found family", "Видалити тег");
     const dialog = await screen.findByRole("alertdialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: deleteCopy.cancel }));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
 
     await waitFor(() => expect(menuTrigger("found family")).toHaveFocus());
     expect(requestsTo("DELETE /api/tags/tag-found-family")).toHaveLength(0);

@@ -10,6 +10,7 @@ import { queryClientWrapper } from "@/test-query-cache";
 
 import { makeReadingGoalView } from "../model/reading-goals.fixtures";
 import { goalKeys } from "./goal-keys";
+import { useArchiveGoal } from "./use-archive-goal";
 import { useDeleteGoal } from "./use-delete-goal";
 import { useUpdateGoal } from "./use-update-goal";
 
@@ -81,6 +82,52 @@ describe("goal cache freshness", () => {
     expect(isInvalidated(client, SEEDED_KEYS.catalog)).toBe(true);
     expect(isInvalidated(client, SEEDED_KEYS.overview)).toBe(true);
     expect(isInvalidated(client, SEEDED_KEYS.forList)).toBe(true);
+  });
+
+  it("refreshes the goal detail and catalog when a delete outcome is unknown", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "boom" }, 503));
+    const client = seededClient();
+
+    const { result } = renderHook(() => useDeleteGoal(), { wrapper: queryClientWrapper(client) });
+    result.current.mutate({ goalId: GOAL_ID });
+
+    await waitFor(() => expect(isInvalidated(client, SEEDED_KEYS.detail)).toBe(true));
+    expect(isInvalidated(client, SEEDED_KEYS.catalog)).toBe(true);
+    expect(isInvalidated(client, SEEDED_KEYS.overview)).toBe(true);
+  });
+
+  it("leaves goal views alone when the server rejects the delete", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "conflict" }, 409));
+    const client = seededClient();
+
+    const { result } = renderHook(() => useDeleteGoal(), { wrapper: queryClientWrapper(client) });
+    result.current.mutate({ goalId: GOAL_ID });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(isInvalidated(client, SEEDED_KEYS.detail)).toBe(false);
+    expect(isInvalidated(client, SEEDED_KEYS.catalog)).toBe(false);
+  });
+
+  it("refreshes the goal detail and catalog when an archive outcome is unknown", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const client = seededClient();
+
+    const { result } = renderHook(() => useArchiveGoal(), { wrapper: queryClientWrapper(client) });
+    result.current.mutate({ goalId: GOAL_ID });
+
+    await waitFor(() => expect(isInvalidated(client, SEEDED_KEYS.detail)).toBe(true));
+    expect(isInvalidated(client, SEEDED_KEYS.catalog)).toBe(true);
+  });
+
+  it("leaves goal views alone when the server rejects the archive", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "conflict" }, 409));
+    const client = seededClient();
+
+    const { result } = renderHook(() => useArchiveGoal(), { wrapper: queryClientWrapper(client) });
+    result.current.mutate({ goalId: GOAL_ID });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(isInvalidated(client, SEEDED_KEYS.detail)).toBe(false);
   });
 
   it("refreshes goal views after a reading-status change", async () => {

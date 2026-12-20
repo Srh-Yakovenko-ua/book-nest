@@ -5,6 +5,8 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { RemoveBooksFromListResultDtoRemovedItemsItem } from "./removeBooksFromListResultDtoRemovedItemsItem";
+import type { RemoveBooksFromListResultDtoUnchangedItem } from "./removeBooksFromListResultDtoUnchangedItem";
 
 export interface RemoveBooksFromListResultDto {
   /**
@@ -17,4 +19,6 @@ export interface RemoveBooksFromListResultDto {
    * @maximum 9007199254740991
    */
   removed: number;
+  removedItems: RemoveBooksFromListResultDtoRemovedItemsItem[];
+  unchanged: RemoveBooksFromListResultDtoUnchangedItem[];
 }

@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,10 +18,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { classifyMutationError } from "@/lib/api-errors";
 import { copyText } from "@/lib/copy-text";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useDeleteQuote, useUpdateQuote } from "../../api/use-quote-mutations";
+import { useQuoteDeletionFeedback } from "../../model/use-quote-deletion-feedback";
 import { DeleteQuoteDialog } from "../delete-quote-dialog";
 import { QuoteDialog } from "../quote-dialog";
 
@@ -36,15 +41,18 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
   const tCopy = useTranslations("quotes.copy");
   const tDelete = useTranslations("quotes.delete");
   const tFavorite = useTranslations("quotes.favorite");
+  const tCommon = useTranslations("common");
 
   const [isEditOpen, setEditOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
+  const [deleteRejected, setDeleteRejected] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const isDeleteSubmittingRef = useRef(false);
   const deletedFocusTargetRef = useRef<Nullable<Element>>(null);
   const hiddenReasonId = useId();
   const updateQuote = useUpdateQuote();
   const deleteQuote = useDeleteQuote();
+  const deletionFeedback = useQuoteDeletionFeedback();
 
   const favoriteLabel = quote.isFavorite ? tFavorite("remove") : tFavorite("add");
 
@@ -68,26 +76,36 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
     toast.error(tCopy("error"));
   }
 
-  function removeQuote() {
+  async function removeQuote() {
     if (isDeleteSubmittingRef.current) return;
     isDeleteSubmittingRef.current = true;
     deletedFocusTargetRef.current =
       neighbourQuoteControl(menuTriggerRef.current) ??
       quoteCollectionFocusAnchor(menuTriggerRef.current);
-    deleteQuote.mutate(
-      { bookId: quote.bookId, quoteId: quote.id },
-      {
-        onError: () => {
-          deletedFocusTargetRef.current = null;
-          isDeleteSubmittingRef.current = false;
-          toast.error(tDelete("error"));
-        },
-        onSuccess: () => {
-          setDeleteOpen(false);
-          toast.success(tDelete("success"));
-        },
-      },
-    );
+    setDeleteRejected(false);
+    try {
+      const receipt = await deleteQuote.mutateAsync({ bookId: quote.bookId, quoteId: quote.id });
+      deletionFeedback.announceQuoteDeleted({ bookId: quote.bookId, receipt });
+      setDeleteOpen(false);
+    } catch (error) {
+      deletedFocusTargetRef.current = null;
+      isDeleteSubmittingRef.current = false;
+      if (classifyMutationError(error).kind === "rejected") {
+        setDeleteRejected(true);
+        return;
+      }
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
+      setDeleteOpen(false);
+    }
+  }
+
+  function deletePhase(): ConfirmationPhase {
+    if (deleteQuote.isPending) return { kind: "pending" };
+    if (deleteRejected) return { kind: "error", message: tDelete("error") };
+    return { kind: "ready" };
   }
 
   function returnFocusToMenuTrigger(event: Event) {
@@ -179,11 +197,15 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
       />
 
       <DeleteQuoteDialog
-        isPending={deleteQuote.isPending}
         onCloseAutoFocus={returnFocusAfterDeleteDialog}
         onConfirm={removeQuote}
-        onOpenChange={setDeleteOpen}
+        onOpenChange={(open) => {
+          if (!open && deleteQuote.isPending) return;
+          if (!open) setDeleteRejected(false);
+          setDeleteOpen(open);
+        }}
         open={isDeleteOpen}
+        phase={deletePhase()}
       />
     </div>
   );

@@ -2,6 +2,8 @@ import type {
   AddToReadingQueueInput,
   ReadingQueueItemView,
   ReadingQueueQuery,
+  ReadingQueueRemovalView,
+  ReadingQueueRemovedEntry,
   ReadingQueueSummaryView,
   ReadingQueueView,
   ReadingQueueVolumeSummaryView,
@@ -38,6 +40,8 @@ const CLOSED_BOOK_QUEUE_MESSAGE =
   "A finished or abandoned book cannot be added to the reading queue";
 const STALE_QUEUE_START_MESSAGE =
   "Only an unread book that is still in the reading queue can be started from the queue";
+const STALE_QUEUE_RETURN_MESSAGE =
+  "The book's reading queue placement changed after it was removed, so it cannot be returned";
 
 @Injectable()
 export class ReadingQueueService {
@@ -73,6 +77,12 @@ export class ReadingQueueService {
           code: READING_QUEUE_ERROR_CODES.CLOSED_STATUS,
         });
       }
+      const isGuardedReturn = input.expectedGuardVersion !== undefined;
+      if (isGuardedReturn && slot.queueGeneration !== input.expectedGuardVersion) {
+        throw new ConflictError(STALE_QUEUE_RETURN_MESSAGE, {
+          code: READING_QUEUE_ERROR_CODES.RETURN_STALE,
+        });
+      }
 
       const count = await this.readingQueueRepository.count(userId, tx);
       const maxPosition = await this.bookAccess.maxQueuePosition({ client: tx, userId });
@@ -80,7 +90,9 @@ export class ReadingQueueService {
         count,
         maxPosition,
         placement: input.placement,
-        position: input.position,
+        position: isGuardedReturn
+          ? clampToQueueLength({ count, position: input.position })
+          : input.position,
       });
       if (!result.ok) {
         throw new ValidationError(result.message);
@@ -109,25 +121,32 @@ export class ReadingQueueService {
     return { count: items.length, items, totalCount, totalPagesCount };
   }
 
-  async removeFromQueue(userId: string, bookId: string): Promise<ReadingQueueView> {
+  async removeFromQueue(userId: string, bookId: string): Promise<ReadingQueueRemovalView> {
     await this.bookAccess.findOwnedByIdOrThrow({ bookId, userId });
 
-    await this.transactionRunner.run(async (tx) => {
-      await this.readingQueueRepository.acquireUserQueueLock(userId, tx);
+    const removed = await this.transactionRunner.run(
+      async (tx): Promise<ReadingQueueRemovedEntry> => {
+        await this.readingQueueRepository.acquireUserQueueLock(userId, tx);
 
-      const removedPosition = await this.readingQueueRepository.findQueuePosition(
-        userId,
-        bookId,
-        tx,
-      );
-      if (removedPosition === null) {
-        throw new NotFoundError(NOT_IN_QUEUE_MESSAGE);
-      }
-      await this.readingQueueRepository.clearPosition(userId, bookId, tx);
-      await this.readingQueueRepository.shiftUpAfter(userId, removedPosition, tx);
-    });
+        const removedPosition = await this.readingQueueRepository.findQueuePosition(
+          userId,
+          bookId,
+          tx,
+        );
+        if (removedPosition === null) {
+          throw new NotFoundError(NOT_IN_QUEUE_MESSAGE);
+        }
+        const guardVersion = await this.readingQueueRepository.clearPosition(userId, bookId, tx);
+        if (guardVersion === null) {
+          throw new NotFoundError(NOT_IN_QUEUE_MESSAGE);
+        }
+        await this.readingQueueRepository.shiftUpAfter(userId, removedPosition, tx);
+        return { bookId, guardVersion, previousPosition: removedPosition };
+      },
+    );
 
-    return this.getQueue(userId);
+    const queue = await this.getQueue(userId);
+    return { ...queue, removed };
   }
 
   async reorder(userId: string, input: ReorderReadingQueueInput): Promise<ReadingQueueView> {
@@ -212,4 +231,14 @@ export class ReadingQueueService {
 
     return computeQueueVolume({ paceRow, rows, today });
   }
+}
+
+function clampToQueueLength({
+  count,
+  position,
+}: {
+  count: number;
+  position: number | undefined;
+}): number | undefined {
+  return position === undefined ? undefined : Math.min(position, count + 1);
 }

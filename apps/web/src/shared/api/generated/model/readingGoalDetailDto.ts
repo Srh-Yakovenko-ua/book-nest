@@ -15,6 +15,7 @@ import type { ReadingGoalDetailDtoRemainingBooksItem } from "./readingGoalDetail
 import type { ReadingGoalDetailDtoResult } from "./readingGoalDetailDtoResult";
 import type { ReadingGoalDetailDtoRiskLevel } from "./readingGoalDetailDtoRiskLevel";
 import type { ReadingGoalDetailDtoRiskReasonsItem } from "./readingGoalDetailDtoRiskReasonsItem";
+import type { ReadingGoalDetailDtoSourceListState } from "./readingGoalDetailDtoSourceListState";
 import type { ReadingGoalDetailDtoStatus } from "./readingGoalDetailDtoStatus";
 
 export interface ReadingGoalDetailDto {
@@ -55,6 +56,7 @@ export interface ReadingGoalDetailDto {
   name: string | null;
   /** @nullable */
   result: ReadingGoalDetailDtoResult;
+  sourceListState?: ReadingGoalDetailDtoSourceListState;
   status: ReadingGoalDetailDtoStatus;
   /**
    * @maximum 9007199254740991
@@ -140,8 +142,9 @@ export interface ReadingGoalDetailDto {
   /**
    * @minimum 0
    * @maximum 9007199254740991
+   * @nullable
    */
-  listBookCount: number;
+  listBookCount: number | null;
   remainingBooks: ReadingGoalDetailDtoRemainingBooksItem[];
   /**
    * @minimum 0

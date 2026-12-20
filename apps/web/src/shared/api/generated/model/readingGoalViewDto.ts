@@ -7,6 +7,7 @@
  */
 import type { ReadingGoalViewDtoList } from "./readingGoalViewDtoList";
 import type { ReadingGoalViewDtoResult } from "./readingGoalViewDtoResult";
+import type { ReadingGoalViewDtoSourceListState } from "./readingGoalViewDtoSourceListState";
 import type { ReadingGoalViewDtoStatus } from "./readingGoalViewDtoStatus";
 
 export interface ReadingGoalViewDto {
@@ -47,6 +48,7 @@ export interface ReadingGoalViewDto {
   name: string | null;
   /** @nullable */
   result: ReadingGoalViewDtoResult;
+  sourceListState?: ReadingGoalViewDtoSourceListState;
   status: ReadingGoalViewDtoStatus;
   /**
    * @maximum 9007199254740991

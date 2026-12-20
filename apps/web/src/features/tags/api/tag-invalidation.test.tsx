@@ -3,8 +3,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bookKeys } from "@/features/books/api/book-keys";
 import { useBulkAddTags, useDeleteBook } from "@/features/books/api/use-book-actions";
 import { useUpdateBook } from "@/features/books/api/use-update-book";
+import { characterKeys } from "@/features/characters/api/character-keys";
 import { useSoftDeleteCharacter } from "@/features/characters/api/use-soft-delete-character";
 import { useUpdateBookCharacter } from "@/features/characters/api/use-update-book-character";
 import {
@@ -12,6 +14,7 @@ import {
   makeDeletionResult,
 } from "@/features/characters/model/characters.fixtures";
 import { genresKeys } from "@/features/genres/api/genres-keys";
+import { seriesKeys } from "@/features/series/api/series-keys";
 import { queryClientWrapper } from "@/test-query-cache";
 
 import { tagsKeys } from "./tags-keys";
@@ -22,12 +25,19 @@ import { useUpdateTag } from "./use-update-tag";
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CHARACTER_ID = "11111111-1111-4111-8111-111111111111";
 const TAG_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const SERIES_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 const TAG_KEYS = {
   catalog: tagsKeys.catalog({ filter: "all", sort: "usage_count_desc" }),
   facets: tagsKeys.facets({}),
   picker: tagsKeys.picker(""),
   summary: tagsKeys.summary,
+} as const;
+
+const TAGGED_ENTITY_KEYS = {
+  book: bookKeys.detail(BOOK_ID),
+  character: characterKeys.search({}),
+  series: seriesKeys.detail(SERIES_ID),
 } as const;
 
 const INVALIDATED = {
@@ -68,7 +78,11 @@ afterEach(() => {
 
 describe("relationship mutations refresh the Tags page but not the picker", () => {
   it("refreshes catalog, facets and summary after deleting a book", async () => {
-    replyWith({});
+    replyWith({
+      bookId: BOOK_ID,
+      deletedAt: "2026-12-19T10:00:00.000Z",
+      purgeAt: "2027-01-18T10:00:00.000Z",
+    });
     const client = seededClient();
     const { result } = renderHook(() => useDeleteBook(), { wrapper: queryClientWrapper(client) });
 
@@ -102,7 +116,9 @@ describe("relationship mutations refresh the Tags page but not the picker", () =
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync(CHARACTER_ID));
+    await act(() =>
+      result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+    );
 
     expect(tagInvalidation(client)).toEqual(INVALIDATED.aggregatesOnly);
   });
@@ -176,9 +192,61 @@ describe("Tag metadata mutations", () => {
     const client = seededClient();
     const { result } = renderHook(() => useDeleteTag(), { wrapper: queryClientWrapper(client) });
 
-    await act(() => result.current.mutateAsync(TAG_ID));
+    await act(() => result.current.mutateAsync({ expectedImpact: "tag-impact-1", tagId: TAG_ID }));
 
     expect(tagInvalidation(client)).toEqual(INVALIDATED.everything);
+    expect(genreInvalidation(client)).toEqual([false, false, false, false]);
+  });
+
+  it("refresh the picker, aggregates and tagged entities but never Genres after a delete fails with a 500", async () => {
+    replyWith({ message: "Internal server error" }, 500);
+    const client = seededClient();
+    const { result } = renderHook(() => useDeleteTag(), { wrapper: queryClientWrapper(client) });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({ expectedImpact: "tag-impact-1", tagId: TAG_ID }),
+      ).rejects.toMatchObject({ status: 500 }),
+    );
+
+    expect(tagInvalidation(client)).toEqual(INVALIDATED.everything);
+    expect(taggedEntityInvalidation(client)).toEqual({ book: true, character: true, series: true });
+    expect(genreInvalidation(client)).toEqual([false, false, false, false]);
+  });
+
+  it("refresh the picker, aggregates and tagged entities but never Genres after a delete hits a network error", async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+    const client = seededClient();
+    const { result } = renderHook(() => useDeleteTag(), { wrapper: queryClientWrapper(client) });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({ expectedImpact: "tag-impact-1", tagId: TAG_ID }),
+      ).rejects.toThrow("Failed to fetch"),
+    );
+
+    expect(tagInvalidation(client)).toEqual(INVALIDATED.everything);
+    expect(taggedEntityInvalidation(client)).toEqual({ book: true, character: true, series: true });
+    expect(genreInvalidation(client)).toEqual([false, false, false, false]);
+  });
+
+  it("refresh nothing after a delete is rejected with a 404 that is not an impact change", async () => {
+    replyWith({ code: "tag_not_found", message: "Tag not found" }, 404);
+    const client = seededClient();
+    const { result } = renderHook(() => useDeleteTag(), { wrapper: queryClientWrapper(client) });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({ expectedImpact: "tag-impact-1", tagId: TAG_ID }),
+      ).rejects.toMatchObject({ code: "tag_not_found", status: 404 }),
+    );
+
+    expect(tagInvalidation(client)).toEqual(INVALIDATED.nothing);
+    expect(taggedEntityInvalidation(client)).toEqual({
+      book: false,
+      character: false,
+      series: false,
+    });
     expect(genreInvalidation(client)).toEqual([false, false, false, false]);
   });
 });
@@ -205,7 +273,16 @@ function replyWith(body: unknown, status = 200) {
 function seededClient(): QueryClient {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   for (const key of [...Object.values(TAG_KEYS), ...GENRE_KEYS]) client.setQueryData(key, {});
+  for (const key of Object.values(TAGGED_ENTITY_KEYS)) client.setQueryData(key, {});
   return client;
+}
+
+function taggedEntityInvalidation(client: QueryClient) {
+  return {
+    book: isInvalidated(client, TAGGED_ENTITY_KEYS.book),
+    character: isInvalidated(client, TAGGED_ENTITY_KEYS.character),
+    series: isInvalidated(client, TAGGED_ENTITY_KEYS.series),
+  };
 }
 
 function tagInvalidation(client: QueryClient) {

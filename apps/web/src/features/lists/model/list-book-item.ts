@@ -13,6 +13,7 @@ export type ListBookItemProps = {
   listId: string;
   onMove: (direction: "down" | "up") => void;
   onRemove: () => void;
+  onRemovedWhileFocused: () => void;
   onToggleFavorite: () => void;
   reorder: ListBookReorder;
   selection?: ListBookSelection;

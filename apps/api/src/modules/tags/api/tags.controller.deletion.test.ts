@@ -52,6 +52,17 @@ function deleteTag(accessToken: string, id: string): request.Test {
     .set("Authorization", `Bearer ${accessToken}`);
 }
 
+function deleteTagWithImpact(
+  accessToken: string,
+  id: string,
+  expectedImpact: string,
+): request.Test {
+  return request(app.getHttpServer())
+    .delete(`/api/tags/${id}`)
+    .query({ expectedImpact })
+    .set("Authorization", `Bearer ${accessToken}`);
+}
+
 function getCatalog(accessToken: string): request.Test {
   return request(app.getHttpServer())
     .get("/api/tags/catalog")
@@ -117,7 +128,11 @@ describe("GET /api/tags/:id/deletion-preview", () => {
     const res = await getPreview(accessToken, tag.id);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ bookLinksCount: 2, characterLinksCount: 3 });
+    expect(res.body).toEqual({
+      bookLinksCount: 2,
+      characterLinksCount: 3,
+      expectedImpact: expect.any(String),
+    });
   });
 
   it("B-DEL-P-02 includes links to a trashed book and archived or trashed characters", async () => {
@@ -128,7 +143,11 @@ describe("GET /api/tags/:id/deletion-preview", () => {
     const res = await getPreview(accessToken, tagId);
 
     expect(catalog.body.items[0]).toMatchObject({ booksCount: 1, charactersCount: 1 });
-    expect(res.body).toEqual({ bookLinksCount: 2, characterLinksCount: 3 });
+    expect(res.body).toEqual({
+      bookLinksCount: 2,
+      characterLinksCount: 3,
+      expectedImpact: expect.any(String),
+    });
   });
 
   it("B-DEL-P-01 returns zero counts for an unused tag", async () => {
@@ -138,7 +157,11 @@ describe("GET /api/tags/:id/deletion-preview", () => {
     const res = await getPreview(accessToken, tag.id);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ bookLinksCount: 0, characterLinksCount: 0 });
+    expect(res.body).toEqual({
+      bookLinksCount: 0,
+      characterLinksCount: 0,
+      expectedImpact: expect.any(String),
+    });
   });
 
   it("B-DEL-P-03 returns 404 for another user's tag", async () => {
@@ -217,7 +240,11 @@ describe("DELETE /api/tags/:id integrity", () => {
     await deleteTag(accessToken, tagId);
 
     const preview = await getPreview(accessToken, survivor.id);
-    expect(preview.body).toEqual({ bookLinksCount: 2, characterLinksCount: 3 });
+    expect(preview.body).toEqual({
+      bookLinksCount: 2,
+      characterLinksCount: 3,
+      expectedImpact: expect.any(String),
+    });
   });
 
   it("B-DEL-03 removes links added after the preview was read", async () => {
@@ -231,7 +258,11 @@ describe("DELETE /api/tags/:id integrity", () => {
 
     const res = await deleteTag(accessToken, tagId);
 
-    expect(preview.body).toEqual({ bookLinksCount: 2, characterLinksCount: 3 });
+    expect(preview.body).toEqual({
+      bookLinksCount: 2,
+      characterLinksCount: 3,
+      expectedImpact: expect.any(String),
+    });
     expect(res.status).toBe(204);
     expect(await prisma.bookTag.count({ where: { tagId } })).toBe(0);
     expect(await prisma.characterTag.count({ where: { tagId } })).toBe(0);
@@ -249,5 +280,111 @@ describe("DELETE /api/tags/:id integrity", () => {
 
     expect(res.status).toBe(404);
     expect(await prisma.characterTag.count({ where: { tagId } })).toBe(3);
+  });
+});
+
+describe("DELETE /api/tags/:id?expectedImpact", () => {
+  it("returns 204 and removes the links when the impact matches the preview", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+    const preview = await getPreview(accessToken, tagId);
+
+    const res = await deleteTagWithImpact(accessToken, tagId, preview.body.expectedImpact);
+
+    expect(res.status).toBe(204);
+    expect(await prisma.bookTag.count({ where: { tagId } })).toBe(0);
+    expect(await prisma.characterTag.count({ where: { tagId } })).toBe(0);
+  });
+
+  it("keeps the tagged books and characters after a confirmed delete", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { bookIds, characterIds, tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+    const preview = await getPreview(accessToken, tagId);
+
+    await deleteTagWithImpact(accessToken, tagId, preview.body.expectedImpact);
+
+    expect(await prisma.book.count({ where: { id: { in: bookIds } } })).toBe(2);
+    expect(await prisma.character.count({ where: { id: { in: characterIds } } })).toBe(3);
+  });
+
+  it("changes the preview fingerprint when a book link is added", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+    const before = await getPreview(accessToken, tagId);
+    const lateBook = await seed.book({ userId });
+    await seed.tagBooks({ bookIds: [lateBook.id], tagId });
+
+    const after = await getPreview(accessToken, tagId);
+
+    expect(after.body.expectedImpact).not.toBe(before.body.expectedImpact);
+  });
+
+  it("returns 409 tag_impact_changed with the fresh preview when a book link was added after the preview", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+    const preview = await getPreview(accessToken, tagId);
+    const lateBook = await seed.book({ userId });
+    await seed.tagBooks({ bookIds: [lateBook.id], tagId });
+
+    const res = await deleteTagWithImpact(accessToken, tagId, preview.body.expectedImpact);
+    const fresh = await getPreview(accessToken, tagId);
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("tag_impact_changed");
+    expect(res.body.details.preview).toEqual(fresh.body);
+    expect(fresh.body).toMatchObject({ bookLinksCount: 3, characterLinksCount: 3 });
+  });
+
+  it("keeps the tag and every link when the delete is rejected as changed", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+    const preview = await getPreview(accessToken, tagId);
+    const lateBook = await seed.book({ userId });
+    await seed.tagBooks({ bookIds: [lateBook.id], tagId });
+
+    await deleteTagWithImpact(accessToken, tagId, preview.body.expectedImpact);
+
+    expect(await prisma.tag.count({ where: { id: tagId } })).toBe(1);
+    expect(await prisma.bookTag.count({ where: { tagId } })).toBe(3);
+    expect(await prisma.characterTag.count({ where: { tagId } })).toBe(3);
+  });
+
+  it("returns 404 for another user's tag even with a matching fingerprint", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(stranger.userId);
+    const strangerPreview = await getPreview(stranger.accessToken, tagId);
+
+    const res = await deleteTagWithImpact(
+      owner.accessToken,
+      tagId,
+      strangerPreview.body.expectedImpact,
+    );
+
+    expect(res.status).toBe(404);
+    expect(await prisma.bookTag.count({ where: { tagId } })).toBe(2);
+  });
+
+  it("returns 400 for an empty expectedImpact", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+
+    const res = await deleteTagWithImpact(accessToken, tagId, "");
+
+    expect(res.status).toBe(400);
+    expect(await prisma.tag.count({ where: { id: tagId } })).toBe(1);
+  });
+
+  it("returns 400 for an expectedImpact longer than 128 characters", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { tagId } = await seedTagWithVisibleAndHiddenLinks(userId);
+
+    const res = await deleteTagWithImpact(accessToken, tagId, "a".repeat(129));
+
+    expect(res.status).toBe(400);
+    expect(await prisma.tag.count({ where: { id: tagId } })).toBe(1);
   });
 });

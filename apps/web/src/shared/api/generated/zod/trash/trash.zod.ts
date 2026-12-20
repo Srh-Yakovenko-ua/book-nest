@@ -97,10 +97,16 @@ export const TrashControllerListResponse = zod.object({
         "timeline",
       ]),
       id: zod.string(),
+      parent: zod
+        .object({
+          id: zod.string(),
+          type: zod.enum(["book", "series"]),
+        })
+        .nullable(),
       purgeAt: zod.iso
         .datetime({ offset: true })
         .regex(trashControllerListResponseItemsItemPurgeAtRegExp),
-      title: zod.string(),
+      title: zod.string().nullable(),
     }),
   ),
   page: zod.int().min(trashControllerListResponsePageMin).max(trashControllerListResponsePageMax),

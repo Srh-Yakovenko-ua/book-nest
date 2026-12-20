@@ -27,6 +27,7 @@ import type {
   TagsCatalogFacetsViewDto,
   TagsControllerCatalogFacetsParams,
   TagsControllerCatalogParams,
+  TagsControllerDeleteParams,
   TagsControllerSearchParams,
   TagsSummaryViewDto,
   UpdateTagDto,
@@ -1055,8 +1056,18 @@ export function useTagsControllerUpdate<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getTagsControllerDeleteUrl = (id: string) => {
-  return `/api/tags/${id}`;
+export const getTagsControllerDeleteUrl = (id: string, params?: TagsControllerDeleteParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/tags/${id}?${stringifiedParams}` : `/api/tags/${id}`;
 };
 
 /**
@@ -1064,16 +1075,20 @@ export const getTagsControllerDeleteUrl = (id: string) => {
  */
 export const tagsControllerDelete = async (
   id: string,
+  params?: TagsControllerDeleteParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<void> => {
-  return customInstance<void>(getTagsControllerDeleteUrl(id), {
+  return customInstance<void>(getTagsControllerDeleteUrl(id, params), {
     ...options,
     method: "DELETE",
   });
 };
 
-export const getTagsControllerDeleteQueryKey = (id: string) => {
-  return ["DELETE", `/api/tags/${id}`] as const;
+export const getTagsControllerDeleteQueryKey = (
+  id: string,
+  params?: TagsControllerDeleteParams,
+) => {
+  return ["DELETE", `/api/tags/${id}`, ...(params ? [params] : [])] as const;
 };
 
 export const getTagsControllerDeleteQueryOptions = <
@@ -1081,6 +1096,7 @@ export const getTagsControllerDeleteQueryOptions = <
   TError = void,
 >(
   id: string,
+  params?: TagsControllerDeleteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof tagsControllerDelete>>, TError, TData>
@@ -1090,10 +1106,10 @@ export const getTagsControllerDeleteQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getTagsControllerDeleteQueryKey(id);
+  const queryKey = queryOptions?.queryKey ?? getTagsControllerDeleteQueryKey(id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof tagsControllerDelete>>> = ({ signal }) =>
-    tagsControllerDelete(id, { signal, ...requestOptions });
+    tagsControllerDelete(id, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -1115,6 +1131,7 @@ export function useTagsControllerDelete<
   TError = void,
 >(
   id: string,
+  params: undefined | TagsControllerDeleteParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof tagsControllerDelete>>, TError, TData>
@@ -1136,6 +1153,7 @@ export function useTagsControllerDelete<
   TError = void,
 >(
   id: string,
+  params?: TagsControllerDeleteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof tagsControllerDelete>>, TError, TData>
@@ -1157,6 +1175,7 @@ export function useTagsControllerDelete<
   TError = void,
 >(
   id: string,
+  params?: TagsControllerDeleteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof tagsControllerDelete>>, TError, TData>
@@ -1174,6 +1193,7 @@ export function useTagsControllerDelete<
   TError = void,
 >(
   id: string,
+  params?: TagsControllerDeleteParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof tagsControllerDelete>>, TError, TData>
@@ -1182,7 +1202,7 @@ export function useTagsControllerDelete<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getTagsControllerDeleteQueryOptions(id, options);
+  const queryOptions = getTagsControllerDeleteQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

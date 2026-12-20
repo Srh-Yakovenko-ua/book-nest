@@ -1,32 +1,43 @@
 import type {
+  BookDeleteBlockedDetails,
+  BookDeleteItemResult,
   BookDeletionResult,
   BookView,
+  Nullable,
   PaginatedTrashedBooks,
   TrashedBooksQuery,
 } from "@app/shared";
 
+import { BOOK_DELETE_ERROR_CODES, BOOK_SERIES_PART_NUMBER_TAKEN_CODE } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 
+import { assertNever } from "../../../core/assert-never.js";
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
-import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { ConflictError, type HttpError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { isUniqueConstraintError } from "../../../core/prisma-errors.js";
-import { TRASH_RETENTION } from "../../../core/trash-retention.js";
+import { parseRestoreGeneration, toRestoreMissError } from "../../../core/trash-restore.js";
 import { MediaService } from "../../media/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
 import { type BookPurgeJob, collectMediaIds } from "../domain/book-purge.js";
 import { toTrashedBookView } from "../domain/trashed-book.mapper.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
+import { BookDeletionService } from "./book-deletion.service.js";
 import { BookPurgeScheduler } from "./book-purge.scheduler.js";
 import { BookViewAssembler } from "./book-view-assembler.js";
 
 const log = createLogger("books.lifecycle");
 
-const PART_NUMBER_TAKEN_MESSAGE =
-  "That part number is taken by another book in the series; free it before restoring";
+const BOOK_LIFECYCLE_MESSAGES = {
+  bookNotFound: "Book not found",
+  deleteBlocked:
+    "This book has an active loan or delivery; finish it before moving the book to the trash",
+  partNumberTaken:
+    "That part number is taken by another book in the series; free it before restoring",
+} as const;
 
 @Injectable()
 export class BookLifecycleService {
@@ -37,6 +48,7 @@ export class BookLifecycleService {
     private readonly purgeScheduler: BookPurgeScheduler,
     private readonly transactionRunner: TransactionRunner,
     private readonly readingGoalSyncService: ReadingGoalSyncService,
+    private readonly bookDeletionService: BookDeletionService,
   ) {}
 
   async listTrash({
@@ -87,11 +99,22 @@ export class BookLifecycleService {
     }
   }
 
-  async restore({ bookId, userId }: { bookId: string; userId: string }): Promise<BookView> {
+  async restore({
+    bookId,
+    expectedDeletedAt,
+    userId,
+  }: {
+    bookId: string;
+    expectedDeletedAt?: string;
+    userId: string;
+  }): Promise<BookView> {
+    const generation = parseRestoreGeneration(expectedDeletedAt);
     await this.transactionRunner.run(async (tx) => {
-      const restored = await this.restoreRow({ bookId, tx, userId });
+      await this.booksRepository.acquireUserQueueLock(userId, tx);
+      const state = await this.booksRepository.lockDeletionState({ bookId, userId }, tx);
+      const restored = await this.restoreRow({ bookId, generation, tx, userId });
       if (restored === 0) {
-        throw new NotFoundError("Book not found");
+        throw toBookRestoreMissError({ generation, state });
       }
       await this.readingGoalSyncService.syncBooks({ bookIds: [bookId], client: tx, userId });
     });
@@ -107,40 +130,72 @@ export class BookLifecycleService {
     bookId: string;
     userId: string;
   }): Promise<BookDeletionResult> {
-    const stamp = TRASH_RETENTION.stamp();
-    await this.transactionRunner.run(async (tx) => {
-      const affected = await this.booksRepository.softDelete({ bookId, stamp, userId }, tx);
-      if (affected === 0) {
-        throw new NotFoundError("Book not found");
-      }
-      await this.readingGoalSyncService.syncBooks({ bookIds: [bookId], client: tx, userId });
-    });
-
-    await this.purgeScheduler.schedule({ bookId, userId });
-
-    return {
-      bookId,
-      deletedAt: stamp.deletedAt.toISOString(),
-      purgeAt: stamp.purgeAt.toISOString(),
-    };
+    const { items } = await this.bookDeletionService.deleteBooks({ bookIds: [bookId], userId });
+    const [item] = items;
+    if (item === undefined) {
+      throw new NotFoundError(BOOK_LIFECYCLE_MESSAGES.bookNotFound);
+    }
+    return toSingleDeletionResult(item);
   }
 
   private async restoreRow({
     bookId,
+    generation,
     tx,
     userId,
   }: {
     bookId: string;
+    generation: Date | undefined;
     tx: Prisma.TransactionClient;
     userId: string;
   }): Promise<number> {
     try {
-      return await this.booksRepository.restore({ bookId, userId }, tx);
+      return await this.booksRepository.restore(
+        { bookId, expectedDeletedAt: generation, userId },
+        tx,
+      );
     } catch (error) {
       if (isUniqueConstraintError(error)) {
-        throw new ConflictError(PART_NUMBER_TAKEN_MESSAGE);
+        throw new ConflictError(BOOK_LIFECYCLE_MESSAGES.partNumberTaken, {
+          code: BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
+        });
       }
       throw error;
     }
+  }
+}
+
+function toBookRestoreMissError({
+  generation,
+  state,
+}: {
+  generation: Date | undefined;
+  state: Nullable<{ deletedAt: Nullable<Date> }>;
+}): HttpError {
+  if (generation === undefined) {
+    return new NotFoundError(BOOK_LIFECYCLE_MESSAGES.bookNotFound);
+  }
+  return toRestoreMissError({
+    expectedDeletedAt: generation,
+    state: state === null ? null : { deletedAt: state.deletedAt, isParentActive: true },
+  });
+}
+
+function toSingleDeletionResult(item: BookDeleteItemResult): BookDeletionResult {
+  switch (item.status) {
+    case "already_trashed":
+    case "unavailable":
+      throw new NotFoundError(BOOK_LIFECYCLE_MESSAGES.bookNotFound);
+    case "blocked": {
+      const details: BookDeleteBlockedDetails = { reasons: item.reasons };
+      throw new ConflictError(BOOK_LIFECYCLE_MESSAGES.deleteBlocked, {
+        code: BOOK_DELETE_ERROR_CODES.blocked,
+        details,
+      });
+    }
+    case "deleted":
+      return { bookId: item.bookId, deletedAt: item.deletedAt, purgeAt: item.purgeAt };
+    default:
+      return assertNever(item);
   }
 }

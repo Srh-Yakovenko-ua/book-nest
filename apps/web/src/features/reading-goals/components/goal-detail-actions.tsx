@@ -7,18 +7,10 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,12 +20,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRouter } from "@/i18n/navigation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useArchiveGoal } from "../api/use-archive-goal";
 import { useDeleteGoal } from "../api/use-delete-goal";
 import { GoalFormDialog } from "./goal-form-dialog";
 
 type GoalActionOpener = "inline" | "menu";
+
+type GoalDestructiveAction = "archive" | "delete";
 
 type GoalDetailActionsProps = {
   goal: ReadingGoalDetail;
@@ -42,7 +38,9 @@ type GoalDetailActionsProps = {
 export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
   const t = useTranslations("goals.detail");
   const tToast = useTranslations("goals.toast");
+  const tCommon = useTranslations("common");
   const router = useRouter();
+  const [failedAction, setFailedAction] = useState<Nullable<GoalDestructiveAction>>(null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -84,30 +82,51 @@ export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
     returnFocusTo(deleteOpenerRef);
   }
 
-  function handleArchive() {
-    archiveGoal.mutate(
-      { goalId: goal.id },
-      {
-        onError: () => toast.error(tToast("error")),
-        onSuccess: () => {
-          toast.success(tToast("archived"));
-          setArchiveOpen(false);
-        },
-      },
-    );
+  function actionPhase({
+    action,
+    pending,
+  }: {
+    action: GoalDestructiveAction;
+    pending: boolean;
+  }): ConfirmationPhase {
+    if (pending) return { kind: "pending" };
+    if (failedAction === action) return { kind: "error", message: tToast("error") };
+    return { kind: "ready" };
   }
 
-  function handleDelete() {
-    deleteGoal.mutate(
-      { goalId: goal.id },
-      {
-        onError: () => toast.error(tToast("error")),
-        onSuccess: () => {
-          toast.success(tToast("deleted"));
-          router.replace("/goals");
-        },
-      },
-    );
+  function settleFailure({ action, error }: { action: GoalDestructiveAction; error: unknown }) {
+    if (classifyMutationError(error).kind === "rejected") {
+      setFailedAction(action);
+      return;
+    }
+    showUnknownOutcome({
+      description: tCommon("outcome.unknownDescription"),
+      title: tCommon("outcome.unknownTitle"),
+    });
+    setArchiveOpen(false);
+    setDeleteOpen(false);
+  }
+
+  async function handleArchive() {
+    setFailedAction(null);
+    try {
+      await archiveGoal.mutateAsync({ goalId: goal.id });
+      toast.success(tToast("archived"));
+      setArchiveOpen(false);
+    } catch (error) {
+      settleFailure({ action: "archive", error });
+    }
+  }
+
+  async function handleDelete() {
+    setFailedAction(null);
+    try {
+      await deleteGoal.mutateAsync({ goalId: goal.id });
+      toast.success(tToast("deleted"));
+      router.replace("/goals");
+    } catch (error) {
+      settleFailure({ action: "delete", error });
+    }
   }
 
   return (
@@ -186,68 +205,38 @@ export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
         />
       )}
 
-      <AlertDialog
+      <DestructiveConfirmation
+        actionVariant="default"
+        cancelLabel={t("archiveDialog.cancel")}
+        confirmLabel={t("archiveDialog.confirm")}
+        description={t("archiveDialog.description")}
+        onCloseAutoFocus={returnFocusAfterArchive}
+        onConfirm={handleArchive}
         onOpenChange={(open) => {
-          if (!open && !archiveGoal.isPending) setArchiveOpen(false);
+          if (!open) setFailedAction(null);
+          setArchiveOpen(open);
         }}
         open={archiveOpen}
-      >
-        <AlertDialogContent onCloseAutoFocus={returnFocusAfterArchive} size="sm">
-          <AlertDialogHeader>
-            <AlertDialogMedia>
-              <UiIcon name="inbox" size={24} />
-            </AlertDialogMedia>
-            <AlertDialogTitle>{t("archiveDialog.title")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("archiveDialog.description")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={archiveGoal.isPending}>
-              {t("archiveDialog.cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={archiveGoal.isPending}
-              onClick={(event) => {
-                event.preventDefault();
-                handleArchive();
-              }}
-            >
-              {t("archiveDialog.confirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        pendingLabel={t("archiveDialog.pending")}
+        phase={actionPhase({ action: "archive", pending: archiveGoal.isPending })}
+        title={t("archiveDialog.title")}
+      />
 
-      <AlertDialog
+      <DestructiveConfirmation
+        cancelLabel={t("deleteDialog.cancel")}
+        confirmLabel={t("deleteDialog.confirm")}
+        description={t("deleteDialog.description")}
+        onCloseAutoFocus={returnFocusAfterDelete}
+        onConfirm={handleDelete}
         onOpenChange={(open) => {
-          if (!open && !deleteGoal.isPending) setDeleteOpen(false);
+          if (!open) setFailedAction(null);
+          setDeleteOpen(open);
         }}
         open={deleteOpen}
-      >
-        <AlertDialogContent onCloseAutoFocus={returnFocusAfterDelete} size="sm">
-          <AlertDialogHeader>
-            <AlertDialogMedia>
-              <UiIcon name="alert-triangle" size={24} />
-            </AlertDialogMedia>
-            <AlertDialogTitle>{t("deleteDialog.title")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("deleteDialog.description")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteGoal.isPending}>
-              {t("deleteDialog.cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={deleteGoal.isPending}
-              onClick={(event) => {
-                event.preventDefault();
-                handleDelete();
-              }}
-              variant="destructive"
-            >
-              {t("deleteDialog.confirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        pendingLabel={tCommon("pending.deleting")}
+        phase={actionPhase({ action: "delete", pending: deleteGoal.isPending })}
+        title={t("deleteDialog.title")}
+      />
     </>
   );
 }

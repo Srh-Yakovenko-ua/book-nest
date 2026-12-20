@@ -212,9 +212,11 @@ describe("character fact mutations that find their target gone", () => {
 
     expect(invalidation(client)).toEqual(EXPECTED.factsAndDetailsRefreshed);
   });
+});
 
-  it("refreshes nothing when a delete fails for any other reason", async () => {
-    replyWith(500, { message: "boom" });
+describe("character fact deletes that fail for another reason", () => {
+  it("refreshes nothing when the server definitely rejects the delete", async () => {
+    replyWith(409, { message: "conflict" });
     const client = seededClient();
     const { result } = renderHook(() => useDeleteCharacterFact(), {
       wrapper: queryClientWrapper(client),
@@ -225,6 +227,20 @@ describe("character fact mutations that find their target gone", () => {
     );
 
     expect(invalidation(client)).toEqual(EXPECTED.nothingRefreshed);
+  });
+
+  it("refreshes the facts of that character when a server error leaves the delete unknown", async () => {
+    replyWith(500, { message: "boom" });
+    const client = seededClient();
+    const { result } = renderHook(() => useDeleteCharacterFact(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      expect(result.current.mutateAsync({ ...SCOPE, factId: "fact-1" })).rejects.toThrow(),
+    );
+
+    expect(invalidation(client)).toEqual(EXPECTED.factsRefreshed);
   });
 });
 

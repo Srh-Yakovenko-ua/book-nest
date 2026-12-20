@@ -1,10 +1,14 @@
 import type { MoveListBookDirection, Nullable } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
+import { z } from "zod";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { StoredReturnMarker } from "../domain/list-return-plan.js";
 
+import { ACTIVE_BOOK_SQL } from "../../../core/database/active-book-sql.js";
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
+import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma as PrismaNamespace } from "../../../generated/prisma/client.js";
 import { appendBookToList } from "./book-list-membership.js";
@@ -16,6 +20,12 @@ export const LIST_LIMITS = Object.freeze({
 export type ListMembership = {
   bookId: string;
   position: number;
+};
+
+export type ReturnMarkerWrite = {
+  bookId: string;
+  position: number;
+  tokenHash: string;
 };
 
 type ActiveMembershipsInput = {
@@ -32,10 +42,9 @@ type ApplyPositionsInput = {
   positions: ListMembership[];
 };
 
-type DeleteManyInput = {
-  bookIds: string[];
-  listId: string;
-  userId: string;
+type ExpiredMarkersBatchInput = {
+  expiredBefore: Date;
+  limit: number;
 };
 
 type FindNeighborInput = {
@@ -53,6 +62,11 @@ type ListBookInput = {
   listId: string;
 };
 
+type ListBooksInput = {
+  bookIds: string[];
+  listId: string;
+};
+
 type ListLockInput = {
   listId: string;
 };
@@ -63,6 +77,16 @@ type MembershipListIdsInput = {
 
 type OwnedBookIdsInput = {
   bookIds: string[];
+  userId: string;
+};
+
+type OwnedListInput = {
+  listId: string;
+  userId: string;
+};
+
+type OwnedListsLockInput = {
+  listIds: string[];
   userId: string;
 };
 
@@ -83,8 +107,22 @@ type TouchListInput = {
   userId: string;
 };
 
+type UpsertReturnMarkersInput = {
+  expiresAt: Date;
+  listId: string;
+  markers: ReturnMarkerWrite[];
+  now: Date;
+};
+
+const RemovedMembershipRowSchema = z.object({
+  bookId: z.string(),
+  position: z.number().int().positive(),
+});
+
 @Injectable()
 export class ListMembershipRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
   async acquireListLock(
     client: Prisma.TransactionClient,
     { listId }: ListLockInput,
@@ -92,8 +130,11 @@ export class ListMembershipRepository {
     await acquireAdvisoryLock({ classId: ADVISORY_LOCK_CLASS.listMembership, key: listId }, client);
   }
 
-  append(client: Prisma.TransactionClient, { bookId, listId }: ListBookInput): Promise<void> {
-    return appendBookToList(client, { bookId, listId });
+  async append(client: Prisma.TransactionClient, { bookId, listId }: ListBookInput): Promise<void> {
+    const created = await appendBookToList(client, { bookId, listId });
+    if (created) {
+      await this.deleteReturnMarkers(client, { bookIds: [bookId], listId });
+    }
   }
 
   async appendMany(
@@ -127,6 +168,7 @@ export class ListMembershipRepository {
         position: basePosition + index + 1,
       })),
     });
+    await this.deleteReturnMarkers(client, { bookIds: toAppend, listId });
 
     return toAppend;
   }
@@ -159,6 +201,56 @@ export class ListMembershipRepository {
     return client.bookListItem.count({ where: { book: SOFT_DELETE_SCOPE.active, listId } });
   }
 
+  async deleteActiveMemberships(
+    client: Prisma.TransactionClient,
+    { bookIds, listId }: ListBooksInput,
+  ): Promise<ListMembership[]> {
+    if (bookIds.length === 0) {
+      return [];
+    }
+
+    const rows = await client.$queryRaw(PrismaNamespace.sql`
+      WITH ranked AS (
+        SELECT item.book_id, row_number() OVER (ORDER BY item.position, item.book_id) AS list_rank
+        FROM book_list_items item
+        JOIN books book ON book.id = item.book_id
+        WHERE item.list_id = ${listId}::uuid
+          ${ACTIVE_BOOK_SQL}
+      ),
+      removed AS (
+        DELETE FROM book_list_items target
+        USING ranked
+        WHERE target.list_id = ${listId}::uuid
+          AND target.book_id = ranked.book_id
+          AND target.book_id = ANY(${bookIds}::uuid[])
+        RETURNING target.book_id, ranked.list_rank
+      )
+      SELECT book_id::text AS "bookId", list_rank::int AS "position"
+      FROM removed
+    `);
+    return z.array(RemovedMembershipRowSchema).parse(rows);
+  }
+
+  async deleteExpiredReturnMarkersBatch(
+    { expiredBefore, limit }: ExpiredMarkersBatchInput,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const expired = await client.listMembershipReturnMarker.findMany({
+      orderBy: { expiresAt: "asc" },
+      select: { id: true },
+      take: limit,
+      where: { expiresAt: { lte: expiredBefore } },
+    });
+    if (expired.length === 0) {
+      return 0;
+    }
+
+    const { count } = await client.listMembershipReturnMarker.deleteMany({
+      where: { id: { in: expired.map((marker) => marker.id) } },
+    });
+    return count;
+  }
+
   async deleteMembership(
     client: Prisma.TransactionClient,
     { bookId, listId }: ListBookInput,
@@ -166,17 +258,16 @@ export class ListMembershipRepository {
     await client.bookListItem.delete({ where: { listId_bookId: { bookId, listId } } });
   }
 
-  async deleteMemberships(
+  async deleteReturnMarkers(
     client: Prisma.TransactionClient,
-    { bookIds, listId, userId }: DeleteManyInput,
-  ): Promise<number> {
+    { bookIds, listId }: ListBooksInput,
+  ): Promise<void> {
     if (bookIds.length === 0) {
-      return 0;
+      return;
     }
-    const result = await client.bookListItem.deleteMany({
-      where: { book: { userId }, bookId: { in: bookIds }, listId },
+    await client.listMembershipReturnMarker.deleteMany({
+      where: { bookId: { in: bookIds }, listId },
     });
-    return result.count;
   }
 
   findActiveMemberships(
@@ -189,6 +280,20 @@ export class ListMembershipRepository {
       take: LIST_LIMITS.reorderMax + 1,
       where: { book: SOFT_DELETE_SCOPE.active, listId },
     });
+  }
+
+  async findMemberBookIds(
+    client: Prisma.TransactionClient,
+    { bookIds, listId }: ListBooksInput,
+  ): Promise<string[]> {
+    if (bookIds.length === 0) {
+      return [];
+    }
+    const items = await client.bookListItem.findMany({
+      select: { bookId: true },
+      where: { bookId: { in: bookIds }, listId },
+    });
+    return items.map((item) => item.bookId);
   }
 
   async findMembership(
@@ -228,6 +333,17 @@ export class ListMembershipRepository {
     });
   }
 
+  async findOwnedActiveListId(
+    client: Prisma.TransactionClient,
+    { listId, userId }: OwnedListInput,
+  ): Promise<Nullable<string>> {
+    const list = await client.bookList.findFirst({
+      select: { id: true },
+      where: { ...SOFT_DELETE_SCOPE.active, id: listId, userId },
+    });
+    return list?.id ?? null;
+  }
+
   async findOwnedBookIds(
     client: Prisma.TransactionClient,
     { bookIds, userId }: OwnedBookIdsInput,
@@ -237,6 +353,36 @@ export class ListMembershipRepository {
       where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
     });
     return owned.map((book) => book.id);
+  }
+
+  findReturnMarkers(
+    client: Prisma.TransactionClient,
+    { bookIds, listId }: ListBooksInput,
+  ): Promise<StoredReturnMarker[]> {
+    return client.listMembershipReturnMarker.findMany({
+      select: { bookId: true, expiresAt: true, position: true, tokenHash: true },
+      where: { bookId: { in: bookIds }, listId },
+    });
+  }
+
+  async lockOwnedActiveLists(
+    client: Prisma.TransactionClient,
+    { listIds, userId }: OwnedListsLockInput,
+  ): Promise<string[]> {
+    const sortedListIds = [...new Set(listIds)].sort();
+    if (sortedListIds.length === 0) {
+      return [];
+    }
+
+    for (const listId of sortedListIds) {
+      await this.acquireListLock(client, { listId });
+    }
+    const activeLists = await client.bookList.findMany({
+      select: { id: true },
+      where: { ...SOFT_DELETE_SCOPE.active, id: { in: sortedListIds }, userId },
+    });
+    const activeListIds = new Set(activeLists.map((list) => list.id));
+    return sortedListIds.filter((listId) => activeListIds.has(listId));
   }
 
   async resequence(client: Prisma.TransactionClient, { listId }: ListLockInput): Promise<void> {
@@ -279,5 +425,18 @@ export class ListMembershipRepository {
     { listId, now, userId }: TouchListInput,
   ): Promise<void> {
     await client.bookList.updateMany({ data: { updatedAt: now }, where: { id: listId, userId } });
+  }
+
+  async upsertReturnMarkers(
+    client: Prisma.TransactionClient,
+    { expiresAt, listId, markers, now }: UpsertReturnMarkersInput,
+  ): Promise<void> {
+    for (const { bookId, position, tokenHash } of markers) {
+      await client.listMembershipReturnMarker.upsert({
+        create: { bookId, createdAt: now, expiresAt, listId, position, tokenHash },
+        update: { createdAt: now, expiresAt, position, tokenHash },
+        where: { listId_bookId: { bookId, listId } },
+      });
+    }
   }
 }

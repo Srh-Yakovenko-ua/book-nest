@@ -754,11 +754,19 @@ export const ReadingQueueControllerGetQueueResponse = zod.object({
 export const readingQueueControllerAddToQueueBodyBookIdRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
 );
+export const readingQueueControllerAddToQueueBodyExpectedGuardVersionMin = 0;
+export const readingQueueControllerAddToQueueBodyExpectedGuardVersionMax = 9007199254740991;
+
 export const readingQueueControllerAddToQueueBodyPositionExclusiveMin = 0;
 export const readingQueueControllerAddToQueueBodyPositionMax = 9007199254740991;
 
 export const ReadingQueueControllerAddToQueueBody = zod.object({
   bookId: zod.uuid().regex(readingQueueControllerAddToQueueBodyBookIdRegExp),
+  expectedGuardVersion: zod
+    .int()
+    .min(readingQueueControllerAddToQueueBodyExpectedGuardVersionMin)
+    .max(readingQueueControllerAddToQueueBodyExpectedGuardVersionMax)
+    .optional(),
   placement: zod.enum(["start", "end", "specific"]),
   position: zod
     .int()
@@ -2824,6 +2832,15 @@ export const readingQueueControllerRemoveFromQueueResponseTotalCountMax = 900719
 export const readingQueueControllerRemoveFromQueueResponseTotalPagesCountMin = 0;
 export const readingQueueControllerRemoveFromQueueResponseTotalPagesCountMax = 9007199254740991;
 
+export const readingQueueControllerRemoveFromQueueResponseRemovedBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const readingQueueControllerRemoveFromQueueResponseRemovedGuardVersionMin = 0;
+export const readingQueueControllerRemoveFromQueueResponseRemovedGuardVersionMax = 9007199254740991;
+
+export const readingQueueControllerRemoveFromQueueResponseRemovedPreviousPositionExclusiveMin = 0;
+export const readingQueueControllerRemoveFromQueueResponseRemovedPreviousPositionMax = 9007199254740991;
+
 export const ReadingQueueControllerRemoveFromQueueResponse = zod.object({
   count: zod
     .int()
@@ -3348,6 +3365,17 @@ export const ReadingQueueControllerRemoveFromQueueResponse = zod.object({
     .int()
     .min(readingQueueControllerRemoveFromQueueResponseTotalPagesCountMin)
     .max(readingQueueControllerRemoveFromQueueResponseTotalPagesCountMax),
+  removed: zod.object({
+    bookId: zod.uuid().regex(readingQueueControllerRemoveFromQueueResponseRemovedBookIdRegExp),
+    guardVersion: zod
+      .int()
+      .min(readingQueueControllerRemoveFromQueueResponseRemovedGuardVersionMin)
+      .max(readingQueueControllerRemoveFromQueueResponseRemovedGuardVersionMax),
+    previousPosition: zod
+      .int()
+      .gt(readingQueueControllerRemoveFromQueueResponseRemovedPreviousPositionExclusiveMin)
+      .max(readingQueueControllerRemoveFromQueueResponseRemovedPreviousPositionMax),
+  }),
 });
 
 /**

@@ -51,6 +51,23 @@
       "usageCount": "used {count, plural, one {# time} other {# times}}"
     },
     "close": "Close",
+    "confirmation": {
+      "cancel": "Cancel",
+      "retryPreview": "Retry",
+      "previewLoading": "Checking related data…",
+      "previewLoadingNote": "Confirmation becomes available after the check.",
+      "previewError": "Couldn't check the consequences.",
+      "previewErrorNote": "The action stays unavailable until the data is checked."
+    },
+    "pending": {
+      "deleting": "Deleting…",
+      "restoring": "Restoring…",
+      "returning": "Returning…"
+    },
+    "outcome": {
+      "unknownTitle": "Couldn't confirm the result",
+      "unknownDescription": "Checking status…"
+    },
     "filters": {
       "title": "Filters",
       "trigger": "Filters",
@@ -113,6 +130,9 @@
         "updating": "Updating results…",
         "empty": "Nothing found"
       }
+    },
+    "recovery": {
+      "openTrash": "Go to Trash"
     }
   },
   "nav": {
@@ -139,6 +159,7 @@
     "quotes": "Quotes",
     "publishers": "Publishers",
     "settings": "Settings",
+    "trash": "Trash",
     "loansContacts": "Contacts",
     "statistics": "Statistics",
     "readingCalendar": "Reading calendar",
@@ -204,14 +225,23 @@
       "toast": "Book removed from the queue",
       "error": "Couldn’t remove the book from the queue",
       "returnAction": "Return to queue",
-      "returned": "Book returned to the queue at position {position}",
-      "alreadyQueued": "The book is already in the queue at position {position}",
       "alreadyQueuedUnknown": "This book is already in your reading queue",
       "returnClosed": "The book wasn’t returned: finished and abandoned books can’t be added to the queue",
       "returnError": "Couldn’t return the book to the queue",
+      "returnedTitle": "Book returned to the queue",
+      "returnedAt": "Book returned to the queue at position {position}",
+      "positionAdjusted": "Previous position {previousPosition}: the queue has changed since.",
+      "returnStale": "The book has changed, so it couldn’t be returned",
+      "returnStaleHint": "To queue it again, add it to the queue as usual.",
       "confirm": {
         "title": "Remove from queue?",
         "description": "Priority settings will be lost",
+        "lostSettings": "You’ll lose the {settings}. Returning the book to the queue later won’t bring them back.",
+        "lost": {
+          "priority": "custom priority",
+          "reason": "priority reason",
+          "date": "target date"
+        },
         "cancel": "Cancel",
         "confirm": "Remove from queue",
         "removing": "Removing…"
@@ -1342,7 +1372,6 @@
       "toast": {
         "favoriteAdded": "Added to favorites",
         "favoriteRemoved": "Removed from favorites",
-        "deleted": "{count, plural, one {# book deleted} other {# books deleted}}",
         "error": "Something went wrong. Please try again."
       },
       "bulkResult": {
@@ -1354,7 +1383,6 @@
         "addedToList": "{count, plural, =1 {Added to list} one {# book added to the list} other {# books added to the list}}",
         "tagsAdded": "{count, plural, =1 {Tags added} one {Tags added to # book} other {Tags added to # books}}",
         "partial": "Changed {affected} of {total}",
-        "partialDeleted": "Deleted {affected} of {total}",
         "none": "No books were changed",
         "rejected": "Couldn't save the changes. Please try again",
         "unknown": "Couldn't confirm the result. Refresh the data"
@@ -1378,9 +1406,7 @@
         "addTags": "Add tags",
         "addFavorite": "Add to favorites",
         "removeFavorite": "Remove from favorites",
-        "delete": "Delete",
-        "deleteTitle": "Delete selected books?",
-        "deleteDescription": "{count, plural, one {# book will be removed from your active collection} other {# books will be removed from your active collection}}. Restoring them from the app isn’t available yet."
+        "delete": "Delete"
       },
       "readingStatusDialog": {
         "title": "Change reading status",
@@ -1456,10 +1482,73 @@
     },
     "deleteConfirm": {
       "title": "Delete book?",
-      "description": "“{title}” will be removed from your active library. Restoring it from the app isn’t available yet.",
+      "description": "“{title}” will move to Trash.",
       "confirm": "Delete book",
       "cancel": "Cancel",
-      "deleting": "Deleting…"
+      "deleting": "Deleting…",
+      "error": "Couldn’t delete the book. Please try again.",
+      "consequences": {
+        "trash": "{count, plural, one {The book moves to Trash, where you can restore it.} other {The books move to Trash, where you can restore them.}}",
+        "related": "{count, plural, one {Its notes, quotes and other related data stay unavailable while it’s in Trash.} other {Their notes, quotes and other related data stay unavailable while they’re in Trash.}}",
+        "purge": "{count, plural, one {After the retention period, Trash deletes it permanently.} other {After the retention period, Trash deletes them permanently.}}",
+        "queue": "{count, plural, one {It leaves the reading queue, and its queue position won’t be restored.} other {Books in the reading queue leave it, and their queue positions won’t be restored.}}"
+      },
+      "blocked": {
+        "title": "Can’t delete book",
+        "description": "“{title}” can’t be moved to Trash right now.",
+        "reasonsTitle": "What’s blocking it",
+        "activeLoan": "Finish the active loan first",
+        "activeDelivery": "Finish or cancel the active delivery manually first",
+        "viewLoan": "View loan",
+        "viewDelivery": "View delivery"
+      },
+      "unavailable": {
+        "title": "Book unavailable",
+        "description": "This book was already deleted or is no longer in your library."
+      },
+      "bulk": {
+        "title": "Delete selected books?",
+        "description": "Only the books that can be deleted safely will move to Trash.",
+        "blockedTitle": "Can’t delete the selected books",
+        "blockedDescription": "None of the selected books can be moved to Trash right now.",
+        "confirm": "{count, plural, one {Delete # book} other {Delete # books}}",
+        "error": "Couldn’t delete the books. Please try again.",
+        "availability": "Availability",
+        "selectedCount": "Selected",
+        "eligibleCount": "Can be deleted",
+        "excludedCount": "Can’t be deleted",
+        "staysTitle": "Will stay in your library:",
+        "excludedRow": "“{title}” — {reasons}",
+        "moreExcluded": "{count, plural, one {# more book} other {# more books}}"
+      },
+      "feedback": {
+        "deleted": "Book deleted",
+        "booksDeleted": "{count, plural, one {# book deleted} other {# books deleted}}",
+        "partialDeleted": "Deleted {deleted} of {total, plural, one {# book} other {# books}}",
+        "noneDeleted": "No books were deleted",
+        "notDeleted": "{count, plural, one {# book wasn’t deleted.} other {# books weren’t deleted.}}",
+        "notDeletedBecause": "{count, plural, one {# book wasn’t deleted} other {# books weren’t deleted}}: {reasons}.",
+        "reasons": {
+          "activeLoan": "active loan",
+          "activeDelivery": "active delivery",
+          "unavailable": "not in your library",
+          "alreadyTrashed": "already in Trash"
+        },
+        "restore": "Restore",
+        "restoreBook": "Restore “{title}”",
+        "restoreBooks": "{count, plural, one {Restore # book} other {Restore # books}}",
+        "restoreInTrash": "You can restore from Trash.",
+        "restored": "Book restored",
+        "alreadyRestored": "This book is already restored",
+        "restoreStale": "This book changed after it was deleted",
+        "checkTrash": "Check Trash for the current state.",
+        "restoreUnavailable": "This book can no longer be restored",
+        "restoreFailed": "Couldn’t restore the book",
+        "seriesNumberTaken": "Another book already has its number in the series.",
+        "booksRestored": "{count, plural, one {# book restored} other {# books restored}}",
+        "booksRestoredPartial": "Restored {restored} of {total}",
+        "booksRestoreFailed": "Couldn’t restore the books"
+      }
     },
     "ownershipActions": {
       "commands": {
@@ -2067,7 +2156,6 @@
           "queueRemoved": "Removed from reading queue",
           "addedToList": "Added to list",
           "listsUpdated": "Lists updated",
-          "deleted": "Book deleted",
           "error": "Something went wrong. Please try again."
         }
       },
@@ -2499,7 +2587,8 @@
           "keepAsWantToBuy": "Return the book to the wishlist",
           "keepAsWantToBuyOn": "The book stays on your wishlist so you can order it again",
           "keepAsWantToBuyOff": "The book will not go back on your wishlist",
-          "confirm": "Confirm",
+          "confirm": "Cancel delivery",
+          "keep": "Keep delivery",
           "reasonLabel": "Cancellation reason",
           "reasonPlaceholder": "Optional: why are you cancelling?"
         },
@@ -2785,6 +2874,13 @@
       "undo": "Undo",
       "deleteError": "Could not delete the link",
       "undoError": "Could not restore the link",
+      "undoLink": "Undo deleting the “{store}” link",
+      "restored": "Link restored",
+      "alreadyPresent": "This link is already among the book’s stores",
+      "restoreDuplicate": "This link is already added to the book.",
+      "restoreMaxLinks": "The book already has the maximum of {max} links.",
+      "restoreStale": "The links have changed, so this one couldn’t be restored",
+      "restoreStaleHint": "Add the link again if you still need it.",
       "manageDialog": {
         "title": "Stores and prices",
         "counter": "{count, plural, one {# link} other {# links}} · max {max}",
@@ -4988,13 +5084,24 @@
       "genericError": "Could not update the series. Please try again."
     },
     "deleteDialog": {
-      "title": "Delete series “{name}”?",
-      "body": "The series will be removed from your active collection. Restoring it from the app isn’t available yet.",
-      "booksOutcome": "{count, plural, one {# book stays in your library as a standalone book, without a series.} other {# books stay in your library as standalone books, without a series.}}",
-      "notesWarning": "Notes attached to the series will be deleted with it.",
-      "confirm": "Delete series",
-      "cancel": "Cancel",
-      "deleting": "Deleting…"
+      "title": "Delete series?",
+      "toTrash": "“{name}” moves to Trash, where you can restore it.",
+      "booksRemain": "{count, plural, one {# book stays in your library.} other {# books stay in your library.}}",
+      "notesUnavailable": "Series notes are unavailable while the series is in Trash.",
+      "afterPurge": "Once it's permanently deleted from Trash, its books lose this series and their volume numbers.",
+      "confirm": "Delete series"
+    },
+    "deleteFeedback": {
+      "deleted": "Series deleted",
+      "restore": "Restore",
+      "restoreSeries": "Restore series “{name}”",
+      "restored": "Series restored",
+      "alreadyRestored": "Series already restored",
+      "stale": "The series changed after it was deleted",
+      "restoreFailed": "Couldn't restore the series",
+      "nameConflict": "An active series with this name already exists. Rename it, then restore this series from Trash.",
+      "checkTrash": "Check Trash",
+      "inTrash": "You can restore it from Trash"
     },
     "removeBookDialog": {
       "title": "Remove “{book}” from the series “{series}”?",
@@ -5119,9 +5226,22 @@
         "firstItem": "This is the first item",
         "lastItem": "This is the last item"
       },
-      "remove": {
-        "toast": "Book removed from the list",
-        "undo": "Undo"
+      "removal": {
+        "alreadyAbsent": "{count, plural, =1 {The book was already not in the list} one {# book was already not in the list} other {# books were already not in the list}}",
+        "alreadyPresent": "{count, plural, =1 {The book is already in the list} one {# book is already in the list} other {# books are already in the list}}",
+        "capacity": "{count, plural, =1 {The list is full, so the book wasn't returned} one {The list is full, so # book wasn't returned} other {The list is full, so # books weren't returned}}",
+        "noneRemoved": "No books removed",
+        "notReturnable": "{count, plural, =1 {The book can no longer be returned} one {# book can no longer be returned} other {# books can no longer be returned}}",
+        "positionsAdjusted": "Some positions changed because the list was updated",
+        "removed": "{count, plural, =1 {Removed from list} one {# book removed from list} other {# books removed from list}}",
+        "removedPartial": "Removed {removed, number} of {total, plural, one {# book} other {# books}}",
+        "returned": "{count, plural, =1 {Book returned to list} one {# book returned to list} other {# books returned to list}}",
+        "returnedAtPosition": "It is now at position {position, number} because the list changed",
+        "returnUnavailable": "{count, plural, =1 {The book is unavailable, so it wasn't returned} one {# book is unavailable, so it wasn't returned} other {# books are unavailable, so they weren't returned}}",
+        "unavailable": "{count, plural, =1 {The book couldn't be removed because it is unavailable} one {# book couldn't be removed because it is unavailable} other {# books couldn't be removed because they are unavailable}}",
+        "undo": "Undo",
+        "undoBook": "Undo removal of “{title}”",
+        "undoBooks": "Undo removal of {count, plural, one {# book} other {# books}}"
       },
       "toast": {
         "error": "Something went wrong",
@@ -5196,7 +5316,6 @@
         "limitHint": "Bulk actions handle up to {max, plural, one {# book} other {# books}} at a time",
         "regionLabel": "Bulk actions",
         "remove": "Remove from list",
-        "removed": "{count, plural, one {# book removed from the list} other {# books removed from the list}}",
         "selectAll": "Select all",
         "selectBook": "Select “{title}”",
         "selected": "Selected {selected, number} of {loaded, plural, one {# loaded book} other {# loaded books}}",
@@ -5488,10 +5607,30 @@
       },
       "delete": {
         "title": "Delete list?",
-        "description": "The list will be deleted, but the books will stay in your library.",
         "cancel": "Cancel",
         "deleting": "Deleting…",
-        "confirm": "Delete list"
+        "confirm": "Delete list",
+        "toTrash": "“{name}” moves to Trash. Its books stay in your library.",
+        "retainedGoals": "Goal history stays: {goals}.",
+        "completedGoals": "{count, plural, one {# completed goal} other {# completed goals}}",
+        "expiredGoals": "{count, plural, one {# expired goal} other {# expired goals}}",
+        "archivedGoals": "{count, plural, one {# archived goal} other {# archived goals}}",
+        "blockedTitle": "Can't delete list",
+        "blockedActiveGoal": "This list is the source of an active reading goal. Finish or archive the goal to delete the list.",
+        "blockedUnavailable": "We couldn't check this list's reading goals right now, so it can't be deleted. Try again later.",
+        "viewGoal": "View goal",
+        "failed": "Couldn't delete the list",
+        "feedback": {
+          "alreadyRestored": "The list is already restored",
+          "checkTrash": "Check Trash",
+          "inTrash": "You can restore it from Trash",
+          "nameConflict": "An active list with this name already exists. Rename it, then restore this list from Trash.",
+          "restore": "Restore",
+          "restoreFailed": "Couldn't restore the list",
+          "restoreList": "Restore list “{name}”",
+          "restored": "List restored",
+          "stale": "The list changed after it was deleted"
+        }
       },
       "fields": {
         "name": "List name",
@@ -6787,10 +6926,19 @@
     },
     "deleteDialog": {
       "title": "Delete note?",
-      "description": "The entry will be removed from your active collection, including linked characters' profiles. Restoring it from the app is not available yet.",
-      "cancel": "Cancel",
-      "confirm": "Delete note",
-      "deleting": "Deleting…"
+      "description": "The note moves to Trash, where you can restore it. While it's there, it's hidden from your collection and from linked characters' profiles.",
+      "confirm": "Delete note"
+    },
+    "deleteFeedback": {
+      "restore": "Restore",
+      "restoreNote": "Restore note",
+      "restored": "Note restored",
+      "alreadyRestored": "Note already restored",
+      "stale": "The note changed after it was deleted",
+      "restoreFailed": "Couldn't restore the note",
+      "parentInactive": "First restore the item it belongs to from Trash.",
+      "checkTrash": "Check Trash",
+      "inTrash": "You can restore it from Trash"
     },
     "toast": {
       "created": "Note added.",
@@ -6927,10 +7075,9 @@
       "hiddenCount": "{count, plural, one {# more character} other {# more characters}}"
     },
     "unlinkDialog": {
-      "title": "Unlink from character?",
       "description": "The note stays in the book, the archive and other characters' profiles.",
-      "cancel": "Cancel",
-      "confirm": "Unlink from character",
+      "confirmTitle": "Unlink note?",
+      "confirmAction": "Unlink note",
       "unlinking": "Unlinking…"
     },
     "characterTab": {
@@ -7313,22 +7460,18 @@
       "optional": "optional"
     },
     "deleteDialog": {
-      "title": "Delete tag “{name}”?",
-      "description": "The tag will be removed from every book and character it is attached to, then deleted.",
-      "previewLoading": "Checking where the tag is used…",
-      "previewError": "Could not check where the tag is used. Deletion becomes available once the check succeeds.",
-      "previewRetry": "Try again",
       "bookLinks": "{count, plural, one {Its link to # book will be removed} other {Its links to # books will be removed}}",
       "characterLinks": "{count, plural, one {Its link to # character will be removed} other {Its links to # characters will be removed}}",
       "noLinks": "The tag is not attached to any book or character.",
       "booksRemain": "Your books stay in your library.",
       "charactersRemain": "Your characters stay unchanged.",
       "irreversible": "This action cannot be undone.",
-      "cancel": "Cancel",
       "confirm": "Delete tag",
-      "deleting": "Deleting…",
       "success": "Tag deleted",
-      "failed": "Could not delete the tag. Please try again."
+      "failed": "Could not delete the tag. Please try again.",
+      "confirmTitle": "Delete tag?",
+      "scope": "“{name}” will be removed from every book and character it is added to, and then deleted.",
+      "impactChanged": "The tag’s links have changed. Check the updated list and confirm again."
     },
     "errors": {
       "nameRequired": "Enter a tag name",
@@ -7405,12 +7548,19 @@
     },
     "delete": {
       "title": "Delete this quote?",
-      "description": "The entry will be removed from your active collection: the book and your quote archive. Restoring it from the app is not available yet.",
-      "cancel": "Cancel",
+      "description": "The quote moves to Trash, where you can restore it. While it's there, it's hidden from the book and your quote archive.",
       "confirm": "Delete quote",
-      "pending": "Deleting…",
       "success": "Quote deleted",
-      "error": "Could not delete the quote"
+      "error": "Could not delete the quote",
+      "restore": "Restore",
+      "restoreQuote": "Restore quote",
+      "restored": "Quote restored",
+      "alreadyRestored": "Quote already restored",
+      "stale": "The quote changed after it was deleted",
+      "restoreFailed": "Couldn't restore the quote",
+      "parentInactive": "First restore the book from Trash.",
+      "checkTrash": "Check Trash",
+      "inTrash": "You can restore it from Trash"
     },
     "dialog": {
       "addTitle": "Add a quote",
@@ -7885,14 +8035,6 @@
       "markerLabel": "Timeline color",
       "previewLabel": "Preview",
       "cancel": "Cancel",
-      "deleteTitle": "Delete this timeline?",
-      "eventCountLine": "This timeline has {count} events.",
-      "strategyMove": "Move events",
-      "strategyMoveDescription": "Events will move to the selected timeline.",
-      "strategyDelete": "Delete with events",
-      "strategyDeleteDescription": "The timeline and all of its events will be deleted permanently.",
-      "targetLineLabel": "Where to move events",
-      "confirmDelete": "Delete",
       "description": "Create, rename, reorder, and delete the book's timelines.",
       "autoSaveHint": "Changes are applied automatically.",
       "createDescription": "Create a separate line for a parallel plot, flashbacks, or another perspective.",
@@ -7904,13 +8046,47 @@
       "eventCount": "{count, plural, one {# event} other {# events}}",
       "rowMenu": "Actions for “{name}”",
       "edit": "Edit",
-      "deleteEmptyDescription": "This timeline will be deleted. This action cannot be undone.",
-      "deleteConfirmCheckbox": "I understand the events will be deleted permanently",
       "lineCount": "{count, plural, one {# timeline} other {# timelines}}",
       "emptyTitle": "No timelines created yet",
       "loading": "Loading timelines",
       "submitCreate": "Create",
-      "submitEdit": "Save changes"
+      "submitEdit": "Save changes",
+      "deleteLine": {
+        "title": "Delete timeline?",
+        "confirmDelete": "Delete timeline",
+        "confirmMove": "Move and delete",
+        "emptyDescription": "“{name}” has no events. You can restore it from the Trash until it is permanently deleted.",
+        "eventsDescription": "“{name}” has {count, plural, one {# event} other {# events}}.",
+        "strategyLegend": "What should happen to the events?",
+        "strategyDelete": "Delete the timeline with its events",
+        "strategyDeleteDescription": "The timeline and its events can be restored until permanent deletion.",
+        "acknowledgeDelete": "I understand the events will be unavailable until the timeline is restored.",
+        "strategyMove": "Move the events to another timeline",
+        "strategyMoveDescription": "The events stay available in the new timeline.",
+        "targetLabel": "Destination timeline",
+        "targetPlaceholder": "Choose a timeline",
+        "moveRestoreNote": "Restoring the old timeline won’t bring the events back.",
+        "blockedTitle": "Can't delete timeline",
+        "blockedDescription": "“{name}” is the default timeline. Make another timeline the default first.",
+        "impactChanged": "The number of events has changed. Choose what to do again.",
+        "invalidTarget": "This timeline can't be chosen. Pick another one.",
+        "error": "Couldn't delete the timeline. Try again.",
+        "feedback": {
+          "movedDeleted": "Events moved. Timeline deleted.",
+          "restore": "Restore",
+          "restoreLine": "Restore timeline",
+          "restoreAccessible": "Restore the timeline “{name}”",
+          "restored": "Timeline restored",
+          "eventsStay": "The moved events stay in “{name}”.",
+          "alreadyRestored": "The timeline is already restored",
+          "stale": "This deletion can no longer be undone here",
+          "checkTrash": "Check the Trash.",
+          "nameConflict": "A timeline with this name already exists. Rename it and restore from the Trash.",
+          "restoreFailed": "Couldn't restore the timeline",
+          "inTrash": "You can restore the timeline from the Trash.",
+          "inTrashEventsStay": "You can restore the timeline from the Trash; the moved events stay where they are."
+        }
+      }
     },
     "colorKey": {
       "parchment": "Parchment",
@@ -7997,10 +8173,8 @@
     },
     "deleteDialog": {
       "title": "Delete event?",
-      "description": "The event and its relations will be permanently deleted. This action cannot be undone.",
-      "confirm": "Delete",
-      "cancel": "Cancel",
-      "deleting": "Deleting…"
+      "confirmAction": "Delete event",
+      "namedDescription": "The event “{title}” and its relations will be permanently deleted. This action cannot be undone."
     },
     "spoiler": {
       "label": "Spoiler",
@@ -8344,13 +8518,17 @@
         "title": "Delete publisher?",
         "description": "The publisher “{name}” will be deleted permanently. No books are linked to it, so your library stays the same.",
         "confirm": "Delete publisher",
-        "cancel": "Cancel",
-        "deleting": "Deleting…",
-        "blockedTitle": "This publisher can't be deleted",
-        "blockedDescription": "Books are still linked to “{name}”. Merge it into another publisher, or reassign those books yourself.",
-        "close": "Close",
-        "genericError": "Couldn't delete the publisher. Try again.",
-        "merge": "Merge publishers"
+        "blockedTitle": "Can't delete publisher",
+        "blockedActive": "Books in your library are still linked to “{name}”.",
+        "blockedRetained": "“{name}” is linked to books that can still be restored from Trash.",
+        "blockedUnknown": "Books are still linked to “{name}”.",
+        "usageTitle": "Usage",
+        "activeBooks": "Active books",
+        "trashedBooks": "Books in Trash",
+        "retainedNote": "While these books are kept in Trash, the publisher can't be deleted.",
+        "viewBooks": "View books",
+        "openTrash": "Open Trash",
+        "genericError": "Couldn't delete the publisher. Try again."
       },
       "toast": {
         "updated": "Publisher updated",
@@ -8589,21 +8767,31 @@
     "delete": {
       "aliases": "Names: {count}",
       "appearances": "Book appearances: {count}",
-      "cancel": "Cancel",
-      "confirm": "Delete character everywhere",
-      "deleting": "Deleting…",
-      "description": "This affects every book the character appears in. You can undo the deletion only right after it, from the notification.",
       "facts": "{count, plural, one {# fact in books} other {# facts in books}}",
       "forms": "Forms and incarnations: {count}",
       "groups": "Group memberships: {count}",
       "noRelatedData": "There is no related data.",
-      "previewIntro": "Will be deleted:",
-      "previewUnavailable": "Could not work out what exactly will be deleted.",
       "relationships": "Links to other characters: {count}",
       "roles": "Roles: {count}",
       "tags": "Tags: {count}",
       "theories": "Theories: {count}",
-      "title": "Delete the character “{name}” everywhere?"
+      "confirmTitle": "Delete character?",
+      "confirmAction": "Delete character",
+      "scope": "“{name}” will be deleted from every book where the character appears.",
+      "unavailableIntro": "Will become unavailable:",
+      "relationshipBookStates": "Relationship details in books: {count}",
+      "hiddenScope": "Hidden records, if any, become unavailable too but are not counted.",
+      "notesKept": "{count, plural, one {# note stays, only its link to the character is removed.} other {# notes stay, only their links to the character are removed.}}",
+      "trashNote": "The character and related data move to the Trash and stay there until permanent deletion.",
+      "impactChanged": "The related data has changed. Check the updated list and confirm again.",
+      "feedback": {
+        "restore": "Restore",
+        "restoreCharacter": "Restore the character “{name}”",
+        "alreadyRestored": "The character is already restored",
+        "stale": "This deletion can no longer be undone here",
+        "checkTrash": "Check the Trash.",
+        "inTrash": "You can restore it from the Trash."
+      }
     },
     "duplicate": {
       "checkFailed": "We could not check whether this character already exists. Please try again.",
@@ -9294,7 +9482,6 @@
       "restored": "Character restored",
       "restoreError": "Couldn't restore the character",
       "revealError": "Couldn't show the hidden content",
-      "undo": "Undo",
       "unlinked": "Character unlinked from the book",
       "unlinkError": "Couldn't unlink the character",
       "updated": "Changes saved",
@@ -9320,14 +9507,20 @@
       }
     },
     "unlink": {
-      "cancel": "Cancel",
-      "confirm": "Unlink from book",
-      "description": "The character's general profile stays. Their profile in this book will be deleted: roles, status, names and impression for it.",
-      "factsLoading": "Counting the character's facts in this book…",
-      "factsUnavailable": "Couldn't find out how many facts will be deleted. All of the character's facts in this book will be deleted permanently.",
-      "factsWarning": "{count, plural, one {# fact} other {# facts}} about the character in this book will be deleted permanently. Adding the character to the book again won't restore them.",
-      "title": "Unlink “{character}” from the book “{book}”?",
-      "unlinking": "Unlinking…"
+      "unlinking": "Unlinking…",
+      "confirmTitle": "Unlink character from book?",
+      "confirmAction": "Unlink",
+      "scope": "“{character}” will be unlinked from “{book}”. The character stays in other books and in the catalog.",
+      "lostIntro": "Permanently deleted for this book:",
+      "nothingLost": "There are no facts, roles or names for this book.",
+      "lostFacts": "{count, plural, one {# fact} other {# facts}}",
+      "lostRoles": "{count, plural, one {# role} other {# roles}}",
+      "lostAliases": "{count, plural, one {# name} other {# names}}",
+      "hiddenScope": "Hidden records, if any, are deleted too but are not counted.",
+      "characterKept": "The character and their general profile stay.",
+      "notesKept": "{count, plural, one {# note stays but is no longer linked to the character in this book.} other {# notes stay but are no longer linked to the character in this book.}}",
+      "relationshipDetailsKept": "{count, plural, one {Details of # relationship for this book are kept and stay editable.} other {Details of # relationships for this book are kept and stay editable.}}",
+      "irreversible": "This can't be undone. Adding the character to the book again won't bring back what was deleted."
     },
     "viewModes": {
       "graph": "Graph",
@@ -9355,8 +9548,13 @@
         "back": "Back",
         "cancel": "Cancel",
         "checking": "Checking where this species is used…",
-        "confirm": "Delete",
-        "inUse": "This species is in use",
+        "confirm": "Delete species",
+        "blockedTitle": "Can't delete species",
+        "activeCharacters": "Active characters",
+        "activeBookOverrides": "Active book assignments",
+        "trashedUsage": "Linked items in Trash",
+        "retainedNote": "While linked characters or books are kept in Trash, the species can't be deleted.",
+        "openTrash": "Open Trash",
         "mergeInstead": "Merge into another species",
         "nextAction": "It can’t be deleted. Merge it into another species — its characters and book assignments will move there. Or change the species of those characters first.",
         "previewFailed": "Couldn’t check where this species is used.",
@@ -9714,7 +9912,10 @@
       "moreActions": "More goal actions",
       "meta": {
         "deadline": "Deadline: {date}",
-        "list": "List: <link>{name}</link>"
+        "list": "List: <link>{name}</link>",
+        "listName": "List: {name}",
+        "sourceInTrash": "Source list is in Trash",
+        "sourceMissing": "Source list was deleted"
       },
       "hero": {
         "counted": "{remaining, plural, =0 {counted} one {counted · # book to go} other {counted · # books to go}}",
@@ -9893,16 +10094,17 @@
       "errorTitle": "Couldn't load the goal",
       "errorDescription": "Check your connection and try again.",
       "archiveDialog": {
-        "title": "Archive this goal?",
-        "description": "The goal will leave the list sidebar but stay in the goals catalog under “Archived”, read-only. The list will be free to take a new goal.",
+        "title": "Archive goal?",
+        "description": "The goal will leave the list sidebar but stay in the goals catalog under “Archived” with its history, read-only. You can't unarchive it for now. The list will be free to take a new goal.",
         "cancel": "Cancel",
-        "confirm": "Archive"
+        "confirm": "Archive goal",
+        "pending": "Archiving…"
       },
       "deleteDialog": {
-        "title": "Delete this goal?",
-        "description": "The goal will be gone for good. Your books and their reading progress stay untouched.",
+        "title": "Delete goal?",
+        "description": "The goal and its progress history will be deleted for good, and this can't be undone. Your books and their reading progress stay.",
         "cancel": "Cancel",
-        "confirm": "Delete"
+        "confirm": "Delete goal"
       }
     },
     "status": {
@@ -10003,7 +10205,8 @@
       },
       "card": {
         "sourceList": "List:",
-        "listDeleted": "List deleted",
+        "sourceInTrash": "Source list is in Trash",
+        "sourceMissing": "Source list was deleted",
         "progress": "{completed} of {target, plural, one {# book} other {# books}}",
         "progressLabel": "Goal progress: {percent}%",
         "deadline": "By {date}",
@@ -10675,6 +10878,99 @@
       }
     }
   },
+  "trash": {
+    "page": {
+      "metaTitle": "Trash"
+    },
+    "title": "Trash",
+    "subtitle": "Deleted items that can still be restored.",
+    "retention": "Items are kept for {days, plural, one {# day} other {# days}}.",
+    "resultsCount": "{count, plural, one {# item} other {# items}}",
+    "resultsHeading": "Deleted items",
+    "meta": "{type} · {context}",
+    "columns": {
+      "name": "Name",
+      "deletedAt": "Deleted",
+      "purgeAt": "Scheduled permanent deletion"
+    },
+    "restore": "Restore",
+    "restoreItem": "Restore: {name}",
+    "restoringItem": "Restoring: {name}",
+    "filter": {
+      "all": "All",
+      "trigger": "Type: {type}",
+      "option": "{type} · {count, number}"
+    },
+    "types": {
+      "book": "Book",
+      "book_list": "List",
+      "character": "Character",
+      "note": "Note",
+      "quote": "Quote",
+      "series": "Series",
+      "timeline": "Timeline"
+    },
+    "typesPlural": {
+      "book": "Books",
+      "book_list": "Lists",
+      "character": "Characters",
+      "note": "Notes",
+      "quote": "Quotes",
+      "series": "Series",
+      "timeline": "Timelines"
+    },
+    "feedback": {
+      "restored": {
+        "book": "Book restored",
+        "book_list": "List restored",
+        "character": "Character restored",
+        "note": "Note restored",
+        "quote": "Quote restored",
+        "series": "Series restored",
+        "timeline": "Timeline restored"
+      },
+      "alreadyActive": "This item is already restored",
+      "unavailable": "This item is no longer available to restore"
+    },
+    "rowFailure": {
+      "conflict": {
+        "name": "An item with this name already exists. Rename the existing item and try again.",
+        "seriesSlot": "Another book already holds this place in the series. Change its number in the series and try again."
+      },
+      "parentInactive": {
+        "book": "Restore the book this item belongs to first.",
+        "series": "Restore the series this item belongs to first.",
+        "unknown": "Restore the item this one belongs to first."
+      },
+      "showParent": {
+        "book": "Show books in Trash",
+        "series": "Show series in Trash"
+      },
+      "rejected": "Couldn't restore this item. Try again.",
+      "stale": "This item was deleted again later. Trash has been refreshed, try again."
+    },
+    "empty": {
+      "title": "Trash is empty",
+      "description": "There are no items to restore right now. Related items may appear here after their book or series is restored."
+    },
+    "filteredEmpty": {
+      "title": "No items of this type",
+      "description": "Trash has no items of type “{type}”.",
+      "showAll": "Show all"
+    },
+    "loadError": {
+      "title": "Couldn't load Trash",
+      "description": "Check your connection and try again."
+    },
+    "pagination": {
+      "label": "Trash pages",
+      "previous": "Previous",
+      "next": "Next",
+      "previousLabel": "Previous page",
+      "nextLabel": "Next page",
+      "goToPage": "Page {page}"
+    }
+  },
   "readingCalendar": {
     "metaTitle": "Reading calendar",
     "title": "Reading calendar",
@@ -10718,12 +11014,12 @@
     },
     "deleteDialog": {
       "bookStates": "{count, plural, =0 {It has no book details.} one {Its details for # book will be deleted with it.} other {Its details for # books will be deleted with it.}}",
-      "cancel": "Cancel",
-      "confirm": "Delete relationship everywhere",
       "deleting": "Deleting…",
       "description": "The relationship between {source} and {target} will be deleted from every book and series.",
       "descriptionUnknown": "The relationship will be deleted from every book and series, together with all its details.",
-      "title": "Delete the relationship between the characters everywhere?"
+      "confirmTitle": "Delete relationship?",
+      "confirmAction": "Delete relationship",
+      "irreversible": "The relationship and all its details in books will be deleted permanently. This can’t be undone."
     },
     "details": {
       "actions": {
@@ -11427,12 +11723,12 @@
       "page": "p. {page}"
     },
     "removeBookStateDialog": {
-      "cancel": "Cancel",
-      "confirm": "Remove details from this book",
       "description": "The relationship between the characters stays. Only its details for this book will be removed: status, description and story positions.",
       "removing": "Removing…",
-      "title": "Remove the relationship details from “{book}”?",
-      "titleUnknown": "Remove the relationship details from this book?"
+      "confirmTitle": "Remove relationship details?",
+      "confirmAction": "Remove relationship details",
+      "bookScope": "Book: “{book}”.",
+      "irreversible": "The removed details can’t be brought back."
     },
     "results": {
       "characters": {

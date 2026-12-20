@@ -1,6 +1,10 @@
 import type { QuoteDeletionResult, QuoteView } from "@app/shared";
 
-import { CreateQuoteInputSchema, UpdateQuoteInputSchema } from "@app/shared";
+import {
+  CreateQuoteInputSchema,
+  RestoreTrashItemQuerySchema,
+  UpdateQuoteInputSchema,
+} from "@app/shared";
 import {
   Body,
   Controller,
@@ -10,6 +14,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
@@ -27,8 +32,10 @@ import type { AuthenticatedUser } from "../../auth/index.js";
 
 import { HTTP_STATUS } from "../../../core/http-status.js";
 import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
+import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { QuoteLifecycleService } from "../application/quote-lifecycle.service.js";
 import { QuotesService } from "../application/quotes.service.js";
 import { CreateQuoteInputDto } from "./input-dto/create-quote.input-dto.js";
@@ -97,6 +104,7 @@ export class BookQuotesController {
   @ApiNoContentResponse({ description: "The quote was restored" })
   @ApiNotFoundResponse({ description: "Quote not found in the trash" })
   @ApiOperation({ summary: "Restore a book quote from the trash" })
+  @ApiTrashRestore()
   @HttpCode(HTTP_STATUS.NO_CONTENT)
   @Post(":bookId/quotes/:quoteId/restore")
   @Throttle(MUTATION_THROTTLE)
@@ -104,7 +112,13 @@ export class BookQuotesController {
     @CurrentUser() user: AuthenticatedUser,
     @Param("bookId", ParseUUIDPipe) bookId: string,
     @Param("quoteId", ParseUUIDPipe) quoteId: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<void> {
-    return this.lifecycleService.restore({ bookId, quoteId, userId: user.id });
+    return this.lifecycleService.restore({
+      bookId,
+      expectedDeletedAt: query.expectedDeletedAt,
+      quoteId,
+      userId: user.id,
+    });
   }
 }

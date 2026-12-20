@@ -43,6 +43,7 @@ import { CharacterFormsService } from "./application/character-forms.service.js"
 import { CharacterGraphLayoutsService } from "./application/character-graph-layouts.service.js";
 import { CharacterGraphService } from "./application/character-graph.service.js";
 import { CharacterGroupsService } from "./application/character-groups.service.js";
+import { CharacterImpactAssessor } from "./application/character-impact.assessor.js";
 import { CharacterLifecycleService } from "./application/character-lifecycle.service.js";
 import { CharacterMergeService } from "./application/character-merge.service.js";
 import { CharacterPortabilityService } from "./application/character-portability.service.js";
@@ -118,6 +119,7 @@ import { RelationshipRoleSuggestionsRepository } from "./infrastructure/relation
     BookCharactersService,
     SeriesCharactersService,
     CharacterLifecycleService,
+    CharacterImpactAssessor,
     CharacterViewMapper,
     CharacterDetailsAssembler,
     CharacterAccessAsserter,

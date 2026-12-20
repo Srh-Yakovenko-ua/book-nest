@@ -65,11 +65,16 @@ function buildService(overrides: {
     ...overrides.items,
   } as unknown as BookOrderItemsRepository;
   const books = {
-    applyOwnership: vi.fn().mockResolvedValue(1),
+    applyOwnership: vi.fn(({ bookIds }: { bookIds: string[] }) =>
+      Promise.resolve(new Set(bookIds).size),
+    ),
     listOwned: vi.fn().mockResolvedValue([
       { id: BOOK_A, ownershipStatus: "want_to_buy" },
       { id: BOOK_B, ownershipStatus: "none" },
     ]),
+    lockActive: vi.fn(({ bookIds }: { bookIds: string[] }) =>
+      Promise.resolve([...new Set(bookIds)]),
+    ),
     ...overrides.books,
   } as unknown as OrderBooksRepository;
   const resolver = {
@@ -204,6 +209,27 @@ describe("BookOrderService.create", () => {
         userId: USER,
       }),
       TX,
+    );
+  });
+
+  it("locks the active book rows before it checks whether they can be ordered", async () => {
+    const { books, service } = buildService({});
+
+    await service.create({ input: createInput(), userId: USER });
+
+    expect(books.lockActive).toHaveBeenCalledWith({ bookIds: [BOOK_A, BOOK_B], userId: USER }, TX);
+    const [lockOrder] = vi.mocked(books.lockActive).mock.invocationCallOrder;
+    const [listOrder] = vi.mocked(books.listOwned).mock.invocationCallOrder;
+    expect(lockOrder).toBeLessThan(listOrder ?? 0);
+  });
+
+  it("refuses the order when a book left the library before it went in transit", async () => {
+    const { service } = buildService({
+      books: { applyOwnership: vi.fn().mockResolvedValue(1) },
+    });
+
+    await expect(service.create({ input: createInput(), userId: USER })).rejects.toBeInstanceOf(
+      NotFoundError,
     );
   });
 

@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 
 import { AuthModule } from "../auth/index.js";
 import { MediaModule } from "../media/index.js";
+import { ReadingGoalEligibilityModule } from "../reading-goals/eligibility.js";
 import { ListsController } from "./api/lists.controller.js";
 import { ListLifecycleService } from "./application/list-lifecycle.service.js";
 import { ListPurgeProcessor } from "./application/list-purge.processor.js";
@@ -15,7 +16,12 @@ import { ListsRepository } from "./infrastructure/lists.repository.js";
 @Module({
   controllers: [ListsController],
   exports: [ListsService],
-  imports: [AuthModule, MediaModule, BullModule.registerQueue({ name: LIST_PURGE_QUEUE_NAME })],
+  imports: [
+    AuthModule,
+    MediaModule,
+    ReadingGoalEligibilityModule,
+    BullModule.registerQueue({ name: LIST_PURGE_QUEUE_NAME }),
+  ],
   providers: [
     ListsService,
     ListLifecycleService,
