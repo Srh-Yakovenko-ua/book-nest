@@ -7,6 +7,7 @@ import {
 } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { isApiErrorCode } from "@/lib/api-errors";
 import { ApiError } from "@/lib/http-client";
 import { charactersControllerSoftDelete } from "@/shared/api/generated/endpoints/characters/characters";
 
@@ -30,6 +31,10 @@ export function useSoftDeleteCharacter() {
         await charactersControllerSoftDelete(characterId, { confirm: "true", expectedImpact }),
       ),
     onError: (error, { characterId }) => {
+      if (isApiErrorCode(error, CHARACTER_ERROR_CODES.notFound)) {
+        void characterChangeEffects.charactersChanged(queryClient, { change: "softDeleted" });
+        return;
+      }
       void characterChangeEffects.charactersChangedWhenOutcomeUnknown(queryClient, {
         error,
         input: { change: "softDeleted" },

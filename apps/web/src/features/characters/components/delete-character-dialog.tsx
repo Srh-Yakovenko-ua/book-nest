@@ -5,6 +5,7 @@ import type { CharacterDeletionPreview } from "@app/shared";
 import { CHARACTER_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 import type { FeedbackSession } from "@/lib/recovery-feedback";
@@ -12,7 +13,11 @@ import type { FeedbackSession } from "@/lib/recovery-feedback";
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useDeletionPreview } from "../api/use-deletion-preview";
 import { useDeleteCharacterWithUndo } from "../model/use-delete-character-with-undo";
@@ -93,11 +98,23 @@ export function DeleteCharacterDialog({
       });
       return;
     }
+    if (failure.error.code === CHARACTER_ERROR_CODES.notFound) {
+      finishDeletedElsewhere(session);
+      return;
+    }
     if (failure.error.code === CHARACTER_ERROR_CODES.impactChanged) {
       setSubmitState({ kind: "impactChanged" });
       return;
     }
     setSubmitState({ kind: "failed" });
+  }
+
+  function finishDeletedElsewhere(session: FeedbackSession) {
+    if (isFeedbackSessionCurrent(session)) {
+      toast.warning(tToast("deletedElsewhere"));
+      onDeleted();
+    }
+    changeOpen(false);
   }
 
   async function confirmDelete() {

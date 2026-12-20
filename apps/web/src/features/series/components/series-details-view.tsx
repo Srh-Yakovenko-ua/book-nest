@@ -62,6 +62,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
 
   const tabsRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const leavingAfterDeleteRef = useRef(false);
   const addBookOpenerRef = useRef<Nullable<HTMLElement>>(null);
   const [tab, setTab] = useQueryState("tab", tabParser);
   const [editOpen, setEditOpen] = useState(false);
@@ -126,7 +127,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
   function returnFocusToMenuTrigger(event: Event) {
     event.preventDefault();
     const trigger = menuTriggerRef.current;
-    if (deleteSeries.isSuccess || trigger === null || !trigger.isConnected) return;
+    if (leavingAfterDeleteRef.current || trigger === null || !trigger.isConnected) return;
     trigger.focus({ preventScroll: true });
   }
 
@@ -142,8 +143,9 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
     try {
       const receipt = await deleteSeries.mutateAsync();
       deletionFeedback.announceSeriesDeleted({ name: details.name, receipt, session });
+      leavingAfterDeleteRef.current = isFeedbackSessionCurrent(session);
       setDeleteOpen(false);
-      if (!isFeedbackSessionCurrent(session)) return;
+      if (!leavingAfterDeleteRef.current) return;
       seriesCatalogArrival.requestHeadingFocus();
       router.replace("/series");
     } catch (error) {

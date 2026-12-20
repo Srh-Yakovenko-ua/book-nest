@@ -9482,6 +9482,7 @@
       "created": "Character added",
       "createError": "Couldn't create the character",
       "deleted": "Character deleted",
+      "deletedElsewhere": "This character was already deleted.",
       "deleteError": "Couldn't delete the character",
       "favoriteError": "Couldn't update favorites. The mark was restored.",
       "fillProfile": "Fill in profile",
