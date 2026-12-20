@@ -1,5 +1,6 @@
 "use client";
 
+import { CHARACTER_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
+import { assertNever } from "@/lib/assert-never";
 import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import type { CharacterFactsScope } from "../api/character-keys";
@@ -15,6 +17,10 @@ import type { CharacterFactsScope } from "../api/character-keys";
 import { useUnlinkCharacter } from "../api/use-unlink-character";
 import { useUnlinkPreview } from "../api/use-unlink-preview";
 import { UnlinkImpact } from "./unlink-facts-impact";
+
+type SubmitState = { kind: "failed" } | { kind: "idle" } | { kind: "impactChanged" };
+
+const IDLE: SubmitState = { kind: "idle" };
 
 type UnlinkCharacterDialogProps = {
   names: UnlinkCharacterNames;
@@ -42,7 +48,7 @@ export function UnlinkCharacterDialog({
   const tToast = useTranslations("characters.toast");
   const tCommon = useTranslations("common");
   const unlinkCharacter = useUnlinkCharacter();
-  const [rejected, setRejected] = useState(false);
+  const [submitState, setSubmitState] = useState<SubmitState>(IDLE);
   const preview = useUnlinkPreview({ ...scope, enabled: open && !unlinkCharacter.isPending });
   const previewLoading = preview.isFetching || preview.isPending;
 
@@ -52,31 +58,46 @@ export function UnlinkCharacterDialog({
     if (preview.isError) {
       return { kind: "preview-error", onRetryPreview: () => void preview.refetch() };
     }
-    if (rejected) return { kind: "error", message: tToast("unlinkError") };
-    return { kind: "ready" };
+    switch (submitState.kind) {
+      case "failed":
+        return { kind: "error", message: tToast("unlinkError") };
+      case "idle":
+        return { kind: "ready" };
+      case "impactChanged":
+        return { kind: "error", message: t("impactChanged") };
+      default:
+        return assertNever(submitState);
+    }
   }
 
   function changeOpen(next: boolean) {
-    if (!next) setRejected(false);
+    if (!next) setSubmitState(IDLE);
     onOpenChange(next);
   }
 
   function settleFailure(error: unknown) {
-    if (classifyMutationError(error).kind === "rejected") {
-      setRejected(true);
+    const failure = classifyMutationError(error);
+    if (failure.kind === "unknown") {
+      changeOpen(false);
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
       return;
     }
-    changeOpen(false);
-    showUnknownOutcome({
-      description: tCommon("outcome.unknownDescription"),
-      title: tCommon("outcome.unknownTitle"),
-    });
+    if (failure.error.code === CHARACTER_ERROR_CODES.impactChanged) {
+      setSubmitState({ kind: "impactChanged" });
+      return;
+    }
+    setSubmitState({ kind: "failed" });
   }
 
   async function confirmUnlink() {
-    setRejected(false);
+    const consented = preview.data;
+    if (consented === undefined) return;
+    setSubmitState(IDLE);
     try {
-      await unlinkCharacter.mutateAsync(scope);
+      await unlinkCharacter.mutateAsync({ ...scope, expectedImpact: consented.expectedImpact });
     } catch (error) {
       settleFailure(error);
       return;

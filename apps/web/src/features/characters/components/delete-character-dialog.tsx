@@ -7,11 +7,12 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useDeletionPreview } from "../api/use-deletion-preview";
 import { useDeleteCharacterWithUndo } from "../model/use-delete-character-with-undo";
@@ -81,12 +82,13 @@ export function DeleteCharacterDialog({
     onOpenChange(next);
   }
 
-  function settleFailure(error: unknown) {
+  function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       changeOpen(false);
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       return;
@@ -101,6 +103,7 @@ export function DeleteCharacterDialog({
   async function confirmDelete() {
     const consented = preview.data;
     if (consented === undefined) return;
+    const session = captureFeedbackSession();
     setSubmitState(IDLE);
     await deleteCharacter
       .deleteWithUndo({
@@ -112,7 +115,7 @@ export function DeleteCharacterDialog({
           changeOpen(false);
         },
       })
-      .catch(settleFailure);
+      .catch((error: unknown) => settleFailure({ error, session }));
   }
 
   return (

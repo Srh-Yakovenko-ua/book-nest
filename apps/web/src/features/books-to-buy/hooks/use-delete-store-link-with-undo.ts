@@ -7,10 +7,20 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { toast } from "sonner";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type {
+  FeedbackMessage,
+  FeedbackSession,
+  TransientRecoveryReservation,
+} from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
-import { showRecoveryToast, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  reserveTransientRecovery,
+  showRecoveryToast,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import {
   useAddStoreLink,
@@ -67,9 +77,13 @@ export function useDeleteStoreLinkWithUndo(bookId: string) {
   function announceDeleted({
     link,
     receipt,
+    reservation,
+    session,
   }: {
     link: BookStoreLinkView;
     receipt: DeletedBookStoreLinkView;
+    reservation: TransientRecoveryReservation;
+    session: FeedbackSession;
   }) {
     showRecoveryToast({
       action: {
@@ -78,15 +92,17 @@ export function useDeleteStoreLinkWithUndo(bookId: string) {
         pendingTitle: tCommon("pending.returning"),
         run: () => restoreLink(receipt),
       },
-      durability: { kind: "transient" },
+      durability: { kind: "transient", reservation },
       message: { title: t("deleted", { store: link.storeName }), tone: "success" },
+      session,
       targetKey: `store-link:${receipt.bookId}:${receipt.linkId}`,
     });
   }
 
-  function announceDeleteFailure(error: unknown) {
+  function announceDeleteFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
+    if (!isFeedbackSessionCurrent(session)) return;
     if (classifyMutationError(error).kind === "unknown") {
-      showUnknownOutcome(unknownOutcome);
+      showUnknownOutcome({ ...unknownOutcome, session });
       return;
     }
     toast.error(t("deleteError"));
@@ -95,16 +111,26 @@ export function useDeleteStoreLinkWithUndo(bookId: string) {
   async function deleteAndOfferUndo(link: BookStoreLinkView) {
     const submittingLinkIds = submittingLinkIdsRef.current;
     if (submittingLinkIds.has(link.id)) return;
+    const session = captureFeedbackSession();
+    const reservation = reserveTransientRecovery(session);
+    if (reservation === null) {
+      toast.info(tCommon("recovery.capacityReached"));
+      return;
+    }
     submittingLinkIds.add(link.id);
-    const receipt = await deleteLink
-      .mutateAsync({ bookId, linkId: link.id })
-      .catch((error: unknown) => {
-        announceDeleteFailure(error);
-        return null;
-      })
-      .finally(() => submittingLinkIds.delete(link.id));
-    if (receipt === null) return;
-    announceDeleted({ link, receipt });
+    try {
+      const receipt = await deleteLink
+        .mutateAsync({ bookId, linkId: link.id })
+        .catch((error: unknown) => {
+          announceDeleteFailure({ error, session });
+          return null;
+        })
+        .finally(() => submittingLinkIds.delete(link.id));
+      if (receipt === null) return;
+      announceDeleted({ link, receipt, reservation, session });
+    } finally {
+      reservation.release();
+    }
   }
 
   return {

@@ -12,7 +12,7 @@ import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { ApiError } from "@/lib/http-client";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useDeleteList } from "../api/use-delete-list";
 import { useListDeletionPreview } from "../api/use-list-deletion-preview";
@@ -69,9 +69,10 @@ export function DeleteListDialog({ list, onDeleted, onOpenChange }: DeleteListDi
 
   async function confirm() {
     setFailure(null);
+    const session = captureFeedbackSession();
     try {
       const receipt = await deleteList.mutateAsync(list.id);
-      feedback.announceListDeleted({ name: list.name, receipt });
+      feedback.announceListDeleted({ name: list.name, receipt, session });
       onDeleted();
     } catch (error) {
       const blockedBy = submitBlock(error);
@@ -85,6 +86,7 @@ export function DeleteListDialog({ list, onDeleted, onOpenChange }: DeleteListDi
       }
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       onOpenChange(false);

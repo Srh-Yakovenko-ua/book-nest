@@ -8,7 +8,12 @@ import type {
   RelationshipReaderContext,
 } from "./relationship-reader-projection.js";
 
-import { countReaderSafeRelationships, stateBookIdsOf } from "./character-impact.js";
+import {
+  countReaderSafeRelationships,
+  deletionRemovalScope,
+  stateBookIdsOf,
+  unlinkRemovalScope,
+} from "./character-impact.js";
 
 const BOOK_IDS = {
   first: "11111111-1111-4111-8111-111111111111",
@@ -189,5 +194,55 @@ describe("stateBookIdsOf", () => {
     ]);
 
     expect([...ids].sort()).toEqual([BOOK_IDS.first, BOOK_IDS.second]);
+  });
+});
+
+describe("deletionRemovalScope", () => {
+  it("keeps every removal count and drops the consent descriptors", () => {
+    const scope = deletionRemovalScope({
+      aliasCount: 1,
+      appearanceCount: 2,
+      expectedImpact: "fingerprint",
+      factCount: 3,
+      formCount: 4,
+      groupCount: 5,
+      hiddenScope: "included_uncounted",
+      relationshipBookStateCount: 6,
+      relationshipCount: 7,
+      roleCount: 8,
+      tagCount: 9,
+      theoryCount: 10,
+      unlinkedNoteCount: 11,
+    });
+
+    expect(scope).toEqual({
+      aliasCount: 1,
+      appearanceCount: 2,
+      factCount: 3,
+      formCount: 4,
+      groupCount: 5,
+      relationshipBookStateCount: 6,
+      relationshipCount: 7,
+      roleCount: 8,
+      tagCount: 9,
+      theoryCount: 10,
+      unlinkedNoteCount: 11,
+    });
+  });
+});
+
+describe("unlinkRemovalScope", () => {
+  it("keeps the removed counts and drops the consent descriptors and the retained relationship states", () => {
+    const scope = unlinkRemovalScope({
+      aliasCount: 1,
+      expectedImpact: "fingerprint",
+      factCount: 2,
+      hiddenScope: "included_uncounted",
+      retainedRelationshipBookStateCount: 3,
+      roleCount: 4,
+      unlinkedNoteCount: 5,
+    });
+
+    expect(scope).toEqual({ aliasCount: 1, factCount: 2, roleCount: 4, unlinkedNoteCount: 5 });
   });
 });

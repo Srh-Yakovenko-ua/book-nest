@@ -11,11 +11,14 @@ import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import {
+  captureFeedbackSession,
   clearRecoveryFeedback,
   type FeedbackMessage,
   type RecoveryDurability,
   type RecoveryToastRequest,
+  reserveTransientRecovery,
   showRecoveryToast,
+  showTrashFallback,
   showUnknownOutcome,
 } from "./recovery-feedback";
 
@@ -25,7 +28,7 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-const session: { userId: Nullable<string> } = { userId: null };
+const auth: { userId: Nullable<string> } = { userId: null };
 
 type RequestOptions = {
   durability?: RecoveryDurability;
@@ -46,17 +49,31 @@ function deferredOutcome() {
   return { promise, resolve: (message: FeedbackMessage) => deferred.resolve(message) };
 }
 
+function DeleteDuneButton({ deleted }: { deleted: Promise<void> }) {
+  function startDelete() {
+    const request = recoveryRequest({ name: "Dune" });
+    void deleted.then(() => showRecoveryToast(request));
+  }
+
+  return (
+    <button onClick={startDelete} type="button">
+      Delete Dune
+    </button>
+  );
+}
+
 async function flushToastQueue() {
   toast("Toast queue flushed");
   await screen.findByText("Toast queue flushed");
 }
 
 function recoveryRequest({
-  durability = { kind: "transient" },
+  durability,
   name,
   run = () => Promise.resolve(restoredMessage(name)),
   targetKey = `book:${name}`,
 }: RequestOptions): RecoveryToastRequest {
+  const session = captureFeedbackSession();
   return {
     action: {
       accessibleLabel: `Restore ${name}`,
@@ -64,10 +81,21 @@ function recoveryRequest({
       pendingTitle: `Restoring ${name}`,
       run,
     },
-    durability,
+    durability: durability ?? { kind: "transient", reservation: reserveSlot(session) },
     message: { title: `${name} moved to trash`, tone: "success" },
+    session,
     targetKey,
   };
+}
+
+function reserveSlot(session = captureFeedbackSession()) {
+  const reservation = reserveTransientRecovery(session);
+  if (reservation === null) throw new Error("No transient recovery slot left");
+  return reservation;
+}
+
+function reserveSlots(count: number) {
+  return Array.from({ length: count }, () => reserveSlot());
 }
 
 function restoredMessage(name: string): FeedbackMessage {
@@ -86,11 +114,19 @@ function toastTitled(title: string): HTMLElement {
   return item;
 }
 
+function trashDurability(name: string): RecoveryDurability {
+  return {
+    entityType: "book",
+    fallback: { title: `${name} is in the trash`, tone: "info" },
+    kind: "trash",
+  };
+}
+
 beforeEach(() => {
-  session.userId = "reader-a";
+  auth.userId = "reader-a";
   registerAuthBridge({
     getAccessToken: () => null,
-    getUserId: () => session.userId,
+    getUserId: () => auth.userId,
     onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
@@ -149,7 +185,7 @@ describe("showRecoveryToast", () => {
     showRecoveryToast(recoveryRequest({ name: "Dune", run }));
     const undo = await screen.findByRole("button", { name: "Restore Dune" });
 
-    session.userId = "reader-b";
+    auth.userId = "reader-b";
     await userEvent.click(undo);
 
     await waitFor(() => expect(screen.queryByText("Dune moved to trash")).not.toBeInTheDocument());
@@ -239,13 +275,204 @@ describe("showRecoveryToast", () => {
   });
 
   it("shows a plain message without an undo when nobody is signed in", async () => {
-    session.userId = null;
+    auth.userId = null;
     showToaster();
 
     showRecoveryToast(recoveryRequest({ name: "Dune" }));
 
     expect(await screen.findByText("Dune moved to trash")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restore Dune" })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing for a session captured before another reader signed in", async () => {
+    showToaster();
+    const request = recoveryRequest({ name: "Dune" });
+    auth.userId = "reader-b";
+
+    showRecoveryToast(request);
+    await flushToastQueue();
+
+    expect(screen.queryByText("Dune moved to trash")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore Dune" })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing for a session from before the reader signed out and back in", async () => {
+    showToaster();
+    const request = recoveryRequest({ name: "Dune" });
+    auth.userId = null;
+    clearRecoveryFeedback();
+    auth.userId = "reader-a";
+
+    showRecoveryToast(request);
+    await flushToastQueue();
+
+    expect(screen.queryByText("Dune moved to trash")).not.toBeInTheDocument();
+  });
+
+  it("still shows the undo after the component that started the delete unmounted", async () => {
+    const deletion: { finish: () => void } = { finish: () => undefined };
+    const deleted = new Promise<void>((resolve) => {
+      deletion.finish = () => resolve();
+    });
+    showToaster();
+    const view = renderWithProviders(<DeleteDuneButton deleted={deleted} />);
+    await userEvent.click(screen.getByRole("button", { name: "Delete Dune" }));
+
+    view.unmount();
+    await act(async () => deletion.finish());
+
+    expect(await screen.findByRole("button", { name: "Restore Dune" })).toBeInTheDocument();
+  });
+
+  it("keeps all six reserved undos and lets the waiting ones in as slots free up", async () => {
+    showToaster();
+    const names = ["Anna", "Beowulf", "Carmilla", "Dracula", "Emma", "Faust"];
+    const requests = names.map((name) => recoveryRequest({ name }));
+    for (const request of requests) showRecoveryToast(request);
+    await screen.findByRole("button", { name: "Restore Carmilla" });
+
+    await userEvent.click(actionButton("Anna"));
+    await userEvent.click(
+      within(toastTitled("Beowulf moved to trash")).getByRole("button", {
+        name: messages.common.close,
+      }),
+    );
+    await userEvent.click(actionButton("Carmilla"));
+
+    expect(await screen.findByRole("button", { name: "Restore Faust" })).toBeInTheDocument();
+    expect(actionButton("Dracula")).toBeInTheDocument();
+    expect(actionButton("Emma")).toBeInTheDocument();
+  });
+});
+
+describe("reserveTransientRecovery", () => {
+  it("grants six reservations and refuses the seventh", () => {
+    const session = captureFeedbackSession();
+    const granted = Array.from({ length: 6 }, () => reserveTransientRecovery(session));
+
+    expect(granted).not.toContain(null);
+    expect(reserveTransientRecovery(session)).toBeNull();
+  });
+
+  it("grants a slot again once a reservation is released", () => {
+    reserveSlots(5);
+    const last = reserveSlot();
+
+    last.release();
+
+    expect(reserveTransientRecovery(captureFeedbackSession())).not.toBeNull();
+  });
+
+  it("frees a single slot when the same reservation is released twice", () => {
+    reserveSlots(5);
+    const last = reserveSlot();
+
+    last.release();
+    last.release();
+    reserveSlot();
+
+    expect(reserveTransientRecovery(captureFeedbackSession())).toBeNull();
+  });
+
+  it("counts a shown undo once instead of again for the reservation it used", () => {
+    showRecoveryToast(recoveryRequest({ name: "Dune" }));
+    const session = captureFeedbackSession();
+
+    const granted = Array.from({ length: 5 }, () => reserveTransientRecovery(session));
+
+    expect(granted).not.toContain(null);
+  });
+
+  it("refuses a reservation for a session captured before another reader signed in", () => {
+    const staleSession = captureFeedbackSession();
+    auth.userId = "reader-b";
+
+    expect(reserveTransientRecovery(staleSession)).toBeNull();
+  });
+
+  it("makes room by sending the newest waiting trash undo to the trash", async () => {
+    showToaster();
+    for (const name of ["Anna", "Beowulf", "Carmilla"]) {
+      showRecoveryToast(recoveryRequest({ name }));
+    }
+    for (const name of ["Dracula", "Emma"]) {
+      showRecoveryToast(recoveryRequest({ durability: trashDurability(name), name }));
+    }
+    showRecoveryToast(recoveryRequest({ name: "Faust" }));
+
+    const reservation = reserveTransientRecovery(captureFeedbackSession());
+
+    expect(reservation).not.toBeNull();
+    expect(await screen.findByText("Emma is in the trash")).toBeInTheDocument();
+    expect(
+      within(toastTitled("Emma is in the trash")).getByRole("link", {
+        name: messages.common.recovery.openTrash,
+      }),
+    ).toHaveAttribute("href", "/trash?type=book");
+    expect(screen.queryByText("Dracula is in the trash")).not.toBeInTheDocument();
+  });
+
+  it("refuses a reservation when every live undo is transient", () => {
+    for (const name of ["Anna", "Beowulf", "Carmilla", "Dracula", "Emma", "Faust"]) {
+      showRecoveryToast(recoveryRequest({ name }));
+    }
+
+    expect(reserveTransientRecovery(captureFeedbackSession())).toBeNull();
+  });
+
+  it("stops counting reservations taken before the feedback was cleared", () => {
+    reserveSlots(6);
+
+    clearRecoveryFeedback();
+
+    const session = captureFeedbackSession();
+    const granted = Array.from({ length: 6 }, () => reserveTransientRecovery(session));
+    expect(granted).not.toContain(null);
+  });
+
+  it("ignores the release of a reservation taken before the feedback was cleared", () => {
+    const stale = reserveSlot();
+    clearRecoveryFeedback();
+    reserveSlots(6);
+
+    stale.release();
+
+    expect(reserveTransientRecovery(captureFeedbackSession())).toBeNull();
+  });
+});
+
+describe("showTrashFallback", () => {
+  it("shows the message with a link to the trash", async () => {
+    showToaster();
+
+    showTrashFallback({
+      entityType: "note",
+      message: { title: "Note is in the trash", tone: "info" },
+      session: captureFeedbackSession(),
+    });
+
+    expect(await screen.findByText("Note is in the trash")).toBeInTheDocument();
+    expect(
+      within(toastTitled("Note is in the trash")).getByRole("link", {
+        name: messages.common.recovery.openTrash,
+      }),
+    ).toHaveAttribute("href", "/trash?type=note");
+  });
+
+  it("shows nothing for a session captured before another reader signed in", async () => {
+    showToaster();
+    const staleSession = captureFeedbackSession();
+    auth.userId = "reader-b";
+    clearRecoveryFeedback();
+
+    showTrashFallback({
+      entityType: "note",
+      message: { title: "Note is in the trash", tone: "info" },
+      session: staleSession,
+    });
+    await flushToastQueue();
+
+    expect(screen.queryByText("Note is in the trash")).not.toBeInTheDocument();
   });
 });
 
@@ -299,6 +526,34 @@ describe("showUnknownOutcome", () => {
     expect(screen.getByText(messages.common.outcome.unknownDescription)).toBeInTheDocument();
     expect(screen.queryByText("Saving Dune")).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("shows the warning for a session that is still current", async () => {
+    showToaster();
+
+    showUnknownOutcome({
+      description: messages.common.outcome.unknownDescription,
+      session: captureFeedbackSession(),
+      title: messages.common.outcome.unknownTitle,
+    });
+
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
+  });
+
+  it("shows nothing for a session captured before another reader signed in", async () => {
+    showToaster();
+    const staleSession = captureFeedbackSession();
+    auth.userId = "reader-b";
+    clearRecoveryFeedback();
+
+    showUnknownOutcome({
+      description: messages.common.outcome.unknownDescription,
+      session: staleSession,
+      title: messages.common.outcome.unknownTitle,
+    });
+    await flushToastQueue();
+
+    expect(screen.queryByText(messages.common.outcome.unknownTitle)).not.toBeInTheDocument();
   });
 });
 

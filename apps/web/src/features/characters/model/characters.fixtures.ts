@@ -287,6 +287,7 @@ export function makeUnlinkPreview(
 ): BookCharacterUnlinkPreview {
   return {
     aliasCount: 0,
+    expectedImpact: "unlink-impact-fingerprint",
     factCount: 0,
     hiddenScope: "included_uncounted",
     retainedRelationshipBookStateCount: 0,

@@ -297,7 +297,13 @@ function syntheticCharacterIds(count: number): string[] {
 }
 
 async function trashCharacter(token: string, characterId: string): Promise<void> {
-  const res = await authed("delete", `/api/characters/${characterId}?confirm=true`, token);
+  const preview = await authed("get", `/api/characters/${characterId}/deletion-preview`, token);
+  expect(preview.status).toBe(HttpStatus.OK);
+  const res = await authed(
+    "delete",
+    `/api/characters/${characterId}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
+    token,
+  );
   expect(res.status).toBe(HttpStatus.OK);
 }
 

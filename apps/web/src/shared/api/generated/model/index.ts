@@ -59,6 +59,7 @@ export * from "./bookCharactersControllerListImportanceItem";
 export * from "./bookCharactersControllerListParams";
 export * from "./bookCharactersControllerListPovOnly";
 export * from "./bookCharactersControllerListSort";
+export * from "./bookCharactersControllerUnlinkParams";
 export * from "./bookCharacterSuggestionsControllerListParams";
 export * from "./bookCharacterSummaryControllerGetParams";
 export * from "./bookCharacterSummaryViewDto";

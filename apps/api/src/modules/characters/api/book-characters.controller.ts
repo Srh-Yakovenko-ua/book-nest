@@ -12,6 +12,7 @@ import {
   BookCharactersQuerySchema,
   BookCharactersSortSchema,
   CreateCharacterInBookSchema,
+  UnlinkBookCharacterQuerySchema,
   UpdateBookCharacterSchema,
 } from "@app/shared";
 import {
@@ -52,6 +53,7 @@ import { BookCharactersService } from "../application/book-characters.service.js
 import { BookCharacterDetailsQueryDto } from "./input-dto/book-character-details-query.input-dto.js";
 import { BookCharactersQueryDto } from "./input-dto/book-characters-query.input-dto.js";
 import { CreateCharacterInBookInputDto } from "./input-dto/create-character-in-book.input-dto.js";
+import { UnlinkBookCharacterQueryDto } from "./input-dto/unlink-book-character-query.input-dto.js";
 import { UpdateBookCharacterInputDto } from "./input-dto/update-book-character.input-dto.js";
 import { BookCharacterUnlinkPreviewDto } from "./view-dto/book-character-unlink-preview.view-dto.js";
 import { CharacterDetailsViewDto } from "./view-dto/character-details.view-dto.js";
@@ -170,7 +172,7 @@ export class BookCharactersController {
   @ApiNotFoundResponse({ description: "Book or character not found" })
   @ApiOkResponse({
     description:
-      "Reader-safe counts of what unlinking removes from this book (facts, roles, book aliases, note links) and the relationship book states it keeps, spoiler-marked and not yet reached items are removed too but never counted",
+      "Reader-safe counts of what unlinking removes from this book (facts, roles, book aliases, note links) and the relationship book states it keeps, with the expectedImpact fingerprint of those counts. Spoiler-marked items and items under a trashed book or series are removed too but never counted",
     type: BookCharacterUnlinkPreviewDto,
   })
   @ApiOperation({ summary: "Preview the impact of unlinking a character from a book" })
@@ -185,11 +187,22 @@ export class BookCharactersController {
     return this.bookCharactersService.unlinkPreview({ bookId, characterId, userId: user.id });
   }
 
+  @ApiBadRequestResponse({ description: "expectedImpact is malformed" })
+  @ApiConflictResponse({
+    description:
+      "character_impact_changed: the reader-safe unlink impact no longer matches expectedImpact, or expectedImpact is missing while the unlink removes counted items, details.preview carries the fresh unlink preview",
+  })
   @ApiNoContentResponse({ description: "The character was unlinked from the book" })
   @ApiNotFoundResponse({ description: "Book or character not found" })
   @ApiOperation({ summary: "Unlink a character from a book, keeping the global profile" })
   @ApiParam({ description: "Book id", name: "bookId" })
   @ApiParam({ description: "Character id", name: "characterId" })
+  @ApiQuery({
+    description:
+      "The expectedImpact fingerprint from the unlink preview, required whenever the preview counts anything the unlink removes",
+    name: "expectedImpact",
+    required: false,
+  })
   @Delete(":characterId")
   @HttpCode(HTTP_STATUS.NO_CONTENT)
   @Throttle(MUTATION_THROTTLE)
@@ -197,7 +210,13 @@ export class BookCharactersController {
     @CurrentUser() user: AuthenticatedUser,
     @Param("bookId", ParseUUIDPipe) bookId: string,
     @Param("characterId", ParseUUIDPipe) characterId: string,
+    @Query(new ZodQueryPipe(UnlinkBookCharacterQuerySchema)) query: UnlinkBookCharacterQueryDto,
   ): Promise<void> {
-    return this.bookCharactersService.unlink({ bookId, characterId, userId: user.id });
+    return this.bookCharactersService.unlink({
+      bookId,
+      characterId,
+      expectedImpact: query.expectedImpact,
+      userId: user.id,
+    });
   }
 }

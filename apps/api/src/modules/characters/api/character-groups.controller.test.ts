@@ -556,7 +556,13 @@ describe("character group soft-deleted members", () => {
     const groupId = created.body.id;
     expect(created.body.memberCount).toBe(2);
 
-    const deleted = await authed("delete", `/api/characters/${leaving}?confirm=true`, accessToken);
+    const preview = await authed("get", `/api/characters/${leaving}/deletion-preview`, accessToken);
+    expect(preview.status).toBe(HttpStatus.OK);
+    const deleted = await authed(
+      "delete",
+      `/api/characters/${leaving}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
+      accessToken,
+    );
     expect(deleted.status).toBe(HttpStatus.OK);
 
     const read = await authed("get", `/api/character-groups/${groupId}`, accessToken);

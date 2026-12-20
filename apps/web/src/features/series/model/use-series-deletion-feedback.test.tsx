@@ -5,11 +5,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
 import { registerAuthBridge } from "@/lib/auth-bridge";
-import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { createTestQueryClient, renderWithProviders, screen, userEvent } from "@/test-utils";
 
@@ -29,7 +30,13 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 async function announceAndRestore() {
   const { result } = setup();
-  act(() => result.current.announceSeriesDeleted({ name: SERIES_NAME, receipt: RECEIPT }));
+  act(() =>
+    result.current.announceSeriesDeleted({
+      name: SERIES_NAME,
+      receipt: RECEIPT,
+      session: captureFeedbackSession(),
+    }),
+  );
   const restoreName = feedback.restoreSeries.replace("{name}", SERIES_NAME);
   await userEvent.click(await screen.findByRole("button", { name: restoreName }));
 }
@@ -130,5 +137,23 @@ describe("useSeriesDeletionFeedback restore", () => {
 
     expect(await screen.findByText(unknownOutcome.unknownTitle)).toBeInTheDocument();
     expect(screen.queryByText(feedback.restoreFailed)).not.toBeInTheDocument();
+  });
+
+  it("shows nothing for a session that ended before the deletion was announced", async () => {
+    const { result } = setup();
+    const staleSession = captureFeedbackSession();
+    clearRecoveryFeedback();
+
+    act(() =>
+      result.current.announceSeriesDeleted({
+        name: SERIES_NAME,
+        receipt: RECEIPT,
+        session: staleSession,
+      }),
+    );
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(screen.queryByText(feedback.deleted)).not.toBeInTheDocument();
   });
 });

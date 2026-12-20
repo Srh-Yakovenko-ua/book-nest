@@ -10,7 +10,11 @@ import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registerAuthBridge } from "@/lib/auth-bridge";
-import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  clearRecoveryFeedback,
+  reserveTransientRecovery,
+} from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import {
   createTestQueryClient,
@@ -26,6 +30,7 @@ import { useRemoveFromQueueWithUndo } from "./use-remove-from-queue-with-undo";
 
 const copy = messages.readingQueue.remove;
 const outcome = messages.common.outcome;
+const UNDO_SLOTS = 6;
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 const KEPT_IDS = ["aaaaaaaa-aaaa-4aaa-8aaa-000000000001", "aaaaaaaa-aaaa-4aaa-8aaa-000000000002"];
@@ -444,5 +449,36 @@ describe("useRemoveFromQueueWithUndo", () => {
     await userEvent.click(returnButton);
 
     expect(await screen.findByText(copy.returnError)).toBeInTheDocument();
+  });
+
+  it("sends no removal and says too many actions are waiting for undo when every undo slot is held", async () => {
+    const feedbackSession = captureFeedbackSession();
+    for (let slot = 0; slot < UNDO_SLOTS; slot += 1) reserveTransientRecovery(feedbackSession);
+    const { result } = mountHook();
+
+    const removed = await act(() => result.current.remove(PLAIN_TARGET));
+
+    expect(removed).toBe(false);
+    expect(await screen.findByText(messages.common.recovery.capacityReached)).toBeInTheDocument();
+    expect(requestsWith("DELETE")).toHaveLength(0);
+  });
+
+  it("shows neither the removal toast nor the return action when another account signs in while the removal is pending", async () => {
+    const releaseDelete = holdDeletes();
+    const { result } = mountHook();
+    let removal: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      removal = result.current.remove(PLAIN_TARGET);
+    });
+    await waitFor(() => expect(requestsWith("DELETE")).toHaveLength(1));
+
+    session.userId = USERS.second;
+    clearRecoveryFeedback();
+    releaseDelete();
+    await act(() => removal);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.queryByText(copy.toast)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.returnAction })).not.toBeInTheDocument();
   });
 });

@@ -373,23 +373,6 @@ describe("TagsService.search", () => {
   });
 });
 
-describe("TagsService.delete", () => {
-  it("deletes the owned tag when the repository removes a row", async () => {
-    const { repository, service } = buildService();
-    repository.deleteOwned.mockResolvedValue(1);
-
-    await expect(service.delete(USER_ID, TAG_ID)).resolves.toBeUndefined();
-    expect(repository.deleteOwned).toHaveBeenCalledWith(USER_ID, TAG_ID);
-  });
-
-  it("throws NotFoundError when no row is removed", async () => {
-    const { repository, service } = buildService();
-    repository.deleteOwned.mockResolvedValue(0);
-
-    await expect(service.delete(USER_ID, TAG_ID)).rejects.toThrow(NotFoundError);
-  });
-});
-
 describe("TagsService.deleteWithConsent", () => {
   async function previewImpact(service: TagsService): Promise<string> {
     const preview = await service.deletionPreview({ tagId: TAG_ID, userId: USER_ID });
@@ -472,13 +455,41 @@ describe("TagsService.deleteWithConsent", () => {
     expect(repository.deleteOwned).not.toHaveBeenCalled();
   });
 
-  it("deletes without locking or counting when no expectedImpact is sent", async () => {
+  it("rejects a linked tag without expectedImpact with tag_impact_changed and the current preview", async () => {
+    const { service } = buildServiceWithOwnedTag();
+    const currentImpact = await previewImpact(service);
+
+    const rejection = service.deleteWithConsent({ tagId: TAG_ID, userId: USER_ID });
+
+    await expect(rejection).rejects.toBeInstanceOf(ConflictError);
+    await expect(rejection).rejects.toMatchObject({
+      code: "tag_impact_changed",
+      details: {
+        preview: { bookLinksCount: 2, characterLinksCount: 3, expectedImpact: currentImpact },
+      },
+    });
+  });
+
+  it("does not delete a linked tag when no expectedImpact is sent", async () => {
     const { repository, service } = buildServiceWithOwnedTag();
+    repository.countLinks.mockResolvedValue({ bookLinksCount: 0, characterLinksCount: 1 });
+
+    await expect(service.deleteWithConsent({ tagId: TAG_ID, userId: USER_ID })).rejects.toThrow(
+      ConflictError,
+    );
+    expect(repository.deleteOwned).not.toHaveBeenCalled();
+  });
+
+  it("deletes an unused tag inside the transaction after locking it when no expectedImpact is sent", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+    repository.countLinks.mockResolvedValue({ bookLinksCount: 0, characterLinksCount: 0 });
 
     await service.deleteWithConsent({ tagId: TAG_ID, userId: USER_ID });
 
-    expect(repository.lockOwnedForDeletion).not.toHaveBeenCalled();
-    expect(repository.countLinks).not.toHaveBeenCalled();
-    expect(repository.deleteOwned).toHaveBeenCalledWith(USER_ID, TAG_ID);
+    expect(repository.lockOwnedForDeletion).toHaveBeenCalledWith(
+      { tagId: TAG_ID, userId: USER_ID },
+      FAKE_TX,
+    );
+    expect(repository.deleteOwned).toHaveBeenCalledWith(USER_ID, TAG_ID, FAKE_TX);
   });
 });

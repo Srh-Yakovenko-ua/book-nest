@@ -18,7 +18,7 @@ import type { TagModel } from "../../../generated/prisma/models.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
-import { fingerprintImpact } from "../../../core/impact-fingerprint.js";
+import { fingerprintImpact, isImpactConsented } from "../../../core/impact-fingerprint.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
 import { toTagCatalogView } from "../domain/tag.mapper.js";
@@ -88,13 +88,6 @@ export class TagsService {
     }
   }
 
-  async delete(userId: string, tagId: string): Promise<void> {
-    const deletedCount = await this.tagsRepository.deleteOwned(userId, tagId);
-    if (deletedCount === 0) {
-      throw new NotFoundError("Tag not found");
-    }
-  }
-
   async deleteWithConsent({
     expectedImpact,
     tagId,
@@ -104,17 +97,21 @@ export class TagsService {
     tagId: string;
     userId: string;
   }): Promise<void> {
-    if (expectedImpact === undefined) {
-      await this.delete(userId, tagId);
-      return;
-    }
     await this.transactionRunner.run(async (tx) => {
       const locked = await this.tagsRepository.lockOwnedForDeletion({ tagId, userId }, tx);
       if (!locked) {
         throw new NotFoundError("Tag not found");
       }
       const preview = await this.assessDeletion({ tagId, userId }, tx);
-      if (preview.expectedImpact !== expectedImpact) {
+      const consented = isImpactConsented({
+        currentImpact: preview.expectedImpact,
+        expectedImpact,
+        removalScope: {
+          bookLinksCount: preview.bookLinksCount,
+          characterLinksCount: preview.characterLinksCount,
+        },
+      });
+      if (!consented) {
         throw new ConflictError("The tag deletion impact changed", {
           code: TAG_ERROR_CODES.impactChanged,
           details: { preview },

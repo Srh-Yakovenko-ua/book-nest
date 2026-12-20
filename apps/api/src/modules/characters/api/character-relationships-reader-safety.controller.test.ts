@@ -1150,9 +1150,15 @@ describe("trashed participants", () => {
       target: cast.carol,
       type: "ally_of",
     });
+    const preview = await authed(
+      "get",
+      `/api/characters/${cast.carol}/deletion-preview`,
+      accessToken,
+    );
+    expect(preview.status).toBe(HttpStatus.OK);
     const trashed = await authed(
       "delete",
-      `/api/characters/${cast.carol}?confirm=true`,
+      `/api/characters/${cast.carol}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
       accessToken,
     );
     expect(trashed.status).toBe(HttpStatus.OK);

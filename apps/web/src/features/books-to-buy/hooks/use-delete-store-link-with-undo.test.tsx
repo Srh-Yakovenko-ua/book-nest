@@ -9,7 +9,11 @@ import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registerAuthBridge } from "@/lib/auth-bridge";
-import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  clearRecoveryFeedback,
+  reserveTransientRecovery,
+} from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import {
   createTestQueryClient,
@@ -31,6 +35,7 @@ const RECEIPT_PAYLOAD = {
   url: "https://readeat.com/last-wish",
 } as const;
 const UNDO_NAME = "Скасувати видалення посилання «Yakaboo»";
+const UNDO_SLOTS = 6;
 
 const copy = messages.booksToBuy.storeLinks;
 const outcome = messages.common.outcome;
@@ -261,5 +266,16 @@ describe("useDeleteStoreLinkWithUndo", () => {
     act(() => result.current.deleteWithUndo(makeStoreLink({ bookId: BOOK_ID, id: LINK_ID })));
 
     expect(await screen.findByText(copy.deleteError)).toBeInTheDocument();
+  });
+
+  it("sends no DELETE and says too many actions are waiting for undo when every undo slot is held", async () => {
+    const session = captureFeedbackSession();
+    for (let slot = 0; slot < UNDO_SLOTS; slot += 1) reserveTransientRecovery(session);
+    const { result } = mountHook();
+
+    act(() => result.current.deleteWithUndo(makeStoreLink({ bookId: BOOK_ID, id: LINK_ID })));
+
+    expect(await screen.findByText(messages.common.recovery.capacityReached)).toBeInTheDocument();
+    expect(requestsWith("DELETE")).toHaveLength(0);
   });
 });

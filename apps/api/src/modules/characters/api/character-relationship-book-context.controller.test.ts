@@ -117,7 +117,14 @@ async function readBookStates(
 }
 
 async function unlinkFromBook(token: string, bookId: string, characterId: string): Promise<void> {
-  const res = await authed("delete", `/api/books/${bookId}/characters/${characterId}`, token);
+  const appearancePath = `/api/books/${bookId}/characters/${characterId}`;
+  const preview = await authed("get", `${appearancePath}/unlink-preview`, token);
+  expect(preview.status).toBe(HttpStatus.OK);
+  const res = await authed(
+    "delete",
+    `${appearancePath}?expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
+    token,
+  );
   expect(res.status).toBe(HttpStatus.NO_CONTENT);
 }
 

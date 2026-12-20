@@ -7980,6 +7980,19 @@ export const BookCharactersControllerUnlinkParams = zod.object({
   characterId: zod.string().describe("Character id"),
 });
 
+export const bookCharactersControllerUnlinkQueryExpectedImpactMax = 128;
+
+export const BookCharactersControllerUnlinkQueryParams = zod.object({
+  expectedImpact: zod
+    .string()
+    .min(1)
+    .max(bookCharactersControllerUnlinkQueryExpectedImpactMax)
+    .optional()
+    .describe(
+      "The expectedImpact fingerprint from the unlink preview, required whenever the preview counts anything the unlink removes",
+    ),
+});
+
 export const BookCharactersControllerUnlinkResponse = zod.void();
 
 /**
@@ -7992,6 +8005,8 @@ export const BookCharactersControllerUnlinkPreviewParams = zod.object({
 
 export const bookCharactersControllerUnlinkPreviewResponseAliasCountMin = -9007199254740991;
 export const bookCharactersControllerUnlinkPreviewResponseAliasCountMax = 9007199254740991;
+
+export const bookCharactersControllerUnlinkPreviewResponseExpectedImpactMax = 128;
 
 export const bookCharactersControllerUnlinkPreviewResponseFactCountMin = -9007199254740991;
 export const bookCharactersControllerUnlinkPreviewResponseFactCountMax = 9007199254740991;
@@ -8011,6 +8026,10 @@ export const BookCharactersControllerUnlinkPreviewResponse = zod.object({
     .int()
     .min(bookCharactersControllerUnlinkPreviewResponseAliasCountMin)
     .max(bookCharactersControllerUnlinkPreviewResponseAliasCountMax),
+  expectedImpact: zod
+    .string()
+    .min(1)
+    .max(bookCharactersControllerUnlinkPreviewResponseExpectedImpactMax),
   factCount: zod
     .int()
     .min(bookCharactersControllerUnlinkPreviewResponseFactCountMin)

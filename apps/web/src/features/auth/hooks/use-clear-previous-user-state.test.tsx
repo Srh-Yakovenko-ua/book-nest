@@ -7,7 +7,12 @@ import type { FeedbackMessage } from "@/lib/recovery-feedback";
 
 import { Toaster } from "@/components/ui/sonner";
 import { registerAuthBridge } from "@/lib/auth-bridge";
-import { clearRecoveryFeedback, showRecoveryToast } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  clearRecoveryFeedback,
+  reserveTransientRecovery,
+  showRecoveryToast,
+} from "@/lib/recovery-feedback";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { useAuthStore } from "../model/auth-store";
@@ -30,6 +35,9 @@ function SessionWatcher() {
 }
 
 function showUndo(name: string, run: () => Promise<FeedbackMessage>) {
+  const session = captureFeedbackSession();
+  const reservation = reserveTransientRecovery(session);
+  if (reservation === null) throw new Error(`No transient recovery slot for ${name}`);
   showRecoveryToast({
     action: {
       accessibleLabel: `Restore ${name}`,
@@ -37,8 +45,9 @@ function showUndo(name: string, run: () => Promise<FeedbackMessage>) {
       pendingTitle: `Restoring ${name}`,
       run,
     },
-    durability: { kind: "transient" },
+    durability: { kind: "transient", reservation },
     message: { title: `${name} moved to trash`, tone: "success" },
+    session,
     targetKey: `book:${name}`,
   });
 }

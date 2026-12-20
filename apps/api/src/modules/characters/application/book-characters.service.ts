@@ -25,6 +25,7 @@ import type { CreateBookCharacterData } from "../infrastructure/characters.repos
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { isImpactConsented } from "../../../core/impact-fingerprint.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
 import {
@@ -32,6 +33,7 @@ import {
   buildBookCharacterUpdateData,
   buildReplaceRoles,
 } from "../domain/book-character-write.js";
+import { unlinkRemovalScope } from "../domain/character-impact.js";
 import { buildBookCharacterSummary } from "../domain/character-summary.js";
 import { buildCharacterData, buildReplaceAliases } from "../domain/character-write.js";
 import {
@@ -242,21 +244,42 @@ export class BookCharactersService {
   async unlink({
     bookId,
     characterId,
+    expectedImpact,
     userId,
   }: {
     bookId: string;
     characterId: string;
+    expectedImpact?: string;
     userId: string;
   }): Promise<void> {
     await this.accessAsserter.assertBookOwned({ bookId, userId });
 
     await this.transactionRunner.run(async (tx) => {
+      const locked = await this.charactersRepository.lockActiveOwnedForDeletion(
+        { characterId, userId },
+        tx,
+      );
+      if (!locked) {
+        throw new NotFoundError("Character not found", { code: CHARACTER_ERROR_CODES.notFound });
+      }
       const bookCharacter = await this.charactersRepository.findOwnedBookCharacter(
         { bookId, characterId, userId },
         tx,
       );
       if (bookCharacter === null) {
         throw new NotFoundError("Character not found", { code: CHARACTER_ERROR_CODES.notFound });
+      }
+      const preview = await this.impactAssessor.assessUnlink({ bookId, characterId, userId }, tx);
+      const consented = isImpactConsented({
+        currentImpact: preview.expectedImpact,
+        expectedImpact,
+        removalScope: unlinkRemovalScope(preview),
+      });
+      if (!consented) {
+        throw new ConflictError("The character unlink impact changed", {
+          code: CHARACTER_ERROR_CODES.impactChanged,
+          details: { preview },
+        });
       }
       await this.charactersRepository.deleteBookCharacter(
         { bookCharacterId: bookCharacter.id },

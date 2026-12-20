@@ -11,10 +11,12 @@ import { Injectable } from "@nestjs/common";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, type HttpError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { isImpactConsented } from "../../../core/impact-fingerprint.js";
 import { createLogger } from "../../../core/logger.js";
 import { parseRestoreGeneration, toRestoreMissError } from "../../../core/trash-restore.js";
 import { TRASH_RETENTION, type TrashStamp } from "../../../core/trash-retention.js";
 import { MediaService } from "../../media/index.js";
+import { deletionRemovalScope } from "../domain/character-impact.js";
 import {
   CHARACTER_PURGE_JOB,
   CHARACTER_PURGE_QUEUE_NAME,
@@ -110,11 +112,7 @@ export class CharacterLifecycleService {
     userId: string;
   }): Promise<CharacterDeletionResult> {
     const stamp = TRASH_RETENTION.stamp();
-    if (expectedImpact === undefined) {
-      await this.softDeleteUnchecked({ characterId, stamp, userId });
-    } else {
-      await this.softDeleteConsented({ characterId, expectedImpact, stamp, userId });
-    }
+    await this.softDeleteConsented({ characterId, expectedImpact, stamp, userId });
     await this.enqueuePurge({ characterId, userId });
     return {
       characterId,
@@ -170,7 +168,7 @@ export class CharacterLifecycleService {
     userId,
   }: {
     characterId: string;
-    expectedImpact: string;
+    expectedImpact: string | undefined;
     stamp: TrashStamp;
     userId: string;
   }): Promise<void> {
@@ -183,7 +181,12 @@ export class CharacterLifecycleService {
         throw new NotFoundError("Character not found", { code: CHARACTER_ERROR_CODES.notFound });
       }
       const preview = await this.impactAssessor.assessDeletion({ characterId, userId }, tx);
-      if (preview.expectedImpact !== expectedImpact) {
+      const consented = isImpactConsented({
+        currentImpact: preview.expectedImpact,
+        expectedImpact,
+        removalScope: deletionRemovalScope(preview),
+      });
+      if (!consented) {
         throw new ConflictError("The character deletion impact changed", {
           code: CHARACTER_ERROR_CODES.impactChanged,
           details: { preview },
@@ -191,20 +194,5 @@ export class CharacterLifecycleService {
       }
       await this.charactersRepository.softDelete({ characterId, stamp, userId }, tx);
     });
-  }
-
-  private async softDeleteUnchecked({
-    characterId,
-    stamp,
-    userId,
-  }: {
-    characterId: string;
-    stamp: TrashStamp;
-    userId: string;
-  }): Promise<void> {
-    const affected = await this.charactersRepository.softDelete({ characterId, stamp, userId });
-    if (affected === 0) {
-      throw new NotFoundError("Character not found", { code: CHARACTER_ERROR_CODES.notFound });
-    }
   }
 }

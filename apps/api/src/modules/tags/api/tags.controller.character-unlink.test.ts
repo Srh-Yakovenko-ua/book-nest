@@ -60,11 +60,11 @@ describe("character tags after unlinking a character from a book", () => {
     const tag = await seed.tag({ name: "chosen one", userId });
     await seed.tagCharacters({ characterIds: [paul.id], tagId: tag.id });
 
-    const unlink = await authed(
-      "delete",
-      `/api/books/${book.id}/characters/${paul.id}`,
-      accessToken,
-    );
+    const appearancePath = `/api/books/${book.id}/characters/${paul.id}`;
+    const unlinkPreview = await authed("get", `${appearancePath}/unlink-preview`, accessToken);
+    const unlink = await authed("delete", appearancePath, accessToken).query({
+      expectedImpact: unlinkPreview.body.expectedImpact,
+    });
     const catalog = await authed("get", "/api/tags/catalog", accessToken);
     const preview = await authed("get", `/api/tags/${tag.id}/deletion-preview`, accessToken);
 

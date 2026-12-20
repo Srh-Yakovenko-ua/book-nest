@@ -6,11 +6,21 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type {
+  FeedbackMessage,
+  FeedbackSession,
+  TransientRecoveryReservation,
+} from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { showRecoveryToast, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  reserveTransientRecovery,
+  showRecoveryToast,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { QueuePrioritySettings, QueueSetting } from "./queue-priority";
 
@@ -42,6 +52,9 @@ type QueueRemovalRequest = {
   book: QueueRemovalBook;
   onProceed?: () => void;
 };
+
+type QueueRemovalUndo =
+  { kind: "offered"; reservation: TransientRecoveryReservation } | { kind: "withheld" };
 
 export function useRemoveFromQueueWithUndo() {
   const t = useTranslations("readingQueue.remove");
@@ -104,12 +117,15 @@ export function useRemoveFromQueueWithUndo() {
 
   function announceRemoved({
     removed,
-    settingsLoss,
+    session,
+    undo,
   }: {
     removed: ReadingQueueRemovedEntry;
-    settingsLoss: readonly QueueSetting[];
+    session: FeedbackSession;
+    undo: QueueRemovalUndo;
   }) {
-    if (settingsLoss.length > 0) {
+    if (!isFeedbackSessionCurrent(session)) return;
+    if (undo.kind === "withheld") {
       toast.success(t("toast"));
       return;
     }
@@ -120,15 +136,23 @@ export function useRemoveFromQueueWithUndo() {
         pendingTitle: tCommon("pending.returning"),
         run: () => returnBook(removed),
       },
-      durability: { kind: "transient" },
+      durability: { kind: "transient", reservation: undo.reservation },
       message: { title: t("toast"), tone: "success" },
+      session,
       targetKey: `queue:${removed.bookId}`,
     });
   }
 
-  function announceRemovalFailure(error: unknown) {
+  function announceRemovalFailure({
+    error,
+    session,
+  }: {
+    error: unknown;
+    session: FeedbackSession;
+  }) {
+    if (!isFeedbackSessionCurrent(session)) return;
     if (classifyMutationError(error).kind === "unknown") {
-      showUnknownOutcome(unknownOutcome);
+      showUnknownOutcome({ ...unknownOutcome, session });
       return;
     }
     toast.error(t("error"));
@@ -137,24 +161,39 @@ export function useRemoveFromQueueWithUndo() {
   async function removeOnce(target: QueueRemovalTarget): Promise<boolean> {
     const { bookId } = target;
     if (removingBookIds.current.has(bookId)) return false;
+    const session = captureFeedbackSession();
+    const undo = removalUndo({ session, settingsLoss: target.settingsLoss });
+    if (undo === null) {
+      toast.info(tCommon("recovery.capacityReached"));
+      return false;
+    }
     removingBookIds.current.add(bookId);
     try {
-      return await removeAndAnnounce(target);
+      return await removeAndAnnounce({ session, target, undo });
     } finally {
       removingBookIds.current.delete(bookId);
+      if (undo.kind === "offered") undo.reservation.release();
     }
   }
 
-  async function removeAndAnnounce(target: QueueRemovalTarget): Promise<boolean> {
+  async function removeAndAnnounce({
+    session,
+    target,
+    undo,
+  }: {
+    session: FeedbackSession;
+    target: QueueRemovalTarget;
+    undo: QueueRemovalUndo;
+  }): Promise<boolean> {
     const removed = await remove.mutateAsync(target.bookId).then(
       (result) => result.removed,
       (error: unknown) => {
-        announceRemovalFailure(error);
+        announceRemovalFailure({ error, session });
         return null;
       },
     );
     if (removed === null) return false;
-    announceRemoved({ removed, settingsLoss: target.settingsLoss });
+    announceRemoved({ removed, session, undo });
     return true;
   }
 
@@ -197,4 +236,16 @@ export function useRemoveFromQueueWithUndo() {
     remove: (target: QueueRemovalTarget): Promise<boolean> => removeOnce(target),
     request,
   };
+}
+
+function removalUndo({
+  session,
+  settingsLoss,
+}: {
+  session: FeedbackSession;
+  settingsLoss: readonly QueueSetting[];
+}): Nullable<QueueRemovalUndo> {
+  if (settingsLoss.length > 0) return { kind: "withheld" };
+  const reservation = reserveTransientRecovery(session);
+  return reservation === null ? null : { kind: "offered", reservation };
 }

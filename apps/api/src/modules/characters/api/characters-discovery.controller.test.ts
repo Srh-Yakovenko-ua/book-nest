@@ -115,6 +115,16 @@ async function createInBook(
   return res.body.id;
 }
 
+async function deleteCharacterWithConsent(token: string, characterId: string): Promise<void> {
+  const preview = await authed("get", `/api/characters/${characterId}/deletion-preview`, token);
+  expect(preview.status).toBe(HttpStatus.OK);
+  await authed(
+    "delete",
+    `/api/characters/${characterId}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
+    token,
+  ).expect(HttpStatus.OK);
+}
+
 async function suggestedIds(token: string, bookId: string, query = ""): Promise<string[]> {
   const res = await authed("get", `/api/books/${bookId}/character-suggestions${query}`, token);
   expect(res.status).toBe(HttpStatus.OK);
@@ -247,9 +257,7 @@ describe("global character list", () => {
     const keepId = await createGlobal(accessToken, { name: "Paul Atreides" });
     const dropId = await createGlobal(accessToken, { name: "Duncan Idaho" });
 
-    await authed("delete", `/api/characters/${dropId}?confirm=true`, accessToken).expect(
-      HttpStatus.OK,
-    );
+    await deleteCharacterWithConsent(accessToken, dropId);
 
     const res = await authed("get", "/api/characters", accessToken);
     expect(res.body.totalCount).toBe(1);
@@ -363,9 +371,7 @@ describe("duplicate candidates", () => {
     );
     expect(excludingSelf.body.candidates.map((row: { id: string }) => row.id)).toEqual([twinId]);
 
-    await authed("delete", `/api/characters/${twinId}?confirm=true`, accessToken).expect(
-      HttpStatus.OK,
-    );
+    await deleteCharacterWithConsent(accessToken, twinId);
     const afterDelete = await authed(
       "get",
       `/api/characters/duplicate-candidates?name=Paul%20Atreides&characterId=${selfId}`,
@@ -406,9 +412,7 @@ describe("book character suggestions", () => {
 
     const prisma = app.get(PrismaService);
     await prisma.character.update({ data: { archivedAt: new Date() }, where: { id: archivedId } });
-    await authed("delete", `/api/characters/${deletedId}?confirm=true`, accessToken).expect(
-      HttpStatus.OK,
-    );
+    await deleteCharacterWithConsent(accessToken, deletedId);
 
     const res = await authed("get", `/api/books/${secondBook}/character-suggestions`, accessToken);
     expect(res.status).toBe(HttpStatus.OK);

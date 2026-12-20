@@ -755,7 +755,12 @@ describe("GET /api/characters/:characterId/explore-summary access", () => {
       label: "a character in the trash",
       seedCharacter: async (token) => {
         const { harry } = await seedPair(token);
-        await softDelete(token, `/api/characters/${harry}?confirm=true`);
+        const preview = await authed("get", `/api/characters/${harry}/deletion-preview`, token);
+        expect(preview.status).toBe(HttpStatus.OK);
+        await softDelete(
+          token,
+          `/api/characters/${harry}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
+        );
         return harry;
       },
     },

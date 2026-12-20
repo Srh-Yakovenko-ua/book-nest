@@ -25,6 +25,7 @@ import type {
   BookCharacterUnlinkPreviewDto,
   BookCharactersControllerGetByIdParams,
   BookCharactersControllerListParams,
+  BookCharactersControllerUnlinkParams,
   CharacterAggregateFactsControllerListParams,
   CharacterBundleDto,
   CharacterCustomLabelsViewDto,
@@ -4480,8 +4481,24 @@ export function useBookCharactersControllerUpdateInBook<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getBookCharactersControllerUnlinkUrl = (bookId: string, characterId: string) => {
-  return `/api/books/${bookId}/characters/${characterId}`;
+export const getBookCharactersControllerUnlinkUrl = (
+  bookId: string,
+  characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/books/${bookId}/characters/${characterId}?${stringifiedParams}`
+    : `/api/books/${bookId}/characters/${characterId}`;
 };
 
 /**
@@ -4490,16 +4507,25 @@ export const getBookCharactersControllerUnlinkUrl = (bookId: string, characterId
 export const bookCharactersControllerUnlink = async (
   bookId: string,
   characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<void> => {
-  return customInstance<void>(getBookCharactersControllerUnlinkUrl(bookId, characterId), {
+  return customInstance<void>(getBookCharactersControllerUnlinkUrl(bookId, characterId, params), {
     ...options,
     method: "DELETE",
   });
 };
 
-export const getBookCharactersControllerUnlinkQueryKey = (bookId: string, characterId: string) => {
-  return ["DELETE", `/api/books/${bookId}/characters/${characterId}`] as const;
+export const getBookCharactersControllerUnlinkQueryKey = (
+  bookId: string,
+  characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
+) => {
+  return [
+    "DELETE",
+    `/api/books/${bookId}/characters/${characterId}`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getBookCharactersControllerUnlinkQueryOptions = <
@@ -4508,6 +4534,7 @@ export const getBookCharactersControllerUnlinkQueryOptions = <
 >(
   bookId: string,
   characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookCharactersControllerUnlink>>, TError, TData>
@@ -4518,11 +4545,12 @@ export const getBookCharactersControllerUnlinkQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getBookCharactersControllerUnlinkQueryKey(bookId, characterId);
+    queryOptions?.queryKey ??
+    getBookCharactersControllerUnlinkQueryKey(bookId, characterId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof bookCharactersControllerUnlink>>> = ({
     signal,
-  }) => bookCharactersControllerUnlink(bookId, characterId, { signal, ...requestOptions });
+  }) => bookCharactersControllerUnlink(bookId, characterId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -4548,6 +4576,7 @@ export function useBookCharactersControllerUnlink<
 >(
   bookId: string,
   characterId: string,
+  params: undefined | BookCharactersControllerUnlinkParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookCharactersControllerUnlink>>, TError, TData>
@@ -4570,6 +4599,7 @@ export function useBookCharactersControllerUnlink<
 >(
   bookId: string,
   characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookCharactersControllerUnlink>>, TError, TData>
@@ -4592,6 +4622,7 @@ export function useBookCharactersControllerUnlink<
 >(
   bookId: string,
   characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookCharactersControllerUnlink>>, TError, TData>
@@ -4610,6 +4641,7 @@ export function useBookCharactersControllerUnlink<
 >(
   bookId: string,
   characterId: string,
+  params?: BookCharactersControllerUnlinkParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof bookCharactersControllerUnlink>>, TError, TData>
@@ -4618,7 +4650,12 @@ export function useBookCharactersControllerUnlink<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBookCharactersControllerUnlinkQueryOptions(bookId, characterId, options);
+  const queryOptions = getBookCharactersControllerUnlinkQueryOptions(
+    bookId,
+    characterId,
+    params,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

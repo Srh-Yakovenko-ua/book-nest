@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import type { ReactNode } from "react";
 
+import { CHARACTER_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -27,6 +28,12 @@ const copy = messages.characters.unlink;
 const confirmationCopy = messages.common.confirmation;
 const toastCopy = messages.characters.toast;
 const CHARACTER_DETAILS_PROBE = [...characterKeys.detailsScope(CHARACTER_ID), "probe"];
+const CHANGED_PREVIEW = makeUnlinkPreview({
+  aliasCount: 1,
+  expectedImpact: "changed-impact-fingerprint",
+  factCount: 9,
+  roleCount: 2,
+});
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -45,6 +52,15 @@ function deferredResponse() {
     release = resolve;
   });
   return { promise, release };
+}
+
+function impactChangedOnServer(details?: { preview: object }): () => Promise<Response> {
+  return () => {
+    respondToPreview = () => Promise.resolve(jsonResponse(CHANGED_PREVIEW));
+    respondToUnlink = () => Promise.resolve(new Response(null, { status: 204 }));
+    const conflict = { code: CHARACTER_ERROR_CODES.impactChanged, details, message: "changed" };
+    return Promise.resolve(jsonResponse(conflict, 409));
+  };
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -67,6 +83,14 @@ function renderDialog(props: Partial<Parameters<typeof UnlinkCharacterDialog>[0]
       />
       <Toaster />
     </>,
+  );
+}
+
+function sentImpacts() {
+  return fetchMock.mock.calls.flatMap(([input, init]) =>
+    init?.method === "DELETE"
+      ? [new URL(String(input), "http://localhost").searchParams.get("expectedImpact")]
+      : [],
   );
 }
 
@@ -303,5 +327,56 @@ describe("UnlinkCharacterDialog outcome", () => {
     expect(onUnlinked).not.toHaveBeenCalled();
     expect(screen.queryByText(toastCopy.unlinkError)).not.toBeInTheDocument();
     expect(queryClient.getQueryState(CHARACTER_DETAILS_PROBE)?.isInvalidated).toBe(true);
+  });
+
+  it("sends the impact fingerprint of the preview the user confirmed", async () => {
+    renderDialog();
+    await screen.findByText("7 фактів");
+
+    await userEvent.click(confirmButton());
+
+    await waitFor(() => expect(sentImpacts()).toEqual(["unlink-impact-fingerprint"]));
+  });
+
+  it("keeps the dialog open with the changed impact and its new counts when the impact changed", async () => {
+    respondToUnlink = impactChangedOnServer({ preview: CHANGED_PREVIEW });
+    const onOpenChange = vi.fn();
+    renderDialog({ onOpenChange });
+    await screen.findByText("7 фактів");
+
+    await userEvent.click(confirmButton());
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(copy.impactChanged);
+    expect(within(dialog).getByText("9 фактів")).toBeInTheDocument();
+    expect(within(dialog).queryByText("7 фактів")).not.toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByText(messages.common.outcome.unknownTitle)).not.toBeInTheDocument();
+  });
+
+  it("loads the preview again when the impact changed and the server sent no new preview", async () => {
+    respondToUnlink = impactChangedOnServer();
+    renderDialog();
+    await screen.findByText("7 фактів");
+
+    await userEvent.click(confirmButton());
+
+    expect(await screen.findByText("9 фактів")).toBeInTheDocument();
+    expect(previewRequests).toHaveLength(2);
+  });
+
+  it("sends the new fingerprint when the user confirms the changed impact", async () => {
+    respondToUnlink = impactChangedOnServer({ preview: CHANGED_PREVIEW });
+    const onUnlinked = vi.fn();
+    renderDialog({ onUnlinked });
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    await within(screen.getByRole("alertdialog")).findByRole("alert");
+    await waitFor(() => expect(confirmButton()).toBeEnabled());
+
+    await userEvent.click(confirmButton());
+
+    await waitFor(() => expect(onUnlinked).toHaveBeenCalledTimes(1));
+    expect(sentImpacts()).toEqual(["unlink-impact-fingerprint", "changed-impact-fingerprint"]);
   });
 });

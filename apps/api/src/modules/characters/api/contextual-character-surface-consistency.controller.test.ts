@@ -395,9 +395,15 @@ describe("contextual character surfaces agree on one visible set", () => {
       profile: { firstAppearanceChapter: "1" },
       token: accessToken,
     });
+    const preview = await authed(
+      "get",
+      `/api/books/${subject.secondBook}/characters/${subject.characterId}/unlink-preview`,
+      accessToken,
+    );
+    expect(preview.status).toBe(HttpStatus.OK);
     const unlinked = await authed(
       "delete",
-      `/api/books/${subject.secondBook}/characters/${subject.characterId}`,
+      `/api/books/${subject.secondBook}/characters/${subject.characterId}?expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
       accessToken,
     );
     expect(unlinked.status).toBe(HttpStatus.NO_CONTENT);

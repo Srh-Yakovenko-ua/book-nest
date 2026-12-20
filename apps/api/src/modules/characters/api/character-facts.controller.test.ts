@@ -672,8 +672,11 @@ describe("soft-deleted owners", () => {
   }
 
   async function softDeleteCharacter(token: string, characterId: string): Promise<void> {
+    const preview = await authed("get", `/api/characters/${characterId}/deletion-preview`, token);
+    expect(preview.status).toBe(HttpStatus.OK);
     const res = await authed("delete", `/api/characters/${characterId}`, token).query({
       confirm: "true",
+      expectedImpact: preview.body.expectedImpact,
     });
     expect(res.status).toBe(HttpStatus.OK);
   }

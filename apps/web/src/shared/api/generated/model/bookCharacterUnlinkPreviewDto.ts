@@ -14,6 +14,11 @@ export interface BookCharacterUnlinkPreviewDto {
    */
   aliasCount: number;
   /**
+   * @minLength 1
+   * @maxLength 128
+   */
+  expectedImpact: string;
+  /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
    */

@@ -287,9 +287,13 @@ describe("access rules still hold for characters that are never hidden", () => {
     const before = await getOk(accessToken, rosterPath);
     expect(before.body.totalCount).toBe(1);
 
+    const preview = await getOk(
+      accessToken,
+      `/api/characters/${series.lateCharacterId}/deletion-preview`,
+    );
     const deleted = await authed(
       "delete",
-      `/api/characters/${series.lateCharacterId}?confirm=true`,
+      `/api/characters/${series.lateCharacterId}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
       accessToken,
     );
     expect(deleted.status).toBe(HttpStatus.OK);
