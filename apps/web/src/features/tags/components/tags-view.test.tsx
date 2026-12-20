@@ -15,8 +15,9 @@ import { act } from "@testing-library/react";
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
 import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import {
@@ -113,10 +114,16 @@ const requests: RecordedRequest[] = [];
 
 const viewport = mockIntersectionObserver();
 
+beforeEach(() => {
+  signInAs("reader-a");
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.mocked(toast.error).mockClear();
   vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.warning).mockClear();
   requests.length = 0;
 });
 
@@ -869,6 +876,54 @@ describe("TagsView", () => {
       );
       expect(toast.success).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { endSession: clearRecoveryFeedback, way: "signed out" },
+      { endSession: () => signInAs("reader-b"), way: "switched accounts" },
+    ])(
+      "only closes when the impact turns out to have changed after the user $way",
+      async ({ endSession }) => {
+        const pendingDelete = deferred<Response>();
+        mockTagsApi({
+          "DELETE /api/tags/tag-slow-burn": () => pendingDelete.promise,
+          "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
+        });
+        renderTags();
+        await openTagAction("slow burn", "Видалити тег");
+        const dialog = await screen.findByRole("alertdialog");
+        await within(dialog).findByText("Буде прибрано звʼязки з 3 книгами");
+        await userEvent.click(within(dialog).getByRole("button", { name: "Видалити тег" }));
+        await within(dialog).findByRole("button", { name: messages.common.pending.deleting });
+
+        endSession();
+        pendingDelete.resolve(
+          await json(
+            {
+              code: "tag_impact_changed",
+              details: {
+                preview: {
+                  bookLinksCount: 2,
+                  characterLinksCount: 1,
+                  expectedImpact: "tag-impact-2",
+                },
+              },
+              message: "changed",
+            },
+            409,
+          ),
+        );
+
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+        expect(
+          screen.queryByText(messages.tags.deleteDialog.impactChanged),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(requestsTo("DELETE /api/tags/tag-slow-burn")).toHaveLength(1);
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(toast.warning).not.toHaveBeenCalled();
+      },
+    );
   });
 });
 
@@ -2169,6 +2224,15 @@ async function settle<TValue>(start: () => Promise<TValue>): Promise<TValue> {
   });
   while (!done) await act(() => vi.advanceTimersByTimeAsync(0));
   return work;
+}
+
+function signInAs(userId: string) {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => userId,
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
 }
 
 function stubNarrowViewport() {

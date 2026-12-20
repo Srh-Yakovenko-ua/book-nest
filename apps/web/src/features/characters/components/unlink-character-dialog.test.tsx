@@ -14,6 +14,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import { Toaster } from "@/components/ui/sonner";
+import { registerAuthBridge } from "@/lib/auth-bridge";
 import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
@@ -36,6 +37,10 @@ const CHANGED_PREVIEW = makeUnlinkPreview({
   factCount: 9,
   roleCount: 2,
 });
+const SESSION_ENDINGS = [
+  { endSession: clearRecoveryFeedback, way: "signed out" },
+  { endSession: () => signInAs("reader-b"), way: "switched accounts" },
+];
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -105,7 +110,17 @@ function sentImpacts() {
   );
 }
 
+function signInAs(userId: string) {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => userId,
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
+}
+
 beforeEach(() => {
+  signInAs("reader-a");
   previewRequests = [];
   respondToPreview = () =>
     Promise.resolve(jsonResponse(makeUnlinkPreview({ aliasCount: 1, factCount: 7, roleCount: 2 })));
@@ -481,4 +496,31 @@ describe("UnlinkCharacterDialog after sign-out", () => {
 
     expect(screen.queryByText(messages.common.outcome.unknownTitle)).not.toBeInTheDocument();
   });
+
+  it.each(SESSION_ENDINGS)(
+    "only closes when the impact turns out to have changed after the user $way",
+    async ({ endSession }) => {
+      const unlink = deferredResponse();
+      respondToUnlink = () => unlink.promise;
+      const onOpenChange = vi.fn();
+      const onUnlinked = vi.fn();
+      renderDialog({ onOpenChange, onUnlinked });
+      await screen.findByText("7 фактів");
+      await userEvent.click(confirmButton());
+      await screen.findByRole("button", { name: copy.unlinking });
+
+      endSession();
+      unlink.release(impactChangedConflict({ preview: CHANGED_PREVIEW }));
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      toast("Toast queue flushed");
+      await screen.findByText("Toast queue flushed");
+
+      const notifications = screen.getByRole("region", { hidden: true, name: /Notifications/ });
+      expect(within(notifications).getAllByRole("listitem", { hidden: true })).toHaveLength(1);
+      expect(screen.queryByText(copy.impactChanged)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(onUnlinked).not.toHaveBeenCalled();
+      expect(sentImpacts()).toEqual(["unlink-impact-fingerprint"]);
+    },
+  );
 });

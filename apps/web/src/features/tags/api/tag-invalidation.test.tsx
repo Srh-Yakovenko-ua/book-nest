@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
+import { TAG_ERROR_CODES } from "@app/shared";
 import { QueryClient } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bookKeys } from "@/features/books/api/book-keys";
@@ -15,6 +16,8 @@ import {
 } from "@/features/characters/model/characters.fixtures";
 import { genresKeys } from "@/features/genres/api/genres-keys";
 import { seriesKeys } from "@/features/series/api/series-keys";
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import { queryClientWrapper } from "@/test-query-cache";
 
 import { tagsKeys } from "./tags-keys";
@@ -65,9 +68,21 @@ const CREATED_TAG = {
   updatedAt: "2026-09-23T10:00:00.000Z",
 };
 
+const DELETION_PREVIEW = {
+  cached: { bookLinksCount: 3, characterLinksCount: 0, expectedImpact: "tag-impact-1" },
+  changed: { bookLinksCount: 2, characterLinksCount: 1, expectedImpact: "tag-impact-2" },
+  key: tagsKeys.deletionPreview(TAG_ID),
+} as const;
+
+const SESSION_ENDINGS = [
+  { endSession: clearRecoveryFeedback, way: "signed out" },
+  { endSession: () => signInAs("reader-b"), way: "switched accounts" },
+];
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 beforeEach(() => {
+  signInAs("reader-a");
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -251,6 +266,66 @@ describe("Tag metadata mutations", () => {
   });
 });
 
+describe("an impact that changed while a tag delete was in flight", () => {
+  it.each(SESSION_ENDINGS)(
+    "leaves the cached deletion preview alone once the user $way",
+    async ({ endSession }) => {
+      const client = seededClient();
+      client.setQueryData(DELETION_PREVIEW.key, DELETION_PREVIEW.cached);
+
+      await deleteTagWithChangedImpact({ beforeResponse: endSession, client });
+
+      expect(client.getQueryData(DELETION_PREVIEW.key)).toEqual(DELETION_PREVIEW.cached);
+      expect(isInvalidated(client, DELETION_PREVIEW.key)).toBe(false);
+    },
+  );
+
+  it("replaces the cached deletion preview within the same session", async () => {
+    const client = seededClient();
+    client.setQueryData(DELETION_PREVIEW.key, DELETION_PREVIEW.cached);
+
+    await deleteTagWithChangedImpact({ client });
+
+    expect(client.getQueryData(DELETION_PREVIEW.key)).toEqual(DELETION_PREVIEW.changed);
+  });
+});
+
+async function deleteTagWithChangedImpact({
+  beforeResponse,
+  client,
+}: {
+  beforeResponse?: () => void;
+  client: QueryClient;
+}) {
+  let release: (response: Response) => void = () => undefined;
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  const { result } = renderHook(() => useDeleteTag(), { wrapper: queryClientWrapper(client) });
+  const failure = result.current
+    .mutateAsync({ expectedImpact: "tag-impact-1", tagId: TAG_ID })
+    .catch((error: unknown) => error);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  beforeResponse?.();
+  release(
+    jsonResponse(
+      {
+        code: TAG_ERROR_CODES.impactChanged,
+        details: { preview: DELETION_PREVIEW.changed },
+        message: "changed",
+      },
+      409,
+    ),
+  );
+  expect(await act(() => failure)).toMatchObject({
+    code: TAG_ERROR_CODES.impactChanged,
+    status: 409,
+  });
+}
+
 function genreInvalidation(client: QueryClient): boolean[] {
   return GENRE_KEYS.map((key) => isInvalidated(client, key));
 }
@@ -259,15 +334,15 @@ function isInvalidated(client: QueryClient, queryKey: readonly unknown[]): boole
   return client.getQueryState(queryKey)?.isInvalidated ?? false;
 }
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "Content-Type": "application/json" },
+    status,
+  });
+}
+
 function replyWith(body: unknown, status = 200) {
-  fetchMock.mockImplementation(() =>
-    Promise.resolve(
-      new Response(JSON.stringify(body), {
-        headers: { "Content-Type": "application/json" },
-        status,
-      }),
-    ),
-  );
+  fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(body, status)));
 }
 
 function seededClient(): QueryClient {
@@ -275,6 +350,15 @@ function seededClient(): QueryClient {
   for (const key of [...Object.values(TAG_KEYS), ...GENRE_KEYS]) client.setQueryData(key, {});
   for (const key of Object.values(TAGGED_ENTITY_KEYS)) client.setQueryData(key, {});
   return client;
+}
+
+function signInAs(userId: string) {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => userId,
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
 }
 
 function taggedEntityInvalidation(client: QueryClient) {

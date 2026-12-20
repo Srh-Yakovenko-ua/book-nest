@@ -31,6 +31,10 @@ const copy = messages.characters.delete;
 const toastCopy = messages.characters.toast;
 const pendingCopy = messages.common.pending;
 const confirmationCopy = messages.common.confirmation;
+const SESSION_ENDINGS = [
+  { endSession: clearRecoveryFeedback, way: "signed out" },
+  { endSession: () => signInAs("reader-b"), way: "switched accounts" },
+];
 const fetchMock = vi.fn();
 
 function deleteCalls() {
@@ -46,6 +50,19 @@ function dialogProps(props: Partial<Parameters<typeof DeleteCharacterDialog>[0]>
     open: true,
     ...props,
   };
+}
+
+function impactChanged() {
+  return jsonResponse(
+    {
+      code: CHARACTER_ERROR_CODES.impactChanged,
+      details: {
+        preview: makeDeletionPreview({ appearanceCount: 5, expectedImpact: "impact-b" }),
+      },
+      message: "impact changed",
+    },
+    409,
+  );
 }
 
 function isDeleteRequest(input: RequestInfo | URL, init?: RequestInit) {
@@ -96,13 +113,17 @@ function requestUrl(input: unknown): URL {
   return new URL(String(input), "http://localhost");
 }
 
-beforeEach(() => {
+function signInAs(userId: string) {
   registerAuthBridge({
     getAccessToken: () => null,
-    getUserId: () => "reader-a",
+    getUserId: () => userId,
     onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
+}
+
+beforeEach(() => {
+  signInAs("reader-a");
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = String(input);
@@ -350,19 +371,6 @@ describe("DeleteCharacterDialog preview lifecycle", () => {
 });
 
 describe("DeleteCharacterDialog submit outcomes", () => {
-  function impactChanged() {
-    return jsonResponse(
-      {
-        code: CHARACTER_ERROR_CODES.impactChanged,
-        details: {
-          preview: makeDeletionPreview({ appearanceCount: 5, expectedImpact: "impact-b" }),
-        },
-        message: "impact changed",
-      },
-      409,
-    );
-  }
-
   it("replaces the counts with the changed impact and warns inline without retrying", async () => {
     replyToDelete(
       [impactChanged],
@@ -532,4 +540,38 @@ describe("DeleteCharacterDialog after sign-out", () => {
     expect(onDeleted).not.toHaveBeenCalled();
     expect(screen.queryByText(toastCopy.deletedElsewhere)).not.toBeInTheDocument();
   });
+
+  it.each(SESSION_ENDINGS)(
+    "only closes when the impact turns out to have changed after the user $way",
+    async ({ endSession }) => {
+      let releaseDelete: (response: Response) => void = () => undefined;
+      fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        if (isDeleteRequest(input, init)) {
+          return new Promise<Response>((resolve) => {
+            releaseDelete = resolve;
+          });
+        }
+        return Promise.resolve(jsonResponse(makeDeletionPreview({ appearanceCount: 3 })));
+      });
+      const onDeleted = vi.fn();
+      const onOpenChange = vi.fn();
+      renderDialog({ onDeleted, onOpenChange });
+      await screen.findByText("Появи в книгах: 3");
+      await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+      await screen.findByRole("button", { name: pendingCopy.deleting });
+
+      endSession();
+      releaseDelete(impactChanged());
+      await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      toast("Toast queue flushed");
+      await screen.findByText("Toast queue flushed");
+
+      const notifications = screen.getByRole("region", { hidden: true, name: /Notifications/ });
+      expect(within(notifications).getAllByRole("listitem", { hidden: true })).toHaveLength(1);
+      expect(screen.queryByText(copy.impactChanged)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(onDeleted).not.toHaveBeenCalled();
+      expect(deleteCalls()).toHaveLength(1);
+    },
+  );
 });

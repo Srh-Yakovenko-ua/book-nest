@@ -88,6 +88,10 @@ export function DeleteCharacterDialog({
   }
 
   function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
+    if (!isFeedbackSessionCurrent(session)) {
+      changeOpen(false);
+      return;
+    }
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       changeOpen(false);
@@ -99,7 +103,7 @@ export function DeleteCharacterDialog({
       return;
     }
     if (failure.error.code === CHARACTER_ERROR_CODES.notFound) {
-      finishDeletedElsewhere(session);
+      finishDeletedElsewhere();
       return;
     }
     if (failure.error.code === CHARACTER_ERROR_CODES.impactChanged) {
@@ -109,11 +113,9 @@ export function DeleteCharacterDialog({
     setSubmitState({ kind: "failed" });
   }
 
-  function finishDeletedElsewhere(session: FeedbackSession) {
-    if (isFeedbackSessionCurrent(session)) {
-      toast.warning(tToast("deletedElsewhere"));
-      onDeleted();
-    }
+  function finishDeletedElsewhere() {
+    toast.warning(tToast("deletedElsewhere"));
+    onDeleted();
     changeOpen(false);
   }
 
