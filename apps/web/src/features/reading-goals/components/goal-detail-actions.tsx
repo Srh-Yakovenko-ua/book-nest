@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { UiIcon } from "@/components/icons";
@@ -21,7 +22,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useRouter } from "@/i18n/navigation";
 import { classifyMutationError } from "@/lib/api-errors";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useArchiveGoal } from "../api/use-archive-goal";
 import { useDeleteGoal } from "../api/use-delete-goal";
@@ -94,13 +99,22 @@ export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
     return { kind: "ready" };
   }
 
-  function settleFailure({ action, error }: { action: GoalDestructiveAction; error: unknown }) {
+  function settleFailure({
+    action,
+    error,
+    session,
+  }: {
+    action: GoalDestructiveAction;
+    error: unknown;
+    session: FeedbackSession;
+  }) {
     if (classifyMutationError(error).kind === "rejected") {
       setFailedAction(action);
       return;
     }
     showUnknownOutcome({
       description: tCommon("outcome.unknownDescription"),
+      session,
       title: tCommon("outcome.unknownTitle"),
     });
     setArchiveOpen(false);
@@ -108,24 +122,26 @@ export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
   }
 
   async function handleArchive() {
+    const session = captureFeedbackSession();
     setFailedAction(null);
     try {
       await archiveGoal.mutateAsync({ goalId: goal.id });
-      toast.success(tToast("archived"));
+      if (isFeedbackSessionCurrent(session)) toast.success(tToast("archived"));
       setArchiveOpen(false);
     } catch (error) {
-      settleFailure({ action: "archive", error });
+      settleFailure({ action: "archive", error, session });
     }
   }
 
   async function handleDelete() {
+    const session = captureFeedbackSession();
     setFailedAction(null);
     try {
       await deleteGoal.mutateAsync({ goalId: goal.id });
-      toast.success(tToast("deleted"));
+      if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
       router.replace("/goals");
     } catch (error) {
-      settleFailure({ action: "delete", error });
+      settleFailure({ action: "delete", error, session });
     }
   }
 

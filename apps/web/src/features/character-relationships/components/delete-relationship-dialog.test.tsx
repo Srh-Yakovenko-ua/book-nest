@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -206,5 +207,35 @@ describe("DeleteRelationshipDialog", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
 
     expect(writeRequests()).toEqual([{ method: "DELETE", path: PATHS.relationship }]);
+  });
+
+  it("confirms the deletion with a success toast", async () => {
+    renderDialog();
+
+    const dialog = await screen.findByRole("alertdialog", { name: deleteDialog.confirmTitle });
+    await userEvent.click(within(dialog).getByRole("button", { name: deleteDialog.confirmAction }));
+
+    expect(await screen.findByText(copy.toast.deleted)).toBeInTheDocument();
+  });
+
+  it("stays silent about a deletion that finishes after the user signed out", async () => {
+    const pendingDelete = deferredResponse();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      return method === "DELETE"
+        ? pendingDelete.promise
+        : Promise.resolve(jsonResponse(RELATIONSHIP));
+    });
+    const { onDeleted } = renderDialog();
+    const dialog = await screen.findByRole("alertdialog", { name: deleteDialog.confirmTitle });
+    await userEvent.click(within(dialog).getByRole("button", { name: deleteDialog.confirmAction }));
+
+    clearRecoveryFeedback();
+    pendingDelete.release(jsonResponse({ bookStateCount: 2, id: RELATIONSHIP_ID }));
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(screen.queryByText(copy.toast.deleted)).not.toBeInTheDocument();
   });
 });

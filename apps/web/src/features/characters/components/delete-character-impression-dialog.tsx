@@ -5,10 +5,15 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useDeleteCharacterImpression } from "../api/use-delete-character-impression";
 
@@ -46,7 +51,7 @@ export function DeleteCharacterImpressionDialog({
     onClose();
   }
 
-  function settleFailure(error: unknown) {
+  function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     if (classifyMutationError(error).kind === "rejected") {
       setRejected(true);
       return;
@@ -54,19 +59,21 @@ export function DeleteCharacterImpressionDialog({
     changeOpen(false);
     showUnknownOutcome({
       description: tCommon("outcome.unknownDescription"),
+      session,
       title: tCommon("outcome.unknownTitle"),
     });
   }
 
   async function confirmDelete() {
+    const session = captureFeedbackSession();
     setRejected(false);
     try {
       await deleteImpression.mutateAsync({ bookId, characterId });
     } catch (error) {
-      settleFailure(error);
+      settleFailure({ error, session });
       return;
     }
-    toast.success(t("toast.deleted"));
+    if (isFeedbackSessionCurrent(session)) toast.success(t("toast.deleted"));
     onDeleted();
   }
 

@@ -13,7 +13,8 @@ export function useUnlinkPreview({
   bookId,
   characterId,
   enabled,
-}: CharacterFactsScope & { enabled: boolean }) {
+  freshUntilInvalidated,
+}: CharacterFactsScope & { enabled: boolean; freshUntilInvalidated: boolean }) {
   return useQuery({
     enabled,
     gcTime: 0,
@@ -23,6 +24,6 @@ export function useUnlinkPreview({
       ),
     queryKey: characterKeys.unlinkPreview({ bookId, characterId }),
     refetchOnMount: "always",
-    staleTime: 0,
+    staleTime: freshUntilInvalidated ? Number.POSITIVE_INFINITY : 0,
   });
 }

@@ -14,7 +14,11 @@ import { UiIcon, type UiIconName } from "@/components/icons";
 import { useRouter } from "@/i18n/navigation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { ApiError } from "@/lib/http-client";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useDeletePublisher } from "../api/use-delete-publisher";
 import { publisherArrival } from "../model/publisher-arrival";
@@ -88,10 +92,11 @@ export function DeletePublisherDialog({
   }
 
   async function confirm() {
+    const session = captureFeedbackSession();
     setFailure(null);
     try {
       await deletePublisher.mutateAsync();
-      toast.success(tToast("deleted"));
+      if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
       onOpenChange(false);
       publisherArrival.collection.requestHeadingFocus();
       router.replace("/publishers");
@@ -107,6 +112,7 @@ export function DeletePublisherDialog({
       }
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       onOpenChange(false);

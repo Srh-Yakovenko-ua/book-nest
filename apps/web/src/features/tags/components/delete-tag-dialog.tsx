@@ -8,11 +8,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useDeleteTag } from "../api/use-delete-tag";
 import { useTagDeletionPreview } from "../api/use-tag-deletion-preview";
@@ -65,12 +70,13 @@ export function DeleteTagDialog({
     onOpenChange(next);
   }
 
-  function settleFailure(error: unknown) {
+  function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       changeOpen(false);
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       return;
@@ -85,16 +91,17 @@ export function DeleteTagDialog({
   async function confirmDelete() {
     const consented = preview.data;
     if (consented === undefined || tag === null) return;
+    const session = captureFeedbackSession();
     setSubmitState(IDLE);
     const deleted = await deleteTag
       .mutateAsync({ expectedImpact: consented.expectedImpact, tagId: tag.id })
       .then(() => true)
       .catch((error: unknown) => {
-        settleFailure(error);
+        settleFailure({ error, session });
         return false;
       });
     if (!deleted) return;
-    toast.success(t("success"));
+    if (isFeedbackSessionCurrent(session)) toast.success(t("success"));
     onDeleted();
     changeOpen(false);
   }

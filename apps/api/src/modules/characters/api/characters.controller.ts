@@ -270,7 +270,7 @@ export class CharactersController {
   @ApiBadRequestResponse({ description: "The confirm flag is missing or not true" })
   @ApiConflictResponse({
     description:
-      "character_impact_changed: the reader-safe deletion impact no longer matches expectedImpact, details.preview carries the fresh preview",
+      "character_impact_changed: the reader-safe deletion impact no longer matches expectedImpact, or expectedImpact is missing while the delete removes counted items, details.preview carries the fresh preview",
   })
   @ApiNotFoundResponse({ description: "Character not found" })
   @ApiOkResponse({
@@ -282,7 +282,7 @@ export class CharactersController {
   @ApiQuery({ description: "Must be true to confirm the delete", name: "confirm", required: true })
   @ApiQuery({
     description:
-      "The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the impact changed",
+      "The expectedImpact fingerprint from the deletion preview, required whenever the preview counts anything the delete removes",
     name: "expectedImpact",
     required: false,
   })

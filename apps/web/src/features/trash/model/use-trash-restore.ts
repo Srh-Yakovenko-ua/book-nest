@@ -6,8 +6,14 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { FeedbackSession } from "@/lib/recovery-feedback";
+
 import { assertNever } from "@/lib/assert-never";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { TrashRestoreFailure, TrashRowFailure } from "./restore-failure";
 
@@ -40,6 +46,7 @@ export function useTrashRestore() {
     setPendingKeys((current) => new Set(current).add(key));
     setFailures((current) => withoutKey(current, key));
 
+    const session = captureFeedbackSession();
     const failure = await restoreItem
       .mutateAsync(item)
       .then((): Nullable<TrashRestoreFailure> => null, classifyRestoreFailure);
@@ -47,10 +54,10 @@ export function useTrashRestore() {
     inFlightRef.current.delete(key);
     setPendingKeys((current) => withoutSetKey(current, key));
     if (failure === null) {
-      announceRestored(item);
+      if (isFeedbackSessionCurrent(session)) announceRestored(item);
       return;
     }
-    reportFailure({ failure, key });
+    reportFailure({ failure, key, session });
   }
 
   function announceRestored(item: TrashItemView) {
@@ -58,10 +65,18 @@ export function useTrashRestore() {
     toast.success(t(`restored.${item.entityType}`), { description: description ?? undefined });
   }
 
-  function reportFailure({ failure, key }: { failure: TrashRestoreFailure; key: string }) {
+  function reportFailure({
+    failure,
+    key,
+    session,
+  }: {
+    failure: TrashRestoreFailure;
+    key: string;
+    session: FeedbackSession;
+  }) {
     switch (failure.kind) {
       case "alreadyActive":
-        toast.info(t("alreadyActive"));
+        if (isFeedbackSessionCurrent(session)) toast.info(t("alreadyActive"));
         return;
       case "conflict":
       case "parentInactive":
@@ -70,11 +85,12 @@ export function useTrashRestore() {
         setFailures((current) => new Map(current).set(key, failure));
         return;
       case "unavailable":
-        toast.info(t("unavailable"));
+        if (isFeedbackSessionCurrent(session)) toast.info(t("unavailable"));
         return;
       case "unknown":
         showUnknownOutcome({
           description: tOutcome("unknownDescription"),
+          session,
           title: tOutcome("unknownTitle"),
         });
         return;

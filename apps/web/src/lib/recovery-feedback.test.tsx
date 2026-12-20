@@ -518,6 +518,7 @@ describe("showUnknownOutcome", () => {
 
     showUnknownOutcome({
       description: messages.common.outcome.unknownDescription,
+      session: captureFeedbackSession(),
       title: messages.common.outcome.unknownTitle,
       toastId: "save-dune",
     });
@@ -650,5 +651,73 @@ describe("undo countdown", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Restore Dune" })).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe("toast lifetime", () => {
+  const SONNER_UNMOUNT_DELAY_MS = 200;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  async function passTime(ms: number) {
+    await act(() => vi.advanceTimersByTimeAsync(ms));
+  }
+
+  it("keeps a trash fallback with its trash link for ten seconds", async () => {
+    showToaster();
+    showTrashFallback({
+      entityType: "note",
+      message: { title: "Note is in the trash", tone: "info" },
+      session: captureFeedbackSession(),
+    });
+    await passTime(0);
+
+    await passTime(9_000);
+    expect(
+      within(toastTitled("Note is in the trash")).getByRole("link", {
+        name: messages.common.recovery.openTrash,
+      }),
+    ).toBeInTheDocument();
+
+    await passTime(1_000 + SONNER_UNMOUNT_DELAY_MS);
+    expect(screen.queryByText("Note is in the trash")).not.toBeInTheDocument();
+  });
+
+  it("keeps the trash link of an undo pushed out by a reservation for ten seconds", async () => {
+    showToaster();
+    for (const name of ["Anna", "Beowulf", "Carmilla"]) {
+      showRecoveryToast(recoveryRequest({ name }));
+    }
+    for (const name of ["Dracula", "Emma"]) {
+      showRecoveryToast(recoveryRequest({ durability: trashDurability(name), name }));
+    }
+    showRecoveryToast(recoveryRequest({ name: "Faust" }));
+    reserveSlot();
+    await passTime(0);
+
+    await passTime(9_000);
+    expect(
+      within(toastTitled("Emma is in the trash")).getByRole("link", {
+        name: messages.common.recovery.openTrash,
+      }),
+    ).toBeInTheDocument();
+
+    await passTime(1_000 + SONNER_UNMOUNT_DELAY_MS);
+    expect(screen.queryByText("Emma is in the trash")).not.toBeInTheDocument();
+  });
+
+  it("lets a plain message without a link go after four seconds", async () => {
+    auth.userId = null;
+    showToaster();
+    showRecoveryToast(recoveryRequest({ name: "Dune" }));
+    await passTime(0);
+
+    await passTime(3_000);
+    expect(screen.getByText("Dune moved to trash")).toBeInTheDocument();
+
+    await passTime(1_000 + SONNER_UNMOUNT_DELAY_MS);
+    expect(screen.queryByText("Dune moved to trash")).not.toBeInTheDocument();
   });
 });

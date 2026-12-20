@@ -8,6 +8,7 @@ import type { TagModel } from "../../../generated/prisma/models.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 
 const LockedTagRowsSchema = z.array(z.object({ id: z.uuid() }));
 
@@ -70,8 +71,14 @@ export class TagsRepository {
     client: Prisma.TransactionClient = this.prisma,
   ): Promise<{ bookLinksCount: number; characterLinksCount: number }> {
     const [bookLinksCount, characterLinksCount] = await Promise.all([
-      client.bookTag.count({ where: { tag: { userId }, tagId } }),
-      client.characterTag.count({ where: { tag: { userId }, tagId } }),
+      client.bookTag.count({ where: { book: SOFT_DELETE_SCOPE.active, tag: { userId }, tagId } }),
+      client.characterTag.count({
+        where: {
+          character: { ...SOFT_DELETE_SCOPE.active, archivedAt: null },
+          tag: { userId },
+          tagId,
+        },
+      }),
     ]);
     return { bookLinksCount, characterLinksCount };
   }

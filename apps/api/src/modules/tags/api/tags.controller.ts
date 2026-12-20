@@ -207,7 +207,7 @@ export class TagsController {
   @ApiBadRequestResponse({ description: "expectedImpact is malformed" })
   @ApiConflictResponse({
     description:
-      "tag_impact_changed: the links the delete would remove no longer match expectedImpact, details.preview carries the fresh preview",
+      "tag_impact_changed: the links the delete would remove no longer match expectedImpact, or expectedImpact is missing while the delete removes counted links, details.preview carries the fresh preview",
   })
   @ApiNoContentResponse({
     description: "The tag and its links were deleted, books and characters stay",
@@ -216,7 +216,7 @@ export class TagsController {
   @ApiOperation({ summary: "Delete a tag of the current user" })
   @ApiQuery({
     description:
-      "The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the links changed",
+      "The expectedImpact fingerprint from the deletion preview, required whenever the preview counts anything the delete removes",
     name: "expectedImpact",
     required: false,
   })

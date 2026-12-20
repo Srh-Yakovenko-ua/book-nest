@@ -12,7 +12,11 @@ import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
 import { classifyMutationError } from "@/lib/api-errors";
-import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import type { NoteCardLayout } from "./note-card-layout";
@@ -149,6 +153,7 @@ export function NoteArchiveCard({
     if (characterContext === undefined || isUnlinkConfirmedRef.current) return;
     isUnlinkConfirmedRef.current = true;
     setUnlinkRejected(false);
+    const session = captureFeedbackSession();
     try {
       await unlinkNote.mutateAsync({
         input: {
@@ -156,7 +161,7 @@ export function NoteArchiveCard({
         },
         noteId: note.id,
       });
-      toast.success(t("toast.unlinked"));
+      if (isFeedbackSessionCurrent(session)) toast.success(t("toast.unlinked"));
       setUnlinkOpen(false);
     } catch (error) {
       isUnlinkConfirmedRef.current = false;
@@ -166,6 +171,7 @@ export function NoteArchiveCard({
       }
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       setUnlinkOpen(false);

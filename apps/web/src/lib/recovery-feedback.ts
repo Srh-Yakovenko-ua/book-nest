@@ -155,11 +155,11 @@ export function showUnknownOutcome({
   toastId,
 }: {
   description: string;
-  session?: FeedbackSession;
+  session: FeedbackSession;
   title: string;
   toastId?: string;
 }): Nullable<number | string> {
-  if (session !== undefined && !isFeedbackSessionCurrent(session)) return null;
+  if (!isFeedbackSessionCurrent(session)) return null;
   return presentFeedback({ id: toastId, message: { description, title, tone: "warning" } });
 }
 
@@ -253,7 +253,7 @@ function presentFeedback({
   return toast[message.tone](message.title, {
     action,
     description: message.description,
-    duration: FEEDBACK_DURATION.ordinary,
+    duration: action === undefined ? FEEDBACK_DURATION.ordinary : FEEDBACK_DURATION.action,
     id,
   });
 }
