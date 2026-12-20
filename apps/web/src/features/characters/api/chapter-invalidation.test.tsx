@@ -1,12 +1,19 @@
 import { CHARACTER_ERROR_CODES } from "@app/shared";
 import { QueryClient } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bookKeys } from "@/features/books/api/book-keys";
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import { queryClientWrapper } from "@/test-query-cache";
 
-import { makeCharacterDetails, makeDeletionResult } from "../model/characters.fixtures";
+import {
+  makeCharacterDetails,
+  makeDeletionPreview,
+  makeDeletionResult,
+  makeUnlinkPreview,
+} from "../model/characters.fixtures";
 import { characterKeys } from "./character-keys";
 import { useRestoreCharacter } from "./use-restore-character";
 import { useSoftDeleteCharacter } from "./use-soft-delete-character";
@@ -23,9 +30,27 @@ const SEEDED_KEYS = {
   otherBookChapters: bookKeys.chapters(OTHER_BOOK_ID),
 } as const;
 
+const DELETION_PREVIEW = {
+  cached: makeDeletionPreview({ appearanceCount: 3, expectedImpact: "impact-1" }),
+  changed: makeDeletionPreview({ appearanceCount: 5, expectedImpact: "impact-2" }),
+  key: characterKeys.deletionPreview(CHARACTER_ID),
+} as const;
+
+const UNLINK_PREVIEW = {
+  cached: makeUnlinkPreview({ expectedImpact: "unlink-impact-1", factCount: 7 }),
+  changed: makeUnlinkPreview({ expectedImpact: "unlink-impact-2", factCount: 9 }),
+  key: characterKeys.unlinkPreview({ bookId: BOOK_ID, characterId: CHARACTER_ID }),
+} as const;
+
+const SESSION_ENDINGS = [
+  { endSession: clearRecoveryFeedback, way: "signed out" },
+  { endSession: () => signInAs("reader-b"), way: "switched accounts" },
+];
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 beforeEach(() => {
+  signInAs("reader-a");
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -155,6 +180,92 @@ describe("character mutations refresh the chapter suggestions", () => {
   });
 });
 
+describe("an impact that changed while a character delete was in flight", () => {
+  it.each(SESSION_ENDINGS)(
+    "leaves the cached deletion preview alone once the user $way",
+    async ({ endSession }) => {
+      const client = seededClient();
+      client.setQueryData(DELETION_PREVIEW.key, DELETION_PREVIEW.cached);
+      const { result } = renderHook(() => useSoftDeleteCharacter(), {
+        wrapper: queryClientWrapper(client),
+      });
+
+      await rejectWithChangedImpact({
+        beforeResponse: endSession,
+        mutate: () =>
+          result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+        preview: DELETION_PREVIEW.changed,
+      });
+
+      expect(client.getQueryData(DELETION_PREVIEW.key)).toEqual(DELETION_PREVIEW.cached);
+      expect(isInvalidated(client, DELETION_PREVIEW.key)).toBe(false);
+    },
+  );
+
+  it("replaces the cached deletion preview within the same session", async () => {
+    const client = seededClient();
+    client.setQueryData(DELETION_PREVIEW.key, DELETION_PREVIEW.cached);
+    const { result } = renderHook(() => useSoftDeleteCharacter(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await rejectWithChangedImpact({
+      mutate: () =>
+        result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+      preview: DELETION_PREVIEW.changed,
+    });
+
+    expect(client.getQueryData(DELETION_PREVIEW.key)).toEqual(DELETION_PREVIEW.changed);
+  });
+});
+
+describe("an impact that changed while a character unlink was in flight", () => {
+  it.each(SESSION_ENDINGS)(
+    "leaves the cached unlink preview alone once the user $way",
+    async ({ endSession }) => {
+      const client = seededClient();
+      client.setQueryData(UNLINK_PREVIEW.key, UNLINK_PREVIEW.cached);
+      const { result } = renderHook(() => useUnlinkCharacter(), {
+        wrapper: queryClientWrapper(client),
+      });
+
+      await rejectWithChangedImpact({
+        beforeResponse: endSession,
+        mutate: () =>
+          result.current.mutateAsync({
+            bookId: BOOK_ID,
+            characterId: CHARACTER_ID,
+            expectedImpact: "unlink-impact-1",
+          }),
+        preview: UNLINK_PREVIEW.changed,
+      });
+
+      expect(client.getQueryData(UNLINK_PREVIEW.key)).toEqual(UNLINK_PREVIEW.cached);
+      expect(isInvalidated(client, UNLINK_PREVIEW.key)).toBe(false);
+    },
+  );
+
+  it("replaces the cached unlink preview within the same session", async () => {
+    const client = seededClient();
+    client.setQueryData(UNLINK_PREVIEW.key, UNLINK_PREVIEW.cached);
+    const { result } = renderHook(() => useUnlinkCharacter(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await rejectWithChangedImpact({
+      mutate: () =>
+        result.current.mutateAsync({
+          bookId: BOOK_ID,
+          characterId: CHARACTER_ID,
+          expectedImpact: "unlink-impact-1",
+        }),
+      preview: UNLINK_PREVIEW.changed,
+    });
+
+    expect(client.getQueryData(UNLINK_PREVIEW.key)).toEqual(UNLINK_PREVIEW.changed);
+  });
+});
+
 function invalidation(client: QueryClient) {
   return {
     bookChapters: isInvalidated(client, SEEDED_KEYS.bookChapters),
@@ -167,19 +278,59 @@ function isInvalidated(client: QueryClient, queryKey: readonly unknown[]): boole
   return client.getQueryState(queryKey)?.isInvalidated ?? false;
 }
 
-function replyWith(body: unknown, status = 200) {
-  fetchMock.mockImplementation(() =>
-    Promise.resolve(
-      new Response(JSON.stringify(body), {
-        headers: { "Content-Type": "application/json" },
-        status,
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "Content-Type": "application/json" },
+    status,
+  });
+}
+
+async function rejectWithChangedImpact({
+  beforeResponse,
+  mutate,
+  preview,
+}: {
+  beforeResponse?: () => void;
+  mutate: () => Promise<unknown>;
+  preview: object;
+}) {
+  let release: (response: Response) => void = () => undefined;
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
       }),
+  );
+  const failure = mutate().catch((error: unknown) => error);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  beforeResponse?.();
+  release(
+    jsonResponse(
+      { code: CHARACTER_ERROR_CODES.impactChanged, details: { preview }, message: "changed" },
+      409,
     ),
   );
+  expect(await act(() => failure)).toMatchObject({
+    code: CHARACTER_ERROR_CODES.impactChanged,
+    status: 409,
+  });
+}
+
+function replyWith(body: unknown, status = 200) {
+  fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(body, status)));
 }
 
 function seededClient(): QueryClient {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   for (const key of Object.values(SEEDED_KEYS)) client.setQueryData(key, {});
   return client;
+}
+
+function signInAs(userId: string) {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => userId,
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
 }

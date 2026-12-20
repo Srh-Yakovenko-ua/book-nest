@@ -2,6 +2,7 @@ import { BookCharacterUnlinkImpactChangedDetailsSchema, CHARACTER_ERROR_CODES } 
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { classifyMutationError } from "@/lib/api-errors";
+import { captureFeedbackSession, isFeedbackSessionCurrent } from "@/lib/recovery-feedback";
 import { bookCharactersControllerUnlink } from "@/shared/api/generated/endpoints/characters/characters";
 
 import type { CharacterFactsScope } from "./character-keys";
@@ -24,13 +25,14 @@ export function useUnlinkCharacter() {
     }: UnlinkCharacterInput): Promise<void> => {
       await bookCharactersControllerUnlink(bookId, characterId, { expectedImpact });
     },
-    onError: (error, { bookId, characterId }) => {
+    onError: (error, { bookId, characterId }, session) => {
       const failure = classifyMutationError(error);
       if (failure.kind === "unknown") {
         void refreshAfterUnlink(queryClient, { bookId, characterId });
         return;
       }
       if (failure.error.code !== CHARACTER_ERROR_CODES.impactChanged) return;
+      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       const queryKey = characterKeys.unlinkPreview({ bookId, characterId });
       const details = BookCharacterUnlinkImpactChangedDetailsSchema.safeParse(
         failure.error.details,
@@ -41,6 +43,7 @@ export function useUnlinkCharacter() {
       }
       void queryClient.invalidateQueries({ queryKey });
     },
+    onMutate: () => captureFeedbackSession(),
     onSuccess: (_result, { bookId, characterId }) =>
       refreshAfterUnlink(queryClient, { bookId, characterId }),
   });

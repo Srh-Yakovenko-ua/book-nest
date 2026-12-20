@@ -91,6 +91,10 @@ export function UnlinkCharacterDialog({
   }
 
   function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
+    if (!isFeedbackSessionCurrent(session)) {
+      changeOpen(false);
+      return;
+    }
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       changeOpen(false);
