@@ -1,3 +1,5 @@
+import type { BookCharacterUnlinkPreview, CharacterDeletionPreview } from "@app/shared";
+
 import type { RelationshipBookStateSource } from "./character-relationship.mapper.js";
 import type {
   RelationshipReaderContext,
@@ -16,6 +18,15 @@ export type ReaderSafeRelationshipImpact = {
   bookStateCount: number;
   relationshipCount: number;
 };
+
+type DeletionRemovalKey = Exclude<keyof CharacterDeletionPreview, ImpactDescriptorKey>;
+
+type ImpactDescriptorKey = "expectedImpact" | "hiddenScope";
+
+type UnlinkRemovalKey = Exclude<
+  keyof BookCharacterUnlinkPreview,
+  "retainedRelationshipBookStateCount" | ImpactDescriptorKey
+>;
 
 export function countReaderSafeRelationships({
   context,
@@ -37,12 +48,41 @@ export function countReaderSafeRelationships({
   };
 }
 
+export function deletionRemovalScope(
+  preview: CharacterDeletionPreview,
+): Record<DeletionRemovalKey, number> {
+  return {
+    aliasCount: preview.aliasCount,
+    appearanceCount: preview.appearanceCount,
+    factCount: preview.factCount,
+    formCount: preview.formCount,
+    groupCount: preview.groupCount,
+    relationshipBookStateCount: preview.relationshipBookStateCount,
+    relationshipCount: preview.relationshipCount,
+    roleCount: preview.roleCount,
+    tagCount: preview.tagCount,
+    theoryCount: preview.theoryCount,
+    unlinkedNoteCount: preview.unlinkedNoteCount,
+  };
+}
+
 export function stateBookIdsOf(relationships: ImpactRelationshipSource[]): string[] {
   return [
     ...new Set(
       relationships.flatMap((relationship) => relationship.bookStates.map((state) => state.bookId)),
     ),
   ];
+}
+
+export function unlinkRemovalScope(
+  preview: BookCharacterUnlinkPreview,
+): Record<UnlinkRemovalKey, number> {
+  return {
+    aliasCount: preview.aliasCount,
+    factCount: preview.factCount,
+    roleCount: preview.roleCount,
+    unlinkedNoteCount: preview.unlinkedNoteCount,
+  };
 }
 
 function permittedStateIdsOf(projection: RelationshipReaderProjection): Set<string> {

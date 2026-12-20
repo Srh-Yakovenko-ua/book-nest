@@ -20,7 +20,7 @@ import {
 import { SeriesNotesBlock } from "@/features/notes";
 import { useRouter } from "@/i18n/navigation";
 import { classifyMutationError } from "@/lib/api-errors";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useDeleteSeries } from "../api/use-delete-series";
@@ -134,9 +134,10 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
 
   async function confirmDelete() {
     setDeleteRejected(false);
+    const session = captureFeedbackSession();
     try {
       const receipt = await deleteSeries.mutateAsync();
-      deletionFeedback.announceSeriesDeleted({ name: details.name, receipt });
+      deletionFeedback.announceSeriesDeleted({ name: details.name, receipt, session });
       setDeleteOpen(false);
       seriesCatalogArrival.requestHeadingFocus();
       router.replace("/series");
@@ -147,6 +148,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
       }
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       setDeleteOpen(false);

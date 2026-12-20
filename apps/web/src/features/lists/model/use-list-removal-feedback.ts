@@ -11,10 +11,19 @@ import type {
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type {
+  FeedbackMessage,
+  FeedbackSession,
+  TransientRecoveryReservation,
+} from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
-import { FEEDBACK_DURATION, showRecoveryToast, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  FEEDBACK_DURATION,
+  isFeedbackSessionCurrent,
+  showRecoveryToast,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import { useReturnBooksToList } from "../api/use-list-membership";
 
@@ -142,7 +151,16 @@ export function useListRemovalFeedback(listId: string) {
     });
   }
 
-  function announceRemoval(report: ListRemovalReport) {
+  function announceRemoval({
+    report,
+    reservation,
+    session,
+  }: {
+    report: ListRemovalReport;
+    reservation: TransientRecoveryReservation;
+    session: FeedbackSession;
+  }) {
+    if (!isFeedbackSessionCurrent(session)) return;
     const message = removalMessage(report);
     const { removedItems } = report.result;
     if (removedItems.length === 0) {
@@ -160,15 +178,17 @@ export function useListRemovalFeedback(listId: string) {
         pendingTitle: tCommon("pending.returning"),
         run: () => returnRemoved(removedItems),
       },
-      durability: { kind: "transient" },
+      durability: { kind: "transient", reservation },
       message,
+      session,
       targetKey: returnTargetKey({ listId, removedItems }),
     });
   }
 
-  function announceRemovalUnknown() {
+  function announceRemovalUnknown(session: FeedbackSession) {
     showUnknownOutcome({
       description: tCommon("outcome.unknownDescription"),
+      session,
       title: tCommon("outcome.unknownTitle"),
     });
   }
@@ -177,7 +197,16 @@ export function useListRemovalFeedback(listId: string) {
     toast.error(tToast("error"));
   }
 
-  return { announceRemoval, announceRemovalFailed, announceRemovalUnknown };
+  function announceCapacityReached() {
+    toast.info(tCommon("recovery.capacityReached"));
+  }
+
+  return {
+    announceCapacityReached,
+    announceRemoval,
+    announceRemovalFailed,
+    announceRemovalUnknown,
+  };
 }
 
 function countRejections(rejected: readonly RejectedListReturn[]) {

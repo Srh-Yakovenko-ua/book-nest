@@ -5,7 +5,7 @@ import type { ListDeletionResult } from "@app/shared";
 import { TRASH_RESTORE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type { FeedbackMessage, FeedbackSession } from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
 import { showRecoveryToast } from "@/lib/recovery-feedback";
@@ -48,7 +48,15 @@ export function useListDeletionFeedback() {
     }
   }
 
-  function announceListDeleted({ name, receipt }: { name: string; receipt: ListDeletionResult }) {
+  function announceListDeleted({
+    name,
+    receipt,
+    session,
+  }: {
+    name: string;
+    receipt: ListDeletionResult;
+    session: FeedbackSession;
+  }) {
     const message: FeedbackMessage = { title: tToast("deleted"), tone: "success" };
     showRecoveryToast({
       action: {
@@ -63,6 +71,7 @@ export function useListDeletionFeedback() {
         kind: "trash",
       },
       message,
+      session,
       targetKey: `list:${receipt.listId}`,
     });
   }

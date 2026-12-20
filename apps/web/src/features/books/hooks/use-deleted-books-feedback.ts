@@ -3,10 +3,15 @@
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type { FeedbackMessage, FeedbackSession } from "@/lib/recovery-feedback";
 
 import { assertNever } from "@/lib/assert-never";
-import { FEEDBACK_DURATION, showRecoveryToast } from "@/lib/recovery-feedback";
+import {
+  FEEDBACK_DURATION,
+  isFeedbackSessionCurrent,
+  showRecoveryToast,
+  showTrashFallback,
+} from "@/lib/recovery-feedback";
 
 import type {
   BulkDeleteReport,
@@ -16,6 +21,7 @@ import type {
 } from "../model/book-delete";
 
 import { useRestoreBooks } from "../api/use-book-actions";
+import { restoreTally } from "../model/book-delete";
 
 const BULK_RESTORE_LIMIT = 20;
 
@@ -65,20 +71,34 @@ export function useDeletedBooksFeedback() {
   }
 
   function bulkRestoreMessage(outcomes: readonly RestoreOutcome[]): FeedbackMessage {
-    if (outcomes.includes("unknown")) return unknownOutcome;
-    const restored = outcomes.filter(
-      (outcome) => outcome === "restored" || outcome === "alreadyActive",
-    ).length;
-    if (restored === outcomes.length) {
-      return { title: t("booksRestored", { count: restored }), tone: "success" };
+    const total = outcomes.length;
+    const { alreadyActive, failed, restored, unknown } = restoreTally(outcomes);
+    if (alreadyActive === total) {
+      return { title: t("booksAlreadyRestored", { count: alreadyActive }), tone: "info" };
     }
-    if (restored === 0) {
-      return { description: t("checkTrash"), title: t("booksRestoreFailed"), tone: "error" };
+    if (restored + alreadyActive === total) {
+      return {
+        description:
+          alreadyActive > 0 ? t("alreadyRestoredPart", { count: alreadyActive }) : undefined,
+        title: t("booksRestored", { count: restored }),
+        tone: "success",
+      };
+    }
+    if (unknown === total) return unknownOutcome;
+    const parts = [
+      ...(alreadyActive > 0 ? [t("alreadyRestoredPart", { count: alreadyActive })] : []),
+      ...(failed > 0 ? [t("notRestoredPart", { count: failed })] : []),
+      ...(unknown > 0 ? [t("unconfirmedPart", { count: unknown })] : []),
+    ];
+    const description = [...parts, t("checkTrash")].join(" ");
+    if (restored === 0 && failed === 0) {
+      return { description, title: tCommon("outcome.unknownTitle"), tone: "warning" };
     }
     return {
-      description: t("checkTrash"),
-      title: t("booksRestoredPartial", { restored, total: outcomes.length }),
-      tone: "warning",
+      description,
+      title:
+        restored > 0 ? t("booksRestoredPartial", { restored, total }) : t("booksRestoreFailed"),
+      tone: failed + alreadyActive === total ? "error" : "warning",
     };
   }
 
@@ -104,7 +124,15 @@ export function useDeletedBooksFeedback() {
     };
   }
 
-  function announceBookDeleted({ receipt, title }: { receipt: DeletedBookReceipt; title: string }) {
+  function announceBookDeleted({
+    receipt,
+    session,
+    title,
+  }: {
+    receipt: DeletedBookReceipt;
+    session: FeedbackSession;
+    title: string;
+  }) {
     const message: FeedbackMessage = { title: t("deleted"), tone: "success" };
     showRecoveryToast({
       action: {
@@ -118,11 +146,19 @@ export function useDeletedBooksFeedback() {
       },
       durability: { entityType: "book", fallback: withTrashHint(message), kind: "trash" },
       message,
+      session,
       targetKey: `book:${receipt.bookId}`,
     });
   }
 
-  function announceBooksDeleted(report: BulkDeleteReport) {
+  function announceBooksDeleted({
+    report,
+    session,
+  }: {
+    report: BulkDeleteReport;
+    session: FeedbackSession;
+  }) {
+    if (!isFeedbackSessionCurrent(session)) return;
     const message = bulkDeleteMessage(report);
     const { deleted } = report;
     if (deleted.length === 0) {
@@ -130,7 +166,7 @@ export function useDeletedBooksFeedback() {
       return;
     }
     if (deleted.length > BULK_RESTORE_LIMIT) {
-      present(withTrashHint(message));
+      showTrashFallback({ entityType: "book", message: withTrashHint(message), session });
       return;
     }
     showRecoveryToast({
@@ -142,6 +178,7 @@ export function useDeletedBooksFeedback() {
       },
       durability: { entityType: "book", fallback: withTrashHint(message), kind: "trash" },
       message,
+      session,
       targetKey: `books:${deleted.map((receipt) => receipt.bookId).join(",")}`,
     });
   }

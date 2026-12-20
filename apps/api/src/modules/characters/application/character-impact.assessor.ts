@@ -4,8 +4,12 @@ import { CHARACTER_ERROR_CODES, DELETION_IMPACT } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { RelationshipReaderContext } from "../domain/relationship-reader-projection.js";
 import type { ImpactRelationshipRow } from "../infrastructure/character-relationships.repository.js";
-import type { CharacterDeletionImpact } from "../infrastructure/characters.repository.js";
+import type {
+  CharacterDeletionImpact,
+  CharacterUnlinkImpact,
+} from "../infrastructure/characters.repository.js";
 
 import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { fingerprintImpact } from "../../../core/impact-fingerprint.js";
@@ -16,6 +20,12 @@ import { RelationshipReaderScopeResolver } from "./relationship-reader-scope.res
 
 type DeletionImpactRows = {
   counts: CharacterDeletionImpact;
+  relationships: ImpactRelationshipRow[];
+};
+
+type UnlinkImpactRows = {
+  context: RelationshipReaderContext;
+  counts: CharacterUnlinkImpact;
   relationships: ImpactRelationshipRow[];
 };
 
@@ -52,37 +62,30 @@ export class CharacterImpactAssessor {
     };
   }
 
-  async assessUnlink({
-    bookId,
-    characterId,
-    userId,
-  }: {
-    bookId: string;
-    characterId: string;
-    userId: string;
-  }): Promise<BookCharacterUnlinkPreview> {
-    const bookCharacter = await this.charactersRepository.findOwnedBookCharacter({
-      bookId,
-      characterId,
-      userId,
-    });
+  async assessUnlink(
+    { bookId, characterId, userId }: { bookId: string; characterId: string; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<BookCharacterUnlinkPreview> {
+    const bookCharacter = await this.charactersRepository.findOwnedBookCharacter(
+      { bookId, characterId, userId },
+      client,
+    );
     if (bookCharacter === null) {
       throw new NotFoundError("Character not found", { code: CHARACTER_ERROR_CODES.notFound });
     }
-    const [counts, relationships, context] = await Promise.all([
-      this.charactersRepository.countUnlinkImpact({
-        bookCharacterId: bookCharacter.id,
-        bookId,
-        characterId,
-      }),
-      this.relationshipsRepository.findImpactRelationships({ characterId, userId }),
-      this.scopeResolver.resolveBook({ bookId, reader: undefined, userId }),
-    ]);
+    const { context, counts, relationships } = await this.loadUnlinkImpact(
+      { bookCharacterId: bookCharacter.id, bookId, characterId, userId },
+      client,
+    );
     const retained = countReaderSafeRelationships({ context, relationships });
-    return {
+    const readerSafeScope = {
       ...counts,
-      hiddenScope: DELETION_IMPACT.hiddenScope,
       retainedRelationshipBookStateCount: retained.bookStateCount,
+    };
+    return {
+      ...readerSafeScope,
+      expectedImpact: fingerprintImpact(readerSafeScope),
+      hiddenScope: DELETION_IMPACT.hiddenScope,
     };
   }
 
@@ -103,5 +106,33 @@ export class CharacterImpactAssessor {
       client,
     );
     return { counts, relationships };
+  }
+
+  private async loadUnlinkImpact(
+    {
+      bookCharacterId,
+      bookId,
+      characterId,
+      userId,
+    }: { bookCharacterId: string; bookId: string; characterId: string; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<UnlinkImpactRows> {
+    const countArgs = { bookCharacterId, bookId, characterId };
+    const contextArgs = { bookId, reader: undefined, userId };
+    if (client === undefined) {
+      const [counts, relationships, context] = await Promise.all([
+        this.charactersRepository.countUnlinkImpact(countArgs),
+        this.relationshipsRepository.findImpactRelationships({ characterId, userId }),
+        this.scopeResolver.resolveBook(contextArgs),
+      ]);
+      return { context, counts, relationships };
+    }
+    const counts = await this.charactersRepository.countUnlinkImpact(countArgs, client);
+    const relationships = await this.relationshipsRepository.findImpactRelationships(
+      { characterId, userId },
+      client,
+    );
+    const context = await this.scopeResolver.resolveBook(contextArgs, client);
+    return { context, counts, relationships };
   }
 }

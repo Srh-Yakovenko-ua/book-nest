@@ -46,6 +46,20 @@ export type RestoreOutcome =
   | "unavailable"
   | "unknown";
 
+export type RestoreTally = Record<RestoreGroup, number>;
+
+type RestoreGroup = "alreadyActive" | "failed" | "restored" | "unknown";
+
+const RESTORE_GROUP = {
+  alreadyActive: "alreadyActive",
+  rejected: "failed",
+  restored: "restored",
+  seriesNumberTaken: "failed",
+  stale: "failed",
+  unavailable: "failed",
+  unknown: "unknown",
+} as const satisfies Record<RestoreOutcome, RestoreGroup>;
+
 const NOT_DELETED_REASON_ORDER = [
   "activeLoan",
   "activeDelivery",
@@ -127,4 +141,10 @@ export function restoreFailureOf(error: unknown): RestoreOutcome {
     default:
       return "rejected";
   }
+}
+
+export function restoreTally(outcomes: readonly RestoreOutcome[]): RestoreTally {
+  const tally: RestoreTally = { alreadyActive: 0, failed: 0, restored: 0, unknown: 0 };
+  for (const outcome of outcomes) tally[RESTORE_GROUP[outcome]] += 1;
+  return tally;
 }

@@ -5,10 +5,10 @@ import type { CharacterDeletionResult } from "@app/shared";
 import { TRASH_RESTORE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type { FeedbackMessage, FeedbackSession } from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
-import { showRecoveryToast } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showRecoveryToast } from "@/lib/recovery-feedback";
 
 import type { SoftDeleteCharacterInput } from "../api/use-soft-delete-character";
 
@@ -58,7 +58,15 @@ export function useDeleteCharacterWithUndo() {
     }
   }
 
-  function announceDeleted({ name, receipt }: { name: string; receipt: CharacterDeletionResult }) {
+  function announceDeleted({
+    name,
+    receipt,
+    session,
+  }: {
+    name: string;
+    receipt: CharacterDeletionResult;
+    session: FeedbackSession;
+  }) {
     const message: FeedbackMessage = { title: tToast("deleted"), tone: "success" };
     showRecoveryToast({
       action: {
@@ -73,6 +81,7 @@ export function useDeleteCharacterWithUndo() {
         kind: "trash",
       },
       message,
+      session,
       targetKey: `character:${receipt.characterId}`,
     });
   }
@@ -83,9 +92,10 @@ export function useDeleteCharacterWithUndo() {
     name,
     onDeleted,
   }: DeleteWithUndoRequest): Promise<void> {
+    const session = captureFeedbackSession();
     const receipt = await softDelete.mutateAsync({ characterId, expectedImpact });
     onDeleted();
-    announceDeleted({ name, receipt });
+    announceDeleted({ name, receipt, session });
   }
 
   return { deleteWithUndo, isPending: softDelete.isPending };

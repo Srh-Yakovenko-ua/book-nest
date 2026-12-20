@@ -12,7 +12,7 @@ import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
 import { classifyMutationError } from "@/lib/api-errors";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import type { NoteCardLayout } from "./note-card-layout";
@@ -100,9 +100,10 @@ export function NoteArchiveCard({
     isDeleteSubmittingRef.current = true;
     deletedFocusTargetRef.current = neighbourNoteControl(articleRef.current);
     setDeleteRejected(false);
+    const session = captureFeedbackSession();
     try {
       const receipt = await deleteNote.mutateAsync(note);
-      deletionFeedback.announceNoteDeleted({ note, receipt });
+      deletionFeedback.announceNoteDeleted({ note, receipt, session });
       setDeleteOpen(false);
     } catch (error) {
       deletedFocusTargetRef.current = null;
@@ -113,6 +114,7 @@ export function NoteArchiveCard({
       }
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       setDeleteOpen(false);

@@ -5,7 +5,7 @@ import type { NoteDeletionResult, NoteView } from "@app/shared";
 import { TRASH_RESTORE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type { FeedbackMessage, FeedbackSession } from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
 import { showRecoveryToast } from "@/lib/recovery-feedback";
@@ -54,7 +54,15 @@ export function useNoteDeletionFeedback() {
     }
   }
 
-  function announceNoteDeleted({ note, receipt }: { note: NoteView; receipt: NoteDeletionResult }) {
+  function announceNoteDeleted({
+    note,
+    receipt,
+    session,
+  }: {
+    note: NoteView;
+    receipt: NoteDeletionResult;
+    session: FeedbackSession;
+  }) {
     const message: FeedbackMessage = { title: tToast("deleted"), tone: "success" };
     showRecoveryToast({
       action: {
@@ -69,6 +77,7 @@ export function useNoteDeletionFeedback() {
         kind: "trash",
       },
       message,
+      session,
       targetKey: `note:${receipt.noteId}`,
     });
   }

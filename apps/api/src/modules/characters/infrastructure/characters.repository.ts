@@ -525,24 +525,31 @@ export class CharactersRepository {
       factCount,
       unlinkedNoteCount,
     ] = await Promise.all([
-      client.bookCharacter.count({ where: { characterId } }),
+      client.bookCharacter.count({
+        where: { ...READER_SAFE_IMPACT_SCOPE.appearance, characterId },
+      }),
       client.bookCharacterRole.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, bookCharacter: { characterId } },
+        where: {
+          ...READER_SAFE_IMPACT_SCOPE.role,
+          bookCharacter: { ...READER_SAFE_IMPACT_SCOPE.appearance, characterId },
+        },
       }),
       client.characterAlias.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+        where: { ...READER_SAFE_IMPACT_SCOPE.alias, characterId },
       }),
       client.characterTag.count({ where: { characterId } }),
       client.characterForm.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+        where: { ...READER_SAFE_IMPACT_SCOPE.form, characterId },
       }),
       client.characterGroupMembership.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+        where: { ...READER_SAFE_IMPACT_SCOPE.groupMembership, characterId },
       }),
       client.characterTheory.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, characterId },
+        where: { ...READER_SAFE_IMPACT_SCOPE.theory, characterId },
       }),
-      client.characterFact.count({ where: { bookCharacter: { characterId } } }),
+      client.characterFact.count({
+        where: { bookCharacter: { ...READER_SAFE_IMPACT_SCOPE.appearance, characterId } },
+      }),
       client.note.count({
         where: {
           ...READER_SAFE_IMPACT_SCOPE.note,
@@ -594,12 +601,18 @@ export class CharactersRepository {
   ): Promise<CharacterUnlinkImpact> {
     const [roleCount, aliasCount, factCount, unlinkedNoteCount] = await Promise.all([
       client.bookCharacterRole.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, bookCharacterId },
+        where: {
+          ...READER_SAFE_IMPACT_SCOPE.role,
+          bookCharacter: READER_SAFE_IMPACT_SCOPE.appearance,
+          bookCharacterId,
+        },
       }),
       client.characterAlias.count({
-        where: { ...READER_SAFE_IMPACT_SCOPE.unmarkedSpoiler, bookId, characterId },
+        where: { ...READER_SAFE_IMPACT_SCOPE.alias, bookId, characterId },
       }),
-      client.characterFact.count({ where: { bookCharacterId } }),
+      client.characterFact.count({
+        where: { bookCharacter: READER_SAFE_IMPACT_SCOPE.appearance, bookCharacterId },
+      }),
       client.note.count({
         where: { ...READER_SAFE_IMPACT_SCOPE.note, characterLinks: { some: { bookCharacterId } } },
       }),
@@ -1369,10 +1382,46 @@ function catalogCharacterScope(userId: string): Prisma.CharacterWhereInput {
 
 const LockedCharacterRowsSchema = z.array(z.object({ id: z.uuid() }));
 
-const READER_SAFE_IMPACT_SCOPE = {
-  note: { ...SOFT_DELETE_SCOPE.active, isSpoiler: false },
-  unmarkedSpoiler: { isSpoiler: false },
-} as const;
+const READER_SAFE_IMPACT_SCOPE: {
+  alias: Prisma.CharacterAliasWhereInput;
+  appearance: Prisma.BookCharacterWhereInput;
+  form: Prisma.CharacterFormWhereInput;
+  groupMembership: Prisma.CharacterGroupMembershipWhereInput;
+  note: Prisma.NoteWhereInput;
+  role: Prisma.BookCharacterRoleWhereInput;
+  theory: Prisma.CharacterTheoryWhereInput;
+} = {
+  alias: {
+    isSpoiler: false,
+    OR: [{ bookId: null }, { book: SOFT_DELETE_SCOPE.active }],
+  },
+  appearance: { book: SOFT_DELETE_SCOPE.active },
+  form: { isSpoiler: false },
+  groupMembership: {
+    group: {
+      isSpoiler: false,
+      OR: [{ seriesId: null }, { series: SOFT_DELETE_SCOPE.active }],
+    },
+    isSpoiler: false,
+    OR: [{ bookId: null }, { book: SOFT_DELETE_SCOPE.active }],
+  },
+  note: {
+    ...SOFT_DELETE_SCOPE.active,
+    AND: [
+      { OR: [{ bookId: null }, { book: SOFT_DELETE_SCOPE.active }] },
+      { OR: [{ seriesId: null }, { series: SOFT_DELETE_SCOPE.active }] },
+    ],
+    isSpoiler: false,
+  },
+  role: { isSpoiler: false },
+  theory: {
+    AND: [
+      { OR: [{ bookId: null }, { book: SOFT_DELETE_SCOPE.active }] },
+      { OR: [{ seriesId: null }, { series: SOFT_DELETE_SCOPE.active }] },
+    ],
+    isSpoiler: false,
+  },
+};
 
 const PERSONAL_IMPRESSION_APPEARANCE = {
   AND: [{ personalImpression: { not: null } }, { personalImpression: { not: "" } }],

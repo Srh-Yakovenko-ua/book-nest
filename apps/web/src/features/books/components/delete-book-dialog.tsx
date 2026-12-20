@@ -7,11 +7,16 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { BlockedResolver, ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError, HTTP_STATUS } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { DeletedBookReceipt } from "../model/book-delete";
 
@@ -91,12 +96,13 @@ export function DeleteBookDialog({
     onOpenChange(next);
   }
 
-  function settleFailure(error: unknown) {
+  function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       changeOpen(false);
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       return;
@@ -115,16 +121,21 @@ export function DeleteBookDialog({
 
   async function confirmDelete() {
     const target = { id: book.id, title: book.title };
+    const session = captureFeedbackSession();
     setSubmitState(IDLE);
     const result = await deleteBook.mutateAsync(target.id).catch((error: unknown) => {
-      settleFailure(error);
+      settleFailure({ error, session });
       return null;
     });
     if (result === null) return;
+    if (!isFeedbackSessionCurrent(session)) {
+      changeOpen(false);
+      return;
+    }
     const receipt = { bookId: result.bookId, deletedAt: result.deletedAt };
     onDeleted(receipt);
     changeOpen(false);
-    announceBookDeleted({ receipt, title: target.title });
+    announceBookDeleted({ receipt, session, title: target.title });
   }
 
   function viewContent(current: DeleteView): {

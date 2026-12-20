@@ -20,7 +20,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { classifyMutationError } from "@/lib/api-errors";
 import { copyText } from "@/lib/copy-text";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useDeleteQuote, useUpdateQuote } from "../../api/use-quote-mutations";
@@ -83,9 +83,10 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
       neighbourQuoteControl(menuTriggerRef.current) ??
       quoteCollectionFocusAnchor(menuTriggerRef.current);
     setDeleteRejected(false);
+    const session = captureFeedbackSession();
     try {
       const receipt = await deleteQuote.mutateAsync({ bookId: quote.bookId, quoteId: quote.id });
-      deletionFeedback.announceQuoteDeleted({ bookId: quote.bookId, receipt });
+      deletionFeedback.announceQuoteDeleted({ bookId: quote.bookId, receipt, session });
       setDeleteOpen(false);
     } catch (error) {
       deletedFocusTargetRef.current = null;
@@ -96,6 +97,7 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
       }
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       setDeleteOpen(false);

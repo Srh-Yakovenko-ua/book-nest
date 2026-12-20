@@ -5,7 +5,7 @@ import type { TimelineDeletionResult } from "@app/shared";
 import { TIMELINE_ERROR_CODES, TRASH_RESTORE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
 
-import type { FeedbackMessage } from "@/lib/recovery-feedback";
+import type { FeedbackMessage, FeedbackSession } from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
 import { showRecoveryToast } from "@/lib/recovery-feedback";
@@ -75,7 +75,10 @@ export function useTimelineDeletionFeedback() {
     }
   }
 
-  function announceTimelineDeleted(announcement: DeletedTimelineAnnouncement) {
+  function announceTimelineDeleted({
+    session,
+    ...announcement
+  }: DeletedTimelineAnnouncement & { session: FeedbackSession }) {
     const { name, outcome, receipt } = announcement;
     const moved = outcome.kind === "moved";
     const message: FeedbackMessage = {
@@ -95,6 +98,7 @@ export function useTimelineDeletionFeedback() {
         kind: "trash",
       },
       message,
+      session,
       targetKey: `timeline:${receipt.timelineId}`,
     });
   }

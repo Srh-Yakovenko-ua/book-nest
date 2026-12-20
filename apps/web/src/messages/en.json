@@ -132,7 +132,8 @@
       }
     },
     "recovery": {
-      "openTrash": "Go to Trash"
+      "openTrash": "Go to Trash",
+      "capacityReached": "Too many actions are still waiting to be undone. Use or dismiss one first."
     }
   },
   "nav": {
@@ -1547,7 +1548,11 @@
         "seriesNumberTaken": "Another book already has its number in the series.",
         "booksRestored": "{count, plural, one {# book restored} other {# books restored}}",
         "booksRestoredPartial": "Restored {restored} of {total}",
-        "booksRestoreFailed": "Couldn’t restore the books"
+        "booksRestoreFailed": "Couldn’t restore the books",
+        "booksAlreadyRestored": "{count, plural, one {# book was already restored} other {# books were already restored}}",
+        "alreadyRestoredPart": "{count, plural, one {# book was already restored.} other {# books were already restored.}}",
+        "notRestoredPart": "{count, plural, one {# book wasn’t restored.} other {# books weren’t restored.}}",
+        "unconfirmedPart": "{count, plural, one {The result for # book isn’t confirmed yet.} other {The result for # books isn’t confirmed yet.}}"
       }
     },
     "ownershipActions": {
@@ -9520,7 +9525,8 @@
       "characterKept": "The character and their general profile stay.",
       "notesKept": "{count, plural, one {# note stays but is no longer linked to the character in this book.} other {# notes stay but are no longer linked to the character in this book.}}",
       "relationshipDetailsKept": "{count, plural, one {Details of # relationship for this book are kept and stay editable.} other {Details of # relationships for this book are kept and stay editable.}}",
-      "irreversible": "This can't be undone. Adding the character to the book again won't bring back what was deleted."
+      "irreversible": "This can't be undone. Adding the character to the book again won't bring back what was deleted.",
+      "impactChanged": "What will be deleted has changed. Check the updated list and confirm again."
     },
     "viewModes": {
       "graph": "Graph",

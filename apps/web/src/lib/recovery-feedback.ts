@@ -17,7 +17,13 @@ export const FEEDBACK_DURATION = {
   ordinary: milliseconds({ seconds: 4 }),
 } as const;
 
-const ACTION_TOAST_LIMIT = { queued: 3, shown: 3 } as const;
+const ACTION_TOAST_LIMIT = {
+  get capacity() {
+    return this.queued + this.shown;
+  },
+  queued: 3,
+  shown: 3,
+} as const;
 
 export type FeedbackMessage = {
   description?: string;
@@ -25,8 +31,14 @@ export type FeedbackMessage = {
   tone: "error" | "info" | "success" | "warning";
 };
 
+export type FeedbackSession = {
+  readonly epoch: number;
+  readonly ownerId: Nullable<string>;
+};
+
 export type RecoveryDurability =
-  { entityType: TrashEntityType; fallback: FeedbackMessage; kind: "trash" } | { kind: "transient" };
+  | { entityType: TrashEntityType; fallback: FeedbackMessage; kind: "trash" }
+  | { kind: "transient"; reservation: TransientRecoveryReservation };
 
 export type RecoveryToastRequest = {
   action: {
@@ -37,72 +49,124 @@ export type RecoveryToastRequest = {
   };
   durability: RecoveryDurability;
   message: FeedbackMessage;
+  session: FeedbackSession;
   targetKey: string;
+};
+
+export type TransientRecoveryReservation = {
+  readonly release: () => void;
 };
 
 type RecoveryEntry = {
   id: string;
-  ownerId: string;
   phase: "armed" | "queued" | "running";
   request: RecoveryToastRequest;
 };
 
 type RecoveryRegistry = {
   entries: Map<string, RecoveryEntry>;
+  epoch: number;
   latestByTarget: Map<string, string>;
   queue: string[];
+  reserved: Set<TransientRecoveryReservation>;
   sequence: number;
   shown: Set<string>;
 };
 
+type TrashDurability = Extract<RecoveryDurability, { kind: "trash" }>;
+
 const recovery: RecoveryRegistry = {
   entries: new Map(),
+  epoch: 0,
   latestByTarget: new Map(),
   queue: [],
+  reserved: new Set(),
   sequence: 0,
   shown: new Set(),
 };
 
+export function captureFeedbackSession(): FeedbackSession {
+  return { epoch: recovery.epoch, ownerId: currentUserId() };
+}
+
 export function clearRecoveryFeedback() {
   for (const id of recovery.entries.keys()) toast.dismiss(id);
   recovery.entries.clear();
+  recovery.epoch += 1;
   recovery.latestByTarget.clear();
   recovery.queue = [];
+  recovery.reserved.clear();
   recovery.shown.clear();
 }
 
-export function showRecoveryToast(request: RecoveryToastRequest): string {
+export function isFeedbackSessionCurrent(session: FeedbackSession): boolean {
+  return session.epoch === recovery.epoch && session.ownerId === currentUserId();
+}
+
+export function reserveTransientRecovery(
+  session: FeedbackSession,
+): Nullable<TransientRecoveryReservation> {
+  if (!isFeedbackSessionCurrent(session)) return null;
+  if (!hasActionableRoom() && !fallBackNewestQueuedTrashEntry()) return null;
+  const reservation: TransientRecoveryReservation = {
+    release: () => {
+      recovery.reserved.delete(reservation);
+    },
+  };
+  recovery.reserved.add(reservation);
+  return reservation;
+}
+
+export function showRecoveryToast(request: RecoveryToastRequest): Nullable<string> {
+  const { durability, message, session, targetKey } = request;
+  if (!isFeedbackSessionCurrent(session)) return null;
   recovery.sequence += 1;
   const id = `recovery-${recovery.sequence}`;
-  const ownerId = currentUserId();
-  if (ownerId === null) {
-    presentFeedback({ id, message: request.message });
+  const holdsSlot = consumeSlot(durability);
+  if (session.ownerId === null || !holdsSlot) {
+    presentFeedback({ id, message });
     return id;
   }
-  supersedePrevious(request.targetKey);
-  const entry: RecoveryEntry = { id, ownerId, phase: "queued", request };
+  supersedePrevious(targetKey);
+  const entry: RecoveryEntry = { id, phase: "queued", request };
   recovery.entries.set(id, entry);
-  recovery.latestByTarget.set(request.targetKey, id);
+  recovery.latestByTarget.set(targetKey, id);
   admit(entry);
   return id;
 }
 
+export function showTrashFallback({
+  entityType,
+  message,
+  session,
+}: {
+  entityType: TrashEntityType;
+  message: FeedbackMessage;
+  session: FeedbackSession;
+}) {
+  if (!isFeedbackSessionCurrent(session)) return;
+  presentTrashFallback({ entityType, message });
+}
+
 export function showUnknownOutcome({
   description,
+  session,
   title,
   toastId,
 }: {
   description: string;
+  session?: FeedbackSession;
   title: string;
   toastId?: string;
-}): number | string {
+}): Nullable<number | string> {
+  if (session !== undefined && !isFeedbackSessionCurrent(session)) return null;
   return presentFeedback({ id: toastId, message: { description, title, tone: "warning" } });
 }
 
 function activate(id: string) {
   const entry = recovery.entries.get(id);
   if (entry?.phase !== "armed") return;
-  if (currentUserId() !== entry.ownerId) {
+  if (!isFeedbackSessionCurrent(entry.request.session)) {
     withdraw(id);
     return;
   }
@@ -116,13 +180,8 @@ function activate(id: string) {
 
 function admit(entry: RecoveryEntry) {
   const { durability } = entry.request;
-  if (durability.kind === "trash" && recovery.queue.length >= ACTION_TOAST_LIMIT.queued) {
-    forget(entry.id);
-    presentFeedback({
-      action: createElement(RecoveryTrashLink, { entityType: durability.entityType }),
-      id: entry.id,
-      message: durability.fallback,
-    });
+  if (durability.kind === "trash" && !hasActionableRoom()) {
+    fallBackToTrash({ durability, id: entry.id });
     return;
   }
   recovery.queue.push(entry.id);
@@ -135,7 +194,7 @@ function admitQueued() {
     if (nextId === undefined) return;
     const entry = recovery.entries.get(nextId);
     if (entry === undefined) continue;
-    if (currentUserId() !== entry.ownerId) {
+    if (!isFeedbackSessionCurrent(entry.request.session)) {
       forget(nextId);
       continue;
     }
@@ -143,8 +202,28 @@ function admitQueued() {
   }
 }
 
+function consumeSlot(durability: RecoveryDurability): boolean {
+  if (durability.kind === "trash") return true;
+  return recovery.reserved.delete(durability.reservation);
+}
+
 function currentUserId(): Nullable<string> {
   return getAuthBridge()?.getUserId() ?? null;
+}
+
+function fallBackNewestQueuedTrashEntry(): boolean {
+  for (const id of [...recovery.queue].reverse()) {
+    const durability = recovery.entries.get(id)?.request.durability;
+    if (durability?.kind !== "trash") continue;
+    fallBackToTrash({ durability, id });
+    return true;
+  }
+  return false;
+}
+
+function fallBackToTrash({ durability, id }: { durability: TrashDurability; id: string }) {
+  forget(id);
+  presentTrashFallback({ entityType: durability.entityType, id, message: durability.fallback });
 }
 
 function forget(id: string) {
@@ -155,6 +234,11 @@ function forget(id: string) {
   if (entry === undefined) return;
   const { targetKey } = entry.request;
   if (recovery.latestByTarget.get(targetKey) === id) recovery.latestByTarget.delete(targetKey);
+}
+
+function hasActionableRoom(): boolean {
+  const live = recovery.shown.size + recovery.queue.length + recovery.reserved.size;
+  return live < ACTION_TOAST_LIMIT.capacity;
 }
 
 function presentFeedback({
@@ -174,6 +258,18 @@ function presentFeedback({
   });
 }
 
+function presentTrashFallback({
+  entityType,
+  id,
+  message,
+}: {
+  entityType: TrashEntityType;
+  id?: string;
+  message: FeedbackMessage;
+}) {
+  presentFeedback({ action: createElement(RecoveryTrashLink, { entityType }), id, message });
+}
+
 function release(id: string) {
   if (recovery.entries.get(id)?.phase !== "armed") return;
   forget(id);
@@ -186,7 +282,7 @@ async function settle(entry: RecoveryEntry) {
     return null;
   });
   if (recovery.entries.get(entry.id) !== entry) return;
-  if (currentUserId() !== entry.ownerId) return;
+  if (!isFeedbackSessionCurrent(entry.request.session)) return;
   forget(entry.id);
   if (outcome === null) {
     toast.dismiss(entry.id);

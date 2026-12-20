@@ -10,7 +10,11 @@ import { useRouter } from "@/i18n/navigation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { ApiError } from "@/lib/http-client";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { LibraryActions } from "../model/book-card-actions";
 import type { BookDeleteConsent, BulkDeleteOutcome } from "../model/book-delete";
@@ -122,16 +126,19 @@ export function useLibraryActions({
   async function deleteConsented(consent: BookDeleteConsent): Promise<BulkDeleteOutcome> {
     const release = holdBooks(consent.eligibleIds);
     if (release === null) return "rejected";
+    const session = captureFeedbackSession();
     try {
       const result = await deleteBooks.mutateAsync(consent.eligibleIds);
+      if (!isFeedbackSessionCurrent(session)) return "settled";
       const report = bulkDeleteReport({ consent, result });
       useLibrarySelectionStore.getState().deselect(report.settledIds);
-      announceBooksDeleted(report);
+      announceBooksDeleted({ report, session });
       return "settled";
     } catch (error) {
       if (classifyMutationError(error).kind === "rejected") return "rejected";
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       return "unknown";

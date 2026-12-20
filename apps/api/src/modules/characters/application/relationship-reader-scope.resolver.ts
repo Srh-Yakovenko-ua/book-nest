@@ -44,20 +44,26 @@ export class RelationshipReaderScopeResolver {
     private readonly accessAsserter: CharacterAccessAsserter,
   ) {}
 
-  async resolveBook({
-    bookId,
-    reader,
-    userId,
-  }: {
-    bookId: string;
-    reader: ReadingPosition | undefined;
-    userId: string;
-  }): Promise<RelationshipReaderContext> {
-    const books = await this.loadReaderBooks({
-      bookIds: [bookId],
-      explicit: { bookId, reader },
+  async resolveBook(
+    {
+      bookId,
+      reader,
       userId,
-    });
+    }: {
+      bookId: string;
+      reader: ReadingPosition | undefined;
+      userId: string;
+    },
+    client?: Prisma.TransactionClient,
+  ): Promise<RelationshipReaderContext> {
+    const books = await this.loadReaderBooks(
+      {
+        bookIds: [bookId],
+        explicit: { bookId, reader },
+        userId,
+      },
+      client,
+    );
     if (!books.has(bookId)) {
       throw new NotFoundError("Book not found", {
         code: CHARACTER_RELATIONSHIP_ERROR_CODES.bookNotFound,
@@ -213,16 +219,19 @@ export class RelationshipReaderScopeResolver {
     return { books, scope: { contextBookId: contextBook.id, kind: "as_of" } };
   }
 
-  private async loadReaderBooks({
-    bookIds,
-    explicit,
-    userId,
-  }: {
-    bookIds: string[];
-    explicit: Nullable<ExplicitBookPosition>;
-    userId: string;
-  }): Promise<Map<string, ReaderBook>> {
-    const rows = await this.charactersRepository.listOwnedReaderBooks({ bookIds, userId });
+  private async loadReaderBooks(
+    {
+      bookIds,
+      explicit,
+      userId,
+    }: {
+      bookIds: string[];
+      explicit: Nullable<ExplicitBookPosition>;
+      userId: string;
+    },
+    client?: Prisma.TransactionClient,
+  ): Promise<Map<string, ReaderBook>> {
+    const rows = await this.charactersRepository.listOwnedReaderBooks({ bookIds, userId }, client);
     return new Map(
       rows.map((row) => [
         row.id,

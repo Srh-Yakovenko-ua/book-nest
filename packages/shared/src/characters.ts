@@ -431,6 +431,7 @@ export type CharacterImpactChangedDetails = z.infer<typeof CharacterImpactChange
 
 export const BookCharacterUnlinkPreviewSchema = z.object({
   aliasCount: z.number().int(),
+  expectedImpact: ExpectedImpactSchema,
   factCount: z.number().int(),
   hiddenScope: ImpactHiddenScopeSchema,
   retainedRelationshipBookStateCount: z.number().int(),
@@ -439,6 +440,20 @@ export const BookCharacterUnlinkPreviewSchema = z.object({
 });
 
 export type BookCharacterUnlinkPreview = z.infer<typeof BookCharacterUnlinkPreviewSchema>;
+
+export const UnlinkBookCharacterQuerySchema = z.object({
+  expectedImpact: ExpectedImpactSchema.optional(),
+});
+
+export type UnlinkBookCharacterQuery = z.infer<typeof UnlinkBookCharacterQuerySchema>;
+
+export const BookCharacterUnlinkImpactChangedDetailsSchema = z.object({
+  preview: BookCharacterUnlinkPreviewSchema,
+});
+
+export type BookCharacterUnlinkImpactChangedDetails = z.infer<
+  typeof BookCharacterUnlinkImpactChangedDetailsSchema
+>;
 
 export const CharacterAliasViewSchema = z.object({
   bookId: z.string().nullable(),

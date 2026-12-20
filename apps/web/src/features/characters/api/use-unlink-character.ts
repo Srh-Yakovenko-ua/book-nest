@@ -1,34 +1,54 @@
+import { BookCharacterUnlinkImpactChangedDetailsSchema, CHARACTER_ERROR_CODES } from "@app/shared";
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { classifyMutationError } from "@/lib/api-errors";
 import { bookCharactersControllerUnlink } from "@/shared/api/generated/endpoints/characters/characters";
 
+import type { CharacterFactsScope } from "./character-keys";
+
 import { characterChangeEffects } from "./character-change-effects";
 import { characterKeys } from "./character-keys";
 
-type UnlinkCharacterVariables = {
-  bookId: string;
-  characterId: string;
+type UnlinkCharacterInput = CharacterFactsScope & {
+  expectedImpact: string;
 };
 
 export function useUnlinkCharacter() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ bookId, characterId }: UnlinkCharacterVariables): Promise<void> => {
-      await bookCharactersControllerUnlink(bookId, characterId);
+    mutationFn: async ({
+      bookId,
+      characterId,
+      expectedImpact,
+    }: UnlinkCharacterInput): Promise<void> => {
+      await bookCharactersControllerUnlink(bookId, characterId, { expectedImpact });
     },
-    onError: (error, variables) => {
-      if (classifyMutationError(error).kind !== "unknown") return;
-      void refreshAfterUnlink(queryClient, variables);
+    onError: (error, { bookId, characterId }) => {
+      const failure = classifyMutationError(error);
+      if (failure.kind === "unknown") {
+        void refreshAfterUnlink(queryClient, { bookId, characterId });
+        return;
+      }
+      if (failure.error.code !== CHARACTER_ERROR_CODES.impactChanged) return;
+      const queryKey = characterKeys.unlinkPreview({ bookId, characterId });
+      const details = BookCharacterUnlinkImpactChangedDetailsSchema.safeParse(
+        failure.error.details,
+      );
+      if (details.success) {
+        queryClient.setQueryData(queryKey, details.data.preview);
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey });
     },
-    onSuccess: (_result, variables) => refreshAfterUnlink(queryClient, variables),
+    onSuccess: (_result, { bookId, characterId }) =>
+      refreshAfterUnlink(queryClient, { bookId, characterId }),
   });
 }
 
 async function refreshAfterUnlink(
   queryClient: QueryClient,
-  { bookId, characterId }: UnlinkCharacterVariables,
+  { bookId, characterId }: CharacterFactsScope,
 ): Promise<void> {
   void characterChangeEffects.charactersChanged(queryClient, {
     bookId,

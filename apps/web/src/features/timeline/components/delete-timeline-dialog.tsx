@@ -7,11 +7,12 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import type { TimelineDeletionOutcome } from "../model/use-timeline-deletion-feedback";
 import type { TimelineDeleteChoice } from "./delete-timeline-strategy-fields";
@@ -105,12 +106,13 @@ export function DeleteTimelineDialog({
     if (!next) onClose();
   }
 
-  function settleFailure(error: unknown) {
+  function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       onClose();
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       return;
@@ -139,16 +141,17 @@ export function DeleteTimelineDialog({
     const query = deleteQuery();
     if (query === null) return;
     const outcome = deletionOutcome();
+    const session = captureFeedbackSession();
     setSubmitState(IDLE);
     const receipt = await deleteTimeline
       .mutateAsync({ bookId, query, timelineId: timeline.id })
       .catch((error: unknown) => {
-        settleFailure(error);
+        settleFailure({ error, session });
         return null;
       });
     if (receipt === null) return;
     onDeleted(timeline.id);
-    announceTimelineDeleted({ bookId, name: timeline.name, outcome, receipt });
+    announceTimelineDeleted({ bookId, name: timeline.name, outcome, receipt, session });
   }
 
   function description(): string {
